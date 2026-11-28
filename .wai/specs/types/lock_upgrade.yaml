@@ -30,7 +30,13 @@ fields:
       the old identity (which never equals a v7 one) and empty parts, so the record reads stale and
       names the own specs that moved
     optional: false
+  - name: by
+    type: string
+    description: >-
+      The wairon version that ran the upgrade (`7.0.0`), so a rewritten record says which build
+      wrote it; absent on a record an earlier build rewrote
+    optional: true
 methods: []
 sourcePath: src/core/lockfile.ts
 createdAt: '2026-11-19T20:29:28.810Z'
-updatedAt: '2026-11-20T01:24:21.944Z'
+updatedAt: '2026-11-28T22:14:00.421Z'

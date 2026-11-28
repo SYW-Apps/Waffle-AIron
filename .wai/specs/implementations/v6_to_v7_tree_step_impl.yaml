@@ -193,8 +193,8 @@ methods:
           stateId = the identity just computed and parts = its five parts; otherwise stateId = the
           record's old identity and parts empty. Either way specs, lockedAt, lockedBy,
           validatorVersion, validationResult, code, projectId, commitSha and compareUrl are kept,
-          status ready, and upgraded = {at, fromFormat, carried, compared}; member pins, children,
-          release stamps and re-expression traces are dropped
+          status ready, and upgraded = {at, by (the running wairon version), fromFormat, carried,
+          compared}; member pins, children, release stamps and re-expression traces are dropped
         type: local
       - stepNumber: 6
         description: Write it onto the rehearsal root
@@ -279,9 +279,11 @@ methods:
           and policy only, so a release, a re-pin or a member's re-lock never re-opens it;
           .wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs; path
           externals are read live and no longer pinned, and an external with no source names the
-          relative path of its family project, so the project's own gate reads it live too; a
-          member's approval is its own lock, never recorded by its parent; a record whose approval
-          could not be proven unchanged needs one `wairon lock`
+          relative path of its family project, so the project's own gate reads it live too; an
+          external left with neither a source nor a pin cannot be judged, so every reference to it
+          is a warning naming that missing input, not a design fault, until it is given a source or
+          pinned; a member's approval is its own lock, never recorded by its parent; a record whose
+          approval could not be proven unchanged needs one `wairon lock`
         type: local
       - stepNumber: 2
         description: Answer them
@@ -316,4 +318,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-11-27T22:44:14.730Z'
+updatedAt: '2026-11-28T22:14:09.877Z'
