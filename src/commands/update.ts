@@ -405,11 +405,54 @@ function extractorFailure(err: unknown): string {
   return e?.status != null ? `exit ${e.status}: ${text}` : text;
 }
 
+/** The programs that unpack an archive: a tar, and the PowerShell a zip falls back to. */
+export interface ExtractTools {
+  tar: string;
+  powershell: string;
+}
+
+/**
+ * The extractors to run on this platform. On Windows the system's own programs
+ * by absolute path: a GNU tar earlier on PATH (Git's) reads `C:` as a remote
+ * host, and a PowerShell found on PATH may be another edition. A program the
+ * system folder does not hold falls back to its bare name.
+ */
+export function extractTools(
+  platform: NodeJS.Platform = process.platform,
+  systemRoot: string | undefined = process.env.SystemRoot ?? process.env.windir,
+  exists: (p: string) => boolean = (p) => files.exists(p),
+): ExtractTools {
+  if (platform !== 'win32' || !systemRoot) return { tar: 'tar', powershell: 'powershell' };
+  const tar = path.win32.join(systemRoot, 'System32', 'tar.exe');
+  const powershell = path.win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return { tar: exists(tar) ? tar : 'tar', powershell: exists(powershell) ? powershell : 'powershell' };
+}
+
+/** A PowerShell single-quoted string literal. */
+function psQuote(text: string): string {
+  return `'${text.replace(/'/g, "''")}'`;
+}
+
+/**
+ * The PowerShell that unpacks a zip. It calls .NET's ZipFile directly rather
+ * than the Archive module, which another PowerShell edition's module path can
+ * shadow, and it stops on the first error so a failure exits non-zero.
+ */
+export function zipExtractScript(archive: string, extractDir: string): string {
+  return (
+    "$ErrorActionPreference = 'Stop'; " +
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+    `[System.IO.Compression.ZipFile]::ExtractToDirectory(${psQuote(archive)}, ${psQuote(extractDir)})`
+  );
+}
+
 /**
  * Unpack the downloaded archive and find the binary. tar first (Windows 10+
- * ships a bsdtar that reads zip), then PowerShell's Expand-Archive for a zip.
- * No shell is involved. When no extractor yields the binary the error names
- * each one tried and the archive, so the person can unpack it by hand.
+ * ships a bsdtar that reads zip), then PowerShell for a zip. No shell is
+ * involved. An extractor that exits cleanly without leaving the binary counts
+ * as failed, and what it printed is kept. When no extractor yields the binary
+ * the error names each one tried and the archive, so the person can unpack it
+ * by hand.
  */
 export function extractArchive(
   archive: string,
@@ -417,22 +460,29 @@ export function extractArchive(
   binaryName: string,
   isZip: boolean,
   runner: (command: string, args: string[]) => unknown,
+  tools: ExtractTools = extractTools(),
 ): string {
   const attempts: { label: string; command: string; args: string[] }[] = [
-    { label: 'tar', command: 'tar', args: [isZip ? '-xf' : '-xzf', archive, '-C', extractDir] },
+    { label: 'tar', command: tools.tar, args: [isZip ? '-xf' : '-xzf', archive, '-C', extractDir] },
   ];
   if (isZip) {
     attempts.push({
-      label: 'powershell Expand-Archive',
-      command: 'powershell',
-      args: ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive', '-LiteralPath', archive, '-DestinationPath', extractDir, '-Force'],
+      label: 'powershell',
+      command: tools.powershell,
+      args: ['-NoProfile', '-NonInteractive', '-Command', zipExtractScript(archive, extractDir)],
     });
   }
   const tried: string[] = [];
-  for (const attempt of attempts) {
+  for (const [index, attempt] of attempts.entries()) {
+    if (index > 0 && files.exists(extractDir)) {
+      // A failed extractor may have left part of the archive; the next starts clean.
+      files.removeExisting(extractDir, { recursive: true });
+      files.ensureDir(extractDir);
+    }
     try {
-      runner(attempt.command, attempt.args);
-      tried.push(`${attempt.label}: ran, but ${binaryName} was not in the output`);
+      const output = runner(attempt.command, attempt.args);
+      const said = typeof output === 'string' || Buffer.isBuffer(output) ? String(output).trim() : '';
+      tried.push(`${attempt.label}: ran, but ${binaryName} was not in the output${said ? `: ${said}` : ''}`);
     } catch (err) {
       tried.push(`${attempt.label}: ${extractorFailure(err)}`);
     }

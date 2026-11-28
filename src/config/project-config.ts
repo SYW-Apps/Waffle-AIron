@@ -209,7 +209,7 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
       const onDisk = currentDocument();
       const document = config.partOf !== undefined
         ? { schemaVersion: config.schemaVersion, partOf: config.partOf }
-        : withoutDefaultedMaterialization(config, onDisk);
+        : withoutCarriedDefaults(config, onDisk);
       adapter.writeDocument(overlayKnownFields(ProjectConfigSchema, document, onDisk));
     },
     exists() {
@@ -771,17 +771,37 @@ function asReadable(document: ProjectConfigDocument | null): ProjectConfigDocume
 }
 
 /**
- * The configuration a save writes, for a document on disk that never states
- * rules.materializeAgentFiles: a false there is only the schema default, so it
- * is left unstated rather than written down as a choice nobody made. A true,
- * and any value on a new or stating document, is written.
+ * The configuration a save writes over a document on disk: a field the document
+ * never states, whose value is only what reading the document filled in (the
+ * schema default, such as `projectType: backend` or `packs: []`), is left
+ * unstated rather than written down as a choice nobody made. A field the
+ * document states is written as the caller has it, and a field the caller set
+ * to anything other than what the document reads as is written. A new document,
+ * a part's, or one that does not read, is written whole.
  */
-function withoutDefaultedMaterialization(config: ProjectConfig, onDisk: ProjectConfigDocument | null): ProjectConfig {
-  if (!isPlainObject(onDisk) || config.rules?.materializeAgentFiles !== false) return config;
-  const stated = isPlainObject(onDisk.rules) && hasOwn(onDisk.rules, 'materializeAgentFiles');
-  if (stated) return config;
-  const { materializeAgentFiles: _defaulted, ...rules } = config.rules;
-  return { ...config, rules } as ProjectConfig;
+function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocument | null): ProjectConfig {
+  // A part's document reads with stand-in name and timestamps; a write that makes
+  // it a project (promote) states them, so nothing it holds is a default.
+  if (!isPlainObject(onDisk) || onDisk.partOf !== undefined) return config;
+  const read = ProjectConfigSchema.safeParse(asReadable(onDisk));
+  if (!read.success) return config;
+  return withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
+}
+
+/** One object level of withoutCarriedDefaults: `stated` is the document's level, `read` what it reads as. */
+function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read: unknown): Record<string, unknown> {
+  const document = isPlainObject(stated) ? stated : {};
+  const reading = isPlainObject(read) ? read : {};
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(typed)) {
+    if (value === undefined) continue;
+    const there = hasOwn(document, key);
+    if (!there && sameValue(value as PlainValue, reading[key] as PlainValue)) continue;
+    out[key] = isPlainObject(value) && (there ? isPlainObject(document[key]) : isPlainObject(reading[key]))
+      ? withoutDefaultsAt(value, there ? document[key] : undefined, reading[key])
+      : value;
+  }
+  return out;
 }
 
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {

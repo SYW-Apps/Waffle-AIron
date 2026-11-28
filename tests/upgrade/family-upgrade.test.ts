@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { WAIRON_VERSION } from '../../src/config/defaults.js';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -87,7 +88,7 @@ describe('wairon upgrade — a v6 family', () => {
     expect(report.relock).toEqual([]);
     expect(read(root)).toBe(7);
     expect(read(kid)).toBe(7);
-    expect(readLockJson(root)).toMatchObject({ format: 4, upgraded: { carried: true } });
+    expect(readLockJson(root)).toMatchObject({ format: 4, upgraded: { carried: true, by: WAIRON_VERSION } });
     expect(readLockJson(kid)).toMatchObject({ format: 4, upgraded: { carried: true } });
     // No transaction journal is left behind live.
     expect(fs.existsSync(path.join(root, '.wai', 'transactions'))).toBe(false);

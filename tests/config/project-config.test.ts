@@ -150,11 +150,12 @@ describe('project config store', () => {
 
     projectConfigRepositoryAt(root).setProjectType('frontend-reactive');
 
-    // The keys already there keep their order; each new one lands after the
-    // nearest preceding schema field the file holds (projectType after name,
-    // execution and paths after rules), not at the end.
+    // The keys already there keep their order; a new one lands after the
+    // nearest preceding schema field the file holds (projectType after name),
+    // not at the end. Defaults the file leaves unstated (execution, paths) stay
+    // unstated.
     expect(Object.keys(readDoc(root))).toEqual([
-      'name', 'projectType', 'futureTopLevel', 'schemaVersion', 'targets', 'rules', 'execution', 'paths',
+      'name', 'projectType', 'futureTopLevel', 'schemaVersion', 'targets', 'rules',
       'createdAt', 'updatedAt',
     ]);
   });

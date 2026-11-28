@@ -31,6 +31,8 @@ import type { ApproverIdentity, CodeAnalysis } from '../models/lock.js';
 export interface LockUpgrade {
   /** ISO-8601 time the upgrade rewrote the record. */
   at: string;
+  /** The wairon version that ran the upgrade; absent on a record an earlier build rewrote. */
+  by?: string;
   /** The record format it was rewritten from (2 or 3 for a wairon 6 record). */
   fromFormat: number;
   /** What the upgrade compared: `specs`, and the parts it matched (or, for a record not carried, what did not). */
