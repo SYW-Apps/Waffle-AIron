@@ -303,7 +303,10 @@ describe('implementing an exported trait (R2-22, R2-23, R2-53)', () => {
     expect(update({ alias: 'geo', remove: ['tile-source'] })).toMatchObject({ written: true, use: ['tile-key'], removed: ['tile-source'] });
     expect(studioConfig(p.studio).externals.geo).toEqual({ source: { path: '../geo' }, use: ['tile-key'] });
     expect(update({ alias: 'geo', add: ['tiles-libary'] }).refusal).toMatch(/closest: "tile-library"/);
-    expect(update({ alias: 'nope', add: ['x'] }).refusal).toMatch(/not a declared external/);
+    expect(update({ alias: 'nope', add: ['x'] }).refusal).toMatch(/^The `use` of "nope" was not changed: .*not a declared external/);
+    // A refusal names what the call asked to change: the source alone, or both.
+    expect(update({ alias: 'nope', source: '../geo', dryRun: true }).refusal).toMatch(/^The source of "nope" was not changed/);
+    expect(update({ alias: 'nope', add: ['x'], source: '../geo' }).refusal).toMatch(/^The `use` and source of "nope" was not changed/);
   });
 });
 

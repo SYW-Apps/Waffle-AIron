@@ -7,6 +7,7 @@ import { getProjectRoot, runWithProjectRoot, userCacheDir } from '../../../utils
 import { declaredExternals, declaredMembers } from '../../../models/project.js';
 import type { InputsLock } from '../../../models/specs.js';
 import type { LockRecord } from '../../../core/index.js';
+import { WAIRON_VERSION } from '../../../config/defaults.js';
 import { StepRefused } from '../../types.js';
 import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
@@ -133,7 +134,7 @@ function rewritten(record: V6LockRecord, verdict: Verdict): LockRecord {
     specs: record.specs ?? {},
     format: FORMAT,
     parts: carried ? { ...now.parts } : {},
-    upgraded: { at: new Date().toISOString(), fromFormat: record.format ?? 1, compared: verdict.compared, carried },
+    upgraded: { at: new Date().toISOString(), by: WAIRON_VERSION, fromFormat: record.format ?? 1, compared: verdict.compared, carried },
     ...(record.code ? { code: record.code } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
     ...(record.commitSha ? { commitSha: record.commitSha } : {}),
@@ -314,6 +315,7 @@ export function whatChanged(): string[] {
     'The approval covers the project\'s own design and policy only, so a release, a re-pin or a member\'s re-lock never re-opens it.',
     '.wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs.',
     'Path externals are read live and are no longer pinned, and an external with no source is given the relative path of its family project, so the project\'s own gate reads it live too.',
+    'An external left with neither a source nor a pin cannot be judged, so every reference to it is a warning naming that missing input, not a design fault, until it is given a source or pinned.',
     'A member\'s approval is its own lock: its parent never records it.',
     'A lock record whose approval could not be proven unchanged needs one `wairon lock`.',
   ];

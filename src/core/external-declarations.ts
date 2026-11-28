@@ -357,9 +357,16 @@ function currentUse(declaration: unknown): string[] {
   return Array.isArray(use) ? use.filter((u): u is string => typeof u === 'string') : [];
 }
 
-/** A `use` refusal: nothing written, one sentence. */
-function useRefused(alias: string, use: string[], why: string): ExternalUseChange {
-  return { alias, written: false, use, added: [], removed: [], refusal: `The \`use\` of "${alias}" was not changed: ${why}.` };
+/** What an update asked to change, named as its refusal names it: the `use`, the source, or both. */
+function askedFor(request: ExternalUseRequest): string {
+  const names = (request.add?.length ?? 0) > 0 || (request.remove?.length ?? 0) > 0;
+  if (request.source === undefined) return 'The `use`';
+  return names ? 'The `use` and source' : 'The source';
+}
+
+/** An update refusal: nothing written, one sentence naming what was asked to change. */
+function useRefused(subject: string, alias: string, use: string[], why: string): ExternalUseChange {
+  return { alias, written: false, use, added: [], removed: [], refusal: `${subject} of "${alias}" was not changed: ${why}.` };
 }
 
 /** The object form of a declaration's source, whichever form it was written in. */
@@ -385,6 +392,7 @@ function locationKey(source: ExternalSource | undefined): string {
  */
 export function update(request: ExternalUseRequest): ExternalUseChange {
   const { alias } = request;
+  const subject = askedFor(request);
   // Step 1: the configuration, for the declaration and its current `use`.
   const config = loadProjectConfig();
   const existing = ownGet(config?.externals, alias);
@@ -392,19 +400,19 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
   // Steps 2-4: the request's own problems.
   if (existing === undefined) {
     const declared = Object.keys(config?.externals ?? {});
-    return useRefused(alias, current, `"${alias}" is not a declared external — ${declared.length ? `this project declares ${declared.map((a) => `"${a}"`).join(', ')}` : 'this project declares no externals'} (declare it with \`wairon externals add\`)`);
+    return useRefused(subject, alias, current, `"${alias}" is not a declared external — ${declared.length ? `this project declares ${declared.map((a) => `"${a}"`).join(', ')}` : 'this project declares no externals'} (declare it with \`wairon externals add\`)`);
   }
   const original = (typeof existing === 'object' && existing !== null ? existing : {}) as ExternalDeclaration;
   const add = [...new Set(request.add ?? [])];
   const drop = [...new Set(request.remove ?? [])];
   const bad = [...add, ...drop].find((u) => !USE_ENTRY_RE.test(u));
-  if (bad !== undefined) return useRefused(alias, current, `the entry "${bad}" is neither \`*\` nor a public name ([a-z0-9-_]+)`);
+  if (bad !== undefined) return useRefused(subject, alias, current, `the entry "${bad}" is neither \`*\` nor a public name ([a-z0-9-_]+)`);
   // A new location, read through the one location grammar as declare reads it.
   let newSource: ExternalSource | undefined;
   if (request.source !== undefined) {
     const read = readExternalSource(request.source);
-    if (NOT_A_LOCATION.test(request.source.trim())) return useRefused(alias, current, `the source "${request.source}" is not a location (accepted: ${LOCATION_FORMS})`);
-    if (read.problem) return useRefused(alias, current, `${read.problem.replace(/^its /, 'the ')} (accepted: ${LOCATION_FORMS})`);
+    if (NOT_A_LOCATION.test(request.source.trim())) return useRefused(subject, alias, current, `the source "${request.source}" is not a location (accepted: ${LOCATION_FORMS})`);
+    if (read.problem) return useRefused(subject, alias, current, `${read.problem.replace(/^its /, 'the ')} (accepted: ${LOCATION_FORMS})`);
     if (read.source !== undefined) {
       newSource = sourceObject(declarationOf({ alias, source: request.source, ...(sourceObject(original.source)?.dir !== undefined && read.source.git !== undefined ? { dir: sourceObject(original.source)!.dir } : {}) }, read.source).source);
     }
@@ -412,7 +420,7 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
   const locationChanged = newSource !== undefined && locationKey(newSource) !== locationKey(sourceObject(original.source));
   if (add.length === 0 && drop.length === 0 && !locationChanged) {
     if (request.source !== undefined) return { alias, written: false, use: current, added: [], removed: [], source: request.source };
-    return useRefused(alias, current, 'name at least one public name to add or to remove, or a new location');
+    return useRefused(subject, alias, current, 'name at least one public name to add or to remove, or a new location');
   }
   const kept = current.filter((u) => !drop.includes(u));
   const appended = kept.includes('*') ? [] : add.filter((u) => !kept.includes(u));
@@ -425,7 +433,7 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     const answered = binding ? readProducer(binding) : null;
     if (answered && 'read' in answered) {
       const missing = named.filter((u) => !answered.read.exported.includes(u));
-      if (missing.length) return useRefused(alias, current, missing.map((u) => unexportedReason(u, answered.read)).join('; '));
+      if (missing.length) return useRefused(subject, alias, current, missing.map((u) => unexportedReason(u, answered.read)).join('; '));
     }
   }
   // The resulting declaration: the new location in place of the old, every other field kept.
@@ -442,15 +450,15 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     }
     const problem = binding?.external.problem;
     if (binding?.external.sourceKind === 'unresolved' && problem && /answers to/.test(problem)) {
-      return useRefused(alias, current, `${problem} — the producer at that location is not "${declared}"`);
+      return useRefused(subject, alias, current, `${problem} — the producer at that location is not "${declared}"`);
     }
     const answered = binding ? readProducer(binding) : null;
     if (answered && 'read' in answered) {
       if (answered.read.id !== null && answered.read.id !== declared) {
-        return useRefused(alias, current, `the producer at that location answers to "${answered.read.id}", not "${declared}" — point the source at "${declared}", or declare \`project: ${answered.read.id}\``);
+        return useRefused(subject, alias, current, `the producer at that location answers to "${answered.read.id}", not "${declared}" — point the source at "${declared}", or declare \`project: ${answered.read.id}\``);
       }
       const missing = named.filter((u) => !answered.read.exported.includes(u));
-      if (missing.length) return useRefused(alias, current, missing.map((u) => unexportedReason(u, answered.read)).join('; '));
+      if (missing.length) return useRefused(subject, alias, current, missing.map((u) => unexportedReason(u, answered.read)).join('; '));
     }
   }
   // Steps 14-15: a dry run, or nothing to change.
@@ -465,7 +473,7 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     } catch (e) {
       // Never lose the declaration: put the original back and refuse.
       writeDeclaration(alias, original);
-      return useRefused(alias, current, (e instanceof Error ? e.message : String(e)).replace(/\.$/, ''));
+      return useRefused(subject, alias, current, (e instanceof Error ? e.message : String(e)).replace(/\.$/, ''));
     }
   } else {
     // Step 19: the added names, append-only.
