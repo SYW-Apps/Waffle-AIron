@@ -159,6 +159,18 @@ ${eng}
       if (selExists) select(prevSel.kind, prevSel.id, false);
     }
   } catch (e) { /* ignore */ }
+  // The reader's pan and zoom survive the remount too: a live update on the view the reader
+  // moved around in keeps their viewport instead of re-fitting the graph, which read as a jump.
+  // A viewport still auto-fitted, or a remount onto another view, fits as a fresh mount does.
+  try {
+    var prevView = host.__waironLastView;
+    delete host.__waironLastView;
+    if (prevView && prevView.route === routeOf(state.view)) {
+      fitting = true;
+      try { cy.viewport({ zoom: prevView.zoom, pan: prevView.pan }); } finally { fitting = false; }
+      autoFit = false;
+    }
+  } catch (e) { /* ignore */ }
 
   return {
     destroy() {
@@ -169,6 +181,12 @@ ${eng}
           host.__waironLastSel = { kind: state.selectedKind, id: state.selected };
         } else {
           delete host.__waironLastSel;
+        }
+        // And the viewport, when the reader moved it: an auto-fitted one re-fits on the next mount.
+        if (typeof cy !== 'undefined' && cy && !autoFit) {
+          host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom(), pan: { x: cy.pan().x, y: cy.pan().y } };
+        } else {
+          delete host.__waironLastView;
         }
       } catch (e) { /* ignore */ }
       try { if (typeof cy !== 'undefined' && cy) cy.destroy(); } catch (e) { /* ignore */ }

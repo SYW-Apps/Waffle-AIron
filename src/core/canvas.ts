@@ -3141,10 +3141,17 @@ var MODEL = __MODEL_JSON__;
 
   // ---- cytoscape init ----------------------------------------------------------
   var WHEEL_SENSITIVITY = 2;
+  // The faster wheel is deliberate: cytoscape's warning about a custom wheel sensitivity is muted
+  // while a graph is created, and its other warnings stay on.
+  function quietCytoscape(options) {
+    var muted = typeof cytoscape.warnings === 'function';
+    if (muted) cytoscape.warnings(false);
+    try { return cytoscape(options); } finally { if (muted) cytoscape.warnings(true); }
+  }
   document.body.setAttribute('data-theme', state.theme);
   renderLegend();
 
-  var cy = cytoscape({
+  var cy = quietCytoscape({
     container: document.getElementById('cy'),
     elements: buildElements(),
     style: buildStyle(THEMES[state.theme]),
@@ -5833,7 +5840,7 @@ var MODEL = __MODEL_JSON__;
     ];
 
     if (!flowCy) {
-      flowCy = cytoscape({ container: document.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
+      flowCy = quietCytoscape({ container: document.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
       // Flowcharts are fixed documentation — never rearrangeable.
       flowCy.autolock(true);
       // Drill on DOUBLE-click only — single taps in a dense flowchart are

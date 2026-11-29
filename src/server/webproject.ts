@@ -1,3 +1,4 @@
+import { WAIRON_VERSION } from '../config/defaults.js';
 import { authenticateSession } from './auth.js';
 import { visibleScopes, actionableProjectIds, isInstanceAdmin } from './authorization.js';
 import { listProjectRecords, planMemberRecords } from './projects.js';
@@ -156,5 +157,6 @@ export function devStatus(cfg: HostConfig, sessionId: string): DevStatus {
       ...(m.record.memberPath ? { path: m.record.memberPath } : {}),
       reason: m.reason ?? 'it cannot be read',
     }));
-  return { devMode: true, problems };
+  // The version this process started with: a server left running across an install still names the older one.
+  return { devMode: true, problems, version: WAIRON_VERSION };
 }

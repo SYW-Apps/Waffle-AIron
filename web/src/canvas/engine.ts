@@ -1944,10 +1944,17 @@ export function mountCanvas(host, model, opts = {}) {
 
   // ---- cytoscape init ----------------------------------------------------------
   var WHEEL_SENSITIVITY = 2;
+  // The faster wheel is deliberate: cytoscape's warning about a custom wheel sensitivity is muted
+  // while a graph is created, and its other warnings stay on.
+  function quietCytoscape(options) {
+    var muted = typeof cytoscape.warnings === 'function';
+    if (muted) cytoscape.warnings(false);
+    try { return cytoscape(options); } finally { if (muted) cytoscape.warnings(true); }
+  }
   CBODY.setAttribute('data-theme', state.theme);
   renderLegend();
 
-  var cy = cytoscape({
+  var cy = quietCytoscape({
     container: ROOT.getElementById('cy'),
     elements: buildElements(),
     style: buildStyle(THEMES[state.theme]),
@@ -4636,7 +4643,7 @@ export function mountCanvas(host, model, opts = {}) {
     ];
 
     if (!flowCy) {
-      flowCy = cytoscape({ container: ROOT.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
+      flowCy = quietCytoscape({ container: ROOT.getElementById('flowCy'), elements: eles, style: style, layout: { name: 'preset' }, wheelSensitivity: WHEEL_SENSITIVITY, boxSelectionEnabled: false, autounselectify: true });
       // Flowcharts are fixed documentation — never rearrangeable.
       flowCy.autolock(true);
       // Drill on DOUBLE-click only — single taps in a dense flowchart are
@@ -5385,6 +5392,18 @@ export function mountCanvas(host, model, opts = {}) {
       if (selExists) select(prevSel.kind, prevSel.id, false);
     }
   } catch (e) { /* ignore */ }
+  // The reader's pan and zoom survive the remount too: a live update on the view the reader
+  // moved around in keeps their viewport instead of re-fitting the graph, which read as a jump.
+  // A viewport still auto-fitted, or a remount onto another view, fits as a fresh mount does.
+  try {
+    var prevView = host.__waironLastView;
+    delete host.__waironLastView;
+    if (prevView && prevView.route === routeOf(state.view)) {
+      fitting = true;
+      try { cy.viewport({ zoom: prevView.zoom, pan: prevView.pan }); } finally { fitting = false; }
+      autoFit = false;
+    }
+  } catch (e) { /* ignore */ }
 
   return {
     destroy() {
@@ -5395,6 +5414,12 @@ export function mountCanvas(host, model, opts = {}) {
           host.__waironLastSel = { kind: state.selectedKind, id: state.selected };
         } else {
           delete host.__waironLastSel;
+        }
+        // And the viewport, when the reader moved it: an auto-fitted one re-fits on the next mount.
+        if (typeof cy !== 'undefined' && cy && !autoFit) {
+          host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom(), pan: { x: cy.pan().x, y: cy.pan().y } };
+        } else {
+          delete host.__waironLastView;
         }
       } catch (e) { /* ignore */ }
       try { if (typeof cy !== 'undefined' && cy) cy.destroy(); } catch (e) { /* ignore */ }

@@ -424,6 +424,13 @@ describe('interactive canvas generation', () => {
     // next mount restores it only when the target still exists in the fresh model.
     expect(engine).toContain('host.__waironLastSel = { kind: state.selectedKind, id: state.selected }');
     expect(engine).toContain("prevSel.kind === 'component' && typeof compById !== 'undefined' && compById[prevSel.id]");
+    // So does the reader's viewport, when they moved it, on the same view: no re-fit jump on a live update.
+    expect(engine).toContain('host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom()');
+    expect(engine).toContain('prevView.route === routeOf(state.view)');
+    expect(engine).toContain('cy.viewport({ zoom: prevView.zoom, pan: prevView.pan })');
+    // Cytoscape's custom-wheel warning is muted while each graph is created.
+    expect(engine).toContain('var cy = quietCytoscape({');
+    expect(engine).toContain('flowCy = quietCytoscape({');
   });
 
   it('flow modal lays branches out in lanes with orthogonal long edges (not a single column)', () => {

@@ -234,6 +234,8 @@ export interface DevStatus {
   devMode: boolean;
   /** Every member of the served project's family that could not be registered; empty when the whole family loaded. */
   problems: DevStartProblem[];
+  /** The wairon version this development server process runs (the one it started with); absent on a hosted instance. */
+  version?: string;
 }
 
 /** dev_family_registration — what registering the local development project answered. */

@@ -430,6 +430,9 @@ select.syw-select:not([multiple]):not([size]) {
   border-bottom: 1px solid var(--border);
 }
 .settings-pop-body { overflow-y: auto; }
+/* The panel's foot: the running server's version as a small tag, outside the scrolling body. */
+.settings-pop-foot { display: flex; justify-content: flex-end; padding: 6px 10px; border-top: 1px solid var(--border); }
+.version-tag { font-size: 11px; font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink-dim); }
 .settings-pop-body > .hmenu-section:last-child { border-bottom: none; }
 /* A dev command (Generate, Doctor --fix): title + one-line explanation on the left, the action aligned right. */
 .settings-cmd { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }

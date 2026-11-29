@@ -811,6 +811,17 @@ export function SettingsCog() {
             <ThemeSections />
             {dev && SETTINGS_COMMANDS.map((c) => <CommandRunner key={c.id} {...c} busy={busy} setBusy={setBusy} />)}
           </div>
+          {status.data?.version && (
+            <div className="settings-pop-foot">
+              <span
+                className="syw-chip version-tag"
+                data-tip="The wairon version this dev server runs. A server started before an install keeps its old version: restart wairon dev to pick up the new one."
+                tabIndex={0}
+              >
+                wairon {status.data.version}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

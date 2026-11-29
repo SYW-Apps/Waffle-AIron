@@ -469,6 +469,8 @@ export interface DevStartProblem {
 export interface DevStatus {
   devMode: boolean;
   problems: DevStartProblem[];
+  /** The wairon version the dev server process runs (the one it started with). */
+  version?: string;
 }
 
 // ── Dev cockpit (`wairon dev`): review requests and page-run commands ─────────
