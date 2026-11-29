@@ -282,8 +282,10 @@ methods:
           relative path of its family project, so the project's own gate reads it live too; an
           external left with neither a source nor a pin cannot be judged, so every reference to it
           is a warning naming that missing input, not a design fault, until it is given a source or
-          pinned; a member's approval is its own lock, never recorded by its parent; a record whose
-          approval could not be proven unchanged needs one `wairon lock`
+          pinned; a reference that becomes judgeable can show findings that were hidden while it
+          could not be judged, which the upgrade revealed rather than caused; a member's approval is
+          its own lock, never recorded by its parent; a record whose approval could not be proven
+          unchanged needs one `wairon lock`
         type: local
       - stepNumber: 2
         description: Answer them
@@ -318,4 +320,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-11-28T22:14:09.877Z'
+updatedAt: '2026-11-28T23:54:51.453Z'
