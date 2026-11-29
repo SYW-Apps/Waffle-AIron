@@ -12,7 +12,7 @@ import { startDevSession } from '../../src/server/web.js';
 import { buildCanvasDataModel } from '../../src/server/adapters/core.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
-import { WAIRON_MAJOR } from '../../src/config/defaults.js';
+import { WAIRON_MAJOR, WAIRON_VERSION } from '../../src/config/defaults.js';
 import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -183,6 +183,8 @@ describe('wairon dev registration (sdd_host)', () => {
     const session = startDevSession(cfg);
     const status = devStatus(cfg, session);
     expect(status.devMode).toBe(true);
+    // The page shows which wairon this server process runs.
+    expect(status.version).toBe(WAIRON_VERSION);
     expect(status.problems.map((p) => p.member).sort()).toEqual(['local::broken', 'local::gone']);
     expect(status.problems.find((p) => p.member === 'local::gone')).toMatchObject({ path: 'pkgs/gone' });
     // Fixing the member clears it without a restart.
