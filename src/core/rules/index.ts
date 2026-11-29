@@ -548,8 +548,12 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     .filter((r) => r.position === 'type' && r.binding !== 'local' && memberOf(r.specId) === undefined)
     .map((r) => r.authored));
 
-  /** rule_context.resolveTypeRef — the referrer's subsystem first, over the bound project's own types. */
-  const resolveTypeRef = (ref: string, from?: string): TypeRefResolution => resolveTypeRefOver(ref, from, types);
+  /**
+   * rule_context.resolveTypeRef — the referrer's subsystem first, over the bound project's own types.
+   * Another project's type is never a bare name's candidate: it is reached as alias::name or through
+   * a `use` import, which the import resolution judges.
+   */
+  const resolveTypeRef = (ref: string, from?: string): TypeRefResolution => resolveTypeRefOver(ref, from, ownTypes);
 
   const isTypeResolved = (ref: string, generics: Set<string>, from?: string): boolean => {
     const refLower = ref.toLowerCase();
