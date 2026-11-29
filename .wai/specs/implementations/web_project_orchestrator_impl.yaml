@@ -129,11 +129,11 @@ methods:
         description: Keep the unreadable ones as problems - member qualifier, declared path, reason
         type: local
       - stepNumber: 6
-        description: Answer devMode true with the problems
+        description: Answer devMode true with the problems and the wairon version this server process runs
         type: return
         outcome: dev status
     detail: full
 detail: calls-only
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-10-23T22:29:52.995Z'
+updatedAt: '2026-11-29T10:47:20.055Z'
