@@ -1661,6 +1661,7 @@ function mergedMember(held: MemberDeclaration, changes: MemberDeclaration): Memb
     (merged as Record<string, unknown>)[field] = value;
   }
   if (merged.as === '') delete merged.as;
+  if (merged.description === '') delete merged.description;
   if (Array.isArray(merged.use) && merged.use.length === 0) delete merged.use;
   return merged;
 }

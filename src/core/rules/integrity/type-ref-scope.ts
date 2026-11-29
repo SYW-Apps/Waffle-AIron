@@ -14,9 +14,10 @@ export const typeRefScopeRule: SddRule = {
   name: 'type-ref-scope',
   judges: 'design',
   description:
-    "A bare type reference resolves in the referring spec's own subsystem first (type_ref_resolution.resolve). Two readings are reported, once per spec and written reference (never per type, so a type having other referents never masks it), naming every position in that spec where the reference is written: a reference that matches several types and nothing in its own subsystem settles which is meant (ambiguous), and a reference that silently lands on one type while another type carries that display name and sits at least as close to the referrer — the referrer's own subsystem nearest, a project-level type in the middle, another subsystem far (shadowed). Judged for every type position — contract method params and returns, type fields, type-method signatures, signature-type params and returns — and for every L1 and L0 export entry's typeDef, in the draft context of the referring spec, whether or not the referring spec is reached or the type used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.",
+    "A bare type reference resolves in the referring spec's own subsystem first (type_ref_resolution.resolve). Two readings are reported, once per spec and written reference (never per type, so a type having other referents never masks it), naming every position in that spec where the reference is written: a reference that matches several types and nothing in its own subsystem settles which is meant (ambiguous), and a reference that silently lands on one type while another type carries that display name and sits at least as close to the referrer — the referrer's own subsystem nearest, a project-level type in the middle, another subsystem far (shadowed). A third reading is a notice: a bare name that resolves to the bound project's own type while a `*` import of a member or external also supplies that name (rule_context.importOfName) — the local type wins, as a glob import yields to a local in Rust, and the notice names both and which one won, at each reference, because the winner is otherwise invisible. Never a warning or an error: hiding a glob-imported name is legitimate. A NAMED import a local hides is IMPORT_SHADOWED_BY_LOCAL's, an error, on the declaration. Judged for every type position — contract method params and returns, type fields, type-method signatures, signature-type params and returns — and for every L1 and L0 export entry's typeDef, in the draft context of the referring spec, whether or not the referring spec is reached or the type used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.",
   codes: [
     { code: 'AMBIGUOUS_TYPE_REF', defaultSeverity: 'warning', summary: "A written type reference matches several types, or binds to a type while another type carries that name and sits at least as close to the referrer" },
+    { code: 'LOCAL_SHADOWS_IMPORT', defaultSeverity: 'notice', summary: "A bare type name resolves to the project's own type while a `*` import also supplies that name, which the local type hides there" },
   ],
   check(ctx) {
     const byQualified = new Map(ctx.types.map((t) => [qualifiedTypeId(t), t]));
@@ -101,6 +102,19 @@ export const typeRefScopeRule: SddRule = {
           'warning',
           'AMBIGUOUS_TYPE_REF',
           `${ref} in ${owner} binds to ${hit ? qualifiedTypeId(hit) : r.type}, while ${where} holds ${r.shadowedBy}, also named ${shadow?.name ?? ref} — write the type's id, or subsystem::name, to say which is meant ${at}`,
+          owner,
+          isDraftCtx,
+        );
+      } else if (r.outcome === 'resolved' && !ref.includes('::') && !ref.includes('.')) {
+        const imported = ctx.importOfName(ref);
+        if (imported === null) continue;
+        const hit = ctx.types.find((t) => t.id === r.type);
+        const alias = imported.split(' (')[0];
+        const useLine = imported.slice(alias.length + 2, -1);
+        ctx.addIssue(
+          'notice',
+          'LOCAL_SHADOWS_IMPORT',
+          `${ref} in ${owner} resolves to the local ${hit ? qualifiedTypeId(hit) : r.type}; ${alias}, which ${useLine} also brings in, is hidden here — write ${alias} to use the import ${at}`,
           owner,
           isDraftCtx,
         );

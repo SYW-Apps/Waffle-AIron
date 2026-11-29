@@ -9,7 +9,8 @@
 // ---------------------------------------------------------------------------
 
 import { listRules } from './adapters/validator.js';
-import { reviseRules as applyRulesChange, reviseDebt as applyDebtChange, reviseProject as applyProjectChange } from './adapters/core.js';
+import { reviseRules as applyRulesChange, reviseDebt as applyDebtChange, reviseProject as applyProjectChange, describeMember as applyMemberDescription } from './adapters/core.js';
+import type { MemberDescriptionChange } from '../core/index.js';
 import type { DebtChange, DebtRevision, ProjectChange, ProjectRevision, RulesChange, RulesRevision } from '../models/index.js';
 
 /** imcp_configuration_orchestrator.reviseRules — the sdd_update_rules workflow. */
@@ -35,4 +36,10 @@ export function reviseDebt(change: DebtChange, dryRun: boolean = false): DebtRev
 export function reviseProject(change: ProjectChange, dryRun: boolean = false): ProjectRevision {
   // Step 1: applied to the project's own settings.
   return applyProjectChange(change, dryRun);
+}
+
+/** imcp_configuration_orchestrator.reviseMember — the sdd_update_member workflow. */
+export function reviseMember(alias: string, description: string, dryRun: boolean = false): MemberDescriptionChange {
+  // Step 1: the description set or cleared on the member's entry; outside every approval.
+  return applyMemberDescription(alias, description, dryRun);
 }

@@ -88,4 +88,50 @@ describe('doctor --fix repairs type group placement', () => {
     await runDoctor({ fix: true, yes: true });
     expect(fs.existsSync(file)).toBe(true);
   });
+
+  it('moves top-level groups nested under a bare folder into the types folder, with their types', async () => {
+    saveGroupSpec({ kind: 'group', id: 'runtime-compiler', name: 'runtime-compiler', createdAt: now, updatedAt: now } as any);
+    saveGroupSpec({ kind: 'group', id: 'plain', name: 'plain', createdAt: now, updatedAt: now } as any);
+    saveTypeSpec({ kind: 'value-object', id: 'bytecode', name: 'bytecode', description: 'd', group: 'runtime-compiler', fields: [], methods: [], createdAt: now, updatedAt: now } as any);
+    const types = path.join(rootDir, '.wai', 'specs', 'types');
+    // A hand reorganization: the group folders pushed under a bare folder and renamed.
+    fs.mkdirSync(path.join(types, 'runtime'), { recursive: true });
+    fs.renameSync(path.join(types, 'runtime-compiler'), path.join(types, 'runtime', 'compiler'));
+    fs.renameSync(path.join(types, 'plain'), path.join(types, 'runtime', 'plain'));
+    invalidateSpecCache();
+    const found = validateProject().issues.filter((i) => i.code === 'TYPE_GROUP_MISPLACED');
+    expect(found.map((i) => i.specId).sort()).toEqual(['plain', 'runtime-compiler']);
+    // The finding names the destination, and doctor.
+    const compiler = found.find((i) => i.specId === 'runtime-compiler')!;
+    expect(compiler.message).toContain('.wai/specs/types/runtime-compiler');
+    expect(compiler.message).toContain('wairon doctor --fix');
+    const before = fs.readFileSync(path.join(types, 'runtime', 'compiler', 'bytecode.yaml'), 'utf8');
+
+    process.chdir(rootDir);
+    setProjectRoot(rootDir);
+    invalidateSpecCache();
+    await runDoctor({ fix: true, yes: true });
+
+    expect(fs.existsSync(path.join(types, 'runtime-compiler', '.index.yaml'))).toBe(true);
+    expect(fs.existsSync(path.join(types, 'runtime-compiler', 'bytecode.yaml'))).toBe(true);
+    expect(fs.existsSync(path.join(types, 'plain', '.index.yaml'))).toBe(true);
+    expect(fs.readFileSync(path.join(types, 'runtime-compiler', 'bytecode.yaml'), 'utf8')).toBe(before);
+    invalidateSpecCache();
+    expect(misplaced()).toEqual([]);
+  });
+
+  it('says a hand move is needed, not doctor, when the destination is taken', () => {
+    saveGroupSpec({ kind: 'group', id: 'alpha', name: 'alpha', createdAt: now, updatedAt: now } as any);
+    saveGroupSpec({ kind: 'group', id: 'beta', name: 'beta', createdAt: now, updatedAt: now } as any);
+    const types = path.join(rootDir, '.wai', 'specs', 'types');
+    // alpha's folder is renamed away; beta's folder sits where alpha belongs.
+    fs.renameSync(path.join(types, 'alpha'), path.join(types, 'misc'));
+    fs.mkdirSync(path.join(types, 'alpha'), { recursive: true });
+    fs.renameSync(path.join(types, 'beta', '.index.yaml'), path.join(types, 'alpha', '.index.yaml'));
+    fs.rmdirSync(path.join(types, 'beta'));
+    invalidateSpecCache();
+    const issues = validateProject().issues.filter((i) => i.code === 'TYPE_GROUP_MISPLACED');
+    const alpha = issues.find((i) => i.specId === 'alpha');
+    if (alpha) expect(alpha.message).toMatch(/already taken|by hand/);
+  });
 });

@@ -14,6 +14,7 @@ import {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
+  relocateMethodAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
   // reading a stamp and refreshing the guides are sdd_core work, and doctor is
@@ -47,7 +48,7 @@ import { reportPluginSkills } from './skills.js';
 import { activeTargetTypes, pluginTargetTypes, isPart } from '../models/project.js';
 import { detectPlugin } from './agent-plugins.js';
 import { isNewerVersion } from '../utils/version.js';
-import { computeApprovalId, validateFamily } from './validate.js';
+import { computeApprovalId, validateFamily, validateProject } from './validate.js';
 // The approver's own projection, taken from the models rather than from
 // sdd_core's lock store: rendering a name is the value object's behaviour, and
 // a command has no business reaching a Store to get it.
@@ -815,6 +816,27 @@ function repairProjectSpecs(who: string): void {
     }
   } catch (e) {
     console.log(`  ${icon('error')} ${at}Type-spelling repair failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Move the component allows of UNUSED_METHOD onto the contract methods the
+  // project's own gate reports it at (wairon 6.0.0 moved the code there and
+  // nothing moved the allows). An allow none of whose methods fires is left.
+  try {
+    const config = loadProjectConfig();
+    const gate = validateProject({ rules: config?.rules, projectType: config?.projectType }, config?.projectType);
+    const relocations = relocateMethodAllows(gate.issues.filter((i) => i.code === 'UNUSED_METHOD'), true);
+    const moved = relocations.filter((r) => !r.left);
+    if (moved.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Moved ${moved.length} UNUSED_METHOD allow(s) from a component onto its contract methods:`);
+      for (const r of moved) {
+        for (const [contract, methods] of Object.entries(r.moves)) console.log(`      ${r.component}: UNUSED_METHOD allow → ${contract} at ${methods.join(', ')}`);
+      }
+    }
+    for (const r of relocations.filter((x) => x.left)) {
+      console.log(`  ${icon('warn')} ${at}${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place — no method of its contracts fires; remove it.`);
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}UNUSED_METHOD allow relocation failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

@@ -32,6 +32,8 @@ export {
   reviseRules,
   reviseDebt,
   reviseProject,
+  // sdd_update_member: a member's description set or cleared.
+  describeMember,
   // imcp_core_adapter.ensureProjectInitialized — the bootstrap completed without overwriting: configuration and L0, each only when absent.
   ensureProjectInitialized,
   getStatusReport,
