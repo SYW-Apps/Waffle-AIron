@@ -3526,6 +3526,13 @@ export class SpecWorkspace {
       if (depth >= maxDepth) continue;
       for (const decl of this.pathExternalsOf(raw, raws)) {
         const childDir = path.resolve(raw.dir, decl.path);
+        // An earlier external of this root may have read the folder since the list was taken
+        // (an ancestor's members): one node, its alias keyed to it.
+        const readBefore = raws.find((r) => chainDirKey(r.dir) === chainDirKey(childDir));
+        if (readBefore) {
+          raw.memberKeys.set(decl.alias, readBefore.record.namespace);
+          continue;
+        }
         const before = raws.length;
         this.readRoot(childDir, raw, decl, this.ancestorKeysOf(raw, raws, childDir), maxDepth, depth + 1, raws, taken);
         raw.memberKeys.set(decl.alias, raws[before].record.namespace);
@@ -3625,6 +3632,13 @@ export class SpecWorkspace {
         message: `Circular reference detected: Member "${memberKey}" refers to subproject "${childDir}" which is already loaded.`,
         specId: memberKey,
       });
+      return null;
+    }
+    // A project this scan already read through another route (a path external naming the
+    // same folder, a sibling another root declares) is one node: read once, its alias keyed to it.
+    const readBefore = raws.find((r) => chainDirKey(r.dir) === chainDirKey(childDir));
+    if (readBefore) {
+      raw.memberKeys.set(decl.alias, readBefore.record.namespace);
       return null;
     }
     if (!ioFiles.exists(childDir)) {
