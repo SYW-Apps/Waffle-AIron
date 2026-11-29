@@ -1758,6 +1758,51 @@ methods:
           when its code exists; true always pins, false never does
         optional: true
     effect: write
+  - name: relocateMethodAllows
+    description: >-
+      Plan, and with apply write, the move of every component allow of UNUSED_METHOD in the bound
+      project onto the component's contracts, where wairon 6.0.0 moved that code: one allow per
+      contract method among the given findings (only the method the allow named, when it named one),
+      carrying the allow's reason, and the component allow removed. A contract already allowing that
+      method keeps its own allow and gets no second one. An allow whose component has no method
+      among the findings is left in place and answered as left, for its author to remove: nothing is
+      moved onto a method that is called. Every spec it writes goes through the ordinary writer.
+      Only the bound project's own specs are moved; lint.allow is outside the approval, so nothing
+      re-opens it. Idempotent: after an applied run the plan is empty. Without apply nothing is
+      written.
+    signature: 'relocateMethodAllows(firing: list<ValidationIssue>, apply: bool): list<MethodAllowRelocation>'
+    returns: list<MethodAllowRelocation>
+    params:
+      - name: firing
+        type: list<ValidationIssue>
+        description: >-
+          The UNUSED_METHOD findings the bound project's own gate reported, each on a contract at
+          its method
+      - name: apply
+        type: bool
+        description: Write the move; false plans without writing
+  - name: describeMember
+    description: >-
+      Set, or with an empty text clear, the description of one member the bound project declares, in
+      its `members` entry, keeping every other part of the entry (a shorthand entry becomes the long
+      form). The text is stored exactly as given, line breaks and paragraphs included: the
+      configuration is serialized and parsed back before it replaces project.yaml, and a description
+      that would not read back equal is refused, writing nothing. Refuses an alias `members` does
+      not declare. A member's description is outside every approval, so nothing re-opens. The same
+      text writes nothing. dryRun answers the change and writes nothing.
+    signature: 'describeMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
+    returns: MemberDescriptionChange
+    params:
+      - name: alias
+        type: string
+        description: The member's alias
+      - name: description
+        type: string
+        description: The new description; empty clears it
+      - name: dryRun
+        type: bool
+        description: Answer the change and write nothing
+        optional: true
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-23T07:01:12.692Z'
+updatedAt: '2026-11-29T23:13:26.620Z'

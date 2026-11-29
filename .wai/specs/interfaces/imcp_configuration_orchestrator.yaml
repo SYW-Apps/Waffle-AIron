@@ -54,6 +54,26 @@ methods:
         optional: true
     guarantees:
       - idempotent
+  - name: reviseMember
+    description: >-
+      Set or clear one member's description in the bound project's `members`. Answers the
+      description before and after and whether it was written; a description is outside every
+      approval, so it says nothing re-opens.
+    signature: 'reviseMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
+    returns: MemberDescriptionChange
+    params:
+      - name: alias
+        type: string
+        description: The member's alias
+      - name: description
+        type: string
+        description: The new description; empty clears it
+      - name: dryRun
+        type: bool
+        description: Answer the change and write nothing
+        optional: true
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-11-14T16:10:38.364Z'
-updatedAt: '2026-11-14T16:10:40.768Z'
+updatedAt: '2026-11-29T23:14:22.450Z'

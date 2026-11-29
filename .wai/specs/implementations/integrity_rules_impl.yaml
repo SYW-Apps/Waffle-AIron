@@ -271,7 +271,14 @@ methods:
         label: laGone
         description: >-
           Explain it as a finding that did not fire at all this run — the stale allow, and the only
-          shape this audit used to know.
+          shape this audit used to know — except a component's allow of UNUSED_METHOD, left where
+          that code was reported before wairon 6.0.0 moved it onto the contract, at the method:
+          explain that one as an allow to move, never to remove — read the component's contracts
+          (ctx.interfacesByComponent) and, from what the run reported of UNUSED_METHOD on each
+          (ctx.sitesReported), the methods that fire there; say to move the allow to the contract,
+          one allow per method with `at: <method>` and its own reason, naming each contract and its
+          firing methods (or that none fires, so the allow can then go), and that `wairon doctor
+          --fix` moves it for the methods that fire, keeping the reason
         type: local
       - stepNumber: 20
         label: laReport
@@ -1515,10 +1522,15 @@ methods:
           owner, reading `<ref> in <owner> binds to <qualified id of the bound type>, while <where>
           holds <shadowedBy>, also named <Name> — write the type's id, or subsystem::name, to say
           which is meant (at <position>, <position>)`, where <where> is `subsystem <s>` when that
-          type has a subsystem and `the project level` when it has none. Every `(at ...)` lists
-          EVERY position noted for that (owner, ref), in the order written. A resolved reference
-          without a shadow, and an unresolved one (UNDEFINED_TYPE_REFERENCE's to report), report
-          nothing here
+          type has a subsystem and `the project level` when it has none. When it is resolved, the
+          ref is a bare name (no `::` and no `.`) and ctx.importOfName(ref) names an import:
+          LOCAL_SHADOWS_IMPORT (notice) on the owner, reading `<ref> in <owner> resolves to the
+          local <qualified id of the bound type>; <alias::publicName> is imported (<use line>) and
+          is not used here — write <alias::publicName> to use the import, or rename the local type
+          or drop the name from the import (at <position>, <position>)`: the local type wins, and
+          the notice is how the winner is seen. Every `(at ...)` lists EVERY position noted for that
+          (owner, ref), in the order written. A resolved reference without a shadow or a hidden
+          import, and an unresolved one (UNDEFINED_TYPE_REFERENCE's to report), report nothing here
         type: local
     detail: full
     symbol: check
@@ -2035,4 +2047,4 @@ methods:
     exportedVia: externalLinksRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-11-27T22:51:28.660Z'
+updatedAt: '2026-11-29T23:16:13.887Z'

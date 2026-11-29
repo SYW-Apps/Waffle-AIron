@@ -173,14 +173,18 @@ methods:
       nobody listed is named back as new instead of inheriting a decision taken about its
       neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run
       no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire.
-      Allows silence warnings and notices; errors always surface — so an allow naming a code that is
-      an error on its spec (it fired there as one, or its resolved severity is error) covers
-      nothing, and the finding says plainly that an error cannot be allowed rather than that the
-      code never fired. A code the family run judges over every member (network_arbiter.familyCodes,
-      ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no
-      finding of is the family run's to judge stale, not this gate's. A code a rule has retired is
-      not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded
-      across the retirement keeps passing --ci while it is told to remove the allow.
+      A component's allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto
+      the contract, at the method: its finding says to move it to the contract, naming the contracts
+      and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it,
+      since its reason is a decision still wanted. Allows silence warnings and notices; errors
+      always surface — so an allow naming a code that is an error on its spec (it fired there as
+      one, or its resolved severity is error) covers nothing, and the finding says plainly that an
+      error cannot be allowed rather than that the code never fired. A code the family run judges
+      over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on
+      any spec, and an allow of one this gate saw no finding of is the family run's to judge stale,
+      not this gate's. A code a rule has retired is not unknown: an allow of one is
+      RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing
+      --ci while it is told to remove the allow.
     signature: 'lintAllows(ctx: RuleContext): void'
     returns: void
     params:
@@ -693,11 +697,15 @@ methods:
       and nothing in its own subsystem settles which is meant (ambiguous), and a reference that
       silently lands on one type while another type carries that display name and sits at least as
       close to the referrer — the referrer's own subsystem nearest, a project-level type in the
-      middle, another subsystem far (shadowed). Judged for every type position — contract method
-      params and returns, type fields, type-method signatures, signature-type params and returns —
-      and for every L1 and L0 export entry's typeDef, in the draft context of the referring spec,
-      whether or not the referring spec is reached or the type used. An unresolved reference is
-      UNDEFINED_TYPE_REFERENCE's to report, never this rule's.
+      middle, another subsystem far (shadowed). A third reading is a notice: a bare name that
+      resolves to the bound project's own type while the project also imports that name by an
+      explicit `use` entry (rule_context.importOfName) — the local type wins and the import goes
+      unused there, and the notice names both and which one won, because the winner is otherwise
+      invisible. Never a warning or an error: a local type may hide an import on purpose. Judged for
+      every type position — contract method params and returns, type fields, type-method signatures,
+      signature-type params and returns — and for every L1 and L0 export entry's typeDef, in the
+      draft context of the referring spec, whether or not the referring spec is reached or the type
+      used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.
     signature: 'typeRefScope(ctx: RuleContext): void'
     returns: void
     params:
@@ -710,6 +718,11 @@ methods:
         summary: >-
           A written type reference matches several types, or binds to a type while another type
           carries that name and sits at least as close to the referrer
+      - code: LOCAL_SHADOWS_IMPORT
+        severity: notice
+        summary: >-
+          A bare type name resolves to the project's own type while an explicit `use` import
+          supplies the same name, which then goes unused there
   - name: typeGroups
     description: >-
       Rule type-groups. Type groups are a tree of folders (group_spec.parent) over a project's
@@ -917,4 +930,4 @@ methods:
           carries credentials — it would be rendered as a clickable link
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-11-27T22:49:22.716Z'
+updatedAt: '2026-11-29T23:11:58.643Z'

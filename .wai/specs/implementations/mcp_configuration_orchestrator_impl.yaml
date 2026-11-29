@@ -63,6 +63,19 @@ methods:
           the human re-locks; as text and structured content
         type: return
         outcome: ProjectRevision
+  - name: reviseMember
+    narrative:
+      - stepNumber: 1
+        description: Apply the description change to the member's entry
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: describeMember
+      - stepNumber: 2
+        description: >-
+          Answer the description before and after, whether it was written, and that no approval
+          re-opens; as text and structured content
+        type: return
+        outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-11-14T16:10:50.103Z'
-updatedAt: '2026-11-14T16:10:50.894Z'
+updatedAt: '2026-11-29T23:14:23.510Z'

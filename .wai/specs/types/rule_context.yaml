@@ -564,6 +564,21 @@ methods:
       project's own folder and for a member project's. Pure over the scan: the rules that name a
       path a part's author may have written from the part's folder read it, so none re-derives the
       part layout.
+  - name: importOfName
+    signature: 'importOfName(name: string): string?'
+    params:
+      - name: name
+        type: string
+        description: A bare type name, as written
+    returns: string?
+    description: >-
+      For a bare name: the `alias::publicName` that a declared member or external of the bound
+      project supplies for it through an explicit `use` entry naming it (compared by nameKey; a
+      member's live table, an external's pin), and the `use` line that imports it, as
+      `alias::publicName (externals.<alias>.use)`; null when no `use` names it. A `*` import is not
+      counted: it takes in whatever the producer exports, not a name the project chose. Read by the
+      type-ref-scope rule to tell that a local type hides a name the project asked to import. Pure
+      over the alias table the context already holds.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-11-23T07:41:27.150Z'
+updatedAt: '2026-11-29T23:11:21.351Z'
