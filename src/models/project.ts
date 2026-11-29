@@ -1412,6 +1412,10 @@ function readSourceString(written: string): ReadExternalSource {
   const parsed = parseMemberSource(text);
   if (parsed.storage === 'hosted') return { source: parsed.source, ...(parsed.problem ? { problem: parsed.problem } : {}) };
   if (isAbsolutePath(text)) return { source: { path: text }, problem: `its \`source\` is the absolute path "${text}" — a location string is relative to the declaring project (\`../sibling\`)` };
+  // `..` segments alone name a project in an enclosing folder (the parent a member
+  // consumes): a location for an external, though a member could never be one.
+  const segments = segmentsOf(text);
+  if (segments.length > 0 && segments.every((s) => s === '..')) return { source: { path: text } };
   return { source: { path: text }, ...(parsed.problem ? { problem: parsed.problem } : {}) };
 }
 

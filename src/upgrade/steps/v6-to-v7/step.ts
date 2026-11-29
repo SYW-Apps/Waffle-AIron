@@ -316,6 +316,7 @@ export function whatChanged(): string[] {
     '.wai/inputs.lock.yaml replaces .wai/externals.lock.yaml and also records the packs.',
     'Path externals are read live and are no longer pinned, and an external with no source is given the relative path of its family project, so the project\'s own gate reads it live too.',
     'An external left with neither a source nor a pin cannot be judged, so every reference to it is a warning naming that missing input, not a design fault, until it is given a source or pinned.',
+    'A reference that becomes judgeable can show findings that were hidden while it could not be judged: the upgrade revealed them rather than caused them.',
     'A member\'s approval is its own lock: its parent never records it.',
     'A lock record whose approval could not be proven unchanged needs one `wairon lock`.',
   ];

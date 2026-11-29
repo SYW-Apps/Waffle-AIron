@@ -65,6 +65,37 @@ describe('a bare external, v6 to v7', () => {
     expect(codes).not.toContain('EXTERNAL_UNRESOLVED');
   });
 
+  it('naming the parent of its declaring member, is given `..` and read live as that parent', () => {
+    const root = tempRoot('wairon-v6v7-anc-');
+    roots.push(root);
+    writeProject(root, 'fam', { members: { core: './core' } });
+    const core = path.join(root, 'core');
+    writeProject(core, 'core', { members: { kid: './kid' } });
+    const kid = path.join(core, 'kid');
+    writeProject(kid, 'kid', { externals: { core: {} } });
+    // kid calls into its parent through the external.
+    writeYamlFile(path.join(kid, '.wai', 'specs', 'kid-core', 'kid-orch', '.index.yaml'), {
+      id: 'kid-orch', name: 'kid-orch', description: 'the orchestrator', subsystem: 'kid-core', componentType: 'Orchestrator',
+      owns: [], dependsOn: ['core::core-orch'], status: 'complete', createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+    writeYamlFile(path.join(kid, '.wai', 'externals.lock.yaml'), { externals: { core: pin('core') } });
+    writeYamlFile(path.join(kid, '.wai', 'externals', 'core.yaml'), { project: 'core' });
+    const plan = upgrade.plan(root);
+    try {
+      const described = plan.steps.flatMap((s) => s.changes.map((c) => c.description));
+      expect(described.some((d) => d.startsWith('core: given its source `..`'))).toBe(true);
+      const foretold = plan.findings.flatMap((f) => f.findings);
+      expect(foretold.some((l) => /never pinned|EXTERNAL_UNRESOLVED|EXTERNAL_CHECK_UNAVAILABLE/.test(l))).toBe(false);
+      expect(upgrade.apply(plan).committed).toBe(true);
+    } finally {
+      upgrade.discard(plan);
+    }
+    invalidateSpecCache();
+    const codes = JSON.stringify(runWithProjectRoot(kid, () => validateProject({} as never)).issues.map((i) => i.code));
+    expect(codes).not.toContain('EXTERNAL_UNRESOLVED');
+    expect(codes).not.toContain('EXTERNAL_CHECK_UNAVAILABLE');
+  });
+
   it('keeps its pin and declaration, and reports it, when no family project answers', () => {
     const { root, core } = family('ghost');
     const plan = upgrade.plan(root);

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { declaredMembers, isPart, parseMemberSource, ProjectConfigSchema } from '../../src/models/project.js';
+import { declaredMembers, isPart, parseMemberSource, ProjectConfigSchema, readExternalSource } from '../../src/models/project.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import { fetch, resolve, head, cacheEntryOf, SourceUnavailable } from '../../src/core/adapters/git-source.js';
 
@@ -58,6 +58,9 @@ describe('the one location grammar (member_declaration.source)', () => {
     expect(parseMemberSource('services/../../elsewhere').problem).toMatch(/inner `\.\.`/);
     expect(parseMemberSource('../admin/../other').problem).toMatch(/inner `\.\.`/);
     expect(parseMemberSource('..').problem).toMatch(/names a directory above the project but no member/);
+    // An external may name a project in an enclosing folder: the parent a member consumes.
+    for (const up of ['..', '../..', '../../']) expect(readExternalSource(up)).toEqual({ source: { path: up } });
+    expect(readExternalSource('../a/../b').problem).toMatch(/inner `..`/);
     expect(parseMemberSource('').problem).toMatch(/empty/);
     expect(parseMemberSource('git@host.example:acme/payments.git').problem).toMatch(/names no commit — write it as "git@host.example:acme\/payments.git#<full commit>"/);
     expect(parseMemberSource('https://host.example/acme/payments.git#main').problem).toMatch(/not a full commit/);
