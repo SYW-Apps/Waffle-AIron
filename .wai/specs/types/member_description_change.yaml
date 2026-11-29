@@ -12,13 +12,13 @@ fields:
     description: The member's alias
     optional: false
   - name: before
-    type: string?
-    description: Its description before the change; none when it had none
-    optional: false
+    type: string
+    description: Its description before the change; absent when it had none
+    optional: true
   - name: after
-    type: string?
-    description: Its description after the change; none when the change cleared it
-    optional: false
+    type: string
+    description: Its description after the change; absent when the change cleared it
+    optional: true
   - name: written
     type: bool
     description: >-
@@ -28,4 +28,4 @@ fields:
 methods: []
 sourcePath: src/core/member-description.ts
 createdAt: '2026-11-29T23:13:23.069Z'
-updatedAt: '2026-11-29T23:13:23.456Z'
+updatedAt: '2026-11-29T23:41:21.903Z'

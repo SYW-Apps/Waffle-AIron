@@ -35,7 +35,10 @@ methods:
     narrative: []
     intent: >-
       In one store update: remove every session in the set read under the lock whose expiresAt is at
-      or before the supplied instant, and return the number removed. A no-op returns zero.
+      or before the supplied instant, or that is idle-expired at it (7 days after its lastSeenAt,
+      else its createdAt, for an SSO session; 12 hours for the built-in super-admin's password
+      session; never for the local-developer session), and return the number removed. A no-op
+      returns zero.
     calls:
       - web_session_store.update
   - name: removeAllForSubject
@@ -47,7 +50,16 @@ methods:
       sessions is a no-op returning zero.
     calls:
       - web_session_store.update
+  - name: renew
+    narrative: []
+    intent: >-
+      In one store update: locate the session by id in the set read under the lock - a missing id is
+      a silent no-op, so a session signed out during its renewal stays gone - and set its renewAt
+      and subject from the renewal, and its providerRefreshToken when the renewal carries one,
+      preserving every other field.
+    calls:
+      - web_session_store.update
 detail: intent
 status: complete
 createdAt: '2026-07-11T11:34:56.490Z'
-updatedAt: '2026-10-23T22:20:58.909Z'
+updatedAt: '2026-11-29T23:36:42.599Z'

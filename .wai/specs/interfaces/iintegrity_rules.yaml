@@ -333,7 +333,9 @@ methods:
       to the pin's own EXTERNAL_CHECK_UNAVAILABLE), and must not share its nameKey with a spec of
       the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec wins every bare reference, so the
       named import can never take effect and says something false — rename one or drop the import).
-      A `*` import shadowed by locals is silent, as a glob import is in Rust. One code, one meaning:
+      A `*` import shadowed by locals is no fault of the declaration, as a glob import yields to a
+      local in Rust: this rule reports nothing for it, and type-ref-scope tells it at each reference
+      that resolves to the local (LOCAL_SHADOWS_IMPORT, a notice). One code, one meaning:
       IMPORT_UNRESOLVED is only a name the producer does not export, IMPORT_SHADOWED_BY_LOCAL only a
       named import a local spec hides. A malformed `use` entry is the declaration's problem
       (EXTERNAL_UNRESOLVED for an external, the member's for a member). The findings name no spec:
@@ -698,14 +700,16 @@ methods:
       silently lands on one type while another type carries that display name and sits at least as
       close to the referrer — the referrer's own subsystem nearest, a project-level type in the
       middle, another subsystem far (shadowed). A third reading is a notice: a bare name that
-      resolves to the bound project's own type while the project also imports that name by an
-      explicit `use` entry (rule_context.importOfName) — the local type wins and the import goes
-      unused there, and the notice names both and which one won, because the winner is otherwise
-      invisible. Never a warning or an error: a local type may hide an import on purpose. Judged for
-      every type position — contract method params and returns, type fields, type-method signatures,
-      signature-type params and returns — and for every L1 and L0 export entry's typeDef, in the
-      draft context of the referring spec, whether or not the referring spec is reached or the type
-      used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.
+      resolves to the bound project's own type while a `*` import of a member or external also
+      supplies that name (rule_context.importOfName) — the local type wins, as a glob import yields
+      to a local in Rust, and the notice names both and which one won, at each reference, because
+      the winner is otherwise invisible. Never a warning or an error: hiding a glob-imported name is
+      legitimate. A NAMED import a local hides is IMPORT_SHADOWED_BY_LOCAL's, an error, on the
+      declaration. Judged for every type position — contract method params and returns, type fields,
+      type-method signatures, signature-type params and returns — and for every L1 and L0 export
+      entry's typeDef, in the draft context of the referring spec, whether or not the referring spec
+      is reached or the type used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report,
+      never this rule's.
     signature: 'typeRefScope(ctx: RuleContext): void'
     returns: void
     params:
@@ -721,8 +725,8 @@ methods:
       - code: LOCAL_SHADOWS_IMPORT
         severity: notice
         summary: >-
-          A bare type name resolves to the project's own type while an explicit `use` import
-          supplies the same name, which then goes unused there
+          A bare type name resolves to the project's own type while a `*` import also supplies that
+          name, which the local type hides there
   - name: typeGroups
     description: >-
       Rule type-groups. Type groups are a tree of folders (group_spec.parent) over a project's
@@ -930,4 +934,4 @@ methods:
           carries credentials — it would be rendered as a clickable link
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-11-29T23:11:58.643Z'
+updatedAt: '2026-11-29T23:35:31.179Z'

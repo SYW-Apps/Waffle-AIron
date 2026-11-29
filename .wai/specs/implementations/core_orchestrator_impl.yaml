@@ -4189,11 +4189,10 @@ methods:
       - stepNumber: 4
         label: readBack
         description: >-
-          Check the text reads back: serialize a members entry holding it the way project.yaml
-          stores one and parse it back; a text that does not read back byte for byte is refused with
-          the reason, nothing written (line breaks and paragraphs survive, since the writer quotes
-          what a folded block would change). before = the stored description, after = the text, or
-          none when it is empty
+          before = the stored description, after = the text, or none when it is empty. The text is
+          stored exactly as given, line breaks and paragraphs included: the configuration writer
+          proves every edit of project.yaml reads back as the document before it replaces the file,
+          so a text that would not read back byte for byte is refused there, nothing written
         type: local
       - stepNumber: 5
         description: Is a write owed?
@@ -4212,4 +4211,4 @@ methods:
         outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:15:34.437Z'
+updatedAt: '2026-11-29T23:41:58.316Z'

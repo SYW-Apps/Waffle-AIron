@@ -1786,10 +1786,10 @@ methods:
       Set, or with an empty text clear, the description of one member the bound project declares, in
       its `members` entry, keeping every other part of the entry (a shorthand entry becomes the long
       form). The text is stored exactly as given, line breaks and paragraphs included: the
-      configuration is serialized and parsed back before it replaces project.yaml, and a description
-      that would not read back equal is refused, writing nothing. Refuses an alias `members` does
-      not declare. A member's description is outside every approval, so nothing re-opens. The same
-      text writes nothing. dryRun answers the change and writes nothing.
+      configuration writer proves the edited project.yaml reads back as the document before it
+      replaces the file, and a description that would not is refused, writing nothing. Refuses an
+      alias `members` does not declare. A member's description is outside every approval, so nothing
+      re-opens. The same text writes nothing. dryRun answers the change and writes nothing.
     signature: 'describeMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
     returns: MemberDescriptionChange
     params:
@@ -1805,4 +1805,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:13:26.620Z'
+updatedAt: '2026-11-29T23:42:00.691Z'

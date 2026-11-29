@@ -18,7 +18,14 @@ methods:
       Return every browser session in the store's set whose subject.userId equals the supplied user
       id, for account views and correlated revocation. Returns an empty list when the user has no
       sessions.
+  - name: listDue
+    narrative: []
+    intent: >-
+      Return every browser session in the store's set that has a providerId, whose renewAt is at or
+      before the supplied time, and that is neither past its expiresAt nor idle-expired (7 days
+      after its lastSeenAt, or its createdAt when it has none) at that time. Returns an empty list
+      when none is due.
 detail: intent
 status: complete
 createdAt: '2026-07-11T11:35:00.991Z'
-updatedAt: '2026-09-15T20:49:09.502Z'
+updatedAt: '2026-11-29T23:36:11.291Z'

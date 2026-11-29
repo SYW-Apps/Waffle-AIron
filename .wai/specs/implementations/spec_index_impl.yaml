@@ -510,15 +510,16 @@ methods:
           Bind every bare name set aside, per root, through the root's imports — local first always
           held, so an import never shadows a local spec (a NAMED import a local spec hides is
           IMPORT_SHADOWED_BY_LOCAL, reported by external-declarations; a `*` import hidden by locals
-          is silent, as in Rust). The candidates are the public names each import supplies: a
-          member's or external's resolved L0 table when the scan read the producer (its `use` names,
-          or every name for `*`), compared by nameKey. An explicit name beats a `*` from another
-          import (the ES-module and Rust idiom); exactly one supplier binds it to that entry's
-          canonical target (exported); two explicit suppliers, or two `*` suppliers and no explicit
-          one, bind nothing (ambiguous, IMPORT_AMBIGUOUS); no supplier the scan read, while an
-          import names an external the scan did not read, keeps the name as written (outside — the
-          owner's gate resolves it against that external's pin); otherwise it is unresolved, with
-          the hint naming a declared external or member whose table exports the key without
+          binds nothing, as in Rust, and type-ref-scope tells it at each such reference as
+          LOCAL_SHADOWS_IMPORT, a notice). The candidates are the public names each import supplies:
+          a member's or external's resolved L0 table when the scan read the producer (its `use`
+          names, or every name for `*`), compared by nameKey. An explicit name beats a `*` from
+          another import (the ES-module and Rust idiom); exactly one supplier binds it to that
+          entry's canonical target (exported); two explicit suppliers, or two `*` suppliers and no
+          explicit one, bind nothing (ambiguous, IMPORT_AMBIGUOUS); no supplier the scan read, while
+          an import names an external the scan did not read, keeps the name as written (outside —
+          the owner's gate resolves it against that external's pin); otherwise it is unresolved,
+          with the hint naming a declared external or member whose table exports the key without
           importing it and the `use` line that would. Nothing outside the root's own alias table is
           ever consulted: no family-wide lookup. Record each as an AuthoredReference of form import
         type: local
@@ -738,4 +739,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-11-23T19:16:55.917Z'
+updatedAt: '2026-11-29T23:35:46.799Z'

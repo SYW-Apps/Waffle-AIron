@@ -61,6 +61,22 @@ methods:
         type: string
     guarantees:
       - atomic
+  - name: renew
+    description: >-
+      Record one successful renewal on a session: its renewAt, its refresh token when the renewal
+      rotated it, and its refreshed subject, persisting the complete set durably then refreshing the
+      owned store. A session gone meanwhile (signed out) is left gone.
+    signature: 'renew(id: string, renewal: SessionRenewal): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+        description: The session id
+      - name: renewal
+        type: SessionRenewal
+        description: What the renewal changes
+    guarantees:
+      - atomic
 status: complete
 createdAt: '2026-07-11T11:32:46.115Z'
-updatedAt: '2026-10-04T10:28:41.837Z'
+updatedAt: '2026-11-29T23:34:38.598Z'

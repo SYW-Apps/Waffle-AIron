@@ -61,9 +61,10 @@ methods:
         targetMethod: resolveEndpoints
       - stepNumber: 8
         description: >-
-          Build the provider authorization URL from the config, the signed state, and redirectUri;
-          the adapter enforces the provider's redirect allowlist, as it does on every sign-in start
-          path
+          Build the provider authorization URL from the config, the signed state, and redirectUri,
+          asking for offline_access, and — for a silent start — prompt=none, so the provider answers
+          at once from its own session without showing a page; the adapter enforces the provider's
+          redirect allowlist, as it does on every sign-in start path
         type: call
         targetComponent: identity_provider_adapter
         targetMethod: buildAuthorizationUrl
@@ -129,107 +130,120 @@ methods:
         targetComponent: identity_provider_adapter
         targetMethod: resolveEndpoints
       - stepNumber: 5
-        description: Exchange the authorization code with the provider for a redacted token summary.
+        description: >-
+          Exchange the authorization code with the provider for its grant: the redacted identity
+          summary, and the refresh and access tokens.
         type: call
         targetComponent: identity_provider_adapter
         targetMethod: exchangeCode
       - stepNumber: 6
         description: >-
-          Verify the provider metadata and resolve it to a Wairon PrincipalSubject (no raw provider
-          tokens).
+          Verify the grant's redacted summary and resolve it to a Wairon PrincipalSubject (no raw
+          provider tokens).
         type: call
         targetComponent: identity_provider_adapter
         targetMethod: resolveSubject
       - stepNumber: 7
+        description: >-
+          When the verified subject carries no display name or no email and the grant has an access
+          token, complete them from the provider's userinfo endpoint (counted only when its sub is
+          the verified subject's); the access token is used for nothing else
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: readProfile
+      - stepNumber: 8
         description: >-
           Read the verified id_token's groups claim from the redacted provider summary (meaningful
           only now — after resolveSubject verified the same summary)
         type: call
         targetComponent: identity_provider_adapter
         targetMethod: resolveGroups
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Decide the SSO-admin membership: in the admin group exactly when the verified groups
           intersect the provider's configured adminGroupClaims (an unset or empty adminGroupClaims
           never matches)
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Look up the hosted user by the resolved subject's issuer and external subject id.
         type: call
         targetComponent: user_repository
         targetMethod: findByExternalSubject
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           If no hosted user matched, provision a first-login record; otherwise use the existing
           user.
         type: branch
         condition: no hosted user matched
-        onFalseStep: 13
-      - stepNumber: 11
+        onFalseStep: 14
+      - stepNumber: 12
         description: >-
           Build a new active first-login HostedUserRecord for the subject — roleBindings = a single
           binding to the built-in 'sso-admin' role at instance scope when in the admin group,
           otherwise empty (an admin assigns roles/permissions afterwards). The sso-admin role grants
           project:admin + project:create instance-wide, never *:*.
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Persist the newly provisioned first-login user record through the user repository.
         type: call
         targetComponent: user_repository
         targetMethod: upsert
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           If the resolved hosted user's status is not active, reject the sign-in (a deactivated user
           may not sign in).
         type: branch
         condition: the resolved hosted user is not active
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 16
+      - stepNumber: 15
         description: Reject the sign-in of a deactivated user.
         type: throw
         error: deactivated user may not sign in
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
-          If the user's roleBindings disagree with the SSO-admin membership, refresh them; otherwise
-          skip the refresh
+          If the user's roleBindings disagree with the SSO-admin membership, or its stored display
+          name or email differ from the subject's, refresh the record; otherwise skip the refresh
         type: branch
         condition: >-
           the user's roleBindings disagree with the SSO-admin membership decided from the verified
           groups claim (in the admin group but missing the sso-admin binding, or out of the group
-          but still holding it)
-        onTrueStep: 16
-        onFalseStep: 17
-      - stepNumber: 16
+          but still holding it), or the record's displayName or email differ from the resolved
+          subject's (a value the subject lacks never clears a stored one)
+        onTrueStep: 17
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
-          Persist the refreshed roleBindings through the user repository: add the built-in sso-admin
-          role binding on entry into the admin group, drop it on exit (server-driven; sso-admin
-          grants project:admin + project:create instance-wide, never *:* — the reservation is
-          preserved)
+          Persist the refreshed record through the user repository: the subject's display name and
+          email, and the roleBindings with the built-in sso-admin role binding added on entry into
+          the admin group and dropped on exit (server-driven; sso-admin grants project:admin +
+          project:create instance-wide, never *:* — the reservation is preserved)
         type: call
         targetComponent: user_repository
         targetMethod: upsert
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Build the new WebSession (session id with the reserved prefix, subject, providerId,
-          createdAt, expiresAt = now + the session TTL); the session carries NO grants — the
-          authentication component resolves the principal's permissionSubject (roleBindings +
-          instanceAdmin) live at authentication. MULTI-DEVICE: prior sessions are left intact, so
-          one principal may hold concurrent browser sessions across devices/tabs; each independently
-          revocable via signOut, and signOutEverywhere revokes them all.
+          createdAt, expiresAt = now + 30 days, renewAt = now + the grant's access-token lifetime
+          bounded to between 1 minute and 1 hour — 15 minutes when the provider states none — and
+          providerRefreshToken = the grant's refresh token when it granted one); the session carries
+          NO grants — the authentication component resolves the principal's permissionSubject
+          (roleBindings + instanceAdmin) live at authentication. MULTI-DEVICE: prior sessions are
+          left intact, so one principal may hold concurrent browser sessions across devices/tabs;
+          each independently revocable via signOut, and signOutEverywhere revokes them all.
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: Persist the new browser session through the web session repository.
         type: call
         targetComponent: web_session_repository
         targetMethod: create
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Record the web.signin event (security) for the signed-in subject, best-effort through the
           identity orchestrator
         type: call
         targetComponent: identity_orchestrator
         targetMethod: auditSignIn
-      - stepNumber: 20
+      - stepNumber: 21
         description: Return the new session id (the portal sets it as the browser session cookie).
         type: return
         outcome: new session id
@@ -386,7 +400,8 @@ methods:
           super-admin subject; the session carries NO grants — the authentication component resolves
           the built-in super-admin's permissionSubject with instanceAdmin = true (the ONLY
           instance-admin, env-anchored, hard-reserved away from user records and minted tokens).
-          expiresAt = now + the session TTL.
+          expiresAt = now + 7 days; it also ends after 12 hours without a request (authentication's
+          idle window).
         type: local
       - stepNumber: 8
         description: Persist the new super-admin browser session through the web session repository
@@ -462,6 +477,143 @@ methods:
         type: return
         outcome: web context
     detail: full
+  - name: renewDueSessions
+    narrative:
+      - stepNumber: 1
+        description: List the SSO sessions due for renewal within the next two minutes
+        type: call
+        targetComponent: web_session_repository
+        targetMethod: listDue
+      - stepNumber: 2
+        description: For each due session, one at a time, so a rotating refresh token is never presented twice
+        type: loop
+        loopKind: forEach
+        over: the due sessions
+        endStep: 3
+      - stepNumber: 3
+        description: Renew it with its provider, counting the sessions that ended
+        type: call
+        targetComponent: web_session_orchestrator
+        targetMethod: renew
+      - stepNumber: 4
+        description: Prune the expired and idle-expired sessions
+        type: call
+        targetComponent: web_session_repository
+        targetMethod: pruneExpired
+      - stepNumber: 5
+        description: Answer how many sessions ended
+        type: return
+        outcome: the number of sessions ended
+  - name: renew
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the session's identity provider; a provider no longer enabled refuses, which ends
+          the session (end)
+        type: call
+        targetComponent: identity_orchestrator
+        targetMethod: resolveEnabledProvider
+      - stepNumber: 2
+        description: Can the session be renewed at all?
+        type: branch
+        condition: >-
+          the provider is still enabled (step 1 did not refuse) and the session holds a refresh
+          token
+        onFalseStep: 15
+      - stepNumber: 3
+        description: Resolve the provider's endpoints
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: resolveEndpoints
+      - stepNumber: 4
+        description: >-
+          Ask the provider to vouch again with the refresh token the session holds (a session
+          holding none ends: end). A refusal (ProviderGrantRefused) ends the session (end); a
+          transient failure keeps it until 15 minutes past its renewAt, answering true, and ends it
+          after (end)
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: refreshGrant
+      - stepNumber: 5
+        description: Did the provider refuse, or stay unreachable past the grace?
+        type: branch
+        condition: >-
+          refreshGrant threw ProviderGrantRefused, or failed transiently at 15 minutes or more past
+          the session's renewAt
+        onTrueStep: 15
+        onFalseStep: 6
+      - stepNumber: 6
+        description: Did it fail transiently within the grace?
+        type: branch
+        condition: refreshGrant failed transiently, less than 15 minutes past the session's renewAt
+        onTrueStep: 14
+        onFalseStep: 7
+      - stepNumber: 7
+        description: Did the grant carry a fresh id_token?
+        type: branch
+        condition: the grant has an identity summary
+        onFalseStep: 10
+      - stepNumber: 8
+        description: Verify it and resolve the subject; a subject other than the session's is a refusal (end)
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: resolveSubject
+      - stepNumber: 9
+        description: Read its groups, for the sso-admin membership, decided as at sign-in
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: resolveGroups
+      - stepNumber: 10
+        label: profile
+        description: >-
+          Complete the display name and email from userinfo with the grant's access token, as at
+          sign-in
+        type: call
+        targetComponent: identity_provider_adapter
+        targetMethod: readProfile
+      - stepNumber: 11
+        description: >-
+          Look up the hosted user; one deactivated, or gone, ends the session (end). When its
+          display name or email, or (with fresh groups) its sso-admin binding, differ, it is
+          upserted, exactly as completeSignIn refreshes it
+        type: call
+        targetComponent: user_repository
+        targetMethod: findByExternalSubject
+      - stepNumber: 12
+        description: Is the hosted user still active?
+        type: branch
+        condition: the hosted user exists and is active
+        onFalseStep: 15
+      - stepNumber: 13
+        description: >-
+          Record the renewal on the session: renewAt = now + the new access-token lifetime (bounded
+          to between 1 minute and 1 hour; 15 minutes when unstated), the rotated refresh token when
+          there is one, and the refreshed subject
+        type: call
+        targetComponent: web_session_repository
+        targetMethod: renew
+      - stepNumber: 14
+        label: alive
+        description: The session lives on
+        type: return
+        outcome: 'true'
+      - stepNumber: 15
+        label: end
+        description: 'End the session: remove it, its refresh token with it'
+        type: call
+        targetComponent: web_session_repository
+        targetMethod: remove
+      - stepNumber: 16
+        description: >-
+          Record web.session.ended (security), naming why: refused by the provider, provider
+          disabled, no refresh token, user deactivated, or the provider unreachable past the grace
+        type: call
+        targetComponent: identity_orchestrator
+        targetMethod: auditSignIn
+      - stepNumber: 17
+        description: The session ended
+        type: return
+        outcome: 'false'
 detail: full
 lint:
   allow:
@@ -474,4 +626,4 @@ lint:
         impossible.)
 status: complete
 createdAt: '2026-07-11T11:36:44.225Z'
-updatedAt: '2026-11-11T21:06:04.507Z'
+updatedAt: '2026-11-29T23:41:20.480Z'

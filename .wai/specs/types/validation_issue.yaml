@@ -75,6 +75,14 @@ fields:
       far), so references into it are folded rather than judged against a hole; the field never
       leaves validation.
     optional: true
+  - name: at
+    type: string
+    description: >-
+      The site within the spec the finding reports, when its rule names one (a method, a step, an
+      export entry): the same value a lint.allow's `at` must name to cover it. Absent on a finding
+      that names no site. Carried on every surface that lists findings, so a repair (doctor's allow
+      relocation) and a reader can tell the site without parsing the message.
+    optional: true
 methods:
   - name: unparsedSentence
     signature: 'unparsedSentence(kind: string, id: string, refusals: list<ValidationIssue>): string?'
@@ -99,4 +107,4 @@ methods:
     symbol: unparsedSpecSentence
 sourcePath: src/core/validation.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-10-30T12:03:34.796Z'
+updatedAt: '2026-11-29T23:35:08.596Z'

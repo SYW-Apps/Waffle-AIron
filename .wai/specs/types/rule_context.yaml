@@ -573,12 +573,13 @@ methods:
     returns: string?
     description: >-
       For a bare name: the `alias::publicName` that a declared member or external of the bound
-      project supplies for it through an explicit `use` entry naming it (compared by nameKey; a
-      member's live table, an external's pin), and the `use` line that imports it, as
-      `alias::publicName (externals.<alias>.use)`; null when no `use` names it. A `*` import is not
-      counted: it takes in whatever the producer exports, not a name the project chose. Read by the
-      type-ref-scope rule to tell that a local type hides a name the project asked to import. Pure
-      over the alias table the context already holds.
+      project supplies for it through a `*` import (its `use` lists `*` and its table exports the
+      name, compared by nameKey; a member's live table, an external's pin), and the `use` line that
+      imports it, as `alias::publicName (<section>.<alias>.use: [*])`; null when no `*` import
+      supplies it. A NAMED import a local spec hides is not counted: that is
+      IMPORT_SHADOWED_BY_LOCAL, an error, already. Read by the type-ref-scope rule to tell that a
+      local type hides a name a glob import brings in. Pure over the alias table the context already
+      holds.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-11-29T23:11:21.351Z'
+updatedAt: '2026-11-29T23:35:04.176Z'
