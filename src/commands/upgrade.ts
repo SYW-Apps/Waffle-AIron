@@ -94,7 +94,8 @@ function printPlan(plan: UpgradePlan): void {
       : !s.stamped && stampOnly ? 'made by wairon 6.0.0, before the major stamp' : `written by major ${s.writtenMajor}${s.stamped ? '' : ' (unstamped)'}`;
     const note = s.state === 'older' ? written : s.state;
     console.log(`  ${s.root}  ${chalk.gray(note)}`);
-    if (s.state === 'older') console.log(`    ${chalk.gray(`project.yaml  waironMajor: ${s.writtenMajor} becomes ${s.runningMajor}`)}`);
+    // An unfinished upgrade is already stamped current: there is no stamp change to show.
+    if (s.state === 'older' && !s.unfinished) console.log(`    ${chalk.gray(`project.yaml  waironMajor: ${s.writtenMajor} becomes ${s.runningMajor}`)}`);
   }
   if (isStampOnly(plan)) {
     console.log(`  ${chalk.gray('Nothing to rewrite: only the major stamp moves.')}`);
@@ -137,7 +138,7 @@ export function reportMarkdown(plan: UpgradePlan): string {
   for (const s of plan.standings) {
     if (s.state === 'older') {
       lines.push(`- \`${s.root}\`: ${s.unfinished ? `an unfinished upgrade from wairon ${s.writtenMajor}` : `written by major ${s.writtenMajor}`}`);
-      lines.push(`  - project.yaml: \`waironMajor: ${s.writtenMajor}\` becomes \`${s.runningMajor}\``);
+      if (!s.unfinished) lines.push(`  - project.yaml: \`waironMajor: ${s.writtenMajor}\` becomes \`${s.runningMajor}\``);
     }
   }
   for (const step of plan.steps) {
