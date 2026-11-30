@@ -82,10 +82,13 @@ methods:
       Resolve a browser session id to a Principal (with its live permissionSubject) — the auth
       bridge that lets the unified web UI reuse every existing endpoint with a session cookie in
       place of a bearer token. Look up the session through the web session repository; reject an
-      absent or expired session, or a DEACTIVATED session user, as unauthenticated. Assemble the
+      absent, expired or idle-expired session (idle 7 days for SSO, 12 hours for the built-in
+      super-admin's password session), or a DEACTIVATED session user, as unauthenticated. A session
+      in use is kept alive: its lastSeenAt moves to now at most once a minute. Assemble the
       Principal from the session's stored PrincipalSubject and resolved permissionSubject;
       instanceAdmin compares the subject against the persisted boot-reserved super-admin UUID (or,
-      under devMode, the local-developer UUID). Performs no authorization routing itself.
+      under devMode, the local-developer UUID). Performs no authorization routing itself, and never
+      talks to an identity provider: the renewal timer does that.
     signature: 'authenticateSession(sessionId: string): Principal'
     returns: Principal
     params:
@@ -149,4 +152,4 @@ methods:
         description: The user id a legacy record carries, if any.
 status: complete
 createdAt: '2026-07-04T12:49:50.542Z'
-updatedAt: '2026-10-23T22:13:05.102Z'
+updatedAt: '2026-11-29T23:36:40.784Z'

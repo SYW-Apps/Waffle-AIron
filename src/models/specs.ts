@@ -2969,6 +2969,11 @@ const leadsToItself = (group: GroupSpec, all: readonly GroupSpec[]): boolean => 
 };
 const dirOf = (p: string): string => { const q = slashes(p); const i = q.lastIndexOf('/'); return i < 0 ? '' : q.slice(0, i); };
 const baseOf = (p: string): string => { const q = slashes(p); return q.slice(q.lastIndexOf('/') + 1); };
+/** The folder a top-level group belongs in: its id, inside the nearest ancestor folder named `types` of its file (its home's types folder); undefined when no ancestor is one. */
+const topLevelDir = (file: string, id: string): string | undefined => {
+  for (let d = dirOf(file); d !== ''; d = dirOf(d)) if (baseOf(d) === 'types') return `${d}/${id}`;
+  return undefined;
+};
 const sameFolder = (a: string, b: string): boolean => slashes(a).toLowerCase() === slashes(b).toLowerCase();
 
 /**
@@ -2992,12 +2997,12 @@ export function misplacedGroupFiles(groups: readonly GroupSpec[], groupFiles: Re
     const folder = dirOf(file);
     const parentFile = g.parent !== undefined ? groupFiles[g.parent] : undefined;
     if (baseOf(folder) !== g.id) {
-      out.push({ kind: 'group', id: g.id, file, expectedDir: parentFile ? `${dirOf(dirOf(parentFile))}/${g.parent}/${g.id}` : undefined, reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
+      out.push({ kind: 'group', id: g.id, file, expectedDir: parentFile ? `${dirOf(dirOf(parentFile))}/${g.parent}/${g.id}` : topLevelDir(file, g.id), reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
     } else if (parentFile !== undefined) {
       const wanted = `${dirOf(parentFile)}/${g.id}`;
       if (!sameFolder(folder, wanted)) out.push({ kind: 'group', id: g.id, file, expectedDir: wanted, reason: `group "${g.id}" sits in ${folder}, not inside its parent "${g.parent}" (${dirOf(parentFile)})` });
     } else if (baseOf(dirOf(folder)) !== 'types') {
-      out.push({ kind: 'group', id: g.id, file, reason: `top-level group "${g.id}" sits in ${folder}, not directly in a types folder` });
+      out.push({ kind: 'group', id: g.id, file, expectedDir: topLevelDir(file, g.id), reason: `top-level group "${g.id}" sits in ${folder}, not directly in a types folder` });
     }
   }
   for (const t of types) {

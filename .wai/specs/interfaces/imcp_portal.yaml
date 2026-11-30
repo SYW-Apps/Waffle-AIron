@@ -1606,6 +1606,33 @@ methods:
       method: tools/call sdd_configure_project
     guarantees:
       - idempotent
+  - name: updateMember
+    description: >-
+      Tool (scope: tree, a write): set, or with an empty text clear, the description of one member
+      the bound project declares in .wai/project.yaml `members`, keeping every other part of its
+      entry. The text is stored exactly as given, line breaks and paragraphs included, and is
+      refused, writing nothing, if it would not read back equal. A member's description documents
+      the family; it is outside every approval, so nothing is re-locked. Use it instead of editing
+      .wai/project.yaml by hand. Answers the description before and after. dryRun writes nothing.
+      Moving a git member's pin is the human's `wairon member update`.
+    signature: 'updateMember(alias: string, description: string, dryRun?: bool): MemberDescriptionChange'
+    returns: MemberDescriptionChange
+    params:
+      - name: alias
+        type: string
+        description: The member's alias
+      - name: description
+        type: string
+        description: The new description; empty clears it
+      - name: dryRun
+        type: bool
+        description: Answer the change and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_update_member
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-27T22:43:23.199Z'
+updatedAt: '2026-11-29T23:14:29.589Z'

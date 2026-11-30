@@ -89,10 +89,25 @@ export const typeGroupsRule: SddRule = {
     const misplaced = misplacedGroupFiles(groups, ctx.groupFiles ?? {}, ctx.typeFiles ?? {}, ctx.types);
     for (const m of misplaced) {
       if (m.kind === 'type' && !ctx.isSpecInScope(m.id)) continue;
+      const norm = (p: string): string => p.split('\\').join('/').toLowerCase();
+      const shown = (p: string): string => { const q = p.split('\\').join('/'); const i = q.indexOf('.wai/'); return i >= 0 ? q.slice(i) : q; };
+      let fix: string;
+      if (m.expectedDir === undefined) {
+        fix = 'No folder can be named for it (no `types` folder above it, or a broken parent chain): move it by hand';
+      } else {
+        const dest = norm(m.expectedDir);
+        // The destination is taken when another group's or type's file already sits in it.
+        const taken = m.kind === 'group'
+          ? [...Object.entries(ctx.groupFiles ?? {}), ...Object.entries(ctx.typeFiles ?? {})].some(([id, f]) => id !== m.id && (norm(f).startsWith(dest + '/')))
+          : false;
+        fix = taken
+          ? `Its destination ${shown(m.expectedDir)} is already taken, so \`wairon doctor --fix\` leaves it: move it by hand`
+          : `\`wairon doctor --fix\` moves it to ${shown(m.expectedDir)}`;
+      }
       ctx.addIssue(
         'warning',
         'TYPE_GROUP_MISPLACED',
-        `${m.reason}. \`wairon doctor --fix\` moves the file; nothing resolves through the folder, so the design is unaffected.`,
+        `${m.reason}. ${fix}; nothing resolves through the folder, so the design is unaffected.`,
         m.id,
       );
     }

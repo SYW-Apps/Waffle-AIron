@@ -1,7 +1,8 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import type { WebSession } from './types.js';
+import type { SessionRenewal, WebSession } from './types.js';
+import { isSessionIdleExpired } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Web Session Repository (sdd_host)
@@ -185,18 +186,40 @@ class WebSessionRegistry {
 
   /**
    * Remove every session whose expiresAt is at or before the supplied instant,
-   * persist and swap the reduced set, and return the number removed. A no-op
-   * returns zero without rewriting unchanged state.
+   * or that is idle-expired at it (7 days after its lastSeenAt, else createdAt,
+   * for an SSO session; 12 hours for a password session; never for the
+   * local-developer session), persist and swap the reduced set, and return the
+   * number removed. A no-op returns zero without rewriting unchanged state.
    */
   pruneExpired(now: string): number {
     const nowMs = Date.parse(now);
     let removed = 0;
     this.store.update((sessions) => {
-      const next = sessions.filter((s) => Date.parse(s.expiresAt) > nowMs);
+      const next = sessions.filter((s) => Date.parse(s.expiresAt) > nowMs && !isSessionIdleExpired(s, nowMs));
       removed = sessions.length - next.length;
       return removed > 0 ? next : sessions;
     });
     return removed;
+  }
+
+  /**
+   * Record one successful renewal on a session: set its renewAt and subject, and
+   * its providerRefreshToken when the renewal carries one, preserving every other
+   * field. A session gone meanwhile (signed out) is left gone.
+   */
+  renew(id: string, renewal: SessionRenewal): void {
+    this.store.update((sessions) => {
+      const idx = sessions.findIndex((s) => s.id === id);
+      if (idx === -1) return sessions;
+      const next = [...sessions];
+      next[idx] = {
+        ...sessions[idx],
+        renewAt: renewal.renewAt,
+        subject: renewal.subject,
+        ...(renewal.providerRefreshToken ? { providerRefreshToken: renewal.providerRefreshToken } : {}),
+      };
+      return next;
+    });
   }
 }
 
@@ -215,6 +238,22 @@ class WebSessionIndex {
    *  account views and correlated revocation; empty when the user has none. */
   listBySubject(userId: string): WebSession[] {
     return this.store.all().filter((s) => s.subject.userId === userId);
+  }
+
+  /** Every SSO session (one with a providerId) whose renewAt is at or before
+   *  `before` and which is neither expired nor idle-expired at it. */
+  listDue(before: string): WebSession[] {
+    const beforeMs = Date.parse(before);
+    return this.store
+      .all()
+      .filter(
+        (s) =>
+          !!s.providerId &&
+          !!s.renewAt &&
+          Date.parse(s.renewAt) <= beforeMs &&
+          Date.parse(s.expiresAt) > beforeMs &&
+          !isSessionIdleExpired(s, beforeMs),
+      );
   }
 }
 
@@ -240,7 +279,7 @@ export function removeWebSession(dataDir: string, id: string): void {
   new WebSessionRegistry(new WebSessionStore(dataDir)).remove(id);
 }
 
-/** Delete sessions at or past their expiresAt; returns the count removed (atomic). */
+/** Delete sessions at or past their expiresAt or idle-expired; returns the count removed (atomic). */
 export function pruneExpiredWebSessions(dataDir: string, now: string): number {
   return new WebSessionRegistry(new WebSessionStore(dataDir)).pruneExpired(now);
 }
@@ -263,4 +302,16 @@ export function listWebSessionsBySubject(dataDir: string, userId: string): WebSe
   const store = new WebSessionStore(dataDir);
   store.load();
   return new WebSessionIndex(store).listBySubject(userId);
+}
+
+/** Record one successful provider renewal on a session through the facade (atomic). */
+export function renewWebSession(dataDir: string, id: string, renewal: SessionRenewal): void {
+  new WebSessionRegistry(new WebSessionStore(dataDir)).renew(id, renewal);
+}
+
+/** Return every SSO session due for renewal by the given time. */
+export function listDueWebSessions(dataDir: string, before: string): WebSession[] {
+  const store = new WebSessionStore(dataDir);
+  store.load();
+  return new WebSessionIndex(store).listDue(before);
 }

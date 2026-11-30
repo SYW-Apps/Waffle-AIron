@@ -32,7 +32,7 @@ function send(path: string, init: RequestInit): Promise<Response> {
  * /web/dev-login route (404 on a hosted instance) to re-establish the session, and
  * is sent once more when it did. A hosted 401 is returned unchanged.
  */
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+async function requestOnce(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await send(path, init);
   const method = (init.method ?? 'GET').toUpperCase();
   if (res.status !== 401 || method === 'GET' || method === 'HEAD') return res;
@@ -44,6 +44,30 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
   if (renewed.status === 404) return res;
   return send(path, init);
+}
+
+/** Requests whose 401 is their own answer (a wrong password, no session to end),
+ *  not a session that ended. */
+const OWN_401 = /^\/web\/(login|login-options|logout|sso\/|dev-login)/;
+
+let unauthorizedHandler: (() => void) | undefined;
+
+/**
+ * Register what happens when ANY request is answered 401 — the session ended, not
+ * only on first load. The session provider flips the app to signed-out (and starts
+ * a silent re-sign-in for an SSO user). Returns the function that unregisters it.
+ */
+export function onUnauthorized(handler: () => void): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = undefined;
+  };
+}
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await requestOnce(path, init);
+  if (res.status === 401 && !OWN_401.test(path)) unauthorizedHandler?.();
+  return res;
 }
 
 /** GET → parsed JSON. Throws ApiError(status) on a non-2xx, preferring the

@@ -10,10 +10,13 @@ import {
   resolveEndpoints,
   buildAuthorizationUrl,
   exchangeCode,
+  refreshGrant,
+  readProfile,
   resolveSubject,
   __clearIdpCaches,
 } from '../../src/server/idp.js';
-import type { IdentityProviderConfig, ProviderEndpoints } from '../../src/server/types.js';
+import { ProviderGrantRefused } from '../../src/server/errors.js';
+import type { IdentityProviderConfig, PrincipalSubject, ProviderEndpoints } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
 // Tests for the OIDC Identity Provider Adapter (sdd_host). A stub OIDC provider
@@ -67,6 +70,9 @@ function claims(over: Record<string, unknown> = {}): Record<string, unknown> {
 const received: { path?: string; contentType?: string; body: Record<string, string> } = { body: {} };
 // The response the stub /token endpoint returns; each test may override it.
 let tokenResponse: () => { status: number; json: unknown } = () => ({ status: 200, json: {} });
+// The response the stub /userinfo endpoint returns (and the bearer it last saw).
+let userinfoResponse: () => { status: number; json: unknown } = () => ({ status: 200, json: {} });
+let userinfoBearer: string | undefined;
 
 let server: Server;
 let issuerUrl: string;
@@ -94,6 +100,13 @@ beforeAll(async () => {
       if (req.method === 'GET' && url.pathname === '/jwks') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ keys: [JWK] }));
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/userinfo') {
+        userinfoBearer = req.headers.authorization;
+        const r = userinfoResponse();
+        res.writeHead(r.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r.json));
         return;
       }
       if (req.method === 'POST' && url.pathname === '/token') {
@@ -135,6 +148,8 @@ afterEach(() => {
   received.body = {};
   received.path = undefined;
   received.contentType = undefined;
+  userinfoBearer = undefined;
+  userinfoResponse = () => ({ status: 200, json: {} });
 });
 
 function cfg(overrides: Partial<IdentityProviderConfig> = {}): IdentityProviderConfig {
@@ -214,8 +229,18 @@ describe('buildAuthorizationUrl', () => {
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('client_id')).toBe(CLIENT_ID);
     expect(url.searchParams.get('redirect_uri')).toBe('https://app.example/callback');
-    expect(url.searchParams.get('scope')).toBe('openid email profile');
+    expect(url.searchParams.get('scope')).toBe('openid email profile offline_access');
     expect(url.searchParams.get('state')).toBe('opaque-state-123');
+    expect(url.searchParams.has('prompt')).toBe(false);
+  });
+
+  it('a silent start adds prompt=none', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    const url = new URL(buildAuthorizationUrl(cfg(), endpoints, 's', 'https://app.example/callback', true));
+    expect(url.searchParams.get('prompt')).toBe('none');
+    expect(url.searchParams.get('scope')).toBe('openid email profile offline_access');
+    const loud = new URL(buildAuthorizationUrl(cfg(), endpoints, 's', 'https://app.example/callback', false));
+    expect(loud.searchParams.has('prompt')).toBe(false);
   });
 
   it('honors an explicit public authorization endpoint override', async () => {
@@ -235,7 +260,11 @@ describe('buildAuthorizationUrl', () => {
 describe('exchangeCode', () => {
   it('POSTs the code+secret form to the back-channel token endpoint and returns a redacted summary', async () => {
     const endpoints = await resolveEndpoints(cfg());
-    const summaryStr = await exchangeCode(cfg(), endpoints, 'auth-code-1', 'https://app.example/callback');
+    const grant = await exchangeCode(cfg(), endpoints, 'auth-code-1', 'https://app.example/callback');
+    const summaryStr = grant.metadata as string;
+    // The tokens ride BESIDE the redacted summary, never inside it.
+    expect(grant.refreshToken).toBe('REFRESH-XYZ');
+    expect(grant.accessToken).toBe('ACCESS-XYZ');
 
     // The provider received the correct form-encoded grant on /token.
     expect(received.path).toBe('/token');
@@ -280,10 +309,144 @@ describe('exchangeCode', () => {
       status: 200,
       json: { id_token: signIdToken(claims({ sub: 'user-777', email: 'carol@corp.example', name: 'Carol' })), token_type: 'Bearer' },
     });
-    const summary = await exchangeCode(cfg({ allowedDomains: ['corp.example'] }), endpoints, 'code', 'https://app.example/callback');
-    const subject = await resolveSubject(cfg({ allowedDomains: ['corp.example'] }), endpoints, summary);
+    const grant = await exchangeCode(cfg({ allowedDomains: ['corp.example'] }), endpoints, 'code', 'https://app.example/callback');
+    const subject = await resolveSubject(cfg({ allowedDomains: ['corp.example'] }), endpoints, grant.metadata as string);
     expect(subject.externalSubject).toBe('user-777');
     expect(subject.email).toBe('carol@corp.example');
+  });
+});
+
+// ── refreshGrant ──────────────────────────────────────────────────────────────
+
+describe('refreshGrant', () => {
+  it('POSTs the refresh_token grant and answers a rotated token, access token and lifetime', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    tokenResponse = () => ({
+      status: 200,
+      json: { access_token: 'ACCESS-2', refresh_token: 'REFRESH-2', expires_in: 300, token_type: 'Bearer' },
+    });
+    const grant = await refreshGrant(cfg(), endpoints, 'REFRESH-1');
+    expect(received.body.grant_type).toBe('refresh_token');
+    expect(received.body.refresh_token).toBe('REFRESH-1');
+    expect(received.body.client_id).toBe(CLIENT_ID);
+    expect(received.body.client_secret).toBe(SECRET_VALUE);
+    expect(grant).toEqual({ metadata: null, refreshToken: 'REFRESH-2', accessToken: 'ACCESS-2', expiresIn: 300 });
+    expect(grant.metadata).toBeNull(); // no id_token, no summary
+  });
+
+  it('summarizes an id_token the provider sends, redacted like exchangeCode', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    tokenResponse = () => ({
+      status: 200,
+      json: { access_token: 'ACCESS-2', id_token: signIdToken(claims({ groups: ['ops'] })), token_type: 'Bearer' },
+    });
+    const grant = await refreshGrant(cfg(), endpoints, 'REFRESH-1');
+    expect(grant.refreshToken).toBeNull(); // a provider that does not rotate leaves it out
+    const summary = JSON.parse(grant.metadata as string);
+    expect(summary.idTokenClaims.groups).toEqual(['ops']);
+    expect(grant.metadata).not.toContain('ACCESS-2');
+  });
+
+  it.each([
+    [400, 'invalid_grant'],
+    [401, 'invalid_grant'],
+    [400, 'unauthorized_client'],
+  ])('a %i answering %s is a refusal (ProviderGrantRefused)', async (status, error) => {
+    const endpoints = await resolveEndpoints(cfg());
+    tokenResponse = () => ({ status, json: { error, hint: 'do-not-leak' } });
+    let thrown: unknown;
+    try {
+      await refreshGrant(cfg(), endpoints, 'REFRESH-1');
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(ProviderGrantRefused);
+    expect((thrown as Error).message).not.toContain('REFRESH-1');
+    expect((thrown as Error).message).not.toContain('do-not-leak');
+  });
+
+  it('a 5xx, another 4xx error, an unreadable answer and an unreachable provider are transient, not refusals', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    const transient = async (): Promise<unknown> => {
+      try {
+        await refreshGrant(cfg(), endpoints, 'REFRESH-1');
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    };
+    tokenResponse = () => ({ status: 503, json: { error: 'invalid_grant' } });
+    let err = await transient();
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ProviderGrantRefused);
+    tokenResponse = () => ({ status: 400, json: { error: 'invalid_request' } });
+    err = await transient();
+    expect(err).not.toBeInstanceOf(ProviderGrantRefused);
+    tokenResponse = () => ({ status: 200, json: 'not a token answer' });
+    err = await transient();
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ProviderGrantRefused);
+    err = await (async () => {
+      try {
+        await refreshGrant(cfg(), { ...endpoints, tokenEndpoint: 'http://127.0.0.1:1/token' }, 'REFRESH-1');
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    })();
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ProviderGrantRefused);
+    expect((err as Error).message).not.toContain('REFRESH-1');
+  });
+});
+
+// ── readProfile ───────────────────────────────────────────────────────────────
+
+describe('readProfile', () => {
+  const bare: PrincipalSubject = { userId: 'sso:authentik-corp:user-123', kind: 'human', issuer: 'authentik-corp', externalSubject: 'user-123' };
+
+  it('fills a missing name and email from userinfo with the access token as the bearer', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    userinfoResponse = () => ({ status: 200, json: { sub: 'user-123', name: 'Alice A', email: 'alice@corp.example' } });
+    const out = await readProfile(cfg(), endpoints, 'ACCESS-1', bare);
+    expect(out.displayName).toBe('Alice A');
+    expect(out.email).toBe('alice@corp.example');
+    expect(userinfoBearer).toBe('Bearer ACCESS-1');
+  });
+
+  it('falls back to the given and family name, then preferred_username', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    userinfoResponse = () => ({ status: 200, json: { sub: 'user-123', given_name: 'Alice', family_name: 'A' } });
+    expect((await readProfile(cfg(), endpoints, 'T', bare)).displayName).toBe('Alice A');
+    userinfoResponse = () => ({ status: 200, json: { sub: 'user-123', preferred_username: 'alice' } });
+    expect((await readProfile(cfg(), endpoints, 'T', bare)).displayName).toBe('alice');
+  });
+
+  it('ignores an answer whose sub is not the subject', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    userinfoResponse = () => ({ status: 200, json: { sub: 'someone-else', name: 'Mallory', email: 'm@evil.example' } });
+    expect(await readProfile(cfg(), endpoints, 'T', bare)).toEqual(bare);
+  });
+
+  it('a value the verified id_token already carried wins', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    userinfoResponse = () => ({ status: 200, json: { sub: 'user-123', name: 'Userinfo Name', email: 'userinfo@corp.example' } });
+    const out = await readProfile(cfg(), endpoints, 'T', { ...bare, displayName: 'Token Name' });
+    expect(out.displayName).toBe('Token Name');
+    expect(out.email).toBe('userinfo@corp.example'); // only what the subject lacked is filled
+  });
+
+  it('answers the subject unchanged on a failed call, with no userinfo endpoint, or when nothing is missing', async () => {
+    const endpoints = await resolveEndpoints(cfg());
+    userinfoResponse = () => ({ status: 500, json: {} });
+    expect(await readProfile(cfg(), endpoints, 'T', bare)).toEqual(bare);
+    const { userinfoEndpoint: _drop, ...noInfo } = endpoints;
+    void _drop;
+    expect(await readProfile(cfg(), noInfo as ProviderEndpoints, 'T', bare)).toEqual(bare);
+    userinfoBearer = undefined;
+    const full = { ...bare, displayName: 'N', email: 'n@corp.example' };
+    expect(await readProfile(cfg(), endpoints, 'T', full)).toEqual(full);
+    expect(userinfoBearer).toBeUndefined(); // nothing to read, so nothing was called
   });
 });
 

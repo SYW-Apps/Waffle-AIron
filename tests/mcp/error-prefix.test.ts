@@ -50,6 +50,7 @@ const REFUSALS: [string, Record<string, unknown>][] = [
   ['sdd_move_member', { alias: 'nowhere', newPath: 'x' }],
   ['sdd_externalize_subsystem', { subsystem: 'nowhere', path: 'x' }],
   ['sdd_internalize_member', { alias: 'nowhere' }],
+  ['sdd_update_member', { alias: 'nowhere', description: 'x' }],
   ['sdd_rename_component', { id: 'nowhere', newId: 'somewhere' }],
   ['sdd_rename_method', { id: 'shop_portal', method: 'nothing', newName: 'something' }],
   ['sdd_rename_type', { id: 'nowhere', newId: 'somewhere' }],

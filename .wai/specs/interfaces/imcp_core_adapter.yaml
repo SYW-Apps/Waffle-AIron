@@ -464,6 +464,11 @@ methods:
     signature: 'loadInterfaceSpecs(): list<InterfaceSpec>'
     returns: list<InterfaceSpec>
     params: []
+  - name: describeMember
+    description: >-
+      Calls describeMember on the core portal: set or clear one member's description (the
+      sdd_update_member tool).
+    signatureFrom: spec_maintenance_portal.describeMember
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-24T08:58:57.881Z'
+updatedAt: '2026-11-29T23:14:19.078Z'

@@ -101,7 +101,7 @@ import { removeExternal as dropExternal, updateExternalUse as changeExternalUse 
 import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from './adapters/surfaces.js';
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
-import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings } from './configuration.js';
+import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
 import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
@@ -1169,6 +1169,7 @@ const validationIssueOutput = {
   message: z.string().describe('What is wrong, named.'),
   agentId: z.string().optional().describe('The agent the finding concerns, when it concerns one.'),
   specId: z.string().optional().describe('The spec the finding concerns, when it concerns one.'),
+  at: z.string().optional().describe('The site inside the spec the finding reports, when its rule names one (a contract method, an import edge): the value a lint.allow `at` must name to cover it.'),
   draftContext: z.boolean().optional().describe(
     'True when the finding was raised against a draft/design spec — what the --ci gate waives.',
   ),
@@ -4465,6 +4466,34 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
         return structured(text, { ...revision });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ alias: string; description: string; dryRun?: boolean }>(server,
+    'sdd_update_member',
+    {
+      description: 'Set, or with an empty text clear, the description of one member the bound project declares in .wai/project.yaml `members`, keeping every other part of its entry. The text is stored exactly as given, line breaks and paragraphs included, and is refused, writing nothing, if it would not read back equal. A member\'s description documents the family; it is outside every approval, so nothing is re-locked. Use it instead of editing .wai/project.yaml by hand. Answers the description before and after. dryRun writes nothing. Moving a git member\'s pin is the human\'s `wairon member update`. A tree-scoped write.',
+      inputSchema: {
+        alias: z.string().min(1).describe('The member\'s alias'),
+        description: z.string().describe('The new description; empty clears it'),
+        dryRun: z.boolean().optional().describe('Answer the change and write nothing'),
+      },
+    },
+    ({ alias, description, dryRun }) => {
+      try {
+        const change = reviseMember(alias, description, dryRun ?? false);
+        const head = !change.written
+          ? (dryRun ? 'Dry run: nothing was written.' : 'The description already reads that way: nothing was written.')
+          : `Wrote the description of "${alias}" to .wai/project.yaml.`;
+        const text = [
+          head,
+          'A member\'s description is outside every approval: nothing re-opens, no re-lock is owed.',
+          JSON.stringify({ before: change.before ?? null, after: change.after ?? null }, null, 2),
+        ].join('\n');
+        return structured(text, { ...change, approvalMoves: [] });
       } catch (e) {
         return errMessage(e);
       }

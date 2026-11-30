@@ -22,11 +22,12 @@ fields:
   - name: version
     type: string
     description: >-
-      The wairon version the development server process runs, which the settings panel shows as a
-      small tag. It is the version the process started with, so a server left running across an
-      install still names the older version; absent on a hosted instance
+      The wairon version the development server process runs, which the settings panel shows as one
+      centered line at its foot (`wairon <version>`). It is the version the process started with, so
+      a server left running across an install still names the older version; absent on a hosted
+      instance
     optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-10-23T22:28:13.712Z'
-updatedAt: '2026-11-29T10:47:19.568Z'
+updatedAt: '2026-11-29T23:11:12.622Z'

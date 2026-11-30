@@ -274,10 +274,12 @@ methods:
         outcome: unauthenticated
       - stepNumber: 4
         description: >-
-          If the session has expired (now is at or after its expiresAt), resolve to an
-          unauthenticated principal
+          If the session has expired — now is at or after its expiresAt, or it is idle-expired: now
+          is at or after its lastSeenAt (else its createdAt) plus its idle window, 7 days for an SSO
+          session (one with a providerId), 12 hours for the built-in super-admin's password session,
+          none for the local-developer session — resolve to an unauthenticated principal
         type: branch
-        condition: the session has expired
+        condition: the session has expired or is idle-expired
         onTrueStep: 5
         onFalseStep: 6
       - stepNumber: 5
@@ -308,6 +310,13 @@ methods:
           user is never instanceAdmin.
         type: local
       - stepNumber: 9
+        description: >-
+          Keep the session alive while it is used: when its lastSeenAt is absent or a minute or more
+          old, move it to now (at most one write a minute per session)
+        type: call
+        targetComponent: web_session_repository
+        targetMethod: touch
+      - stepNumber: 10
         description: Return the resolved Principal
         type: return
         outcome: authenticated principal
@@ -491,4 +500,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-10-27T22:54:53.900Z'
+updatedAt: '2026-11-29T23:36:36.487Z'

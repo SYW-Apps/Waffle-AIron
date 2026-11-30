@@ -1277,6 +1277,51 @@ export interface WebSession {
   /** Optional correlated user-bound token id, for correlated revocation; never
    *  a raw token. Unset when the session itself is the credential. */
   tokenId?: string;
+  /** SSO only: ISO-8601 time by which the identity provider must vouch for the
+   *  session again. Absent on a password session. */
+  renewAt?: string;
+  /** SSO only: the provider's refresh token, replaced whenever a renewal rotates
+   *  it. Never projected, listed, logged or returned by any API. */
+  providerRefreshToken?: string;
+}
+
+/** What one successful renewal with the identity provider changes on an SSO
+ *  browser session. */
+export interface SessionRenewal {
+  /** ISO-8601 time by which the provider must vouch again. */
+  renewAt: string;
+  /** The refresh token to hold from now on; null keeps the one held. */
+  providerRefreshToken: string | null;
+  /** The session's subject with display name and email as the provider now states them. */
+  subject: PrincipalSubject;
+}
+
+/** An SSO session ends this long after its last request. */
+export const SSO_SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+/** A built-in password session ends this long after its last request. */
+export const PASSWORD_SESSION_IDLE_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+/**
+ * The idle window of a session, or null when it has none. An SSO session (one
+ * with a providerId) is the provider's: 7 days. The local-developer session of
+ * `wairon dev` (a local-issuer session narrowed to one project, never '*') has
+ * none. Any other session is the built-in super-admin's password session: 12
+ * hours. Shared by authentication, the registry's prune and the index's due list.
+ */
+export function sessionIdleWindowMs(session: WebSession): number | null {
+  if (session.providerId) return SSO_SESSION_IDLE_MS;
+  if (session.subject?.issuer === 'local' && !(session.projects ?? []).includes('*')) return null;
+  return PASSWORD_SESSION_IDLE_MS;
+}
+
+/** True when the session is idle-expired at `nowMs`: its idle window has passed
+ *  since its lastSeenAt (else its createdAt). */
+export function isSessionIdleExpired(session: WebSession, nowMs: number): boolean {
+  const window = sessionIdleWindowMs(session);
+  if (window === null) return false;
+  const last = Date.parse(session.lastSeenAt ?? session.createdAt);
+  if (!Number.isFinite(last)) return false;
+  return nowMs >= last + window;
 }
 
 /** What a node of the web UI's architecture graph stands for. */

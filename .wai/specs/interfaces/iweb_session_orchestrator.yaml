@@ -20,13 +20,20 @@ methods:
       through the identity provider adapter, append a best-effort web.signin.start (info) audit
       event, and return the authorization URL. Unauthenticated by nature; no caller credential is
       required or accepted.
-    signature: 'startSignIn(providerId: string, redirectUri: string): async string'
+    signature: 'startSignIn(providerId: string, redirectUri: string, silent?: bool): async string'
     returns: async string
     params:
       - name: providerId
         type: string
       - name: redirectUri
         type: string
+      - name: silent
+        type: bool
+        description: >-
+          Ask the provider to answer without showing a page (prompt=none): the web app's re-sign-in
+          after a session ended, which returns the user signed in from the provider's own live
+          session, or with login_required
+        optional: true
   - name: completeSignIn
     description: >-
       Complete a browser SSO sign-in: verify the signed SSO state via the single signing authority
@@ -128,6 +135,41 @@ methods:
     signature: 'getLoginOptions(): WebLoginOptions'
     returns: WebLoginOptions
     params: []
+  - name: renewDueSessions
+    description: >-
+      The host's session renewal timer, once a minute: take every SSO session due for renewal within
+      the next two minutes to its identity provider (renewSession, one at a time, so a rotating
+      refresh token is never presented twice), and prune the expired and idle-expired sessions.
+      Answers how many sessions it ended. Renewing ahead of renewAt means a request never waits on
+      the provider and never sees a session lapse mid-use; a user the provider stops vouching for is
+      signed out within a renewal interval.
+    signature: 'renewDueSessions(): async int'
+    returns: async int
+    params: []
+    invokedBy:
+      kind: runtime
+      caller: the hosted server's session renewal timer, started with the listener, every minute
+  - name: renew
+    description: >-
+      Ask the session's identity provider to vouch for it again with the refresh token it holds
+      (identity_provider_adapter.refreshGrant). The provider refusing (invalid_grant: expired or
+      revoked, the user deactivated or signed out there), the provider no longer enabled, the
+      session holding no refresh token, or the hosted user deactivated ends the session, with a
+      best-effort web.session.ended (security) audit event naming why. A transient failure (the
+      provider unreachable) keeps the session and is retried by the next tick, until 15 minutes past
+      its renewAt, when it ends. On success the session's renewAt moves on by the new access-token
+      lifetime (bounded to between 1 minute and 1 hour; 15 minutes when unstated), a rotated refresh
+      token replaces the held one, and the subject's display name and email, and the user record's
+      sso-admin binding when the grant carries a fresh id_token with groups, are refreshed exactly
+      as at sign-in. Answers whether the session is still alive.
+    signature: 'renew(session: WebSession): async bool'
+    returns: async bool
+    params:
+      - name: session
+        type: WebSession
+        description: The SSO session to renew
+    previousNames:
+      - iweb_session_orchestrator.renewSession
 status: complete
 createdAt: '2026-07-11T11:33:17.127Z'
-updatedAt: '2026-10-19T22:11:37.037Z'
+updatedAt: '2026-11-29T23:41:20.059Z'

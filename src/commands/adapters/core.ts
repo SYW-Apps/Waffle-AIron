@@ -17,6 +17,8 @@ export {
   moveMember,
   // `wairon member update` (stage 8): a git member's pinned commit moved.
   advanceMember,
+  // `wairon member update --description`: a member's description set or cleared.
+  describeMember,
   composeAgentBrief,
   exportSpecTree,
   importSpecTree,
@@ -43,6 +45,8 @@ export {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
+  // `wairon doctor --fix` (spec_maintenance_portal relocateMethodAllows).
+  relocateMethodAllows,
   renderDiagram,
   // `wairon diagram --types | --group <id>` (spec_tree_portal renderTypeDiagrams).
   renderTypeDiagrams,

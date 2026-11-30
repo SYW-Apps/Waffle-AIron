@@ -3,8 +3,8 @@ name: Web Session Repository Interface
 description: >-
   Facade contract for durable browser-session state. The authentication component and web
   orchestrators depend on this contract instead of the private store, registry, or index. Pure 1:1
-  forwarding: create/touch/remove/pruneExpired to the registry; getById/listBySubject to the index.
-  No logic lives on this facade.
+  forwarding: create/touch/renew/remove/pruneExpired to the registry; getById/listBySubject/listDue
+  to the index. No logic lives on this facade.
 component: web_session_repository
 methods:
   - name: create
@@ -40,6 +40,16 @@ methods:
     signatureFrom: web_session_registry.removeAllForSubject
     guarantees:
       - atomic
+  - name: renew
+    description: >-
+      Forward to the registry to record one successful renewal with the identity provider on a
+      session.
+    signatureFrom: web_session_registry.renew
+    guarantees:
+      - atomic
+  - name: listDue
+    description: Forward to the index and return every SSO session due for renewal by the given time.
+    signatureFrom: web_session_index.listDue
 status: complete
 createdAt: '2026-07-11T11:32:56.623Z'
-updatedAt: '2026-10-03T21:11:05.539Z'
+updatedAt: '2026-11-29T23:34:43.054Z'

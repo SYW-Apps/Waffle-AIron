@@ -9,14 +9,17 @@ description: >-
   wairon's built-in rules (the release), a pack's resolved content, an external's contract and a
   member's approval are BUILD INPUTS, recorded in .wai/inputs.lock.yaml and judged beside the
   approval (ProjectApproval.inputs), so a release, a re-pin or a member's re-lock never re-opens it.
-  `specs` carries one design digest per own spec file, so "which specs did the human sign off, and
-  which have moved since?" is answered from a COMMITTED file; `parts` digests each half of the
-  identity on its own, so a verdict names the one that moved; `code` records the code-conformance
-  results beside the claim, with the analyzer that produced them. A lock writes nothing below or
-  about its members: a member's approval is that member's own record, read at its own root. Written
-  with sorted keys, so a re-lock diffs one line per spec actually re-approved. Only format 4 is
-  read: a record written by an earlier wairon major is refused by lock_store, naming `wairon
-  upgrade`, which rewrites it.
+  Nor is the project's `members` table: where a member lives is how the family is found, and a
+  member's `description` documents the family for people and agents, not this project's design, so
+  changing either re-opens no approval (a part's own specs are in `specs`, under its alias, whatever
+  its location). `specs` carries one design digest per own spec file, so "which specs did the human
+  sign off, and which have moved since?" is answered from a COMMITTED file; `parts` digests each
+  half of the identity on its own, so a verdict names the one that moved; `code` records the
+  code-conformance results beside the claim, with the analyzer that produced them. A lock writes
+  nothing below or about its members: a member's approval is that member's own record, read at its
+  own root. Written with sorted keys, so a re-lock diffs one line per spec actually re-approved.
+  Only format 4 is read: a record written by an earlier wairon major is refused by lock_store,
+  naming `wairon upgrade`, which rewrites it.
 subsystem: sdd_core
 fields:
   - name: stateId
@@ -172,4 +175,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/core/lockfile.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-11-20T01:24:30.421Z'
+updatedAt: '2026-11-29T23:11:16.705Z'

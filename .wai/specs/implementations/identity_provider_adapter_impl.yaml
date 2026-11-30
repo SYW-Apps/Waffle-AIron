@@ -82,14 +82,14 @@ methods:
         targetMethod: request
       - stepNumber: 2
         description: >-
-          Summarize the provider response into redacted serialized metadata (issuer, subject,
-          verified claims, and the id_token needed for downstream signature verification) that
-          carries no raw access/refresh token or client secret
+          Summarize the provider response into the grant: the redacted serialized metadata (issuer,
+          subject, verified claims, and the id_token needed for downstream signature verification),
+          the refresh token, the access token and its expires_in — none of them ever logged
         type: local
       - stepNumber: 3
-        description: Return the redacted provider response summary
+        description: Return the grant
         type: return
-        outcome: redacted provider response summary
+        outcome: the provider grant
   - name: resolveSubject
     narrative:
       - stepNumber: 1
@@ -136,7 +136,69 @@ methods:
         description: Return the groups list (possibly empty)
         type: return
         outcome: verified groups list
+  - name: refreshGrant
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST grant_type=refresh_token with the refresh token, client_id and the client secret
+          resolved from config.clientSecretRef to endpoints.tokenEndpoint, never logging a token or
+          the secret
+        type: call
+        targetComponent: http_client_adapter
+        targetMethod: request
+      - stepNumber: 2
+        description: Did the provider refuse the grant?
+        type: branch
+        condition: the answer is a 400 or 401 whose error is invalid_grant (or unauthorized_client)
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'The provider no longer vouches for the user: ProviderGrantRefused, which ends the session'
+        type: throw
+        error: ProviderGrantRefused
+      - stepNumber: 4
+        description: Any other failure (unreachable, a 5xx, an unreadable answer)?
+        type: branch
+        condition: the request failed or the answer is not a token answer
+        onFalseStep: 6
+      - stepNumber: 5
+        description: A transient failure, which does not end the session
+        type: throw
+        error: WaironError
+      - stepNumber: 6
+        description: >-
+          Summarize the answer into the grant exactly as exchangeCode does; a provider that does not
+          rotate leaves the refresh token out, and the session keeps the one it holds
+        type: return
+        outcome: the provider grant
+  - name: readProfile
+    narrative:
+      - stepNumber: 1
+        description: Is there anything to read, and somewhere to read it?
+        type: branch
+        condition: the subject lacks a display name or an email, and the endpoints name a userinfo endpoint
+        onFalseStep: 5
+      - stepNumber: 2
+        description: GET the userinfo endpoint with the access token as the bearer, never logging it
+        type: call
+        targetComponent: http_client_adapter
+        targetMethod: request
+      - stepNumber: 3
+        description: Is the answer about this subject?
+        type: branch
+        condition: the call succeeded and the answer's sub equals the subject's external id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Answer the subject with the display name (name, else given and family name, else
+          preferred_username) and email it lacked filled from the answer; a value it already carries
+          wins
+        type: return
+        outcome: the completed subject
+      - stepNumber: 5
+        description: Answer the subject unchanged
+        type: return
+        outcome: the subject
 detail: calls-only
 status: complete
 createdAt: '2026-07-10T08:19:10.907Z'
-updatedAt: '2026-11-11T21:05:48.051Z'
+updatedAt: '2026-11-29T23:40:47.174Z'

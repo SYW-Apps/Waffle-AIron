@@ -541,6 +541,16 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     return null;
   };
 
+  const importOfName = (name: string): string | null => {
+    const key = nameKey(name);
+    for (const s of suppliers) {
+      if (!s.star || s.names.has(key)) continue;
+      const publicName = exportedBy(s, key, 'type') ?? exportedBy(s, key, 'component');
+      if (publicName) return `${s.alias}::${publicName} (${s.section}.${s.alias}.use: [*])`;
+    }
+    return null;
+  };
+
   /** The bound project's own types — the only ones a bare name resolves to locally. */
   const ownTypes = types.filter((t) => memberOf(t.id) === undefined);
   const aliasOf = (segment: string): Supplier | undefined => suppliers.find((s) => s.alias === segment);
@@ -1022,6 +1032,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       ...(isDraftContext ? { draftContext: true } : {}),
       ...(resolution ? { resolution } : {}),
       ...(target ? { target } : {}),
+      ...(parts ? { at: parts.at } : {}),
     });
   };
 
@@ -1088,6 +1099,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     resolveSurfaceRef,
     resolveCrossProject,
     importHint,
+    importOfName,
     interfaceMethodsOf,
     abstractionsOf,
     implementersOf,

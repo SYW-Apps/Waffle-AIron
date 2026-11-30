@@ -739,6 +739,16 @@ methods:
     description: 'Forward to the core approval portal: take a pending review request back.'
     signatureFrom: approval_portal.withdrawReview
     effect: write
+  - name: relocateMethodAllows
+    description: >-
+      Forward to core_portal.relocateMethodAllows: plan, and with apply write, the move of every
+      component allow of UNUSED_METHOD onto the contract methods the given findings fire at.
+    signatureFrom: spec_maintenance_portal.relocateMethodAllows
+  - name: describeMember
+    description: >-
+      Forward to spec_maintenance_portal.describeMember: set or clear one member's description
+      (`wairon member update --description`).
+    signatureFrom: spec_maintenance_portal.describeMember
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-23T07:01:14.459Z'
+updatedAt: '2026-11-29T23:15:29.182Z'

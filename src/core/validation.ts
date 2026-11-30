@@ -221,6 +221,11 @@ export interface ValidationIssue {
    */
   target?: string;
   /**
+   * The site inside the spec the finding reports, when its rule names one (a contract method, an
+   * import edge): the same value a lint.allow `at` must name to cover it.
+   */
+  at?: string;
+  /**
    * On a loader finding for a spec file that exists but did not parse: which
    * spec it was, so references into it are not judged against a hole.
    * `component` is the owning component an interface file names, when the

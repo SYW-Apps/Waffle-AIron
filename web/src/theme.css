@@ -608,7 +608,7 @@ select.syw-select:not([multiple]):not([size]) {
 /* Shadow-root host for the in-React classic canvas engine (web/src/canvas). */
 .canvas-host { flex: 1; min-height: 0; width: 100%; display: flex; }
 /* The canvas drawn while the gate runs on: its findings are stale or not there yet. */
-.canvas-findings-state { position: absolute; left: 16px; bottom: 16px; z-index: 5; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink-dim); font-size: 12.5px; pointer-events: none; box-shadow: var(--shadow); }
+.canvas-findings-state { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; max-width: calc(100% - 32px); padding: 6px 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font-size: 12.5px; text-align: center; pointer-events: none; box-shadow: var(--shadow); }
 /* The canvas's network view (NetworkView.tsx): trust boundaries, gateways, workloads. */
 .net-view { display: flex; flex-direction: column; height: 100%; overflow: auto; }
 .net-picture { padding: 16px; }

@@ -4115,6 +4115,100 @@ methods:
           symbol
         type: return
         outcome: the specs the method moved in and the pinned symbol, when one was set
+  - name: relocateMethodAllows
+    sourcePath: src/core/allow-relocation.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the bound project's components, with their lint allows
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 2
+        description: Read every interface, before the first write, since each save invalidates the index
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 3
+        description: >-
+          Plan one relocation per allow of UNUSED_METHOD on a component of the bound project itself
+          (a contained member's specs are its own doctor's): group the given findings by contract
+          and keep those whose contract's component is the allow's, and only the allow's method when
+          it names one; moves = each such contract with its firing methods; left = no method fires
+        type: local
+      - stepNumber: 4
+        description: Was the write asked for?
+        type: branch
+        condition: apply, and at least one relocation moves something
+        onFalseStep: 9
+      - stepNumber: 5
+        description: For each relocation that moves something
+        type: loop
+        loopKind: forEach
+        over: the planned relocations whose moves are not empty
+        endStep: 7
+      - stepNumber: 6
+        description: >-
+          Add to each contract it names one allow of UNUSED_METHOD per method, `at` the method and
+          with the allow's reason, unless the contract already allows that method; save the contract
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveInterfaceSpec
+      - stepNumber: 7
+        description: Remove the relocated allow from the component and save it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveComponentSpec
+      - stepNumber: 8
+        description: Drop the spec loader's cache, so the next read sees the re-saved specs
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 9
+        label: report
+        description: Answer the planned relocations, written or not, the left ones included
+        type: return
+        outcome: list<MethodAllowRelocation>
+  - name: describeMember
+    sourcePath: src/core/member-description.ts
+    narrative:
+      - stepNumber: 1
+        description: Read the bound project's configuration, for the member's entry and its stored description
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Does `members` declare the alias?
+        type: branch
+        condition: the configuration's members hold the alias
+        onTrueStep: 4
+        onFalseStep: 3
+      - stepNumber: 3
+        description: Refuse, naming the alias and the aliases `members` declares; nothing is written
+        type: throw
+        error: WaironError
+      - stepNumber: 4
+        label: readBack
+        description: >-
+          before = the stored description, after = the text, or none when it is empty. The text is
+          stored exactly as given, line breaks and paragraphs included: the configuration writer
+          proves every edit of project.yaml reads back as the document before it replaces the file,
+          so a text that would not read back byte for byte is refused there, nothing written
+        type: local
+      - stepNumber: 5
+        description: Is a write owed?
+        type: branch
+        condition: not dryRun, and after differs from before
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Write the description into the member's entry, keeping every other part of it
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: updateMember
+      - stepNumber: 7
+        label: answer
+        description: Answer the alias, before, after and whether it was written
+        type: return
+        outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-25T20:22:30.977Z'
+updatedAt: '2026-11-29T23:41:58.316Z'

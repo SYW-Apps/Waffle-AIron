@@ -485,6 +485,14 @@ methods:
         targetComponent: mcp_configuration_orchestrator
         targetMethod: reviseProject
     symbol: sdd_configure_project
+  - name: updateMember
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the member description workflow
+        type: call
+        targetComponent: mcp_configuration_orchestrator
+        targetMethod: reviseMember
+    symbol: sdd_update_member
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-14T16:11:12.238Z'
+updatedAt: '2026-11-29T23:14:30.364Z'

@@ -945,12 +945,13 @@ export function buildProgram(): Command {
 
   memberCmd
     .command('update <alias>')
-    .description("Move a git member's pinned commit to its ref's head (or --ref / --commit), printing the spec files it adds, changes and removes; never locks")
+    .description("Set a member's description (--description; empty clears it), and/or move a git member's pinned commit to its ref's head (or --ref / --commit), printing the spec files it adds, changes and removes; never locks")
+    .option('--description <text>', "set the member's description, any member, kept exactly as given; empty text clears it; alone, only the description changes")
     .option('--ref <ref>', 'the branch or tag to follow this time')
     .option('--commit <sha>', 'an exact commit to pin')
     .option('--report', 'print what would change and write nothing')
     .action(async (alias: string, opts) => {
-      await runMemberUpdate(alias, { ref: opts.ref, commit: opts.commit, report: opts.report });
+      await runMemberUpdate(alias, { description: opts.description, ref: opts.ref, commit: opts.commit, report: opts.report });
     });
 
   memberCmd

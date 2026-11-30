@@ -21,6 +21,17 @@ methods:
     params:
       - name: userId
         type: string
+  - name: listDue
+    description: >-
+      Every SSO session (one with a providerId) whose renewAt is at or before the given time and
+      which is neither expired nor idle-expired at it: the sessions the renewal timer must take to
+      the provider now.
+    signature: 'listDue(before: string): list<WebSession>'
+    returns: list<WebSession>
+    params:
+      - name: before
+        type: string
+        description: ISO-8601 time; sessions due by then are listed
 status: complete
 createdAt: '2026-07-11T11:32:49.617Z'
-updatedAt: '2026-10-04T10:19:49.497Z'
+updatedAt: '2026-11-29T23:34:41.011Z'

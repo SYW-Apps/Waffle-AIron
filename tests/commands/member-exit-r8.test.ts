@@ -68,3 +68,35 @@ describe('round 8 — a refused member command exits non-zero', () => {
     expect(run(root, 'member', 'promote', 'scheduling', '--report').status).toBe(0);
   }, 240_000);
 });
+
+describe('member update --description', () => {
+  const yamlOf = (root: string): string => fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8');
+
+  it('sets any member\'s description alone, with --report writing nothing', () => {
+    const root = clinic();
+    const before = yamlOf(root);
+    const report = run(root, 'member', 'update', 'scheduling', '--description', 'Books the visits.', '--report');
+    expect(report.status).toBe(0);
+    expect(report.out).toMatch(/Report only/);
+    expect(yamlOf(root)).toBe(before);
+
+    const set = run(root, 'member', 'update', 'scheduling', '--description', 'Books the visits.');
+    expect(set.status).toBe(0);
+    expect(set.out).toMatch(/Books the visits/);
+    expect(yamlOf(root)).toMatch(/description: Books the visits\./);
+
+    const same = run(root, 'member', 'update', 'scheduling', '--description', 'Books the visits.');
+    expect(same.status).toBe(0);
+    expect(same.out).toMatch(/already reads that way/);
+
+    const cleared = run(root, 'member', 'update', 'scheduling', '--description', '');
+    expect(cleared.status).toBe(0);
+    expect(yamlOf(root)).not.toMatch(/description:/);
+  }, 240_000);
+
+  it('refuses an unknown alias with exit 1', () => {
+    const r = run(clinic(), 'member', 'update', 'nowhere', '--description', 'x');
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/declares no such alias/);
+  }, 120_000);
+});

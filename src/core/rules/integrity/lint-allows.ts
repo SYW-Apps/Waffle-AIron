@@ -35,7 +35,7 @@ export const lintAllowsRule: SddRule = {
   name: 'lint-allows',
   judges: 'design',
   description:
-    'Per-spec lint suppressions (lint.allow) must name real issue codes and actually suppress a finding — unknown codes and stale allows are flagged. An allow covers exactly the occurrence it names: a finding that reports a site is silenced only by an allow whose `at` is that site, a finding that reports none only by an allow that names none, and an aggregating finding only by an allow whose `covers` lists every unit it reports — a unit nobody listed is named back as new instead of inheriting a decision taken about its neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire. Allows silence warnings and notices; errors always surface — so an allow naming a code that is an error on its spec (it fired there as one, or its resolved severity is error) covers nothing, and the finding says plainly that an error cannot be allowed rather than that the code never fired. A code the family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no finding of is the family run\'s to judge stale, not this gate\'s. A code a rule has retired is not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing --ci while it is told to remove the allow.',
+    'Per-spec lint suppressions (lint.allow) must name real issue codes and actually suppress a finding — unknown codes and stale allows are flagged. An allow covers exactly the occurrence it names: a finding that reports a site is silenced only by an allow whose `at` is that site, a finding that reports none only by an allow that names none, and an aggregating finding only by an allow whose `covers` lists every unit it reports — a unit nobody listed is named back as new instead of inheriting a decision taken about its neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire. A component\'s allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the method: its finding says to move it to the contract, naming the contracts and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is a decision still wanted. Allows silence warnings and notices; errors always surface — so an allow naming a code that is an error on its spec (it fired there as one, or its resolved severity is error) covers nothing, and the finding says plainly that an error cannot be allowed rather than that the code never fired. A code the family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no finding of is the family run\'s to judge stale, not this gate\'s. A code a rule has retired is not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing --ci while it is told to remove the allow.',
   codes: [
     { code: 'RETIRED_LINT_ALLOW_CODE', defaultSeverity: 'notice', summary: 'lint.allow names a code a rule has retired: the finding is no longer reported, so the allow can be removed' },
     { code: 'UNKNOWN_LINT_ALLOW_CODE', defaultSeverity: 'warning', summary: 'lint.allow names an issue code no registered rule emits' },
@@ -92,6 +92,17 @@ export const lintAllowsRule: SddRule = {
         why = a.at
           ? `that code fired at ${sites} instead — retarget the allow, or remove it`
           : `that code fired at ${sites}, and a sited finding is covered only by an allow naming its site — give this allow an \`at\` (one per site, each with its own reason), or remove it`;
+      } else if (a.code === 'UNUSED_METHOD' && ctx.componentMap.has(a.specId)) {
+        // Left where the code was reported before wairon 6.0.0 moved it onto the contract, at the method.
+        const contracts = (ctx.interfacesByComponent.get(a.specId) ?? []).map((intf) => ({ id: intf.id, firing: ctx.sitesReported(intf.id, 'UNUSED_METHOD').sites }));
+        const firing = contracts.filter((c) => c.firing.length > 0);
+        const named = firing.length > 0
+          ? firing.map((c) => `contract "${c.id}": ${c.firing.map((s) => `"${s}"`).join(', ')}`).join('; ')
+          : contracts.length > 0 ? `none fires on ${contracts.map((c) => `"${c.id}"`).join(', ')}` : 'the component has no contract';
+        const moveAdvice = firing.length > 0
+          ? `move the allow to the contract — one allow per method with \`at: <method>\` and its own reason (${named}); \`wairon doctor --fix\` moves it for the methods that fire, keeping the reason`
+          : `no method fires UNUSED_METHOD on the component's contracts (${named}), so the allow can go; \`wairon doctor --fix\` would move it only for methods that fire`;
+        why = `since wairon 6.0.0 UNUSED_METHOD is reported on the contract, at the method, not on the component — ${moveAdvice}`;
       } else {
         why = 'no such finding fired this run — remove the stale allow';
       }

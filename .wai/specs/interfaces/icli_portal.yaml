@@ -284,7 +284,9 @@ methods:
       transport: CLI
       command: wairon member add <alias> <source>
   - name: memberUpdate
-    description: '`wairon member update <alias>`: move a git member''s pinned commit.'
+    description: >-
+      `wairon member update <alias>`: move a git member's pinned commit, or with --description set a
+      member's description.
     signatureFrom: cli_runner.runMemberUpdate
     endpoint:
       transport: CLI
@@ -490,4 +492,4 @@ methods:
       command: wairon review withdraw
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-11-23T07:02:14.743Z'
+updatedAt: '2026-11-29T23:14:10.909Z'

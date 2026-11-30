@@ -8,6 +8,7 @@ import { ToastProvider } from './ui';
 import { TooltipLayer } from './components/TooltipLayer';
 import { HeaderMenu } from './HeaderMenu';
 import { Login } from './views/Login';
+import { forgetSignIn } from './signin';
 import { Home } from './views/Home';
 import { Users } from './views/Users';
 import { Roles } from './views/Roles';
@@ -261,6 +262,8 @@ function Shell() {
   }, [ctx?.local, hostedProject]);
 
   async function signOut() {
+    // A deliberate sign-out must not be undone by a silent re-sign-in.
+    forgetSignIn();
     try {
       await post('/web/logout');
     } finally {

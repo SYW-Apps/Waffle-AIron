@@ -1,0 +1,39 @@
+kind: value-object
+id: method_allow_relocation
+name: MethodAllowRelocation
+description: >-
+  One component allow of UNUSED_METHOD the doctor's allow relocation moves onto the component's
+  contracts. wairon 6.0.0 moved that code from the component to the contract, at the method, and
+  nothing moved the allows: one left on the component covers nothing since. The relocation keeps the
+  author's decision and reason, and gives it the site the finding now reports: one allow per
+  contract method the run reports UNUSED_METHOD at (only the method the allow named, when it named
+  one), each with the allow's reason. An allow none of whose methods fire is left where it is,
+  reported, for its author to remove: nothing is moved onto a method that is called.
+subsystem: sdd_core
+fields:
+  - name: component
+    type: string
+    description: The component spec holding the allow
+    optional: false
+  - name: at
+    type: string
+    description: The method the allow named, when it named one
+    optional: true
+  - name: reason
+    type: string
+    description: The allow's stated reason, carried onto every moved allow
+    optional: false
+  - name: moves
+    type: map<string, list<string>>
+    description: Contract id to the methods given an allow on it; empty when no method fires
+    optional: false
+  - name: left
+    type: bool
+    description: >-
+      True when no method of the component's contracts fires, so the allow stays on the component,
+      still reported stale
+    optional: false
+methods: []
+sourcePath: src/core/allow-relocation.ts
+createdAt: '2026-11-29T23:12:18.894Z'
+updatedAt: '2026-11-29T23:12:19.303Z'

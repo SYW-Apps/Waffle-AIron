@@ -28,15 +28,18 @@ methods:
   - name: buildAuthorizationUrl
     description: >-
       Build a provider authorization URL for a browser sign-in flow using the resolved endpoints
-      (the front-channel authorizationEndpoint), the provider config, and redirect metadata. Every
-      sign-in start path builds its URL here, so this is where the provider's redirect allowlist is
-      enforced, and it fails closed: a provider with a setupProblem (it names no allowed redirect
-      address) refuses the start and no authorization URL is built; otherwise a redirectUri that is
-      not an exact entry of allowedRedirectUris is refused. The refusal never echoes the supplied
-      value.
+      (the front-channel authorizationEndpoint), the provider config, and redirect metadata. It asks
+      for the scopes `openid email profile offline_access`, so the provider may grant a refresh
+      token the host renews the session with; a provider that grants none still signs the user in. A
+      silent start adds `prompt=none`: the provider answers at once, signing the user in from its
+      own live session or answering login_required, and never shows a page. Every sign-in start path
+      builds its URL here, so this is where the provider's redirect allowlist is enforced, and it
+      fails closed: a provider with a setupProblem (it names no allowed redirect address) refuses
+      the start and no authorization URL is built; otherwise a redirectUri that is not an exact
+      entry of allowedRedirectUris is refused. The refusal never echoes the supplied value.
     signature: >-
       buildAuthorizationUrl(config: IdentityProviderConfig, endpoints: ProviderEndpoints, state:
-      string, redirectUri: string): string
+      string, redirectUri: string, silent?: bool): string
     returns: string
     params:
       - name: config
@@ -47,16 +50,21 @@ methods:
         type: string
       - name: redirectUri
         type: string
+      - name: silent
+        type: bool
+        description: Ask the provider to answer without showing a page (prompt=none)
+        optional: true
   - name: exchangeCode
     description: >-
       Exchange an authorization code for provider tokens against the resolved back-channel
-      tokenEndpoint (which may be VPC-internal), and return a redacted provider response summary as
-      serialized metadata (issuer, subject, verified claims, and the id_token needed for signature
-      verification) carrying no raw access/refresh token or client secret.
+      tokenEndpoint (which may be VPC-internal), and answer the grant: the redacted provider
+      response summary (issuer, subject, verified claims, and the id_token needed for signature
+      verification) beside the refresh token to keep on the session and the access token to read the
+      profile with once. Never logs a token or the client secret.
     signature: >-
       exchangeCode(config: IdentityProviderConfig, endpoints: ProviderEndpoints, code: string,
-      redirectUri: string): async string
-    returns: async string
+      redirectUri: string): async ProviderGrant
+    returns: async ProviderGrant
     params:
       - name: config
         type: IdentityProviderConfig
@@ -96,6 +104,50 @@ methods:
     params:
       - name: providerMetadata
         type: string
+  - name: refreshGrant
+    description: >-
+      Ask the provider to vouch for a signed-in user again: a refresh_token grant at the resolved
+      tokenEndpoint, answering the new grant (a rotated refresh token when the provider rotates, a
+      new access token, and an id_token summary when the provider sends one). A refusal by the
+      provider — invalid_grant: the token expired or was revoked, the user was deactivated or signed
+      out there — throws ProviderGrantRefused, which ends the session; any other failure (the
+      provider unreachable, a 5xx) throws as a transient error, which does not. Never logs a token
+      or the client secret.
+    signature: >-
+      refreshGrant(config: IdentityProviderConfig, endpoints: ProviderEndpoints, refreshToken:
+      string): async ProviderGrant
+    returns: async ProviderGrant
+    params:
+      - name: config
+        type: IdentityProviderConfig
+      - name: endpoints
+        type: ProviderEndpoints
+      - name: refreshToken
+        type: string
+        description: The refresh token the session holds
+  - name: readProfile
+    description: >-
+      Complete a verified subject's display name and email from the provider's userinfo endpoint
+      with the grant's access token, for a provider whose id_token leaves them out (authentik,
+      unless its provider includes claims in the id_token). The userinfo answer counts only when its
+      `sub` equals the verified subject's external id; otherwise, and when there is no userinfo
+      endpoint or the call fails, the subject is answered unchanged. A name or email the subject
+      already carries from the verified id_token wins.
+    signature: >-
+      readProfile(config: IdentityProviderConfig, endpoints: ProviderEndpoints, accessToken: string,
+      subject: PrincipalSubject): async PrincipalSubject
+    returns: async PrincipalSubject
+    params:
+      - name: config
+        type: IdentityProviderConfig
+      - name: endpoints
+        type: ProviderEndpoints
+      - name: accessToken
+        type: string
+        description: The grant's access token
+      - name: subject
+        type: PrincipalSubject
+        description: The subject resolveSubject verified
 status: complete
 createdAt: '2026-07-08T22:00:47.217Z'
-updatedAt: '2026-11-11T21:05:52.670Z'
+updatedAt: '2026-11-29T23:32:06.783Z'

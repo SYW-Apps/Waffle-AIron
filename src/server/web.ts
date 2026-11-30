@@ -3,7 +3,17 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { signSsoState, verifySsoState, authenticateSession, verifyBuiltinAdmin, localDevSubject } from './auth.js';
-import { resolveEndpoints, buildAuthorizationUrl, exchangeCode, resolveSubject, resolveGroups } from './idp.js';
+import {
+  resolveEndpoints,
+  buildAuthorizationUrl,
+  exchangeCode,
+  refreshGrant,
+  readProfile,
+  resolveSubject,
+  resolveGroups,
+} from './idp.js';
+import { ProviderGrantRefused } from './errors.js';
+import type { ProviderGrant } from './idp.js';
 import {
   resolveEnabledProvider,
   auditSignIn,
@@ -25,6 +35,8 @@ import {
   pruneExpiredWebSessions,
   touchWebSession,
   listWebSessionsBySubject,
+  renewWebSession,
+  listDueWebSessions,
 } from './websessions.js';
 import { existingProjectRoot, listFamilyRecords, resolveProjectRoot } from './projects.js';
 import * as shareadmin from './shareadmin.js';
@@ -97,6 +109,7 @@ import type {
   WebGraphNodeKind,
   WebLoginOptions,
   WebSession,
+  SessionRenewal,
 } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -130,9 +143,32 @@ import type {
 // helper is imported from identity.ts / auth.ts / idp.ts (never duplicated).
 // ---------------------------------------------------------------------------
 
-/** Browser session lifetime: long enough for a working session, short enough to
- *  bound a stolen cookie. Authentication rejects a session past its expiry. */
-const WEB_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+/** SSO browser session lifetime: the identity provider's session, renewed with
+ *  it before each renewAt; past this a silent re-sign-in starts a new one.
+ *  Authentication rejects a session past its expiry. */
+const SSO_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+/** Built-in password browser session lifetime: wairon's own session, which also
+ *  ends 12 hours after its last request (authentication's idle window). */
+const PASSWORD_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+/** The access-token lifetime bounds that set when the provider must vouch next. */
+const RENEW_MIN_MS = 60 * 1000;
+const RENEW_MAX_MS = 60 * 60 * 1000;
+/** The renewAt interval when the provider states no access-token lifetime. */
+const RENEW_DEFAULT_MS = 15 * 60 * 1000;
+/** How far ahead of renewAt the timer takes a session to the provider. */
+const RENEW_AHEAD_MS = 2 * 60 * 1000;
+/** How long past renewAt a provider may stay unreachable before the session ends. */
+const RENEW_GRACE_MS = 15 * 60 * 1000;
+
+/** When the provider must vouch next: the grant's access-token lifetime bounded
+ *  to between 1 minute and 1 hour, 15 minutes when the provider states none. */
+function renewAtFor(grant: ProviderGrant, nowMs: number): string {
+  const lifetime =
+    typeof grant.expiresIn === 'number' && grant.expiresIn > 0 ? grant.expiresIn * 1000 : RENEW_DEFAULT_MS;
+  return new Date(nowMs + Math.min(RENEW_MAX_MS, Math.max(RENEW_MIN_MS, lifetime))).toISOString();
+}
 
 // ── Local developer server (`wairon dev`) conventions ────────────────────────
 //
@@ -197,8 +233,8 @@ export function getLoginOptions(cfg: HostConfig): WebLoginOptions {
 /**
  * Begin a browser SSO sign-in: resolve the enabled provider, generate a nonce,
  * sign an SSO state binding providerId + nonce + redirectUri, build the provider
- * authorization URL, append a best-effort web.signin.start (info) audit event, and
- * return the authorization URL together with the nonce. The caller (the HTTP
+ * authorization URL (silent: prompt=none), append a best-effort web.signin.start
+ * (info) audit event, and return the authorization URL together with the nonce. The caller (the HTTP
  * portal) installs the nonce as a short-lived HttpOnly cookie so the callback can
  * prove the completing browser is the one that started — defeating login CSRF.
  * Unauthenticated by nature — no caller credential.
@@ -207,6 +243,7 @@ export async function startSignIn(
   cfg: HostConfig,
   providerId: string,
   redirectUri: string,
+  silent?: boolean,
 ): Promise<{ url: string; nonce: string }> {
   const provider = resolveEnabledProvider(cfg, providerId); // steps 1–4 (throws on unknown/disabled)
 
@@ -225,7 +262,9 @@ export async function startSignIn(
   const endpoints = await resolveEndpoints(provider);
   // buildAuthorizationUrl enforces the provider's redirect allowlist, as it does
   // on every sign-in start path.
-  const url = buildAuthorizationUrl(provider, endpoints, state, redirectUri);
+  // A silent start adds prompt=none: the provider answers at once, from its own
+  // live session or with login_required, and never shows a page.
+  const url = buildAuthorizationUrl(provider, endpoints, state, redirectUri, silent === true);
 
   // steps 9–12: best-effort append (auditSignIn wraps the try/jump/catch).
   auditSignIn(cfg, null, 'web.signin.start', 'info', { target: providerId });
@@ -269,8 +308,13 @@ export async function completeSignIn(cfg: HostConfig, state: string, code: strin
   // (network I/O). step 9: verify the id_token against the JWKS and resolve the
   // external subject — never leaking raw provider tokens across the boundary.
   const endpoints = await resolveEndpoints(provider);
-  const summary = await exchangeCode(provider, endpoints, code, redirectUri);
-  const subject = await resolveSubject(provider, endpoints, summary);
+  const grant = await exchangeCode(provider, endpoints, code, redirectUri);
+  const summary = grant.metadata ?? '';
+  let subject = await resolveSubject(provider, endpoints, summary);
+  // The provider's userinfo completes a name or email the id_token left out
+  // (counted only when its sub is this subject's); the access token is used for
+  // nothing else and dropped.
+  if (grant.accessToken) subject = await readProfile(provider, endpoints, grant.accessToken, subject);
 
   // steps 10–11: read the groups claim from the SAME summary resolveSubject just
   // verified, then decide the SSO-admin membership against adminGroupClaims.
@@ -292,6 +336,8 @@ export async function completeSignIn(cfg: HostConfig, state: string, code: strin
       // project:create @instance, OVERRIDABLE — never the instance-admin bypass).
       roleBindings: inAdminGroup ? [{ roleId: SSO_ADMIN_ROLE_ID }] : [],
       createdAt: new Date().toISOString(),
+      ...(subject.displayName ? { displayName: subject.displayName } : {}),
+      ...(subject.email ? { email: subject.email } : {}),
     };
     user = upsertUser(cfg.dataDir, provisioned); // step 15
   }
@@ -304,19 +350,11 @@ export async function completeSignIn(cfg: HostConfig, state: string, code: strin
     throw new ForbiddenError('deactivated user may not sign in');
   }
 
-  // steps 18–19: refresh the sso-admin ROLE BINDING when it disagrees with the
-  // verified admin-group membership — entering the group binds the role, leaving
-  // it unbinds it on this login (server-driven, straight through the repository).
-  const bindings = user.roleBindings ?? [];
-  const hasSsoAdmin = bindings.some((b) => b.roleId === SSO_ADMIN_ROLE_ID);
-  if (hasSsoAdmin !== inAdminGroup) {
-    user = upsertUser(cfg.dataDir, {
-      ...user,
-      roleBindings: inAdminGroup
-        ? [...bindings, { roleId: SSO_ADMIN_ROLE_ID }]
-        : bindings.filter((b) => b.roleId !== SSO_ADMIN_ROLE_ID),
-    });
-  }
+  // steps 18–19: refresh the user record against the provider — the sso-admin
+  // ROLE BINDING when it disagrees with the verified admin-group membership
+  // (entering the group binds the role, leaving it unbinds it on this login), and
+  // the display name and email the provider now states.
+  user = refreshSsoUser(cfg, user, subject, inAdminGroup);
 
   // Build the new WebSession (the repository mints the reserved-prefix id and
   // stamps createdAt/lastSeenAt). The session stores NO permissions and no
@@ -324,13 +362,18 @@ export async function completeSignIn(cfg: HostConfig, state: string, code: strin
   // (roleBindings + instanceAdmin) LIVE on every request, so revocations take
   // effect immediately. Prior sessions are LEFT INTACT so one principal may hold
   // concurrent sessions.
+  const nowMs = Date.now();
   const session: WebSession = {
     id: '', // web_session_repository mints a ws_-prefixed id
     subject: user.subject,
     projects: ['*'],
     createdAt: '', // stamped by the registry
-    expiresAt: new Date(Date.now() + WEB_SESSION_TTL_MS).toISOString(),
+    expiresAt: new Date(nowMs + SSO_SESSION_TTL_MS).toISOString(),
     providerId,
+    renewAt: renewAtFor(grant, nowMs),
+    // Held on this session and nowhere else; absent when the provider granted none
+    // (the session then ends at renewAt and the web app signs in again silently).
+    ...(grant.refreshToken ? { providerRefreshToken: grant.refreshToken } : {}),
   }; // step 20
   const stored = createWebSession(cfg.dataDir, session); // step 21
 
@@ -340,6 +383,158 @@ export async function completeSignIn(cfg: HostConfig, state: string, code: strin
   auditSignIn(cfg, user.subject, 'web.signin', 'security', { target: providerId });
 
   return stored.id; // step 26 (the portal sets it as the session cookie)
+}
+
+/**
+ * Refresh the hosted user record against what the provider now states: the
+ * display name and email (a value the subject lacks never clears a stored one),
+ * and — when the SSO-admin membership is known (`inAdminGroup` defined) — the
+ * built-in sso-admin role binding, added on entry into the admin group and
+ * dropped on exit. Writes only when something differs. Shared by completeSignIn
+ * and renew so a renewal refreshes the record exactly as a sign-in does.
+ */
+function refreshSsoUser(
+  cfg: HostConfig,
+  user: HostedUserRecord,
+  subject: PrincipalSubject,
+  inAdminGroup: boolean | undefined,
+): HostedUserRecord {
+  const bindings = user.roleBindings ?? [];
+  const hasSsoAdmin = bindings.some((b) => b.roleId === SSO_ADMIN_ROLE_ID);
+  const bindingDrifted = inAdminGroup !== undefined && hasSsoAdmin !== inAdminGroup;
+  const identityDrifted =
+    (subject.displayName !== undefined &&
+      (subject.displayName !== user.displayName || subject.displayName !== user.subject.displayName)) ||
+    (subject.email !== undefined && (subject.email !== user.email || subject.email !== user.subject.email));
+  if (!bindingDrifted && !identityDrifted) return user;
+  return upsertUser(cfg.dataDir, {
+    ...user,
+    roleBindings: bindingDrifted
+      ? inAdminGroup
+        ? [...bindings, { roleId: SSO_ADMIN_ROLE_ID }]
+        : bindings.filter((b) => b.roleId !== SSO_ADMIN_ROLE_ID)
+      : bindings,
+    ...(subject.displayName ? { displayName: subject.displayName } : {}),
+    ...(subject.email ? { email: subject.email } : {}),
+    subject: {
+      ...user.subject,
+      ...(subject.displayName ? { displayName: subject.displayName } : {}),
+      ...(subject.email ? { email: subject.email } : {}),
+    },
+  });
+}
+
+// ── Session renewal: the browser session follows the identity provider ────────
+
+/** Why a session ended at renewal; recorded on the web.session.ended audit event. */
+type SessionEndReason =
+  | 'refused-by-provider'
+  | 'provider-disabled'
+  | 'no-refresh-token'
+  | 'user-deactivated'
+  | 'provider-unreachable';
+
+/**
+ * The host's session renewal timer, once a minute: take every SSO session due
+ * for renewal within the next two minutes to its identity provider (renew, one at
+ * a time, so a rotating refresh token is never presented twice), and prune the
+ * expired and idle-expired sessions. Answers how many sessions it ended. Renewing
+ * ahead of renewAt means a request never waits on the provider and never sees a
+ * session lapse mid-use; a user the provider stops vouching for is signed out
+ * within a renewal interval.
+ */
+export async function renewDueSessions(cfg: HostConfig): Promise<number> {
+  const due = listDueWebSessions(cfg.dataDir, new Date(Date.now() + RENEW_AHEAD_MS).toISOString()); // step 1
+  let ended = 0;
+  for (const session of due) {
+    // steps 2–3: one at a time. One session's failure is a diagnostic, never a
+    // reason to skip the sessions after it.
+    try {
+      if (!(await renew(cfg, session))) ended++;
+    } catch (err) {
+      console.error('[web sessions] renewal failed: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+  pruneExpiredWebSessions(cfg.dataDir, new Date().toISOString()); // step 4
+  return ended; // step 5
+}
+
+/**
+ * Ask the session's identity provider to vouch for it again with the refresh
+ * token it holds. The provider refusing (invalid_grant), the provider no longer
+ * enabled, the session holding no refresh token, or the hosted user deactivated
+ * ends the session, with a best-effort web.session.ended (security) audit event
+ * naming why. A transient failure keeps the session and is retried by the next
+ * tick, until 15 minutes past its renewAt, when it ends. On success renewAt moves
+ * on by the new access-token lifetime (1 minute to 1 hour; 15 minutes when
+ * unstated), a rotated refresh token replaces the held one, and the subject's
+ * display name and email, and the user's sso-admin binding when the grant carries
+ * fresh groups, are refreshed exactly as at sign-in. Answers whether the session
+ * is still alive.
+ */
+export async function renew(cfg: HostConfig, session: WebSession): Promise<boolean> {
+  // Step "end": remove the session — its refresh token with it — and record why.
+  const end = (reason: SessionEndReason): boolean => {
+    removeWebSession(cfg.dataDir, session.id); // step 15
+    auditSignIn(cfg, session.subject, 'web.session.ended', 'security', {
+      target: session.providerId,
+      metadata: JSON.stringify({ reason }),
+    }); // step 16
+    return false; // step 17
+  };
+
+  let provider: IdentityProviderConfig;
+  try {
+    provider = resolveEnabledProvider(cfg, session.providerId ?? ''); // step 1
+  } catch {
+    return end('provider-disabled');
+  }
+  if (!session.providerRefreshToken) return end('no-refresh-token'); // step 2
+
+  const nowMs = Date.now();
+  let grant: ProviderGrant;
+  let subject: PrincipalSubject = session.subject;
+  let groups: string[] | undefined;
+  try {
+    const endpoints = await resolveEndpoints(provider); // step 3
+    grant = await refreshGrant(provider, endpoints, session.providerRefreshToken); // step 4
+    if (grant.metadata) {
+      // steps 7–9: a fresh id_token is verified; a subject other than the
+      // session's is a refusal.
+      const verified = await resolveSubject(provider, endpoints, grant.metadata);
+      if (verified.issuer !== session.subject.issuer || verified.externalSubject !== session.subject.externalSubject) {
+        throw new ProviderGrantRefused('the provider vouched for another subject');
+      }
+      subject = { ...session.subject, displayName: verified.displayName ?? session.subject.displayName, email: verified.email ?? session.subject.email };
+      groups = resolveGroups(grant.metadata);
+    }
+    // step 10: complete the display name and email from userinfo, as at sign-in.
+    if (grant.accessToken) subject = await readProfile(provider, endpoints, grant.accessToken, subject);
+  } catch (err) {
+    if (err instanceof ProviderGrantRefused) return end('refused-by-provider'); // step 5
+    // A transient failure keeps the session until 15 minutes past its renewAt.
+    const dueAt = Date.parse(session.renewAt ?? session.createdAt);
+    if (Number.isFinite(dueAt) && nowMs - dueAt < RENEW_GRACE_MS) return true; // steps 6, 14
+    return end('provider-unreachable');
+  }
+
+  // steps 11–12: the hosted user must still be there and active.
+  const user = findUserByExternalSubject(cfg.dataDir, session.subject.issuer, session.subject.externalSubject ?? '');
+  if (!user || user.status !== 'active') return end('user-deactivated');
+  const refreshed = refreshSsoUser(cfg, user, subject, groups ? isInAdminGroup(provider, groups) : undefined);
+
+  // step 13: record the renewal on the session.
+  const renewal: SessionRenewal = {
+    renewAt: renewAtFor(grant, nowMs),
+    providerRefreshToken: grant.refreshToken,
+    subject: {
+      ...session.subject,
+      ...(refreshed.subject.displayName ? { displayName: refreshed.subject.displayName } : {}),
+      ...(refreshed.subject.email ? { email: refreshed.subject.email } : {}),
+    },
+  };
+  renewWebSession(cfg.dataDir, session.id, renewal);
+  return true; // step 14
 }
 
 // ── Built-in super-admin password sign-in ─────────────────────────────────────
@@ -413,7 +608,7 @@ export function signInWithPassword(cfg: HostConfig, user: string, password: stri
     subject,
     projects: ['*'],
     createdAt: '', // stamped by the registry
-    expiresAt: new Date(now + WEB_SESSION_TTL_MS).toISOString(),
+    expiresAt: new Date(now + PASSWORD_SESSION_TTL_MS).toISOString(),
   };
   const stored = createWebSession(cfg.dataDir, session); // step 8
 
@@ -3684,7 +3879,7 @@ export async function handleWebRequest(
     // POST /web/sso/start  { providerId, redirectUri } → { url }; also installs the
     // short-lived HttpOnly nonce cookie that binds this browser to the flow.
     if (req.method === 'POST' && parts.length === 3 && parts[1] === 'sso' && parts[2] === 'start') {
-      const started = await startSignIn(cfg, body?.providerId as string, body?.redirectUri as string);
+      const started = await startSignIn(cfg, body?.providerId as string, body?.redirectUri as string, body?.silent === true);
       res.writeHead(200, {
         'content-type': 'application/json',
         'set-cookie': setNonceCookie(started.nonce, ctx.secureCookie),
@@ -3696,6 +3891,19 @@ export async function handleWebRequest(
     // GET /web/sso/callback?state=&code= → require the nonce cookie to match the
     // signed state, then set the session cookie, clear the nonce cookie, land on /.
     if (req.method === 'GET' && parts.length === 3 && parts[1] === 'sso' && parts[2] === 'callback') {
+      // The provider answered with an error instead of a code (login_required after a
+      // silent start, access_denied): no session is created, and the browser returns to
+      // the login screen with the reason — never an error page.
+      const providerError = url.searchParams.get('error');
+      if (providerError && !url.searchParams.get('code')) {
+        const reason = /^[a-z_]{1,64}$/.test(providerError) ? providerError : 'sign_in_failed';
+        res.writeHead(302, {
+          'set-cookie': clearNonceCookie(ctx.secureCookie),
+          location: `/?sso_error=${encodeURIComponent(reason)}`,
+        });
+        res.end();
+        return;
+      }
       const newSessionId = await completeSignIn(
         cfg,
         url.searchParams.get('state') ?? '',

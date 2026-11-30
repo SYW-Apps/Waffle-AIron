@@ -330,12 +330,14 @@ methods:
       owner's gate, generated guides and skills, the lock, MCP registration). With --fix it first
       resolves every unfinished family-migration transaction under the root, then — on a tree the
       running major wrote — applies the repairs it can: regenerating stale guides, context and
-      skills, repairing foreign narrative-step fields, stored signatures and type spellings, and
-      registering the MCP server, for the project and each member below it. A tree another major
-      wrote is not repaired: `wairon upgrade` moves it. A repair that would write OUTSIDE the
-      project root — a machine-wide MCP configuration such as Antigravity's global mcp_config.json,
-      the legacy global plugin — is listed in its own plan and written only once confirmed (--yes
-      with --global for a non-interactive run), each replaced file backed up beside itself.
+      skills, repairing foreign narrative-step fields, stored signatures and type spellings, moving
+      the component allows of UNUSED_METHOD that wairon 6.0.0 left behind onto the contract methods
+      that fire (each keeping its reason), and registering the MCP server, for the project and each
+      member below it. A tree another major wrote is not repaired: `wairon upgrade` moves it. A
+      repair that would write OUTSIDE the project root — a machine-wide MCP configuration such as
+      Antigravity's global mcp_config.json, the legacy global plugin — is listed in its own plan and
+      written only once confirmed (--yes with --global for a non-interactive run), each replaced
+      file backed up beside itself.
     signature: 'runDoctor(options?: DoctorOptions): async void'
     returns: async void
     params:
@@ -707,14 +709,17 @@ methods:
     returns: async void
   - name: runMemberUpdate
     description: >-
-      `wairon member update <alias> [--ref <ref> | --commit <sha>] [--report]` (stage 8): move a git
-      member's pinned commit to its ref's head (or the given ref or commit), first printing the
-      commits and the member's spec files added, changed and removed; --report prints and writes
-      nothing. The only way a git member's content changes. Never locks: the parent's lock reads
-      stale when the content moved.
+      `wairon member update <alias> [--ref <ref> | --commit <sha>] [--description <text>]
+      [--report]` (stage 8): move a git member's pinned commit to its ref's head (or the given ref
+      or commit), first printing the commits and the member's spec files added, changed and removed;
+      and with --description, set the member's description (an empty text clears it), for a member
+      of any source, printing it before and after. --description alone changes only the description,
+      so it needs no git member; --ref or --commit beside it also moves the pin. --report prints and
+      writes nothing. The only way a git member's content changes. Never locks: the parent's lock
+      reads stale when the content moved, and a description is outside every approval.
     signature: >-
-      runMemberUpdate(alias: string, options: { ref?: string, commit?: string, report?: boolean }):
-      Promise<void>
+      runMemberUpdate(alias: string, options: { ref?: string, commit?: string, description?: string,
+      report?: boolean }): Promise<void>
     returns: async void
   - name: runExport
     description: >-
@@ -1016,4 +1021,4 @@ methods:
         description: The request id, as the lock refusal and the dev page name it
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-23T07:01:16.830Z'
+updatedAt: '2026-11-29T23:14:01.938Z'

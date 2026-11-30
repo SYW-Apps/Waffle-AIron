@@ -639,6 +639,12 @@ export interface RuleContext {
    */
   importHint(name: string): string | null;
   /**
+   * rule_context.importOfName — for a bare name: the `alias::publicName` a declared member or
+   * external supplies through an explicit `use` entry naming it (never a `*`), with the `use`
+   * line, as `alias::publicName (externals.<alias>.use)`; null when no `use` names it.
+   */
+  importOfName(name: string): string | null;
+  /**
    * rule_context.aliasSpelling — for a dotted type reference `<first>.<name>`
    * whose first segment is an alias the bound project declares (not one of its
    * subsystems) and whose supplier exports the name: the `alias::publicName`

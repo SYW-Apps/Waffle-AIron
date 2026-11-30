@@ -1,0 +1,35 @@
+kind: value-object
+id: provider_grant
+name: ProviderGrant
+description: >-
+  What one token-endpoint answer gives the host, from an authorization-code exchange or a refresh:
+  the redacted identity summary when the answer carried an id_token, and the provider's tokens the
+  host keeps or uses once. The refresh token is held on the browser session it renews and nowhere
+  else; the access token is used once, to read the user's profile from the userinfo endpoint, and
+  dropped. No token is ever logged, audited, listed or returned by any API.
+subsystem: sdd_host
+fields:
+  - name: metadata
+    type: string?
+    description: >-
+      The redacted provider response summary (issuer, subject, the id_token and its decoded claims)
+      that resolveSubject verifies; none when the answer carried no id_token (a refresh may not)
+    optional: false
+  - name: refreshToken
+    type: string?
+    description: >-
+      The provider's refresh token, when it granted one (the sign-in asks for offline_access); a
+      refresh may rotate it
+    optional: false
+  - name: accessToken
+    type: string?
+    description: The provider's access token, used once to read the userinfo endpoint
+    optional: false
+  - name: expiresIn
+    type: int?
+    description: The access token's lifetime in seconds, as the provider stated it
+    optional: false
+methods: []
+sourcePath: src/server/idp.ts
+createdAt: '2026-11-29T23:31:45.555Z'
+updatedAt: '2026-11-29T23:31:46.169Z'

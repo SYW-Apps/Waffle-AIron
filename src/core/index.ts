@@ -203,6 +203,9 @@ export {
 } from './provision.js';
 export type { InternalizeResult, PromoteResult } from './provision.js';
 export type { MemberCreation, MemberAdvance } from './provision.js';
+// spec_maintenance_portal describeMember: a member's description set or cleared.
+export { describeMember } from './member-description.js';
+export type { MemberDescriptionChange } from './member-description.js';
 
 // The tree's content identity (approval_portal computeStateId — the snapshot
 // and archive stamps).
@@ -418,6 +421,11 @@ export type { SignatureTextRepair } from './signature-repair.js';
 // the number positions whose name says so and the positions only an author can
 // settle listed — a 1:1 forward to the core orchestrator.
 export { repairTypeSpellings } from './type-spelling-repair.js';
+// spec_maintenance_portal relocateMethodAllows: the doctor's move of a
+// component's UNUSED_METHOD allows onto its contracts' methods — a 1:1 forward
+// to the core orchestrator.
+export { relocateMethodAllows } from './allow-relocation.js';
+export type { MethodAllowRelocation } from './allow-relocation.js';
 
 // The approval (approval_portal captureApprovedSpecs … approvalVerdict) — the
 // per-spec digests a lock RECORDS instead of writing statuses into the tree.

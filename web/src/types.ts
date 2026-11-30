@@ -451,8 +451,44 @@ export function subjectLabel(s: { displayName?: string; email?: string; userId?:
   return id.length > 24 ? id.slice(0, 10) + '…' + id.slice(-6) : id || 'unknown';
 }
 
-export function userLabel(u: HostedUserRecord): string {
-  return subjectLabel({ displayName: u.displayName, email: u.email, userId: u.subject?.userId ?? u.id });
+/** Issuers that mean the instance itself rather than an SSO provider (an SSO subject's issuer is its provider id). */
+const BUILT_IN_ISSUERS = new Set(['', 'local', 'bootstrap']);
+
+/** The provider's display name for a subject issuer; built-in issuers read as "Built-in". */
+export function issuerLabel(issuer: string | undefined, providerNames?: Record<string, string>): string {
+  const i = issuer ?? '';
+  if (providerNames && providerNames[i]) return providerNames[i];
+  if (BUILT_IN_ISSUERS.has(i.toLowerCase())) return 'Built-in';
+  return i;
+}
+
+/** True for an API key / service principal (no human behind it). */
+export function isApiKeyPrincipal(u: HostedUserRecord): boolean {
+  const id = u.subject?.userId ?? u.id;
+  return /^svc-/i.test(id) || /^svc-/i.test(u.id) || (u.subject?.kind ?? 'human') === 'service';
+}
+
+/** Short id for an API key row: "svc-key-11fa…". */
+function shortId(id: string): string {
+  return id.length > 16 ? id.slice(0, 12) + '…' : id;
+}
+
+/** Readable label for a user: name, else email, else "Unnamed <provider> user" (API keys: "API key svc-key-11fa…"). */
+export function userLabel(u: HostedUserRecord, providerNames?: Record<string, string>): string {
+  if (u.displayName && u.displayName.trim()) return u.displayName;
+  if (u.email && u.email.trim()) return u.email;
+  if (u.subject?.displayName && u.subject.displayName.trim()) return u.subject.displayName;
+  if (u.subject?.email && u.subject.email.trim()) return u.subject.email;
+  const id = u.subject?.userId ?? u.id;
+  if (isApiKeyPrincipal(u)) return `API key ${shortId(id)}`;
+  const provider = issuerLabel(u.subject?.issuer, providerNames);
+  return provider === 'Built-in' || !provider ? 'Unnamed user' : `Unnamed ${provider} user`;
+}
+
+/** Picker option text: the same label as the list, plus the email when a name is shown. */
+export function userOptionLabel(u: HostedUserRecord, providerNames?: Record<string, string>): string {
+  const label = userLabel(u, providerNames);
+  return u.displayName?.trim() && u.email?.trim() ? `${label} (${u.email})` : label;
 }
 
 /** One thing that kept part of the dev project's family from loading (GET /web/dev/status). */

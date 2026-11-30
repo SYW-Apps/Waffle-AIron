@@ -195,7 +195,9 @@ methods:
       - stepNumber: 5
         description: >-
           Exchange the authorization code for provider tokens using the config and the state's
-          redirectUri, receiving a redacted provider response summary
+          redirectUri, receiving the grant; only its redacted provider response summary is read here
+          — an API-token sign-in keeps no provider token, so the grant's refresh and access tokens
+          are dropped
         type: call
         targetComponent: identity_provider_adapter
         targetMethod: exchangeCode
@@ -1179,4 +1181,4 @@ methods:
         targetMethod: appendAuditBestEffort
 status: complete
 createdAt: '2026-07-09T17:40:44.290Z'
-updatedAt: '2026-11-11T21:05:57.751Z'
+updatedAt: '2026-11-29T23:34:28.478Z'
