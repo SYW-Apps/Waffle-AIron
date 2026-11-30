@@ -5333,7 +5333,7 @@ export class SpecWorkspace {
   }
 
   /** The directory a component's folder should live in, given current ownership. */
-  private desiredComponentDir(comp: ComponentSpec, index: SpecIndex): string | null {
+  private desiredComponentDir(comp: ComponentSpec, index: SpecIndex, ownerOf: (comp: ComponentSpec) => ComponentSpec | null): string | null {
     const currentPath = index.paths.component[comp.id];
     // Only the nested-tree layout is normalized (skip the legacy flat components/ dir).
     if (!currentPath || !currentPath.endsWith('.index.yaml')) return null;
@@ -5343,7 +5343,7 @@ export class SpecWorkspace {
 
     // Only an owner of the component's own project: a member's pattern owning
     // a component of the same local id never draws a local folder into it.
-    const owner = findOwner(comp.id, index.components.filter((c) => this.inHomeOf(c.id, comp.id)));
+    const owner = ownerOf(comp);
     if (owner) {
       const ownerPath = index.paths.component[owner.id];
       if (ownerPath && ownerPath.endsWith('.index.yaml')) {
@@ -5366,10 +5366,32 @@ export class SpecWorkspace {
   normalizeComponentLayout(): string[] {
     const index = this.scanAll();
     const moved: string[] = [];
+    // Each component's owner, found once per pass: per (home, owned local id) the first
+    // component of that home owning it, other than one of the same local id — exactly
+    // what findOwner answers over the home's components, without re-filtering the whole
+    // family for every component (quadratic, and minutes per save on a large family).
+    const homeOf = new Map<string, string>();
+    for (const c of index.components) homeOf.set(c.id, this.getSubprojectPrefix(c.id) ?? '');
+    const owners = new Map<string, ComponentSpec>();
+    for (const c of index.components) {
+      const ownerLocal = splitNamespace(c.id).localId;
+      for (const ownedId of c.owns ?? []) {
+        const ownedLocal = splitNamespace(ownedId).localId;
+        if (ownedLocal === ownerLocal) continue;
+        const key = `${homeOf.get(c.id)}\u0000${ownedLocal}`;
+        if (!owners.has(key)) owners.set(key, c);
+      }
+    }
+    const ownerOf = (comp: ComponentSpec): ComponentSpec | null => {
+      const { localId } = splitNamespace(comp.id);
+      const owner = owners.get(`${homeOf.get(comp.id) ?? ''}\u0000${localId}`);
+      // findOwner skips a candidate whose own local id is the component's.
+      return owner && splitNamespace(owner.id).localId !== localId ? owner : null;
+    };
     for (const comp of index.components) {
       const currentPath = index.paths.component[comp.id];
       if (!currentPath) continue;
-      const desiredDir = this.desiredComponentDir(comp, index);
+      const desiredDir = this.desiredComponentDir(comp, index, ownerOf);
       if (!desiredDir) continue;
       if (moveComponentFolder(path.dirname(currentPath), desiredDir)) moved.push(comp.id);
     }

@@ -53,14 +53,26 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
   const own = (id: string): boolean => !id.includes('::');
   const contracts = loadInterfaceSpecs().filter((i) => own(i.id));
   const components = loadComponentSpecs().filter((c) => own(c.id));
+  // A method a contract already allows UNUSED_METHOD at fired too — its finding is covered,
+  // so the gate no longer lists it. Counting it lets a re-run finish a relocation an earlier
+  // run left half done (the contract allow written, the component allow not yet removed).
+  for (const contract of contracts) {
+    for (const a of contract.lint?.allow ?? []) {
+      if (a.code !== CODE || a.at === undefined) continue;
+      let set = firingBy.get(contract.id);
+      if (!set) firingBy.set(contract.id, (set = new Set()));
+      set.add(a.at);
+    }
+  }
 
-  // Step 3: one relocation per allow.
+  // Step 3: one relocation per allow; the writes go out component by component.
   const plan: MethodAllowRelocation[] = [];
-  const touchedComponents = new Map<string, typeof components[number]>();
-  const touchedContracts = new Map<string, typeof contracts[number]>();
+  let wrote = false;
   for (const component of components) {
     const allows = (component.lint?.allow ?? []).filter((a) => a.code === CODE);
     if (allows.length === 0) continue;
+    const touchedContracts = new Map<string, typeof contracts[number]>();
+    let componentTouched = false;
     for (const allow of allows) {
       const moves: Record<string, string[]> = {};
       for (const contract of contracts) {
@@ -85,15 +97,16 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
       }
       const remaining = (component.lint?.allow ?? []).filter((a) => a !== allow);
       component.lint = remaining.length > 0 ? { allow: remaining } : undefined;
-      touchedComponents.set(component.id, component);
+      componentTouched = true;
+    }
+    // Step 5: this component's writes together — its contracts, then the component — so an
+    // interrupted run leaves at most one component half moved, which the next run finishes.
+    if (apply && componentTouched) {
+      for (const contract of touchedContracts.values()) saveInterfaceSpec(contract);
+      saveComponentSpec(component);
+      wrote = true;
     }
   }
-
-  // Step 5: only with apply, and only what changed. Every spec is read above, before the first save.
-  if (apply && touchedComponents.size > 0) {
-    for (const contract of touchedContracts.values()) saveInterfaceSpec(contract);
-    for (const component of touchedComponents.values()) saveComponentSpec(component);
-    invalidateSpecCache();
-  }
+  if (wrote) invalidateSpecCache();
   return plan;
 }
