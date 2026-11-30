@@ -5401,7 +5401,11 @@ export function mountCanvas(host, model, opts = {}) {
     if (prevView && prevView.route === routeOf(state.view)) {
       fitting = true;
       try { cy.viewport({ zoom: prevView.zoom, pan: prevView.pan }); } finally { fitting = false; }
-      autoFit = false;
+      // A viewport that was still auto-fitted stays auto-fitted: it starts where the reader saw it
+      // (a fresh fit runs before the chrome around it is laid out, which read as a quick zoom in and
+      // back out) and re-fits once the chrome has settled, which changes nothing when nothing moved.
+      autoFit = !!prevView.autoFit;
+      if (autoFit) setTimeout(function () { try { if (autoFit && cy && !cy.destroyed()) fitView(); } catch (e) { /* ignore */ } }, 80);
     }
   } catch (e) { /* ignore */ }
 
@@ -5415,9 +5419,10 @@ export function mountCanvas(host, model, opts = {}) {
         } else {
           delete host.__waironLastSel;
         }
-        // And the viewport, when the reader moved it: an auto-fitted one re-fits on the next mount.
-        if (typeof cy !== 'undefined' && cy && !autoFit) {
-          host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom(), pan: { x: cy.pan().x, y: cy.pan().y } };
+        // And the viewport, whether the reader moved it or it was auto-fitted, so the next mount
+        // starts from what the reader saw instead of flashing a fresh fit.
+        if (typeof cy !== 'undefined' && cy) {
+          host.__waironLastView = { route: routeOf(state.view), zoom: cy.zoom(), pan: { x: cy.pan().x, y: cy.pan().y }, autoFit: autoFit };
         } else {
           delete host.__waironLastView;
         }

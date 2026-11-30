@@ -205,6 +205,26 @@ export function CanvasView({
   // last known findings, or none: say so, until the server's nudge brings the gate's answer.
   // (The static demo is a finished recording: it never says it is checking.)
   const findingsState = DEMO ? undefined : (model as { findingsState?: string } | undefined)?.findingsState;
+  // The nudge can be missed — the gate answered before the realtime socket held this page's
+  // subscription (a fresh `wairon dev` start, a reconnect) — and the note would then stay up
+  // for good. So while the findings are not current, ask again on a backing-off timer; an answer
+  // with the same model keeps the mounted graph, so the extra asks cost the reader nothing.
+  const checking = findingsState === 'stale' || findingsState === 'pending';
+  const recheckRef = useRef(0);
+  const reloadRef = useRef(state.reload);
+  reloadRef.current = state.reload;
+  useEffect(() => {
+    if (!checking) {
+      recheckRef.current = 0;
+      return;
+    }
+    const delay = Math.min(30000, 3000 * 2 ** recheckRef.current);
+    const timer = setTimeout(() => {
+      recheckRef.current += 1;
+      reloadRef.current();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [checking, model]);
   return (
     <AsyncView state={state}>
       {() => (
