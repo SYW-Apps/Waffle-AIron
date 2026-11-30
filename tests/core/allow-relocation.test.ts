@@ -148,9 +148,12 @@ describe('relocateMethodAllows — apply', () => {
 
   it('keeps a contract allow already naming the method, never adding a second', () => {
     const root = tree({ contractLint: { allow: [{ code: 'UNUSED_METHOD', at: 'stop', reason: 'the contract author\'s own' }] } });
-    // stop no longer fires (its contract allows it), so only audit moves.
+    // stop's finding is covered by the contract's own allow, so the gate no longer lists it; it
+    // still counts as firing, so the component allow covering it moves (a half-done move finishes),
+    // and the contract keeps its own allow, never a second.
     const plan = relocateMethodAllows(firing(), true).filter((p) => p.component === 'billing');
-    expect(plan[0]!.moves).toEqual({ ibilling: ['audit'] });
+    expect(plan[0]!.moves).toEqual({ ibilling: ['stop', 'audit'] });
+    expect(read(specsDir(root, 'components', 'billing.yaml')).lint).toBeUndefined();
     expect(read(specsDir(root, 'interfaces', 'ibilling.yaml')).lint.allow).toEqual([
       { code: 'UNUSED_METHOD', at: 'stop', reason: 'the contract author\'s own' },
       { code: 'UNUSED_METHOD', at: 'audit', reason: 'driven by the scheduler' },

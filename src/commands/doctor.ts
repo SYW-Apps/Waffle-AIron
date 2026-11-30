@@ -822,6 +822,10 @@ function repairProjectSpecs(who: string): void {
   // project's own gate reports it at (wairon 6.0.0 moved the code there and
   // nothing moved the allows). An allow none of whose methods fires is left.
   try {
+    // Nothing to move: skip the gate run, which is the slow part on a large tree.
+    const pending = relocateMethodAllows([], false);
+    if (pending.length === 0) return;
+    console.log(`  ${chalk.cyan('…')} ${at}Moving ${pending.length} component UNUSED_METHOD allow(s): running the gate to find the methods that fire…`);
     const config = loadProjectConfig();
     const gate = validateProject({ rules: config?.rules, projectType: config?.projectType }, config?.projectType);
     const relocations = relocateMethodAllows(gate.issues.filter((i) => i.code === 'UNUSED_METHOD'), true);
