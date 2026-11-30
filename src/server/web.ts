@@ -11,8 +11,8 @@ import {
   readProfile,
   resolveSubject,
   resolveGroups,
-  ProviderGrantRefused,
 } from './idp.js';
+import { ProviderGrantRefused } from './errors.js';
 import type { ProviderGrant } from './idp.js';
 import {
   resolveEnabledProvider,
@@ -526,7 +526,7 @@ export async function renew(cfg: HostConfig, session: WebSession): Promise<boole
   // step 13: record the renewal on the session.
   const renewal: SessionRenewal = {
     renewAt: renewAtFor(grant, nowMs),
-    ...(grant.refreshToken ? { providerRefreshToken: grant.refreshToken } : {}),
+    providerRefreshToken: grant.refreshToken,
     subject: {
       ...session.subject,
       ...(refreshed.subject.displayName ? { displayName: refreshed.subject.displayName } : {}),

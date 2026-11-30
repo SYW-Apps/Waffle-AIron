@@ -1290,8 +1290,8 @@ export interface WebSession {
 export interface SessionRenewal {
   /** ISO-8601 time by which the provider must vouch again. */
   renewAt: string;
-  /** The refresh token to hold from now on; undefined keeps the one held. */
-  providerRefreshToken?: string;
+  /** The refresh token to hold from now on; null keeps the one held. */
+  providerRefreshToken: string | null;
   /** The session's subject with display name and email as the provider now states them. */
   subject: PrincipalSubject;
 }

@@ -12,10 +12,10 @@ import {
   exchangeCode,
   refreshGrant,
   readProfile,
-  ProviderGrantRefused,
   resolveSubject,
   __clearIdpCaches,
 } from '../../src/server/idp.js';
+import { ProviderGrantRefused } from '../../src/server/errors.js';
 import type { IdentityProviderConfig, PrincipalSubject, ProviderEndpoints } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
@@ -330,8 +330,8 @@ describe('refreshGrant', () => {
     expect(received.body.refresh_token).toBe('REFRESH-1');
     expect(received.body.client_id).toBe(CLIENT_ID);
     expect(received.body.client_secret).toBe(SECRET_VALUE);
-    expect(grant).toEqual({ refreshToken: 'REFRESH-2', accessToken: 'ACCESS-2', expiresIn: 300 });
-    expect(grant.metadata).toBeUndefined(); // no id_token, no summary
+    expect(grant).toEqual({ metadata: null, refreshToken: 'REFRESH-2', accessToken: 'ACCESS-2', expiresIn: 300 });
+    expect(grant.metadata).toBeNull(); // no id_token, no summary
   });
 
   it('summarizes an id_token the provider sends, redacted like exchangeCode', async () => {
@@ -341,7 +341,7 @@ describe('refreshGrant', () => {
       json: { access_token: 'ACCESS-2', id_token: signIdToken(claims({ groups: ['ops'] })), token_type: 'Bearer' },
     });
     const grant = await refreshGrant(cfg(), endpoints, 'REFRESH-1');
-    expect(grant.refreshToken).toBeUndefined(); // a provider that does not rotate leaves it out
+    expect(grant.refreshToken).toBeNull(); // a provider that does not rotate leaves it out
     const summary = JSON.parse(grant.metadata as string);
     expect(summary.idTokenClaims.groups).toEqual(['ops']);
     expect(grant.metadata).not.toContain('ACCESS-2');

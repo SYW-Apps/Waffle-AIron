@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import { http } from '../io/index.js';
 import { resolveSecret } from '../utils/secrets.js';
 import { WaironError } from '../utils/errors.js';
+import { ProviderGrantRefused } from './errors.js';
 import { providerNotSetUpMessage, providerSetupProblem } from './types.js';
 import type { IdentityProviderConfig, PrincipalSubject, ProviderEndpoints } from './types.js';
 
@@ -41,23 +42,13 @@ const REQUESTED_SCOPE = 'openid email profile offline_access';
 export interface ProviderGrant {
   /** The redacted provider response summary (issuer, subject, id_token and its
    *  decoded claims) resolveSubject verifies; none when the answer had no id_token. */
-  metadata?: string;
-  /** The provider's refresh token, when it granted one (a refresh may rotate it). */
-  refreshToken?: string;
-  /** The provider's access token, used once to read the userinfo endpoint. */
-  accessToken?: string;
-  /** The access token's lifetime in seconds, as the provider stated it. */
-  expiresIn?: number;
-}
-
-/** The provider refused a refresh (invalid_grant / unauthorized_client): it no
- *  longer vouches for the user, which ends the session. Any other failure of a
- *  refresh is a transient WaironError and does not. */
-export class ProviderGrantRefused extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ProviderGrantRefused';
-  }
+  metadata: string | null;
+  /** The provider's refresh token, when it granted one (a refresh may rotate it); null otherwise. */
+  refreshToken: string | null;
+  /** The provider's access token, used once to read the userinfo endpoint; null when none came. */
+  accessToken: string | null;
+  /** The access token's lifetime in seconds, as the provider stated it; null when unstated. */
+  expiresIn: number | null;
 }
 
 /** In-adapter, transient discovery-document cache keyed by issuer. NOT a store:
@@ -362,7 +353,7 @@ export async function exchangeCode(
  *  carries the id_token (the signed identity assertion, not a bearer); the
  *  refresh and access tokens ride beside it, never inside it. */
 function grantFromToken(token: ProviderTokenResponse): ProviderGrant {
-  const grant: ProviderGrant = {};
+  const grant: ProviderGrant = { metadata: null, refreshToken: null, accessToken: null, expiresIn: null };
   if (token.id_token) {
     const claims = decodeIdTokenClaims(token.id_token);
     const summary: RedactedSummary = {
