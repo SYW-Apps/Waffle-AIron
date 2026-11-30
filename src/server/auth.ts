@@ -8,9 +8,10 @@ import {
   type ViewGrant,
   UNAUTHENTICATED,
   WEB_SESSION_PREFIX,
+  isSessionIdleExpired,
 } from './types.js';
 import { findByTokenHash, hashToken } from './credentials.js';
-import { getWebSessionById } from './websessions.js';
+import { getWebSessionById, touchWebSession } from './websessions.js';
 import { findUserByRecordOrSubjectId } from './users.js';
 import { getInstanceIdentity } from './instance.js';
 import { resolveSecret } from '../utils/secrets.js';
@@ -234,10 +235,17 @@ function displayProjection(permissionSubject: PermissionSubject, projects: strin
   return { role: 'editor', projects };
 }
 
+/** A session in use moves its lastSeenAt forward at most this often. */
+const SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
+
 /** The single, shared session-resolution path used by BOTH authenticateSession
  *  and the session branch of authenticateCredential, so the two can never diverge.
- *  Look up the browser session by id; reject an absent or expired (expiresAt at or
- *  before now) session as UNAUTHENTICATED. Otherwise assemble the same Principal
+ *  Look up the browser session by id; reject an absent, expired (expiresAt at or
+ *  before now) or idle-expired session (7 days without a request for an SSO
+ *  session, 12 hours for the built-in super-admin's password session, never for
+ *  the local-developer session) as UNAUTHENTICATED. A session in use is kept
+ *  alive: its lastSeenAt moves to now at most once a minute. Never talks to an
+ *  identity provider: the renewal timer does that. Otherwise assemble the same Principal
  *  shape a bearer token yields — the subject and project narrowing straight from
  *  the session, with the permissionSubject resolved LIVE (the session stores no
  *  permissions of its own). The raw session id is a secret credential, so it is
@@ -245,10 +253,17 @@ function displayProjection(permissionSubject: PermissionSubject, projects: strin
 function resolveSessionPrincipal(dataDir: string, sessionId: string): Principal {
   const session = getWebSessionById(dataDir, sessionId);
   if (!session) return UNAUTHENTICATED;
-  if (Date.parse(session.expiresAt) <= Date.now()) return UNAUTHENTICATED;
+  const nowMs = Date.now();
+  if (Date.parse(session.expiresAt) <= nowMs) return UNAUTHENTICATED;
+  if (isSessionIdleExpired(session, nowMs)) return UNAUTHENTICATED;
   const permissionSubject = resolvePermissionSubject(dataDir, session.subject);
   if (!permissionSubject) return UNAUTHENTICATED;
   const { role, projects } = displayProjection(permissionSubject, session.projects);
+  // Keep the session alive while it is used: at most one write a minute.
+  const lastSeen = Date.parse(session.lastSeenAt ?? '');
+  if (!Number.isFinite(lastSeen) || nowMs - lastSeen >= SESSION_TOUCH_INTERVAL_MS) {
+    touchWebSession(dataDir, session.id, new Date(nowMs).toISOString());
+  }
   return {
     tokenId: session.tokenId ?? '',
     role,

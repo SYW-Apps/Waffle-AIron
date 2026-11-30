@@ -814,7 +814,9 @@ export async function completeSsoLogin(cfg: HostConfig, state: string, code: str
   // token/jwks), then exchange the code (network I/O) and verify+resolve the
   // external subject against the provider JWKS, never leaking raw provider tokens.
   const endpoints = await resolveEndpoints(provider);
-  const summary = await exchangeCode(provider, endpoints, code, redirectUri);
+  // An API-token sign-in keeps no provider token: only the redacted summary is
+  // read, and the grant's refresh and access tokens are dropped here.
+  const summary = (await exchangeCode(provider, endpoints, code, redirectUri)).metadata ?? '';
   const subject = await resolveSubject(provider, endpoints, summary);
 
   // steps 10–11: the groups claim is read from the SAME summary resolveSubject

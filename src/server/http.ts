@@ -6,7 +6,7 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import { handleMcpRequest, handleViewDiagram } from './request.js';
 import { sendJson, bearerToken, sessionCookieValue, setSessionCookie, errorText } from './httpio.js';
-import { handleWebRequest, startDevSession } from './web.js';
+import { handleWebRequest, startDevSession, renewDueSessions } from './web.js';
 import { getRealtimeHub, channelsForWebMutation, publishChange } from './realtime.js';
 import { handleShareRequest } from './sharehttp.js';
 import * as admin from './admin.js';
@@ -722,6 +722,34 @@ export function noteWebUiPosture(cfg: HostConfig): void {
   }
 }
 
+/** How often the host takes the SSO browser sessions that are due to the identity provider. */
+const SESSION_RENEWAL_TICK_MS = 60_000;
+
+/**
+ * Start the session renewal timer: every minute, one tick of
+ * web_session_orchestrator.renewDueSessions. Ticks never overlap (a slow
+ * provider cannot stack renewals, and a rotating refresh token is never
+ * presented twice), an error in a tick is logged as a server diagnostic and
+ * never crashes the process, and the timer is unref'd so it never keeps a
+ * closing process alive. Returns the function that stops it.
+ */
+export function startSessionRenewal(cfg: HostConfig, tickMs: number = SESSION_RENEWAL_TICK_MS): () => void {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    renewDueSessions(cfg)
+      .catch((err: unknown) => {
+        console.error('[web sessions] renewal tick failed: ' + (err instanceof Error ? err.message : String(err)));
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, tickMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 /** Bind the data-plane and admin-plane listeners and begin accepting connections. */
 export { PLACEHOLDER_ADMIN_TOKEN, MIN_ADMIN_TOKEN_LENGTH };
 
@@ -835,6 +863,8 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
   }
 
   backupSchedule.start(cfg);
+  // The local dev server hosts no SSO, so it renews nothing.
+  const stopSessionRenewal = cfg.devMode === true ? undefined : startSessionRenewal(cfg);
 
   return {
     get listening() {
@@ -843,6 +873,7 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
     },
     close() {
       backupSchedule.stop();
+      stopSessionRenewal?.();
       stopWatching?.();
       stopProducers?.();
       // Step 5: the validation thread stops; a thread that never ran is nothing to wait for.
