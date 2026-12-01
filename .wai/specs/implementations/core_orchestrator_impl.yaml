@@ -4131,9 +4131,11 @@ methods:
       - stepNumber: 3
         description: >-
           Plan one relocation per allow of UNUSED_METHOD on a component of the bound project itself
-          (a contained member's specs are its own doctor's): group the given findings by contract
-          and keep those whose contract's component is the allow's, and only the allow's method when
-          it names one; moves = each such contract with its firing methods; left = no method fires
+          (a contained member's specs are its own doctor's): group the given UNUSED_METHOD findings
+          by contract and keep those whose contract's component is the allow's, and only the allow's
+          method when it names one; moves = each such contract with its firing methods; left = no
+          method fires; unreached = left, and the given findings report UNUSED_COMPONENT on the
+          allow's component
         type: local
       - stepNumber: 4
         description: Was the write asked for?
@@ -4211,4 +4213,4 @@ methods:
         outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:41:58.316Z'
+updatedAt: '2026-11-30T23:56:17.161Z'

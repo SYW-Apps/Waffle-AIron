@@ -2,12 +2,16 @@ kind: value-object
 id: technology
 name: Technology
 description: >-
-  One technology an implementation binds to (an entry of its `technologies`). Written either as a
-  bare name (`mysql`), whose name is also the token the technology-boundaries rule matches, or as `{
-  name, matches }` when the name is no usable marker of the technology — a package named after the
-  file format it reads would report every mention of the format as leaked vendor text. `matches`
-  then lists the tokens that DO mark the technology (a package phrase, one of its API names), and
-  only those are policed; the name stays the binding's label.
+  One technology an implementation binds to (an entry of its `technologies`): a vendor, engine,
+  library or service someone else builds, behind the contract that keeps it swappable — never this
+  system's own code. Written either as a bare name (`mysql`), whose name is also the token the
+  technology-boundaries rule matches, or as `{ name, matches }` when the name is no usable marker of
+  the technology. A bare name is matched wherever the word appears, so an ordinary word
+  (`filesystem`, `yaml`, a package named after the file format it reads) reports every mention of
+  the word as leaked vendor text. `matches` then lists the tokens that DO mark the technology and
+  nothing else — a package or crate name, one of its API's own identifiers — never an intent word
+  the design uses anyway (`send_command`, `store`), and only those are policed; the name stays the
+  binding's label.
 fields:
   - name: name
     type: string
@@ -18,9 +22,11 @@ fields:
   - name: matches
     type: list<string>
     description: >-
-      The tokens the leakage and contract checks match INSTEAD of the name, at least one. Each is
-      matched like a name: identifier-aware, 3+ significant characters, a multi-word token matching
-      consecutive words. Absent (and for a bare-string entry), the name is the one token.
+      The tokens the leakage and contract checks match INSTEAD of the name, at least one, each
+      distinctive of the technology (a package name, an API identifier), never a generic intent
+      word. Each is matched like a name: identifier-aware, 3+ significant characters, a multi-word
+      token matching consecutive words. Absent (and for a bare-string entry), the name is the one
+      token.
     optional: true
 methods:
   - name: label
@@ -51,4 +57,4 @@ methods:
 sourcePath: src/models/specs.ts
 symbol: Technology
 createdAt: '2026-10-01T23:44:47.520Z'
-updatedAt: '2026-10-07T06:22:21.389Z'
+updatedAt: '2026-11-30T23:59:36.028Z'

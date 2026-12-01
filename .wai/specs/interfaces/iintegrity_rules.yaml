@@ -176,15 +176,19 @@ methods:
       A component's allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto
       the contract, at the method: its finding says to move it to the contract, naming the contracts
       and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it,
-      since its reason is a decision still wanted. Allows silence warnings and notices; errors
-      always surface — so an allow naming a code that is an error on its spec (it fired there as
-      one, or its resolved severity is error) covers nothing, and the finding says plainly that an
-      error cannot be allowed rather than that the code never fired. A code the family run judges
-      over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on
-      any spec, and an allow of one this gate saw no finding of is the family run's to judge stale,
-      not this gate's. A code a rule has retired is not unknown: an allow of one is
-      RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing
-      --ci while it is told to remove the allow.
+      since its reason is a decision still wanted. When none of those methods fires because the
+      component is itself unreached (UNUSED_COMPONENT reports an unreached component once and never
+      its methods), the finding says so: model the component's caller, or retarget the allow to
+      UNUSED_COMPONENT with its reason — and when an allow of UNUSED_COMPONENT on the component
+      already covers that finding, that the UNUSED_METHOD allow adds nothing and can go. Allows
+      silence warnings and notices; errors always surface — so an allow naming a code that is an
+      error on its spec (it fired there as one, or its resolved severity is error) covers nothing,
+      and the finding says plainly that an error cannot be allowed rather than that the code never
+      fired. A code the family run judges over every member (network_arbiter.familyCodes,
+      ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no
+      finding of is the family run's to judge stale, not this gate's. A code a rule has retired is
+      not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded
+      across the retirement keeps passing --ci while it is told to remove the allow.
     signature: 'lintAllows(ctx: RuleContext): void'
     returns: void
     params:
@@ -521,11 +525,21 @@ methods:
       (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every message names the
       replacement: `number` asks "int or float?" (and says when the doctor repair proposes int), a
       function type names a signature type, a literal union an enum (which the doctor repair
-      proposes), an inline object or a mixed union a named value-object. The writer refuses all but
-      the stale spelling at write time; on load every one of them is a warning — these findings are
-      how a tree that held them before the grammar existed is told, while it still loads, stays
-      lockable with its debt in view, and its consumers read the position as opaque any, which never
-      invents a shape. No finding when the run carries no facts (a candidate run).
+      proposes), an inline object, a mixed union or a tuple a named value-object. A tuple is
+      recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is the unit
+      `()` (void). A one-element bracket `[T]` is no tuple: it is a slice or sequence spelling, and
+      its replacement is `list<T>`, named with T as written. A text that is a valid type followed by
+      a trailing note — the longest prefix that parses, followed by a remainder starting with `(`,
+      an em or en dash, ` - ` or `;`, which is never parsed itself — is still
+      TYPE_EXPRESSION_INVALID, and its message names the valid type that precedes the note in its
+      canonical spelling, exactly as `returns` would store it, and says to move the note into the
+      description; when that type names a legacy builtin with no neutral meaning, the message adds
+      the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one
+      finding. The writer refuses all but the stale spelling at write time; on load every one of
+      them is a warning — these findings are how a tree that held them before the grammar existed is
+      told, while it still loads, stays lockable with its debt in view, and its consumers read the
+      position as opaque any, which never invents a shape. No finding when the run carries no facts
+      (a candidate run).
     signature: 'typeExpressions(ctx: RuleContext): void'
     returns: void
     params:
@@ -934,4 +948,4 @@ methods:
           carries credentials — it would be rendered as a clickable link
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-11-29T23:35:31.179Z'
+updatedAt: '2026-12-01T00:08:40.492Z'

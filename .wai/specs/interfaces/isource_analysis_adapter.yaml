@@ -30,9 +30,13 @@ methods:
       exported names, import specifiers, and — at exact grade only — per-named-function cyclomatic
       complexity, per-named-function direct callee names and whether the file is a pure re-export
       barrel that declares nothing of its own; lower grades omit all three rather than guess) graded
-      exact | pattern | generic, beside the walked file list the unclaimed-source rule judges.
-      Declaring no source root walks nothing, which is what keeps that rule opt-in. Deterministic
-      over file contents; a single file's analysis failure degrades that file, never the run.
+      exact | pattern | generic, beside the walked file list the unclaimed-source rule judges. A
+      name a language writes with a raw-identifier escape — Rust's `r#move`, the spelling a reserved
+      word takes in code — is recorded under the bare name it escapes, so a method the spec names
+      `move` is found as the code declares it, and a `symbol` written with the escape is read as
+      that bare name too. Declaring no source root walks nothing, which is what keeps that rule
+      opt-in. Deterministic over file contents; a single file's analysis failure degrades that file,
+      never the run.
     signature: >-
       buildCodeModel(implementations: list<ImplementationSpec>, types: list<TypeSpec>, projectRoot:
       string, sourceRoots?: list<string>, exclude?: list<string>): CodeModel
@@ -146,4 +150,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-11-26T14:26:22.168Z'
+updatedAt: '2026-11-30T23:59:55.125Z'
