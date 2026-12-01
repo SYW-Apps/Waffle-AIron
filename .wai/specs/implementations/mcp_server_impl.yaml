@@ -262,6 +262,7 @@ lint:
         - mcp_core_adapter.requestReview
         - mcp_validator_adapter.listRules
         - mcp_core_adapter.ensureProjectInitialized
+        - mcp_core_adapter.deriveParams
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -282,4 +283,4 @@ lint:
         makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-26T14:34:34.595Z'
+updatedAt: '2026-12-01T22:37:45.842Z'

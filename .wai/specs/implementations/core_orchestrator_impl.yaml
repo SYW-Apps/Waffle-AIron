@@ -4271,23 +4271,31 @@ methods:
         targetMethod: loadInterfaceSpecs
       - stepNumber: 3
         description: >-
+          Read the project configuration for its naming rules, which with each subsystem's language
+          decide the method casing a param name must fit
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 4
+        description: >-
           Collect the prose-only methods: each contract method of the bound project's own components
           in scope with no params, no signatureFrom and a prose signature
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         label: each
         description: For each prose-only method
         type: loop
         loopKind: forEach
         over: the prose-only methods
-        endStep: 6
-      - stepNumber: 5
+        endStep: 7
+      - stepNumber: 6
         description: >-
           Cut the param list between the signature's first `(` and its matching `)`, split it at
-          top-level commas, drop a receiver (self, &self, &mut self, this), and read each entry as
-          `name: type` or `name?: type`
+          top-level commas, drop a receiver (self, &self, &mut self, mut self, this), read each
+          entry as `name: type` or `name?: type`, and drop a borrow marker before the type (`&`,
+          `&mut`, a lifetime such as `'a`)
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         label: judge
         description: >-
           Read each type under the grammar (type_expression.parse, aliases respelled), replacing a
@@ -4295,18 +4303,18 @@ methods:
           an entry with no type, a type that does not read, an unmapped builtin, a name that is no
           identifier in the method casing, or a duplicate name; record each map key a position used
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Was the write asked for, and is there anything to write?
         type: branch
         condition: apply, and at least one method derives with no block
-        onFalseStep: 11
-      - stepNumber: 8
+        onFalseStep: 12
+      - stepNumber: 9
         description: For each contract holding a derivable method
         type: loop
         loopKind: forEach
         over: the contracts holding a derivable method
-        endStep: 9
-      - stepNumber: 9
+        endStep: 10
+      - stepNumber: 10
         label: save
         description: >-
           Give each derivable method its params, drop its stored prose signature (the writer derives
@@ -4315,12 +4323,12 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 10
+      - stepNumber: 11
         description: Drop the spec loader's cache, so the next read sees the re-saved contracts
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 11
+      - stepNumber: 12
         label: report
         description: >-
           Answer the counts, every method with its derivation or blocks, and the replacement-map
@@ -4329,4 +4337,4 @@ methods:
         outcome: ParamDerivationReport
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T22:14:46.306Z'
+updatedAt: '2026-12-01T22:37:43.819Z'
