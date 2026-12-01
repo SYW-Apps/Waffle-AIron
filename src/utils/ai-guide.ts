@@ -38,7 +38,7 @@ const HUMAN_COMMANDS = `\
 ### What the human runs — recommend these, never run them
 The \`wairon\` CLI is the human developer's tool: you never run it, but when the human asks for something only it does, tell them the exact command:
 - \`wairon lock\` — approve the design (then commit \`.wai/lock.json\`); \`wairon lock-check\` is the CI merge gate on that approval.
-- \`wairon validate --ci\` — the CI gate. It FAILS on any error and on any warning, except the draft-related ones (a \`DRAFT_*\` warning, or an \`UNUSED_COMPONENT\` whose component is itself still draft or design status); notices never fail it, nor do the advisory live-externals findings. Say so plainly — no run is needed to know it.
+- \`wairon validate --ci\` — the CI gate. It FAILS on any error and on any warning, except the draft-related ones (a \`DRAFT_*\` warning, or an \`UNUSED_COMPONENT\` on a draft or design component, in either case only while that spec has changed since the last approval, or before the first one); notices never fail it, nor do the advisory live-externals findings. Say so plainly — no run is needed to know it.
 - \`wairon surface export --format openapi --portal <portal-id> --out <file>\` — a Portal's OpenAPI document (one per Portal); \`wairon surface diff\` — the public-surface changelog since the last approval; \`wairon export\` — the whole resolved design as one JSON document.
 - \`wairon externals pin <alias>\` — re-pin an external once its uses are adapted; \`wairon externals status\` — the live compatibility gate (exit 1 incompatible, 2 not compared).
 - \`wairon network declare\` — declare this project's network boundary (your tool for it is \`sdd_set_network\`).

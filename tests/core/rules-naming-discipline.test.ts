@@ -118,6 +118,13 @@ describe('naming-discipline — METHOD_REPEATS_COMPONENT', () => {
     expect(of(run(tree('Portal', ['getManifest'], 'manifest_portal')), 'METHOD_REPEATS_COMPONENT')).toEqual([]);
   });
 
+  it('spells the suggestion in the method casing: snake_case for a Rust subsystem, camelCase for a TypeScript one', () => {
+    const rust = run({ ...tree('Repository', ['on_class_changed'], 'class_registry'), subsystems: [sub('dispatch', { targetLanguage: 'rust' })] });
+    expect(of(rust, 'METHOD_REPEATS_COMPONENT')[0]?.message).toContain('Name it "on_changed"');
+    const ts = run({ ...tree('Repository', ['onClassChanged'], 'class_registry'), subsystems: [sub('dispatch', { targetLanguage: 'typescript' })] });
+    expect(of(ts, 'METHOD_REPEATS_COMPONENT')[0]?.message).toContain('Name it "onChanged"');
+  });
+
   it('skips a concept under four characters, too small to judge a stutter on', () => {
     expect(of(run(tree('Repository', ['getLeg'], 'leg_repository')), 'METHOD_REPEATS_COMPONENT')).toEqual([]);
   });

@@ -132,7 +132,9 @@ const LANGUAGE_PATTERNS: Record<string, LanguagePatterns> = {
   },
   rust: {
     ...C_FAMILY_COMMENTS,
-    declarations: [/\b(?:fn|struct|enum|trait|mod|const|static|type)\s+([A-Za-z_]\w*)/g],
+    // An optional raw-identifier escape (`fn r#move`) is part of the captured name;
+    // spellingsOf records it under the bare name (and the escaped one, so a `symbol` written either way is found).
+    declarations: [/\b(?:fn|struct|enum|trait|mod|const|static|type)\s+((?:r#)?[A-Za-z_]\w*)/g],
     imports: [/\buse\s+([\w:]+)/g],
     exportMarkers: [/^\s*pub\b/],
   },
@@ -345,10 +347,20 @@ function boundNames(captured: string, localOnly: boolean): string[] {
     const sides = piece.split(' as ');
     for (const side of localOnly ? sides.slice(-1) : sides) {
       const name = side.trim();
-      if (/^[A-Za-z_$][\w$]*$/.test(name)) names.push(name);
+      if (/^(?:r#)?[A-Za-z_$][\w$]*$/.test(name)) names.push(name);
     }
   }
   return names;
+}
+
+/**
+ * The spellings one declared name is recorded under. A raw identifier (Rust's
+ * `r#move`, the spelling a reserved word takes in code) is recorded under the
+ * bare name it escapes — the name the spec gives the method — and under its
+ * escaped spelling too, so a `symbol` written with the escape matches as well.
+ */
+function spellingsOf(name: string): string[] {
+  return name.startsWith('r#') && name.length > 2 ? [name.slice(2), name] : [name];
 }
 
 function collectStrings(text: string): Set<string> {
@@ -375,7 +387,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
       const captured = m[1];
       if (!captured) continue;
       // A named-import capture ("a, b as c") carries multiple bindings.
-      for (const name of boundNames(captured, true)) declared.add(name);
+      for (const name of boundNames(captured, true)) for (const spelled of spellingsOf(name)) declared.add(spelled);
     }
   }
   for (const re of patterns.imports) {
@@ -395,7 +407,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
         // lastIndex — so an offset left here by a successful exec silently
         // skips the head of the next file scanned with the same pattern.
         re.lastIndex = 0;
-        if (m?.[1]) exported.add(m[1]);
+        if (m?.[1]) for (const spelled of spellingsOf(m[1])) exported.add(spelled);
       }
     }
   }
@@ -405,6 +417,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
   // anchored tier (grade honesty covers the leniency).
   const anchors = collectStrings(text);
   for (const m of stripped.matchAll(IDENTIFIER_RE)) anchors.add(m[0]);
+  for (const name of declared) if (name.startsWith('r#')) anchors.add(name);
 
   return {
     analysisGrade: 'pattern',
