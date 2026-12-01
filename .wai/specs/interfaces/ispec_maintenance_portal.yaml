@@ -366,6 +366,13 @@ methods:
         type: bool
         description: Answer the change and write nothing
         optional: true
+  - name: deriveParams
+    description: >-
+      Published write: forward to core_orchestrator.deriveParams — plan, and with apply write,
+      structured params derived from the prose param list of contract methods that carry only a
+      prose signature, a legacy builtin replaced through the given map. Without apply nothing is
+      written.
+    signatureFrom: core_orchestrator.deriveParams
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-01T20:14:02.254Z'
+updatedAt: '2026-12-01T22:37:37.588Z'

@@ -4254,6 +4254,87 @@ methods:
         description: Answer the alias, before, after and whether it was written
         type: return
         outcome: MemberDescriptionChange
+  - name: deriveParams
+    sourcePath: src/core/param-derivation.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound project's components, to resolve the scope (a subsystem id names its
+          components) and the method casing of each component's subsystem
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 2
+        description: Read every contract, before the first write
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 3
+        description: >-
+          Read the project configuration for its naming rules, which with each subsystem's language
+          decide the method casing a param name must fit
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 4
+        description: >-
+          Collect the prose-only methods: each contract method of the bound project's own components
+          in scope with no params, no signatureFrom and a prose signature
+        type: local
+      - stepNumber: 5
+        label: each
+        description: For each prose-only method
+        type: loop
+        loopKind: forEach
+        over: the prose-only methods
+        endStep: 7
+      - stepNumber: 6
+        description: >-
+          Cut the param list between the signature's first `(` and its matching `)`, split it at
+          top-level commas, drop a receiver (self, &self, &mut self, mut self, this), read each
+          entry as `name: type` or `name?: type`, and drop a borrow marker before the type (`&`,
+          `&mut`, a lifetime such as `'a`)
+        type: local
+      - stepNumber: 7
+        label: judge
+        description: >-
+          Read each type under the grammar (type_expression.parse, aliases respelled), replacing a
+          legacy builtin the replacement map names, ignoring case, at any depth; record a block for
+          an entry with no type, a type that does not read, an unmapped builtin, a name that is no
+          identifier in the method casing, or a duplicate name; record each map key a position used
+        type: local
+      - stepNumber: 8
+        description: Was the write asked for, and is there anything to write?
+        type: branch
+        condition: apply, and at least one method derives with no block
+        onFalseStep: 12
+      - stepNumber: 9
+        description: For each contract holding a derivable method
+        type: loop
+        loopKind: forEach
+        over: the contracts holding a derivable method
+        endStep: 10
+      - stepNumber: 10
+        label: save
+        description: >-
+          Give each derivable method its params, drop its stored prose signature (the writer derives
+          the text from params and returns), keep its returns, and save the contract through the
+          ordinary writer; mark the methods adopted
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveInterfaceSpec
+      - stepNumber: 11
+        description: Drop the spec loader's cache, so the next read sees the re-saved contracts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 12
+        label: report
+        description: >-
+          Answer the counts, every method with its derivation or blocks, and the replacement-map
+          keys no position named
+        type: return
+        outcome: ParamDerivationReport
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T21:10:18.546Z'
+updatedAt: '2026-12-01T22:37:43.819Z'

@@ -26,6 +26,8 @@ export {
   renameType,
   renameField,
   renameParam,
+  // sdd_derive_params: structured params derived from prose signatures.
+  deriveParams,
   loadProjectConfig,
   loadProjectExtensions,
   setNetwork,

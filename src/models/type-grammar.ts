@@ -238,6 +238,28 @@ export function isTypeVocabulary(name: string): boolean {
     || NONES.has(lower) || lower === 'true' || lower === 'false' || lower === 'number';
 }
 
+/** type_vocabulary — the grammar's reading table, published as data for a reader outside wairon. */
+export interface TypeVocabulary {
+  /** The grammar's primitives, in their canonical spelling. */
+  primitives: string[];
+  /** Each primitive alias to the primitive it is respelled to. */
+  aliases: Record<string, string>;
+  /** Each generic head to its canonical form (list, set, map, optional, async, result). */
+  generics: Record<string, string>;
+  /** Each legacy builtin with no neutral meaning to the replacement TYPE_NOT_NEUTRAL names. */
+  notNeutral: Record<string, string>;
+}
+
+/** The reading table, built from the same tables the parser reads with, so it cannot drift from them. */
+export function typeVocabulary(): TypeVocabulary {
+  return {
+    primitives: [...PRIMITIVE_TYPES],
+    aliases: Object.fromEntries(PRIMITIVE_ALIASES),
+    generics: Object.fromEntries([...GENERIC_ALIASES].map(([head, g]) => [head, g.form])),
+    notNeutral: Object.fromEntries(NOT_NEUTRAL),
+  };
+}
+
 /** The canonical primitive a bare name spells, exactly first and then ignoring case; undefined for anything else. */
 function primitiveOf(name: string): string | undefined {
   if (PRIMITIVES.has(name)) return name;

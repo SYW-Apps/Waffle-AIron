@@ -25,6 +25,7 @@ import {
   qualifiedTypeId,
   technologyName,
   typeMatchesRef,
+  typeVocabulary,
   type BoundaryItem,
   type ComponentSpec,
   type DesignApproval,
@@ -683,6 +684,8 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
     implementations: implementationSections,
     types: typeSections,
     ...(typeGroups.length > 0 ? { typeGroups } : {}),
+    // Step 20: the grammar's reading table, from the grammar the positions were parsed with.
+    typeVocabulary: typeVocabulary(),
   };
 
   // Steps 24-25: what is left out was never projected; sorted keys throughout, and the export.

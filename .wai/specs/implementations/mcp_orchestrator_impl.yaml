@@ -1226,6 +1226,19 @@ methods:
         type: return
         outcome: the request as it stands
     symbol: sdd_await_review
+  - name: deriveParams
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Derive through the core adapter, apply = dryRun is false (dryRun defaults to true),
+          passing the replacements and the scope
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: deriveParams
+      - stepNumber: 2
+        description: Answer the report
+        type: return
+        outcome: ParamDerivationReport
 conformance: anchored
 lint:
   allow:
@@ -1239,4 +1252,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-11-26T14:34:01.359Z'
+updatedAt: '2026-12-01T22:15:11.740Z'

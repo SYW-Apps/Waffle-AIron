@@ -143,6 +143,12 @@ methods:
         type: local
       - stepNumber: 20
         description: >-
+          Attach the type grammar's reading table (typeVocabulary: primitives, aliases, generic
+          heads, legacy builtins with their replacements), read from the grammar the positions were
+          parsed with, so a translator reads a position as wairon did
+        type: local
+      - stepNumber: 21
+        description: >-
           Leave out what is not this project's design: a member project's specs (ids carrying its
           namespace; the member is a dependency, never inlined), lint allows, conformance tiers,
           symbol, exportedVia and router, simPath, finding declarations, createdAt and updatedAt.
@@ -152,7 +158,7 @@ methods:
           mounts and portalType and narrowed invokedBy to entry and runtime; 2.1 adds detailStated
           to each method body) and the generating wairon version
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         description: Return the design export
         type: return
         outcome: DesignExport
@@ -204,4 +210,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-11-04T23:34:16.474Z'
+updatedAt: '2026-12-01T22:15:35.187Z'

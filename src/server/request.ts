@@ -283,6 +283,8 @@ const WRITE_TOOL_PREFIXES = [
   'sdd_internalize_',
   'sdd_move_',
   'sdd_rename_',
+  // sdd_derive_params writes contracts across subsystems when asked to adopt: a project-wide write.
+  'sdd_derive_',
   // sdd_pin_externals writes the inputs lock and snapshots of the bound tree.
   'sdd_pin_',
   // sdd_remove_external takes an external's declaration and its pin out.

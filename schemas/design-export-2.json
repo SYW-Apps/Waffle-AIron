@@ -1575,6 +1575,51 @@
             ],
             "additionalProperties": {}
           }
+        },
+        "typeVocabulary": {
+          "type": "object",
+          "properties": {
+            "primitives": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "aliases": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "generics": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "notNeutral": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "primitives",
+            "aliases",
+            "generics",
+            "notNeutral"
+          ],
+          "additionalProperties": {}
         }
       },
       "required": [
@@ -1588,7 +1633,8 @@
         "components",
         "interfaces",
         "implementations",
-        "types"
+        "types",
+        "typeVocabulary"
       ],
       "additionalProperties": {}
     }
