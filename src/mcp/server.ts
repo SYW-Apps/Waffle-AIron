@@ -38,6 +38,7 @@ import type { CallersToReview, ProjectSystemRead, SpecChange, SpecChangeReport }
 import * as pathsModule from '../config/paths.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
+import type { ParamDerivationReport } from '../core/param-derivation.js';
 // The server's client adapters, one module per provider subsystem. Every name
 // this server takes from another subsystem lands on one of these modules, which
 // re-export the provider's portal by identity under the adapter's contract
@@ -65,6 +66,7 @@ import {
   renameType,
   renameField,
   renameParam,
+  deriveParams,
   loadProjectConfig,
   loadProjectExtensions,
   requestReview as recordReviewRequest,
@@ -464,6 +466,26 @@ function migrationView(report: FamilyMigrationReport, dryRun: boolean): Record<s
       notes: plan.notes,
     },
   };
+}
+
+/** The readable text block of a deriveParams report: counts, derivable methods, blocked ones, unused keys. */
+function deriveParamsText(report: ParamDerivationReport, applied: boolean): string {
+  const lines = [
+    `${applied ? 'Wrote' : 'Planned (dry run, nothing written)'}: ${report.proseOnly} prose-only method(s), ${report.derivable} derivable, ${report.adopted} adopted.`,
+  ];
+  const derivable = report.methods.filter((m) => m.blocked.length === 0);
+  const blocked = report.methods.filter((m) => m.blocked.length > 0);
+  if (derivable.length > 0) {
+    lines.push('', 'Derivable:');
+    for (const m of derivable) lines.push(`- ${m.contract}.${m.method}(${m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')})${m.adopted ? ' [adopted]' : ''}`);
+  }
+  if (blocked.length > 0) {
+    lines.push('', 'Blocked:');
+    for (const m of blocked) lines.push(`- ${m.contract}.${m.method}`, ...m.blocked.map((b) => `    ${b}`));
+  }
+  if (report.unusedReplacements.length > 0) lines.push('', `Replacement keys no position used: ${report.unusedReplacements.join(', ')}`);
+  if (report.adopted > 0) lines.push('', 'The contracts written re-open their approval: the human re-locks (`wairon lock`).');
+  return lines.join('\n');
 }
 
 /** The same for a tool whose text block already IS the JSON of its answer. */
@@ -2901,7 +2923,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ id: string; newId: string; dryRun?: boolean; search?: string[]; allowShadowed?: boolean }>(server,
     'sdd_rename_type',
     {
-      description: 'Rename a type and rewrite every reference to it in the bound tree: every type position that resolves to it from where it is written (contract and type-method params and returns, fields, a signature type\'s params and returns), a signatureFrom naming it as a signature type, and an L1 or L0 export entry\'s typeDef. Only the named members of a type expression that resolve to this type are respelled, in the style they were written (`Invoice` → `Bill`, `invoice` → `bill`); the rest of the text stays as written. A bare name resolves in the referring subsystem first, so a same-named type of another subsystem is left alone. A contract method\'s stored signature text is re-derived from its params; a prose signature without params has only its result respelled. The type moves to the new id and file under the same owner, and its old id joins its rename trace (previousIds) so a consumer of the design export reads the rename as a rename; an export entry that derived its public name from the old id gets `as: <that name>` first, so the published name and every consumer\'s pin stay. Rename traces are never rewritten. Findings keyed on the type follow it: lint allows naming it, and every debt-register entry anchored on it, rewritten in place (a register that cannot be rewritten that precisely is refused before the first write). The display name is left as it is. Refuses, writing nothing: a type no project in reach holds (spec-missing), one another project holds (chained-spec — the refusal names that project and how it is changed there), a new id that is not a lowercase identifier (invalid-id), a new id another type of the same owner holds (id-taken) or retired (id-retired — unsetting the holder\'s previousIds releases it), a reference that matches several types including this one (ambiguous-ref — every such site is listed; qualify each as subsystem::name first), and a reference that binds to this type while another type carries that name and sits at least as close to where it is written (shadowed-ref — every such site is listed as `<file> <position>: "<token>" binds to <boundTo> while <shadowedBy> carries that name`; write which type is meant, the type\'s id or subsystem::name, in those specs, or pass allowShadowed to rename anyway and respell them). A `subsystem::id` also reaches the second half of a duplicate id (two types of different subsystems declaring one id): that half moves to the new id and only the references that resolve to it are respelled. With dryRun it answers what it would rewrite, keep and rekey, lists the shadowed sites separately (the real rename refuses them without allowShadowed), and writes nothing; an ambiguous site still refuses it. Returns from and to, the specs rewritten, `shadowed` (the shadowed sites respelled), keptPublicNames, `carried`: each register edit, `publishedIn` — every public name a consumer reaches the type through (an exported type that is or embeds it, member `type`; an exported contract whose methods name one in their signature closure, those methods) — and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) whose specs reach one of those, a contract they depend on as a whole included, narrowed to what carries the type — as sdd_rename_field and sdd_rename_param name theirs.',
+      description: 'Rename a type and rewrite every reference to it in the bound tree: every type position that resolves to it from where it is written (contract and type-method params and returns, fields, a signature type\'s params and returns), a signatureFrom naming it as a signature type, and an L1 or L0 export entry\'s typeDef. Only the named members of a type expression that resolve to this type are respelled, in the style they were written (`Invoice` → `Bill`, `invoice` → `bill`); the rest of the text stays as written. A bare name resolves in the referring subsystem first, so a same-named type of another subsystem is left alone. A contract method\'s stored signature text is re-derived from its params; a prose signature without params has only its result respelled. The type moves to the new id and file under the same owner, and its old id joins its rename trace (previousIds) so a consumer of the design export reads the rename as a rename; an export entry that derived its public name from the old id gets `as: <that name>` first, so the published name and every consumer\'s pin stay. The exception is a name that is type vocabulary ignoring case (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference ever reached it, so the entry publishes the new id, the old name is reported in `droppedPublicNames` and its qualified consumers are among the `breaks`. Rename traces are never rewritten. Findings keyed on the type follow it: lint allows naming it, and every debt-register entry anchored on it, rewritten in place (a register that cannot be rewritten that precisely is refused before the first write). The display name is left as it is. Refuses, writing nothing: a type no project in reach holds (spec-missing), one another project holds (chained-spec — the refusal names that project and how it is changed there), a new id that is not a lowercase identifier (invalid-id), a new id another type of the same owner holds (id-taken) or retired (id-retired — unsetting the holder\'s previousIds releases it), a new id that is type vocabulary ignoring case (shadowed-by-vocabulary), a reference that matches several types including this one (ambiguous-ref — every such site is listed; qualify each as subsystem::name first), and a reference that binds to this type while another type carries that name and sits at least as close to where it is written (shadowed-ref — every such site is listed as `<file> <position>: "<token>" binds to <boundTo> while <shadowedBy> carries that name`; write which type is meant, the type\'s id or subsystem::name, in those specs, or pass allowShadowed to rename anyway and respell them). A `subsystem::id` also reaches the second half of a duplicate id (two types of different subsystems declaring one id): that half moves to the new id and only the references that resolve to it are respelled. With dryRun it answers what it would rewrite, keep and rekey, lists the shadowed sites separately (the real rename refuses them without allowShadowed), and writes nothing; an ambiguous site still refuses it. Returns from and to, the specs rewritten, `shadowed` (the shadowed sites respelled), keptPublicNames, `droppedPublicNames`, `carried`: each register edit, `publishedIn` — every public name a consumer reaches the type through (an exported type that is or embeds it, member `type`; an exported contract whose methods name one in their signature closure, those methods) — and `breaks`: the consumers in reach (family members included, and checkouts in the `search` folders) whose specs reach one of those, a contract they depend on as a whole included, narrowed to what carries the type — as sdd_rename_field and sdd_rename_param name theirs.',
       inputSchema: {
         id: z.string().describe('The type to rename, qualified by its owning subsystem (`subsystem::id`) — required to reach the second half of a duplicate id'),
         newId: z.string().describe('Its new id: a lowercase identifier with no namespace separator'),
@@ -2980,6 +3002,29 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // a call by a former name included: who must follow.
         const breaks = consumers.map((c) => narrowedToUses(c, report.published ?? [])).filter((c): c is ExternalConsumer => c !== null);
         return json({ ...report, ...(breaks.length > 0 ? { breaks } : {}), ...unsearchedNote(search, dryRun) });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ replacements?: Record<string, string>; scope?: string[]; dryRun?: boolean }>(server,
+    'sdd_derive_params',
+    {
+      description: 'Derive structured params for contract methods that carry only a prose signature, from the param list in their prose (`name: type`, `name?: type`, a receiver such as `self` skipped). The type is read under the type grammar, aliases respelled; a legacy builtin with no neutral meaning (`Uuid`, `number`, ...) is replaced through `replacements` (`{"Uuid": "uuid-value"}`, matched ignoring case, inside generics too) or the method stays blocked. A method is adopted whole or not at all: an entry with no type, a type that does not read, a builtin the map does not name, a name that is no identifier in the tree\'s method casing, or a duplicate name blocks it, and the report names each position and why. The prose result part is never read: the method\'s `returns` is kept as stored. DRY RUN BY DEFAULT: the answer counts the prose-only methods, the derivable ones, lists every method with its derived params or why it is blocked, plus replacement keys nothing used, and writes nothing. With dryRun false every derivable method is written through the ordinary writer (one save per contract, the type gate included) — a design change: the approval of each contract written re-opens and the human re-locks. Only the bound project\'s own specs are read and written; implementations are untouched. Idempotent: an adopted method has params and is never prose-only again.',
+      inputSchema: {
+        replacements: z.record(z.string(), z.string()).optional().describe('Legacy builtin name to the type written in its place (`{"Uuid": "uuid-value"}`), matched ignoring case; each value must read under the type grammar. Omitted: no builtin is replaced'),
+        scope: z.array(z.string()).optional().describe('Subsystem or component ids whose contracts are read; omitted: the whole bound project'),
+        dryRun: z.boolean().optional().describe('Answer the plan and write nothing; true when omitted, so adopting is always asked for'),
+      },
+    },
+    ({ replacements, scope, dryRun }) => {
+      try {
+        // mcp_orchestrator.deriveParams: derive through the core adapter, apply = dryRun is false
+        // (dryRun defaults to true), and answer the report.
+        const apply = dryRun === false;
+        const report = deriveParams(apply, replacements, scope);
+        return structured(deriveParamsText(report, apply), report);
       } catch (e) {
         return errMessage(e);
       }

@@ -27,7 +27,7 @@ import {
   NarrativeStepSchema,
   PortalAuthSchema,
 } from './specs.js';
-import type { TypeExpression } from './type-grammar.js';
+import type { TypeExpression, TypeVocabulary } from './type-grammar.js';
 
 /** The document's `format` marker. */
 export const DESIGN_FORMAT = 'wairon-design';
@@ -40,9 +40,10 @@ export const DESIGN_FORMAT = 'wairon-design';
  * transport, abi and the Portal-level invokedBy added, invokedBy kinds
  * narrowed to entry and runtime with a scope. 2.1 added detailStated to each
  * method body; 2.2 adds the type group tree (typeGroups) and each type's group; 2.3 adds
- * abstractions: a component's `abstract` mark and a contract's `implements` and `omits`.
+ * abstractions: a component's `abstract` mark and a contract's `implements` and `omits`;
+ * 2.4 adds typeVocabulary, the type grammar's reading table.
  */
-export const DESIGN_FORMAT_VERSION = '2.3';
+export const DESIGN_FORMAT_VERSION = '2.4';
 
 /**
  * design_approval — the approval state a design export is stamped with: the
@@ -301,6 +302,14 @@ export const DesignTypeGroupSchema = z.object({
 }).passthrough();
 export type DesignTypeGroup = z.infer<typeof DesignTypeGroupSchema>;
 
+/** type_vocabulary — the type grammar's reading table, as exported. */
+export const TypeVocabularySchema: z.ZodType<TypeVocabulary> = z.object({
+  primitives: z.array(z.string()),
+  aliases: z.record(z.string(), z.string()),
+  generics: z.record(z.string(), z.string()),
+  notNeutral: z.record(z.string(), z.string()),
+}).passthrough();
+
 /** design_export — one project's whole design, resolved: the one documented integration point. */
 export const DesignExportSchema = z.object({
   format: z.literal(DESIGN_FORMAT),
@@ -316,5 +325,7 @@ export const DesignExportSchema = z.object({
   types: z.array(DesignTypeSchema),
   /** The type group tree, sorted by key; omitted when the project has no groups. */
   typeGroups: z.array(DesignTypeGroupSchema).optional(),
+  /** The type grammar's reading table the generator read every position with. */
+  typeVocabulary: TypeVocabularySchema,
 }).passthrough();
 export type DesignExport = z.infer<typeof DesignExportSchema>;

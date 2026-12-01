@@ -698,25 +698,40 @@ describe('moveMethods keeps where a moved entry is realized', () => {
     return dir;
   }
 
-  it('an entry without its own sourcePath ends without one, and the notice names both files', () => {
+  it('an entry without its own sourcePath keeps its old file as its own, and the notice names both files', () => {
     root = booksWithFiles('src/books/intake.ts', 'src/books/archive.ts');
 
     const report = moveMethods('intake', 'archive', ['post', 'audit'], permissive);
 
     expect(report.moved).toBe(true);
-    // audit named no file: the source implementation's file is never copied onto it.
-    expect(method(root, 'archive_impl', 'audit').sourcePath).toBeUndefined();
+    // audit named no file: it keeps the file it was realized in, as its own sourcePath.
+    expect(method(root, 'archive_impl', 'audit').sourcePath).toBe('src/books/intake.ts');
     // post stated its own file: it carries it.
     expect(method(root, 'archive_impl', 'post').sourcePath).toBe('src/books/intake.ts');
     expect(report.notices).toContain(
       '"audit" was realized in src/books/intake.ts (from); "archive_impl" names src/books/archive.ts (to) — '
-      + 'moving a method is not moving its code, so it reads unrealized until its code moves.',
+      + 'moving a method is not moving its code, so it keeps its old file as its own sourcePath until its code moves.',
     );
     expect(report.notices.filter((n) => n.includes('(from)'))).toHaveLength(1);
   });
 
   it('an entry whose default file is the target\'s own changes nothing', () => {
     root = booksWithFiles('src/books/shared.ts', 'src/books/shared.ts');
+
+    const report = moveMethods('intake', 'archive', ['audit'], permissive);
+
+    expect(report.moved).toBe(true);
+    expect(method(root, 'archive_impl', 'audit').sourcePath).toBeUndefined();
+    expect(report.notices.some((n) => n.includes('(from)'))).toBe(false);
+  });
+
+  it('gives no notice and sets nothing when one of the receiving implementation methods names the file', () => {
+    root = booksWithFiles('src/books/intake.ts', 'src/books/archive.ts');
+    const at = path.join(root, '.wai', 'specs', 'implementations', 'archive_impl.yaml');
+    const impl = readYamlFile(at) as { methods: Array<Record<string, unknown>> };
+    impl.methods[0].sourcePath = 'src/books/intake.ts';
+    writeYamlFile(at, impl);
+    invalidateSpecCache();
 
     const report = moveMethods('intake', 'archive', ['audit'], permissive);
 

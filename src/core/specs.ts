@@ -8141,15 +8141,7 @@ export class SpecWorkspace {
 
     const targetImpl = implementations.find((i) => i.contract === receiving.id);
     if (travelling.length > 0 && targetImpl) {
-      // A moved entry carries only a sourcePath it stated itself: the source
-      // implementation's default file is never copied onto it. It reads
-      // unrealized in its new home until its code moves, and says so.
-      for (const entry of travelling) {
-        const file = realizedIn.get(entry.name);
-        if (entry.sourcePath || !file || namesFile(targetImpl, file)) continue;
-        plan.notices.push(`"${entry.name}" was realized in ${file} (from); "${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} (to) — `
-          + `moving a method is not moving its code, so it reads unrealized until its code moves.`);
-      }
+      plan.notices.push(...keepRealizedFile(travelling, realizedIn, targetImpl));
       this.stageMoveEdit(plan, 'implementation', targetImpl.id, targetImpl, {
         ...cloneSpec(targetImpl),
         methods: [...cloneSpec(targetImpl.methods), ...travelling],
@@ -8481,6 +8473,25 @@ function orphanedTopicAllowNotices(kind: WritableSpecKind, id: string, before: R
 /** Whether an implementation names a file as its sourcePath or as one of its methods'. */
 function namesFile(impl: ImplementationSpec, file: string): boolean {
   return impl.sourcePath === file || impl.methods.some((m) => m.sourcePath === file);
+}
+
+/**
+ * An entry with no sourcePath of its own is realized in its old implementation's
+ * default file. When the receiving implementation names a different file, the
+ * entry keeps the old one as its own sourcePath (moving a method is not moving
+ * its code) and a notice says so; none is given when the receiving
+ * implementation already names that file. Sets the sourcePath on the entries.
+ */
+function keepRealizedFile(travelling: MethodImplementation[], realizedIn: Map<string, string>, targetImpl: ImplementationSpec): string[] {
+  const notices: string[] = [];
+  for (const entry of travelling) {
+    const file = realizedIn.get(entry.name);
+    if (entry.sourcePath || !file || namesFile(targetImpl, file)) continue;
+    entry.sourcePath = file;
+    notices.push(`"${entry.name}" was realized in ${file} (from); "${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} (to) — `
+      + 'moving a method is not moving its code, so it keeps its old file as its own sourcePath until its code moves.');
+  }
+  return notices;
 }
 
 /** Several method names as one readable list. */

@@ -30,12 +30,13 @@ and stamps it. It also exports a tree that is not approved, stamped with its sta
 ## Compatibility promise
 
 - **`format`** is always `"wairon-design"`.
-- **`formatVersion`** is `MAJOR.MINOR` and is currently `2.3`. 2.0 is the reachability
+- **`formatVersion`** is `MAJOR.MINOR` and is currently `2.4`. 2.0 is the reachability
   model's: `portalType` became `transport`, listener `mounts` are gone, a Portal may carry
   the `invokedBy` entry its verbs inherit, and `invokedBy` kinds are `entry | runtime` with a
   `scope`. 2.1 adds `detailStated` to each method body. 2.2 adds the type group tree
   (`typeGroups`) and each type's `group`. 2.3 adds abstractions: a component's `abstract`,
-  and an interface's `implements` and `omits`.
+  and an interface's `implements` and `omits`. 2.4 adds `typeVocabulary`, the type grammar's
+  reading table.
   - **A minor version only adds.** It adds new fields, or new members of a closed set (a
     `role`, an approval state). A consumer must **ignore fields it does not know**. A 1.x
     document validates against `design-export-2.json`.
@@ -107,6 +108,7 @@ binds no exported name stays as written; the validator reports it.
 | `dependencies` | The other projects this project depends on. They are listed, never inlined. |
 | `subsystems`, `components`, `interfaces`, `implementations`, `types` | The design itself, one list per level. |
 | `typeGroups` | The type group tree, sorted by key. Omitted when the project has no groups. See [`typeGroups`](#typegroups-design_type_group). |
+| `typeVocabulary` | The type grammar's reading table, always present. See [`typeVocabulary`](#typevocabulary-type_vocabulary). |
 
 ### `source` (`design_source`)
 
@@ -254,6 +256,22 @@ losing any meaning. Sorted by key; each entry carries:
 - `parent`, the key of the group it sits under (absent for a top-level group);
 - `subsystem`, the key of the subsystem whose types folder homes it (absent for the shared types
   folder). A group and its parent share one home.
+
+### `typeVocabulary` (`type_vocabulary`)
+
+The reading table wairon parsed every type position with, so a language exporter or code generator
+reads a position exactly as wairon did. It is built from the same tables the parser uses, so it
+cannot drift from them. It is the **read** direction; how a neutral type is **written** in
+TypeScript, Rust or Python is the agent brief's `typeMapping`. Each key is matched exactly, then
+ignoring case.
+
+- `primitives`, the primitives in their canonical spelling;
+- `aliases`, each primitive alias (`u32`, `str`, `Buffer`, `Date`, `json` ...) to the primitive it is
+  respelled to;
+- `generics`, each generic head (`list`, `Vec`, `Array`, `Set`, `Map`, `Record`, `Option`, `Promise`,
+  `Result` ...) to its canonical form: `list`, `set`, `map`, `optional`, `async` or `result`;
+- `notNeutral`, each legacy builtin with no neutral meaning (`uuid`, `decimal`, `char`, `box`, `arc` ...)
+  to the replacement the `TYPE_NOT_NEUTRAL` finding names for it.
 
 ## What is left out, and why
 
