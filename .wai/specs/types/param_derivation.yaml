@@ -1,0 +1,42 @@
+kind: value-object
+id: param_derivation
+name: ParamDerivation
+description: >-
+  One contract method that carries only a prose signature, and the structured params its prose param
+  list derives. A method is adopted whole or not at all: every position of its param list must read
+  under the type grammar (aliases respelled, a legacy builtin replaced through the caller's
+  replacement map), or the method is left as it stands and `blocked` says why, position by position.
+  Its `returns` is kept as stored: it is already authoritative.
+subsystem: sdd_core
+fields:
+  - name: contract
+    type: string
+    description: The contract holding the method
+    optional: false
+  - name: method
+    type: string
+    description: The method's name
+    optional: false
+  - name: prose
+    type: string
+    description: The prose signature the params are derived from, as stored
+    optional: false
+  - name: params
+    type: list<any>
+    description: The derived params, in order ({name, type, optional}), each type canonical; empty when blocked
+    optional: false
+  - name: blocked
+    type: list<string>
+    description: >-
+      Why the method cannot be adopted, one entry per position: a parameter with no type, a type
+      that does not read, a legacy builtin the replacement map does not name, a name that is no
+      identifier in the method casing. Empty when derivable
+    optional: false
+  - name: adopted
+    type: bool
+    description: True when the run wrote the params onto the method
+    optional: false
+methods: []
+sourcePath: src/core/param-derivation.ts
+createdAt: '2026-12-01T22:14:20.867Z'
+updatedAt: '2026-12-01T22:14:21.315Z'

@@ -1837,6 +1837,48 @@ methods:
         type: bool
         description: Answer the change and write nothing
         optional: true
+  - name: deriveParams
+    description: >-
+      Plan, and with apply write, structured params for contract methods that carry only a prose
+      signature. For each contract method of the bound project's own specs in scope that declares no
+      params, no signatureFrom and a prose signature, read the param list between the signature's
+      first `(` and its matching `)`: split it at top-level commas; skip a receiver (`self`,
+      `&self`, `&mut self`, `this`); read each entry as `name: type` or `name?: type` (optional),
+      the type under the type grammar — an alias respelled, a legacy builtin with no neutral meaning
+      (TYPE_NOT_NEUTRAL) replaced by the caller's replacement map when the map names it
+      (case-insensitively, inside generics too), and left blocked otherwise. A method is adopted
+      whole or not at all: an entry with no type, a type that does not read, a builtin the map does
+      not name, a name that is no identifier in the method casing of the tree, or a duplicate name
+      blocks the method, and `blocked` names each position and why. The prose `-> R` or `: R` part
+      is never read: the method's `returns` is kept as stored, since it is already authoritative.
+      With apply, every derivable method is written through the ordinary writer (one save per
+      contract), so its signature text becomes the one its params derive and every judgement a save
+      runs — the type gate included — judges what is written; a derived method is a design change,
+      so the approval of each contract written re-opens and the human re-locks. Implementation
+      entries are not touched. Answers the report: the prose-only count in scope, the derivable
+      count, the adopted count, every method with its derivation or blocks, and the replacement-map
+      keys no position named. Only the bound project's own specs are read and written. Idempotent:
+      an adopted method has params and is never prose-only again. Without apply nothing is written.
+    signature: >-
+      deriveParams(apply: bool, replacements?: map<string, string>, scope?: list<string>):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: apply
+        type: bool
+        description: Write the derivable methods; false plans without writing
+      - name: replacements
+        type: map<string, string>
+        description: >-
+          Legacy builtin name to the type written in its place (`Uuid` -> `uuid-value`), matched
+          ignoring case; each value must be a type position that reads under the grammar. Omitted:
+          no builtin is replaced, so a method naming one stays blocked
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T20:18:23.350Z'
+updatedAt: '2026-12-01T22:14:36.032Z'

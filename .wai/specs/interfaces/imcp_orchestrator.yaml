@@ -675,6 +675,30 @@ methods:
         type: int
         description: How long to wait at most (default 3600)
         optional: true
+  - name: deriveParams
+    description: >-
+      Derive structured params from the prose param list of contract methods that carry only a prose
+      signature, through the core adapter: with dryRun (the default) answer the plan — the
+      prose-only count, the derivable count, every method with its derivation or blocks, the unused
+      replacement keys — and write nothing; without it write every derivable method, whose
+      contracts' approval re-opens.
+    signature: >-
+      deriveParams(replacements?: map<string, string>, scope?: list<string>, dryRun?: bool):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: replacements
+        type: map<string, string>
+        description: Legacy builtin name to the type written in its place, matched ignoring case
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the plan and write nothing; true when omitted, so adopting is always asked for
+        optional: true
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-11-24T19:50:49.268Z'
+updatedAt: '2026-12-01T22:15:09.590Z'

@@ -1,0 +1,36 @@
+kind: value-object
+id: type_vocabulary
+name: TypeVocabulary
+description: >-
+  The type grammar's reading table, published as data so a reader outside wairon (a language
+  exporter, a code generator) reads a position exactly as wairon does: the primitives, the aliases
+  respelled silently to a primitive, the generic heads and their canonical form, and the legacy
+  builtins with no neutral meaning with the replacement each is reported with. It is the read
+  direction; the per-language write table (how a neutral type is spelled in TypeScript, Rust or
+  Python) is the brief's typeMapping.
+fields:
+  - name: primitives
+    type: list<string>
+    description: The grammar's primitives, in their canonical spelling
+    optional: false
+  - name: aliases
+    type: map<string, string>
+    description: Each primitive alias (u32, str, Buffer, Date, json …) to the primitive it is respelled to
+    optional: false
+  - name: generics
+    type: map<string, string>
+    description: >-
+      Each generic head the grammar reads (list, Vec, Array, Set, Map, Record, HashMap, Option,
+      Promise, Result …) to its canonical form (list, set, map, optional, async, result); matched
+      exactly, then ignoring case
+    optional: false
+  - name: notNeutral
+    type: map<string, string>
+    description: >-
+      Each legacy builtin with no neutral meaning (uuid, decimal, char, time, error, box, arc …) to
+      the replacement TYPE_NOT_NEUTRAL names for it
+    optional: false
+methods: []
+sourcePath: src/models/type-grammar.ts
+createdAt: '2026-12-01T22:15:31.277Z'
+updatedAt: '2026-12-01T22:15:31.710Z'

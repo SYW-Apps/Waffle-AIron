@@ -469,6 +469,27 @@ methods:
       Calls describeMember on the core portal: set or clear one member's description (the
       sdd_update_member tool).
     signatureFrom: spec_maintenance_portal.describeMember
+  - name: deriveParams
+    description: >-
+      Forward to spec_maintenance_portal.deriveParams: plan, and with apply write, params derived
+      from prose signatures.
+    signature: >-
+      deriveParams(apply: bool, replacements?: map<string, string>, scope?: list<string>):
+      ParamDerivationReport
+    returns: ParamDerivationReport
+    params:
+      - name: apply
+        type: bool
+        description: Write the derivable methods; false plans without writing
+      - name: replacements
+        type: map<string, string>
+        description: Legacy builtin name to the type written in its place, matched ignoring case
+        optional: true
+      - name: scope
+        type: list<string>
+        description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:14:19.078Z'
+updatedAt: '2026-12-01T22:17:04.346Z'
