@@ -87,6 +87,7 @@ function tree(opts: { billingAllow?: unknown; contractLint?: unknown } = {}): st
 }
 
 const firing = () => validateProject().issues.filter((i) => i.code === 'UNUSED_METHOD');
+const findings = () => validateProject().issues.filter((i) => i.code === 'UNUSED_METHOD' || i.code === 'UNUSED_COMPONENT');
 
 describe('relocateMethodAllows — the plan', () => {
   it('plans a move to every firing method of the component\'s contracts, and leaves an allow no method fires for', () => {
@@ -113,6 +114,16 @@ describe('relocateMethodAllows — the plan', () => {
     expect(plan).toEqual([
       { component: 'billing', at: 'stop', reason: 'only stop', moves: { ibilling: ['stop'] }, left: false },
       { component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
+    ]);
+  });
+
+  it('marks a left allow unreached when the given findings report its component UNUSED_COMPONENT, and a stale one not', () => {
+    tree({ billingAllow: { allow: [{ code: 'UNUSED_METHOD', at: 'start', reason: 'start is called' }] } });
+    expect(findings().filter((i) => i.code === 'UNUSED_COMPONENT').map((i) => i.specId)).toEqual(['ghost']);
+    const plan = relocateMethodAllows(findings(), false);
+    expect(plan).toEqual([
+      { component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
+      { component: 'ghost', reason: 'nobody calls it yet', moves: {}, left: true, unreached: true },
     ]);
   });
 
@@ -182,8 +193,35 @@ describe('wairon doctor --fix relocates the allows', () => {
     const out = (console.log as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0])).join('\n');
     expect(out).toMatch(/billing: UNUSED_METHOD allow → ibilling at stop, audit/);
     expect(out).toMatch(/ghost: UNUSED_METHOD allow left in place/);
+    expect(out).toMatch(/ghost is itself unreached[^\n]*model its caller, or retarget the allow to UNUSED_COMPONENT with its reason/);
+    expect(out).not.toMatch(/ghost: UNUSED_METHOD allow[^\n]*remove it/);
+    expect(out).not.toMatch(/ghost: UNUSED_METHOD allow[^\n]*can go/);
     invalidateSpecCache();
     expect(firing()).toEqual([]);
     expect(read(specsDir(root, 'interfaces', 'ibilling.yaml')).lint.allow.map((a: any) => a.at)).toEqual(['stop', 'audit']);
+  });
+});
+
+describe('the stale component allow of UNUSED_METHOD on an unreached component', () => {
+  const advice = () => validateProject().issues.filter((i) => i.code === 'UNUSED_LINT_ALLOW' && i.specId === 'ghost').map((i) => i.message);
+
+  it('says to model the caller or retarget the allow to UNUSED_COMPONENT, never that it can go', () => {
+    tree();
+    const [msg] = advice();
+    expect(msg).toContain('itself unreached');
+    expect(msg).toContain("model the component's caller, or retarget the allow to UNUSED_COMPONENT with its reason");
+    expect(msg).not.toContain('can go');
+  });
+
+  it('says the allow adds nothing and can go when an UNUSED_COMPONENT allow already covers the component', () => {
+    tree();
+    saveSpec('component', comp('ghost', { allow: [
+      { code: 'UNUSED_METHOD', reason: 'nobody calls it yet' },
+      { code: 'UNUSED_COMPONENT', reason: 'the caller lands next sprint' },
+    ] }));
+    invalidateSpecCache();
+    const [msg] = advice();
+    expect(msg).toContain('already covers that finding');
+    expect(msg).toContain('adds nothing and can go');
   });
 });

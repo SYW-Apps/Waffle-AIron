@@ -271,6 +271,7 @@ type Raw =
   | { k: 'function'; params: Raw[]; ret: Raw }
   | { k: 'intersection'; members: Raw[] }
   | { k: 'tuple'; elems: Raw[] }
+  | { k: 'slice'; elem: Raw; written: string }
   | { k: 'operator'; op: string; inner: Raw };
 
 /** A text that does not parse: the detail names the offending part. */
@@ -314,6 +315,18 @@ function tokenize(text: string): Token[] {
     out.push({ t: 'p', v: punct });
     i += punct.length;
   }
+  return out;
+}
+
+/** Tokens put back into readable text: a space between names and after a comma or around `|`, none elsewhere. */
+function tokensText(tokens: Token[]): string {
+  let out = '';
+  tokens.forEach((t, i) => {
+    const prev = tokens[i - 1];
+    const wordy = (x: Token | undefined): boolean => !!x && x.t !== 'p';
+    if (prev && ((wordy(prev) && wordy(t)) || (prev.t === 'p' && prev.v === ',') || t.v === '|' || (prev.t === 'p' && prev.v === '|'))) out += ' ';
+    out += t.v;
+  });
   return out;
 }
 
@@ -468,6 +481,17 @@ class RawParser {
       }
       this.expect('(');
       const inner = this.type();
+      // Rust's `(A, B)`: a parenthesised list of elements is a tuple.
+      if (this.isP(',')) {
+        const elems = [inner];
+        while (this.isP(',')) {
+          this.at++;
+          if (this.isP(')')) break;
+          elems.push(this.type());
+        }
+        this.expect(')');
+        return { k: 'tuple', elems };
+      }
       this.expect(')');
       return { k: 'paren', inner };
     }
@@ -547,12 +571,19 @@ class RawParser {
   private tuple(): Raw {
     this.expect('[');
     const elems: Raw[] = [];
+    const start = this.at;
+    let trailing = false;
     while (!this.isP(']')) {
       elems.push(this.type());
+      trailing = false;
       if (!this.isP(',')) break;
       this.at++;
+      trailing = true;
     }
+    const end = this.at;
     this.expect(']');
+    // A one-element bracket `[T]` is a slice spelling, not a tuple.
+    if (elems.length === 1 && !trailing) return { k: 'slice', elem: elems[0], written: tokensText(this.tokens.slice(start, end)) };
     return { k: 'tuple', elems };
   }
 }
@@ -641,6 +672,8 @@ function normalise(node: Raw, ctx: ReadContext, notes: ReadNotes): TypeExpressio
       throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', 'an intersection (A & B) is not in the grammar', 'a named type');
     case 'tuple':
       throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', 'a tuple is not in the grammar', 'a named value-object');
+    case 'slice':
+      throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', `[${node.written}] is a slice spelling, not a tuple`, `list<${node.written}>`);
     case 'operator':
       throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', `"${node.op}" is TypeScript's type algebra, not in the grammar`, 'a named type');
   }
@@ -837,6 +870,53 @@ function contextFor(position: TypePosition, omittable: boolean, looseNumber = fa
 }
 
 /**
+ * A text that is a valid type followed by a note: the longest prefix that
+ * parses, followed by a remainder starting (after optional whitespace) with `(`,
+ * an em or en dash, ` - ` or `;`. The remainder is never parsed. Returns the
+ * rest of the message (what to write, the note moved to the description, and
+ * the TYPE_NOT_NEUTRAL replacement when the prefix names a legacy builtin), or
+ * null when the text has no such shape.
+ */
+function typeWithTrailingNote(text: string, position: TypePosition, omittable: boolean): string | null {
+  for (let i = text.length - 1; i > 0; i--) {
+    const c = text[i];
+    if (!(c === '(' || c === '—' || c === '–' || c === ';' || text.startsWith(' - ', i))) continue;
+    const prefix = text.slice(0, i).trimEnd();
+    if (prefix.length === 0) continue;
+    let prefixRaw: Raw;
+    try {
+      prefixRaw = readRaw(prefix);
+    } catch (e) {
+      if (e instanceof TypeSyntaxError) continue;
+      throw e;
+    }
+    const read = parseTypePosition(prefix, position, omittable);
+    if (read.expression === null) continue;
+    const move = 'move the note into the description';
+    if (read.problem?.code === 'TYPE_NOT_NEUTRAL') {
+      const fix = read.problem.replacement === 'int or float'
+        ? 'write int or float'
+        : `${read.problem.detail}; write ${innerTypeHint(prefixRaw, position, omittable) ?? read.problem.replacement}`;
+      return `the type is \`${prefix}\`: ${move}, and fix the type — ${fix}`;
+    }
+    return `the type is \`${read.canonical}\` (exactly as \`returns\` or a param stores it): write that and ${move}`;
+  }
+  return null;
+}
+
+/** For a wrapper that reads as its inner type (Box, Arc, Rc...), the canonical inner type; undefined otherwise. */
+function innerTypeHint(raw: Raw, position: TypePosition, omittable: boolean): string | undefined {
+  if (raw.k !== 'name' || raw.args?.length !== 1) return undefined;
+  const replacement = NOT_NEUTRAL.get(raw.name.toLowerCase());
+  if (!replacement?.startsWith('the inner type')) return undefined;
+  try {
+    return `\`${canonicalTypeText(normalise(raw.args[0], contextFor(position, omittable), {}))}\` (${replacement.slice('the inner type '.length).replace(/^\(|\)$/g, '')})`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Read one position, with the position's optional flag: on an omittable
  * position TypeScript's `T | undefined` reads as T, since the flag already says
  * "may be left out". type_expression.parse is this with no flag.
@@ -847,7 +927,11 @@ export function parseTypePosition(text: string, position: TypePosition, omittabl
     raw = readRaw(text);
   } catch (e) {
     if (!(e instanceof TypeSyntaxError)) throw e;
-    return { expression: null, canonical: text, problem: { code: 'TYPE_EXPRESSION_INVALID', written: text, detail: `"${text}" does not parse as a type: ${e.message}` } };
+    const noted = typeWithTrailingNote(text, position, omittable);
+    const detail = noted
+      ? `"${text}" does not parse as a type: a valid type is followed by a note — ${noted}`
+      : `"${text}" does not parse as a type: ${e.message}`;
+    return { expression: null, canonical: text, problem: { code: 'TYPE_EXPRESSION_INVALID', written: text, detail } };
   }
   const notes: ReadNotes = {};
   try {
@@ -930,6 +1014,7 @@ function rawRefs(node: Raw): string[] {
     case 'intersection':
     case 'object': return node.members.flatMap(rawRefs);
     case 'tuple': return node.elems.flatMap(rawRefs);
+    case 'slice': return rawRefs(node.elem);
     case 'function': return [...node.params.flatMap(rawRefs), ...rawRefs(node.ret)];
     case 'literal': return [];
   }

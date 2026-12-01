@@ -279,6 +279,29 @@ describe('4. a type with no sourcePath is said so', () => {
     expect(found[0].severity).toBe('warning');
   });
 
+  for (const requireCode of [false, true]) {
+    it(`stays a notice once code exists where fields are never compared (Rust) and says linking buys realization only; error under requireCode (${requireCode})`, () => {
+      proj = createTempProject();
+      const stamp = "createdAt: '2026-10-05T10:00:00Z'\nupdatedAt: '2026-10-05T10:00:00Z'";
+      fs.writeFileSync(path.join(proj.tempDir, '.wai', 'specs', '.index.yaml'),
+        `schemaVersion: 1.0.0\nname: TestSystem\nvision: testing\ntargetLanguage: Rust\n${stamp}\n`);
+      fs.writeFileSync(path.join(proj.tempDir, '.wai', 'project.yaml'), JSON.stringify({
+        schemaVersion: '1.0.0', name: 'test-project', targets: [{ type: 'claude', outputDir: '.claude/agents', enabled: true }],
+        rules: requireCode ? { conformance: { requireCode: true } } : {},
+      }));
+      proj.type('habit', 'subsystem: sub-a\nfields:\n  - { name: id, type: string }');
+      proj.component('store-a', 'Store', 'durability: read-through');
+      proj.contract('store-a', [['save', 'write']]);
+      proj.impl('store-a', `sourcePath: src/store.rs\nmethods:\n${intent('save')}`);
+      proj.source('src/store.rs', 'pub fn save(id: &str) -> String { id.to_string() }\n');
+      proj.activate();
+      const found = byCode(validateProject(requireCode ? { conformance: { requireCode: true } } as never : undefined), 'MISSING_TYPE_SOURCE_PATH');
+      expect(found).toHaveLength(1);
+      expect(found[0].severity).toBe(requireCode ? 'error' : 'notice');
+      expect(found[0].message).toContain('buys realization only');
+    });
+  }
+
   it('a type that names its file is not reported', () => {
     proj = createTempProject();
     proj.type('habit', 'subsystem: sub-a\nsourcePath: src/habit.ts\nfields:\n  - { name: id, type: string }');

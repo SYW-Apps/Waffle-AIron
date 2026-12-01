@@ -828,7 +828,7 @@ function repairProjectSpecs(who: string): void {
     console.log(`  ${chalk.cyan('…')} ${at}Moving ${pending.length} component UNUSED_METHOD allow(s): running the gate to find the methods that fire…`);
     const config = loadProjectConfig();
     const gate = validateProject({ rules: config?.rules, projectType: config?.projectType }, config?.projectType);
-    const relocations = relocateMethodAllows(gate.issues.filter((i) => i.code === 'UNUSED_METHOD'), true);
+    const relocations = relocateMethodAllows(gate.issues.filter((i) => i.code === 'UNUSED_METHOD' || i.code === 'UNUSED_COMPONENT'), true);
     const moved = relocations.filter((r) => !r.left);
     if (moved.length > 0) {
       console.log(`  ${icon('ok')} ${at}Moved ${moved.length} UNUSED_METHOD allow(s) from a component onto its contract methods:`);
@@ -837,7 +837,10 @@ function repairProjectSpecs(who: string): void {
       }
     }
     for (const r of relocations.filter((x) => x.left)) {
-      console.log(`  ${icon('warn')} ${at}${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place — no method of its contracts fires; remove it.`);
+      const left = `${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place`;
+      console.log(r.unreached
+        ? `  ${icon('warn')} ${at}${left} — ${r.component} is itself unreached (UNUSED_COMPONENT reports it once and never its methods): model its caller, or retarget the allow to UNUSED_COMPONENT with its reason; keep the decision.`
+        : `  ${icon('warn')} ${at}${left} — no method of its contracts fires; the allow can go.`);
     }
   } catch (e) {
     console.log(`  ${icon('error')} ${at}UNUSED_METHOD allow relocation failed: ${e instanceof Error ? e.message : String(e)}`);

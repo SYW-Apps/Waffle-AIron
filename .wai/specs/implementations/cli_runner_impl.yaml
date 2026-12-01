@@ -1762,8 +1762,8 @@ methods:
         targetMethod: repairTypeSpellings
       - stepNumber: 13
         description: >-
-          Run the bound project's own gate, to read where UNUSED_METHOD fires now: each finding
-          names a contract and a method
+          Run the bound project's own gate, to read where UNUSED_METHOD fires now (each finding
+          names a contract and a method) and which components it reports UNUSED_COMPONENT
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
@@ -1771,8 +1771,11 @@ methods:
         description: >-
           Move the component allows of UNUSED_METHOD, with apply true, onto the contract methods
           those findings fire at, each keeping its reason; print every move, and every allow left in
-          place because none of its methods fires. A mechanical spec repair like the ones above —
-          one project, idempotent, outside the family transaction and the approval
+          place because none of its methods fires: one whose component is unreached is told to model
+          the component's caller or retarget the allow to UNUSED_COMPONENT, one merely stale is told
+          to go. A mechanical spec repair like the ones above — one project, idempotent, outside the
+          family transaction; lint.allow is part of the approved design, so a move re-opens the
+          approval of the specs it writes and the human re-locks
         type: call
         targetComponent: cli_core_adapter
         targetMethod: relocateMethodAllows
@@ -1834,14 +1837,18 @@ methods:
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
       - stepNumber: 24
-        description: Bound to the member's root, run its own gate, to read where UNUSED_METHOD fires in it
+        description: >-
+          Bound to the member's root, run its own gate, to read where UNUSED_METHOD fires in it and
+          which components it reports UNUSED_COMPONENT
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
       - stepNumber: 25
         description: >-
           Bound to the member's root, move its component allows of UNUSED_METHOD onto the contract
-          methods that fire, printing each move and each allow left
+          methods that fire, printing each move and each allow left: one whose component is
+          unreached is told to model the component's caller or retarget the allow to
+          UNUSED_COMPONENT, one merely stale is told to go
         type: call
         targetComponent: cli_core_adapter
         targetMethod: relocateMethodAllows
@@ -4652,4 +4659,4 @@ lint:
         the adapter hops, and each new check adds a step, which is the point.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-29T23:14:09.066Z'
+updatedAt: '2026-11-30T23:56:28.704Z'

@@ -683,12 +683,18 @@ methods:
       component wrote it first, and the writer adds the type when it is built (SOURCE_FILE_PLANNED,
       naming those writers; its methods are judged with it once it is written). Once a writer has
       begun, or when the type has none, the missing declaration is UNREALIZED_TYPE. A type that
-      names no sourcePath of its own claims no code, so nothing ever compares its shape with the
-      code — and that is said, never left silent: before the code of the type's subsystem has begun
-      (no file an implementation of that subsystem names exists; for a type no subsystem owns, no
-      file of any implementation) it is unlinked design (MISSING_TYPE_SOURCE_PATH, a notice — plan
-      the type's sourcePath with the implementations'), and once that code exists it is a type no
-      check reads (a warning). rules.conformance.requireCode reports the notice at error, naming the
+      names no sourcePath of its own claims no code, so nothing realizes it and nothing compares its
+      shape with the code — and that is said, never left silent, with what linking it would buy:
+      before the code of the type's subsystem has begun (no file an implementation of that subsystem
+      names exists; for a type no subsystem owns, no file of any implementation) it is unlinked
+      design (MISSING_TYPE_SOURCE_PATH, a notice — plan the type's sourcePath with the
+      implementations'). Once that code exists, what it is depends on the analysis its target
+      language gets (the type's subsystem's effective targetLanguage). TypeScript and JavaScript are
+      analyzed at exact grade, where a linked type's fields are compared with its declaration
+      (typeShape), so an unlinked one is data no check reads (a warning). Every other language is
+      analyzed below exact grade, where typeShape never runs: linking the type buys realization only
+      — its file exists and declares its name — never a field comparison, so the finding is a notice
+      and says exactly that. rules.conformance.requireCode reports the notice at error, naming the
       setting. Findings carry the analysis grade, a file that escapes the root or could not be
       analyzed is reported once and blocks only what it would have realized, and types under chained
       subsystems (projectPath) validate standalone in their own project run.
@@ -735,9 +741,11 @@ methods:
       - code: MISSING_TYPE_SOURCE_PATH
         severity: notice
         summary: >-
-          A type names no sourcePath of its own, so its shape is never compared with code — a notice
-          while its subsystem has no code yet (plan the path with the implementations'), a warning
-          once it has; an error under rules.conformance.requireCode
+          A type names no sourcePath of its own, so it is not linked to code — a notice while its
+          subsystem has no code yet (plan the path with the implementations'), and a notice where
+          its target language has no exact analysis (anything but TypeScript and JavaScript), since
+          linking it there buys realization only; a warning once code exists in a language whose
+          fields are compared; an error under rules.conformance.requireCode
   - name: unclaimedSource
     description: >-
       Rule unclaimed-source. Code↔spec Level 1, asked the other way round: every source file under
@@ -1524,4 +1532,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-11-23T19:17:05.098Z'
+updatedAt: '2026-11-30T23:59:30.229Z'

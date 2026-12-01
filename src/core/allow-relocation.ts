@@ -10,8 +10,12 @@ import type { ValidationIssue } from './validation.js';
 // the allows. This is the mechanical repair: the author's decision and reason
 // move onto the contract methods the project's own gate reports, and the
 // component allow goes. An allow none of whose methods fires is left, reported,
-// for its author to remove — nothing is moved onto a method that is called.
-// lint.allow is outside the approval, so nothing re-opens.
+// for its author — nothing is moved onto a method that is called. An allow left
+// because its component is itself unreached (UNUSED_COMPONENT folds the methods'
+// findings into one at the component) is answered `unreached`: its decision is
+// still wanted and is never advised removed. lint.allow is part of the approved
+// design, so a move re-opens the approval of every spec it writes and the human
+// re-locks.
 // ---------------------------------------------------------------------------
 
 /** method_allow_relocation — one component allow of UNUSED_METHOD and where it moves (or that it stays). */
@@ -26,9 +30,12 @@ export interface MethodAllowRelocation {
   moves: Record<string, string[]>;
   /** True when no method of the component's contracts fires, so the allow stays on the component. */
   left: boolean;
+  /** True when the allow is left because its component is itself unreached (UNUSED_COMPONENT): model its caller or retarget the allow to UNUSED_COMPONENT, never remove it. Omitted for a merely stale allow. */
+  unreached?: boolean;
 }
 
 const CODE = 'UNUSED_METHOD';
+const UNREACHED_CODE = 'UNUSED_COMPONENT';
 
 /**
  * icore_orchestrator.relocateMethodAllows — plan, and with apply write, the
@@ -38,8 +45,12 @@ const CODE = 'UNUSED_METHOD';
  * nothing is written.
  */
 export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean): MethodAllowRelocation[] {
-  // Step 1: the firing methods, per contract.
+  // Step 1: the firing methods, per contract, and the components reported unreached.
   const firingBy = new Map<string, Set<string>>();
+  const unreachedComponents = new Set<string>();
+  for (const issue of firing) {
+    if (issue.code === UNREACHED_CODE && issue.specId !== undefined) unreachedComponents.add(issue.specId);
+  }
   for (const issue of firing) {
     if (issue.code !== CODE || issue.specId === undefined) continue;
     const method = issue.at;
@@ -83,7 +94,8 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
         if (methods.length > 0) moves[contract.id] = methods;
       }
       const left = Object.keys(moves).length === 0;
-      plan.push({ component: component.id, ...(allow.at !== undefined ? { at: allow.at } : {}), reason: allow.reason, moves, left });
+      const unreached = left && unreachedComponents.has(component.id);
+      plan.push({ component: component.id, ...(allow.at !== undefined ? { at: allow.at } : {}), reason: allow.reason, moves, left, ...(unreached ? { unreached } : {}) });
       if (left || !apply) continue;
       // Step 4: the writes, in memory first — an allow already there is kept, never doubled.
       for (const [contractId, methods] of Object.entries(moves)) {

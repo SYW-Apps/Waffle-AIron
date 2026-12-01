@@ -1765,10 +1765,13 @@ methods:
       contract method among the given findings (only the method the allow named, when it named one),
       carrying the allow's reason, and the component allow removed. A contract already allowing that
       method keeps its own allow and gets no second one. An allow whose component has no method
-      among the findings is left in place and answered as left, for its author to remove: nothing is
-      moved onto a method that is called. Every spec it writes goes through the ordinary writer.
-      Only the bound project's own specs are moved; lint.allow is outside the approval, so nothing
-      re-opens it. Idempotent: after an applied run the plan is empty. Without apply nothing is
+      among the findings is left in place and answered as left: nothing is moved onto a method that
+      is called. When the given findings report the component itself as UNUSED_COMPONENT, the left
+      allow is answered as unreached too — its methods fire nothing because the unreached component
+      folds them, so its decision is still wanted and is never advised removed. Every spec it writes
+      goes through the ordinary writer. Only the bound project's own specs are moved. lint.allow is
+      part of the approved design, so a move re-opens the approval of every spec it writes, and the
+      human re-locks. Idempotent: after an applied run the plan is empty. Without apply nothing is
       written.
     signature: 'relocateMethodAllows(firing: list<ValidationIssue>, apply: bool): list<MethodAllowRelocation>'
     returns: list<MethodAllowRelocation>
@@ -1805,4 +1808,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:42:00.691Z'
+updatedAt: '2026-11-30T23:56:10.246Z'

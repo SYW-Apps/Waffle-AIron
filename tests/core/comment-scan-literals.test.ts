@@ -49,6 +49,12 @@ describe('the comment scan reads literals and line comments first', () => {
     expect(names).toEqual(expect.arrayContaining(['PolicyEvaluator', 'authorize', 'build_bootstrap_rules', 'with_lifetime', 'after_block']));
   });
 
+  it('Rust: a raw identifier is declared under the bare name it escapes, and under its escaped spelling', () => {
+    const names = declared('src/raw.rs', 'pub fn r#move(x: u8) {}\npub struct r#type;\nfn plain() {}\n');
+    expect(names).toEqual(expect.arrayContaining(['move', 'r#move', 'type', 'r#type', 'plain']));
+    expect(names).not.toContain('r');
+  });
+
   it('a real block comment still hides what it holds', () => {
     const names = declared('src/hidden.rs', '/*\nfn hidden_one() {}\n*/\nfn shown_one() {}\n');
     expect(names).toContain('shown_one');

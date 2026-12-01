@@ -1014,8 +1014,11 @@ methods:
           rules.conformance.requireCode) while the code of the type's subsystem has not begun — no
           file an implementation of a component in that subsystem names exists (for a type no
           subsystem owns, no file of any implementation) — saying to plan the type's sourcePath with
-          the implementations'; a warning once that code exists, since the type is data no check
-          reads
+          the implementations'. Once that code exists: a warning when the subsystem's effective
+          targetLanguage is TypeScript or JavaScript, the languages analyzed at exact grade, since
+          the type is then data no check reads; otherwise a notice (an error under requireCode)
+          saying that linking it buys realization only — its file exists and declares its name —
+          because fields are compared at exact grade alone
         type: local
       - stepNumber: 4
         description: >-
@@ -2703,4 +2706,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-11-23T19:17:03.080Z'
+updatedAt: '2026-11-30T23:59:34.521Z'

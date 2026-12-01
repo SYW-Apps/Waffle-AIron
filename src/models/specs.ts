@@ -1615,13 +1615,17 @@ export function claimSite(claim: CallClaim): string {
 }
 
 /**
- * technology — one entry of an implementation's `technologies`: a bare name
- * (`mysql`), which is also the token the technology-boundaries rule matches,
- * or `{ name, matches }` when the name is no usable marker of the technology.
- * The `yaml` package is named after the file format the whole tree talks
- * about, so its bare name reported every mention of the format as leaked
- * vendor text; `matches` names the tokens that DO mark it (a package phrase,
- * an API name), and only those are policed. The name stays the label.
+ * technology — one entry of an implementation's `technologies`: a vendor,
+ * engine, library or service someone else builds, behind the contract that
+ * keeps it swappable — never this system's own code. A bare name (`mysql`) is
+ * also the token the technology-boundaries rule matches, wherever the word
+ * appears; `{ name, matches }` is for a name that is no usable marker of the
+ * technology. The `yaml` package is named after the file format the whole tree
+ * talks about, so its bare name reported every mention of the format as leaked
+ * vendor text. `matches` names the tokens that DO mark it and nothing else —
+ * a package or crate name, one of its API's own identifiers — never an intent
+ * word the design uses anyway (`send_command`, `store`), and only those are
+ * policed. The name stays the label.
  */
 export const TechnologySchema = z.union([
   z.string().min(1),
@@ -1670,7 +1674,9 @@ export const ImplementationSpecSchema = z.object({
   bindings: z.array(z.string()).optional(),
   /**
    * External technologies (vendor, engine, SDK, service) this implementation
-   * binds to — e.g. ["mysql"], ["sendgrid"]. Declaring one makes this
+   * binds to — e.g. ["mysql"], ["sendgrid"] — third-party, never the project's
+   * own code. `matches` tokens must be distinctive (package or API
+   * identifiers), never generic intent words such as `send_command`. Declaring one makes this
    * component's ownership tree the technology's home: references anywhere
    * outside it are flagged (TECH_LEAKAGE), contract identifiers must stay
    * intent-language (VENDOR_NAME_IN_CONTRACT), and only data-layer

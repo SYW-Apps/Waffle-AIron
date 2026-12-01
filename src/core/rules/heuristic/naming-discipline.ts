@@ -1,4 +1,4 @@
-import { conceptNoun, headNoun } from '../../../models/index.js';
+import { conceptNoun, headNoun, methodCasingFor } from '../../../models/index.js';
 import type { ComponentSpec, InterfaceSpec, MethodSignature } from '../../../models/index.js';
 import { SddRule } from '../types.js';
 import { ownGet } from '../../../utils/own.js';
@@ -61,10 +61,22 @@ function isSameNoun(word: string, noun: string): boolean {
   return noun.endsWith('s') && word === noun.slice(0, -1);
 }
 
-/** The method name that remains once the repeated concept word is dropped: getPolicyPack → getPack. */
-function withoutWord(methodWords: string[], dropIndex: number): string {
+/**
+ * The method name that remains once the repeated concept word is dropped
+ * (getPolicyPack → getPack), spelled in the casing the method is judged by, so
+ * the suggestion is a name the casing check accepts: on_changed in a snake_case
+ * tree, onChanged in a camelCase one.
+ */
+function withoutWord(methodWords: string[], dropIndex: number, casing: string): string {
   const kept = methodWords.filter((_, i) => i !== dropIndex);
-  return kept.map((w, i) => (i === 0 ? w : w[0].toUpperCase() + w.slice(1))).join('');
+  const cap = (w: string): string => w[0].toUpperCase() + w.slice(1);
+  switch (casing) {
+    case 'snake_case': return kept.join('_');
+    case 'kebab-case': return kept.join('-');
+    case 'UPPER_CASE': return kept.join('_').toUpperCase();
+    case 'PascalCase': return kept.map(cap).join('');
+    default: return kept.map((w, i) => (i === 0 ? w : cap(w))).join('');
+  }
 }
 
 export const namingDisciplineRule: SddRule = {
@@ -155,11 +167,12 @@ export const namingDisciplineRule: SddRule = {
       // policy_repository repeats it, while getPackPolicy qualifies it and is
       // a different thing entirely.
       const methodWords = words(method.name);
+      const casing = methodCasingFor(ctx.namingConfigFor(comp.subsystem), ctx.targetLanguageFor(comp.subsystem));
       if (methodWords.length < 2 || !isSameNoun(methodWords[1], concept)) continue;
       ctx.addIssue(
         'warning',
         'METHOD_REPEATS_COMPONENT',
-        `Method "${method.name}" on component "${comp.id}" repeats the component's concept "${concept}" — the call site says it twice. Name it "${withoutWord(methodWords, 1)}".`,
+        `Method "${method.name}" on component "${comp.id}" repeats the component's concept "${concept}" — the call site says it twice. Name it "${withoutWord(methodWords, 1, casing)}".`,
         intf.id,
         ctx.isComponentDraft(comp.id),
       );

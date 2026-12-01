@@ -327,6 +327,62 @@ describe('result<T, E> and the unit type ()', () => {
   });
 });
 
+describe('tuples, unit and slices in both languages', () => {
+  it('reads a Rust tuple as the tuple finding', () => {
+    for (const text of ['(String, u32)', '(A, B,)', '(A, (B, C))']) {
+      const parse = parseTypeExpression(text, 'param');
+      expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+      expect(parse.problem?.detail).toContain('a tuple is not in the grammar');
+      expect(parse.problem?.replacement).toBe('a named value-object');
+    }
+  });
+  it('reads () as void and a plain parenthesised type as that type', () => {
+    expect(parseTypeExpression('()', 'returns').canonical).toBe('void');
+    expect(parseTypeExpression('(Invoice)', 'param').canonical).toBe('Invoice');
+  });
+  it('reads a one-element bracket as a slice and advises list<T>', () => {
+    const parse = parseTypeExpression('[u8]', 'param');
+    expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+    expect(parse.problem?.replacement).toBe('list<u8>');
+    expect(parse.problem?.detail).toContain('slice');
+    expect(parseTypeExpression('[Vec<Invoice>]', 'param').problem?.replacement).toBe('list<Vec<Invoice>>');
+  });
+  it('keeps [A, B] as the tuple finding', () => {
+    const parse = parseTypeExpression('[A, B]', 'param');
+    expect(parse.problem?.code).toBe('TYPE_FORM_UNSUPPORTED');
+    expect(parse.problem?.replacement).toBe('a named value-object');
+  });
+});
+
+describe('a valid type followed by a note (TYPE_EXPRESSION_INVALID message)', () => {
+  const detailOf = (text: string): string => {
+    const parse = parseTypeExpression(text, 'returns');
+    expect(parse.problem?.code).toBe('TYPE_EXPRESSION_INVALID');
+    return parse.problem?.detail ?? '';
+  };
+  it('detects a parenthetical note, an em dash inside it included', () => {
+    const d = detailOf("string (the user's id — never empty)");
+    expect(d).toContain('the type is `string`');
+    expect(d).toContain('move the note into the description');
+  });
+  it('prints the prefix canonically', () => {
+    expect(detailOf('u64 — seconds since epoch')).toContain('the type is `int`');
+    expect(detailOf('Invoice - the invoice')).toContain('the type is `Invoice`');
+    expect(detailOf('Vec<u8>; raw')).toContain('the type is `list<int>`');
+  });
+  it('adds the not-neutral replacement for the prefix', () => {
+    const d = detailOf('Arc<Session>; shared');
+    expect(d).toContain('`Arc<Session>`');
+    expect(d).toContain('`Session`');
+    expect(d).toContain('move the note into the description');
+    expect(detailOf('char — a letter')).toContain('write string');
+  });
+  it('keeps the old message when the remainder starts with a word or the prefix does not parse', () => {
+    expect(detailOf('u64 seconds')).not.toContain('is followed by a note');
+    expect(detailOf('Some{…} | None')).not.toContain('is followed by a note');
+  });
+});
+
 describe('texts that do not parse (TYPE_EXPRESSION_INVALID)', () => {
   it.each([
     '',
