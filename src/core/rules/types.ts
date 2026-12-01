@@ -60,6 +60,14 @@ export type IssueSeverity = 'error' | 'warning' | 'notice';
  */
 export type Severity = IssueSeverity;
 
+/** One recode transition a code declares: it now reports what `code` reported before wairon version `since`. */
+export interface RuleRecode {
+  /** The code the findings used to be reported under. */
+  code: string;
+  /** The wairon version that moved them. */
+  since: string;
+}
+
 export interface RuleCode {
   code: string;
   defaultSeverity: Severity;
@@ -81,6 +89,17 @@ export interface RuleCode {
    * them nothing can match it, and every entry written for it reads as stale.
    */
   carryable?: boolean;
+  /**
+   * The codes this code now reports in place of, at the same spec and site.
+   * An allow of an old code is retargeted to this one along a declared
+   * transition only — never between two codes that merely fire at one site.
+   */
+  recodedFrom?: RuleRecode[];
+  /**
+   * Codes whose findings keep THIS code from being judged where they fire: an
+   * allow of this code at such a site is unjudged (a notice), not unused.
+   */
+  unjudgedBy?: string[];
 }
 
 /**
@@ -754,6 +773,8 @@ export interface RuleContext {
   knownIssueCodes: Set<string>;
   /** Every code a registered rule names as retired (it reported it once and no longer does), gathered by the validator for the lint-allow audit: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice. */
   retiredIssueCodes: Set<string>;
+  /** Every registered rule's catalogue entry, for the lint-allow audit to read recodedFrom and unjudgedBy. */
+  ruleCodes: RuleCode[];
 
   /**
    * What the run's findings of one code said about WHERE they landed on one

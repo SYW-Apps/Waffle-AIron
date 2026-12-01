@@ -2824,8 +2824,12 @@ methods:
           params; a prose signature without params has only its result respelled. A signatureFrom, a
           table type's linkedEntity, a field's references and an L1 or L0 export entry's typeDef
           naming the type follow too — an export entry that states no `as` first getting `as: <its
-          public name>`, recorded as kept. Rename traces are never rewritten. Then rekey every lint
-          allow naming the type (identity_rename.rekeyAnchor). Record the specs either changed
+          public name>`, recorded as kept, unless that public name is type vocabulary ignoring case
+          (isTypeVocabulary): no bare reference ever reached such a name, and keeping it would keep
+          the TYPE_NAME_SHADOWED_BY_VOCABULARY the rename exists to fix, so the entry publishes the
+          new id and the old name is recorded as dropped (its qualified consumers are among the
+          breaks). Rename traces are never rewritten. Then rekey every lint allow naming the type
+          (identity_rename.rekeyAnchor). Record the specs either changed
         type: local
       - stepNumber: 21
         description: Drop the cached spec index, so the save below reads the rewritten tree
@@ -4115,7 +4119,7 @@ methods:
           symbol
         type: return
         outcome: the specs the method moved in and the pinned symbol, when one was set
-  - name: relocateMethodAllows
+  - name: relocateAllows
     sourcePath: src/core/allow-relocation.ts
     narrative:
       - stepNumber: 1
@@ -4129,6 +4133,21 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
       - stepNumber: 3
+        description: 'Read the subsystems, with their lint allows: a recoded allow may sit on a spec of any kind'
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 4
+        description: Read the implementations, with their lint allows
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 5
+        description: Read the types, with their lint allows
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 6
         description: >-
           Plan one relocation per allow of UNUSED_METHOD on a component of the bound project itself
           (a contained member's specs are its own doctor's): group the given UNUSED_METHOD findings
@@ -4137,35 +4156,59 @@ methods:
           method fires; unreached = left, and the given findings report UNUSED_COMPONENT on the
           allow's component
         type: local
-      - stepNumber: 4
+      - stepNumber: 7
+        description: >-
+          Plan one retarget per allow of the bound project's own specs whose code a given catalogue
+          entry declares a recode transition from (recoded[].recodedFrom), when a finding of that
+          entry's code fires on the allow's spec at the site the allow names and no finding of the
+          allow's own code does: code = the old code, recodedTo = the entry's code, at and reason
+          kept. Only declared transitions are planned
+        type: local
+      - stepNumber: 8
         description: Was the write asked for?
         type: branch
-        condition: apply, and at least one relocation moves something
-        onFalseStep: 9
-      - stepNumber: 5
+        condition: apply, and at least one relocation moves or retargets something
+        onFalseStep: 15
+      - stepNumber: 9
         description: For each relocation that moves something
         type: loop
         loopKind: forEach
         over: the planned relocations whose moves are not empty
-        endStep: 7
-      - stepNumber: 6
+        endStep: 11
+      - stepNumber: 10
         description: >-
           Add to each contract it names one allow of UNUSED_METHOD per method, `at` the method and
           with the allow's reason, unless the contract already allows that method; save the contract
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 7
+      - stepNumber: 11
         description: Remove the relocated allow from the component and save it
         type: call
         targetComponent: spec_loader
         targetMethod: saveComponentSpec
-      - stepNumber: 8
+      - stepNumber: 12
+        label: retargets
+        description: For each spec holding planned retargets
+        type: loop
+        loopKind: forEach
+        over: the planned retargets, grouped by spec
+        endStep: 13
+      - stepNumber: 13
+        label: retargetSave
+        description: >-
+          Rewrite each retargeted allow's code to its new code, keeping its `at` and reason,
+          removing it instead when the spec already allows the new code at that site; save the spec
+          through the writer of its kind
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 14
         description: Drop the spec loader's cache, so the next read sees the re-saved specs
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 9
+      - stepNumber: 15
         label: report
         description: Answer the planned relocations, written or not, the left ones included
         type: return
@@ -4213,4 +4256,4 @@ methods:
         outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-30T23:56:17.161Z'
+updatedAt: '2026-12-01T21:10:18.546Z'

@@ -207,6 +207,9 @@ const NOT_NEUTRAL: ReadonlyMap<string, string> = new Map([
   ['mcpserver', 'a named type'],
 ]);
 
+/** The longest type text the lenient reading scans. */
+const MAX_TYPE_TEXT = 4096;
+
 /** TypeScript's type algebra: utility types the grammar leaves out (TYPE_FORM_UNSUPPORTED). */
 const UTILITY_TYPES = new Set([
   'Partial', 'Required', 'Readonly', 'Pick', 'Omit', 'Exclude', 'Extract', 'NonNullable',
@@ -671,7 +674,7 @@ function normalise(node: Raw, ctx: ReadContext, notes: ReadNotes): TypeExpressio
     case 'intersection':
       throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', 'an intersection (A & B) is not in the grammar', 'a named type');
     case 'tuple':
-      throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', 'a tuple is not in the grammar', 'a named value-object');
+      throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', 'a tuple is not in the grammar', tupleReplacement(node.elems, ctx));
     case 'slice':
       throw new TypeProblemError('TYPE_FORM_UNSUPPORTED', `[${node.written}] is a slice spelling, not a tuple`, `list<${node.written}>`);
     case 'operator':
@@ -702,6 +705,48 @@ function resultOf(args: Raw[], ctx: ReadContext, notes: ReadNotes, spelled: stri
   return { form: 'result', args: [ok, err] };
 }
 
+/** The canonical form a generic named bare is advised to take, with a placeholder for its arguments. */
+function bareGenericForm(form: GenericForm): string {
+  if (form === 'async') return 'async T';
+  if (form === 'optional') return 'T?';
+  return `${form}<...>`;
+}
+
+/** The direct sub-nodes of a raw node. */
+function rawChildren(node: Raw): Raw[] {
+  switch (node.k) {
+    case 'name': return node.args ?? [];
+    case 'array':
+    case 'slice': return [node.elem];
+    case 'opt':
+    case 'paren':
+    case 'async':
+    case 'operator': return [node.inner];
+    case 'union':
+    case 'intersection':
+    case 'object': return node.members;
+    case 'tuple': return node.elems;
+    case 'function': return [...node.params, node.ret];
+    case 'literal': return [];
+  }
+}
+
+/** Every name node of a raw tree whose name is a legacy builtin with no neutral meaning, in order. */
+function legacyNameNodes(node: Raw): Extract<Raw, { k: 'name' }>[] {
+  const own = node.k === 'name' && NOT_NEUTRAL.has(node.name.toLowerCase()) ? [node] : [];
+  return [...own, ...rawChildren(node).flatMap(legacyNameNodes)];
+}
+
+/** What a tuple is asked to be: a value-object, and the replacement of each legacy builtin its elements name. */
+function tupleReplacement(elems: Raw[], ctx: ReadContext): string {
+  const hints = elems.flatMap(legacyNameNodes).map((n) => {
+    const replacement = NOT_NEUTRAL.get(n.name.toLowerCase()) ?? '';
+    const fix = innerTypeHint(n, ctx.position, ctx.omittable) ?? replacement;
+    return `${n.name} (write ${fix})`;
+  });
+  return hints.length === 0 ? 'a named value-object' : `a named value-object; its elements also name ${hints.join(', ')}`;
+}
+
 /** A bare name: a primitive, an alias, a legacy name, a none, or a named type. */
 function bareName(name: string, ctx: ReadContext, notes: ReadNotes): TypeExpression {
   const lower = name.toLowerCase();
@@ -724,7 +769,7 @@ function bareName(name: string, ctx: ReadContext, notes: ReadNotes): TypeExpress
     return primitive(prim);
   }
   if (genericOf(name) !== undefined) {
-    throw new TypeProblemError('TYPE_EXPRESSION_INVALID', `"${name}" needs its type arguments`, `${genericOf(name)?.form ?? 'list'}<...>`);
+    throw new TypeProblemError('TYPE_EXPRESSION_INVALID', `"${name}" needs its type arguments`, bareGenericForm(genericOf(name)?.form ?? 'list'));
   }
   const legacy = NOT_NEUTRAL.get(lower);
   if (legacy !== undefined) {
@@ -897,11 +942,47 @@ function typeWithTrailingNote(text: string, position: TypePosition, omittable: b
       const fix = read.problem.replacement === 'int or float'
         ? 'write int or float'
         : `${read.problem.detail}; write ${innerTypeHint(prefixRaw, position, omittable) ?? read.problem.replacement}`;
-      return `the type is \`${prefix}\`: ${move}, and fix the type — ${fix}`;
+      const shown = read.problem.replacement === 'int or float' ? prefix : lenientCanonical(prefixRaw, position, omittable) ?? prefix;
+      return `the type is \`${shown}\`: ${move}, and fix the type — ${fix}`;
     }
     return `the type is \`${read.canonical}\` (exactly as \`returns\` or a param stores it): write that and ${move}`;
   }
   return null;
+}
+
+/** A raw tree with each legacy builtin name swapped for a placeholder name; the written spellings are pushed in order. */
+function opaqueLegacyNames(node: Raw, spellings: string[]): Raw {
+  const mapped: Raw = (() => {
+    switch (node.k) {
+      case 'name': return node.args ? { ...node, args: node.args.map((a) => opaqueLegacyNames(a, spellings)) } : node;
+      case 'array': return { ...node, elem: opaqueLegacyNames(node.elem, spellings) };
+      case 'opt':
+      case 'paren':
+      case 'async': return { ...node, inner: opaqueLegacyNames(node.inner, spellings) };
+      case 'union': return { ...node, members: node.members.map((m) => opaqueLegacyNames(m, spellings)) };
+      default: return node;
+    }
+  })();
+  if (mapped.k !== 'name' || !NOT_NEUTRAL.has(mapped.name.toLowerCase())) return mapped;
+  spellings.push(mapped.name);
+  return { ...mapped, name: `LEGACYNAME${spellings.length - 1}X` };
+}
+
+/**
+ * The canonical spelling of a prefix whose only problem is a legacy builtin:
+ * everything else is canonicalised, each legacy name keeps its written spelling
+ * as an opaque name. Undefined when the rest does not read either.
+ */
+function lenientCanonical(raw: Raw, position: TypePosition, omittable: boolean): string | undefined {
+  const spellings: string[] = [];
+  const opaque = opaqueLegacyNames(raw, spellings);
+  try {
+    const text = canonicalTypeText(normalise(opaque, contextFor(position, omittable), {}));
+    return text.replace(/LEGACYNAME(\d+)X/g, (_m, i: string) => spellings[Number(i)]);
+  } catch (e) {
+    if (e instanceof TypeProblemError) return undefined;
+    throw e;
+  }
 }
 
 /** For a wrapper that reads as its inner type (Box, Arc, Rc...), the canonical inner type; undefined otherwise. */
@@ -981,11 +1062,29 @@ export function readCodeAnnotation(annotation: string, looseNumber: boolean): Ty
   }
 }
 
+/** A sized integer or float spelling: its width has no place in the grammar. */
+const WIDTH_SPELLING = /(?<![A-Za-z0-9_])(?:[iu](?:8|16|32|64|128|size)|f(?:32|64))(?![A-Za-z0-9_])/gi;
+
+/**
+ * One notice per respelling that turned a sized integer or float (u32, i64,
+ * usize, f32) into int or float: the grammar has no widths, so the width is
+ * stated in the position's description or it is lost.
+ */
+export function widthNotices(respellings: ReadonlyArray<{ path: string; written: string; stored: string }>): string[] {
+  const out: string[] = [];
+  for (const r of respellings) {
+    const widths = [...new Set(r.written.match(WIDTH_SPELLING) ?? [])];
+    if (widths.length === 0 || !/(?<![A-Za-z0-9_])(?:int|float)(?![A-Za-z0-9_])/.test(r.stored)) continue;
+    out.push(`${r.path}: "${r.written}" → "${r.stored}" — the grammar has no widths: state ${widths.join(', ')} in the position's description`);
+  }
+  return out;
+}
+
 /**
  * The named types a written position references, whatever its problem: the
  * canonical expression's when it reads cleanly, else every name the raw text
  * holds outside wairon's own vocabulary (an unsupported form still names the
- * types it uses). A text that does not parse names nothing.
+ * types it uses). A text that does not parse falls back to the lenient identifier scan.
  */
 export function writtenTypeRefs(text: string, position: TypePosition): string[] {
   const parse = parseTypePosition(text, position);
@@ -993,8 +1092,52 @@ export function writtenTypeRefs(text: string, position: TypePosition): string[] 
   try {
     return rawRefs(readRaw(text));
   } catch (e) {
-    if (e instanceof TypeSyntaxError) return [];
+    if (e instanceof TypeSyntaxError) return lenientTypeRefs(text);
     throw e;
+  }
+}
+
+/** The raw tree of the longest prefix of a text that parses and is followed by a note starter, or null. */
+function notedPrefixRaw(text: string): Raw | null {
+  for (let i = text.length - 1; i > 0; i--) {
+    const c = text[i];
+    if (!(c === '(' || c === '—' || c === '–' || c === ';' || text.startsWith(' - ', i))) continue;
+    const prefix = text.slice(0, i).trimEnd();
+    if (prefix.length === 0) continue;
+    try {
+      return readRaw(prefix);
+    } catch (e) {
+      if (!(e instanceof TypeSyntaxError)) throw e;
+    }
+  }
+  return null;
+}
+
+/**
+ * The names a text that does not parse still holds: those of the type before a
+ * trailing note when there is one (the note's words name nothing), else every
+ * identifier outside wairon's own vocabulary, read token by token.
+ */
+function lenientTypeRefs(text: string): string[] {
+  // A comment names no type: drop it first, so prose after `//` never reads as a reference.
+  const cleaned = text.slice(0, MAX_TYPE_TEXT)
+    .replace(/\/\/.*$/gm, '').replace(/#.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  const whole = rawOrNull(cleaned);
+  if (whole) return rawRefs(whole);
+  const noted = notedPrefixRaw(cleaned);
+  if (noted) return rawRefs(noted);
+  const ids = cleaned.replace(/(["'`])(?:\\.|[^\\])*?\1/g, ' ')
+    .match(/[A-Za-z_$][A-Za-z0-9_$-]*(?:::[A-Za-z_$][A-Za-z0-9_$-]*)*/g) ?? [];
+  return ids.map((id) => id.replace(/-+$/, '')).filter((id) => id !== 'async' && !isTypeVocabulary(id) && !UTILITY_TYPES.has(id));
+}
+
+/** The raw tree of a text, or null when it does not read at all. */
+function rawOrNull(text: string): Raw | null {
+  if (text.length === 0) return null;
+  try {
+    return readRaw(text);
+  } catch {
+    return null;
   }
 }
 

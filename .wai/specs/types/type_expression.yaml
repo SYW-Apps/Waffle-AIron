@@ -91,7 +91,9 @@ methods:
       Every named type this expression references, in order of appearance, duplicates kept — what
       the reference rules, the surface closure, the ERD and unused-type detection resolve.
       Primitives and the collection forms name nothing; an applied generic names its head and its
-      arguments' references.
+      arguments' references. A written position that does not parse at all yields no expression; its
+      readers then take the lenient identifier scan of the raw text (every identifier that is not
+      type vocabulary), never an empty list, so a malformed position thins no reference.
     symbol: typeNamedRefs
   - name: isMany
     signature: 'isMany(): bool'
@@ -103,4 +105,4 @@ methods:
     symbol: typeIsMany
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-10-03T22:02:49.343Z'
-updatedAt: '2026-10-05T06:47:51.242Z'
+updatedAt: '2026-12-01T20:17:11.522Z'

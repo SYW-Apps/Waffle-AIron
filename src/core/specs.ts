@@ -95,6 +95,7 @@ import {
   // every spec's type positions through the same two type methods.
   interfaceCanonicalTypes,
   typeCanonicalTypes,
+  widthNotices,
   emptyTypeSpellingFacts,
   type TypeRespelling,
   type TypeSpellingFacts,
@@ -3127,6 +3128,19 @@ function carriesEditMarker(item: unknown): boolean {
 }
 
 /**
+ * The sentence for a delta that writes `signature` on a method that has params:
+ * the text is derived from params and returns on every write, so the stated
+ * one is never kept. Null for any other key, or when the stated text is the
+ * derived one.
+ */
+function derivedSignatureText(key: string, written: unknown, method: unknown): string | null {
+  if (key !== 'signature' || typeof method !== 'object' || method === null) return null;
+  const m = method as Record<string, unknown>;
+  if (!Array.isArray(m.params) || typeof m.signature !== 'string' || m.signature === written) return null;
+  return `derived from params and returns: "${m.signature}"; change those instead`;
+}
+
+/**
  * Every path the delta named that the write did not act on.
  *
  * The delta arrives as a permissive record BY DESIGN — the shapes nest further
@@ -3242,6 +3256,7 @@ export function ineffectiveDeltaPaths(
       const mValue = isPlain(m) ? m[key] : undefined;
       const sValue = isPlain(s) ? s[key] : undefined;
       if (mValue === undefined) { say(here, 'the level does not have this field, so the write dropped it'); continue; }
+      if (derivedSignatureText(key, value, m)) { say(here, derivedSignatureText(key, value, m)!); continue; }
       walkValue(value, mValue, sValue, here, key);
     }
   }
@@ -7712,6 +7727,10 @@ export class SpecWorkspace {
       };
     }
 
+    // What the write leaves behind that the author should hear of: a respelling
+    // that dropped a width, and an allow whose topic the delta removed.
+    notices.push(...widthNotices(respellings), ...orphanedTopicAllowNotices(kind, id, storedBefore, mergedResult));
+
     // Write-boundary gate, on the MERGED result — the only point where the spec
     // the caller will actually get exists as one object, and still the last
     // point before anything touches disk. A refusal throws, so "nothing was
@@ -8127,7 +8146,7 @@ export class SpecWorkspace {
       // unrealized in its new home until its code moves, and says so.
       for (const entry of travelling) {
         const file = realizedIn.get(entry.name);
-        if (entry.sourcePath || !file || file === targetImpl.sourcePath) continue;
+        if (entry.sourcePath || !file || namesFile(targetImpl, file)) continue;
         plan.notices.push(`"${entry.name}" was realized in ${file} (from); "${targetImpl.id}" names ${targetImpl.sourcePath ? targetImpl.sourcePath : 'no file'} (to) — `
           + `moving a method is not moving its code, so it reads unrealized until its code moves.`);
       }
@@ -8436,6 +8455,32 @@ function deriveMergedTexts(kind: WritableSpecKind, merged: Record<string, any>):
 
 function cloneSpec<T>(spec: T): T {
   return JSON.parse(JSON.stringify(spec)) as T;
+}
+
+/** The topics a component's emits and subscribesTo name. */
+function topicsOf(spec: Record<string, any>): Set<string> {
+  const names = [...(spec.emits ?? []), ...(spec.subscribesTo ?? [])].map((b: any) => b?.topic);
+  return new Set(names.filter((t): t is string => typeof t === 'string'));
+}
+
+/**
+ * A notice per lint allow of a component that names, as its site, a topic the
+ * delta removed from emits and subscribesTo (removed or renamed): the allow
+ * covers nothing from now on, and is never orphaned unannounced.
+ */
+function orphanedTopicAllowNotices(kind: WritableSpecKind, id: string, before: Record<string, any>, merged: Record<string, any>): string[] {
+  if (kind !== 'component') return [];
+  const kept = topicsOf(merged);
+  const gone = [...topicsOf(before)].filter((t) => !kept.has(t));
+  if (gone.length === 0) return [];
+  return ((merged.lint?.allow ?? []) as LintAllow[])
+    .filter((a) => a.at !== undefined && gone.includes(a.at))
+    .map((a) => `lint.allow ${a.code} at "${a.at}" on ${id} covers nothing now — move it to the topic's new name with its reason, or remove it`);
+}
+
+/** Whether an implementation names a file as its sourcePath or as one of its methods'. */
+function namesFile(impl: ImplementationSpec, file: string): boolean {
+  return impl.sourcePath === file || impl.methods.some((m) => m.sourcePath === file);
 }
 
 /** Several method names as one readable list. */

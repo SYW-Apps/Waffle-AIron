@@ -843,7 +843,7 @@ function renderDeletion(deletion: SpecDeletion, searched?: boolean): string {
     lines.push(...deletion.released.map((r) => `- ${r.kind} "${r.id}" no longer owns ${r.target.kind} "${r.target.id}"`));
   }
   if (deletion.testsSearched === false) {
-    lines.push('', 'TESTS NOT SEARCHED — the project declares no rules.conformance.testRoots, so no tests were looked for; an empty list here is not "none found". To search them, declare the test folders with sdd_update_rules (add: {"conformance.testRoots": ["tests"]}); the rules are part of the approval, so the human re-locks after it.');
+    lines.push('', 'TESTS NOT SEARCHED — the project declares no test roots (rules.conformance.testRoots in .wai/project.yaml), so no tests were looked for; an empty list here is not "none found". To have them searched, declare the test folders with sdd_update_rules (add: {"conformance.testRoots": ["tests"]}); the rules are part of the approval, so the human re-locks after it.');
   }
   lines.push(...renderTestsToRevisit(deletion.testsToRevisit));
   if (deletion.findings?.length) {

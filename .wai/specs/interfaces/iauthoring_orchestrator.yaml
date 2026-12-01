@@ -21,14 +21,17 @@ methods:
       lifecycle entrypoint, a signatureFrom), naming each; otherwise each removed method's
       implementation entries go with it in the same write (cascaded) — a narrative realizes its
       contract method and means nothing without it — and the export entries publishing a removed
-      method are reported (published) so the door can name the consumers it breaks. A type position
-      the delta writes as an alias is stored canonical and reported back; one the delta writes that
-      is not canonical at all is refused, naming the replacement, while a stored one it leaves alone
-      is not judged. Answers with the change report: exactly what changed, which of the delta's
-      paths changed nothing, or that nothing did and nothing was written — the respellings applied,
-      and every key the stored file carries that the schema will drop (strippedKeys), so no write
-      loses data unannounced. A dry run takes the same path and is refused exactly as the write
-      would be.
+      method are reported (published) so the door can name the consumers it breaks. A delta that
+      removes or renames a topic in a component's emits or subscribesTo, while a lint allow on that
+      component names the topic as its site, is written, and a notice names each such allow: it
+      covers nothing from now on, so move it to the topic's new name with its reason, or remove it —
+      an allow is never orphaned unannounced. A type position the delta writes as an alias is stored
+      canonical and reported back; one the delta writes that is not canonical at all is refused,
+      naming the replacement, while a stored one it leaves alone is not judged. Answers with the
+      change report: exactly what changed, which of the delta's paths changed nothing, or that
+      nothing did and nothing was written — the respellings applied, and every key the stored file
+      carries that the schema will drop (strippedKeys), so no write loses data unannounced. A dry
+      run takes the same path and is refused exactly as the write would be.
     signature: >-
       updateSpecGated(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, tool?:
       string): SpecChangeReport
@@ -97,14 +100,19 @@ methods:
       naming a projectPath is refused: that is the legacy mount form, and a member is declared in
       project.yaml `members` instead. An interface method naming a signatureFrom and also stating
       params or returns is refused (SIGNATURE_SOURCE_RESTATED): the source supplies them. A type
-      position written as an alias is accepted and stored canonical, and reported back; one that is
-      not canonical at all is refused (TYPE_EXPRESSION_INVALID, TYPE_POSITION_INVALID,
-      TYPE_FORM_UNSUPPORTED, TYPE_NOT_NEUTRAL), naming the replacement. A refused status, a missing
-      parent, an unresolved label, the mount form, a restated source, a non-canonical type, an
-      intrinsic error or an introduced design error throws before anything touches disk. A dry run
-      (the restatement's dryRun) runs every judgement and writes nothing. Answers with the write
-      receipt, carrying the respellings applied, what was cascaded and the tests a changed or
-      removed method invalidated.
+      position written as an alias is accepted and stored canonical, and reported back; a respelling
+      that drops an integer or float width (u32, i64, usize, f32 → int or float) says so beside it,
+      since the grammar has no widths and the width belongs in the position's description. A
+      position that is not canonical at all is refused (TYPE_EXPRESSION_INVALID,
+      TYPE_POSITION_INVALID, TYPE_FORM_UNSUPPORTED, TYPE_NOT_NEUTRAL), each problem naming its
+      replacement; the refusal says that a form has no canonical spelling only when one of its
+      problems names no replacement, never beside a replacement it just gave. A new type whose id is
+      type vocabulary ignoring case is refused (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference
+      could ever name it. A refused status, a missing parent, an unresolved label, the mount form, a
+      restated source, a non-canonical type, a vocabulary type id, an intrinsic error or an
+      introduced design error throws before anything touches disk. A dry run (the restatement's
+      dryRun) runs every judgement and writes nothing. Answers with the write receipt, carrying the
+      respellings applied, what was cascaded and the tests a changed or removed method invalidated.
     signature: 'writeSpec(restatement: SpecRestatement): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -209,4 +217,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-11-24T08:28:08.441Z'
+updatedAt: '2026-12-01T20:17:40.231Z'

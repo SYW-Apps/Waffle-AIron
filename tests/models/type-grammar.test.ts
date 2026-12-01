@@ -354,6 +354,29 @@ describe('tuples, unit and slices in both languages', () => {
   });
 });
 
+describe('round messages: trailing note, tuple, bare generic', () => {
+  it('shows the canonical spelling around a non-neutral name in a trailing-note message', () => {
+    const detail = parseTypeExpression('Result<Uuid, E> (NotFound)', 'returns').problem?.detail ?? '';
+    expect(detail).toContain('`result<Uuid, E>`');
+    expect(detail).not.toContain('`Result<Uuid, E>`');
+    expect(detail).toContain('Uuid');
+  });
+  it('names each legacy builtin of a tuple with its replacement', () => {
+    const rep = parseTypeExpression('(Uuid, String)', 'param').problem?.replacement ?? '';
+    expect(rep).toContain('a named value-object');
+    expect(rep).toContain('Uuid (write a named value-object holding a string');
+    expect(parseTypeExpression('(Arc<Invoice>, string)', 'param').problem?.replacement).toContain('Arc (write `Invoice`');
+    expect(parseTypeExpression('(Invoice, string)', 'param').problem?.replacement).toBe('a named value-object');
+  });
+  it('advises the canonical form for a bare generic', () => {
+    expect(parseTypeExpression('Promise', 'returns').problem?.replacement).toBe('async T');
+    expect(parseTypeExpression('Option', 'param').problem?.replacement).toBe('T?');
+    expect(parseTypeExpression('Optional', 'param').problem?.replacement).toBe('T?');
+    expect(parseTypeExpression('Array', 'param').problem?.replacement).toBe('list<...>');
+    expect(parseTypeExpression('Map', 'param').problem?.replacement).toBe('map<...>');
+  });
+});
+
 describe('a valid type followed by a note (TYPE_EXPRESSION_INVALID message)', () => {
   const detailOf = (text: string): string => {
     const parse = parseTypeExpression(text, 'returns');
@@ -447,11 +470,14 @@ describe('namedRefs and isMany', () => {
     expect(typeIsMany(parseTypeExpression(text, 'returns').expression!)).toBe(many);
   });
 
-  it('writtenTypeRefs keeps the references of an unsupported form, and a text that does not parse names nothing', () => {
+  it('writtenTypeRefs keeps the references of an unsupported form, and a text that does not parse falls back to the lenient scan', () => {
     expect(writtenTypeRefs('PackSelection | string', 'param')).toEqual(['PackSelection']);
     expect(writtenTypeRefs('(e: ChangeEvent) => Ack', 'field')).toEqual(['ChangeEvent', 'Ack']);
     expect(writtenTypeRefs('{ a: Invoice }', 'field')).toEqual(['Invoice']);
-    expect(writtenTypeRefs('Invoice — trailing prose', 'field')).toEqual([]);
+    expect(writtenTypeRefs('Invoice — trailing prose', 'field')).toEqual(['Invoice']);
+    expect(writtenTypeRefs('Invoice (the note)', 'field')).toEqual(['Invoice']);
+    expect(writtenTypeRefs('(Invoice, Receipt)', 'field')).toEqual(['Invoice', 'Receipt']);
+    expect(writtenTypeRefs('Invoice @ Receipt', 'field')).toEqual(['Invoice', 'Receipt']);
     expect(writtenTypeRefs('Invoice[] | null', 'field')).toEqual(['Invoice']);
   });
 

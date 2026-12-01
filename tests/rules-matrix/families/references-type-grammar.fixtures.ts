@@ -219,6 +219,25 @@ export default [
     scenario: 'The tracking number is a value-object holding a string and nothing else.',
     tree: trackingNumberTree({}),
   }),
+
+  // -------------------------------------------------------------------------
+  // TYPE_NAME_SHADOWED_BY_VOCABULARY
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'TYPE_NAME_SHADOWED_BY_VOCABULARY',
+    severity: 'warning',
+    anchoredTo: 'promise',
+    expectFire: true,
+    scenario: 'The shipping subsystem names its delivery commitment type `promise`, which the type grammar reads as the async generic before any type of that name.',
+    tree: statusTree({ id: 'promise', kind: 'value-object', holds: 'string' }),
+  }),
+  defineRuleFixture({
+    code: 'TYPE_NAME_SHADOWED_BY_VOCABULARY',
+    expectFire: false,
+    reason: 'The type is named delivery-commitment, which is not type vocabulary, so a bare reference can name it.',
+    scenario: 'The shipping subsystem names its delivery commitment type delivery-commitment.',
+    tree: statusTree({ id: 'delivery-commitment', kind: 'value-object', holds: 'string' }),
+  }),
 ];
 
 /** One tracking-number named scalar, with whatever else the tree states beside its holds. */

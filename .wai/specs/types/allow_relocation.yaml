@@ -1,0 +1,71 @@
+kind: value-object
+id: allow_relocation
+name: AllowRelocation
+description: >-
+  One allow the doctor's allow relocation moves to where a wairon release now reports its finding,
+  keeping the author's decision and reason. Two moves are known. (1) A component allow of
+  UNUSED_METHOD: wairon 6.0.0 moved that code from the component to the contract, at the method, and
+  nothing moved the allows, so one left on the component covers nothing since. It is moved as one
+  allow per contract method the run reports UNUSED_METHOD at (only the method the allow named, when
+  it named one), each with the allow's reason. An allow none of whose methods fire is left where it
+  is: nothing is moved onto a method that is called. Left, it is either stale (its methods are
+  called, so its author removes it) or waiting on its component: a component nothing reaches reports
+  UNUSED_COMPONENT once and never its methods, so its methods fire nothing while it stays unreached,
+  and the allow's decision is still wanted — about the component, not to be removed. (2) A recoded
+  allow: an allow of a code that a code declaring a recode transition from it (RuleCode.recodedFrom)
+  now fires in place of, at the same spec and site, is retargeted to that code in place, keeping its
+  `at` and reason. Only declared transitions are retargeted.
+subsystem: sdd_core
+fields:
+  - name: component
+    type: string
+    description: >-
+      The spec holding the allow: the component for an UNUSED_METHOD move, the spec the recoded
+      finding fires on for a retarget
+    optional: false
+  - name: at
+    type: string
+    description: The site the allow names, when it names one
+    optional: true
+  - name: reason
+    type: string
+    description: The allow's stated reason, carried onto every moved allow
+    optional: false
+  - name: moves
+    type: map<string, list<string>>
+    description: >-
+      Contract id to the methods given an allow on it; empty when no method fires, and for a
+      retarget, which moves nothing to another spec
+    optional: false
+  - name: left
+    type: bool
+    description: >-
+      True when no method of the component's contracts fires, so the allow stays on the component,
+      still reported unused
+    optional: false
+  - name: unreached
+    type: bool
+    description: >-
+      True when the allow is left because its component is itself unreached (UNUSED_COMPONENT, which
+      folds its methods' findings into one at the component): the advice is to model the component's
+      caller, or to retarget the allow to UNUSED_COMPONENT on the component with its reason — never
+      to remove it. Absent or false for an allow that is merely stale.
+    optional: true
+  - name: code
+    type: string
+    description: >-
+      The code the allow names as it stands: UNUSED_METHOD for a component allow, the old code for a
+      recoded one
+    optional: false
+  - name: recodedTo
+    type: string
+    description: >-
+      For a recoded allow, the code it is retargeted to at the same spec and site, keeping its `at`
+      and reason; absent for an UNUSED_METHOD move
+    optional: true
+methods: []
+sourcePath: src/core/allow-relocation.ts
+previousIds:
+  - method_allow_relocation
+createdAt: '2026-11-29T23:12:18.894Z'
+updatedAt: '2026-12-01T20:13:17.794Z'

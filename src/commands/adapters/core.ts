@@ -45,8 +45,8 @@ export {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
-  // `wairon doctor --fix` (spec_maintenance_portal relocateMethodAllows).
-  relocateMethodAllows,
+  // `wairon doctor --fix` (spec_maintenance_portal relocateAllows).
+  relocateAllows,
   renderDiagram,
   // `wairon diagram --types | --group <id>` (spec_tree_portal renderTypeDiagrams).
   renderTypeDiagrams,

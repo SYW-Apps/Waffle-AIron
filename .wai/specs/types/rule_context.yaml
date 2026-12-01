@@ -280,6 +280,13 @@ fields:
       gathered by the validator for the lint-allow audit: an allow of one is
       RETIRED_LINT_ALLOW_CODE, a notice, not UNKNOWN_LINT_ALLOW_CODE
     optional: false
+  - name: ruleCodes
+    type: list<RuleCode>
+    description: >-
+      Every registered rule's code catalogue entries, gathered by the validator for the lint-allow
+      audit: it reads each code's recode transitions (recodedFrom) and the codes that leave it
+      unjudged at a site (unjudgedBy)
+    optional: false
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -582,4 +589,4 @@ methods:
       holds.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-11-29T23:35:04.176Z'
+updatedAt: '2026-12-01T21:10:23.045Z'

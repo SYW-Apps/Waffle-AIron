@@ -93,7 +93,7 @@ methods:
       over file contents; an unreadable test or source file is skipped, never fatal.
     signature: >-
       findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
-      list<string>): list<TestsToRevisit>
+      list<string>, specCode?: list<string>): list<TestsToRevisit>
     returns: list<TestsToRevisit>
     params:
       - name: methods
@@ -110,6 +110,13 @@ methods:
         description: >-
           Project-relative directories holding the project's tests; empty means no walk and an empty
           answer
+      - name: specCode
+        type: list<string>
+        description: >-
+          Project-relative files a spec names as code (an implementation's, a method's or a type's
+          sourcePath): never a test, even when a test root overlaps the source, so they are left out
+          of both lists and of the suite the indiscriminate threshold is a tenth of. Omitted: none
+        optional: true
     guarantees:
       - idempotent
   - name: compilerIdentity
@@ -150,4 +157,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-11-30T23:59:55.125Z'
+updatedAt: '2026-12-01T21:10:34.651Z'

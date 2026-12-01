@@ -670,6 +670,26 @@ What `ctx.addIssue` gives you for free:
 - The `isDraftContext` flag only downgrades codes in the completeness set —
   for pack codes it is currently informational; pass it anyway.
 
+### An allow keeps matching across recodes and renames
+
+A finding's `at` (the site an allow names) is stable, so a decision taken about a
+site survives the release or the edit that touches it:
+
+- **A declared recode.** When a release moves findings from one code to another, the
+  new code's catalogue entry declares it (`recodedFrom: [{ code, since }]`) and the
+  finding keeps its spec and site. An allow of the old code then reports
+  `UNUSED_LINT_ALLOW` with the advice to retarget it to the new code, keeping its
+  reason, and `wairon doctor --fix` does that retarget in place. Only declared
+  transitions are retargeted, never two codes that merely fire at one site.
+  `wairon rules list` shows each declaration under its code.
+- **Renames and moves.** An allow's `at` is carried across a rename of a component,
+  method, type, spec or field, and across `move_methods`, with the thing it names.
+- **`UNJUDGED_LINT_ALLOW`** (a notice) is reported when an allowed code could not be
+  judged at the allow's site this run, because a finding that blocks it fires there
+  (the code's `unjudgedBy` list): a type position that does not parse cannot be judged
+  neutral, for instance. Keep the allow until that finding is fixed, when the allowed
+  code is judged again; never remove it, and it is not an unused allow.
+
 Resolution: `./relative` and absolute paths resolve against the project
 root; a directory loads its pack entry file; anything else resolves with
 Node module semantics from the project root. A pack that fails to load or

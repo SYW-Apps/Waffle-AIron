@@ -5589,6 +5589,11 @@ interface MethodSearch {
  * more than a tenth of the walked files, in which case the mention list is
  * withheld and `indiscriminate` says why.
  *
+ * A file a spec names as code (`specCode`: an implementation's, a method's or a
+ * type's sourcePath) is never a test, even when a declared test root overlaps
+ * the source: it is left out of both lists, and of the suite the indiscriminate
+ * threshold is a tenth of.
+ *
  * Declaring no test roots walks nothing and answers empty, which is what keeps
  * this opt-in. A method nothing references contributes no entry: the answer is
  * the tests to revisit, and an entry naming none is not one.
@@ -5597,9 +5602,11 @@ export function findTestsReferencing(
   methods: ReadonlyArray<Pick<MethodImplementation, 'name' | 'symbol' | 'sourcePath'>>,
   projectRoot: string,
   testRoots: readonly string[],
+  specCode: readonly string[] = [],
 ): TestsToRevisit[] {
   // Steps 1-2: resolve and walk the declared roots, and read what they hold.
-  const scanned = readTestFiles(testRoots, projectRoot);
+  const code = new Set(specCode.map((p) => path.resolve(projectRoot, p)));
+  const scanned = readTestFiles(testRoots, projectRoot).filter((t) => !code.has(path.resolve(projectRoot, t.path)));
   if (scanned.length === 0) return [];
 
   // A tenth of the WALKED suite, so the threshold scales with the project

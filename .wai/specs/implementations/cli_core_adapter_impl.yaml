@@ -434,13 +434,13 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: withdrawReview
-  - name: relocateMethodAllows
+  - name: relocateAllows
     narrative:
       - stepNumber: 1
         description: Forward the allow relocation, planned or applied, to the core portal
         type: call
         targetComponent: spec_maintenance_portal
-        targetMethod: relocateMethodAllows
+        targetMethod: relocateAllows
   - name: describeMember
     narrative:
       - stepNumber: 1
@@ -450,4 +450,4 @@ methods:
         targetMethod: describeMember
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-29T23:13:54.997Z'
+updatedAt: '2026-12-01T20:12:54.018Z'

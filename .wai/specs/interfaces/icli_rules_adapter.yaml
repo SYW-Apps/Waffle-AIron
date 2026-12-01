@@ -1,15 +1,29 @@
 id: icli_rules_adapter
 name: CLI Rules Adapter Interface
-description: Terminal surface for `wairon rules list`.
+description: >-
+  Terminal surface for `wairon rules list`, and the rule catalogue's recode transitions for the
+  doctor.
 component: cli_rules_adapter
 methods:
   - name: listRules
     description: >-
       Print the active conformance rule set (built-ins plus loaded pack rules), each tagged with its
-      source pack.
+      source pack, each code with its default severity and, where it declares them, the codes it was
+      recoded from with the version that moved them (recodedFrom) and the codes that leave it
+      unjudged at a site (unjudgedBy) — the published findings contract an allow keyed to a code
+      relies on.
     signature: 'listRules(): void'
     returns: void
     params: []
+  - name: recodedCodes
+    description: >-
+      Answer the active rule catalogue's code entries that declare recode transitions
+      (RuleCode.recodedFrom), built-ins and loaded pack rules alike: the only pairs the doctor's
+      allow relocation retargets.
+    signature: 'recodedCodes(): list<RuleCode>'
+    returns: list<RuleCode>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-07-14T20:09:26.685Z'
-updatedAt: '2026-07-14T20:23:49.145Z'
+updatedAt: '2026-12-01T20:14:42.919Z'

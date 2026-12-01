@@ -173,7 +173,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.lintAllows
-        endStep: 21
+        endStep: 16
       - stepNumber: 3
         description: 'Branch: does no registered rule emit a.code?'
         type: branch
@@ -189,7 +189,7 @@ methods:
       - stepNumber: 5
         description: Continue with the next lint allow (mirrors the source's continue).
         type: jump
-        toStep: 21
+        toStep: 16
       - stepNumber: 6
         label: laErrorCheck
         description: >-
@@ -199,7 +199,6 @@ methods:
           is error
         type: local
       - stepNumber: 7
-        label: laErrorAllow
         description: >-
           Branch: does the allow name a code that is an error on this spec? Errors always surface,
           so such an allow covers nothing whether or not it matched a finding
@@ -218,76 +217,64 @@ methods:
       - stepNumber: 9
         description: Continue with the next lint allow.
         type: jump
-        toStep: 21
+        toStep: 16
       - stepNumber: 10
-        label: laKnownCode
-        description: 'Branch: did the allow match no finding this run?'
-        type: branch
-        condition: a.used is false
-        onFalseStep: 21
-      - stepNumber: 11
-        label: laFamily
+        label: laUsed
         description: >-
-          A family code this gate saw no finding of is not judged stale here: its findings may come
-          from the family run, which judges the allow (family_validator.checkReach)
+          Branch: did the allow match no finding this run, for a code this gate judges? A family
+          code this gate saw no finding of is the family run's to judge
+          (family_validator.checkReach)
         type: branch
-        condition: a.code is not one of the family codes
-        onFalseStep: 21
+        condition: a.used is false, and a.code is not one of the family codes
+        onFalseStep: 16
+      - stepNumber: 11
+        description: >-
+          Branch: could this code not be judged at the allow's site? A finding that blocks it fires
+          there — a type position that does not parse cannot be judged neutral — so the allow is
+          unjudged, not unused
+        type: branch
+        condition: some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId
+        onFalseStep: 14
       - stepNumber: 12
         description: >-
-          Read what step 5 gathered of the run's findings of that code on that spec: the sites they
-          named, and whether any of them named none.
+          Report UNJUDGED_LINT_ALLOW (notice) naming the spec, the allowed code, the site, and the
+          finding that keeps it from being judged there, the instruction first: keep the allow until
+          that finding is fixed, when the allowed code is judged again — never that it can be
+          removed — and its stated reason last, cut to its first 80 characters.
         type: local
       - stepNumber: 13
-        label: laSiteCheck
-        description: 'Branch: does the allow name a site for a code whose findings carry none?'
-        type: branch
-        condition: a.at is set and the run named no site, only unsited findings
-        onFalseStep: 16
+        description: Continue with the next lint allow.
+        type: jump
+        toStep: 16
       - stepNumber: 14
-        description: Explain it as an allow that must not name a site at all — drop the `at`.
+        label: laCause
+        description: >-
+          Name the cause, the first that holds, each leading with what to do: (1) the allow names a
+          site for a code whose findings here carry none — drop the `at`; (2) the code fired at
+          sites this allow does not name — retarget an allow that names a site, or give an allow
+          that names none an `at`, one per site with its own reason, then the sites that did fire;
+          (3) a code whose catalogue entry declares a recode transition from a.code
+          (RuleCode.recodedFrom) fired at the allow's site — retarget the allow to that code,
+          keeping its reason, naming the old code, the new one and the version that moved it, and
+          that `wairon doctor --fix` retargets it; only declared transitions are paired, never two
+          codes that merely fire at one site; (4) a component's allow of UNUSED_METHOD, left where
+          that code was reported before wairon 6.0.0 moved it onto the contract, at the method —
+          read the component's contracts (ctx.interfacesByComponent) and the methods UNUSED_METHOD
+          fires at on each (ctx.sitesReported): move the allow to the contract, one allow per method
+          with `at: <method>` and its own reason, naming each contract and its firing methods, and
+          that `wairon doctor --fix` moves it; when none fires because the component is itself
+          unreached (UNUSED_COMPONENT), model its caller or retarget the allow to UNUSED_COMPONENT —
+          or, when an allow of UNUSED_COMPONENT already covers it, that this one adds nothing and
+          can go — never remove the decision; (5) otherwise the finding did not fire at all this
+          run: the stale allow, to remove
         type: local
       - stepNumber: 15
-        description: Go to the report with that explanation.
-        type: jump
-        toStep: 20
-      - stepNumber: 16
-        label: laSites
-        description: 'Branch: did that code fire at sites this allow does not name?'
-        type: branch
-        condition: the run named one or more sites
-        onFalseStep: 19
-      - stepNumber: 17
-        description: >-
-          Explain it as the wrong occurrence, listing the sites that did fire: retarget an allow
-          that names one, or give an `at` to an allow that names none — one per site, each with its
-          own reason.
-        type: local
-      - stepNumber: 18
-        description: Go to the report with that explanation.
-        type: jump
-        toStep: 20
-      - stepNumber: 19
-        label: laGone
-        description: >-
-          Explain it as a finding that did not fire at all this run — the stale allow, and the only
-          shape this audit used to know — except a component's allow of UNUSED_METHOD, left where
-          that code was reported before wairon 6.0.0 moved it onto the contract, at the method:
-          explain that one as an allow to move, never to remove — read the component's contracts
-          (ctx.interfacesByComponent) and, from what the run reported of UNUSED_METHOD on each
-          (ctx.sitesReported), the methods that fire there; say to move the allow to the contract,
-          one allow per method with `at: <method>` and its own reason, naming each contract and its
-          firing methods (or that none fires, so the allow can then go), and that `wairon doctor
-          --fix` moves it for the methods that fire, keeping the reason
-        type: local
-      - stepNumber: 20
-        label: laReport
         description: >-
           Report UNUSED_LINT_ALLOW (warning) naming the spec, the allowed code and the site it names
-          if it names one, then that explanation with what to do, and its stated reason last, cut to
-          its first 80 characters, so the instruction is never buried behind a long reason.
+          if it names one, then that cause with what to do, and its stated reason last, cut to its
+          first 80 characters, so the instruction is never buried behind a long reason.
         type: local
-      - stepNumber: 21
+      - stepNumber: 16
         label: laEnd
         description: Continue with the next lint allow.
         type: local
@@ -1297,6 +1284,23 @@ methods:
           with the written and the canonical text, saying any save or doctor --fix rewrites it
         type: local
       - stepNumber: 6
+        label: shadowed
+        description: >-
+          For each type id, and each export's public name for a type — whether or not the run
+          carries type-spelling facts
+        type: loop
+        loopKind: forEach
+        over: ctx.types in scope, and the public names (`as`) the export tables give types
+        endStep: 7
+      - stepNumber: 7
+        label: shadowReport
+        description: >-
+          When the name is type vocabulary ignoring case (isTypeVocabulary: a primitive, an alias, a
+          generic head or a legacy builtin), report TYPE_NAME_SHADOWED_BY_VOCABULARY on the type
+          spec, or on the spec holding the export table at that export: no bare reference can name
+          it, a qualified alias::name still reaches it, rename it with sdd_rename_type
+        type: local
+      - stepNumber: 8
         label: done
         description: Nothing else to judge
         type: return
@@ -2047,4 +2051,4 @@ methods:
     exportedVia: externalLinksRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-11-29T23:35:35.448Z'
+updatedAt: '2026-12-01T20:19:39.264Z'

@@ -664,17 +664,25 @@ function uncomparedReason(status: ExternalStatus): string {
   return [...new Set(reasons)].join('; ') || 'the live producer could not be read';
 }
 
-/** An advisory finding at the bound project's severity; null when it turned the code off. */
-function advisory(config: ProjectConfig | null, code: string, message: string): ValidationIssue | null {
-  const issue = finding(config, code, message, '');
+/** The id the L0 system spec goes by in a finding. */
+const SYSTEM_SPEC_ID = 'system';
+
+/**
+ * An advisory finding at the bound project's severity; null when it turned the code off. It is about
+ * one external, which the project declares in its project.yaml and no single spec holds, so it sits
+ * on the L0 system spec at the external's alias.
+ */
+function advisoryAt(config: ProjectConfig | null, code: string, message: string, alias: string): ValidationIssue | null {
+  const issue = finding(config, code, message, '', SYSTEM_SPEC_ID);
   if (!issue) return null;
   const { project: _own, ...rest } = issue;
-  return { ...rest, advisory: true };
+  return { ...rest, at: alias, advisory: true };
 }
 
 /** Steps 5-11 for one external: its health as at most one advisory finding. */
 function adviseOn(status: ExternalStatus, family: ProjectFamily, config: ProjectConfig | null): ValidationIssue | null {
   const who = `the external "${status.alias}" (project "${status.project}")`;
+  const advisory = (code: string, message: string): ValidationIssue | null => advisoryAt(config, code, message, status.alias);
   switch (relationHealth(status)) {
     case 'incompatible': {
       // Step 6: what moved, who uses it, the fix.
@@ -684,13 +692,13 @@ function adviseOn(status: ExternalStatus, family: ProjectFamily, config: Project
       const bindings = bindingModulesOf(users);
       // A path external is read live and never pinned: there is no pin to refresh, only the uses to adapt.
       if (!status.pinned && (status.sourceKind === 'family' || status.sourceKind === 'path')) {
-        return advisory(config, 'EXTERNAL_LIVE_INCOMPATIBLE',
+        return advisory('EXTERNAL_LIVE_INCOMPATIBLE',
           `${who} is read live, and its producer no longer fits this project's uses: ${broken.map(movedUse).join('; ')}. `
           + `Used by ${users.length ? users.map((s) => `"${s}"`).join(', ') : 'this project\'s references'}. `
           + (bindings.length ? `Binding module(s) declared there: ${bindings.map((b) => `"${b}"`).join(', ')} — follow the move there too. ` : '')
           + `Adapt the uses${renamed ? ' (follow the rename: edit them to the new name)' : ''}; it is never pinned, so there is nothing to re-pin.`);
       }
-      return advisory(config, 'EXTERNAL_LIVE_INCOMPATIBLE',
+      return advisory('EXTERNAL_LIVE_INCOMPATIBLE',
         `${who} moved in its live producer since it was pinned: ${broken.map(movedUse).join('; ')}. `
         + `Used by ${users.length ? users.map((s) => `"${s}"`).join(', ') : 'this project\'s references'}. `
         + (bindings.length
@@ -700,7 +708,7 @@ function adviseOn(status: ExternalStatus, family: ProjectFamily, config: Project
     }
     case 'drifted': {
       // Step 8: nothing used moved — a used verb whose wire route moved is a break, judged above.
-      return advisory(config, 'EXTERNAL_DRIFTED', `The live producer of ${who} moved since it was pinned, but nothing this project uses changed.${staleTail(status)} Re-pin when convenient (${repin(status.alias)}).`);
+      return advisory('EXTERNAL_DRIFTED', `The live producer of ${who} moved since it was pinned, but nothing this project uses changed.${staleTail(status)} Re-pin when convenient (${repin(status.alias)}).`);
     }
     case 'unavailable': {
       // Step 9b: a pinned external used beyond its pin, everything else
@@ -711,14 +719,14 @@ function adviseOn(status: ExternalStatus, family: ProjectFamily, config: Project
         ? status.uses.filter((u) => u.state === 'unlocked')
         : [];
       if (beyond.length > 0 && status.uses.every((u) => u.state !== 'unavailable')) {
-        return advisory(config, 'EXTERNAL_LIVE_UNCOMPARED',
+        return advisory('EXTERNAL_LIVE_UNCOMPARED',
           `${who} is used beyond its pin: ${beyond.map(useName).join(', ')} (used now, but not in the lock). The live producer exports ${beyond.length === 1 ? 'it' : 'them'}, but the pin records nothing ${beyond.length === 1 ? 'it is' : 'they are'} judged against, `
           + `so \`wairon lock\` refuses and \`wairon lock-check\` fails until it is re-pinned: ${repin(status.alias)}, then lock.`);
       }
       // Step 10: never a pass, never a failure of the owner's gate.
       const reason = uncomparedReason(status);
       const how = reason.includes('wairon externals status') ? '' : ' `wairon externals status` compares it live.';
-      return advisory(config, 'EXTERNAL_LIVE_UNCOMPARED',
+      return advisory('EXTERNAL_LIVE_UNCOMPARED',
         `${who} was not compared with its live producer: ${reason}. Only its pin judged it — not a pass of the live producer.${how}`);
     }
     default:
