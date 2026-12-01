@@ -1,4 +1,6 @@
-import { invalidateSpecCache, loadComponentSpecs, loadInterfaceSpecs, saveComponentSpec, saveInterfaceSpec } from './specs.js';
+import { invalidateSpecCache, loadComponentSpecs, loadImplementationSpecs, loadInterfaceSpecs, loadSubsystemSpecs, loadTypeSpecs, saveComponentSpec, saveInterfaceSpec, saveSpec } from './specs.js';
+import type { WritableSpecKind } from './specs.js';
+import type { RuleCode } from './rules/types.js';
 import type { ValidationIssue } from './validation.js';
 
 // ---------------------------------------------------------------------------
@@ -16,36 +18,81 @@ import type { ValidationIssue } from './validation.js';
 // still wanted and is never advised removed. lint.allow is part of the approved
 // design, so a move re-opens the approval of every spec it writes and the human
 // re-locks.
+//
+// The same repair retargets a RECODED allow: a code that declares a recode
+// transition from another (RuleCode.recodedFrom) now fires, at the same spec and
+// site, where the old code did, so an allow of the old code covers nothing. It is
+// retargeted in place to the new code, keeping its `at` and reason. Only declared
+// transitions are retargeted — never two codes that merely fire at one site.
 // ---------------------------------------------------------------------------
 
-/** method_allow_relocation — one component allow of UNUSED_METHOD and where it moves (or that it stays). */
-export interface MethodAllowRelocation {
-  /** The component spec holding the allow. */
+/** allow_relocation — one allow the doctor moves (UNUSED_METHOD, component to contract) or retargets (a recoded code), and where it goes (or that it stays). */
+export interface AllowRelocation {
+  /** The spec holding the allow: the component for an UNUSED_METHOD move, the spec the recoded finding fires on for a retarget. */
   component: string;
-  /** The method the allow named, when it named one. */
+  /** The site the allow names, when it names one. */
   at?: string;
   /** The allow's stated reason, carried onto every moved allow. */
   reason: string;
-  /** Contract id to the methods given an allow on it; empty when no method fires. */
+  /** Contract id to the methods given an allow on it; empty when no method fires, and for a retarget, which moves nothing to another spec. */
   moves: Record<string, string[]>;
   /** True when no method of the component's contracts fires, so the allow stays on the component. */
   left: boolean;
   /** True when the allow is left because its component is itself unreached (UNUSED_COMPONENT): model its caller or retarget the allow to UNUSED_COMPONENT, never remove it. Omitted for a merely stale allow. */
   unreached?: boolean;
+  /** The code the allow names as it stands: UNUSED_METHOD for a component allow, the old code for a recoded one. */
+  code: string;
+  /** For a recoded allow, the code it is retargeted to at the same spec and site; absent for an UNUSED_METHOD move. */
+  recodedTo?: string;
 }
 
 const CODE = 'UNUSED_METHOD';
 const UNREACHED_CODE = 'UNUSED_COMPONENT';
 
+type Contract = ReturnType<typeof loadInterfaceSpecs>[number];
+type Component = ReturnType<typeof loadComponentSpecs>[number];
+type Allow = { code: string; at?: string; covers?: string[]; reason: string };
+/** A stored spec that may carry lint.allow, with the kind its writer is chosen by. */
+interface Allowing { kind: WritableSpecKind; spec: { id: string; lint?: { allow: Allow[] } } }
+
 /**
- * icore_orchestrator.relocateMethodAllows — plan, and with apply write, the
- * move of every component allow of UNUSED_METHOD in the bound project onto the
- * component's contracts, at the methods among the given findings. Idempotent:
- * after an applied run only the allows left remain to plan. Without apply
- * nothing is written.
+ * icore_orchestrator.relocateAllows — plan, and with apply write, the move of
+ * every component allow of UNUSED_METHOD in the bound project onto the
+ * component's contracts, at the methods among the given findings, and the
+ * retarget of every allow whose code a catalogue entry in `recoded` declares a
+ * recode transition from, when that entry's code fires at the allow's site.
+ * Idempotent: after an applied run only the allows left remain to plan.
+ * Without apply nothing is written. A plan-only call given no findings is a
+ * cheap probe (no gate run needed): it lists every UNUSED_METHOD allow and every
+ * allow naming a recoded code, so the caller learns whether a gate run is worth it.
  */
-export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean): MethodAllowRelocation[] {
-  // Step 1: the firing methods, per contract, and the components reported unreached.
+export function relocateAllows(firing: ValidationIssue[], apply: boolean, recoded: RuleCode[]): AllowRelocation[] {
+  // Steps 1-2: the bound project's own specs, read before the first write (each save invalidates the index).
+  const own = (id: string): boolean => !id.includes('::');
+  const contracts = loadInterfaceSpecs().filter((i) => own(i.id));
+  const components = loadComponentSpecs().filter((c) => own(c.id));
+  const others: Allowing[] = [
+    ...loadSubsystemSpecs().map((spec) => ({ kind: 'subsystem' as const, spec })),
+    ...loadImplementationSpecs().map((spec) => ({ kind: 'implementation' as const, spec })),
+    ...loadTypeSpecs().map((spec) => ({ kind: 'type' as const, spec })),
+  ].filter((a) => own(a.spec.id));
+  const retargetable: Allowing[] = [
+    ...components.map((spec) => ({ kind: 'component' as const, spec })),
+    ...contracts.map((spec) => ({ kind: 'interface' as const, spec })),
+    ...others,
+  ];
+  // Step 4 reads the plan before step 3 writes, so a spec both moved onto and retargeted is saved from one object.
+  const probe = !apply && firing.length === 0;
+  const retargets = planRetargets(firing, recoded, retargetable, probe);
+  const plan = relocateMethods(firing, apply, contracts, components);
+  if (apply) applyRetargets(retargets, retargetable);
+  if (apply && retargets.length > 0) invalidateSpecCache();
+  return [...plan, ...retargets.map((r) => r.relocation)];
+}
+
+/** Steps 1 and 3: the method moves, per component. */
+function relocateMethods(firing: ValidationIssue[], apply: boolean, contracts: Contract[], components: Component[]): AllowRelocation[] {
+  // The firing methods, per contract, and the components reported unreached.
   const firingBy = new Map<string, Set<string>>();
   const unreachedComponents = new Set<string>();
   for (const issue of firing) {
@@ -59,11 +106,6 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
     if (!set) firingBy.set(issue.specId, (set = new Set()));
     set.add(method);
   }
-
-  // Step 2: the bound project's own contracts, by component.
-  const own = (id: string): boolean => !id.includes('::');
-  const contracts = loadInterfaceSpecs().filter((i) => own(i.id));
-  const components = loadComponentSpecs().filter((c) => own(c.id));
   // A method a contract already allows UNUSED_METHOD at fired too — its finding is covered,
   // so the gate no longer lists it. Counting it lets a re-run finish a relocation an earlier
   // run left half done (the contract allow written, the component allow not yet removed).
@@ -76,42 +118,26 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
     }
   }
 
-  // Step 3: one relocation per allow; the writes go out component by component.
-  const plan: MethodAllowRelocation[] = [];
+  // One relocation per allow; the writes go out component by component.
+  const plan: AllowRelocation[] = [];
   let wrote = false;
   for (const component of components) {
     const allows = (component.lint?.allow ?? []).filter((a) => a.code === CODE);
     if (allows.length === 0) continue;
-    const touchedContracts = new Map<string, typeof contracts[number]>();
+    const touchedContracts = new Map<string, Contract>();
     let componentTouched = false;
     for (const allow of allows) {
-      const moves: Record<string, string[]> = {};
-      for (const contract of contracts) {
-        if (contract.component !== component.id) continue;
-        const fires = firingBy.get(contract.id);
-        if (!fires) continue;
-        const methods = contract.methods.map((m) => m.name).filter((name) => fires.has(name) && (allow.at === undefined || allow.at === name));
-        if (methods.length > 0) moves[contract.id] = methods;
-      }
+      const moves = movesFor(component.id, allow, contracts, firingBy);
       const left = Object.keys(moves).length === 0;
       const unreached = left && unreachedComponents.has(component.id);
-      plan.push({ component: component.id, ...(allow.at !== undefined ? { at: allow.at } : {}), reason: allow.reason, moves, left, ...(unreached ? { unreached } : {}) });
+      plan.push({ component: component.id, code: CODE, ...(allow.at !== undefined ? { at: allow.at } : {}), reason: allow.reason, moves, left, ...(unreached ? { unreached } : {}) });
       if (left || !apply) continue;
-      // Step 4: the writes, in memory first — an allow already there is kept, never doubled.
-      for (const [contractId, methods] of Object.entries(moves)) {
-        const contract = touchedContracts.get(contractId) ?? contracts.find((c) => c.id === contractId)!;
-        const existing = contract.lint?.allow ?? [];
-        const added = methods
-          .filter((m) => !existing.some((a) => a.code === CODE && a.at === m))
-          .map((m) => ({ code: CODE, at: m, reason: allow.reason }));
-        contract.lint = { allow: [...existing, ...added] };
-        touchedContracts.set(contractId, contract);
-      }
+      writeMoves(moves, allow, contracts, touchedContracts);
       const remaining = (component.lint?.allow ?? []).filter((a) => a !== allow);
       component.lint = remaining.length > 0 ? { allow: remaining } : undefined;
       componentTouched = true;
     }
-    // Step 5: this component's writes together — its contracts, then the component — so an
+    // This component's writes together — its contracts, then the component — so an
     // interrupted run leaves at most one component half moved, which the next run finishes.
     if (apply && componentTouched) {
       for (const contract of touchedContracts.values()) saveInterfaceSpec(contract);
@@ -121,4 +147,68 @@ export function relocateMethodAllows(firing: ValidationIssue[], apply: boolean):
   }
   if (wrote) invalidateSpecCache();
   return plan;
+}
+
+/** The contract methods one component allow moves onto: those that fire, and only the one the allow names. */
+function movesFor(componentId: string, allow: Allow, contracts: Contract[], firingBy: Map<string, Set<string>>): Record<string, string[]> {
+  const moves: Record<string, string[]> = {};
+  for (const contract of contracts) {
+    if (contract.component !== componentId) continue;
+    const fires = firingBy.get(contract.id);
+    if (!fires) continue;
+    const methods = contract.methods.map((m) => m.name).filter((name) => fires.has(name) && (allow.at === undefined || allow.at === name));
+    if (methods.length > 0) moves[contract.id] = methods;
+  }
+  return moves;
+}
+
+/** The writes of one allow's moves, in memory first — an allow already there is kept, never doubled. */
+function writeMoves(moves: Record<string, string[]>, allow: Allow, contracts: Contract[], touched: Map<string, Contract>): void {
+  for (const [contractId, methods] of Object.entries(moves)) {
+    const contract = touched.get(contractId) ?? contracts.find((c) => c.id === contractId)!;
+    const existing = contract.lint?.allow ?? [];
+    const added = methods
+      .filter((m) => !existing.some((a) => a.code === CODE && a.at === m))
+      .map((m) => ({ code: CODE, at: m, reason: allow.reason }));
+    contract.lint = { allow: [...existing, ...added] };
+    touched.set(contractId, contract);
+  }
+}
+
+/** One planned retarget: the allow object, the spec holding it, and what the doctor prints. */
+interface Retarget { holder: Allowing; allow: Allow; to: string; relocation: AllowRelocation }
+
+/** Step 4: one retarget per allow whose code a given catalogue entry declares a recode transition from, fired at the allow's site. */
+function planRetargets(firing: ValidationIssue[], recoded: RuleCode[], holders: Allowing[], probe: boolean): Retarget[] {
+  const planned: Retarget[] = [];
+  for (const holder of holders) {
+    for (const allow of holder.spec.lint?.allow ?? []) {
+      if (allow.at === undefined) continue;
+      const to = recoded.find((rc) => rc.recodedFrom?.some((r) => r.code === allow.code) && (probe || firesAt(firing, holder, rc.code, allow.at!)));
+      if (!to) continue;
+      planned.push({ holder, allow, to: to.code, relocation: { component: holder.spec.id, at: allow.at, reason: allow.reason, moves: {}, left: false, code: allow.code, recodedTo: to.code } });
+    }
+  }
+  return planned;
+}
+
+/** Whether a finding of the code fires at the site on the spec — or the spec already allows the code there, which silences it. */
+function firesAt(firing: ValidationIssue[], holder: Allowing, code: string, at: string): boolean {
+  if (firing.some((i) => i.code === code && i.specId === holder.spec.id && i.at === at)) return true;
+  return (holder.spec.lint?.allow ?? []).some((a) => a.code === code && a.at === at);
+}
+
+/** Step 5: rewrite each retargeted allow's code, or drop it when the spec already allows the new code at that site; save each spec once. */
+function applyRetargets(retargets: Retarget[], holders: Allowing[]): void {
+  const touched = new Set<Allowing>();
+  for (const r of retargets) {
+    const list = r.holder.spec.lint?.allow ?? [];
+    const duplicate = list.some((a) => a !== r.allow && a.code === r.to && a.at === r.allow.at);
+    const next = duplicate ? list.filter((a) => a !== r.allow) : list.map((a) => (a === r.allow ? { ...a, code: r.to } : a));
+    r.holder.spec.lint = next.length > 0 ? { allow: next } : undefined;
+    touched.add(r.holder);
+  }
+  for (const holder of holders) {
+    if (touched.has(holder)) saveSpec(holder.kind, holder.spec as never);
+  }
 }

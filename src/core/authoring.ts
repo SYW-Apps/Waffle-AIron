@@ -1,3 +1,4 @@
+import * as path from 'path';
 import {
   ComponentSpecSchema,
   ImplementationSpecSchema,
@@ -37,6 +38,8 @@ import {
   type TypeCanonicalization,
   type TypeExpressionProblem,
   type TypeRespelling,
+  isTypeVocabulary,
+  widthNotices,
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
@@ -391,9 +394,10 @@ function deltaWrittenTypeProblems(kind: WritableSpecKind, merged: unknown, store
  */
 function typeProblemRefusal(kind: WritableSpecKind, id: string, problems: TypeExpressionProblem[]): string {
   const lines = problems.map((p) => `${p.code} at ${p.path}: ${p.detail}${p.replacement ? ` — write ${p.replacement} instead` : ''}.`);
+  // Only a form that names no replacement has no canonical spelling to point to.
+  const closing = problems.some((p) => !p.replacement) ? '; these forms have no canonical spelling.' : '.';
   return `Refusing to write ${kind} "${id}": ${problems.length === 1 ? 'a type position is' : `${problems.length} type positions are`} not in the `
-    + `neutral type grammar. ${lines.join(' ')} Aliases (string[], T | null, boolean, Promise<T>, ...) are accepted and `
-    + 'respelled; these forms have no canonical spelling.';
+    + `neutral type grammar. ${lines.join(' ')} Aliases (string[], T | null, boolean, Promise<T>, ...) are accepted and respelled${closing}`;
 }
 
 /** A stated method as the signature checks read it. */
@@ -626,6 +630,12 @@ export function applyRestatement(
       + `${unsigned.length === 1 ? 'states' : 'state'} neither params${restatement.kind === 'interface' ? ', a signatureFrom' : ''} nor a prose signature, `
       + 'so nothing says what the method takes. A method that takes nothing states `params: []`. Nothing was written.');
   }
+  // A NEW type whose id is type vocabulary could never be named by a bare reference.
+  if (restatement.kind === 'type' && !existing && typeof candidate.id === 'string' && isTypeVocabulary(candidate.id)) {
+    return refused(restatement, replacedExisting,
+      `TYPE_NAME_SHADOWED_BY_VOCABULARY: type "${candidate.id}" cannot be created — ${candidate.id} is type vocabulary, so no bare reference could name it. `
+      + 'Pick another id (a name for what the type means, not for how it is stored). Nothing was written.');
+  }
   // Every type position read under the grammar: an alias is respelled and
   // reported, a position with no canonical spelling refused with its replacement.
   const types = canonicalTypesOf(restatement.kind, candidate);
@@ -645,7 +655,7 @@ export function applyRestatement(
     spec: parsed.spec,
     ...(status.status ? { status: status.status } : {}),
     replacedExisting,
-    notices: [...(existing ? rewriteNotices(restatement.kind, existing, candidate, carried, cleared) : []), ...derivedNotices],
+    notices: [...(existing ? rewriteNotices(restatement.kind, existing, candidate, carried, cleared) : []), ...derivedNotices, ...widthNotices(types?.respellings ?? [])],
     changedMethods: changedMethodsOf(restatement.kind, existing, candidate),
     respellings: types?.respellings ?? [],
   };
@@ -1277,7 +1287,48 @@ function testsInvalidatedBy(
 ): TestsToRevisit[] {
   const testRoots = options.rules?.conformance?.testRoots ?? [];
   if (methods.length === 0 || testRoots.length === 0) return [];
-  return findTestsReferencing(searchedMethods(kind, id, methods, specs, written), getProjectRoot(), testRoots);
+  const found = findTestsReferencing(searchedMethods(kind, id, methods, specs, written), getProjectRoot(), testRoots);
+  return withoutSpecCode(found, specCodeFiles());
+}
+
+/** Every file a spec names as code: an implementation's, a method's or a type's sourcePath. */
+function specCodeFiles(): string[] {
+  const index = scanAllSpecs({ memberDepth: 0 });
+  const holders = [...index.implementations, ...index.types];
+  return holders.flatMap((h) => [h.sourcePath, ...(h.methods ?? []).map((m) => (m as { sourcePath?: string }).sourcePath)])
+    .filter((p): p is string => typeof p === 'string' && p !== '');
+}
+
+/**
+ * The tests with every file a spec names as code taken out of both lists: a
+ * file that is the design's own code is never a test, even when a declared
+ * test root overlaps the source. An entry left with no file is dropped.
+ */
+export function withoutSpecCode(found: TestsToRevisit[], codeFiles: readonly string[]): TestsToRevisit[] {
+  if (codeFiles.length === 0) return found;
+  const root = getProjectRoot();
+  const code = new Set(codeFiles.map((p) => path.resolve(root, p)));
+  const isCode = (file: string): boolean => code.has(path.resolve(root, file));
+  return found
+    .map((t) => ({ ...t, imported: t.imported.filter((f) => !isCode(f)), mentioned: t.mentioned.filter((f) => !isCode(f)) }))
+    .filter((t) => t.imported.length > 0 || t.mentioned.length > 0 || t.indiscriminate);
+}
+
+/**
+ * One entry per method and symbol: a method a deletion takes from a contract
+ * and its implementation together is listed once, with the files of both.
+ */
+export function eachMethodOnce(entries: TestsToRevisit[]): TestsToRevisit[] {
+  const merged = new Map<string, TestsToRevisit>();
+  for (const e of entries) {
+    const key = `${e.method}\0${e.symbol}`;
+    const held = merged.get(key);
+    if (!held) { merged.set(key, { ...e, imported: [...e.imported], mentioned: [...e.mentioned] }); continue; }
+    held.imported = [...new Set([...held.imported, ...e.imported])];
+    held.mentioned = [...new Set([...held.mentioned, ...e.mentioned])].filter((f) => !held.imported.includes(f));
+    held.indiscriminate = held.indiscriminate || e.indiscriminate;
+  }
+  return [...merged.values()];
 }
 
 /** A spec's methods as the search reads them — every kind that has any names them the same way. */
@@ -1399,7 +1450,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
   let tookMethods = false;
-  const testsToRevisit = removed.flatMap((ref) => {
+  const testsToRevisit = eachMethodOnce(removed.flatMap((ref) => {
     const spec = specOf(index, ref);
     const methods = ((spec as { methods?: { name: string }[] } | null)?.methods ?? []).map((m) => m.name);
     // A contract, implementation or type with no method left may still have a module tests import.
@@ -1407,7 +1458,7 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
     return ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type'
       ? testsInvalidatedBy(ref.kind, ref.id, methods, [spec as Spec | null], bound)
       : [];
-  });
+  }));
   // Steps 18-24: the deletion rehearsed on a copy — what it leaves that the tree does not report now.
   const findings = rehearseWrite(['error', 'warning', 'notice'], () => {
     for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);

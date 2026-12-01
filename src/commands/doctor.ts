@@ -5,6 +5,7 @@ import * as path from 'path';
 import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { logger } from '../utils/logger.js';
+import { recodedCodes } from './rules.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { AI_PATHS, aiPathsAt } from '../config/paths.js';
 import { LockRecordUnreadableError, ProjectNotInitializedError } from '../utils/errors.js';
@@ -14,7 +15,7 @@ import {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
-  relocateMethodAllows,
+  relocateAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
   // reading a stamp and refreshing the guides are sdd_core work, and doctor is
@@ -820,21 +821,28 @@ function repairProjectSpecs(who: string): void {
 
   // Move the component allows of UNUSED_METHOD onto the contract methods the
   // project's own gate reports it at (wairon 6.0.0 moved the code there and
-  // nothing moved the allows). An allow none of whose methods fires is left.
+  // nothing moved the allows), and retarget the allows whose code was recoded
+  // (RuleCode.recodedFrom) to the code that fires at their site now. An allow
+  // none of whose methods fires is left.
   try {
-    // Nothing to move: skip the gate run, which is the slow part on a large tree.
-    const pending = relocateMethodAllows([], false);
-    if (pending.length === 0) return;
-    console.log(`  ${chalk.cyan('…')} ${at}Moving ${pending.length} component UNUSED_METHOD allow(s): running the gate to find the methods that fire…`);
+    const recoded = recodedCodes();
+    // Nothing to move or retarget: skip the gate run, which is the slow part on a large tree.
+    if (relocateAllows([], false, recoded).length === 0) return;
     const config = loadProjectConfig();
     const gate = validateProject({ rules: config?.rules, projectType: config?.projectType }, config?.projectType);
-    const relocations = relocateMethodAllows(gate.issues.filter((i) => i.code === 'UNUSED_METHOD' || i.code === 'UNUSED_COMPONENT'), true);
-    const moved = relocations.filter((r) => !r.left);
+    const wanted = new Set(['UNUSED_METHOD', 'UNUSED_COMPONENT', ...recoded.map((rc) => rc.code)]);
+    const relocations = relocateAllows(gate.issues.filter((i) => wanted.has(i.code)), true, recoded);
+    const moved = relocations.filter((r) => !r.left && r.recodedTo === undefined);
     if (moved.length > 0) {
       console.log(`  ${icon('ok')} ${at}Moved ${moved.length} UNUSED_METHOD allow(s) from a component onto its contract methods:`);
       for (const r of moved) {
         for (const [contract, methods] of Object.entries(r.moves)) console.log(`      ${r.component}: UNUSED_METHOD allow → ${contract} at ${methods.join(', ')}`);
       }
+    }
+    const retargeted = relocations.filter((r) => r.recodedTo !== undefined);
+    if (retargeted.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Retargeted ${retargeted.length} allow(s) whose code was recoded, keeping each reason:`);
+      for (const r of retargeted) console.log(`      ${r.component}: ${r.code} allow at ${r.at} → ${r.recodedTo}`);
     }
     for (const r of relocations.filter((x) => x.left)) {
       const left = `${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place`;

@@ -53,7 +53,7 @@ import {
 } from './types.js';
 import path from 'node:path';
 import { buildCodeIndex, buildDependencyEdges, buildImplementationMethods, buildImportGraph, buildOwnershipIndex, buildRealizationIndex, buildSpecIds } from './read-model.js';
-import { SDD_RULES, retiredIssueCodes } from './repository.js';
+import { SDD_RULES, retiredIssueCodes, knownIssueCodes } from './repository.js';
 import { lintAllowsRule } from './integrity/lint-allows.js';
 import { emptyCodeModel } from '../source-analysis.js';
 
@@ -1144,6 +1144,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     defaultSeverityOf: (code) => codeDefaults.get(code),
     knownIssueCodes: opts.knownIssueCodes,
     retiredIssueCodes: opts.retiredIssueCodes ?? retiredIssueCodes(),
+    ruleCodes: knownIssueCodes(),
     carriedFindings,
     carryableIssueCodes: opts.carryableIssueCodes ?? new Set<string>(),
     addIssue,

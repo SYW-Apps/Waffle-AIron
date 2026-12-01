@@ -80,6 +80,7 @@ import { listInstalledPacks, loadProjectExtensions } from './extensions.js';
 import { BUILTIN_PROFILES } from './rules/types.js';
 import type { InstalledPack } from './packstore.js';
 import { isNewerVersion } from '../utils/version.js';
+import { isTypeVocabulary } from '../models/type-grammar.js';
 import { rekeyAnchor, type CarriedRekey, type IdentityRename } from '../models/identity-rename.js';
 import {
   SpecIdSchema,
@@ -3575,14 +3576,18 @@ function refuseRetiredIds(wanted: { kind: 'component' | 'interface' | 'implement
  * was derived from the old id, so without it the published name, and every
  * consumer's pin on it, would move with the rename. An L0 entry that states an
  * `id` already names itself. Answers the public names kept and the specs
- * changed; `dryRun` changes nothing.
+ * changed; `dryRun` changes nothing. A public name `drops` says to let go
+ * (a type's old id that is type vocabulary) is not kept: the entry is left to
+ * publish the new id, and the name is answered in `dropped`.
  */
 function keepPublicNames(
   specsDir: string | readonly string[],
   derives: (entry: any, owner?: string) => boolean,
   dryRun = false,
-): { names: string[]; specs: RewrittenSpec[] } {
+  drops?: (name: string) => boolean,
+): { names: string[]; dropped: string[]; specs: RewrittenSpec[] } {
   const names: string[] = [];
+  const dropped: string[] = [];
   const specs: RewrittenSpec[] = [];
   for (const file of specFilesIn(specsDir)) {
     let raw: any;
@@ -3601,6 +3606,10 @@ function keepPublicNames(
       const source = entry.interface ?? entry.component ?? entry.typeDef;
       if (typeof source !== 'string') continue;
       const name = source.split('::').pop() ?? source;
+      if (drops?.(name)) {
+        dropped.push(name);
+        continue;
+      }
       entry.as = name;
       names.push(name);
       changed = true;
@@ -3609,7 +3618,7 @@ function keepPublicNames(
     if (!dryRun) writeYamlFile(file, raw);
     specs.push({ kind, id: kind === 'system' ? 'system' : String(raw.id) });
   }
-  return { names: [...new Set(names)], specs };
+  return { names: [...new Set(names)], dropped: [...new Set(dropped)], specs };
 }
 
 /**
@@ -5132,6 +5141,8 @@ export interface TypeRename {
   rewritten: string[];
   /** The export entries (L0 and L1) that exported the type without an `as`: the rename wrote `as: <old name>` on them. */
   keptPublicNames: string[];
+  /** Export public names the rename did not keep because they are type vocabulary ignoring case: the entry now publishes the new id. Absent when none. */
+  droppedPublicNames?: string[];
   /** Every public name a consumer reaches the type through: an exported type that is or embeds it (member `type`), an exported contract whose methods name one in their signature closure (those methods). */
   publishedIn: ExportUse[];
   /** Every edit the rename made to the debt register: an entry anchored on the type. */
@@ -5215,6 +5226,9 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
   // Steps 6–7: the new id must be a plain lowercase identifier.
   if (!SpecIdSchema.safeParse(newId).success) {
     throw new WaironError(`invalid-id: "${newId}" is not a lowercase identifier with no namespace separator.`);
+  }
+  if (isTypeVocabulary(newId)) {
+    throw new WaironError(`shadowed-by-vocabulary: "${newId}" is type vocabulary (ignoring case), so no bare reference could name a type with that id. Pick another id.`);
   }
   // Steps 8–10: no type of the same owner may hold or have retired the new id.
   const sameOwner = (t: TypeSpec): boolean => (t.subsystem ?? '') === (type.subsystem ?? '');
@@ -5352,7 +5366,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
   const shadowedReport = shadowedSites.length > 0 ? { shadowed: shadowedSites } : {};
   // Inside a hosted request, every spec the rename would write is judged
   // against the request's write reach before the first write.
-  const keptDry = keepPublicNames(specsDir, derivesName, true);
+  const keptDry = keepPublicNames(specsDir, derivesName, true, isTypeVocabulary);
   const wouldRewrite = [...keptDry.specs, ...respellAll(true), ...rekeyLintAllows(specsDir, rename, true)];
   assertSpecsInReach(
     [{ kind: 'type', id: oldId }, ...wouldRewrite],
@@ -5370,6 +5384,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
       to: qualifiedTypeId({ id: newId, subsystem: type.subsystem }),
       rewritten: [...new Set(wouldRewrite.filter((spec) => !(spec.kind === 'type' && spec.id === oldId)).map((spec) => spec.id))],
       keptPublicNames: keptDry.names,
+      ...(keptDry.dropped.length > 0 ? { droppedPublicNames: keptDry.dropped } : {}),
       publishedIn,
       carried: Array.isArray(registerEdits) ? registerEdits : [],
       ...shadowedReport,
@@ -5377,7 +5392,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
     };
   }
   // The published names first, then the positions; traces are never touched.
-  const kept = keepPublicNames(specsDir, derivesName);
+  const kept = keepPublicNames(specsDir, derivesName, false, isTypeVocabulary);
   const respelled = respellAll(false);
   const allowsRekeyed = rekeyLintAllows(specsDir, rename);
   const rewritten = [...new Set([...kept.specs, ...respelled, ...allowsRekeyed]
@@ -5403,6 +5418,7 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
     to: qualifiedTypeId({ id: newId, subsystem: type.subsystem }),
     rewritten,
     keptPublicNames: kept.names,
+    ...(kept.dropped.length > 0 ? { droppedPublicNames: kept.dropped } : {}),
     publishedIn,
     carried,
     ...shadowedReport,
@@ -5520,18 +5536,24 @@ export function renameField(typeId: string, field: string, newName: string, dryR
     }
     return out;
   };
-  const wouldRespell = respell(true);
-  assertSpecsInReach([{ kind: 'type', id: type.id }, ...wouldRespell], `renaming field "${field}" of type "${typeId}"`, false);
+  // Findings keyed on the field follow it as a method's do: a lint allow on the type at the field,
+  // a covered unit `<type>.<field>`, and the debt-register entries keyed the same way.
+  const rename: IdentityRename = { methods: [{ component: type.id, method: field, toComponent: type.id, toMethod: newName, specs: [type.id] }] };
+  const registerEdits = projectConfigRepository.rekeyCarried(rename, true);
+  const wouldRespell = [...respell(true), ...rekeyLintAllows(specsDir, rename, true)];
+  assertSpecsInReach([{ kind: 'type', id: type.id }, ...wouldRespell], `renaming field "${field}" of type "${typeId}"`, Array.isArray(registerEdits) && registerEdits.length > 0);
   // Where a consumer reaches the field: every export carrying the type.
   const publishedIn = publishedCarriers(type);
   // Step 6: the prose still naming the old field, left alone.
   const mentions = fieldMentions(specsDir, type, field);
   // A dry run stops here, refused exactly as the real rename above.
   if (dryRun) {
-    return { type: qualifiedTypeId(type), from: field, to: newName, rewritten: wouldRespell.map((spec) => spec.id), mentions, publishedIn, dryRun: true };
+    return { type: qualifiedTypeId(type), from: field, to: newName, rewritten: [...new Set(wouldRespell.filter((spec) => spec.id !== type.id).map((spec) => spec.id))], mentions, publishedIn, dryRun: true };
   }
   // Step 9: the references.
-  const rewritten = respell(false).map((spec) => spec.id);
+  const respelled = respell(false);
+  const allowsRekeyed = rekeyLintAllows(specsDir, rename);
+  const rewritten = [...new Set([...respelled, ...allowsRekeyed].filter((spec) => spec.id !== type.id).map((spec) => spec.id))];
   invalidateSpecCache();
   // Step 10: the field under its new name, its old one traced; a self-reference moves with it.
   const stored = loadTypeSpecs().find((t) => t.id === type.id && (t.subsystem ?? '') === (type.subsystem ?? '')) ?? type;
@@ -5545,6 +5567,8 @@ export function renameField(typeId: string, field: string, newName: string, dryR
   });
   saveSpec('type', { ...stored, fields: renamed } as TypeSpec);
   invalidateSpecCache();
+  // The debt register, keyed by the move.
+  projectConfigRepository.rekeyCarried(rename);
   // Step 11.
   return { type: qualifiedTypeId(type), from: field, to: newName, rewritten, mentions, publishedIn };
 }

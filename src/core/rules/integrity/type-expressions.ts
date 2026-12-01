@@ -1,4 +1,4 @@
-import { typeProblemIntProposal, type TypeExpressionProblem } from '../../../models/index.js';
+import { isDraftSubsystem, isTypeVocabulary, typeProblemIntProposal, type TypeExpressionProblem } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 
 // ---------------------------------------------------------------------------
@@ -61,20 +61,47 @@ function problemMessage(problem: TypeExpressionProblem, specId: string): string 
   }
 }
 
+/** The findings that leave a position unread, so it cannot be judged neutral or stale. */
+const UNREADABLE_POSITION = ['TYPE_EXPRESSION_INVALID', 'TYPE_POSITION_INVALID', 'TYPE_FORM_UNSUPPORTED'];
+
+/** The warning a type name that is type vocabulary earns, and what to do about it. */
+function shadowedMessage(typeId: string, name: string, viaExport: boolean): string {
+  const what = viaExport ? `its public name "${name}"` : 'its id';
+  return `Rename type "${typeId}" (sdd_rename_type): ${what} is type vocabulary, so no bare reference can name it — a qualified alias::name still reaches it.`;
+}
+
+/** Steps 6-7: every type id, and every export's public name for a type, that is type vocabulary ignoring case. */
+function reportShadowedNames(ctx: RuleContext): void {
+  for (const t of ctx.types) {
+    if (!isTypeVocabulary(t.id) || !ctx.isSpecInScope(t.id)) continue;
+    const sub = ctx.subsystems.find((x) => x.id === t.subsystem);
+    ctx.addIssue('warning', 'TYPE_NAME_SHADOWED_BY_VOCABULARY', shadowedMessage(t.id, t.id, false), t.id, sub ? isDraftSubsystem(sub) : false);
+  }
+  const entry = (owner: string, draft: boolean, e: { as?: string; typeDef?: string }): void => {
+    if (!e.typeDef || !e.as || !isTypeVocabulary(e.as) || !ctx.isSpecInScope(owner)) return;
+    ctx.addIssue('warning', 'TYPE_NAME_SHADOWED_BY_VOCABULARY', shadowedMessage(e.typeDef, e.as, true), owner, draft, undefined, { at: e.as });
+  };
+  for (const sub of ctx.subsystems) for (const pi of sub.publicInterfaces) entry(sub.id, isDraftSubsystem(sub), pi);
+  for (const e of ctx.system.publicInterfaces ?? []) entry(ctx.system.name ?? 'system', false, e);
+}
+
 export const typeExpressionsRule: SddRule = {
   name: 'type-expressions',
   judges: 'design',
   description:
-    "Reports what the scan's type canonicalisation recorded (ctx.typeSpellingFacts), one finding per position, located by spec and path: a stored text that does not parse (TYPE_EXPRESSION_INVALID); one that breaks a position rule — void, async or result out of place, a map key that is not string, int or an enum, a named scalar's holds that is not one primitive other than void and any, `T??` (TYPE_POSITION_INVALID); one using a form the grammar leaves out — an inline object shape, an inline function type, a string-literal union, a union mixing in a primitive or a collection, an intersection, a utility type or a tuple (TYPE_FORM_UNSUPPORTED); one naming `number` or a legacy builtin with no neutral meaning (TYPE_NOT_NEUTRAL); and one that is an alias of its canonical spelling (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every message names the replacement: `number` asks \"int or float?\" (and says when the doctor repair proposes int), a function type names a signature type, a literal union an enum (which the doctor repair proposes), an inline object, a mixed union or a tuple a named value-object. A tuple is recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is the unit `()` (void). A one-element bracket `[T]` is no tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with T as written. A text that is a valid type followed by a trailing note — the longest prefix that parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the valid type that precedes the note in its canonical spelling, exactly as `returns` would store it, and says to move the note into the description; when that type names a legacy builtin with no neutral meaning, the message adds the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one finding. The writer refuses all but the stale spelling at write time; on load every one of them is a warning — these findings are how a tree that held them before the grammar existed is told, while it still loads, stays lockable with its debt in view, and its consumers read the position as opaque any, which never invents a shape. No finding when the run carries no facts (a candidate run).",
+    "Reports what the scan's type canonicalisation recorded (ctx.typeSpellingFacts), one finding per position, located by spec and path: a stored text that does not parse (TYPE_EXPRESSION_INVALID); one that breaks a position rule — void, async or result out of place, a map key that is not string, int or an enum, a named scalar's holds that is not one primitive other than void and any, `T??` (TYPE_POSITION_INVALID); one using a form the grammar leaves out — an inline object shape, an inline function type, a string-literal union, a union mixing in a primitive or a collection, an intersection, a utility type or a tuple (TYPE_FORM_UNSUPPORTED); one naming `number` or a legacy builtin with no neutral meaning (TYPE_NOT_NEUTRAL); and one that is an alias of its canonical spelling (TYPE_SPELLING_STALE, which any save or doctor --fix repairs). Every message names the replacement: `number` asks \"int or float?\" (and says when the doctor repair proposes int), a function type names a signature type, a literal union an enum (which the doctor repair proposes), an inline object, a mixed union or a tuple a named value-object. A tuple is recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is the unit `()` (void); when its elements name legacy builtins with no neutral meaning (Uuid, Arc), the tuple's message names each with the replacement TYPE_NOT_NEUTRAL would name for it, so the value-object it asks for is written neutral the first time. A one-element bracket `[T]` is no tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with T as written. A generic named bare, without its type arguments, names its canonical form with a placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a generic: `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its form with `<...>`. A text that is a valid type followed by a trailing note — the longest prefix that parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the type that precedes the note in its canonical spelling, exactly as `returns` would store it, and says to move the note into the description; when that type names a legacy builtin with no neutral meaning, it is still shown canonical around that name — `Result<Uuid, E>` reads `result<Uuid, E>`, the builtin kept as written, never the raw prefix — and the message adds the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one finding. A type whose id, or an export's public name for it (`as`), is type vocabulary ignoring case — a primitive, an alias, a generic head such as promise or list, or a legacy builtin such as uuid or error — can never be named by a bare reference, which the grammar reads as that vocabulary first: TYPE_NAME_SHADOWED_BY_VOCABULARY on the type spec or the export table naming it, saying a qualified `alias::name` still reaches it and to rename it (sdd_rename_type). The writer refuses all but the stale spelling at write time; on load every one of them is a warning — these findings are how a tree that held them before the grammar existed is told, while it still loads, stays lockable with its debt in view, and its consumers read the position as opaque any, which never invents a shape. The catalogue declares the findings contract these codes keep: TYPE_FORM_UNSUPPORTED is recoded from TYPE_EXPRESSION_INVALID since 7.0.0 (the Rust tuple), at the same site; TYPE_NOT_NEUTRAL and TYPE_SPELLING_STALE are unjudged at a site where TYPE_EXPRESSION_INVALID, TYPE_POSITION_INVALID or TYPE_FORM_UNSUPPORTED fires, since a position that does not read cannot be judged neutral or stale. No finding when the run carries no facts (a candidate run).",
   codes: [
     { code: 'TYPE_EXPRESSION_INVALID', defaultSeverity: 'warning', summary: 'A structured type position does not parse under the type grammar' },
     { code: 'TYPE_POSITION_INVALID', defaultSeverity: 'warning', summary: 'A type position breaks a position rule: void, async or result out of place, a non-scalar map key, or T??' },
-    { code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning', summary: 'A type position uses a form the grammar leaves out — inline object, inline function type, string-literal union, union mixing in a primitive or collection, intersection, utility type or tuple — and the message names its named replacement' },
-    { code: 'TYPE_NOT_NEUTRAL', defaultSeverity: 'warning', summary: 'A type position names number (int or float?) or a legacy builtin with no neutral meaning, and the message names the replacement' },
-    { code: 'TYPE_SPELLING_STALE', defaultSeverity: 'warning', summary: 'A stored type position is an alias of its canonical spelling; any save or doctor --fix rewrites it' },
+    { code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning', summary: 'A type position uses a form the grammar leaves out — inline object, inline function type, string-literal union, union mixing in a primitive or collection, intersection, utility type or tuple — and the message names its named replacement', recodedFrom: [{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }] },
+    { code: 'TYPE_NOT_NEUTRAL', defaultSeverity: 'warning', summary: 'A type position names number (int or float?) or a legacy builtin with no neutral meaning, and the message names the replacement', unjudgedBy: UNREADABLE_POSITION },
+    { code: 'TYPE_SPELLING_STALE', defaultSeverity: 'warning', summary: 'A stored type position is an alias of its canonical spelling; any save or doctor --fix rewrites it', unjudgedBy: UNREADABLE_POSITION },
+    { code: 'TYPE_NAME_SHADOWED_BY_VOCABULARY', defaultSeverity: 'warning', summary: "A type id, or an export's public name for a type, is type vocabulary ignoring case, so no bare reference can name it; a qualified alias::name still reaches it" },
   ],
   check(ctx) {
-    // Step 1: a candidate run carries no facts, and says nothing.
+    // Steps 6-7 of the design hold for every run, facts or not.
+    reportShadowedNames(ctx);
+    // Step 1: a candidate run carries no facts, and says nothing about spellings.
     const facts = ctx.typeSpellingFacts;
     if (!facts) return;
     // Steps 2-3: every recorded problem, in scope, under its own code.

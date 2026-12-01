@@ -684,6 +684,24 @@ export interface HostServerHandle {
 export { bootstrapInstance as init };
 
 /**
+ * The upgrade command as the tree at `root` runs wairon: the invocation the
+ * CLI that started the dev server handed it (what the dev page's button runs),
+ * else `npx wairon upgrade` when that tree's package.json declares @wairon/cli,
+ * else `wairon upgrade`.
+ */
+export function upgradeCommandAt(cfg: HostConfig, root: string): string {
+  const invocation = cfg.devCommands?.invocation?.trim();
+  if (invocation) return `${invocation} upgrade`;
+  try {
+    const pkg = JSON.parse(files.readText(path.join(root, 'package.json'))) as Record<string, Record<string, string> | undefined>;
+    const declared = ['dependencies', 'devDependencies'].some((k) => pkg[k]?.['@wairon/cli'] !== undefined);
+    return declared ? 'npx wairon upgrade' : 'wairon upgrade';
+  } catch {
+    return 'wairon upgrade';
+  }
+}
+
+/**
  * One startup line about the web UI, so an operator never meets a bare 404:
  * when the exposure policy leaves it off, where to turn it on; when it is on,
  * how a person signs in (the built-in admin account, the enabled identity
@@ -786,7 +804,7 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       if (tree.failure !== undefined) console.warn(`[wairon dev] ${tree.project} was not upgraded: ${tree.failure}`);
     }
     for (const tree of upgrade.behind ?? []) {
-      console.warn(`[wairon dev] ${tree.root} was written by wairon ${tree.writtenMajor}: the dev page offers the upgrade (or run "wairon upgrade" there)`);
+      console.warn(`[wairon dev] ${tree.root} was written by wairon ${tree.writtenMajor}: the dev page offers the upgrade (or run "${upgradeCommandAt(cfg, tree.root)}" there)`);
     }
   }
   // Step 6: say whether the web UI is served and how a person signs in to it.

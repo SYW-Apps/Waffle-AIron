@@ -6,15 +6,15 @@ import * as yaml from 'js-yaml';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, saveSpec, saveSystemSpec, loadComponentSpec, loadInterfaceSpec } from '../../src/core/specs.js';
 import { validateProject } from '../../src/core/validation.js';
-import { relocateMethodAllows } from '../../src/core/allow-relocation.js';
-import { relocateMethodAllows as portalRelocate } from '../../src/core/index.js';
-import { relocateMethodAllows as adapterRelocate } from '../../src/commands/adapters/core.js';
+import { relocateAllows } from '../../src/core/allow-relocation.js';
+import { relocateAllows as portalRelocate } from '../../src/core/index.js';
+import { relocateAllows as adapterRelocate } from '../../src/commands/adapters/core.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 import { writeYamlFile } from '../../src/utils/yaml.js';
 import { runDoctor } from '../../src/commands/doctor.js';
 
 // ---------------------------------------------------------------------------
-// The doctor's UNUSED_METHOD allow relocation (core_orchestrator.relocateMethodAllows):
+// The doctor's UNUSED_METHOD allow relocation (core_orchestrator.relocateAllows):
 // a component allow of the code (left behind when wairon 6.0.0 moved the finding to
 // the contract, at the method) moves onto the contract methods the gate reports.
 // ---------------------------------------------------------------------------
@@ -89,14 +89,14 @@ function tree(opts: { billingAllow?: unknown; contractLint?: unknown } = {}): st
 const firing = () => validateProject().issues.filter((i) => i.code === 'UNUSED_METHOD');
 const findings = () => validateProject().issues.filter((i) => i.code === 'UNUSED_METHOD' || i.code === 'UNUSED_COMPONENT');
 
-describe('relocateMethodAllows — the plan', () => {
+describe('relocateAllows — the plan', () => {
   it('plans a move to every firing method of the component\'s contracts, and leaves an allow no method fires for', () => {
     const root = tree();
     expect(firing().map((i) => i.specId)).toEqual(['ibilling', 'ibilling']);
-    const plan = relocateMethodAllows(firing(), false);
+    const plan = relocateAllows(firing(), false, []);
     expect(plan).toEqual([
-      { component: 'billing', reason: 'driven by the scheduler', moves: { ibilling: ['stop', 'audit'] }, left: false },
-      { component: 'ghost', reason: 'nobody calls it yet', moves: {}, left: true },
+      { code: 'UNUSED_METHOD', component: 'billing', reason: 'driven by the scheduler', moves: { ibilling: ['stop', 'audit'] }, left: false },
+      { code: 'UNUSED_METHOD', component: 'ghost', reason: 'nobody calls it yet', moves: {}, left: true },
     ]);
     // Without apply nothing is written, and nothing is mutated in the cache.
     expect(read(specsDir(root, 'components', 'billing.yaml')).lint.allow).toHaveLength(1);
@@ -110,33 +110,33 @@ describe('relocateMethodAllows — the plan', () => {
       { code: 'UNUSED_METHOD', at: 'start', reason: 'start is called' },
       { code: 'SOME_OTHER_CODE', reason: 'untouched' },
     ] } });
-    const plan = relocateMethodAllows(firing(), false).filter((p) => p.component === 'billing');
+    const plan = relocateAllows(firing(), false, []).filter((p) => p.component === 'billing');
     expect(plan).toEqual([
-      { component: 'billing', at: 'stop', reason: 'only stop', moves: { ibilling: ['stop'] }, left: false },
-      { component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
+      { code: 'UNUSED_METHOD', component: 'billing', at: 'stop', reason: 'only stop', moves: { ibilling: ['stop'] }, left: false },
+      { code: 'UNUSED_METHOD', component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
     ]);
   });
 
   it('marks a left allow unreached when the given findings report its component UNUSED_COMPONENT, and a stale one not', () => {
     tree({ billingAllow: { allow: [{ code: 'UNUSED_METHOD', at: 'start', reason: 'start is called' }] } });
     expect(findings().filter((i) => i.code === 'UNUSED_COMPONENT').map((i) => i.specId)).toEqual(['ghost']);
-    const plan = relocateMethodAllows(findings(), false);
+    const plan = relocateAllows(findings(), false, []);
     expect(plan).toEqual([
-      { component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
-      { component: 'ghost', reason: 'nobody calls it yet', moves: {}, left: true, unreached: true },
+      { code: 'UNUSED_METHOD', component: 'billing', at: 'start', reason: 'start is called', moves: {}, left: true },
+      { code: 'UNUSED_METHOD', component: 'ghost', reason: 'nobody calls it yet', moves: {}, left: true, unreached: true },
     ]);
   });
 
   it('is forwarded 1:1 by the portal and the CLI adapter', () => {
-    expect(portalRelocate).toBe(relocateMethodAllows);
-    expect(adapterRelocate).toBe(relocateMethodAllows);
+    expect(portalRelocate).toBe(relocateAllows);
+    expect(adapterRelocate).toBe(relocateAllows);
   });
 });
 
-describe('relocateMethodAllows — apply', () => {
+describe('relocateAllows — apply', () => {
   it('writes one allow per method onto the contract, removes the component allow, and silences the findings', () => {
     const root = tree();
-    relocateMethodAllows(firing(), true);
+    relocateAllows(firing(), true, []);
     const contract = read(specsDir(root, 'interfaces', 'ibilling.yaml'));
     expect(contract.lint.allow).toEqual([
       { code: 'UNUSED_METHOD', at: 'stop', reason: 'driven by the scheduler' },
@@ -150,9 +150,9 @@ describe('relocateMethodAllows — apply', () => {
 
   it('is idempotent: a second run plans only the allow left, and writes nothing', () => {
     const root = tree();
-    relocateMethodAllows(firing(), true);
+    relocateAllows(firing(), true, []);
     const before = fs.readFileSync(specsDir(root, 'interfaces', 'ibilling.yaml'), 'utf8');
-    const again = relocateMethodAllows(firing(), true);
+    const again = relocateAllows(firing(), true, []);
     expect(again.map((p) => [p.component, p.left])).toEqual([['ghost', true]]);
     expect(fs.readFileSync(specsDir(root, 'interfaces', 'ibilling.yaml'), 'utf8')).toBe(before);
   });
@@ -162,7 +162,7 @@ describe('relocateMethodAllows — apply', () => {
     // stop's finding is covered by the contract's own allow, so the gate no longer lists it; it
     // still counts as firing, so the component allow covering it moves (a half-done move finishes),
     // and the contract keeps its own allow, never a second.
-    const plan = relocateMethodAllows(firing(), true).filter((p) => p.component === 'billing');
+    const plan = relocateAllows(firing(), true, []).filter((p) => p.component === 'billing');
     expect(plan[0]!.moves).toEqual({ ibilling: ['stop', 'audit'] });
     expect(read(specsDir(root, 'components', 'billing.yaml')).lint).toBeUndefined();
     expect(read(specsDir(root, 'interfaces', 'ibilling.yaml')).lint.allow).toEqual([
@@ -175,7 +175,7 @@ describe('relocateMethodAllows — apply', () => {
     const root = tree({ contractLint: { allow: [{ code: 'UNUSED_METHOD', at: 'stop', reason: 'own' }] } });
     // Hand the stale finding in explicitly: the contract already allows stop.
     const stale = [{ severity: 'warning', code: 'UNUSED_METHOD', specId: 'ibilling', at: 'stop', message: 'Method "stop" on component "billing" is defined but never called by any narrative step.' }];
-    relocateMethodAllows(stale as any, true);
+    relocateAllows(stale as any, true, []);
     expect(read(specsDir(root, 'interfaces', 'ibilling.yaml')).lint.allow).toEqual([{ code: 'UNUSED_METHOD', at: 'stop', reason: 'own' }]);
     expect(read(specsDir(root, 'components', 'billing.yaml')).lint).toBeUndefined();
   });
@@ -223,5 +223,73 @@ describe('the stale component allow of UNUSED_METHOD on an unreached component',
     const [msg] = advice();
     expect(msg).toContain('already covers that finding');
     expect(msg).toContain('adds nothing and can go');
+  });
+});
+
+describe('relocateAllows — recoded allows', () => {
+  const recoded = [{ code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning' as const, summary: 's', recodedFrom: [{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }] }];
+  const fired = (specId: string, at: string, code = 'TYPE_FORM_UNSUPPORTED'): any => ({ severity: 'warning', code, specId, at, message: 'm' });
+  const allows = (root: string): any[] => read(specsDir(root, 'components', 'billing.yaml')).lint.allow;
+  const withAllows = (list: unknown[]): string => tree({ billingAllow: { allow: list } });
+
+  it('plans a retarget in place when the new code fires at the allow site on its spec, writing nothing without apply', () => {
+    const root = withAllows([{ code: 'TYPE_EXPRESSION_INVALID', at: 'ibilling.start.params.x', reason: 'tuple kept' }]);
+    const plan = relocateAllows([fired('billing', 'ibilling.start.params.x')], false, recoded).filter((p) => p.recodedTo);
+    expect(plan).toEqual([{ component: 'billing', at: 'ibilling.start.params.x', reason: 'tuple kept', moves: {}, left: false, code: 'TYPE_EXPRESSION_INVALID', recodedTo: 'TYPE_FORM_UNSUPPORTED' }]);
+    expect(allows(root)[0].code).toBe('TYPE_EXPRESSION_INVALID');
+  });
+
+  it('applies the retarget keeping at and reason, and is idempotent', () => {
+    const root = withAllows([{ code: 'TYPE_EXPRESSION_INVALID', at: 'a.b', reason: 'tuple kept' }]);
+    relocateAllows([fired('billing', 'a.b')], true, recoded);
+    expect(allows(root)).toEqual([{ code: 'TYPE_FORM_UNSUPPORTED', at: 'a.b', reason: 'tuple kept' }]);
+    const before = fs.readFileSync(specsDir(root, 'components', 'billing.yaml'), 'utf8');
+    const again = relocateAllows([fired('billing', 'a.b')], true, recoded).filter((p) => p.recodedTo);
+    expect(again).toEqual([]);
+    expect(fs.readFileSync(specsDir(root, 'components', 'billing.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('drops the old allow when the spec already allows the new code at that site', () => {
+    const root = withAllows([
+      { code: 'TYPE_EXPRESSION_INVALID', at: 'a.b', reason: 'old' },
+      { code: 'TYPE_FORM_UNSUPPORTED', at: 'a.b', reason: 'new' },
+    ]);
+    relocateAllows([], true, recoded);
+    expect(allows(root)).toEqual([{ code: 'TYPE_FORM_UNSUPPORTED', at: 'a.b', reason: 'new' }]);
+  });
+
+  it('retargets only declared transitions, only at the same site, only on the same spec', () => {
+    const root = withAllows([
+      { code: 'TYPE_EXPRESSION_INVALID', at: 'a.b', reason: 'site differs' },
+      { code: 'TYPE_POSITION_INVALID', at: 'c.d', reason: 'not declared' },
+      { code: 'TYPE_EXPRESSION_INVALID', at: 'e.f', reason: 'other spec' },
+    ]);
+    const plan = relocateAllows([fired('billing', 'x.y'), fired('billing', 'c.d'), fired('ghost', 'e.f')], true, recoded);
+    expect(plan.filter((p) => p.recodedTo)).toEqual([]);
+    expect(allows(root).map((a) => a.code)).toEqual(['TYPE_EXPRESSION_INVALID', 'TYPE_POSITION_INVALID', 'TYPE_EXPRESSION_INVALID']);
+  });
+});
+
+describe('relocateAllows — the gate-skipping probe', () => {
+  const recoded = [{ code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning' as const, summary: 's', recodedFrom: [{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }] }];
+  const probe = () => relocateAllows([], false, recoded);
+
+  it('plans nothing, so the doctor skips the gate, for a project with neither kind of allow', () => {
+    tree({ billingAllow: { allow: [{ code: 'HOLLOW_TYPE', reason: 'unrelated' }] } });
+    saveSpec('component', comp('ghost'));
+    invalidateSpecCache();
+    expect(probe()).toEqual([]);
+  });
+
+  it('plans something for a recodable allow alone, so the gate runs', () => {
+    tree({ billingAllow: { allow: [{ code: 'TYPE_EXPRESSION_INVALID', at: 'a.b', reason: 'r' }] } });
+    saveSpec('component', comp('ghost'));
+    invalidateSpecCache();
+    expect(probe().map((p) => p.recodedTo)).toEqual(['TYPE_FORM_UNSUPPORTED']);
+  });
+
+  it('plans something for a component allow of UNUSED_METHOD alone', () => {
+    tree();
+    expect(probe().length).toBeGreaterThan(0);
   });
 });

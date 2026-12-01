@@ -163,6 +163,18 @@ describe('the advisory live comparison (family_validator.advise)', () => {
     expect(advised[0].message).toContain('follow the rename');
   });
 
+  it('every advisory finding sits on the L0 system spec at the external\'s alias', () => {
+    const p = pair();
+    p.setLedgerContract({ postName: 'record', formerly: ['iledger-portal.post'] });
+    bind(p.billing);
+    const incompatible = adviseExternals();
+    expect(incompatible.map((i) => [i.code, i.specId, i.at])).toEqual([['EXTERNAL_LIVE_INCOMPATIBLE', 'system', 'ledger']]);
+    // An uncompared external lands the same way.
+    fs.renameSync(p.ledger, path.join(p.root, 'ledger-moved'));
+    bind(p.billing);
+    expect(adviseExternals().map((i) => [i.code, i.specId, i.at])).toEqual([['EXTERNAL_LIVE_UNCOMPARED', 'system', 'ledger']]);
+  });
+
   it('a path external that cannot be read is never a pass', () => {
     const p = pair();
     fs.renameSync(p.ledger, path.join(p.root, 'ledger-moved'));

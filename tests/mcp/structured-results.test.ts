@@ -257,6 +257,7 @@ describe('the tools answer with data, and still with the same sentence', () => {
     const deletion = await call('sdd_delete_spec', { kind: 'interface', id: 'icheckout', dryRun: true });
     expect(deletion.structuredContent.testsSearched).toBe(false);
     expect(textOf(deletion)).toContain('TESTS NOT SEARCHED');
+    expect(textOf(deletion)).toContain('declares no test roots (rules.conformance.testRoots in .wai/project.yaml)');
     expect(textOf(deletion)).toContain('sdd_update_rules (add: {"conformance.testRoots": ["tests"]})');
   }, 60_000);
 
