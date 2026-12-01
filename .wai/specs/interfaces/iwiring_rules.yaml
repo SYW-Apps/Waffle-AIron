@@ -164,10 +164,14 @@ methods:
       contract method's signatureFrom, no other type's method signature and no export table
       references. References are matched through the type-reference grammar (generic arguments,
       collections, qualified ids), and the declaring type's own generic parameters are left out: a
-      type parameter is not a reference to a type. A signature type is used when a method names it
-      as its signatureFrom or a param is typed by it. A type exported by an L1 or L0 export entry
-      (typeDef) is used by definition: its consumers are outside this tree. A type named only by its
-      OWN methods stays unused, the way a function that only calls itself is.
+      type parameter is not a reference to a type. A position that does not parse under the grammar
+      (a trailing note, a tuple, a form it leaves out) still references every type identifier
+      written in it, read leniently token by token: an absence finding never rests on a position
+      nobody could read, so the type it names is never reported unused because the text around it is
+      malformed (TYPE_EXPRESSION_INVALID reports the text itself). A signature type is used when a
+      method names it as its signatureFrom or a param is typed by it. A type exported by an L1 or L0
+      export entry (typeDef) is used by definition: its consumers are outside this tree. A type
+      named only by its OWN methods stays unused, the way a function that only calls itself is.
     signature: 'unusedTypes(ctx: RuleContext): void'
     returns: void
     params:
@@ -412,4 +416,4 @@ methods:
         summary: An Adapter states a transport other than the transport of a Portal it calls
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-11-23T07:01:05.575Z'
+updatedAt: '2026-12-01T20:17:10.157Z'

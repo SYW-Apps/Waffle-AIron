@@ -172,23 +172,31 @@ methods:
       aggregating finding only by an allow whose `covers` lists every unit it reports — a unit
       nobody listed is named back as new instead of inheriting a decision taken about its
       neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run
-      no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire.
-      A component's allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto
-      the contract, at the method: its finding says to move it to the contract, naming the contracts
-      and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it,
-      since its reason is a decision still wanted. When none of those methods fires because the
-      component is itself unreached (UNUSED_COMPONENT reports an unreached component once and never
-      its methods), the finding says so: model the component's caller, or retarget the allow to
-      UNUSED_COMPONENT with its reason — and when an allow of UNUSED_COMPONENT on the component
-      already covers that finding, that the UNUSED_METHOD allow adds nothing and can go. Allows
-      silence warnings and notices; errors always surface — so an allow naming a code that is an
-      error on its spec (it fired there as one, or its resolved severity is error) covers nothing,
-      and the finding says plainly that an error cannot be allowed rather than that the code never
-      fired. A code the family run judges over every member (network_arbiter.familyCodes,
-      ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no
-      finding of is the family run's to judge stale, not this gate's. A code a rule has retired is
-      not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded
-      across the retirement keeps passing --ci while it is told to remove the allow.
+      no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire,
+      leading with what to do. A finding a wairon release moved to another code keeps its site (the
+      findings contract): when a code whose catalogue entry declares a recode transition from the
+      allowed code (recodedFrom) fires at the allow's site, the finding says to retarget the allow
+      to that code, keeping its reason, and that `wairon doctor --fix` retargets it — only declared
+      transitions are paired, never two codes that merely fire at one site. An allow whose code
+      could not be judged at its site, because a code its catalogue entry names in unjudgedBy fires
+      there (a type position that does not parse cannot be judged neutral), is UNJUDGED_LINT_ALLOW,
+      a notice: keep it until that finding is fixed, never remove it. A component's allow of
+      UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the
+      method: its finding says to move it to the contract, naming the contracts and the methods that
+      fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is
+      a decision still wanted. When none of those methods fires because the component is itself
+      unreached (UNUSED_COMPONENT reports an unreached component once and never its methods), the
+      finding says so: model the component's caller, or retarget the allow to UNUSED_COMPONENT with
+      its reason — and when an allow of UNUSED_COMPONENT on the component already covers that
+      finding, that the UNUSED_METHOD allow adds nothing and can go. Allows silence warnings and
+      notices; errors always surface — so an allow naming a code that is an error on its spec (it
+      fired there as one, or its resolved severity is error) covers nothing, and the finding says
+      plainly that an error cannot be allowed rather than that the code never fired. A code the
+      family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them)
+      is a known code on any spec, and an allow of one this gate saw no finding of is the family
+      run's to judge stale, not this gate's. A code a rule has retired is not unknown: an allow of
+      one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps
+      passing --ci while it is told to remove the allow.
     signature: 'lintAllows(ctx: RuleContext): void'
     returns: void
     params:
@@ -203,12 +211,18 @@ methods:
         severity: warning
         summary: >-
           lint.allow entry covers nothing this run — the code never fired, it fired at sites this
-          allow does not name, or it is an error, which no allow can cover
+          allow does not name, it was recoded to another code at the same site, or it is an error,
+          which no allow can cover
       - code: RETIRED_LINT_ALLOW_CODE
         severity: notice
         summary: >-
           lint.allow names a code a rule has retired: the finding is no longer reported, so the
           allow can be removed
+      - code: UNJUDGED_LINT_ALLOW
+        severity: notice
+        summary: >-
+          lint.allow names a code that could not be judged at its site this run, because a finding
+          that blocks it fires there: keep the allow until that finding is fixed
   - name: publicSurfaceConsumers
     description: >-
       Rule public-surface-consumers. Every subsystem a published surface names as its consumer must
@@ -527,19 +541,35 @@ methods:
       function type names a signature type, a literal union an enum (which the doctor repair
       proposes), an inline object, a mixed union or a tuple a named value-object. A tuple is
       recognised in both spellings, TypeScript's `[A, B]` and Rust's `(A, B)`, and so is the unit
-      `()` (void). A one-element bracket `[T]` is no tuple: it is a slice or sequence spelling, and
-      its replacement is `list<T>`, named with T as written. A text that is a valid type followed by
-      a trailing note — the longest prefix that parses, followed by a remainder starting with `(`,
-      an em or en dash, ` - ` or `;`, which is never parsed itself — is still
-      TYPE_EXPRESSION_INVALID, and its message names the valid type that precedes the note in its
-      canonical spelling, exactly as `returns` would store it, and says to move the note into the
-      description; when that type names a legacy builtin with no neutral meaning, the message adds
-      the replacement TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one
-      finding. The writer refuses all but the stale spelling at write time; on load every one of
-      them is a warning — these findings are how a tree that held them before the grammar existed is
-      told, while it still loads, stays lockable with its debt in view, and its consumers read the
-      position as opaque any, which never invents a shape. No finding when the run carries no facts
-      (a candidate run).
+      `()` (void); when its elements name legacy builtins with no neutral meaning (Uuid, Arc), the
+      tuple's message names each with the replacement TYPE_NOT_NEUTRAL would name for it, so the
+      value-object it asks for is written neutral the first time. A one-element bracket `[T]` is no
+      tuple: it is a slice or sequence spelling, and its replacement is `list<T>`, named with T as
+      written. A generic named bare, without its type arguments, names its canonical form with a
+      placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a generic:
+      `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its form with
+      `<...>`. A text that is a valid type followed by a trailing note — the longest prefix that
+      parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which is
+      never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the type that
+      precedes the note in its canonical spelling, exactly as `returns` would store it, and says to
+      move the note into the description; when that type names a legacy builtin with no neutral
+      meaning, it is still shown canonical around that name — `Result<Uuid, E>` reads `result<Uuid,
+      E>`, the builtin kept as written, never the raw prefix — and the message adds the replacement
+      TYPE_NOT_NEUTRAL would name for it, so every fix the position needs is in one finding. A type
+      whose id, or an export's public name for it (`as`), is type vocabulary ignoring case — a
+      primitive, an alias, a generic head such as promise or list, or a legacy builtin such as uuid
+      or error — can never be named by a bare reference, which the grammar reads as that vocabulary
+      first: TYPE_NAME_SHADOWED_BY_VOCABULARY on the type spec or the export table naming it, saying
+      a qualified `alias::name` still reaches it and to rename it (sdd_rename_type). The writer
+      refuses all but the stale spelling at write time; on load every one of them is a warning —
+      these findings are how a tree that held them before the grammar existed is told, while it
+      still loads, stays lockable with its debt in view, and its consumers read the position as
+      opaque any, which never invents a shape. The catalogue declares the findings contract these
+      codes keep: TYPE_FORM_UNSUPPORTED is recoded from TYPE_EXPRESSION_INVALID since 7.0.0 (the
+      Rust tuple), at the same site; TYPE_NOT_NEUTRAL and TYPE_SPELLING_STALE are unjudged at a site
+      where TYPE_EXPRESSION_INVALID, TYPE_POSITION_INVALID or TYPE_FORM_UNSUPPORTED fires, since a
+      position that does not read cannot be judged neutral or stale. No finding when the run carries
+      no facts (a candidate run).
     signature: 'typeExpressions(ctx: RuleContext): void'
     returns: void
     params:
@@ -571,6 +601,11 @@ methods:
         summary: >-
           A stored type position is an alias of its canonical spelling; any save or doctor --fix
           rewrites it
+      - code: TYPE_NAME_SHADOWED_BY_VOCABULARY
+        severity: warning
+        summary: >-
+          A type id, or an export's public name for a type, is type vocabulary ignoring case, so no
+          bare reference can name it; a qualified alias::name still reaches it
   - name: enumTypes
     description: >-
       Rule enum-types. An enum is a closed, ordered set of named values with optional pure methods,
@@ -948,4 +983,4 @@ methods:
           carries credentials — it would be rendered as a clickable link
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-01T00:08:40.492Z'
+updatedAt: '2026-12-01T20:15:22.263Z'

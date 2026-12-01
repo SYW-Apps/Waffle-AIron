@@ -34,9 +34,23 @@ methods:
         targetComponent: extension_portal
         targetMethod: loadProjectExtensions
       - stepNumber: 5
-        description: Print each rule's name, description, emitted codes, and source pack.
+        description: >-
+          Print each rule's name, description, emitted codes with their default severity, and source
+          pack; under a code that declares them, the codes it was recoded from with the version that
+          moved them, and the codes that leave it unjudged at a site.
         type: local
+  - name: recodedCodes
+    narrative:
+      - stepNumber: 1
+        description: Fetch the active conformance rule set via the validator portal.
+        type: call
+        targetComponent: validator_portal
+        targetMethod: listRules
+      - stepNumber: 2
+        description: Answer every code entry of those rules that declares recodedFrom.
+        type: return
+        outcome: list<RuleCode>
 detail: calls-only
 status: complete
 createdAt: '2026-07-14T20:10:06.420Z'
-updatedAt: '2026-10-20T09:25:50.229Z'
+updatedAt: '2026-12-01T20:14:44.440Z'

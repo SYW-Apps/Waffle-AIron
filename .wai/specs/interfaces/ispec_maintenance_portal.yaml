@@ -321,22 +321,33 @@ methods:
         type: bool
         description: Answer what the rename would do, and write nothing
         optional: true
-  - name: relocateMethodAllows
+  - name: relocateAllows
     description: >-
-      Forward to core_orchestrator.relocateMethodAllows: plan, and with apply write, the move of
-      every component allow of UNUSED_METHOD onto the contract methods the given findings fire at,
-      each keeping its reason. Without apply nothing is written.
-    signature: 'relocateMethodAllows(firing: list<ValidationIssue>, apply: bool): list<MethodAllowRelocation>'
-    returns: list<MethodAllowRelocation>
+      Forward to core_orchestrator.relocateAllows: plan, and with apply write, the move of every
+      allow whose finding a wairon release now reports elsewhere — a component allow of
+      UNUSED_METHOD onto the contract methods the given findings fire at, and a recoded allow
+      retargeted in place to its declared new code — each keeping its reason. Without apply nothing
+      is written.
+    signature: >-
+      relocateAllows(firing: list<ValidationIssue>, apply: bool, recoded: list<RuleCode>):
+      list<AllowRelocation>
+    returns: list<AllowRelocation>
     params:
       - name: firing
         type: list<ValidationIssue>
         description: >-
-          The UNUSED_METHOD findings the bound project's own gate reported, each on a contract at
-          its method
+          The findings the bound project's own gate reported: UNUSED_METHOD on contracts at their
+          methods, UNUSED_COMPONENT, and those of every code that declares a recode transition
       - name: apply
         type: bool
         description: Write the move; false plans without writing
+      - name: recoded
+        type: list<RuleCode>
+        description: >-
+          The rule catalogue's entries that declare recode transitions: the only pairs a retarget
+          follows
+    previousNames:
+      - ispec_maintenance_portal.relocateMethodAllows
   - name: describeMember
     description: >-
       Published write: set or clear one member's description in the bound project's `members`
@@ -357,4 +368,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-11-29T23:15:06.701Z'
+updatedAt: '2026-12-01T20:14:02.254Z'

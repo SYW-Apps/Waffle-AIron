@@ -75,7 +75,9 @@ methods:
       - stepNumber: 12
         description: >-
           Read the served trees an older major wrote, upgrading none, for the report (behind): the
-          start prints them and the web page offers the upgrade
+          start prints them, naming the upgrade command as that tree's project runs wairon (`npx
+          wairon upgrade` when it declares @wairon/cli, the command the dev page's button runs), and
+          the web page offers the upgrade
         type: call
         targetComponent: instance_upgrade
         targetMethod: behind
@@ -299,4 +301,4 @@ previousIds:
   - data_dir_upgrade_impl
 status: draft
 createdAt: '2026-10-18T14:29:29.842Z'
-updatedAt: '2026-11-28T00:20:07.188Z'
+updatedAt: '2026-12-01T20:18:03.786Z'

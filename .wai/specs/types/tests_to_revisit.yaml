@@ -9,7 +9,9 @@ description: >-
   entirely, because a test driving a method through a portal never imports it; matching the bare
   name finds those but drowns on ordinary words — `project` matched 187 test files, `status` 122,
   `read` 112. A list that long is not an answer, so when the name matches more than a tenth of the
-  suite the mention list is withheld and `indiscriminate` says why rather than printing noise.
+  suite the mention list is withheld and `indiscriminate` says why rather than printing noise. A
+  write lists each method once: a method a deletion takes from a contract and its implementation
+  together is one entry, never one per spec that held it.
 fields:
   - name: method
     type: string
@@ -33,7 +35,9 @@ fields:
     description: >-
       Test files that name the symbol without importing it — usually a test driving the method
       through a portal or a helper. A file that binds the name to ANOTHER module is not here: the
-      name in it is that module's function. Empty when indiscriminate is true
+      name in it is that module's function. A file a spec names as code (an implementation's,
+      method's or type's sourcePath) is never a test, even when a declared test root overlaps the
+      source. Empty when indiscriminate is true
     optional: false
   - name: indiscriminate
     type: bool
@@ -47,4 +51,4 @@ fields:
 methods: []
 sourcePath: src/core/source-analysis.ts
 createdAt: '2026-09-20T13:25:41.354Z'
-updatedAt: '2026-10-04T10:21:17.327Z'
+updatedAt: '2026-12-01T20:18:09.231Z'
