@@ -266,6 +266,8 @@ export interface BuildContextOptions {
   projectIdentity?: ProjectIdentity;
   /** The bound root's declared members (see RuleContext.declaredMembers); absent when its configuration is unreadable. */
   declaredMembers?: DeclaredMember[];
+  /** Each project's catalogue of external systems, keyed by the project's key ('' for the bound root); absent projects read as empty. */
+  catalogues?: ReadonlyMap<string, import('../../models/external-systems.js').CatalogueRead>;
   /** The bound project's own network declaration (see RuleContext.network); absent when it declares none. */
   network?: import('../../models/project.js').NetworkDeclaration;
   /** The bound project's practice selection (see RuleContext.practiceSelection); absent when it selects none. */
@@ -452,6 +454,11 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   const isInChainedSubproject = (subsystemId: string): boolean => memberOf(subsystemId) !== undefined;
   /** rule_context.projectOf — '' for the bound project, else the contained member owning the key. */
   const projectOf = (specId: string): string => memberOf(specId) ?? '';
+  /** rule_context.catalogueOf — the catalogue of the project owning a spec key; empty when none was read. */
+  const catalogueOf = (specId: string): import('../../models/external-systems.js').CatalogueRead =>
+    opts.catalogues?.get(projectOf(specId)) ?? { folder: '', entries: [], problems: [] };
+  /** rule_context.externalSystemOf — the entry of that catalogue with this id, matched exactly. */
+  const externalSystemOf = (specId: string, id: string) => catalogueOf(specId).entries.find((e) => e.id === id);
   /**
    * Whether a finding's spec is one a contained member owns: its owner in the
    * graph, else a key strictly under a member's key. A member's own key names
@@ -1096,6 +1103,8 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     isSpecInScope,
     isInChainedSubproject,
     projectOf,
+    catalogueOf,
+    externalSystemOf,
     resolveSurfaceRef,
     resolveCrossProject,
     importHint,
@@ -1115,7 +1124,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     documentationConfigFor,
     namingConfigFor,
     isBuiltinType,
-    ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, technologyPackages: extensions.technologyPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
+    ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, externalSystemPackages: extensions.externalSystemPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
     variants: opts.variants ?? [],
     surfaceSnapshots,
     ...(opts.projectIdentity ? { projectIdentity: opts.projectIdentity } : {}),

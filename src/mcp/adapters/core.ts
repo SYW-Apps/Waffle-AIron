@@ -28,6 +28,10 @@ export {
   renameParam,
   // sdd_derive_params: structured params derived from prose signatures.
   deriveParams,
+  // sdd_set_external_system / sdd_remove_external_system, and the catalogue the status tool lists.
+  setExternalSystem,
+  removeExternalSystem,
+  readCatalogue,
   loadProjectConfig,
   loadProjectExtensions,
   setNetwork,

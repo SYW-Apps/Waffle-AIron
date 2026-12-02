@@ -412,13 +412,13 @@ warnings as errors (notices are printed and counted, never fatal).
   `CALL_TARGET_UNJUDGED`, a notice: that project's code is not read here. The narrative↔code and
   declared-edge checks read the checker too, so a type-only `ports.ts` barrel,
   `export *`, a port declared in a shared module and a dependency object typed
-  inline realize the calls and edges they carry. And a file importing a technology's package
-  outside the components that bind it — itself, or through a helper module no
+  inline realize the calls and edges they carry. And a file importing an external system's package
+  outside the components that reach it — itself, or through a helper module no
   component maps (followed transitively; the finding names the path) — is
-  `TECH_LEAKAGE_IN_CODE`. A technology's
-  packages are its declared tokens (its name, or its `matches`) plus the common
-  packages wairon knows for it — see [Technologies and their
-  packages](#technologies-and-their-packages). An Adapter's call step to a verb
+  `EXTERNAL_LEAKAGE_IN_CODE` (recoded from `TECH_LEAKAGE_IN_CODE` in 7.0.0). An external system's
+  packages are its catalogue entry's tokens (its `matches`, else its id) and `packages`, plus the
+  common packages wairon knows for it — see [External systems and their
+  packages](#external-systems-and-their-packages). An Adapter's call step to a verb
   of a Portal that declares an out-of-process transport (HTTP, gRPC, a
   database, a bus, a CLI…) is the link the design models: it is never resolved
   to the remote Portal's file, so it never reads as `CALL_ORIGIN_UNRESOLVED`;
@@ -542,14 +542,29 @@ component whose code is in another language (a Rust member behind a binding) is
 not judged by the TypeScript call graph: it is said once per project and language
 as `CALL_ACROSS_LANGUAGE` (notice), never as an unrealized call.
 
-#### Technologies and their packages
+#### External systems and their packages
 
-`TECH_LEAKAGE_IN_CODE` compares each import's package with the packages of the
-technologies an implementation binds. A design writes the technology the way
-people say it (`postgres`) while the code imports its driver (`pg`), so wairon
-knows the common packages of the common technologies by default:
+An external system is something the design reaches but does not build: a database, a
+vendor SDK, a service, a partner's API, a program it runs. The project lists each in its
+**catalogue** (one `<id>.yaml` file per entry under `.wai/catalogue`, or the folder
+`project.yaml` names with `catalogue:`), and an implementation declares what it uses with
+`reaches: [mysql]`, or `reaches: [postnl@v5]` when the entry lists versions. Add an entry with
+`sdd_set_external_system` (or by writing the file); `sdd_remove_external_system` removes one that
+no implementation reaches. The catalogue is outside the approval; the reaches are design.
 
-| Technology (any of these names) | Packages |
+An entry has an `id` (the name a reach declares), a `name`, a `kind` (`library`, `api`, `partner`
+or `tool`), an optional `docs` link, `matches` (the distinctive tokens the leakage checks police;
+the id when omitted, each at least 3 significant characters), `packages` (the package names its
+code is imported by) and `versions` (each a label with an optional `status` of `current`,
+`deprecated` or `retired` and a `docs` link). An id naming one of the project's own subsystems,
+members or externals is refused: own code is never an external system.
+
+`EXTERNAL_LEAKAGE_IN_CODE` compares each import's package with the packages of the systems an
+implementation reaches. A design names the system the way people say it (`postgres`) while the
+code imports its driver (`pg`), so wairon knows the common packages of the common systems by
+default (matched by the entry's id or name):
+
+| External system (any of these names) | Packages |
 | --- | --- |
 | `postgres`, `postgresql`, `pg` | `pg`, `postgres`, `pg-promise`, `@neondatabase/serverless`, `@vercel/postgres` |
 | `mysql`, `mariadb` | `mysql2`, `mysql`, `mariadb` |
@@ -559,16 +574,23 @@ knows the common packages of the common technologies by default:
 | `kafka` | `kafkajs`, `node-rdkafka` |
 | `rabbitmq`, `amqp` | `amqplib`, `amqp-connection-manager` |
 
-An HTTP client (`fetch`, `axios`, `got`, `undici`) is never a technology — it is
-how an Adapter reaches anything — so no entry names one. To extend the list,
-write the technology as `{ name, matches }` (each `matches` token is a package
-too), or have a pack contribute `technologyPackages: { <technology>: [<package>,
-…] }`.
+An HTTP client (`fetch`, `axios`, `got`, `undici`) is never an external system — it is
+how an Adapter reaches anything — so no entry names one. To extend the list, give the entry
+`matches` or `packages` (each is a package too), or have a pack contribute
+`externalSystemPackages: { <entry id>: [<package>, …] }`.
 
-A package of a technology that **no** implementation binds is reported too:
-the code uses a technology the design never placed, so every importer is
-outside its (missing) home. Bind it on the data-layer component that owns the
-vendor call (`technologies: [redis]`), and that component becomes its home.
+A package of a system that **no** implementation reaches is reported too:
+the code uses a system the design never placed, so every importer is
+outside its (missing) home. Reach it on the data-layer component that owns the
+vendor call (`reaches: [redis]`), and that component becomes its home.
+
+**Coming from wairon 6.** An implementation's `technologies` are retired: `wairon upgrade` and
+`wairon doctor --fix` rewrite each into a reach of a catalogue entry (written into the catalogue
+with kind `library`, for its author to confirm, or proposed when `project.yaml` names a shared
+catalogue folder) or drop it when it names the project's own code, a language or a platform
+capability. `wairon doctor` lists what is still to retire. A `TECH_*` severity or allow is moved
+to its `EXTERNAL_*` code by `wairon doctor --fix` (the allows) and the same repair re-keys
+`rules.sddRuleSeverity` with its reason.
 
 ### `wairon generate [--target <name>] [--domain <id>] [--domains <ids>] [--root] [--family] [--no-prune] [--global] [--dry-run]`
 Reconcile the generated guides, skills and context, and — only when the project
@@ -1596,7 +1618,7 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
-The local server offers 60 tools:
+The local server offers 62 tools:
 
 | Group | Tools |
 |-------|-------|
@@ -1610,6 +1632,7 @@ The local server offers 60 tools:
 | Public surface (the producer's side) | `sdd_list_consumers`, `sdd_surface_diff` |
 | Network | `sdd_set_network`, `sdd_get_network_flows`, `sdd_explain_flow` |
 | Project configuration (each takes `dryRun`; the human re-locks after a write) | `sdd_update_rules` (rules; a rule set below its default severity needs a reason (why) and is reported on every run), `sdd_carry_findings` (the conformance debt register), `sdd_configure_project` (name, description, project type, execution tier, packs, targets, composition) |
+| External systems (the catalogue) | `sdd_set_external_system` (add or replace an entry, with a dry run), `sdd_remove_external_system` (refused while an implementation reaches it, with a dry run) |
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
 | Review | `sdd_request_review` (ask the human to review the design, or to approve it with a lock; validates first, records the request under `.wai/.local/reviews/`), `sdd_await_review` (wait for the answer: the decision, its comment and the notes pinned to specs) |

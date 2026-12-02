@@ -7,6 +7,8 @@
 // ---------------------------------------------------------------------------
 export {
   loadSystemSpec,
+  // The bound project's catalogue of external systems, which the design export carries as externalSystems.
+  readCatalogue,
   loadComponentSpecs,
   loadInterfaceSpecs,
   loadTypeSpecs,

@@ -50,7 +50,7 @@ function seed(): string {
     status: 'draft', createdAt: now, updatedAt: now,
   } as never);
   saveSpec('implementation', {
-    id: 'link_repository_impl', name: 'RepoImpl', description: 'repo impl', contract: 'ilink_repository', technologies: ['postgres'],
+    id: 'link_repository_impl', name: 'RepoImpl', description: 'repo impl', contract: 'ilink_repository', reaches: ['postgres'],
     methods: [{ name: 'find', narrative: [] }], status: 'draft', createdAt: now, updatedAt: now,
   } as never);
   invalidateSpecCache();

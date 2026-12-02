@@ -24,4 +24,4 @@
 The `wrapper/demo-project/` doubles as the reference spec tree: a Portal →
 Orchestrator → Repository (Store + Adapter) slice with structured params,
 narratives with control flow, the detail dial, a keyed entity type, and an
-L4 `technologies` declaration.
+L4 `reaches` declaration naming an entry of the catalogue of external systems.

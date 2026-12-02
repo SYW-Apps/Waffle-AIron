@@ -41,9 +41,11 @@ export const DESIGN_FORMAT = 'wairon-design';
  * narrowed to entry and runtime with a scope. 2.1 added detailStated to each
  * method body; 2.2 adds the type group tree (typeGroups) and each type's group; 2.3 adds
  * abstractions: a component's `abstract` mark and a contract's `implements` and `omits`;
- * 2.4 adds typeVocabulary, the type grammar's reading table.
+ * 2.4 adds typeVocabulary, the type grammar's reading table. 3.0 is the external systems
+ * model's: an implementation's technologies are removed, its reaches and the document's
+ * externalSystems added.
  */
-export const DESIGN_FORMAT_VERSION = '2.4';
+export const DESIGN_FORMAT_VERSION = '3.0';
 
 /**
  * design_approval — the approval state a design export is stamped with: the
@@ -251,6 +253,25 @@ export const DesignMethodBodySchema = z.object({
 }).passthrough();
 export type DesignMethodBody = z.infer<typeof DesignMethodBodySchema>;
 
+/** external_system_version — one named version of an external system, as exported (open, like every object here). */
+export const DesignExternalSystemVersionSchema = z.object({
+  id: z.string(),
+  status: z.string().optional(),
+  docs: z.string().optional(),
+}).passthrough();
+
+/** external_system — one catalogue entry, as exported. */
+export const DesignExternalSystemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.string(),
+  docs: z.string().optional(),
+  matches: z.array(z.string()).optional(),
+  packages: z.array(z.string()).optional(),
+  versions: z.array(DesignExternalSystemVersionSchema).optional(),
+}).passthrough();
+export type DesignExternalSystem = z.infer<typeof DesignExternalSystemSchema>;
+
 /** design_implementation — one L4 realization of a contract, with its method bodies. */
 export const DesignImplementationSchema = z.object({
   key: z.string(),
@@ -259,7 +280,8 @@ export const DesignImplementationSchema = z.object({
   name: z.string(),
   description: z.string(),
   status: z.string(),
-  technologies: z.array(z.string()),
+  /** The external systems it reaches, each as written: `<entry id>` or `<entry id>@<version>`. */
+  reaches: z.array(z.string()),
   sourcePath: z.string().optional(),
   methods: z.array(DesignMethodBodySchema),
   formerly: z.array(z.string()),
@@ -327,5 +349,7 @@ export const DesignExportSchema = z.object({
   typeGroups: z.array(DesignTypeGroupSchema).optional(),
   /** The type grammar's reading table the generator read every position with. */
   typeVocabulary: TypeVocabularySchema,
+  /** The project's catalogue of external systems as it reads now, ordered by id; what each implementation's reaches name. */
+  externalSystems: z.array(DesignExternalSystemSchema),
 }).passthrough();
 export type DesignExport = z.infer<typeof DesignExportSchema>;

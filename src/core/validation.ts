@@ -1,6 +1,8 @@
 import { AgentRecord } from '../models/agent.js';
 import { ProjectConfig, RulesConfig } from '../models/project.js';
 import { Registry } from '../models/registry.js';
+import * as path from 'path';
+import type { CatalogueRead } from '../models/external-systems.js';
 
 // validator_core_adapter and validator_surfaces_adapter: every name this
 // validator takes from another subsystem lands on the adapter's own module,
@@ -23,6 +25,7 @@ import {
   settledSpecPaths,
   readLockRecord,
   loadProjectVariants,
+  readCatalogue,
   resolveSubsystemExports,
   resolveProjectExports,
   projectFamily,
@@ -986,6 +989,14 @@ function runOwnersGate(
     const memberTables = family.nodes
       .filter((n) => n.namespace !== '')
       .map((n) => resolveProjectExports(n.namespace));
+    // Step 40: each project's catalogue of external systems, read once per
+    // project — the bound project's, and each member project's at its root (a
+    // part's subsystems belong to its project's node, which reads for it).
+    const catalogues = new Map(
+      family.nodes
+        .filter((n) => !n.pathExternal)
+        .map((n) => [n.namespace, n.namespace === '' ? readCatalogue() : readCatalogue(n.directory)] as const),
+    );
     const producers = new Set(family.references.filter((r) => r.consumer === '').map((r) => r.producer));
     const exportUsages = [...producers].map((producer) => exportUsage('', producer));
     // Step 45: what the scan's signature resolution recorded — the loaded
@@ -1014,6 +1025,7 @@ function runOwnersGate(
       scopeSubsystem,
       extensions,
       variants: loadProjectVariants(),
+      catalogues,
       // Every subsystem's resolved export table, then the project's: the
       // export-tables rule judges the problems the resolver met.
       exportTables: [
@@ -1273,9 +1285,19 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
   const sequence = ruleSequence();
   const skipped = sequence.filter((r) => r.needsWholeTree);
   const knownCodes = new Set([...knownIssueCodes().map((rc) => rc.code), ...extensions.assertions.map((a) => a.fullCode)]);
+  // A part has no catalogue of its own: it reads its project's, at the parent's root its partOf names.
+  const partCatalogues = new Map<string, CatalogueRead>();
+  if (config.partOf?.path !== undefined) {
+    try {
+      partCatalogues.set('', readCatalogue(path.resolve(root, config.partOf.path)));
+    } catch {
+      // The parent is unreadable: the part reads an empty catalogue, and the pinned-parent findings say why.
+    }
+  }
   const ctx = buildRuleContext({
     system, ...all, rules, projectType, scopeSubsystem, extensions,
     variants: loadProjectVariants(),
+    catalogues: partCatalogues,
     exportTables: [],
     projectFamily: projectFamily(),
     exportUsages: [],

@@ -379,7 +379,7 @@ inheritance. Pick the shape by the variation you actually have:
 
 | The variation is… | Model it as |
 |---|---|
-| One engine per deployment (MySQL or Postgres behind a Store) | Several L4 implementations of **one** component's contract, each with its own `technologies` (§10) |
+| One engine per deployment (MySQL or Postgres behind a Store) | Several L4 implementations of **one** component's contract, each with its own `reaches` (§10) |
 | Several live implementations used together (carriers, payment providers, rule sets, exporters) | An **abstraction** with one implementer per variant: `Carrier` ← `DhlAdapter`, `UpsAdapter` |
 | A broadcast to whoever listens | **Events**: a topic and a payload, `emits` / `subscribesTo` |
 | The same code, many live instances | **One Actor** and a Registry the Supervisor keeps |
@@ -390,7 +390,7 @@ two implementations of one Portal abstraction.
 **What an abstraction is.** The mark stands on any block except an Observer, a
 pattern or a UI block (`ABSTRACT_NOT_ALLOWED`). Its L3 contract declares the
 methods; its L4 carries code linkage only — the file that declares the interface,
-trait or Protocol — and no narrative, intent, calls or technologies
+trait or Protocol — and no narrative, intent, calls or reaches
 (`ABSTRACTION_HAS_BEHAVIOUR`). An abstraction no concrete component implements,
 directly or down a chain, is `ABSTRACTION_UNIMPLEMENTED` unless it, or one below it,
 is exported with role `implement`; one with a single concrete implementer is the
@@ -953,7 +953,7 @@ wait-free reads, no write lock; non-shared / write-once state → plain ownershi
 A transaction is a **value, not a place**. The doctrine, in five rules:
 
 1. **The backend Adapter issues the transaction context.** The Adapter over the
-   transactional technology (declared via `technologies` on its L4) exposes
+   transactional external system (declared via `reaches` on its L4) exposes
    begin/commit/rollback as ordinary contract methods; `begin` returns an opaque
    transaction-context value. No other block ever creates one.
 2. **The method that owns the workflow owns the scope** — an Orchestrator's
@@ -971,7 +971,7 @@ A transaction is a **value, not a place**. The doctrine, in five rules:
    its own state after the commit step, never before: a rollback leaves nothing in
    memory to undo, and no reader sees a state the Store does not hold.
 5. **Guarantee tags stay honest.** A method declaring `transactional`/`atomic`
-   should either bind a transactional backend through its technology Adapter or
+   should either bind a transactional backend through its Adapter over that system or
    accept the context parameter. The validator checks claim↔declaration
    consistency (a narrative step asserting a guarantee must call a method
    declaring it) — whether the transaction actually holds is implementation

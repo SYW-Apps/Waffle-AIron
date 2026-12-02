@@ -293,3 +293,60 @@ describe('relocateAllows — the gate-skipping probe', () => {
     expect(probe().length).toBeGreaterThan(0);
   });
 });
+
+describe('relocateAllows — recoded severities', () => {
+  const recoded = [{ code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning' as const, summary: 's', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] }];
+  const rules = (root: string): any => (yaml.load(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as any).rules;
+  /** The tree of the other tests with severities set in project.yaml. */
+  const withRules = (set: Record<string, unknown>): string => {
+    const root = tree();
+    const file = path.join(root, '.wai', 'project.yaml');
+    const doc: any = yaml.load(fs.readFileSync(file, 'utf8'));
+    doc.rules = set;
+    fs.writeFileSync(file, yaml.dump(doc));
+    invalidateSpecCache();
+    return root;
+  };
+
+  it('plans a severity move per recoded code the project sets, with its reason, needing no firing finding', () => {
+    withRules({ sddRuleSeverity: { TECH_LEAKAGE: 'notice', UNUSED_METHOD: 'warning' }, severityReasons: { TECH_LEAKAGE: 'the adapter names its own vendor' } });
+    const plan = relocateAllows([], false, recoded).filter((p) => p.severity !== undefined);
+    expect(plan).toEqual([{
+      component: 'project.yaml', reason: 'the adapter names its own vendor', moves: {}, left: false,
+      code: 'TECH_LEAKAGE', recodedTo: 'EXTERNAL_LEAKAGE', severity: 'notice',
+    }]);
+  });
+
+  it('writes nothing without apply, and re-keys with its reason when applied, then is idempotent', () => {
+    const root = withRules({ sddRuleSeverity: { TECH_LEAKAGE: 'notice' }, severityReasons: { TECH_LEAKAGE: 'the adapter names its own vendor' } });
+    const file = path.join(root, '.wai', 'project.yaml');
+    const before = fs.readFileSync(file, 'utf8');
+    relocateAllows([], false, recoded);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+
+    relocateAllows([], true, recoded);
+    expect(rules(root).sddRuleSeverity).toEqual({ EXTERNAL_LEAKAGE: 'notice' });
+    expect(rules(root).severityReasons).toEqual({ EXTERNAL_LEAKAGE: 'the adapter names its own vendor' });
+
+    invalidateSpecCache();
+    const after = fs.readFileSync(file, 'utf8');
+    expect(relocateAllows([], true, recoded).filter((p) => p.severity !== undefined)).toEqual([]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(after);
+  });
+
+  it('keeps the severity a project already set for the new code, and removes the old one', () => {
+    const root = withRules({
+      sddRuleSeverity: { TECH_LEAKAGE: 'off', EXTERNAL_LEAKAGE: 'notice' },
+      severityReasons: { TECH_LEAKAGE: 'old reason', EXTERNAL_LEAKAGE: 'new reason' },
+    });
+    relocateAllows([], true, recoded);
+    expect(rules(root).sddRuleSeverity).toEqual({ EXTERNAL_LEAKAGE: 'notice' });
+    expect(rules(root).severityReasons).toEqual({ EXTERNAL_LEAKAGE: 'new reason' });
+  });
+
+  it('leaves a project that sets no severity for a recoded code alone', () => {
+    const root = withRules({ sddRuleSeverity: { UNUSED_METHOD: 'warning' } });
+    expect(relocateAllows([], false, recoded).filter((p) => p.severity !== undefined)).toEqual([]);
+    expect(rules(root).sddRuleSeverity).toEqual({ UNUSED_METHOD: 'warning' });
+  });
+});

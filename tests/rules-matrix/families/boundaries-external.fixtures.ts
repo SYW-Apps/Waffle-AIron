@@ -1,33 +1,53 @@
 /**
- * Technology-boundary fixtures (src/core/rules/heuristic/technology-binding.ts
- * and technology-boundaries.ts).
+ * External-boundary fixtures (src/core/rules/heuristic/external-binding.ts and
+ * external-boundaries.ts).
  *
  * Documented intents pinned here (all warnings):
- *  - TECH_ON_LOGIC_COMPONENT: only data-layer stereotypes (Adapter/Store/
- *    Registry/Index) should bind a technology directly — and a Portal, the
- *    transport seam, binds the framework serving its endpoints, never a
- *    technology a data-layer component binds.
- *  - VENDOR_NAME_IN_CONTRACT: L3 contract IDENTIFIERS must stay
+ *  - EXTERNAL_ON_LOGIC_COMPONENT: only data-layer stereotypes (Adapter/Store/
+ *    Registry/Index) should reach an external system directly — and a Portal,
+ *    the transport seam, reaches the framework serving its endpoints, never a
+ *    system a data-layer component reaches.
+ *  - EXTERNAL_NAME_IN_CONTRACT: L3 contract IDENTIFIERS must stay
  *    intent-language — even on the owning component's own interface (the
  *    contract is the swap seam). Two documented identifier surfaces
  *    exercised: the method name and a param type.
- *  - TECH_LEAKAGE: references outside the declaring component's ownership
+ *  - EXTERNAL_LEAKAGE: references outside the declaring component's ownership
  *    tree are leakage. One pair per documented reference site: component
  *    surfaces, the shared type space (no owning exemption), interface prose,
  *    and implementation narrative. Prose INSIDE the owning scope may name the
- *    tech (honest documentation) — the component-site control pins that too.
+ *    system (honest documentation) — the component-site control pins that too.
  *
- * Only declared tokens are policed (no hardcoded vendor lists), so each tree
- * opts in by declaring `technologies: [postgresql]` on the stock ledger
- * store's implementation.
+ * Only the tokens of catalogue entries a design reaches are policed (no
+ * hardcoded vendor lists), so each tree opts in by declaring
+ * `reaches: [postgresql]` on the stock ledger store's implementation, with the
+ * entry in the project's catalogue (`.wai/catalogue/postgresql.yaml`).
  *
- * A technology whose name is also an ordinary word of the tree declares the
- * tokens it is matched by instead (`{ name, matches }`): the `yaml` package is
- * named after the format every config spec talks about, so its bare name
- * would report the format as leaked vendor text. The last pair pins both
+ * A system whose name is also an ordinary word of the tree declares the
+ * tokens it is matched by in its catalogue entry (`matches`): the `yaml`
+ * package is named after the format every config spec talks about, so its bare
+ * id would report the format as leaked vendor text. The last pair pins both
  * halves: the format word is no longer policed, a declared token still is.
  */
-import { defineRuleFixture, type FixtureSpecInput } from '../harness.js';
+import { defineRuleFixture, type FixtureSpecInput, type FixtureTree, type RuleFixture } from '../harness.js';
+
+/** The catalogue entries these trees reach: id → the entry file's extra keys. */
+const CATALOGUE: Record<string, string> = {
+  postgresql: '',
+  express: '',
+  yaml: 'matches: [yaml package, parseDocument]\n',
+};
+
+/** The tree with one catalogue file (`.wai/catalogue/<id>.yaml`) per entry its implementations reach. */
+function withCatalogue(tree: FixtureTree): FixtureTree {
+  const ids = new Set<string>();
+  for (const impl of tree.implementations ?? []) {
+    for (const reach of ((impl as { reaches?: string[] }).reaches ?? [])) ids.add(reach.split('@')[0]);
+  }
+  const files = Object.fromEntries([...ids].map((id) => [`.wai/catalogue/${id}.yaml`, `id: ${id}\nname: ${id}\nkind: library\n${CATALOGUE[id] ?? ''}`]));
+  return { ...tree, files: { ...files, ...(tree.files ?? {}) } };
+}
+
+const fixture = (f: RuleFixture): RuleFixture => defineRuleFixture({ ...f, tree: withCatalogue(f.tree) });
 
 const SYSTEM = {
   name: 'MediBook',
@@ -45,11 +65,11 @@ const STOCK_STORE = (description: string): FixtureSpecInput => ({
 
 const STOCK_STORE_NEUTRAL = STOCK_STORE('Holds the stock movement ledger.');
 
-/** The declaring L4: binds postgresql on the stock ledger store (the tech's home). */
+/** The declaring L4: reaches postgresql on the stock ledger store (the system's home). */
 const STOCK_LEDGER_IMPL = {
   id: 'stock_ledger_impl',
   contract: 'istock_ledger',
-  technologies: ['postgresql'],
+  reaches: ['postgresql'],
   methods: [{ name: 'recordMovement', narrative: [{ stepNumber: 1, type: 'local', description: 'Append the stock movement to the ledger.' }] }],
 };
 
@@ -79,11 +99,11 @@ const SUPPLY_CONFIG_INTERFACE = {
 const SUPPLY_CONFIG_IMPL = {
   id: 'supply_config_impl',
   contract: 'isupply_config',
-  technologies: [{ name: 'yaml', matches: ['yaml package', 'parseDocument'] }],
+  reaches: ['yaml'],
   methods: [{ name: 'readThresholds', narrative: [{ stepNumber: 1, type: 'local', description: 'Parse the YAML export with parseDocument from the yaml package.' }] }],
 };
 
-/** The booking API Portal, binding what `technologies` says. */
+/** The booking API Portal, reaching what `reaches` says. */
 const BOOKING_PORTAL: FixtureSpecInput = {
   id: 'booking-portal',
   componentType: 'Portal',
@@ -94,7 +114,7 @@ const BOOKING_PORTAL: FixtureSpecInput = {
   invokedBy: { kind: 'entry', caller: 'The clinic front-desk web app, over HTTPS' },
 };
 
-const bookingPortalTree = (technologies: string[]) => ({
+const bookingPortalTree = (reaches: string[]) => ({
   system: SYSTEM,
   subsystems: [INVENTORY_SUB],
   components: [BOOKING_PORTAL, REPLENISH_ORCH('Plans nightly stock reorders from current levels.'), STOCK_STORE_NEUTRAL],
@@ -106,7 +126,7 @@ const bookingPortalTree = (technologies: string[]) => ({
   implementations: [
     STOCK_LEDGER_IMPL,
     { id: 'replenishment_impl', contract: 'ireplenishment', methods: [{ name: 'planReorders', narrative: [{ stepNumber: 1, type: 'local', description: 'Compute the reorder quantities from current stock levels.' }] }] },
-    { id: 'booking_portal_impl', contract: 'ibooking_portal', technologies, methods: [{ name: 'bookSupply', narrative: [{ stepNumber: 1, type: 'local', description: 'Answer the booking request.' }] }] },
+    { id: 'booking_portal_impl', contract: 'ibooking_portal', reaches, methods: [{ name: 'bookSupply', narrative: [{ stepNumber: 1, type: 'local', description: 'Answer the booking request.' }] }] },
   ],
 });
 
@@ -120,15 +140,15 @@ const REPLENISH_ORCH = (description: string): FixtureSpecInput => ({
 
 export default [
   // -------------------------------------------------------------------------
-  // TECH_ON_LOGIC_COMPONENT
+  // EXTERNAL_ON_LOGIC_COMPONENT
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_ON_LOGIC_COMPONENT',
+  fixture({
+    code: 'EXTERNAL_ON_LOGIC_COMPONENT',
     severity: 'warning',
     anchoredTo: 'replenishment_impl',
     expectFire: true,
     scenario:
-      'The replenishment orchestrator\'s implementation binds postgresql directly, although technology belongs behind a data-layer seam.',
+      'The replenishment orchestrator\'s implementation reaches postgresql directly, although an external system belongs behind a data-layer seam.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -144,18 +164,18 @@ export default [
         {
           id: 'replenishment_impl',
           contract: 'ireplenishment',
-          technologies: ['postgresql'],
+          reaches: ['postgresql'],
           methods: [{ name: 'planReorders', narrative: [{ stepNumber: 1, type: 'local', description: 'Compute the reorder quantities from current stock levels.' }] }],
         },
       ],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_ON_LOGIC_COMPONENT',
+  fixture({
+    code: 'EXTERNAL_ON_LOGIC_COMPONENT',
     expectFire: false,
-    reason: 'The technology is bound by a Store implementation — a data-layer stereotype, the documented legitimate home.',
+    reason: 'The external system is reached by a Store implementation — a data-layer stereotype, the documented legitimate home.',
     scenario:
-      'Postgresql is bound by the stock ledger store\'s implementation while the replenishment orchestrator stays technology-free.',
+      'Postgresql is reached by the stock ledger store\'s implementation while the replenishment orchestrator reaches nothing.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -179,33 +199,33 @@ export default [
     },
   }),
 
-  defineRuleFixture({
-    code: 'TECH_ON_LOGIC_COMPONENT',
+  fixture({
+    code: 'EXTERNAL_ON_LOGIC_COMPONENT',
     severity: 'warning',
     anchoredTo: 'booking_portal_impl',
     expectFire: true,
     scenario:
-      'The implementation of the booking API Portal binds postgresql, the technology the stock ledger store already binds, beside its web framework.',
+      'The implementation of the booking API Portal reaches postgresql, the system the stock ledger store already reaches, beside its web framework.',
     tree: bookingPortalTree(['express', 'postgresql']),
   }),
-  defineRuleFixture({
-    code: 'TECH_ON_LOGIC_COMPONENT',
+  fixture({
+    code: 'EXTERNAL_ON_LOGIC_COMPONENT',
     expectFire: false,
-    reason: 'A Portal is the transport seam: the web framework serving its endpoints is bound there.',
-    scenario: 'The implementation of the booking API Portal binds express, the web framework that serves its endpoints.',
+    reason: 'A Portal is the transport seam: the web framework serving its endpoints is reached there.',
+    scenario: 'The implementation of the booking API Portal reaches express, the web framework that serves its endpoints.',
     tree: bookingPortalTree(['express']),
   }),
 
   // -------------------------------------------------------------------------
-  // VENDOR_NAME_IN_CONTRACT — method-name surface
+  // EXTERNAL_NAME_IN_CONTRACT — method-name surface
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'VENDOR_NAME_IN_CONTRACT',
+  fixture({
+    code: 'EXTERNAL_NAME_IN_CONTRACT',
     severity: 'warning',
     anchoredTo: 'istock_ledger',
     expectFire: true,
     scenario:
-      'The stock ledger contract names its write method writePostgresqlRow, leaking the vendor into the swap seam of the very component that owns the technology.',
+      'The stock ledger contract names its write method writePostgresqlRow, leaking the vendor into the swap seam of the very component that reaches the system.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -221,7 +241,7 @@ export default [
         {
           id: 'stock_ledger_impl',
           contract: 'istock_ledger',
-          technologies: ['postgresql'],
+          reaches: ['postgresql'],
           methods: [{ name: 'writePostgresqlRow', narrative: [{ stepNumber: 1, type: 'local', description: 'Append the stock movement to the ledger.' }] }],
         },
       ],
@@ -229,10 +249,10 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // VENDOR_NAME_IN_CONTRACT — param-type surface
+  // EXTERNAL_NAME_IN_CONTRACT — param-type surface
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'VENDOR_NAME_IN_CONTRACT',
+  fixture({
+    code: 'EXTERNAL_NAME_IN_CONTRACT',
     severity: 'warning',
     anchoredTo: 'istock_ledger',
     expectFire: true,
@@ -262,12 +282,12 @@ export default [
       implementations: [STOCK_LEDGER_IMPL],
     },
   }),
-  defineRuleFixture({
-    code: 'VENDOR_NAME_IN_CONTRACT',
+  fixture({
+    code: 'EXTERNAL_NAME_IN_CONTRACT',
     expectFire: false,
     reason: 'The contract identifiers speak intent language (recordMovement, string params) — the vendor stays swappable behind the seam.',
     scenario:
-      'The stock ledger contract names its methods and parameters after the intent while postgresql stays bound only in the implementation.',
+      'The stock ledger contract names its methods and parameters after the intent while postgresql stays reached only in the implementation.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -291,15 +311,15 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // TECH_LEAKAGE — component-surface site (and the in-scope prose exemption)
+  // EXTERNAL_LEAKAGE — component-surface site (and the in-scope prose exemption)
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     severity: 'warning',
     anchoredTo: 'replenishment-orchestrator',
     expectFire: true,
     scenario:
-      'The replenishment orchestrator\'s description says it reads the PostgreSQL stock tables directly, referencing the technology outside its owning boundary.',
+      'The replenishment orchestrator\'s description says it reads the PostgreSQL stock tables directly, referencing the external system outside its owning boundary.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -311,8 +331,8 @@ export default [
       implementations: [STOCK_LEDGER_IMPL],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     expectFire: false,
     reason:
       'Outside components speak intent language; the owning store\'s own description naming PostgreSQL is inside the owning scope — honest documentation, not coupling (documented).',
@@ -331,10 +351,10 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // TECH_LEAKAGE — shared type space site (no owning exemption, documented)
+  // EXTERNAL_LEAKAGE — shared type space site (no owning exemption, documented)
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     severity: 'warning',
     anchoredTo: 'stock-movement',
     expectFire: true,
@@ -359,8 +379,8 @@ export default [
       ],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     expectFire: false,
     reason: 'The shared type names its fields after the intent (ledgerRowId), keeping vendor shapes inside the owning boundary.',
     scenario:
@@ -386,10 +406,10 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // TECH_LEAKAGE — interface prose site (outside the owning boundary)
+  // EXTERNAL_LEAKAGE — interface prose site (outside the owning boundary)
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     severity: 'warning',
     anchoredTo: 'ireplenishment',
     expectFire: true,
@@ -410,8 +430,8 @@ export default [
       implementations: [STOCK_LEDGER_IMPL],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     expectFire: false,
     reason: 'The outside contract\'s prose describes the intent (the stock ledger), not the vendor behind it.',
     scenario:
@@ -433,10 +453,10 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // TECH_LEAKAGE — implementation narrative site (outside the owning boundary)
+  // EXTERNAL_LEAKAGE — implementation narrative site (outside the owning boundary)
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     severity: 'warning',
     anchoredTo: 'replenishment_impl',
     expectFire: true,
@@ -469,10 +489,10 @@ export default [
       ],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     expectFire: false,
-    reason: 'The outside narrative speaks in terms of the stock ledger\'s intent interface, so no technology reference leaves the boundary.',
+    reason: 'The outside narrative speaks in terms of the stock ledger\'s intent interface, so no external-system reference leaves the boundary.',
     scenario:
       'The replenishment implementation\'s narrative fetches current levels from the stock ledger without naming the database behind it.',
     tree: {
@@ -504,15 +524,15 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // TECH_LEAKAGE — a technology matched by its declared tokens, not its name
+  // EXTERNAL_LEAKAGE — a system matched by its declared tokens, not its id
   // -------------------------------------------------------------------------
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     severity: 'warning',
     anchoredTo: 'replenishment_impl',
     expectFire: true,
     scenario:
-      'The supply-config adapter binds the yaml package by its API marker parseDocument, and the replenishment implementation\'s narrative re-parses the export with parseDocument itself instead of asking the adapter.',
+      'The supply-config adapter reaches the yaml package by its API marker parseDocument, and the replenishment implementation\'s narrative re-parses the export with parseDocument itself instead of asking the adapter.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],
@@ -540,13 +560,13 @@ export default [
       ],
     },
   }),
-  defineRuleFixture({
-    code: 'TECH_LEAKAGE',
+  fixture({
+    code: 'EXTERNAL_LEAKAGE',
     expectFire: false,
     reason:
-      'The technology declares the tokens it is matched by, so the format word its name shares (YAML) is no longer policed: the replenishment specs naming the YAML export reference the format, not the package.',
+      'The catalogue entry declares the tokens it is matched by, so the format word its name shares (YAML) is no longer policed: the replenishment specs naming the YAML export reference the format, not the package.',
     scenario:
-      'The supply-config adapter binds the yaml package by its API marker parseDocument, while the replenishment orchestrator, its contract and its narrative talk about the YAML supply export through the adapter.',
+      'The supply-config adapter reaches the yaml package by its API marker parseDocument, while the replenishment orchestrator, its contract and its narrative talk about the YAML supply export through the adapter.',
     tree: {
       system: SYSTEM,
       subsystems: [INVENTORY_SUB],

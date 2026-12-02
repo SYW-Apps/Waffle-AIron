@@ -71,7 +71,7 @@ componentType: Actor
 ${stamp}
 `);
     // 2. A request/response Portal (violates FLOWOPS_PORTAL_TRANSPORT) whose
-    //    description also leaks the technology owned by sheets-adapter.
+    //    description also leaks the external system owned by sheets-adapter.
     fs.writeFileSync(path.join(componentsDir, 'admin-portal.yaml'), `schemaVersion: 1.0.0
 id: admin-portal
 name: Admin Portal
@@ -89,7 +89,7 @@ ${stamp}
       const codes = res.issues.map(i => `${i.code}:${i.specId}`);
       expect(codes).toContain('PROFILE_FORBIDDEN_STEREOTYPE:rogue-worker');
       expect(codes).toContain('FLOWOPS_PORTAL_TRANSPORT:admin-portal');
-      expect(codes).toContain('TECH_LEAKAGE:admin-portal');
+      expect(codes).toContain('EXTERNAL_LEAKAGE:admin-portal');
       expect(res.valid).toBe(false);
     } finally { cleanup(tempDir); }
   });

@@ -6,9 +6,10 @@ import { validateProject } from '../../src/core/validation.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 
 // ---------------------------------------------------------------------------
-// Technology boundaries: an L4 declaring `technologies` makes its component's
-// ownership tree the tech's home — TECH_LEAKAGE / VENDOR_NAME_IN_CONTRACT /
-// TECH_ON_LOGIC_COMPONENT police the rest of the tree.
+// External-system boundaries: an L4 declaring `reaches` makes its component's
+// ownership tree the system's home — EXTERNAL_LEAKAGE / EXTERNAL_NAME_IN_CONTRACT /
+// EXTERNAL_ON_LOGIC_COMPONENT police the rest of the tree, and EXTERNAL_SYSTEM_UNKNOWN
+// and its siblings judge each reach against the project's catalogue.
 // ---------------------------------------------------------------------------
 
 function createTempProject() {
@@ -47,6 +48,20 @@ function createTempProject() {
 
   return {
     writeSpec,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string, extra = '') => {
+      const dir = path.join(waiDir, 'catalogue');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${id}.yaml`), `id: ${id}
+name: ${id}
+kind: library
+${extra}`);
+    },
+    writeCatalogueFile: (name: string, content: string) => {
+      const dir = path.join(waiDir, 'catalogue');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, name), content);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     activate: () => { vi.spyOn(process, 'cwd').mockReturnValue(tempDir); },
@@ -58,12 +73,13 @@ function createTempProject() {
   };
 }
 
-const TECH_CODES = ['TECH_LEAKAGE', 'VENDOR_NAME_IN_CONTRACT', 'TECH_ON_LOGIC_COMPONENT'];
+const TECH_CODES = ['EXTERNAL_LEAKAGE', 'EXTERNAL_NAME_IN_CONTRACT', 'EXTERNAL_ON_LOGIC_COMPONENT'];
 const techIssues = (res: { issues: { code: string; specId?: string }[] }) =>
   res.issues.filter(i => TECH_CODES.includes(i.code));
 
 /** A Repository pattern owning a Store and the MySQL-binding Adapter. */
 function writeRepositoryBoundary(proj: ReturnType<typeof createTempProject>) {
+  proj.catalogue('mysql');
   proj.component('cust-repo', 'Repository', 'owns: [cust-store, cust-adapter]');
   proj.component('cust-store', 'Store', 'dependsOn: [cust-adapter]');
   proj.component('cust-adapter', 'Adapter');
@@ -82,15 +98,15 @@ id: impl-cust-adapter
 name: ImplCustAdapter
 description: Talks to the MySQL instance via the connection pool.
 contract: icust-adapter
-technologies: [mysql]
+reaches: [mysql]
 methods:
   - name: fetchRow
     detail: intent
     intent: Executes a parameterized SELECT against the customers table and maps the row; returns null-equivalent empty payload when absent.`);
 }
 
-describe('technology boundary rules', () => {
-  it('emits nothing when no L4 declares technologies', () => {
+describe('external-system boundary rules', () => {
+  it('emits nothing when no L4 declares reaches', () => {
     const proj = createTempProject();
     proj.component('orch-a', 'Orchestrator');
     proj.activate();
@@ -99,7 +115,7 @@ describe('technology boundary rules', () => {
     } finally { proj.cleanup(); }
   });
 
-  it('flags TECH_LEAKAGE outside the boundary but exempts the owning pattern', () => {
+  it('flags EXTERNAL_LEAKAGE outside the boundary but exempts the owning pattern', () => {
     const proj = createTempProject();
     writeRepositoryBoundary(proj);
     // In scope: the sibling Store's implementation may talk about mysql.
@@ -133,13 +149,13 @@ transport: HTTP`);
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'TECH_LEAKAGE' && i.specId === 'billing-portal')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'billing-portal')).toBe(true);
       expect(issues.some(i => i.specId === 'impl-cust-store')).toBe(false);
       expect(issues.some(i => i.specId === 'impl-cust-adapter')).toBe(false);
     } finally { proj.cleanup(); }
   });
 
-  it('flags VENDOR_NAME_IN_CONTRACT even on the owning component\'s own interface', () => {
+  it('flags EXTERNAL_NAME_IN_CONTRACT even on the owning component\'s own interface', () => {
     const proj = createTempProject();
     writeRepositoryBoundary(proj);
     // Replace the adapter contract with a vendor-named method.
@@ -156,12 +172,13 @@ methods:
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'VENDOR_NAME_IN_CONTRACT' && i.specId === 'icust-adapter')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_NAME_IN_CONTRACT' && i.specId === 'icust-adapter')).toBe(true);
     } finally { proj.cleanup(); }
   });
 
-  it('flags TECH_ON_LOGIC_COMPONENT when an Orchestrator binds a technology', () => {
+  it('flags EXTERNAL_ON_LOGIC_COMPONENT when an Orchestrator reaches an external system', () => {
     const proj = createTempProject();
+    proj.catalogue('redis');
     proj.component('orch-a', 'Orchestrator');
     proj.writeSpec('interface', 'iorch-a', `schemaVersion: 1.0.0
 id: iorch-a
@@ -178,7 +195,7 @@ id: impl-orch-a
 name: ImplOrch
 description: d
 contract: iorch-a
-technologies: [redis]
+reaches: [redis]
 methods:
   - name: run
     narrative:
@@ -186,12 +203,13 @@ methods:
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'TECH_ON_LOGIC_COMPONENT' && i.specId === 'impl-orch-a')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_ON_LOGIC_COMPONENT' && i.specId === 'impl-orch-a')).toBe(true);
     } finally { proj.cleanup(); }
   });
 
-  it('flags a facade bypass: dependsOn targeting the tech-named adapter from outside', () => {
+  it('flags a facade bypass: dependsOn targeting the system-named adapter from outside', () => {
     const proj = createTempProject();
+    proj.catalogue('mysql');
     proj.component('mysql-adapter', 'Adapter');
     proj.writeSpec('interface', 'imysql-adapter', `schemaVersion: 1.0.0
 id: imysql-adapter
@@ -208,7 +226,7 @@ id: impl-mysql-adapter
 name: ImplRowAccess
 description: MySQL binding.
 contract: imysql-adapter
-technologies: [mysql]
+reaches: [mysql]
 methods:
   - name: fetchRow
     detail: intent
@@ -217,7 +235,7 @@ methods:
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'TECH_LEAKAGE' && i.specId === 'rogue-orch')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'rogue-orch')).toBe(true);
       // The adapter itself (id contains the token) is in scope — never flagged.
       expect(issues.some(i => i.specId === 'mysql-adapter')).toBe(false);
     } finally { proj.cleanup(); }
@@ -237,11 +255,11 @@ fields:
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'TECH_LEAKAGE' && i.specId === 'mysql_row')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'mysql_row')).toBe(true);
     } finally { proj.cleanup(); }
   });
 
-  it('lint.allow suppresses TECH_LEAKAGE on the flagged spec', () => {
+  it('lint.allow suppresses EXTERNAL_LEAKAGE on the flagged spec', () => {
     const proj = createTempProject();
     writeRepositoryBoundary(proj);
     proj.writeSpec('component', 'billing-portal', `schemaVersion: 1.0.0
@@ -253,7 +271,7 @@ componentType: Portal
 transport: HTTP
 lint:
   allow:
-    - code: TECH_LEAKAGE
+    - code: EXTERNAL_LEAKAGE
       reason: legacy naming, cleanup tracked separately`);
     proj.activate();
     try {
@@ -266,12 +284,13 @@ lint:
   it('ignores tokens shorter than 3 characters', () => {
     const proj = createTempProject();
     writeRepositoryBoundary(proj);
+    proj.catalogue('c');
     proj.writeSpec('implementation', 'impl-cust-adapter', `schemaVersion: 1.0.0
 id: impl-cust-adapter
 name: ImplCustAdapter
 description: Native binding.
 contract: icust-adapter
-technologies: [c]
+reaches: [c]
 methods:
   - name: fetchRow
     detail: intent
@@ -289,7 +308,7 @@ transport: HTTP`);
     } finally { proj.cleanup(); }
   });
 
-  it('flags TECH_LEAKAGE in a method source path outside the owning boundary', () => {
+  it('flags EXTERNAL_LEAKAGE in a method source path outside the owning boundary', () => {
     const proj = createTempProject();
     writeRepositoryBoundary(proj);
     proj.component('billing-orch', 'Orchestrator');
@@ -317,16 +336,17 @@ methods:
     proj.activate();
     try {
       const issues = techIssues(validateProject());
-      expect(issues.some(i => i.code === 'TECH_LEAKAGE' && i.specId === 'impl-billing-orch')).toBe(true);
+      expect(issues.some(i => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'impl-billing-orch')).toBe(true);
     } finally { proj.cleanup(); }
   });
 
   // Round-4 trial (tinkerer): binding redis on one Store made ANOTHER Store's
-  // prose ("in memory now, swap to Redis later") a TECH_LEAKAGE — three times,
+  // prose ("in memory now, swap to Redis later") a EXTERNAL_LEAKAGE — three times,
   // on its component, contract and implementation. A word in a seam's prose is
   // no binding; a seam's identifiers and any logic component's prose still are.
   it('does not read a word in another data-layer seam\'s prose as leakage — its identifiers and logic prose still are', () => {
     const proj = createTempProject();
+    proj.catalogue('redis');
     proj.component('hit-store', 'Store');
     proj.writeSpec('interface', 'ihit-store', `schemaVersion: 1.0.0
 id: ihit-store
@@ -343,7 +363,7 @@ id: impl-hit-store
 name: ImplHitStore
 description: Counters in redis.
 contract: ihit-store
-technologies: [redis]
+reaches: [redis]
 methods:
   - { name: addHit, detail: intent, intent: INCR the counter key. }`);
     // Another Store, whose prose names its own planned realization.
@@ -382,8 +402,129 @@ componentType: Orchestrator`);
     proj.component('redis-cache', 'Store');
     proj.activate();
     try {
-      const leaks = techIssues(validateProject()).filter(i => i.code === 'TECH_LEAKAGE').map(i => i.specId).sort();
+      const leaks = techIssues(validateProject()).filter(i => i.code === 'EXTERNAL_LEAKAGE').map(i => i.specId).sort();
       expect(leaks).toEqual(['redis-cache', 'report-orch']);
+    } finally { proj.cleanup(); }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// external-reaches: each reach resolves in the project's catalogue.
+// ---------------------------------------------------------------------------
+
+const REACH_CODES = ['EXTERNAL_SYSTEM_UNKNOWN', 'EXTERNAL_VERSION_UNKNOWN', 'EXTERNAL_VERSION_MISSING', 'EXTERNAL_CATALOGUE_INVALID', 'EXTERNAL_SYSTEM_IS_OWN_CODE'];
+const reachIssues = (res: { issues: { code: string; specId?: string; severity?: string; message?: string }[] }) =>
+  res.issues.filter(i => REACH_CODES.includes(i.code));
+
+/** An Adapter whose implementation reaches the given entries. */
+function writeReachingAdapter(proj: ReturnType<typeof createTempProject>, reaches: string[]) {
+  proj.component('pay-adapter', 'Adapter');
+  proj.writeSpec('interface', 'ipay-adapter', `schemaVersion: 1.0.0
+id: ipay-adapter
+name: IPayAdapter
+description: Takes payments.
+component: pay-adapter
+methods:
+  - name: charge
+    description: Charges one customer.
+    signature: "charge(id: string): Promise<void>"
+    returns: "Promise<void>"`);
+  proj.writeSpec('implementation', 'impl-pay-adapter', `schemaVersion: 1.0.0
+id: impl-pay-adapter
+name: ImplPayAdapter
+description: Calls the provider.
+contract: ipay-adapter
+reaches: [${reaches.map(r => `"${r}"`).join(', ')}]
+methods:
+  - name: charge
+    detail: intent
+    intent: Posts the charge to the provider and returns when it is accepted by the other side.`);
+}
+
+describe('external-reaches', () => {
+  it('stays silent when every reach resolves and the entry lists no versions', () => {
+    const proj = createTempProject();
+    proj.catalogue('stripe');
+    writeReachingAdapter(proj, ['stripe']);
+    proj.activate();
+    try { expect(reachIssues(validateProject())).toHaveLength(0); } finally { proj.cleanup(); }
+  });
+
+  it('reports EXTERNAL_SYSTEM_UNKNOWN as an error naming the folder and the nearest ids, for an absent and an empty id', () => {
+    const proj = createTempProject();
+    proj.catalogue('stripe');
+    writeReachingAdapter(proj, ['strip', '@v1']);
+    proj.activate();
+    try {
+      const unknown = reachIssues(validateProject()).filter(i => i.code === 'EXTERNAL_SYSTEM_UNKNOWN');
+      expect(unknown).toHaveLength(2);
+      expect(unknown.every(i => i.specId === 'impl-pay-adapter' && i.severity === 'error')).toBe(true);
+      expect(unknown[0].message).toMatch(/stripe/);
+      expect(unknown[0].message).toMatch(/\.wai\/catalogue/);
+      expect(unknown[0].message).toMatch(/sdd_set_external_system/);
+    } finally { proj.cleanup(); }
+  });
+
+  it('reports EXTERNAL_VERSION_UNKNOWN for a version the entry does not list, and EXTERNAL_VERSION_MISSING when it lists some and none is named', () => {
+    const proj = createTempProject();
+    proj.catalogue('postnl', 'versions:\n  - id: v4\n  - id: v5\n');
+    writeReachingAdapter(proj, ['postnl@v9', 'postnl@', 'postnl@v5', 'postnl']);
+    proj.activate();
+    try {
+      const issues = reachIssues(validateProject());
+      const unknown = issues.filter(i => i.code === 'EXTERNAL_VERSION_UNKNOWN');
+      expect(unknown).toHaveLength(2);
+      expect(unknown[0].severity).toBe('error');
+      expect(unknown[0].message).toMatch(/v4, v5/);
+      const missing = issues.filter(i => i.code === 'EXTERNAL_VERSION_MISSING');
+      expect(missing).toHaveLength(1);
+      expect(missing[0].severity).toBe('warning');
+    } finally { proj.cleanup(); }
+  });
+
+  it('reports EXTERNAL_CATALOGUE_INVALID once per unreadable file, on the project L0', () => {
+    const proj = createTempProject();
+    proj.catalogue('stripe');
+    proj.catalogue('bad');
+    proj.writeCatalogueFile('broken.yaml', 'id: [unclosed\n');
+    proj.activate();
+    try {
+      const invalid = reachIssues(validateProject()).filter(i => i.code === 'EXTERNAL_CATALOGUE_INVALID');
+      expect(invalid).toHaveLength(1);
+      expect(invalid[0].specId).toBe('TestSystem');
+      expect(invalid[0].severity).toBe('error');
+      expect(invalid[0].message).toMatch(/broken\.yaml/);
+    } finally { proj.cleanup(); }
+  });
+
+  it('reports EXTERNAL_SYSTEM_IS_OWN_CODE when an entry is named after the project\'s own subsystem, ignoring case and separators', () => {
+    const proj = createTempProject();
+    proj.catalogue('sub_a');
+    writeReachingAdapter(proj, ['sub_a']);
+    proj.activate();
+    try {
+      const own = reachIssues(validateProject()).filter(i => i.code === 'EXTERNAL_SYSTEM_IS_OWN_CODE');
+      expect(own).toHaveLength(1);
+      expect(own[0].specId).toBe('impl-pay-adapter');
+      expect(own[0].severity).toBe('warning');
+    } finally { proj.cleanup(); }
+  });
+
+  it('polices the tokens of the entry, not of the reach: a `matches` entry leaks by its package, never by its id', () => {
+    const proj = createTempProject();
+    proj.catalogue('yaml', 'matches: [js-yaml]\n');
+    writeReachingAdapter(proj, ['yaml']);
+    proj.component('docs-orch', 'Orchestrator');
+    proj.writeSpec('component', 'docs-orch', `schemaVersion: 1.0.0
+id: docs-orch
+name: docs-orch
+description: Documents the YAML format the specs use and calls js-yaml directly.
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.activate();
+    try {
+      const leaks = techIssues(validateProject()).filter(i => i.code === 'EXTERNAL_LEAKAGE').map(i => i.specId);
+      expect(leaks).toEqual(['docs-orch']);
     } finally { proj.cleanup(); }
   });
 });

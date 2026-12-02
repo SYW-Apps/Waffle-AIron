@@ -27,6 +27,7 @@ import type { PackSelectionFailure } from '../extensions.js';
 import type { ValidationIssue } from '../validation.js';
 import type { ExportUsage, ResolvedExportTable } from '../../models/exports.js';
 import type { ProjectFamily } from '../../models/project-family.js';
+import type { CatalogueRead, ExternalSystem } from '../../models/external-systems.js';
 import type { TypeRefResolution } from '../../models/type-references.js';
 import type { SignatureFacts } from '../signature-sources.js';
 import type { TypeSpellingFacts } from '../../models/type-grammar.js';
@@ -638,6 +639,20 @@ export interface RuleContext {
   /** The key of the project that owns a spec key of the run's scan: '' for the bound project, else the contained member's key. */
   projectOf(specId: string): string;
   /**
+   * rule_context.catalogueOf — the catalogue of external systems of the project
+   * that owns a spec key (projectOf; a part's spec reads its project's), as the
+   * validator read it once per project before the run from that project's
+   * catalogue folder: the entries and the files that did not read. An empty
+   * catalogue for a project with no folder. Pure over what was read.
+   */
+  catalogueOf(specId: string): CatalogueRead;
+  /**
+   * rule_context.externalSystemOf — the entry with this id in the catalogue of
+   * the spec's project (catalogueOf), matched exactly; undefined when that
+   * catalogue holds no such entry. Pure over what was read.
+   */
+  externalSystemOf(specId: string, id: string): ExternalSystem | undefined;
+  /**
    * The declared contract entry a reference that leaves the bound project
    * lands on: a declared external's pinned snapshot (by alias, or through a
    * `use` import), else the bound root's own foreign snapshots, matched by
@@ -715,8 +730,8 @@ export interface RuleContext {
     practices: import('../extensions.js').LoadedPractice[];
     /** Pack-declared semantic guarantee tokens — unioned with SEMANTIC_GUARANTEES by the guarantee-token rule. */
     guarantees: string[];
-    /** Pack-contributed package names per technology name — what technology.packages adds to the built-in table. */
-    technologyPackages: Record<string, string[]>;
+    /** Pack-contributed package names per catalogue entry id — what external_system.packages adds to the built-in table. */
+    externalSystemPackages: Record<string, string[]>;
     /** Declarative rule assertions (closed kinds, pack-instantiated), evaluated by one assertion-* rule per kind. */
     assertions: LoadedAssertion[];
     /**

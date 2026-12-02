@@ -1,0 +1,7 @@
+id: google-sheets
+name: Google Sheets
+kind: api
+docs: https://developers.google.com/sheets/api
+matches:
+  - google-sheets
+  - google sheets

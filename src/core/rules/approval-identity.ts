@@ -184,7 +184,7 @@ export function approvalParts(design: StateId, builtinRules: SddRule[], gate: Ga
  * keyed by pack name: what the pack contributes to judging a design — its
  * profiles, languages, patterns, guarantees, assertions and rules (each rule
  * by name with its codes and default severities), every list codepoint-sorted.
- * Agent-facing prose (skills, instructions, practices) and technology
+ * Agent-facing prose (skills, instructions, practices) and external-system
  * packages are left out. What `wairon pack sync` and `wairon lock` record in
  * the inputs lock, and what the build compares against it.
  *

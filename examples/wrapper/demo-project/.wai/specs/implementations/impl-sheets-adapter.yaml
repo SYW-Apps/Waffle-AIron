@@ -3,10 +3,10 @@ id: impl-sheets-adapter
 name: Sheets Adapter Implementation
 description: Binds row access to the external spreadsheet product.
 contract: isheets-adapter
-# The technology is an implementation detail of THIS adapter — its home.
-# Any other spec mentioning it gets TECH_LEAKAGE; swapping the product
-# later means editing this one L4.
-technologies: [google-sheets]
+# The external system is an implementation detail of THIS adapter — its home.
+# Any other spec mentioning it gets EXTERNAL_LEAKAGE; swapping the product
+# later means editing this one L4. Its entry is .wai/catalogue/google-sheets.yaml.
+reaches: [google-sheets]
 methods:
   - name: fetchRow
     detail: intent

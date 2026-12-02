@@ -7,8 +7,9 @@ import { couplingRule } from '../../src/core/rules/heuristic/coupling-health.js'
 import { complexityRule } from '../../src/core/rules/heuristic/complexity-and-metadata.js';
 import { namingRule } from '../../src/core/rules/heuristic/naming-conventions.js';
 import { narrativeLanguageConstructsRule } from '../../src/core/rules/heuristic/narrative-language-constructs.js';
-import { technologyBindingRule } from '../../src/core/rules/heuristic/technology-binding.js';
-import { technologyRule } from '../../src/core/rules/heuristic/technology-boundaries.js';
+import { externalBindingRule } from '../../src/core/rules/heuristic/external-binding.js';
+import { externalBoundariesRule } from '../../src/core/rules/heuristic/external-boundaries.js';
+import type { CatalogueRead } from '../../src/models/external-systems.js';
 
 // ---------------------------------------------------------------------------
 // Reported misbehaviour in the heuristic family: GOD_COMPONENT reading a
@@ -153,8 +154,14 @@ describe('heuristic draft context — narrative-language-constructs', () => {
   });
 });
 
-describe('heuristic draft context — technology-binding and technology-boundaries', () => {
+describe('heuristic draft context — external-binding and external-boundaries', () => {
+  const catalogue: CatalogueRead = {
+    folder: '.wai/catalogue',
+    entries: [{ id: 'mysql', name: 'mysql', kind: 'library' }, { id: 'redis', name: 'redis', kind: 'library' }],
+    problems: [],
+  };
   const tree: Partial<BuildContextOptions> = {
+    catalogues: new Map([['', catalogue]]),
     subsystems: [
       sub('crm'),
       sub('analytics', { status: 'draft', description: 'Nightly MySQL exports for the finance team.' }),
@@ -173,35 +180,35 @@ describe('heuristic draft context — technology-binding and technology-boundari
       intf('ireport_orchestrator', 'report-orchestrator', ['exportToMysql'], { status: 'draft', description: 'Streams report rows out of MySQL.' }),
     ],
     implementations: [
-      impl('customer_db_adapter_impl', 'icustomer_db_adapter', [{ name: 'fetchCustomer' }], { technologies: ['mysql'] }),
+      impl('customer_db_adapter_impl', 'icustomer_db_adapter', [{ name: 'fetchCustomer' }], { reaches: ['mysql'] }),
       impl('insight_orchestrator_impl', 'iinsight_orchestrator', [{ name: 'summarize' }], { status: 'draft', description: 'Reads the mysql replica directly.' }),
-      impl('session_orchestrator_impl', 'isession_orchestrator', [{ name: 'resumeSession' }], { status: 'draft', technologies: ['redis'] }),
+      impl('session_orchestrator_impl', 'isession_orchestrator', [{ name: 'resumeSession' }], { status: 'draft', reaches: ['redis'] }),
     ],
   };
-  const issues = () => run(technologyRule, tree);
-  const bindingIssues = () => run(technologyBindingRule, tree);
+  const issues = () => run(externalBoundariesRule, tree);
+  const bindingIssues = () => run(externalBindingRule, tree);
 
   it('a draft subsystem leaking the technology is in draft context', () => {
-    expect(found(issues(), 'TECH_LEAKAGE', 'analytics')?.draftContext).toBe(true);
+    expect(found(issues(), 'EXTERNAL_LEAKAGE', 'analytics')?.draftContext).toBe(true);
   });
 
   it('a draft implementation leaking the technology is in draft context', () => {
-    expect(found(issues(), 'TECH_LEAKAGE', 'insight_orchestrator_impl')?.draftContext).toBe(true);
+    expect(found(issues(), 'EXTERNAL_LEAKAGE', 'insight_orchestrator_impl')?.draftContext).toBe(true);
   });
 
   it('a draft implementation binding a technology on a logic component is in draft context', () => {
-    expect(found(bindingIssues(), 'TECH_ON_LOGIC_COMPONENT', 'session_orchestrator_impl')?.draftContext).toBe(true);
+    expect(found(bindingIssues(), 'EXTERNAL_ON_LOGIC_COMPONENT', 'session_orchestrator_impl')?.draftContext).toBe(true);
   });
 
   it('a draft interface naming the vendor in its identifiers is in draft context', () => {
-    expect(found(issues(), 'VENDOR_NAME_IN_CONTRACT', 'ireport_orchestrator')?.draftContext).toBe(true);
+    expect(found(issues(), 'EXTERNAL_NAME_IN_CONTRACT', 'ireport_orchestrator')?.draftContext).toBe(true);
   });
 
   it('a draft interface describing the technology is in draft context', () => {
-    expect(found(issues(), 'TECH_LEAKAGE', 'ireport_orchestrator')?.draftContext).toBe(true);
+    expect(found(issues(), 'EXTERNAL_LEAKAGE', 'ireport_orchestrator')?.draftContext).toBe(true);
   });
 
   it('a complete interface in a complete subsystem reports nothing here', () => {
-    expect(found(issues(), 'VENDOR_NAME_IN_CONTRACT', 'icustomer_db_adapter')).toBeUndefined();
+    expect(found(issues(), 'EXTERNAL_NAME_IN_CONTRACT', 'icustomer_db_adapter')).toBeUndefined();
   });
 });

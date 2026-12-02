@@ -64,7 +64,7 @@ function project(): string {
   } as unknown as InterfaceSpec);
   saveImplementationSpec({
     id: 'worker-impl', name: 'worker-impl', description: 'impl', contract: 'iworker',
-    detailLevel: 'sketch', technologies: [],
+    detailLevel: 'sketch',
     methods: [{
       name: 'runJourney',
       symbol: 'run_journey',

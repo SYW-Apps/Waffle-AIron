@@ -1035,8 +1035,8 @@ function SpecForm(props: {
             <Field label="Narrative detail (default)"><EnumSelect value={draft.detail} onChange={(v) => set('detail', v)} options={NARRATIVE_DETAIL} allowNone noneLabel="(stereotype default)" /></Field>
             <Field label="Conformance (default)"><EnumSelect value={draft.conformance} onChange={(v) => set('conformance', v)} options={CONFORMANCE} allowNone noneLabel="(stereotype default)" /></Field>
           </div>
-          <Field label="Technologies" hint="External technologies this implementation binds to.">
-            <TagInput values={(draft.technologies ?? []).map(technologyLabel)} onChange={(v) => set('technologies', v.map((label) => (draft.technologies ?? []).find((t: unknown) => technologyLabel(t) === label) ?? label))} placeholder="e.g. mysql, sendgrid…" />
+          <Field label="Reaches" hint="External systems this implementation reaches: a catalogue entry id, or id@version when the entry lists versions.">
+            <TagInput values={draft.reaches ?? []} onChange={(v) => set('reaches', v)} placeholder="e.g. mysql, postnl@v5…" />
           </Field>
           {(draft.methods ?? []).length > 0 && (
             <div className="stack-lg">
@@ -1683,7 +1683,3 @@ export function SpecsTab({
   );
 }
 
-/** A technology entry's name: a bare string, or the `name` of a `{ name, matches }` entry (whose tokens the tag input keeps untouched). */
-function technologyLabel(tech: unknown): string {
-  return typeof tech === 'string' ? tech : String((tech as { name?: unknown })?.name ?? '');
-}

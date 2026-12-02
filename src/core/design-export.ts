@@ -23,7 +23,6 @@ import {
   effectiveProjectId,
   parseTypeExpression,
   qualifiedTypeId,
-  technologyName,
   typeMatchesRef,
   typeVocabulary,
   type BoundaryItem,
@@ -32,6 +31,7 @@ import {
   type DesignComponent,
   type DesignDependency,
   type DesignExport,
+  type DesignExternalSystem,
   type DesignExportEntry,
   type DesignImplementation,
   type DesignInterface,
@@ -60,6 +60,7 @@ import {
 } from '../models/index.js';
 import {
   loadSystemSpec,
+  readCatalogue,
   loadSubsystemSpecs,
   loadComponentSpecs,
   loadInterfaceSpecs,
@@ -475,7 +476,7 @@ function implementationSection(
     name: impl.name,
     description: impl.description,
     status: impl.status,
-    technologies: (impl.technologies ?? []).map(technologyName),
+    reaches: [...(impl.reaches ?? [])],
     ...(impl.sourcePath !== undefined ? { sourcePath: impl.sourcePath } : {}),
     methods,
     formerly: [...(impl.previousIds ?? [])],
@@ -686,6 +687,10 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
     ...(typeGroups.length > 0 ? { typeGroups } : {}),
     // Step 20: the grammar's reading table, from the grammar the positions were parsed with.
     typeVocabulary: typeVocabulary(),
+    // Step 21: the catalogue of external systems as it reads now, ordered by id.
+    externalSystems: readCatalogue().entries
+      .map((entry): DesignExternalSystem => ({ ...entry, ...(entry.versions ? { versions: entry.versions.map((v) => ({ ...v })) } : {}) }))
+      .sort((a, b) => compareOrdinal(a.id, b.id)),
   };
 
   // Steps 24-25: what is left out was never projected; sorted keys throughout, and the export.

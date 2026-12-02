@@ -13,10 +13,10 @@ import type { StepPlan, UpgradeChange, UpgradeStep } from '../../types.js';
 
 // ---------------------------------------------------------------------------
 // v6_to_v7_tree_step — the one kept step of the chain: moves a project from
-// wairon 6's lock forms to wairon 7's, one project at a time, planned and
-// written onto the rehearsal root the orchestrator binds. Spec forms are
-// unchanged between the majors, so it rewrites the lock files only: the
-// format-2/3 lock record becomes format 4, carrying the approval only when the
+// wairon 6's forms to wairon 7's, one project at a time, planned and
+// written onto the rehearsal root the orchestrator binds. It rewrites the lock
+// files — and one spec form, `technologies` becoming `reaches`, through the
+// core's retirement, after the lock files: the format-2/3 lock record becomes format 4, carrying the approval only when the
 // per-spec design digests and the design, rules, composition and network parts
 // prove it unchanged (otherwise it keeps its old identity and reads stale until
 // one re-lock); .wai/externals.lock.yaml becomes .wai/inputs.lock.yaml,
@@ -248,6 +248,26 @@ function inputChanges(pins: InputsLock | null, changes: UpgradeChange[], reporte
   }
 }
 
+/**
+ * The planned changes for wairon 6's `technologies`: each becomes a reach of a
+ * catalogue entry or is dropped (own code, a language, a platform capability),
+ * each named. A design change, so a project whose implementations declared any
+ * reads stale until one re-lock.
+ */
+function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
+  const retirement = core.retireTechnologies(false);
+  for (const tech of retirement.technologies) {
+    changes.push({
+      spec: tech.implementations[0],
+      description: `technologies: ${tech.message} (implementations: ${tech.implementations.join(', ')})`,
+      design: true,
+    });
+    if (tech.outcome === 'moved') {
+      reported.push(`technologies: "${tech.name}" becomes the catalogue entry "${tech.entryId}" with kind library, which only its author can confirm (api, partner or tool): set it with \`sdd_set_external_system\`${retirement.sharedCatalogue ? ` — the shared catalogue "${retirement.catalogueFolder}" is its owner's to change` : ` or in ${retirement.catalogueFolder}`}.`);
+    }
+  }
+}
+
 /** iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6 to v7 rewrites, without writing anything. */
 export function plan(root: string): StepPlan {
   return runWithProjectRoot(root, () => {
@@ -263,7 +283,9 @@ export function plan(root: string): StepPlan {
     recordChanges(files.readRecord(root), changes, reported);
     // Steps 15-18: the inputs.
     inputChanges(files.readExternalsLock(root), changes, reported);
-    // Step 19.
+    // Step 20: the technologies retirement, planned.
+    technologyChanges(changes, reported);
+    // Step 21.
     return { step: { ...STEP }, project: root, changes, reported };
   });
 }
@@ -305,7 +327,9 @@ export function write(_plan: StepPlan): void {
   const root = getProjectRoot();
   writeRecord(root);
   writeInputs(root);
-  // Step 14.
+  // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
+  core.retireTechnologies(true);
+  // Step 19.
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */
@@ -317,6 +341,7 @@ export function whatChanged(): string[] {
     'Path externals are read live and are no longer pinned, and an external with no source is given the relative path of its family project, so the project\'s own gate reads it live too.',
     'An external left with neither a source nor a pin cannot be judged, so every reference to it is a warning naming that missing input, not a design fault, until it is given a source or pinned.',
     'A reference that becomes judgeable can show findings that were hidden while it could not be judged: the upgrade revealed them rather than caused them.',
+    'An implementation\'s `technologies` become `reaches` naming entries of a catalogue of external systems (.wai/catalogue); a technology that is the project\'s own code, a language or a platform capability is dropped.',
     'A member\'s approval is its own lock: its parent never records it.',
     'A lock record whose approval could not be proven unchanged needs one `wairon lock`.',
   ];

@@ -99,7 +99,7 @@ directly, and never via the \`wairon\` CLI (the human developer's tool).
 - **L3 Interface** — the contract: method signatures with structured \`params\`,
   plus wire \`endpoint\` bindings for a Portal's methods.
 - **L4 Implementation** — a concrete realization of one L3 contract: narrative
-  detail level, bound \`technologies\` (the vendor swap seam), optional \`sourcePath\`.
+  detail level, the external systems it \`reaches\`, optional \`sourcePath\`.
 - **L5 Narrative** — each method's logic as a FLAT numbered step list; \`call\` steps
   resolve to real dependency methods, and flow steps jump by step number.
 

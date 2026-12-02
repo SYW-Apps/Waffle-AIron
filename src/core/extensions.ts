@@ -307,12 +307,12 @@ export const DeclarativePackSchema = z.object({
    */
   guarantees: z.array(z.string().min(1)).default([]),
   /**
-   * Package names a technology's code is imported by, keyed by the
-   * technology's name — extending the built-in table the code twin of the
-   * leakage rule (TECH_LEAKAGE_IN_CODE) compares imports with, for a driver or
-   * SDK the table does not know. Data only.
+   * Package names an external system's code is imported by, keyed by its
+   * catalogue entry id — extending the built-in table the code twin of the
+   * leakage rule (EXTERNAL_LEAKAGE_IN_CODE) compares imports with, for a driver
+   * or SDK the table does not know. Data only.
    */
-  technologyPackages: z.record(z.string(), z.array(z.string().min(1))).default({}),
+  externalSystemPackages: z.record(z.string(), z.array(z.string().min(1))).default({}),
   /**
    * Connecting-agent guidance appended to wairon's own MCP `initialize`
    * instructions, attributed to this pack, in pack load order.
@@ -451,8 +451,8 @@ export interface LoadedExtensions {
   practices: LoadedPractice[];
   /** Pack-declared semantic guarantee tokens (merged, deduped) — the extension half of the guarantee vocabulary. */
   guarantees: string[];
-  /** Pack-contributed package names per technology name (lower-cased, deduped across packs). */
-  technologyPackages: Record<string, string[]>;
+  /** Pack-contributed package names per catalogue entry id (lower-cased, deduped across packs). */
+  externalSystemPackages: Record<string, string[]>;
   /** Declarative rule assertions across all loaded packs (with provenance + namespaced codes). */
   assertions: LoadedAssertion[];
   /**
@@ -493,7 +493,7 @@ function contributionOf(out: LoadedExtensions, pack: string): PackContribution {
 }
 
 export function emptyExtensions(): LoadedExtensions {
-  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], technologyPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [] };
+  return { packNames: [], packs: [], rules: [], profiles: {}, languages: {}, skills: [], patterns: [], practices: [], guarantees: [], externalSystemPackages: {}, assertions: [], instructions: [], contributions: {}, errors: [], selectionFailures: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -666,10 +666,10 @@ function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, sc
   // Guarantee tokens are a flat vocabulary — same token from two packs is one token.
   out.guarantees = [...new Set([...out.guarantees, ...pack.guarantees])];
   own.guarantees = [...new Set([...own.guarantees, ...pack.guarantees])];
-  // Technology packages accumulate per technology name, lower-cased and deduped.
-  for (const [tech, packages] of Object.entries(pack.technologyPackages ?? {})) {
-    const key = tech.toLowerCase();
-    out.technologyPackages[key] = [...new Set([...(out.technologyPackages[key] ?? []), ...packages.map((p) => p.toLowerCase())])];
+  // External-system packages accumulate per catalogue entry id, lower-cased and deduped.
+  for (const [id, packages] of Object.entries(pack.externalSystemPackages ?? {})) {
+    const key = id.toLowerCase();
+    out.externalSystemPackages[key] = [...new Set([...(out.externalSystemPackages[key] ?? []), ...packages.map((p) => p.toLowerCase())])];
   }
   // Assertions accumulate with provenance; the namespaced code keeps packs collision-free.
   for (const a of pack.assertions) out.assertions.push({ ...a, pack: pack.name, fullCode: assertionFullCode(pack.name, a.code) });
@@ -735,7 +735,7 @@ export function readManifest(target: string, resolveFrom: string): ExtensionPack
     patterns: mod.patterns ?? [],
     practices: mod.practices ?? [],
     guarantees: mod.guarantees ?? [],
-    technologyPackages: mod.technologyPackages ?? {},
+    externalSystemPackages: mod.externalSystemPackages ?? {},
     assertions: mod.assertions ?? [],
     instructions: mod.instructions ?? [],
     applyByDefault: mod.applyByDefault ?? false,

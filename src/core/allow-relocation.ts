@@ -1,5 +1,6 @@
 import { invalidateSpecCache, loadComponentSpecs, loadImplementationSpecs, loadInterfaceSpecs, loadSubsystemSpecs, loadTypeSpecs, saveComponentSpec, saveInterfaceSpec, saveSpec } from './specs.js';
 import type { WritableSpecKind } from './specs.js';
+import { projectConfigRepository } from '../config/project-config.js';
 import type { RuleCode } from './rules/types.js';
 import type { ValidationIssue } from './validation.js';
 
@@ -24,6 +25,12 @@ import type { ValidationIssue } from './validation.js';
 // site, where the old code did, so an allow of the old code covers nothing. It is
 // retargeted in place to the new code, keeping its `at` and reason. Only declared
 // transitions are retargeted — never two codes that merely fire at one site.
+//
+// And it re-keys a RECODED severity: a project that set rules.sddRuleSeverity
+// for the old code (with its severityReasons entry) would otherwise see the
+// setting silently stop applying. Unlike an allow it needs no firing finding —
+// a severity is project-wide, and the recoded code is the same finding under
+// its new name.
 // ---------------------------------------------------------------------------
 
 /** allow_relocation — one allow the doctor moves (UNUSED_METHOD, component to contract) or retargets (a recoded code), and where it goes (or that it stays). */
@@ -44,6 +51,8 @@ export interface AllowRelocation {
   code: string;
   /** For a recoded allow, the code it is retargeted to at the same spec and site; absent for an UNUSED_METHOD move. */
   recodedTo?: string;
+  /** For a severity move, the level the project sets, re-keyed from `code` to `recodedTo`; `component` is then project.yaml. Absent for an allow. */
+  severity?: string;
 }
 
 const CODE = 'UNUSED_METHOD';
@@ -87,7 +96,57 @@ export function relocateAllows(firing: ValidationIssue[], apply: boolean, recode
   const plan = relocateMethods(firing, apply, contracts, components);
   if (apply) applyRetargets(retargets, retargetable);
   if (apply && retargets.length > 0) invalidateSpecCache();
-  return [...plan, ...retargets.map((r) => r.relocation)];
+  // Steps 8-9: the severities the configuration sets for a recoded code.
+  const severities = planSeverityMoves(recoded);
+  // Step 17: each re-keyed in the configuration, after the specs.
+  if (apply) for (const move of severities) applySeverityMove(move, recoded);
+  return [...plan, ...retargets.map((r) => r.relocation), ...severities];
+}
+
+/** The configuration file an AllowRelocation names for a severity move. */
+const CONFIG_FILE = 'project.yaml';
+
+/** Step 9: one severity move per recoded code the configuration sets a severity for. */
+function planSeverityMoves(recoded: RuleCode[]): AllowRelocation[] {
+  if (recoded.length === 0) return [];
+  const rules = projectConfigRepository.load()?.rules;
+  if (!rules) return [];
+  const planned: AllowRelocation[] = [];
+  for (const rc of recoded) {
+    for (const from of rc.recodedFrom ?? []) {
+      const severity = rules.sddRuleSeverity[from.code];
+      if (severity === undefined) continue;
+      planned.push({
+        component: CONFIG_FILE,
+        reason: rules.severityReasons?.[from.code] ?? '',
+        moves: {},
+        left: false,
+        code: from.code,
+        recodedTo: rc.code,
+        severity,
+      });
+    }
+  }
+  return planned;
+}
+
+/** Step 17: re-key one severity (and its reason) to the new code; a severity the project already set for the new code is kept, the old one removed. */
+function applySeverityMove(move: AllowRelocation, recoded: RuleCode[]): void {
+  const to = move.recodedTo!;
+  const rc = recoded.find((r) => r.code === to);
+  const rules = projectConfigRepository.load()?.rules;
+  if (!rc || !rules) return;
+  const unset = [`sddRuleSeverity.${move.code}`, `severityReasons.${move.code}`];
+  const keeps = rules.sddRuleSeverity[to] !== undefined;
+  const change = keeps
+    ? { unset }
+    : {
+        set: { [`sddRuleSeverity.${to}`]: move.severity },
+        unset,
+        // A lowering below the new code's default needs its reason: the old reason, else one naming where the setting came from.
+        why: move.reason !== '' ? move.reason : `re-keyed from ${move.code}, which this code now reports`,
+      };
+  projectConfigRepository.reviseRules(change, { [to]: rc.defaultSeverity }, false);
 }
 
 /** Steps 1 and 3: the method moves, per component. */

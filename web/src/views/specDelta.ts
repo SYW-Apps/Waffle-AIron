@@ -27,10 +27,9 @@ const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'du
  * merge vocabulary of `sdd_update_spec`, which has no whole-list replace.
  *
  * A delta list MERGES on the server: a list of plain values (owns, dependsOn,
- * guarantees, technologies written as names, boundaries and requirements
+ * guarantees, reaches written as ids, boundaries and requirements
  * written as text) appends each value it lacks and keeps every value it
- * holds, and a list whose elements carry an identity (a boundary by `name`, a
- * technology by `name`) upserts by it. Neither drops an element the delta
+ * holds, and a list whose elements carry an identity (a boundary by `name`) upserts by it. Neither drops an element the delta
  * leaves out — so an editor that sends the whole list after removing an item
  * silently keeps it. A value leaves only by an explicit removal marker, and
  * `[]` clears.
@@ -283,8 +282,8 @@ export function buildDelta(kind: SpecKind, orig: any, draft: any): Record<string
   // Lists MERGE on the server — an item left out is kept — so each goes back
   // as what changed: removal markers, new items, and the draft's order (listDelta).
   if (kind === 'implementation') {
-    const technologies = listDelta('technologies', orig.technologies, draft.technologies);
-    if (technologies !== undefined) delta.technologies = technologies;
+    const reaches = listDelta('reaches', orig.reaches, draft.reaches);
+    if (reaches !== undefined) delta.reaches = reaches;
   }
   if (kind === 'interface') {
     const md = interfaceMethodsDelta(orig, draft);

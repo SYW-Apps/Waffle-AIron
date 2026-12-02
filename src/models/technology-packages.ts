@@ -1,6 +1,6 @@
 /**
- * technology.packages — the package names the code twin of the leakage rule
- * (TECH_LEAKAGE_IN_CODE) compares an import's package name with.
+ * external_system.packages — the package names the code twin of the leakage rule
+ * (EXTERNAL_LEAKAGE_IN_CODE) compares an import's package name with.
  *
  * A design names a technology the way people say it (`postgres`), while the
  * code imports its driver (`pg`). Comparing only the declared tokens left the
@@ -11,11 +11,11 @@
  * client (fetch, axios, got, undici) is never a technology — it is how an
  * Adapter reaches anything — so no entry names one.
  *
- * Extending it takes no code change: a technology written `{ name, matches }`
- * adds its own tokens, and a loaded pack contributes packages per technology
- * name (an extension pack's `technologyPackages`).
+ * Extending it takes no code change: a catalogue entry's own `matches` and
+ * `packages` add to it, and a loaded pack contributes packages per entry id
+ * (an extension pack's `externalSystemPackages`).
  */
-import { technologyName, technologyTokens, type Technology } from './specs.js';
+import { externalSystemTokens, type ExternalSystem } from './external-systems.js';
 
 /** The common packages of one technology. */
 interface TechnologyPackageEntry {
@@ -39,23 +39,24 @@ export const TECHNOLOGY_PACKAGES: readonly TechnologyPackageEntry[] = [
   { names: ['rabbitmq', 'amqp'], packages: ['amqplib', 'amqp-connection-manager'] },
 ];
 
-/** The fused, lower-case form a technology name is looked up by ("PostgreSQL" and "postgre-sql" alike). */
+/** The fused, lower-case form an entry id or name is looked up by ("PostgreSQL" and "postgre-sql" alike). */
 const lookupKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /**
- * technology.packages — the entry's tokens, then the built-in table's packages
- * for its name, then the packages `contributed` lists under its name (what
- * loaded packs contribute, keyed by technology name), lower-cased and
- * de-duplicated in that order. Pure: the contributions are handed in.
+ * external_system.packages — the entry's tokens and its own `packages`, then the
+ * built-in table's packages for its id or name, then the packages `contributed`
+ * lists under its id (what loaded packs contribute, keyed by entry id),
+ * lower-cased and de-duplicated in that order. Pure: the contributions are
+ * handed in.
  */
-export function technologyPackages(tech: Technology, contributed: Readonly<Record<string, readonly string[]>> = {}): string[] {
-  const key = lookupKey(technologyName(tech));
-  const out = new Set<string>(technologyTokens(tech).map((t) => t.toLowerCase()));
-  for (const entry of TECHNOLOGY_PACKAGES) {
-    if (entry.names.some((n) => lookupKey(n) === key)) for (const p of entry.packages) out.add(p);
+export function externalSystemPackages(entry: ExternalSystem, contributed: Readonly<Record<string, readonly string[]>> = {}): string[] {
+  const keys = new Set([lookupKey(entry.id), lookupKey(entry.name)]);
+  const out = new Set<string>([...externalSystemTokens(entry), ...(entry.packages ?? [])].map((t) => t.toLowerCase()));
+  for (const known of TECHNOLOGY_PACKAGES) {
+    if (known.names.some((n) => keys.has(lookupKey(n)))) for (const p of known.packages) out.add(p);
   }
-  for (const [name, packages] of Object.entries(contributed)) {
-    if (lookupKey(name) === key) for (const p of packages) out.add(p.toLowerCase());
+  for (const [id, packages] of Object.entries(contributed)) {
+    if (lookupKey(id) === lookupKey(entry.id)) for (const p of packages) out.add(p.toLowerCase());
   }
   return [...out];
 }

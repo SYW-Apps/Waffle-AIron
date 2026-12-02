@@ -90,7 +90,8 @@ function portalFile(s: PortalShape): string {
 interface Options {
   portal?: PortalShape;
   orchestratorExtra?: string;
-  storeTechnologies?: unknown[];
+  /** Catalogue entry ids the Store's implementation reaches (each written as `.wai/catalogue/<id>.yaml`). */
+  storeReaches?: string[];
   types?: Record<string, unknown>[];
   files?: Record<string, string>;
 }
@@ -119,7 +120,7 @@ function habitly(o: Options = {}): FixtureTree {
     implementations: [
       {
         id: 'habit_store_pg', contract: 'ihabit_store', sourcePath: 'src/habit-store.ts',
-        ...(o.storeTechnologies ? { technologies: o.storeTechnologies } : {}),
+        ...(o.storeReaches ? { reaches: o.storeReaches } : {}),
         methods: [intent('addCheckIn'), intent('find')],
       },
       {
@@ -153,6 +154,7 @@ function habitly(o: Options = {}): FixtureTree {
     ...(o.types ? { types: o.types } : {}),
     files: {
       '.wai/project.yaml': PROJECT_YAML,
+      ...Object.fromEntries((o.storeReaches ?? []).map((id) => [`.wai/catalogue/${id}.yaml`, `id: ${id}\nname: ${id}\nkind: library\n`])),
       'src/habit-store.ts': STORE_FILE,
       'src/habit-orchestrator.ts': orchestratorFile(o.orchestratorExtra),
       'src/habit-portal.ts': portalFile(o.portal ?? { body: '' }),
@@ -308,27 +310,27 @@ describe('r4: a receiver whose type is gone fails closed — PORTAL_CALL_UNRESOL
   }
 });
 
-describe('r4: technology packages in the Portal (B1, B1b)', () => {
+describe('r4: external system packages in the Portal (B1, B1b)', () => {
   for (const [label, line, pkg] of [
     ['B1 `pg`', "import pg from 'pg';\nvoid pg;", 'pg'],
     ['B1b `postgres`', "import postgres from 'postgres';\nvoid postgres;", 'postgres'],
   ] as const) {
-    it(`${label} in the Portal → TECH_LEAKAGE_IN_CODE`, async () => {
-      const r = await sb.run(['validate'], fresh(habitly({ storeTechnologies: ['postgres'], portal: { body: '', tail: line } })));
-      expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
+    it(`${label} in the Portal → EXTERNAL_LEAKAGE_IN_CODE`, async () => {
+      const r = await sb.run(['validate'], fresh(habitly({ storeReaches: ['postgres'], portal: { body: '', tail: line } })));
+      expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
       expect(r.all).toContain(`imports "${pkg}"`);
     });
   }
-  it('an `ioredis` import while no implementation binds redis → TECH_LEAKAGE_IN_CODE naming the missing binding', async () => {
+  it('an `ioredis` import while no implementation reaches redis → EXTERNAL_LEAKAGE_IN_CODE naming the missing reach', async () => {
     const r = await sb.run(['validate'], fresh(habitly({ portal: { body: '', tail: "import Redis from 'ioredis';\nvoid Redis;" } })));
-    expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
-    expect(r.all).toContain('which no implementation binds');
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
+    expect(r.all).toContain('which no implementation reaches');
   });
-  it('control: the same import in the Store that binds postgres is its home', async () => {
-    const dir = fresh(habitly({ storeTechnologies: ['postgres'] }));
+  it('control: the same import in the Store that reaches postgres is its home', async () => {
+    const dir = fresh(habitly({ storeReaches: ['postgres'] }));
     writeFile(dir, 'src/habit-store.ts', `import pg from 'pg';\nvoid pg;\n${STORE_FILE}`);
     const r = await sb.run(['validate'], dir);
-    expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
   });
 });
 
