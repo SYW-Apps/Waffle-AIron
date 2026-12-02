@@ -1269,8 +1269,11 @@ methods:
           Report the problem as a warning under its own code (TYPE_EXPRESSION_INVALID,
           TYPE_POSITION_INVALID, TYPE_FORM_UNSUPPORTED or TYPE_NOT_NEUTRAL) on the spec holding it,
           at the method or field its path names, with the position's text, what is wrong and the
-          replacement it names — a warning on load whatever the code, since the writer already
-          refuses each of them at write time
+          replacement it names — except a bare generic head with no arguments that is also, ignoring
+          case, a type id of this project or a name an external or member exports (ctx.importOfName,
+          ctx.importHint): that one names the type it most likely means and says to rename it
+          (sdd_rename_type) and reference the new id, never the generic form — a warning on load
+          whatever the code, since the writer already refuses each of them at write time
         type: local
       - stepNumber: 4
         description: For each recorded respelling
@@ -2051,4 +2054,4 @@ methods:
     exportedVia: externalLinksRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-01T20:19:39.264Z'
+updatedAt: '2026-12-02T00:25:39.057Z'
