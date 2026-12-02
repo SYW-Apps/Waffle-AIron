@@ -74,4 +74,19 @@ describe('sim: reference_finder.collect across the family', () => {
   it('judges the impact as the family, the widest place a reference sits', () => {
     expect(collect('shop_api_portal.getPayment').impact).toBe('family');
   });
+
+  it("bound at the consumer, places the consumer's own references in the consumer, never in the producer it names", () => {
+    setProjectRoot(path.join(root, 'services', 'payments'));
+    invalidateSpecCache();
+    try {
+      const result = collect('shop-platform::shop-api');
+      expect(result.target).not.toBeNull();
+      const own = result.references.filter((r) => !r.fromSpec.includes('::'));
+      expect(own.length).toBeGreaterThan(0);
+      expect(own.every((r) => r.place.project === 'payments_svc')).toBe(true);
+    } finally {
+      setProjectRoot(root);
+      invalidateSpecCache();
+    }
+  });
 });

@@ -548,9 +548,13 @@ methods:
       written. A generic named bare, without its type arguments, names its canonical form with a
       placeholder for them: `Promise` advises `async T` (async is a returns prefix, never a generic:
       `async<T>` is not in the grammar), `Option` advises `T?`, and any other generic its form with
-      `<...>`. A text that is a valid type followed by a trailing note — the longest prefix that
-      parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which is
-      never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the type that
+      `<...>`. When that bare name is also, ignoring case, the id of a type of this project or a
+      name an external or member exports (imported or not), the text most likely means that type,
+      which type vocabulary shadows: the message names it and says to rename it (sdd_rename_type)
+      and reference the new id, and never advises the generic form, which would write a different,
+      validating shape. A text that is a valid type followed by a trailing note — the longest prefix
+      that parses, followed by a remainder starting with `(`, an em or en dash, ` - ` or `;`, which
+      is never parsed itself — is still TYPE_EXPRESSION_INVALID, and its message names the type that
       precedes the note in its canonical spelling, exactly as `returns` would store it, and says to
       move the note into the description; when that type names a legacy builtin with no neutral
       meaning, it is still shown canonical around that name — `Result<Uuid, E>` reads `result<Uuid,
@@ -983,4 +987,4 @@ methods:
           carries credentials — it would be rendered as a clickable link
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-01T20:15:22.263Z'
+updatedAt: '2026-12-02T00:25:31.792Z'

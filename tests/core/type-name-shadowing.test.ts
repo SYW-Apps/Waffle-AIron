@@ -80,3 +80,23 @@ describe('UNUSED_TYPE over positions that do not parse', () => {
     });
   });
 });
+
+describe('a bare generic head that is also a type of this project', () => {
+  const param = (type: string): string => `    params:\n      - name: x\n        type: "${type}"\n        description: the input\n`;
+
+  it('names that type and the rename, never the generic form', () => {
+    withProject({ types: ['record'], params: param('Record') }, (issues) => {
+      const hit = issues.find((i) => i.code === 'TYPE_EXPRESSION_INVALID');
+      expect(hit?.message).toContain('Rename the type "record" of this project (sdd_rename_type)');
+      expect(hit?.message).toContain('Do not write map<...>');
+    });
+  });
+
+  it('keeps the generic advice when no type carries the name', () => {
+    withProject({ types: ['invoice'], params: param('Record') }, (issues) => {
+      const hit = issues.find((i) => i.code === 'TYPE_EXPRESSION_INVALID');
+      expect(hit?.message).toContain('Write map<...> instead');
+      expect(hit?.message).not.toContain('sdd_rename_type');
+    });
+  });
+});

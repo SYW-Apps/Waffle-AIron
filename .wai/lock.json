@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "c4d297f153f8f62aff5feb34a5c5bbe585bef89ef77ff8e0ea9a7f14a91af71d"
+    "digest": "dc4d8f2546d127391a197e88c1a28acd6e08bb5c526f21aaf5c276ff7d31ac22"
   },
-  "lockedAt": "2026-12-01T23:20:12.309Z",
+  "lockedAt": "2026-12-02T00:42:35.026Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.22",
+  "validatorVersion": "7.0.0-dev.23",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -514,7 +514,7 @@
     ".wai/specs/implementations/instance_identity_store_impl.yaml": "7caa6bf399ffe082ded2c26bf5c662806b3f99c11b08b309e412a1940fe9228d",
     ".wai/specs/implementations/instance_upgrade_impl.yaml": "17b9fbb3239d4f0dfe88fd1697fee14c3d6a6ddfea1a0f0c426fa53a620e066f",
     ".wai/specs/implementations/instance_version_store_impl.yaml": "6828e781cd93738981e4c9aaf74ab7fac9b805952668d1777cd34333581242c6",
-    ".wai/specs/implementations/integrity_rules_impl.yaml": "1fb18c794c474ceaa20bf0f9c4fe0a129746939f6e9f8f06273cbfca6ac0de6e",
+    ".wai/specs/implementations/integrity_rules_impl.yaml": "2743169e4fa11a2af5c7ec05d2fcf198392c6cd76baa3400ac58b6fc46000232",
     ".wai/specs/implementations/intrinsic_rules_impl.yaml": "c1ee5dc8e30fa361fd31bd97a3a9855e8544cf01351a266d38705e955b879a68",
     ".wai/specs/implementations/landscape_graph_impl.yaml": "da1ca9ee3401b3cc27941a9534e66f0d585e575c4db2e3b43bd80443b575477e",
     ".wai/specs/implementations/landscape_orchestrator_impl.yaml": "3b6f8f639efc4bab2aad73ae953c0eae69c3729f8167d5369bb4f22e1e576935",
@@ -871,7 +871,7 @@
     ".wai/specs/interfaces/iinstance_identity_store.yaml": "2e3600d867dff18af766fe36cbacd3eec396afdb2630149b8b7a4f93f068f245",
     ".wai/specs/interfaces/iinstance_upgrade.yaml": "8b22a11308942f9ba32a0c3478c22553b9f0428c3b5e6588a8ce9606a774a91f",
     ".wai/specs/interfaces/iinstance_version_store.yaml": "1650cacad1babb73f5bbc2adc5c716a5b8cad5018a98e5907a915c9d84b218fc",
-    ".wai/specs/interfaces/iintegrity_rules.yaml": "32854b126d4974d185d5cf370d17a53bf6cc62abdd4f876f95493b142ca75bb2",
+    ".wai/specs/interfaces/iintegrity_rules.yaml": "ffa4cb363b79b2dde5f3bc8879eafcef5fe21f6292dd315d08b86673b1c95ef3",
     ".wai/specs/interfaces/iintrinsic_rules.yaml": "34ce67f4e0f4c2f7a0010a57d5ebe6ed2efc6d3650368817bad63a3471e07849",
     ".wai/specs/interfaces/ilandscape_graph.yaml": "9732a5604ea9557516b2e3b85a901b5d2108c4c77c77fa78f0f9029a6560c57c",
     ".wai/specs/interfaces/ilandscape_orchestrator.yaml": "9fd4d4499025aaed299f613de3d0f69fad8ef8a79ca996f89c106331efa7628c",
@@ -1878,13 +1878,13 @@
   },
   "parts": {
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "cf8d2ad5e99b68a0dca95226a6e5022ead2e466b7c718d8cd813c20742164e82",
+    "design": "b21e519c5da0e8abb5797c8e8bbfcb4dea8c7c18cddd54cea877893e0d6ece61",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.22",
+      "validatorVersion": "7.0.0-dev.23",
       "doctrineDigest": "b77b4b97e61fd5a7d1b8f3d6b2fdc5360a0590f7277c616743dbdd76c548d7c7",
       "grade": "exact"
     },
