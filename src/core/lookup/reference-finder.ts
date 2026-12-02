@@ -235,6 +235,13 @@ function mention(text: string | undefined, ids: string[], names: string[]): 'lin
  * gather the design's references, the code's and the tests', join them, and
  * read the waivers and the impact.
  */
+/** The bound project's id, as the search names it: the family's root node, else the folder name. */
+function boundProjectId(): string {
+  const family = projectFamily();
+  const own = family.nodes.find((n) => n.namespace === '') ?? family.nodes[0];
+  return own?.id ?? own?.name ?? path.basename(getProjectRoot());
+}
+
 export function collect(target: string, includeText?: boolean): LookupReferencesResult {
   // Step 1: search for the target.
   const found = find(target, 10);
@@ -248,8 +255,9 @@ export function collect(target: string, includeText?: boolean): LookupReferences
 
   // Step 4: the spec index.
   const index = scanAllSpecs();
-  // The search placed every match in its project already.
-  const project = top.place.project;
+  // Every reference the walk finds sits in the BOUND project's tree (a member's spec is relabelled
+  // below), never in the target's project: a qualified target (alias::name) lives elsewhere.
+  const project = boundProjectId();
   const subject = subjectOf(index, top);
 
   // Step 5: the design's references through the index's own walk.
