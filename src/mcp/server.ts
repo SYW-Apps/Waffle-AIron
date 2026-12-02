@@ -3068,7 +3068,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ entry: ExternalSystem; dryRun?: boolean }>(server,
     'sdd_set_external_system',
     {
-      description: 'Add or replace one entry of the project\'s catalogue of external systems — something the design reaches but does not build (a library, a service, a partner\'s system, a program it runs). Its id is the name a reach declares; kind is library | api | partner | tool; docs is a link; matches are the distinctive tokens the leakage checks police (the id when omitted — never an intent word the design uses anyway); packages are the package names its code is imported by; versions are labels each with an optional status (current | deprecated | retired) and docs link, and when any is listed a reach names one (`postnl@v5`). Never the project\'s own code: an id naming one of its subsystems, members or externals is refused. The catalogue is outside every approval, so nothing re-opens. The answer is the receipt: added, updated or unchanged, the entry\'s file, and the implementations that reach it.',
+      description: 'Add or replace one entry of the project\'s catalogue of external systems — something the design reaches but does not build (a library, a service, a partner\'s system, a program it runs). Its id is the name a reach declares; kind is library | api | partner | tool; docs is a link; matches are the distinctive tokens the leakage checks police (the id when omitted — never an intent word the design uses anyway); packages are the package names its code is imported by; versions are labels each with an optional status (current | deprecated | retired) and docs link, and when any is listed a reach names one (`postnl@v5`). Never the project\'s own code: an id naming one of its subsystems, members or externals is refused. A reached entry\'s tokens are part of the approval (changing them re-opens it, as tuning a design rule does); its name, kind, docs and versions are read live, and a shared catalogue folder\'s entries never enter it. The answer is the receipt: added, updated or unchanged, the entry\'s file, and the implementations that reach it.',
       inputSchema: {
         entry: ExternalSystemSchema.describe('The entry to store: { id, name, kind, docs?, matches?, packages?, versions? }'),
         dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),
@@ -3087,7 +3087,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ id: string; dryRun?: boolean }>(server,
     'sdd_remove_external_system',
     {
-      description: 'Remove one entry of the project\'s catalogue of external systems. Refused while an implementation still reaches it, naming each (remove those reaches first through sdd_write_narrative or sdd_update_spec). The catalogue is outside every approval. The answer is the receipt.',
+      description: 'Remove one entry of the project\'s catalogue of external systems. Refused while an implementation still reaches it, naming each (remove those reaches first through sdd_write_narrative or sdd_update_spec). An entry nothing reaches is in no approval. The answer is the receipt.',
       inputSchema: {
         id: z.string().describe('The entry\'s id'),
         dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),

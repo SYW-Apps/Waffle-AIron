@@ -133,3 +133,41 @@ describe('packContents', () => {
     expect(after.two).not.toBe(before.two);
   });
 });
+
+describe('the catalogue in the approval', () => {
+  const POSTNL = { id: 'postnl', name: 'PostNL', kind: 'api' as const, matches: ['postnl'], packages: ['@postnl/sdk'] };
+  const withEntry = (entry: Record<string, unknown>): GateConfig => ({ ...GATE, externalSystems: [entry as never] });
+  const parts = (gate: GateConfig): Record<string, string> => approvalParts(DESIGN, builtinRules(), gate);
+
+  it('leaves a project that reaches nothing exactly as it was', () => {
+    expect(stateIdEquals(identity({ gate: { ...GATE, externalSystems: [] } }), identity())).toBe(true);
+    expect(parts(GATE)).not.toHaveProperty('catalogue');
+  });
+
+  it('moves with a reached own entry and with its tokens', () => {
+    const reached = identity({ gate: withEntry(POSTNL) });
+    expect(stateIdEquals(reached, identity())).toBe(false);
+    expect(stateIdEquals(identity({ gate: withEntry({ ...POSTNL, matches: ['post-nl'] }) }), reached)).toBe(false);
+    expect(parts(withEntry(POSTNL))).toHaveProperty('catalogue');
+  });
+
+  it('never moves with the live fields: name, kind, docs, versions, packages, token case and order', () => {
+    const reached = identity({ gate: withEntry(POSTNL) });
+    const live = { ...POSTNL, name: 'PostNL API', kind: 'partner', docs: 'https://example.test', versions: [{ id: 'v5', status: 'deprecated' }], packages: ['other'] };
+    expect(stateIdEquals(identity({ gate: withEntry(live) }), reached)).toBe(true);
+    expect(stateIdEquals(identity({ gate: withEntry({ ...POSTNL, matches: ['PostNL', 'postnl'] }) }), reached)).toBe(true);
+  });
+
+  it('states a shared folder by name, never its content', () => {
+    const shared = identity({ gate: { ...GATE, catalogueFolder: '../catalogue' } });
+    expect(stateIdEquals(shared, identity())).toBe(false);
+    expect(stateIdEquals(identity({ gate: { ...GATE, catalogueFolder: '../other' } }), shared)).toBe(false);
+  });
+
+  it('puts the entries\' own packages in the analyzer digest, not the approval', () => {
+    const base = analyzerDigest(builtinRules(), GATE);
+    expect(analyzerDigest(builtinRules(), withEntry({ ...POSTNL, packages: undefined }))).toBe(base);
+    expect(analyzerDigest(builtinRules(), withEntry(POSTNL))).not.toBe(base);
+    expect(analyzerDigest(builtinRules(), withEntry({ ...POSTNL, packages: ['@postnl/sdk-v2'] }))).not.toBe(analyzerDigest(builtinRules(), withEntry(POSTNL)));
+  });
+});

@@ -795,8 +795,11 @@ export const ProjectConfigSchema = z.object({
   /**
    * The folder holding this project's catalogue of external systems, relative
    * to the project root (`../catalogue` shares one with sibling projects).
-   * Absent: `.wai/catalogue`. Read live, like a path member, and never part of
-   * the approval. A part has none of its own: it reads its project's.
+   * Absent: `.wai/catalogue`. The key itself is policy: naming, changing or
+   * clearing it re-opens the approval. A shared folder's entries are read live;
+   * in the own folder, the tokens of the entries the project reaches enter the
+   * approval (gate_config.externalSystems). A part has none of its own: it reads
+   * its project's.
    */
   catalogue: z.string().min(1).optional(),
 

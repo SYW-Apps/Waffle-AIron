@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import { canonicalize, compareOrdinal } from '../../utils/canonical-json.js';
 import type { CompositionConfig, NetworkDeclaration, RulesConfig } from '../../models/project.js';
+import { externalSystemTokens, type ExternalSystem } from '../../models/external-systems.js';
 import type { LoadedExtensions } from '../extensions.js';
 import type { StateId } from '../statehash.js';
 import { judgesCode, type SddRule } from './types.js';
@@ -11,7 +12,7 @@ import { judgesCode, type SddRule } from './types.js';
 // The identity a lock records and every staleness check compares: ONE
 // project's own design identity digested together with its policy — the
 // project type, the design rule tuning, its `composition` block, its network
-// declaration and the packs it selects. That is the whole of what a lock
+// declaration, the packs it selects and the catalogue its reaches resolve to. That is the whole of what a lock
 // certifies. What the project consumes is not in it: wairon's built-in rules
 // (the release), a pack's content, a consumed contract and a member's approval
 // are build inputs, judged beside the approval. A release, a pack update, a
@@ -54,6 +55,39 @@ export interface GateConfig {
   network?: NetworkDeclaration | null;
   /** The packs the project selects, by name, declared version and scope. */
   selections?: PackSelectionRef[];
+  /**
+   * The catalogue folder project.yaml names, when it names one (a shared
+   * catalogue): its name is policy, its content is read live.
+   */
+  catalogueFolder?: string;
+  /**
+   * The entries of the project's OWN catalogue its own implementations reach.
+   * Their tokens enter the policy; their packages, the analyzer's digest.
+   */
+  externalSystems?: ExternalSystem[];
+}
+
+/** The catalogue policy: a named folder, or each reached own entry by id with its tokens. Undefined when there is none to state. */
+function cataloguePolicy(gate: GateConfig): { folder: string | null; systems: { id: string; tokens: string[] }[] } | undefined {
+  const systems = byKey(
+    (gate.externalSystems ?? []).map((entry) => ({
+      id: entry.id,
+      tokens: [...new Set(externalSystemTokens(entry).map((token) => token.toLowerCase()))].sort(compareOrdinal),
+    })),
+    (s) => s.id,
+  );
+  if (gate.catalogueFolder === undefined && systems.length === 0) return undefined;
+  return { folder: gate.catalogueFolder ?? null, systems };
+}
+
+/** The packages the reached own entries declare themselves, by entry id; none when no entry declares one. */
+function cataloguePackages(gate: GateConfig): { id: string; packages: string[] }[] {
+  return byKey(
+    (gate.externalSystems ?? [])
+      .filter((entry) => (entry.packages ?? []).length > 0)
+      .map((entry) => ({ id: entry.id, packages: [...new Set(entry.packages!.map((p) => p.toLowerCase()))].sort(compareOrdinal) })),
+    (s) => s.id,
+  );
 }
 
 /** Algorithm marker for the approval identity: the own design together with the policy. */
@@ -102,7 +136,9 @@ function policyIdentity(builtinRules: SddRule[], gate: GateConfig): {
   composition: CompositionConfig | null;
   network?: NetworkDeclaration;
   selections: { name: string; version: string | null; scope: string | null }[];
+  catalogue?: { folder: string | null; systems: { id: string; tokens: string[] }[] };
 } {
+  const catalogue = cataloguePolicy(gate);
   return {
     projectType: gate.projectType ?? null,
     rules: designRulesConfig(gate.rules, codeJudgedCodes(builtinRules)),
@@ -113,6 +149,8 @@ function policyIdentity(builtinRules: SddRule[], gate: GateConfig): {
       (gate.selections ?? []).map((s) => ({ name: s.name, version: s.version ?? null, scope: s.scope ?? null })),
       (s) => `${s.name}@${s.version ?? ''}#${s.scope ?? ''}`,
     ),
+    // LEFT OUT when there is no catalogue to state: a project reaching nothing keeps its identity.
+    ...(catalogue ? { catalogue } : {}),
   };
 }
 
@@ -138,8 +176,9 @@ export function computeApprovalIdentity(design: StateId, builtinRules: SddRule[]
 /**
  * approval_identity.analyzer — the digest of the code analyzer's doctrine: the
  * built-in rules that judge code (name, codes, default severities) with the
- * project's code-conformance tuning — rules.conformance and the
- * sddRuleSeverity overrides of those rules' codes. Exactly the tuning compute
+ * project's code-conformance tuning — rules.conformance, the
+ * sddRuleSeverity overrides of those rules' codes, and the packages the
+ * reached own catalogue entries declare. Exactly the tuning compute
  * leaves out, so this digest moves when the analyzer's rule set or tuning
  * does, and the approval identity does not.
  */
@@ -147,10 +186,13 @@ export function analyzerDigest(builtinRules: SddRule[], gate: GateConfig): strin
   // Steps 1-2: the code-judging rules and the project's code tuning.
   const codeCodes = codeJudgedCodes(builtinRules);
   const overrides = Object.entries(gate.rules?.sddRuleSeverity ?? {}).filter(([code]) => codeCodes.has(code));
+  const packages = cataloguePackages(gate);
   const payload = {
     rules: ruleIdentities(builtinRules.filter(judgesCode)),
     conformance: gate.rules?.conformance ?? null,
     severities: byKey(overrides, ([code]) => code).map(([code, severity]) => ({ code, severity })),
+    // LEFT OUT when no reached entry declares packages.
+    ...(packages.length > 0 ? { packages } : {}),
   };
   // Step 3.
   return digestOf(payload);
@@ -160,7 +202,7 @@ export function analyzerDigest(builtinRules: SddRule[], gate: GateConfig): strin
  * approval_identity.parts — the approval identity's halves digested ONE BY
  * ONE, in exactly the projection compute takes them in: `design`, `rules`
  * (the project type with the design rule tuning), `composition`, `network`
- * (only when declared) and `selections`. Never part of the identity's digest:
+ * (only when declared), `selections` and `catalogue` (only when stated). Never part of the identity's digest:
  * a lock records them beside it, so a later check can name the half that
  * moved. design, rules, composition and network are projected exactly as the
  * wairon 6 gate parts of the same names, so an upgrade compares them with a
@@ -176,6 +218,7 @@ export function approvalParts(design: StateId, builtinRules: SddRule[], gate: Ga
     composition: digestOf(policy.composition),
     ...(policy.network !== undefined ? { network: digestOf(policy.network) } : {}),
     selections: digestOf(policy.selections),
+    ...(policy.catalogue !== undefined ? { catalogue: digestOf(policy.catalogue) } : {}),
   };
 }
 

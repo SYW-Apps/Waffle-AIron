@@ -5,8 +5,9 @@
 // and catalogue entries.
 //
 // Holds no state: the entries live in the catalogue Store, the reaches on the
-// implementations. A catalogue write is outside every approval; the retirement
-// rewrites implementations, which is a design change.
+// implementations. Changing a reached entry's tokens re-opens the approval (the
+// approval identity states them); the retirement rewrites implementations,
+// which is a design change.
 // ---------------------------------------------------------------------------
 import * as path from 'path';
 import { files } from '../io/index.js';
@@ -113,7 +114,8 @@ function boundCatalogue(config: ProjectConfig | null): { root: string; folder: s
  * 3 significant characters, a duplicate version label, or an id that is, by
  * nameKey, one of the project's own subsystems, a member's alias or a declared
  * external's alias is refused, naming the fix. An entry equal to the stored one
- * writes nothing (unchanged). The catalogue is outside every approval.
+ * writes nothing (unchanged). Changing a reached entry's tokens re-opens the
+ * approval; its other fields are read live.
  */
 export function setExternalSystem(entry: ExternalSystem, dryRun = false): ExternalSystemChange {
   const config = projectConfigRepository.load();

@@ -550,7 +550,11 @@ vendor SDK, a service, a partner's API, a program it runs. The project lists eac
 `project.yaml` names with `catalogue:`), and an implementation declares what it uses with
 `reaches: [mysql]`, or `reaches: [postnl@v5]` when the entry lists versions. Add an entry with
 `sdd_set_external_system` (or by writing the file); `sdd_remove_external_system` removes one that
-no implementation reaches. The catalogue is outside the approval; the reaches are design.
+no implementation reaches. The reaches are design. Of the catalogue, the approval holds the
+match tokens of the entries the project reaches (narrowing them re-opens it) and the name of a
+shared folder `catalogue:` points at; names, docs links, versions and a shared folder's entries
+are read live, so marking a version deprecated warns without a re-lock. The entries' `packages`
+feed only code findings and are recorded with the analyzer, beside the approval.
 
 An entry has an `id` (the name a reach declares), a `name`, a `kind` (`library`, `api`, `partner`
 or `tool`), an optional `docs` link, `matches` (the distinctive tokens the leakage checks police;

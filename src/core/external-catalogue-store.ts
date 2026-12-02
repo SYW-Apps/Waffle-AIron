@@ -3,7 +3,8 @@
 //
 // One `<id>.yaml` file per entry in a folder the caller names (absolute). A
 // standalone read-through Store: the files are the persistence medium and every
-// read hits them. The catalogue is read live and is not part of any approval.
+// read hits them. What of it enters an approval is the approval identity's
+// call (the tokens of the entries a project reaches), never this Store's.
 // ---------------------------------------------------------------------------
 import * as path from 'path';
 import { files } from '../io/index.js';
