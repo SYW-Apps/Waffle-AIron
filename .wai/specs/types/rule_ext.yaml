@@ -57,13 +57,15 @@ fields:
       Each deprecated field a loaded pack still declares, as the extension loader recorded it
       (loaded_extensions.deprecations) — what the pack-deprecations rule reports as a notice
     optional: false
-  - name: technologyPackages
+  - name: externalSystemPackages
     type: map<string, list<string>>
     description: >-
-      Package names loaded packs contribute per technology name
-      (loaded_extensions.technologyPackages) — what technology.packages adds to the built-in table
-      when the code twin of the leakage rule compares an import's package name
+      Package names loaded packs contribute per catalogue entry id
+      (loaded_extensions.externalSystemPackages) — what external_system.packages adds to the
+      built-in table when the code twin of the leakage rule compares an import's package name
     optional: false
+    previousNames:
+      - technologyPackages
   - name: practices
     type: list<LoadedPractice>
     description: >-
@@ -79,4 +81,4 @@ lint:
         src/core/rules/types.ts (code reaches it as RuleContext['ext']), so there is no symbol a
         sourcePath could bind.
 createdAt: '2026-07-14T18:56:56.419Z'
-updatedAt: '2026-11-27T22:48:26.805Z'
+updatedAt: '2026-12-02T17:36:50.853Z'

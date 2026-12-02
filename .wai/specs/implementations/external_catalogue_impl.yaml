@@ -1,0 +1,203 @@
+id: external_catalogue_impl
+name: External Catalogue Implementation
+description: >-
+  The catalogue workflows over the catalogue Store, the project configuration and the spec loader.
+  The technology retirement reads each implementation's raw file for the `technologies` key the
+  loader no longer knows, and re-saves through the ordinary writer, which never writes that key
+  back.
+contract: iexternal_catalogue
+sourcePath: src/core/external-catalogue.ts
+methods:
+  - name: read
+    narrative:
+      - stepNumber: 1
+        description: Load the configuration of the project at the root (the bound root when none is given)
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 2
+        description: >-
+          Resolve its catalogue folder (project_config.catalogueFolder) against the root; it is
+          required when the configuration names it
+        type: local
+      - stepNumber: 3
+        description: Read the folder whole
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: read
+      - stepNumber: 4
+        description: Answer the read, its folder written relative to the root
+        type: return
+        outcome: catalogue read
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Load the bound project's configuration
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Load the bound project's subsystems, whose ids an entry may not take
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 3
+        description: >-
+          Judge the entry: its id's form, each matches token's length, unique version labels, and an
+          id that is by nameKey no subsystem, member alias or external alias of the project
+        type: branch
+        condition: the entry is refused
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, naming every problem and its fix, writing nothing
+        type: throw
+        error: ExternalSystemRefused
+      - stepNumber: 5
+        label: read
+        description: Read the catalogue, for the stored entry with this id
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: read
+      - stepNumber: 6
+        description: Load the implementations, collecting each reach that names the entry
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 7
+        description: Equal to the stored entry, or a dry run?
+        type: branch
+        condition: the stored entry equals it, or dryRun
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Answer the receipt (unchanged, or what the write would do), writing nothing
+        type: return
+        outcome: receipt without a write
+      - stepNumber: 9
+        label: write
+        description: Write the entry
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: write
+      - stepNumber: 10
+        description: >-
+          Answer the receipt: added or updated, the file, the entry before and after, the
+          implementations reaching it
+        type: return
+        outcome: receipt
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Load the bound project's configuration, for its catalogue folder
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Read the catalogue
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: read
+      - stepNumber: 3
+        description: Load the implementations, collecting each reach that names the entry
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 4
+        description: Unknown id, or still reached?
+        type: branch
+        condition: the catalogue holds no such entry, or an implementation reaches it
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, naming the ids the catalogue holds or each reaching implementation, writing
+          nothing
+        type: throw
+        error: ExternalSystemRefused
+      - stepNumber: 6
+        label: remove
+        description: Remove the entry's file unless this is a dry run
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: remove
+      - stepNumber: 7
+        description: 'Answer the receipt: removed, the entry before'
+        type: return
+        outcome: receipt
+  - name: retireTechnologies
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Load the bound project's configuration: its catalogue folder, whether it names one
+          (shared), and its member and external aliases
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Load the bound project's subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 3
+        description: Read the catalogue, for entries that already hold an id
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: read
+      - stepNumber: 4
+        description: Load the bound project's own implementations
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 5
+        description: For each implementation
+        type: loop
+        loopKind: forEach
+        over: the bound project's own implementations
+        endStep: 8
+      - stepNumber: 6
+        description: Resolve its stored file
+        type: call
+        targetComponent: spec_loader
+        targetMethod: implementationPath
+      - stepNumber: 7
+        description: Read the file's raw text
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 8
+        label: gathered
+        description: >-
+          Parse it as YAML and collect its `technologies` entries (a bare name, or the name and
+          matches of `{ name, matches }`), grouped by nameKey across implementations
+        type: local
+      - stepNumber: 9
+        description: >-
+          Decide each technology's outcome — own_code, language, platform, else moved to the entry
+          of its slug id (kept when the catalogue holds it, else proposed with the declared name,
+          kind library and its matches) — and each implementation's new reaches
+        type: local
+      - stepNumber: 10
+        description: Applying?
+        type: branch
+        condition: apply
+        onFalseStep: 13
+      - stepNumber: 11
+        description: Write each proposed entry into the project's own catalogue, unless the folder is shared
+        type: call
+        targetComponent: external_catalogue_store
+        targetMethod: write
+      - stepNumber: 12
+        description: >-
+          Re-save each rewritten implementation through the ordinary writer, its reaches set and the
+          technologies key gone
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveImplementationSpec
+      - stepNumber: 13
+        label: answer
+        description: >-
+          Answer the retirement: every technology with its outcome, entry and message, and the
+          implementations rewritten
+        type: return
+        outcome: retirement
+status: complete
+createdAt: '2026-12-02T17:40:06.275Z'
+updatedAt: '2026-12-02T17:47:17.404Z'

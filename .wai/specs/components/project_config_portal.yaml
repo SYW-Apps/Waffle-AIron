@@ -12,6 +12,7 @@ owns: []
 dependsOn:
   - core_orchestrator
   - project_config_repository
+  - external_catalogue
 transport: InProcess
 invokedBy:
   kind: entry
@@ -20,4 +21,4 @@ invokedBy:
     re-exports the core barrel) and read or change the project configuration in their own process
 status: complete
 createdAt: '2026-09-25T17:32:51.511Z'
-updatedAt: '2026-10-06T19:13:31.280Z'
+updatedAt: '2026-12-02T17:40:21.448Z'

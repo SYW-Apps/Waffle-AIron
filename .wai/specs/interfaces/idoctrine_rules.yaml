@@ -579,12 +579,12 @@ methods:
       verb: its contract is complete. An abstraction's own L4 carries code linkage only, the
       sourcePath of the file declaring the interface, trait or Protocol and, per method, the symbol
       naming the member (an abstraction's implementation has no symbol of its own): no narrative,
-      intent, calls or technologies, because its methods are realized by declaration and its
-      behaviour lives in the implementers. In a language or codebase that uses one, an abstract
-      class is such a declaration too, whatever constructor, helpers or default bodies it also
-      holds: the design reads only the signatures it declares for the contract's methods, and never
-      models a body there or lets an implementer inherit one, since each implementer realizes every
-      method of its contract in its own code (UNREALIZED_METHOD otherwise).
+      intent, calls or reaches, because its methods are realized by declaration and its behaviour
+      lives in the implementers. In a language or codebase that uses one, an abstract class is such
+      a declaration too, whatever constructor, helpers or default bodies it also holds: the design
+      reads only the signatures it declares for the contract's methods, and never models a body
+      there or lets an implementer inherit one, since each implementer realizes every method of its
+      contract in its own code (UNREALIZED_METHOD otherwise).
     signature: 'abstractionShape(ctx: RuleContext): void'
     returns: void
     params:
@@ -601,7 +601,7 @@ methods:
       - code: ABSTRACTION_HAS_BEHAVIOUR
         severity: error
         summary: >-
-          An abstraction's L4 carries a narrative, an intent, calls or technologies: it carries code
+          An abstraction's L4 carries a narrative, an intent, calls or reaches: it carries code
           linkage only
   - name: abstractions
     description: >-
@@ -723,4 +723,4 @@ methods:
           code only an implementer declares is its own and is never reported
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-11-22T22:54:22.974Z'
+updatedAt: '2026-12-02T17:43:22.620Z'

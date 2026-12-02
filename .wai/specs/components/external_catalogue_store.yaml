@@ -1,0 +1,17 @@
+id: external_catalogue_store
+name: External Catalogue Store
+description: >-
+  A project's catalogue of external systems: the folder holding one `<id>.yaml` file per entry
+  (`.wai/catalogue` unless project.yaml names another folder under `catalogue`, which may be shared
+  by several projects). Reads every entry of a folder, and writes or removes one. A standalone
+  read-through Store: the files are the persistence medium and every read hits them. The catalogue
+  is read live and is not part of any approval — the reaches that name its entries are.
+subsystem: sdd_core
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-02T17:33:29.139Z'
+updatedAt: '2026-12-02T17:33:29.837Z'

@@ -330,7 +330,28 @@ methods:
         type: call
         targetComponent: spec_maintenance_portal
         targetMethod: deriveParams
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the write to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: setExternalSystem
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Forward the removal to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: removeExternalSystem
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Forward the read to the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: readCatalogue
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T22:14:59.488Z'
+updatedAt: '2026-12-02T17:41:25.306Z'

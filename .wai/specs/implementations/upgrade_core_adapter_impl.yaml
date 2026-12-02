@@ -105,6 +105,13 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: declareExternal
+  - name: retireTechnologies
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: retireTechnologies
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-11-27T22:43:54.248Z'
+updatedAt: '2026-12-02T17:42:25.585Z'

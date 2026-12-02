@@ -2,19 +2,21 @@ kind: value-object
 id: allow_relocation
 name: AllowRelocation
 description: >-
-  One allow the doctor's allow relocation moves to where a wairon release now reports its finding,
-  keeping the author's decision and reason. Two moves are known. (1) A component allow of
-  UNUSED_METHOD: wairon 6.0.0 moved that code from the component to the contract, at the method, and
-  nothing moved the allows, so one left on the component covers nothing since. It is moved as one
-  allow per contract method the run reports UNUSED_METHOD at (only the method the allow named, when
-  it named one), each with the allow's reason. An allow none of whose methods fire is left where it
-  is: nothing is moved onto a method that is called. Left, it is either stale (its methods are
-  called, so its author removes it) or waiting on its component: a component nothing reaches reports
-  UNUSED_COMPONENT once and never its methods, so its methods fire nothing while it stays unreached,
-  and the allow's decision is still wanted — about the component, not to be removed. (2) A recoded
-  allow: an allow of a code that a code declaring a recode transition from it (RuleCode.recodedFrom)
-  now fires in place of, at the same spec and site, is retargeted to that code in place, keeping its
-  `at` and reason. Only declared transitions are retargeted.
+  One allow (or severity) the doctor's allow relocation moves to where a wairon release now reports
+  its finding, keeping the author's decision and reason. Three moves are known. (1) A component
+  allow of UNUSED_METHOD: wairon 6.0.0 moved that code from the component to the contract, at the
+  method, and nothing moved the allows, so one left on the component covers nothing since. It is
+  moved as one allow per contract method the run reports UNUSED_METHOD at (only the method the allow
+  named, when it named one), each with the allow's reason. An allow none of whose methods fire is
+  left where it is: nothing is moved onto a method that is called. Left, it is either stale (its
+  methods are called, so its author removes it) or waiting on its component: a component nothing
+  reaches reports UNUSED_COMPONENT once and never its methods, so its methods fire nothing while it
+  stays unreached, and the allow's decision is still wanted — about the component, not to be
+  removed. (2) A recoded allow: an allow of a code that a code declaring a recode transition from it
+  (RuleCode.recodedFrom) now fires in place of, at the same spec and site, is retargeted to that
+  code in place, keeping its `at` and reason. (3) A recoded severity: a severity the project sets
+  for such a code is re-keyed to the new code with its reason. Only declared transitions are
+  retargeted or re-keyed.
 subsystem: sdd_core
 fields:
   - name: component
@@ -63,9 +65,16 @@ fields:
       For a recoded allow, the code it is retargeted to at the same spec and site, keeping its `at`
       and reason; absent for an UNUSED_METHOD move
     optional: true
+  - name: severity
+    type: string
+    description: >-
+      For a severity move (3), the level the project sets (error, warning, notice or off), re-keyed
+      from `code` to `recodedTo` in rules.sddRuleSeverity with its severityReasons entry as
+      `reason`; `component` is then project.yaml and no `at` is named. Absent for an allow
+    optional: true
 methods: []
 sourcePath: src/core/allow-relocation.ts
 previousIds:
   - method_allow_relocation
 createdAt: '2026-11-29T23:12:18.894Z'
-updatedAt: '2026-12-01T20:13:17.794Z'
+updatedAt: '2026-12-02T17:43:14.626Z'

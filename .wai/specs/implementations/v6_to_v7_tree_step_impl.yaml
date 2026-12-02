@@ -161,6 +161,18 @@ methods:
           external and no pack writes none
         type: local
       - stepNumber: 20
+        description: >-
+          Plan the retirement of wairon 6's `technologies` with apply false: each technology an
+          implementation declares becomes a reach of a catalogue entry (written into the project's
+          catalogue, or proposed for a shared one's owner) or is dropped as own code, a language or
+          a platform capability, each named; a design change, so a project whose implementations
+          declared any reads stale until one re-lock (wairon 6's digests included the key, so its
+          approval was not carried for those specs anyway). A project whose implementations declare
+          none plans nothing here
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: retireTechnologies
+      - stepNumber: 21
         description: 'Answer the plan: its changes in order, and what is reported for an author'
         type: return
         outcome: StepPlan
@@ -267,6 +279,13 @@ methods:
         targetComponent: v6_lock_file_adapter
         targetMethod: removeFile
       - stepNumber: 18
+        description: >-
+          Retire the `technologies` on the rehearsal root with apply true, after the lock files are
+          written, so the approval comparison above read the tree as wairon 6 left it
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: retireTechnologies
+      - stepNumber: 19
         description: Done
         type: return
         outcome: written
@@ -320,4 +339,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-11-28T23:54:51.453Z'
+updatedAt: '2026-12-02T17:42:27.955Z'

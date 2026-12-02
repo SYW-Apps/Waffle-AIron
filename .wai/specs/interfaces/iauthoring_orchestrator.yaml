@@ -59,8 +59,8 @@ methods:
   - name: moveMethods
     description: >-
       Move methods from one component to another as one gated write: lift each method's contract and
-      its implementation (narrative, calls, sourcePath, technologies) onto the target, re-point
-      every reference that named the old home, and judge the RESULT before anything reaches disk. A
+      its implementation (narrative, calls, sourcePath, reaches) onto the target, re-point every
+      reference that named the old home, and judge the RESULT before anything reaches disk. A
       component of another project is refused first (crossProjectWriteRefusal). The judgement is the
       point — a rename changes identity and can stay mechanical, but a move changes which component
       owns behaviour, which is exactly what the stereotype and dependency rules judge. The move is
@@ -217,4 +217,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-01T20:17:40.231Z'
+updatedAt: '2026-12-02T17:45:15.478Z'

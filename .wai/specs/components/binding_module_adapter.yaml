@@ -8,8 +8,8 @@ description: >-
   never specs; containment-checked within the project root. A declaration reader of its own, at the
   pattern grade: a binding module is a declaration file (signatures and shapes, no logic), so it
   reads TypeScript and JavaScript declarations by their syntax without the compiler, which stays the
-  source analysis adapter's technology; a file in any other language is answered unsupported, never
-  guessed at.
+  external system the source analysis adapter reaches; a file in any other language is answered
+  unsupported, never guessed at.
 subsystem: sdd_validator
 componentType: Adapter
 owns: []
@@ -17,4 +17,4 @@ dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-10-08T08:21:40.288Z'
-updatedAt: '2026-10-31T23:24:48.379Z'
+updatedAt: '2026-12-02T17:45:24.985Z'

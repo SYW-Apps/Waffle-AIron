@@ -333,6 +333,26 @@ methods:
         description: Answer the revision and write nothing
     guarantees:
       - idempotent
+  - name: readCatalogue
+    description: >-
+      Published read: the catalogue of external systems of the project at a root (the bound root
+      when omitted) — forward to external_catalogue.read.
+    signatureFrom: external_catalogue.read
+    guarantees:
+      - idempotent
+    effect: read
+  - name: setExternalSystem
+    description: >-
+      Published write: add or replace one entry of the bound project's catalogue — forward to
+      external_catalogue.setExternalSystem. Outside every approval.
+    signatureFrom: external_catalogue.setExternalSystem
+    effect: write
+  - name: removeExternalSystem
+    description: >-
+      Published write: remove one entry of the bound project's catalogue, refused while an
+      implementation reaches it — forward to external_catalogue.removeExternalSystem.
+    signatureFrom: external_catalogue.removeExternalSystem
+    effect: write
 status: complete
 createdAt: '2026-09-25T17:33:06.947Z'
-updatedAt: '2026-11-14T16:10:12.526Z'
+updatedAt: '2026-12-02T17:48:06.153Z'

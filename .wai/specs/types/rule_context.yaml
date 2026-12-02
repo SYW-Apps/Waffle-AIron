@@ -587,6 +587,31 @@ methods:
       IMPORT_SHADOWED_BY_LOCAL, an error, already. Read by the type-ref-scope rule to tell that a
       local type hides a name a glob import brings in. Pure over the alias table the context already
       holds.
+  - name: catalogueOf
+    signature: 'catalogueOf(specId: string): catalogue_read'
+    params:
+      - name: specId
+        type: string
+        description: A spec key of the run's scan
+    returns: catalogue_read
+    description: >-
+      The catalogue of external systems of the project that owns a spec key (projectOf; a part's
+      spec reads its project's), as the validator read it once per project before the run from that
+      project's catalogue folder (project_config.catalogueFolder): the entries and the files that
+      did not read. An empty catalogue for a project with no folder. Pure over what was read.
+  - name: externalSystemOf
+    signature: 'externalSystemOf(specId: string, id: string): external_system?'
+    params:
+      - name: specId
+        type: string
+        description: A spec key of the run's scan
+      - name: id
+        type: string
+        description: A catalogue entry id, as a reach names it
+    returns: external_system?
+    description: >-
+      The entry with this id in the catalogue of the spec's project (catalogueOf), matched exactly;
+      none when that catalogue holds no such entry. Pure over what was read.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-01T21:10:23.045Z'
+updatedAt: '2026-12-02T17:36:39.431Z'

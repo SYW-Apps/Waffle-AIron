@@ -243,6 +243,15 @@ methods:
     params: []
     guarantees:
       - idempotent
+  - name: readCatalogue
+    description: >-
+      Forward to project_config_portal.readCatalogue: the bound project's catalogue of external
+      systems, which the design export carries as externalSystems.
+    signature: 'readCatalogue(): catalogue_read'
+    returns: catalogue_read
+    params: []
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-07-10T23:14:05.167Z'
-updatedAt: '2026-11-28T00:20:19.178Z'
+updatedAt: '2026-12-02T17:44:43.321Z'

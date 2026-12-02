@@ -448,6 +448,13 @@ methods:
         type: call
         targetComponent: spec_maintenance_portal
         targetMethod: describeMember
+  - name: retireTechnologies
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: retireTechnologies
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T20:12:54.018Z'
+updatedAt: '2026-12-02T17:42:00.943Z'

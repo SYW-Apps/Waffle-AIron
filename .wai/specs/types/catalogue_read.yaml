@@ -1,0 +1,25 @@
+kind: value-object
+id: catalogue_read
+name: CatalogueRead
+description: >-
+  A project's catalogue as one read found it: the folder it was read from, the entries that read,
+  and the files that did not. A folder that does not exist reads as an empty catalogue with no
+  problem; a folder the configuration names explicitly and that does not exist is one problem.
+fields:
+  - name: folder
+    type: string
+    description: The catalogue folder it was read from, as the caller named it
+    optional: false
+  - name: entries
+    type: list<external_system>
+    description: The entries that read, ordered by id
+    optional: false
+  - name: problems
+    type: list<catalogue_problem>
+    description: The files that did not read, ordered by file
+    optional: false
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: CatalogueRead
+createdAt: '2026-12-02T17:33:19.624Z'
+updatedAt: '2026-12-02T17:33:57.291Z'

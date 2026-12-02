@@ -93,7 +93,7 @@ methods:
           languages, its patterns by id and version, its guarantee tokens, its assertions by
           fullCode, and its rules by name, each with its codes and default severities — every list
           codepoint-sorted. Leave out its skills and instructions (agent-facing prose that cannot
-          change a verdict) and its technology packages (they feed only code findings)
+          change a verdict) and its external system packages (they feed only code findings)
         type: local
       - stepNumber: 2
         description: Digest each pack's projection with sha256, in hex, over its canonical form
@@ -108,4 +108,4 @@ previousIds:
   - gate_identity_impl
 status: complete
 createdAt: '2026-09-15T17:55:53.605Z'
-updatedAt: '2026-11-19T21:53:24.646Z'
+updatedAt: '2026-12-02T17:45:29.780Z'

@@ -172,6 +172,14 @@ fields:
       Which pack practices apply where: the project, subsystems, components and agent roles. Outside
       the approval: changing it never asks for a re-lock.
     optional: true
+  - name: catalogue
+    type: string
+    description: >-
+      The folder holding this project's catalogue of external systems, relative to the project root
+      (`../catalogue` to share one with sibling projects). Absent: `.wai/catalogue`. Read live, like
+      a path member, and never part of the approval. A part has none of its own: it reads its
+      project's.
+    optional: true
 methods:
   - name: declaredPackNames
     signature: 'declaredPackNames(): string[]'
@@ -276,6 +284,14 @@ methods:
       The enabled target types whose tool gets the wairon MCP server and the built-in skills from
       the wairon plugin (`via: plugin`), in declaration order: the targets wairon writes neither
       into the project for. Empty when no target names the plugin.
+  - name: catalogueFolder
+    signature: 'catalogueFolder(): string'
+    params: []
+    returns: string
+    description: >-
+      The catalogue folder relative to the project root: `catalogue` when it is set, else
+      `.wai/catalogue`.
+    symbol: catalogueFolder
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-11-21T16:16:48.866Z'
+updatedAt: '2026-12-02T17:34:13.170Z'

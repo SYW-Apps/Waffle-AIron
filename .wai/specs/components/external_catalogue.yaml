@@ -1,0 +1,20 @@
+id: external_catalogue
+name: External Catalogue
+description: >-
+  The workflows over a project's catalogue of external systems: read the catalogue of a project (its
+  folder from its configuration), add or replace an entry and remove one (refused while an
+  implementation still reaches it), and retire wairon 6's `technologies` into reaches and catalogue
+  entries. Holds no state: the entries live in the catalogue Store, the reaches on the
+  implementations. A catalogue write is outside every approval; the retirement rewrites
+  implementations, which is a design change.
+subsystem: sdd_core
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - external_catalogue_store
+  - project_config_repository
+  - spec_loader
+  - files_adapter
+status: complete
+createdAt: '2026-12-02T17:39:25.560Z'
+updatedAt: '2026-12-02T17:39:26.225Z'

@@ -135,11 +135,11 @@ methods:
         description: >-
           Project each interface (methods with params and returns as DesignTypeRefs, the derived
           signature, signatureType when it names a signature type, effect, guarantees, invokedBy,
-          the endpoint as declared, previousNames as formerly), each implementation (technologies by
-          name, sourcePath, per method its effective detail, intent, calls and narrative steps with
-          targets and credential sources as keys) and each type (fields, pure methods, a signature's
-          params and returns, enum values in order, holds, invariants, componentClass, persistence
-          mapping, previousIds as formerly, and its group key)
+          the endpoint as declared, previousNames as formerly), each implementation (reaches as
+          written, sourcePath, per method its effective detail, intent, calls and narrative steps
+          with targets and credential sources as keys) and each type (fields, pure methods, a
+          signature's params and returns, enum values in order, holds, invariants, componentClass,
+          persistence mapping, previousIds as formerly, and its group key)
         type: local
       - stepNumber: 20
         description: >-
@@ -149,16 +149,22 @@ methods:
         type: local
       - stepNumber: 21
         description: >-
+          Read the bound project's catalogue of external systems and attach its entries as
+          externalSystems, ordered by id (a file that did not read is left out: validate reports it)
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 22
+        description: >-
           Leave out what is not this project's design: a member project's specs (ids carrying its
           namespace; the member is a dependency, never inlined), lint allows, conformance tiers,
           symbol, exportedVia and router, simPath, finding declarations, createdAt and updatedAt.
           Keep ext untouched under each pack's key. Then sort every element list and the
           dependencies by key, keep inner lists in declared order, and stamp format `wairon-design`,
-          the formatVersion (2.1: 2.0 was the reachability model's MAJOR, which removed the listener
-          mounts and portalType and narrowed invokedBy to entry and runtime; 2.1 adds detailStated
-          to each method body) and the generating wairon version
+          the formatVersion (3.0, as design_export.formatVersion lists its history) and the
+          generating wairon version
         type: local
-      - stepNumber: 22
+      - stepNumber: 23
         description: Return the design export
         type: return
         outcome: DesignExport
@@ -210,4 +216,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-01T22:15:35.187Z'
+updatedAt: '2026-12-02T17:44:48.073Z'

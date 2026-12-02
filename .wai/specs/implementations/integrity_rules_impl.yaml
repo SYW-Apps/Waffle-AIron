@@ -2052,6 +2052,85 @@ methods:
         type: local
     symbol: check
     exportedVia: externalLinksRule
+  - name: externalReaches
+    sourcePath: src/core/rules/integrity/external-reaches.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          For each project of the run that has a catalogue (ctx.catalogueOf on its L0), report each
+          problem the read met as EXTERNAL_CATALOGUE_INVALID (error) on that project's L0, naming
+          the file and the problem's message
+        type: loop
+        loopKind: forEach
+        over: the run's projects
+        endStep: 2
+      - stepNumber: 2
+        label: problems
+        description: Report the project's catalogue problems, once per file
+        type: local
+      - stepNumber: 3
+        label: impls
+        description: >-
+          For each implementation that declares reaches, its contract's component resolving and not
+          abstract (an abstraction's reaches are abstraction-shape's finding)
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations
+        endStep: 12
+      - stepNumber: 4
+        description: >-
+          Read the project's catalogue (ctx.catalogueOf(impl.id)) and the project's own subsystem
+          ids, member aliases and external aliases, each by nameKey
+        type: local
+      - stepNumber: 5
+        description: For each reach, read it (external_reach.read)
+        type: loop
+        loopKind: forEach
+        over: impl.reaches
+        endStep: 12
+      - stepNumber: 6
+        description: Entry missing (or an empty id)?
+        type: branch
+        condition: the catalogue holds no entry with the reach's id
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report EXTERNAL_SYSTEM_UNKNOWN (error; draft context ctx.isImplementationDraft(impl)) on
+          the implementation at the reach, naming the catalogue folder, the nearest entry ids and
+          sdd_set_external_system; continue with the next reach
+        type: jump
+        toStep: 12
+      - stepNumber: 8
+        label: own_code
+        description: >-
+          When the entry's id is, by nameKey, a subsystem id, a member alias or an external alias of
+          the project, report EXTERNAL_SYSTEM_IS_OWN_CODE (warning) on the implementation at the
+          reach, naming which and that the project's own code is reached by dependsOn or alias::name
+        type: local
+      - stepNumber: 9
+        description: Version named?
+        type: branch
+        condition: the reach names a version
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          When external_system.version finds none (or the version is empty), report
+          EXTERNAL_VERSION_UNKNOWN (error) at the reach, naming the versions listed; continue with
+          the next reach
+        type: jump
+        toStep: 12
+      - stepNumber: 11
+        label: missing
+        description: >-
+          When the entry lists versions, report EXTERNAL_VERSION_MISSING (warning) at the reach,
+          naming the versions listed
+        type: local
+      - stepNumber: 12
+        label: reach_done
+        description: This reach is judged
+        type: local
+    symbol: check
+    exportedVia: externalReachesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-02T00:25:39.057Z'
+updatedAt: '2026-12-02T17:36:24.933Z'

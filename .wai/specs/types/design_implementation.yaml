@@ -27,10 +27,14 @@ fields:
   - name: status
     type: string
     optional: false
-  - name: technologies
+  - name: reaches
     type: list<string>
-    description: The technologies it binds to, by name
+    description: >-
+      The external systems it reaches, each as written (`<entry id>` or `<entry id>@<version>`); the
+      entries are in the document's externalSystems. Replaces 2.x's technologies
     optional: false
+    previousNames:
+      - technologies
   - name: sourcePath
     type: string
     description: Where this repository realizes it, when it does
@@ -47,4 +51,4 @@ fields:
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:22.867Z'
-updatedAt: '2026-10-04T15:39:14.529Z'
+updatedAt: '2026-12-02T17:44:26.505Z'

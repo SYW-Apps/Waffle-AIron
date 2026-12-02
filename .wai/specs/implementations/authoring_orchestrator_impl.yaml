@@ -340,7 +340,7 @@ methods:
           The findings the move brings: each error and warning the copy reports after the move that
           it did not report before, counted by code and spec (a message naming the copy's folder
           read as the project's) — an undeclared dependency call, an implementation left without its
-          method, a leaked technology. A rehearsal that throws names nothing
+          method, a leaked external system. A rehearsal that throws names nothing
         type: local
       - stepNumber: 13
         description: Did a rule refuse the move on the copy?
@@ -1070,4 +1070,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-11-26T14:33:44.531Z'
+updatedAt: '2026-12-02T17:45:18.421Z'

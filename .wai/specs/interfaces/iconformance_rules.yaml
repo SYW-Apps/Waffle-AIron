@@ -477,32 +477,34 @@ methods:
       write through it is the persistence shortcut past the other project's surface). A binding
       module an implementation declares is the sanctioned place for exactly that reach, compared by
       binding conformance, so an import written in one is never reported here. And a file importing
-      a technology's package — itself, or through the UNOWNED modules it imports (a module no
+      an external system's package — itself, or through the UNOWNED modules it imports (a module no
       component realizes, read as if inlined in its importer, transitively to a bounded depth, the
       finding naming the hops; a module a component realizes is judged as its own) — while no
-      component it realizes is that technology's home is the leak TECH_LEAKAGE refuses in the design
-      (TECH_LEAKAGE_IN_CODE): a technology's packages are its declared tokens (its name, or its
-      `matches`), the curated built-in table of the common packages its name is known by (postgres:
-      pg, postgres, @neondatabase/serverless, @vercel/postgres; mysql: mysql2, mysql; redis: redis,
-      ioredis; mongodb: mongodb, mongoose; sqlite: better-sqlite3, sqlite3; kafka: kafkajs;
-      rabbitmq: amqplib — an HTTP client is never a technology leak), and the packages a loaded pack
-      contributes for it, each compared exactly with an import's package name. A package of the
-      built-in table or of a loaded pack whose technology NO implementation binds is reported too,
-      since the design never says where that technology lives: bind it on the data-layer component
-      that owns the vendor call. Only exact-grade analyzed files participate; chained subprojects
-      validate standalone. Python files are judged for UNDECLARED_DEPENDENCY too, from the imports
-      the analyzer's signature reader read (source_file_facts.reads): `from .sibling import X`,
-      `from ..pkg.mod import X`, `import pkg.mod` and `from . import sibling`, resolved from the
-      importing file's package or any folder above it to a module or a package's `__init__.py` — a
-      Python import resolves only to a Python module, so the two languages' graphs never cross. A
-      declared edge between two components realized in Python is judged for realization on that
-      graph: an import between any file of the source and any file of the target realizes it — an
-      import of a package's `__init__.py` that no component realizes reaching every file in that
-      package's folder — and so does a call one of the source's files makes, through a field or a
-      name, of a method the target's contract declares (its code name: the verb in snake_case, or
-      the method's symbol), which is all a collaborator injected through a Protocol writes down; an
-      edge between a component read in one language and one read in the other is not judged. And a
-      declared edge whose target's own code drifted from its contract's signature
+      component it realizes is that system's home in its project is the leak EXTERNAL_LEAKAGE
+      refuses in the design (EXTERNAL_LEAKAGE_IN_CODE, recoded from TECH_LEAKAGE_IN_CODE since 7.0.0
+      at the same site): an external system's packages are its catalogue entry's tokens and
+      `packages` (external_system.packages), the curated built-in table of the common packages its
+      id or name is known by (postgres: pg, postgres, @neondatabase/serverless, @vercel/postgres;
+      mysql: mysql2, mysql; redis: redis, ioredis; mongodb: mongodb, mongoose; sqlite:
+      better-sqlite3, sqlite3; kafka: kafkajs; rabbitmq: amqplib — an HTTP client is never an
+      external system), and the packages a loaded pack contributes under its id, each compared
+      exactly with an import's package name. A package of the built-in table or of a loaded pack
+      whose system NO implementation of the project reaches is reported too, since the design never
+      says where that system lives: declare the reach on the data-layer component that owns the
+      vendor call, with its catalogue entry. Only exact-grade analyzed files participate; chained
+      subprojects validate standalone. Python files are judged for UNDECLARED_DEPENDENCY too, from
+      the imports the analyzer's signature reader read (source_file_facts.reads): `from .sibling
+      import X`, `from ..pkg.mod import X`, `import pkg.mod` and `from . import sibling`, resolved
+      from the importing file's package or any folder above it to a module or a package's
+      `__init__.py` — a Python import resolves only to a Python module, so the two languages' graphs
+      never cross. A declared edge between two components realized in Python is judged for
+      realization on that graph: an import between any file of the source and any file of the target
+      realizes it — an import of a package's `__init__.py` that no component realizes reaching every
+      file in that package's folder — and so does a call one of the source's files makes, through a
+      field or a name, of a method the target's contract declares (its code name: the verb in
+      snake_case, or the method's symbol), which is all a collaborator injected through a Protocol
+      writes down; an edge between a component read in one language and one read in the other is not
+      judged. And a declared edge whose target's own code drifted from its contract's signature
       (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM,
       UNREALIZED_PARAM) is not reported as UNREALIZED_DEPENDENCY: a port typed after the contract no
       longer matches the class, so the edge only looks stale — the drift's consequence, held under
@@ -550,11 +552,6 @@ methods:
           A Portal's code calls, or takes as a value, a write- or lifecycle-effect method of a data
           component (Repository, Index, Store, Registry) — directly or through unowned code it calls
           — the code twin of PORTAL_WRITE_SHORTCUT: mutations route through an Orchestrator
-      - code: TECH_LEAKAGE_IN_CODE
-        severity: warning
-        summary: >-
-          A source file imports a technology's package although no component it realizes binds that
-          technology — the code twin of TECH_LEAKAGE
       - code: UNREALIZED_DEPENDENCY
         severity: warning
         summary: >-
@@ -583,6 +580,11 @@ methods:
           .wai/project.yaml — a module that is gone or a name it no longer exports: a type-only
           import is erased at run time, so only a compiler would notice, and the gate reads the file
           with one
+      - code: EXTERNAL_LEAKAGE_IN_CODE
+        severity: warning
+        summary: >-
+          A source file imports an external system's package although no component it realizes is
+          that system's home in its project — the code twin of EXTERNAL_LEAKAGE
   - name: integrationSimDeclaration
     description: >-
       Rule integration-sim-declaration. Once a subsystem has adopted integration sims (its first
@@ -631,9 +633,9 @@ methods:
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
       transitively over the analyzed module set, exact grade only — must reach at least one of the
       component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (technology-boundary dependencies exempt: their
-      contract-faithful fakes are sanctioned). Execution is CI's job — this proves wiring, never
-      that the sim passes.
+      module of each direct dependsOn/owns component (a dependency whose implementations declare
+      reaches is exempt: its contract-faithful fake stands in for the external system and is
+      sanctioned). Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1532,4 +1534,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-11-30T23:59:30.229Z'
+updatedAt: '2026-12-02T17:37:56.946Z'

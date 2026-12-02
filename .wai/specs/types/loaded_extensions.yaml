@@ -68,12 +68,14 @@ fields:
       carries its own severity: every code is an error except PACK_STORE_DRIFT, a warning under
       which the pack still applies.
     optional: false
-  - name: technologyPackages
+  - name: externalSystemPackages
     type: map<string, list<string>>
     description: >-
-      Merged pack-contributed package names per technology name (lower-cased, deduped across packs)
-      — the extension half of the table technology.packages reads
+      Merged pack-contributed package names per catalogue entry id (lower-cased, deduped across
+      packs) — the extension half of the table external_system.packages reads
     optional: false
+    previousNames:
+      - technologyPackages
   - name: practices
     type: list<LoadedPractice>
     description: >-
@@ -89,4 +91,4 @@ fields:
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:07.906Z'
-updatedAt: '2026-11-27T22:48:25.877Z'
+updatedAt: '2026-12-02T17:36:51.807Z'

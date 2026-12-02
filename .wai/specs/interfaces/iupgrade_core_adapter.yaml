@@ -79,6 +79,17 @@ methods:
       Forward to project_config_portal.declareExternal: write one external declaration back into the
       bound (rehearsal) root's configuration, now naming its source.
     signatureFrom: project_config_portal.declareExternal
+  - name: retireTechnologies
+    description: >-
+      Forward to spec_maintenance_portal.retireTechnologies at the bound (rehearsal) root: plan, and
+      with apply write, the retirement of wairon 6's `technologies` into reaches and catalogue
+      entries.
+    signature: 'retireTechnologies(apply: bool): technology_retirement'
+    returns: technology_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-11-27T22:43:49.014Z'
+updatedAt: '2026-12-02T17:47:53.578Z'

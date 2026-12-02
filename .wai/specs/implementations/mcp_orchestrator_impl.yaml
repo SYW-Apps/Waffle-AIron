@@ -751,6 +751,15 @@ methods:
         targetMethod: adviseExternals
       - stepNumber: 7
         description: >-
+          Read the bound project's catalogue of external systems through the core adapter, for a
+          Catalogue section: each entry's id, kind and versions with the implementations reaching
+          it, and each file that did not read; no section when the catalogue is empty and reads
+          clean
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 8
+        description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
           subsystem (members as projects), any finding line the report itself carries counted by
@@ -759,12 +768,13 @@ methods:
           validate's to list). A report that failed to load is the explanation and is never cut. The
           whole report stays the CLI's: only this answer is cut
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
           live, drifted or could not be compared (what moved, who uses it, the fix; the pin still
-          gates)
+          gates), and the Catalogue section when the catalogue holds an entry or a file that did not
+          read (in the summary too)
         type: return
         outcome: status
     symbol: sdd_get_status
@@ -1239,6 +1249,28 @@ methods:
         description: Answer the report
         type: return
         outcome: ParamDerivationReport
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Write the entry through the core adapter, passing dryRun
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: setExternalSystem
+      - stepNumber: 2
+        description: Answer the receipt
+        type: return
+        outcome: ExternalSystemChange
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Remove the entry through the core adapter, passing dryRun
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: removeExternalSystem
+      - stepNumber: 2
+        description: Answer the receipt
+        type: return
+        outcome: ExternalSystemChange
 conformance: anchored
 lint:
   allow:
@@ -1252,4 +1284,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-01T22:15:11.740Z'
+updatedAt: '2026-12-02T17:41:36.771Z'

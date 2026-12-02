@@ -381,13 +381,15 @@ methods:
         type: local
       - stepNumber: 22
         description: >-
-          Build each technology's home: for every implementation declaring technologies, its
-          component, the components it owns and the pattern that owns it, keyed by every package the
-          technology is imported by (technology.packages over the packages loaded packs contribute:
-          its declared tokens, the built-in table's packages for its name, and the contributed ones)
-          lower-cased. Then every technology of the built-in table and of the loaded packs that no
-          implementation binds gets an EMPTY home under its packages: the design never says where it
-          lives, so every importer is outside it
+          Build each external system's home, per project: for every implementation declaring
+          reaches, for each reached entry its project's catalogue holds (ctx.externalSystemOf), its
+          component, the components it owns and the pattern that owns it, keyed by the project and
+          every package the system is imported by (external_system.packages over the packages loaded
+          packs contribute: the entry's tokens and packages, the built-in table's packages for its
+          id or name, and the contributed ones) lower-cased. Then every system of the built-in table
+          and of the loaded packs that no implementation of the project reaches gets an EMPTY home
+          in it under its packages: the design never says where it lives, so every importer is
+          outside it
         type: local
       - stepNumber: 23
         label: techLoop
@@ -404,13 +406,14 @@ methods:
         endStep: 24
       - stepNumber: 24
         description: >-
-          When the specifier's package name (`@scope/name` or its first segment) equals a technology
-          token exactly and no component realized at the file is in that technology's home, report
-          TECH_LEAKAGE_IN_CODE (warning; site `<path> -> <package>`) naming the technology and its
-          home: move the vendor call behind the component that binds it — or, for a technology with
-          an empty home, saying that no implementation binds it: bind it on the data-layer component
-          that owns the vendor call. A package reached through unowned modules names them, in order,
-          as the hops it was imported through
+          When the specifier's package name (`@scope/name` or its first segment) equals a package of
+          a home of the file's project exactly and no component realized at the file is in that
+          home, report EXTERNAL_LEAKAGE_IN_CODE (warning; site `<path> -> <package>`) naming the
+          external system and its home: move the vendor call behind the component that reaches it —
+          or, for a system with an empty home, saying that no implementation reaches it: declare the
+          reach on the data-layer component that owns the vendor call, with its catalogue entry. A
+          package reached through unowned modules names them, in order, as the hops it was imported
+          through
         type: local
       - stepNumber: 25
         label: crossProjectImports
@@ -876,13 +879,13 @@ methods:
         endStep: 10
       - stepNumber: 9
         description: >-
-          A technology boundary's fake is sanctioned, an unrealized dependency is covered by its own
-          findings, and one reached module proves the wiring (any module of the subsystem across
-          subsystems): continue with the next dependency
+          A fake standing in for an external system is sanctioned, an unrealized dependency is
+          covered by its own findings, and one reached module proves the wiring (any module of the
+          subsystem across subsystems): continue with the next dependency
         type: branch
         condition: >-
-          the private isTechBoundary(dep) is false (no implementation in
-          realization.implementationsOf(dep) declares technologies), depFiles is non-empty
+          the private reachesExternal(dep) is false (no implementation in
+          realization.implementationsOf(dep) declares reaches), depFiles is non-empty
           (modulesIn(depComp.subsystem) when depComp = ctx.componentMap.get(dep) sits in another
           subsystem, else modulesOf(dep)), and reach holds none of depFiles
         onFalseStep: 8
@@ -902,8 +905,8 @@ methods:
         description: >-
           Report UNWIRED_INTEGRATION_SIM (warning; spec impl.id; draft context
           ctx.isImplementationDraft(impl)) naming impl.simPath and every module in missing its
-          import graph does not reach: import the real modules (technology-boundary adapters may
-          stay faked), or fix the simPath
+          import graph does not reach: import the real modules (an adapter reaching an external
+          system may stay faked), or fix the simPath
         type: local
     symbol: check
     exportedVia: integrationSimWiringRule
@@ -2706,4 +2709,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-11-30T23:59:34.521Z'
+updatedAt: '2026-12-02T17:38:07.095Z'

@@ -753,6 +753,16 @@ methods:
       Forward to spec_maintenance_portal.describeMember: set or clear one member's description
       (`wairon member update --description`).
     signatureFrom: spec_maintenance_portal.describeMember
+  - name: retireTechnologies
+    description: >-
+      Forward to spec_maintenance_portal.retireTechnologies: plan, and with apply write, the
+      retirement of wairon 6's `technologies` into reaches and catalogue entries.
+    signature: 'retireTechnologies(apply: bool): technology_retirement'
+    returns: technology_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T20:13:30.873Z'
+updatedAt: '2026-12-02T17:47:20.833Z'

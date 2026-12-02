@@ -501,6 +501,22 @@ methods:
         targetComponent: mcp_orchestrator
         targetMethod: deriveParams
     symbol: sdd_derive_params
+  - name: setExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the setExternalSystem workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: setExternalSystem
+    symbol: sdd_set_external_system
+  - name: removeExternalSystem
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the removeExternalSystem workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: removeExternalSystem
+    symbol: sdd_remove_external_system
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T22:15:17.144Z'
+updatedAt: '2026-12-02T17:41:19.828Z'
