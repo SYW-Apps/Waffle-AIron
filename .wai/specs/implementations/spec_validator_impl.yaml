@@ -116,18 +116,26 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 16
         description: >-
+          Read the bound project's catalogue of external systems through the core adapter, for the
+          packages of the own entries the project reaches
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 17
+        description: >-
           Build the rule context and run the same rule sequence as validateProject at full
           strictness — the owner's gate alone: a contained member's specs are its own lock's, never
           this one's
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
-          Digest the code analyzer's doctrine: the rules of the sequence that judge code and the
-          project's rules.conformance tuning
+          Digest the code analyzer's doctrine: the rules of the sequence that judge code, the
+          project's rules.conformance tuning, and the packages of the own catalogue's entries the
+          project reaches
         type: call
         targetComponent: approval_identity
         targetMethod: analyzer
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Summarize the code half into the result's `analysis`: the codes declared by the rules that
           judge code, the counts per severity among the issues carrying them, and the analyzer
@@ -136,7 +144,7 @@ methods:
           is removed from the issues: callers other than the lock see the run unchanged, and the
           lock partitions it with ValidationResult.designOnly
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: Return the as-complete validation result
         type: return
         outcome: as-complete ValidationResult
@@ -251,37 +259,47 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 4
         description: >-
-          Take the gate config from the configuration's projectType, rules, composition, network
-          declaration and pack selections, empty when the project has no configuration or its
-          configuration fails its schema: the design identity still stands on its own
-        type: local
+          Read the bound project's catalogue of external systems through the core adapter, for the
+          entries its own implementations reach
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readCatalogue
       - stepNumber: 5
+        description: >-
+          Take the gate config from the configuration's projectType, rules, composition, network
+          declaration and pack selections, and its catalogue: the folder project.yaml names when it
+          names one, else the entries of the own catalogue the project's own implementations reach
+          (implementation_spec.externalReaches, a member's never), in id order — none when nothing
+          is reached. Empty when the project has no configuration or its configuration fails its
+          schema: the design identity still stands on its own
+        type: local
+      - stepNumber: 6
         description: Seed the built-in SDD rule set into the in-memory rule set
         type: call
         targetComponent: rule_repository
         targetMethod: registerBuiltinRules
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Read the built-in rule sequence: approval_identity reads it only to tell the code-judging
           severity overrides apart
         type: call
         targetComponent: rule_repository
         targetMethod: ruleSequence
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Compute the approval identity from the own design identity, the built-in rules and the
           gate config
         type: call
         targetComponent: approval_identity
         targetMethod: compute
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Digest each half of that identity on its own and carry them as the answer's `parts`: the
           lock records them, and a later check compares them half by half to name the one that moved
         type: call
         targetComponent: approval_identity
         targetMethod: parts
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the approval identity with its parts
         type: return
         outcome: StateId (the approval identity)
@@ -908,4 +926,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-02T17:40:51.645Z'
+updatedAt: '2026-12-02T21:09:01.650Z'

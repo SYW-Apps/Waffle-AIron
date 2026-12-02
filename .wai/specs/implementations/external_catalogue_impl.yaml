@@ -11,21 +11,26 @@ methods:
   - name: read
     narrative:
       - stepNumber: 1
-        description: Load the configuration of the project at the root (the bound root when none is given)
+        description: Bind the project config repository to the root (the bound root when none is given)
         type: call
         targetComponent: project_config_repository
         targetMethod: at
       - stepNumber: 2
+        description: Load the configuration of the project at that root through the binding
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 3
         description: >-
           Resolve its catalogue folder (project_config.catalogueFolder) against the root; it is
           required when the configuration names it
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: Read the folder whole
         type: call
         targetComponent: external_catalogue_store
         targetMethod: read
-      - stepNumber: 4
+      - stepNumber: 5
         description: Answer the read, its folder written relative to the root
         type: return
         outcome: catalogue read
@@ -200,4 +205,4 @@ methods:
         outcome: retirement
 status: complete
 createdAt: '2026-12-02T17:40:06.275Z'
-updatedAt: '2026-12-02T17:47:17.404Z'
+updatedAt: '2026-12-02T22:22:24.761Z'

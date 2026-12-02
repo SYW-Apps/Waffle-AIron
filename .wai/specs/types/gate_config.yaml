@@ -4,8 +4,9 @@ name: GateConfig
 description: >-
   The project's policy: the half of the approval identity beside its own design — which profile
   governs, how the project tuned the design rules, what it requires of the projects it contains,
-  whether it declares a network, and which packs it selects. A lock taken under one policy and
-  honoured under another was never approved under the policy it claims.
+  whether it declares a network, which packs it selects, and the catalogue its reaches resolve to (a
+  shared folder by name, its own folder by the reached entries' tokens). A lock taken under one
+  policy and honoured under another was never approved under the policy it claims.
 fields:
   - name: projectType
     type: string
@@ -38,7 +39,28 @@ fields:
       states them — what the project CHOSE. What a selection resolves to (the pack's content) is a
       build input, recorded in .wai/inputs.lock.yaml, never part of the approval.
     optional: true
+  - name: catalogueFolder
+    type: string
+    description: >-
+      The catalogue folder project.yaml names (its `catalogue` key), when it names one: a shared
+      catalogue. Pointing the project at another folder changes which entries its reaches resolve
+      to, so naming, renaming or clearing it re-opens the approval. The shared folder's CONTENT is
+      read live and never enters the approval: it belongs to every project sharing it, and one edit
+      there must not re-open each of their approvals.
+    optional: true
+  - name: externalSystems
+    type: list<external_system>
+    description: >-
+      The entries of the project's OWN catalogue (`.wai/catalogue`, when project.yaml names no
+      folder) that the project's own implementations reach, in id order. Their tokens decide which
+      design findings the external-boundaries rule raises, so narrowing an entry's matches re-opens
+      the approval exactly as tuning a design rule's severity does; their own packages feed only
+      code findings and enter the analyzer's doctrine digest instead. Their names, docs links and
+      versions are read live and never enter either digest: a version marked deprecated warns
+      without a re-lock. Absent when no implementation reaches an entry, or when the catalogue is
+      shared.
+    optional: true
 methods: []
 sourcePath: src/core/rules/approval-identity.ts
 createdAt: '2026-09-15T10:51:01.644Z'
-updatedAt: '2026-11-20T12:52:00.630Z'
+updatedAt: '2026-12-02T21:08:12.835Z'

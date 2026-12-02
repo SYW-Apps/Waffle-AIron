@@ -176,9 +176,11 @@ fields:
     type: string
     description: >-
       The folder holding this project's catalogue of external systems, relative to the project root
-      (`../catalogue` to share one with sibling projects). Absent: `.wai/catalogue`. Read live, like
-      a path member, and never part of the approval. A part has none of its own: it reads its
-      project's.
+      (`../catalogue` to share one with sibling projects). Absent: `.wai/catalogue`. The key itself
+      is policy: naming, changing or clearing it re-opens the approval. A shared folder's entries
+      are read live, like a path member, and never enter the approval; in the project's own folder,
+      the tokens of the entries its implementations reach do (gate_config.externalSystems). A part
+      has none of its own: it reads its project's.
     optional: true
 methods:
   - name: declaredPackNames
@@ -294,4 +296,4 @@ methods:
     symbol: catalogueFolder
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-02T17:34:13.170Z'
+updatedAt: '2026-12-02T21:08:11.328Z'

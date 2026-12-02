@@ -1,0 +1,7 @@
+id: yaml
+name: yaml
+kind: library
+docs: https://eemeli.org/yaml/
+matches:
+  - yaml package
+  - parseDocument
