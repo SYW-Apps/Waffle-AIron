@@ -19,7 +19,6 @@ import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from 
 //      validate --ci
 //   3  a member whose record is an earlier format is named for that at the
 //      root, never for unapproved spec changes
-//   4  `lock --subsystem <member>::<subsystem>` at the root is refused
 //   5  a selected pack that cannot load fails lock-check
 //   8  the re-approval of an old record prints the rule tuning it records
 // ---------------------------------------------------------------------------
@@ -170,7 +169,7 @@ describe('2 — a missing tree or configuration fails closed (round 8: tinkerer 
 });
 
 describe('3/4 — a family root names its members truthfully (round 8: platform, tinkerer)', () => {
-  it('a member whose record is an earlier format is named for that; `lock --subsystem <member>::<sub>` is refused', async () => {
+  it('a member whose record is an earlier format is named for that', async () => {
     const root = sb.project('family');
     const lib = path.join(root, 'libs', 'lib');
     habitlyAt(lib, 'lib');
@@ -185,15 +184,6 @@ describe('3/4 — a family root names its members truthfully (round 8: platform,
     expect(check.code, transcript(check)).toBe(1);
     expect(check.all).toContain('libs/lib/.wai/lock.json cannot be read as an approval record: it is lock record format 3');
     expect(check.all).not.toContain('spec changes nobody approved');
-
-    // The member's own record is whole again: the scoped lock is refused for what it is, not for an unreadable member.
-    writeRecord(lib, intact);
-    const before = readFile(root, '.wai/lock.json');
-    const scoped = await sb.run(['lock', '--subsystem', 'lib::habits', '--yes'], root);
-    expect(scoped.code, transcript(scoped)).not.toBe(0);
-    expect(scoped.all).toContain("a member's subsystem is approved at the member's own root");
-    expect(scoped.all).not.toContain('Specs locked');
-    expect(readFile(root, '.wai/lock.json')).toBe(before);
 
     // A member that moved since its own approval: the root lock warns that the member locks first.
     writeRecord(lib, intact);

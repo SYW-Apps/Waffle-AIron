@@ -67,7 +67,7 @@ describe('demo mode of the API bridge', () => {
     await expect(api.post('/web/projects/config', { projectType: 'x' })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     await expect(api.postBinary('/web/packs', new Uint8Array([1]))).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     await expect(api.download('/web/export', 'x.zip')).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
-    for (const tool of ['sdd_update_spec', 'sdd_delete_spec', 'sdd_add_component', 'sdd_write_narrative', 'sdd_request_review', 'sdd_rename_method']) {
+    for (const tool of ['sdd_update_spec', 'sdd_delete_spec', 'sdd_add_component', 'sdd_write_narrative', 'sdd_lock', 'sdd_review', 'sdd_rename_method']) {
       await expect(api.mcpCall('local', tool, { kind: 'component', id: 'c1', delta: {} })).rejects.toThrow(snapshot.READ_ONLY_MESSAGE);
     }
   });

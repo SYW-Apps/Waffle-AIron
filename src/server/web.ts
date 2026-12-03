@@ -44,8 +44,8 @@ import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
 import type { FamilyMember } from '../core/index.js';
 import * as devCockpit from './dev-commands.js';
-import type { DevApproval, DevCommandResult, DevReview, DevFamilyAction, DevFamilyCommand, DevReviewDecision, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
-import type { ReviewNote, ReviewStatus } from '../core/reviews.js';
+import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
 import * as hostSurfaces from './adapters/surfaces.js';
 import * as hostNetwork from './adapters/network.js';
 import { validateAsCompleteAsync } from './adapters/validator.js';
@@ -755,22 +755,30 @@ function memberOf(body: Record<string, unknown> | undefined | null): string | un
   return member;
 }
 
-/** Forward the session to the dev cockpit orchestrator: the pending review requests of the served project and its member projects. */
-export function getDevReviews(cfg: HostConfig, sessionId: string): DevReview[] {
-  return devCockpit.reviews(cfg, sessionId); // step 1 (call)
+/** Forward the session to the dev cockpit orchestrator: what the reviewing human is shown for the served project, or a direct member project's. */
+export function getDevReview(cfg: HostConfig, sessionId: string, member?: string): DevReviewState {
+  return devCockpit.review(cfg, sessionId, member); // step 1 (call)
 }
 
-/** Forward the session and the decoded arguments to the dev cockpit orchestrator: the human's decision on a review request. */
-export function decideDevReview(
+/** Forward the session to the dev cockpit orchestrator: the human's Approve of the design as it stands. */
+export function approveDevDesign(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+  return devCockpit.approve(cfg, sessionId, member); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the approval settings in force for the served project. */
+export function getDevApprovalSettings(cfg: HostConfig, sessionId: string): ApprovalSettings {
+  return devCockpit.settings(cfg, sessionId); // step 1 (call)
+}
+
+/** Forward the session and the decoded arguments to the dev cockpit orchestrator: change the approval settings. */
+export function setDevApprovalSettings(
   cfg: HostConfig,
   sessionId: string,
-  id: string,
-  outcome: ReviewStatus,
-  comment?: string,
-  notes?: ReviewNote[],
-  member?: string,
-): Promise<DevReviewDecision> {
-  return devCockpit.decide(cfg, sessionId, id, outcome, comment, notes, member); // step 1 (call)
+  level: ApprovalSettingsLevel,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return devCockpit.configure(cfg, sessionId, level, change, reset); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the served project's approval state. */
@@ -779,8 +787,8 @@ export function getDevApproval(cfg: HostConfig, sessionId: string): DevApproval 
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
-export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, subsystem?: string, member?: string): Promise<DevCommandResult> {
-  return devCockpit.run(cfg, sessionId, command, subsystem, member); // step 1 (call)
+export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
+  return devCockpit.run(cfg, sessionId, command, member); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the trees an older major wrote, or null when none. */
@@ -3996,36 +4004,40 @@ export async function handleWebRequest(
       return sendJson(res, 200, getDevStatus(cfg, sessionId));
     }
 
-    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's pending
-    // review requests, the human's decision on one, and the commands the CLI handed the server.
+    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's review,
+    // the human's Approve, the approval settings, and the commands the CLI handed the server.
     // The session is authenticated by the orchestrator exactly as the other /web routes are.
-    // GET /web/dev/reviews → the pending review requests.
-    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'reviews') {
-      return sendJson(res, 200, getDevReviews(cfg, sessionId));
+    // GET /web/dev/review?member= → what the reviewing human is shown.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'review') {
+      const member = new URL(req.url ?? '/', 'http://local').searchParams.get('member');
+      return sendJson(res, 200, getDevReview(cfg, sessionId, member === null || member === '' ? undefined : member));
+    }
+    // GET /web/dev/approval-settings → the approval settings in force, each with its level.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      return sendJson(res, 200, getDevApprovalSettings(cfg, sessionId));
+    }
+    // POST /web/dev/approval-settings { level, change, reset? } → the settings now in force.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      const level = String(body?.level ?? '');
+      if (level !== 'project' && level !== 'machine') throw new Error('level must be "project" or "machine"');
+      const change = body?.change;
+      if (change === null || typeof change !== 'object' || Array.isArray(change)) throw new Error('change must be an object');
+      return sendJson(res, 200, setDevApprovalSettings(cfg, sessionId, level, change as ApprovalSettingsOverride, body?.reset === true));
+    }
+    // POST /web/dev/review/approve { member? } → the human's approval, as recorded.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
+      return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
     }
     // GET /web/dev/approval → the served project's approval state (the lock bar and the lock confirmation).
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {
       return sendJson(res, 200, getDevApproval(cfg, sessionId));
     }
-    // POST /web/dev/reviews/decide { id, outcome, comment?, notes?, member? } → { request, lock? }.
-    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'reviews' && parts[3] === 'decide') {
-      return sendJson(res, 200, await decideDevReview(
-        cfg,
-        sessionId,
-        String(body?.id ?? ''),
-        String(body?.outcome ?? '') as ReviewStatus,
-        typeof body?.comment === 'string' ? body.comment : undefined,
-        Array.isArray(body?.notes) ? (body.notes as ReviewNote[]) : undefined,
-        memberOf(body),
-      ));
-    }
-    // POST /web/dev/commands { command, subsystem?, member? } → { command, ok, output }.
+    // POST /web/dev/commands { command, member? } → { command, ok, output }.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'commands') {
       return sendJson(res, 200, await runDevCommand(
         cfg,
         sessionId,
         String(body?.command ?? ''),
-        typeof body?.subsystem === 'string' && body.subsystem !== '' ? body.subsystem : undefined,
         memberOf(body),
       ));
     }

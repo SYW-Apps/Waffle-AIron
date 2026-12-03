@@ -30,8 +30,8 @@ import { SpecsTab } from './views/SpecsEditor';
 import { FamilyPanel } from './views/FamilyPanel';
 import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
-import { ApprovalBanner, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useScopeNodes } from './views/DevCockpit';
-import { parseMoved, subsystemOfRoute } from './views/devCockpitLogic';
+import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useReviewState } from './views/DevCockpit';
+import { markedSpecs, parseMoved } from './views/devCockpitLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
 import { post, raw } from './api';
@@ -131,8 +131,9 @@ function DevCanvas() {
   const splat = useParams()['*'] ?? '';
   const segments = splat.split('/').filter(Boolean);
   const route = (segments[0] === DEV_PROJECT_ID ? segments.slice(1) : segments).join('/');
-  const nodes = useScopeNodes();
   const nav = useNavigate();
+  const changedComponents = useReviewState()?.changedComponents;
+  const copyRef = useCopyRef();
   // The network view is the app's own, beside the engine, as on the hosted canvas.
   if (route === 'network') {
     return (
@@ -144,9 +145,9 @@ function DevCanvas() {
   return (
     <div className="canvas-view">
       <div className="lock-inplace">
-        <LockInPlaceButton viewSubsystem={subsystemOfRoute(route, nodes)} />
+        <LockInPlaceButton />
       </div>
-      <CanvasView projectId={DEV_PROJECT_ID} route={route} />
+      <CanvasView projectId={DEV_PROJECT_ID} route={route} changedComponents={changedComponents} onCopyRef={(t) => void copyRef(t)} />
     </div>
   );
 }
@@ -170,7 +171,8 @@ function DevSpecs() {
     nav(`/specs/${sel.kind}/${idPath}`);
   };
   const approval = useApproval();
-  const changedSpecs = useMemo(() => parseMoved(approval?.verdict.moved), [approval]);
+  const reviewState = useReviewState();
+  const changedSpecs = useMemo(() => markedSpecs(parseMoved(approval?.verdict.moved), reviewState?.changedComponents), [approval, reviewState]);
   return (
     <div className="view-pad view-pad-wide">
       <SpecsTab
@@ -234,6 +236,7 @@ function DevFrame() {
           </span>
           <span className="syw-header__spacer" />
           <BranchChip />
+          <ApprovalToggles />
           <RealtimeStatus />
           <SettingsCog />
         </header>

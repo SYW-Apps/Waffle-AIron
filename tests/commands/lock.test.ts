@@ -8,14 +8,13 @@ import { runWithProjectRoot, setProjectRoot } from '../../src/utils/fs.js';
 import {
   saveSystemSpec,
   saveSpec,
-  deleteSpec,
   saveComponentSpec,
   saveInterfaceSpec,
   loadComponentSpec,
   collectPromotableSpecs,
   invalidateSpecCache,
   readLockState,
-  specPathsInScope,
+  snapshotSpecFiles,
 } from '../../src/core/specs.js';
 import { diffAgainstApproval } from '../../src/core/approval.js';
 import { writeMemberProject } from '../helpers/member-project.js';
@@ -175,77 +174,6 @@ describe('cli_lock_adapter (lockTree): freeze + commit-scoped record', () => {
     expect(record!.projectId).toBe('lockable-system');
     const onDisk = JSON.parse(fs.readFileSync(path.join(rootDir, '.wai', 'lock.json'), 'utf8'));
     expect(onDisk.projectId).toBe('lockable-system');
-  });
-
-  it("--subsystem is refused as a FIRST approval: the identity is the whole design's (round 7, tinkerer N3)", async () => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-lock-adapter-'));
-    buildLockableProject(rootDir);
-    saveSpec('subsystem', subsystem('aux-sub'));
-    saveComponentSpec(component('aux-orchestrator', 'aux-sub'));
-    invalidateSpecCache();
-    setProjectRoot(rootDir);
-
-    await expect(runLock({ yes: true, subsystem: 'core-sub' }, { valid: true, issues: [] }, computeApprovalId()))
-      .rejects.toThrow(/first approval covers the whole tree/);
-    expect(readLockRecordAt(rootDir)).toBeNull();
-  });
-
-  it('--subsystem re-approves its scope only while nothing outside it moved, and records what a full lock records', async () => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-lock-adapter-'));
-    buildLockableProject(rootDir);
-    saveSpec('subsystem', subsystem('aux-sub'));
-    saveComponentSpec(component('aux-orchestrator', 'aux-sub'));
-    invalidateSpecCache();
-    setProjectRoot(rootDir);
-    await runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId());
-
-    // A spec OUTSIDE the scope moved: the scope cannot be approved alone.
-    saveComponentSpec({ ...component('aux-orchestrator', 'aux-sub'), description: 'moved outside the scope' });
-    invalidateSpecCache();
-    await expect(runLock({ yes: true, subsystem: 'core-sub' }, { valid: true, issues: [] }, computeApprovalId()))
-      .rejects.toThrow(/outside it moved/);
-
-    // Only the scope moved: re-approved, and the record is the whole tree's — the identity agrees.
-    saveComponentSpec(component('aux-orchestrator', 'aux-sub'));
-    saveComponentSpec({ ...loadComponentSpec('gateway-portal')!, description: 'moved inside the scope' });
-    invalidateSpecCache();
-    const captured = computeApprovalId();
-    const record = (await runLock({ yes: true, subsystem: 'core-sub' }, { valid: true, issues: [] }, captured))!;
-    expect(record.stateId.digest).toBe(captured.digest);
-    const approved = Object.keys(readLockRecordAt(rootDir)!.specs!);
-    expect(approved.some((p) => p.includes('gateway-portal'))).toBe(true);
-    expect(approved.some((p) => p.includes('aux-orchestrator'))).toBe(true);
-    invalidateSpecCache();
-    expect(diffAgainstApproval()!.changed).toEqual([]);
-  });
-
-  it('--subsystem tells a spec DELETED inside its scope from one deleted outside it', async () => {
-    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-lock-adapter-'));
-    buildLockableProject(rootDir);
-    saveComponentSpec(component('core-helper', 'core-sub'));
-    saveSpec('subsystem', subsystem('aux-sub'));
-    saveComponentSpec(component('aux-orchestrator', 'aux-sub'));
-    invalidateSpecCache();
-    setProjectRoot(rootDir);
-    await runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId());
-
-    // A spec removed OUTSIDE the scope: still refused.
-    deleteSpec('component', 'aux-orchestrator');
-    invalidateSpecCache();
-    await expect(runLock({ yes: true, subsystem: 'core-sub' }, { valid: true, issues: [] }, computeApprovalId()))
-      .rejects.toThrow(/outside it moved/);
-    saveComponentSpec(component('aux-orchestrator', 'aux-sub'));
-
-    // A spec removed INSIDE the scope, and another spec of the scope updated: re-approved.
-    deleteSpec('component', 'core-helper');
-    saveComponentSpec({ ...loadComponentSpec('gateway-portal')!, description: 'moved inside the scope' });
-    invalidateSpecCache();
-    const captured = computeApprovalId();
-    const record = (await runLock({ yes: true, subsystem: 'core-sub' }, { valid: true, issues: [] }, captured))!;
-    expect(record.stateId.digest).toBe(captured.digest);
-    expect(Object.keys(readLockRecordAt(rootDir)!.specs!).some((p) => p.includes('core-helper'))).toBe(false);
-    invalidateSpecCache();
-    expect(diffAgainstApproval()!.removed).toEqual([]);
   });
 
   it('a declined confirmation returns null and changes nothing', async () => {
@@ -578,7 +506,7 @@ describe('cli_runner.runLockCheck (real CLI): the approval merge gate', () => {
     await runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId());
 
     // Reformat a spec file without changing one thing it says.
-    const specFile = specPathsInScope('core-sub').find((p) => p.includes('gateway-portal'))!;
+    const specFile = [...snapshotSpecFiles().keys()].find((p) => p.includes('gateway-portal'))!;
     const before = fs.readFileSync(specFile, 'utf8');
     fs.writeFileSync(specFile, `\n${before}\n\n`);
     invalidateSpecCache();

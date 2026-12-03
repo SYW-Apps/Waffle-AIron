@@ -24,6 +24,7 @@ import {
   lockProject,
   getApprovalStatus,
   awaitApproval,
+  newestPendingLockRequest,
   withdrawRequest,
 } from './projectlifecycle.js';
 import * as projectops from './projectops.js';
@@ -164,10 +165,12 @@ const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_withdraw_request',
 ]);
 
-/** The two review tools: on the hosted data plane an agent's lock request is the hosted lock request
- *  and its wait is the wait on the approval request, so an agent uses the same two tools everywhere. */
+/** The three approval tools: on the hosted data plane an agent's sdd_lock is the hosted lock and its
+ *  sdd_await_review is the wait on the approval request, so an agent uses the same tools everywhere;
+ *  sdd_review (an agent review) is refused, a hosted approval being the instance approvers' decision. */
 const REVIEW_TOOLS = new Set<string>([
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review',
   'sdd_await_review',
 ]);
 
@@ -380,7 +383,8 @@ export type ToolScope = 'tree' | 'record';
 /** The TREE-scoped hosted tools the data plane dispatches itself. */
 const TREE_SCOPED_HOST_TOOLS = new Set<string>([
   'sdd_host_lock_project',
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review', // refused on the hosted data plane, classified on purpose all the same
   ...TREE_TRANSFER_TOOLS,
 ]);
 
@@ -421,7 +425,7 @@ export function isExplicitlyClassifiedTool(toolName: string): boolean {
 const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_initialize_project',
   'sdd_host_lock_project',
-  'sdd_request_review', // a lock request executes or requests the hosted lock
+  'sdd_lock', // a lock executes or requests the hosted lock
   'sdd_await_review',
   'sdd_host_await_approval', // a decided approval may have executed the action
   'sdd_host_withdraw_request', // a withdrawn request leaves the pending lists
@@ -555,24 +559,24 @@ export async function dispatchProjectLifecycleTool(
         // approval page and status when a member is bound.
         value = lockProject(cfg, credential, projectId);
         break;
-      case 'sdd_request_review':
-        // A review-only request is local: hosted approval is a lock decision. A lock
-        // request is the hosted lock request on the BOUND record; the agent's note is
-        // not part of a hosted request.
-        if (args.kind !== 'lock') {
-          throw new Error('sdd_request_review: kind "review" is local only; on the hosted data plane request a lock (kind: "lock"), which is sdd_host_lock_project');
-        }
+      case 'sdd_lock':
+        // The hosted lock on the BOUND record, as sdd_host_lock_project: a caller who may
+        // approve gets it executed, any other caller's lock is a pending approval request.
         value = lockProject(cfg, credential, projectId);
         break;
-      case 'sdd_await_review':
-        // The request id is the hosted approval request's id.
-        value = await awaitApproval(
-          cfg,
-          credential,
-          String(args.id ?? ''),
-          Number(args.timeoutSeconds ?? 3600),
-        );
+      case 'sdd_review':
+        // A hosted approval is the instance approvers' decision: there is no agent review here.
+        throw new Error('sdd_review: an agent review is local only; on the hosted data plane approval is the decision of the instance approvers (sdd_lock requests it, sdd_await_review waits for it)');
+      case 'sdd_await_review': {
+        // Waits on the caller's newest pending lock request on the bound record.
+        const pending = newestPendingLockRequest(cfg, credential, projectId);
+        if (!pending) {
+          value = { pending: false, message: 'No lock request of yours is pending on this project: call sdd_lock to lock or to request the lock.' };
+          break;
+        }
+        value = await awaitApproval(cfg, credential, pending.id, Number(args.timeoutSeconds ?? 3600));
         break;
+      }
       case 'sdd_host_await_approval':
         // Long-poll for a decision on the caller's own approval request.
         value = await awaitApproval(

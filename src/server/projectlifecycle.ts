@@ -807,6 +807,18 @@ export function executeApprovedRequest(
 }
 
 /**
+ * The caller's newest pending lock request on one project, or null when none is
+ * pending (the lock was executed at once, or already decided): what sdd_await_review
+ * waits on when the agent names no request. Authenticates the caller; read — no audit event.
+ */
+export function newestPendingLockRequest(cfg: HostConfig, credential: string | null, projectId: string): ApprovalRequest | null {
+  const principal = requirePrincipal(cfg, credential);
+  expirePendingApprovals(cfg.dataDir, new Date().toISOString());
+  const mine = listApprovalRequests(cfg.dataDir, 'pending', projectId, principalSubject(principal).userId, 'project:lock');
+  return mine[0] ?? null;
+}
+
+/**
  * Long-poll for a decision so an MCP agent can wait then continue: authenticate
  * the caller (ONLY the original requester may await), then block server-side
  * re-reading the request until it leaves pending status (approved / denied /

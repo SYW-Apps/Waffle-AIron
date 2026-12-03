@@ -133,6 +133,8 @@ header input[type="search"]::placeholder { color:var(--dim); }
 #cy { position:absolute; inset:0; }
 .legend { position:absolute; left:12px; bottom:12px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:10px; padding:8px 12px; font-size:11px; color:var(--dim); z-index:5; pointer-events:none; }
 .legend .sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1.5px solid; }
+.refbar { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:none; align-items:center; gap:8px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:4px 6px 4px 10px; font-size:11px; color:var(--dim); z-index:6; max-width:80%; }
+.refbar code { color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reltip { position:absolute; display:none; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:6px 10px; font-size:11px; color:var(--dim); white-space:pre; z-index:6; pointer-events:none; max-width:520px; overflow:hidden; }
 /* Stage overlays clear the floating header (52px + 10px top + 10px gap). The
    header hides in presentation mode, where they return to the top edge. */
@@ -167,8 +169,9 @@ header input[type="search"]::placeholder { color:var(--dim); }
 #panel .method .mname .grow { flex:1; }
 #panel .method code { font-size:11px; word-break:break-all; color:var(--dim); display:block; margin-top:3px; }
 #panel .method .mdesc { color:var(--dim); font-size:12px; margin-top:3px; }
-#panel .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
-#panel .flowbtn:hover { background:var(--hover-bg); }
+#panel .flowbtn, #flowSteps .flowbtn, .refbar .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
+#panel .flowbtn:hover, #flowSteps .flowbtn:hover, .refbar .flowbtn:hover { background:var(--hover-bg); }
+#flowSteps .flowbtn { margin-left:8px; }
 #panel .issue { border-left:3px solid var(--danger); padding:6px 9px; margin:6px 0; background:var(--card); font-size:12px; border-radius:0 7px 7px 0; }
 #panel .issue.warning { border-left-color:var(--warn); }
 #panel .issue.notice { border-left-color:var(--accent); }

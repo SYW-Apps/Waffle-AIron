@@ -14,7 +14,7 @@ import type { ValidationResult } from '../core/validation.js';
 import type { MemberKind } from './project.js';
 
 /** How an approver's identity was established. */
-export type ApproverSource = 'git' | 'hosted' | 'os' | 'legacy';
+export type ApproverSource = 'git' | 'hosted' | 'os' | 'legacy' | 'agent';
 
 /**
  * Who approved, and HOW that identity was established — because the two are
@@ -44,7 +44,16 @@ export interface ApproverIdentity {
  */
 export function describeApprover(who: ApproverIdentity): string {
   const label = who.name ? `${who.name} (${who.id})` : who.id;
+  if (who.source === 'agent') return `${label} [agent, self-declared]`;
   return who.source === 'hosted' ? `${label} [authenticated]` : label;
+}
+
+/**
+ * lock_record.ratified — whether a human stands behind an approval: false when
+ * the approver's source is agent (an agent approved under settings that let it).
+ */
+export function lockRatified(record: { lockedBy?: ApproverIdentity }): boolean {
+  return record.lockedBy?.source !== 'agent';
 }
 
 // ---------------------------------------------------------------------------

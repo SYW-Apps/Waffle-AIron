@@ -270,6 +270,22 @@ describe('relocateAllows — recoded allows', () => {
   });
 });
 
+describe('relocateAllows — a recoded allow naming no site', () => {
+  const recoded = [{ code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning' as const, summary: 's', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] }];
+  it('retargets it when the new code fires on the spec with no site, keeping the reason and naming no site', () => {
+    const root = tree({ billingAllow: { allow: [{ code: 'TECH_LEAKAGE', reason: 'names the vendor on purpose' }] } });
+    const plan = relocateAllows([{ severity: 'warning', code: 'EXTERNAL_LEAKAGE', specId: 'billing', message: 'm' } as any], true, recoded).filter((p) => p.recodedTo);
+    expect(plan).toEqual([{ component: 'billing', reason: 'names the vendor on purpose', moves: {}, left: false, code: 'TECH_LEAKAGE', recodedTo: 'EXTERNAL_LEAKAGE' }]);
+    expect(read(specsDir(root, 'components', 'billing.yaml')).lint.allow).toEqual([{ code: 'EXTERNAL_LEAKAGE', reason: 'names the vendor on purpose' }]);
+  });
+
+  it('leaves it when the new code fires only at a site', () => {
+    tree({ billingAllow: { allow: [{ code: 'TECH_LEAKAGE', reason: 'kept' }] } });
+    const plan = relocateAllows([{ severity: 'warning', code: 'EXTERNAL_LEAKAGE', specId: 'billing', at: 'x', message: 'm' } as any], false, recoded).filter((p) => p.recodedTo);
+    expect(plan).toEqual([]);
+  });
+});
+
 describe('relocateAllows — the gate-skipping probe', () => {
   const recoded = [{ code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning' as const, summary: 's', recodedFrom: [{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }] }];
   const probe = () => relocateAllows([], false, recoded);

@@ -22,7 +22,7 @@ describe('wairon dev commands (sdd_cli)', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-devcmd-'));
     const exit = process.exit;
     const log = console.log;
-    const result = await devCommandsFor(dir).lock(null);
+    const result = await devCommandsFor(dir).lock();
     expect(result.command).toBe('lock');
     expect(result.ok).toBe(false);
     expect(result.output.length).toBeGreaterThan(0);

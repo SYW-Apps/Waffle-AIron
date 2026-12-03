@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -6,15 +6,21 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { saveSystemSpec, saveSpec, saveComponentSpec, invalidateSpecCache } from '../../src/core/specs.js';
-import { createMcpServer, awaitReview } from '../../src/mcp/server.js';
+import { saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache } from '../../src/core/specs.js';
+import { createMcpServer, awaitReview, lockDesign } from '../../src/mcp/server.js';
+import { runAgentLock, stripAnsi } from '../../src/mcp/agent-lock.js';
+import { computeApprovalId } from '../../src/core/validation.js';
+import { captureApprovedSpecs } from '../../src/core/approval.js';
+import { writeLockRecord, type LockRecord } from '../../src/core/lockfile.js';
 import * as portal from '../../src/core/index.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
 
 // ---------------------------------------------------------------------------
-// sdd_request_review / sdd_await_review: the agent asks, the human decides.
-// Driven through the real server factory over an in-memory transport.
+// sdd_review / sdd_lock / sdd_await_review: the human approves, an agent may
+// review and lock. Driven through the real server factory over an in-memory
+// transport; the lock's CLI run is faked where a test needs a successful lock.
+// The settings file is redirected to a temp folder.
 // ---------------------------------------------------------------------------
 
 const now = '2026-09-11T10:00:00Z';
@@ -46,6 +52,11 @@ function project(brokenDependency = false): string {
   return root;
 }
 
+function identity(): string {
+  const id = computeApprovalId();
+  return `${id.algorithm}:${id.digest}`;
+}
+
 async function connect(server: McpServer): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'review-test', version: '0.0.1' });
@@ -57,102 +68,216 @@ function textOf(result: unknown): string {
   return ((result as { content: { text: string }[] }).content[0]).text;
 }
 
-describe('review tools', () => {
+function dataOf<T>(result: unknown): T {
+  return (result as { structuredContent: T }).structuredContent;
+}
+
+describe('approval tools', () => {
   let root: string;
+  let configDir: string;
+  let savedConfig: string | undefined;
+
+  beforeEach(() => {
+    savedConfig = process.env.WAIRON_CONFIG_DIR;
+    configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-review-tools-cfg-'));
+    process.env.WAIRON_CONFIG_DIR = configDir;
+  });
 
   afterEach(() => {
     setProjectRoot(null);
     invalidateSpecCache();
+    if (savedConfig === undefined) delete process.env.WAIRON_CONFIG_DIR; else process.env.WAIRON_CONFIG_DIR = savedConfig;
     try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch { /* windows keeps handles a moment */ }
+    try { fs.rmSync(configDir, { recursive: true, force: true }); } catch { /* ditto */ }
   });
 
-  it('advertises both tools', async () => {
+  it('advertises sdd_review, sdd_lock and sdd_await_review, and no review request', async () => {
     root = project();
     const client = await connect(createMcpServer());
     try {
       const names = (await client.listTools()).tools.map((t) => t.name);
-      expect(names).toContain('sdd_request_review');
+      expect(names).toContain('sdd_review');
+      expect(names).toContain('sdd_lock');
       expect(names).toContain('sdd_await_review');
+      expect(names).not.toContain('sdd_request_review');
     } finally { await client.close(); }
   });
 
-  it('refuses while the design has errors and records nothing', async () => {
-    root = project(true);
-    const client = await connect(createMcpServer());
-    try {
-      const result = await client.callTool({ name: 'sdd_request_review', arguments: { kind: 'review', note: 'x' } });
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain('nothing was recorded');
-      expect(portal.pendingReviews()).toHaveLength(0);
-    } finally { await client.close(); }
+  describe('sdd_review', () => {
+    it('is refused, naming the settings, while they ask for no agent review', async () => {
+      root = project();
+      const client = await connect(createMcpServer());
+      try {
+        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved' } });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('AGENT_REVIEW_NOT_ENABLED');
+      } finally { await client.close(); }
+    });
+
+    it('refuses a design with errors and records nothing', async () => {
+      root = project(true);
+      portal.configureApproval('project', { agentReview: true });
+      const client = await connect(createMcpServer());
+      try {
+        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved' } });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('nothing was recorded');
+        expect(portal.lockReadiness(identity(), 'someone-else').agentReview).toBeNull();
+      } finally { await client.close(); }
+    });
+
+    it('records the verdict and findings under the client name, for the design as it stands', async () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true });
+      const client = await connect(createMcpServer());
+      try {
+        const result = await client.callTool({
+          name: 'sdd_review',
+          arguments: { verdict: 'changes', findings: ['worker is too wide'] },
+        });
+        expect(result.isError ?? false).toBe(false);
+        const review = portal.lockReadiness(identity(), 'someone-else').agentReview;
+        expect(review?.verdict).toBe('changes');
+        expect(review?.findings).toEqual(['worker is too wide']);
+        expect(review?.reviewer.id).toBe('review-test');
+        expect(review?.reviewer.source).toBe('agent');
+      } finally { await client.close(); }
+    });
   });
 
-  it('records a request and says no dev server runs', async () => {
-    root = project();
-    const client = await connect(createMcpServer());
-    try {
-      const result = await client.callTool({ name: 'sdd_request_review', arguments: { kind: 'review', note: 'look at worker' } });
-      expect(result.isError ?? false).toBe(false);
-      expect(textOf(result)).toContain('wairon dev');
-      expect(textOf(result)).toContain('sdd_await_review');
-      const pending = portal.pendingReviews();
-      expect(pending).toHaveLength(1);
-      expect(pending[0].note).toBe('look at worker');
-    } finally { await client.close(); }
+  describe('sdd_lock', () => {
+    it('answers not locked with what is missing, and runs nothing, while no human approved', async () => {
+      root = project();
+      const client = await connect(createMcpServer());
+      try {
+        const result = await client.callTool({ name: 'sdd_lock', arguments: {} });
+        expect(result.isError ?? false).toBe(false);
+        const answer = dataOf<{ locked: boolean; missing: string[]; output: string }>(result);
+        expect(answer.locked).toBe(false);
+        expect(answer.missing.length).toBeGreaterThan(0);
+        expect(answer.output).toBe('');
+        expect(fs.existsSync(path.join(root, '.wai', 'lock.json'))).toBe(false);
+      } finally { await client.close(); }
+    });
+
+    it('runs the CLI lock with --yes --via <client> --session <id> once a human approved', () => {
+      root = project();
+      portal.approveDesign(identity());
+      const calls: Array<{ command: string; args: readonly string[]; cwd: string }> = [];
+      const result = lockDesign('review-test', 'sess-1', (command, args, cwd) => {
+        calls.push({ command, args, cwd });
+        const record: LockRecord = {
+          stateId: computeApprovalId(),
+          lockedAt: '2026-09-12T08:00:00Z',
+          lockedBy: { id: 'robbe <r@example.com>', source: 'git' },
+          validatorVersion: 'test',
+          validationResult: { valid: true, errors: 0, warnings: 0 },
+          status: 'ready',
+          specs: captureApprovedSpecs(),
+          format: 4, parts: {},
+        };
+        writeLockRecord(record);
+        return '\u001b[32mLocked 1 spec\u001b[0m\n';
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0].cwd).toBe(root);
+      expect(calls[0].args.slice(-6)).toEqual(['lock', '--yes', '--via', 'review-test', '--session', 'sess-1']);
+      const answer = (result as { structuredContent: { locked: boolean; ratified: boolean; output: string; missing: string[] } }).structuredContent;
+      expect(answer.locked).toBe(true);
+      expect(answer.ratified).toBe(true);
+      expect(answer.output).toBe('Locked 1 spec');
+      expect(answer.missing).toEqual([]);
+    });
+
+    it('answers not locked with the output when the CLI lock refuses', () => {
+      root = project();
+      portal.approveDesign(identity());
+      const result = lockDesign('review-test', 'sess-1', () => {
+        throw Object.assign(new Error('exit 1'), { stdout: '', stderr: '\u001b[31mthe design moved\u001b[0m\n' });
+      });
+      const answer = (result as { structuredContent: { locked: boolean; output: string } }).structuredContent;
+      expect(answer.locked).toBe(false);
+      expect(answer.output).toBe('the design moved');
+    });
+
+    it('does not run when the design moved after the approval', () => {
+      root = project();
+      portal.approveDesign(identity());
+      updateSpec('component', 'worker', { description: 'moved after the approval' });
+      invalidateSpecCache();
+      let ran = false;
+      const result = lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
+      expect(ran).toBe(false);
+      expect((result as { structuredContent: { locked: boolean } }).structuredContent.locked).toBe(false);
+    });
+
+    it('with agent review on, needs an approving review by ANOTHER session', () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: true });
+      portal.approveDesign(identity());
+      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', 'approved');
+      const same = lockDesign('review-test', 'sess-1', () => 'x');
+      expect((same as { structuredContent: { locked: boolean } }).structuredContent.locked).toBe(false);
+      let ran = false;
+      lockDesign('review-test', 'sess-2', () => { ran = true; return ''; });
+      expect(ran).toBe(true);
+    });
   });
 
-  it('names the dev page when a dev server announces itself', async () => {
-    root = project();
-    portal.announceDevServer('http://127.0.0.1:4200', process.pid);
-    const client = await connect(createMcpServer());
-    try {
-      const result = await client.callTool({ name: 'sdd_request_review', arguments: { kind: 'lock', note: 'approve' } });
-      expect(textOf(result)).toContain('http://127.0.0.1:4200');
-    } finally { await client.close(); }
+  describe('runAgentLock', () => {
+    it('spells the call with the invocation it is given and strips colour codes', () => {
+      root = project();
+      const seen: string[][] = [];
+      const answer = runAgentLock('claude-code', 'sess', {
+        root,
+        invocation: { command: 'node', args: ['cli.js'] },
+        run: (command, args) => { seen.push([command, ...args]); return '\u001b[1mdone\u001b[0m'; },
+      });
+      expect(seen[0]).toEqual(['node', 'cli.js', 'lock', '--yes', '--via', 'claude-code', '--session', 'sess']);
+      expect(answer.output).toBe('done');
+      expect(stripAnsi('\u001b[31mred\u001b[0m')).toBe('red');
+    });
   });
 
-  it('refuses a subsystem on a review request', async () => {
-    root = project();
-    const client = await connect(createMcpServer());
-    try {
-      const result = await client.callTool({ name: 'sdd_request_review', arguments: { kind: 'review', note: 'x', subsystem: 'dom' } });
-      expect(result.isError).toBe(true);
-    } finally { await client.close(); }
-  });
+  describe('sdd_await_review', () => {
+    it('answers what is missing at once with a zero timeout', async () => {
+      root = project();
+      const answer = await awaitReview(0, 'sess');
+      expect(answer.isError ?? false).toBe(false);
+      expect(textOf(answer)).toContain('not ready to lock');
+      expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
+    });
 
-  it('awaits: answers the decision with its comment and notes', async () => {
-    root = project();
-    const { request } = portal.requestReview('review', 'look');
-    setTimeout(() => {
-      portal.decideReview(request.id, 'changes_requested', 'too wide', [{ specId: 'worker', note: 'split it' }]);
-    }, 100);
-    const answer = await awaitReview(request.id, 10, {}, { pollMs: 30, progressMs: 1000 });
-    expect(answer.isError ?? false).toBe(false);
-    const text = textOf(answer);
-    expect(text).toContain('changes_requested');
-    expect(text).toContain('Comment: too wide');
-    expect(text).toContain('Note on worker: split it');
-  });
+    it('answers ready once the human approves the design as it stands', async () => {
+      root = project();
+      setTimeout(() => { portal.approveDesign(identity()); }, 100);
+      const answer = await awaitReview(10, 'sess', {}, { pollMs: 30, progressMs: 1000 });
+      expect(textOf(answer)).toContain('call sdd_lock');
+      expect(dataOf<{ ready: boolean }>(answer).ready).toBe(true);
+    });
 
-  it('awaits: answers pending when the timeout passes, sending progress on the token', async () => {
-    root = project();
-    const { request } = portal.requestReview('review', 'look');
-    const sent: unknown[] = [];
-    const answer = await awaitReview(
-      request.id,
-      1,
-      { _meta: { progressToken: 'tok' }, sendNotification: async (n) => { sent.push(n); } },
-      { pollMs: 50, progressMs: 100 },
-    );
-    expect(textOf(answer)).toContain('still pending');
-    expect(sent.length).toBeGreaterThan(0);
-    expect((sent[0] as { method: string }).method).toBe('notifications/progress');
-    expect((sent[0] as { params: { progressToken: string } }).params.progressToken).toBe('tok');
-  });
+    it('does not count an approval of a design edited while waiting', async () => {
+      root = project();
+      portal.approveDesign(identity());
+      updateSpec('component', 'worker', { description: 'edited while waiting' });
+      invalidateSpecCache();
+      const answer = await awaitReview(0, 'sess');
+      expect(dataOf<{ ready: boolean }>(answer).ready).toBe(false);
+    });
 
-  it('awaits: an unknown id is an error', async () => {
-    root = project();
-    const answer = await awaitReview('missing', 1, {}, { pollMs: 10, progressMs: 100 });
-    expect(answer.isError).toBe(true);
+    it('answers not ready when the timeout passes, sending progress on the token', async () => {
+      root = project();
+      const sent: unknown[] = [];
+      const answer = await awaitReview(
+        1,
+        'sess',
+        { _meta: { progressToken: 'tok' }, sendNotification: async (n) => { sent.push(n); } },
+        { pollMs: 50, progressMs: 100 },
+      );
+      expect(textOf(answer)).toContain('not ready to lock');
+      expect(sent.length).toBeGreaterThan(0);
+      expect((sent[0] as { method: string }).method).toBe('notifications/progress');
+      expect((sent[0] as { params: { progressToken: string } }).params.progressToken).toBe('tok');
+    });
   });
 });

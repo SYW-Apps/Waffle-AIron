@@ -4,7 +4,7 @@
  * on its own.
  */
 
-import type { MemberApproval } from '../types';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DevReviewState, MemberApproval } from '../types';
 
 /** What the server's GET /web/dev/approval answers (the DevApproval type). */
 export interface ApprovalVerdictData {
@@ -25,8 +25,8 @@ export interface DevApprovalData {
   projectName?: string;
   /** Direct member projects and their own approval state (absent without members). */
   members?: MemberApproval[];
-  /** The subsystems a lock may be narrowed to: the served project's own, never a member project's. */
-  lockScopes?: string[];
+  /** Whether a human stands behind the approval on record: false when an agent approved it. */
+  ratified?: boolean;
 }
 
 /** The part of a graph node this logic reads. */
@@ -83,64 +83,46 @@ export function subsystemOfSpec(kind: string, id: string, nodes: ScopeNode[]): s
   return undefined;
 }
 
-export interface MovedScope {
-  moved: MovedSpec[];
-  /** The one subsystem every moved spec belongs to; undefined when several, none, or one cannot be placed. */
-  subsystem?: string;
-  /** Every subsystem the placeable moved specs belong to. */
-  subsystems: string[];
-}
-
-/** Which subsystem(s) the moved specs fall in. A spec the data cannot place makes the move whole-design. */
-export function movedScope(moved: string[] | undefined, nodes: ScopeNode[]): MovedScope {
-  const specs = parseMoved(moved);
-  const subs = new Set<string>();
-  let unplaced = false;
-  for (const s of specs) {
-    const kind = s.folder ? FOLDER_KIND[s.folder] : undefined;
-    const sub = kind ? subsystemOfSpec(kind, s.id, nodes) : undefined;
-    if (sub) subs.add(sub);
-    else unplaced = true;
-  }
-  const subsystems = [...subs].sort();
-  return { moved: specs, subsystems, subsystem: !unplaced && subsystems.length === 1 ? subsystems[0] : undefined };
-}
-
 export interface BarState {
   show: boolean;
-  /** What the bar offers: Review for a pending request, else Lock. */
-  action: 'review' | 'lock' | 'none';
+  /** What the bar offers: Approve for a design no one approved yet, Lock to take the lock, Ratify for an agent's lock. */
+  action: 'approve' | 'lock' | 'ratify' | 'none';
   /** The line to show. */
   line: string;
 }
 
-/** Whether the floating bar shows, what it offers and what it says. */
-export function barState(approval: DevApprovalData | undefined, pendingCount: number, pendingKind?: string): BarState {
-  if (pendingCount > 0) {
-    const what = pendingKind === 'lock' ? 'Lock requested' : 'Review requested';
-    return { show: true, action: 'review', line: pendingCount > 1 ? `${what} (${pendingCount} pending)` : what };
-  }
-  if (!approval) return { show: false, action: 'none', line: '' };
-  if (!approval.approved) return { show: true, action: 'lock', line: 'This design has not been locked yet.' };
-  const driftedMembers = membersToLock(approval);
-  if (!approval.verdict.drifted && driftedMembers.length > 0) {
-    return { show: true, action: 'lock', line: memberChangedText(driftedMembers) };
-  }
-  if (approval.verdict.drifted) {
-    const stamp = approval.approvedBy || approval.approvedAt
-      ? `Last locked${approval.approvedBy ? ` by ${approval.approvedBy}` : ''}${approval.approvedAt ? ` ${new Date(approval.approvedAt).toLocaleString()}` : ''}. `
-      : '';
-    const n = approval.verdict.moved?.length ?? 0;
-    const tail = driftedMembers.length > 0 ? ` ${memberChangedText(driftedMembers)}` : '';
-    return { show: true, action: 'lock', line: `${stamp}${n > 0 ? `${n} spec${n === 1 ? '' : 's'} changed since.` : 'The design changed since.'}${tail}` };
-  }
-  return { show: false, action: 'none', line: '' };
+/** Whether the human's approval (or the settings' stand-in for it) covers the design as it stands. */
+export function designApproved(review: DevReviewState | undefined): boolean {
+  return !!review && (!!review.readiness.approval || review.readiness.ready);
 }
 
-/** What a review card says when its request was made on another branch than the checkout has; none when it matches or either is unknown. */
-export function otherBranchLine(requestBranch: string | undefined, checkoutBranch: string | undefined): string | undefined {
-  if (!requestBranch || requestBranch === checkoutBranch) return undefined;
-  return `requested on ${requestBranch}; checkout is on ${checkoutBranch ?? 'a detached HEAD'}`;
+/** Whether the lock on record was taken under an agent's approval and no human has run `wairon lock` on it. */
+export function isUnratified(approval: Pick<DevApprovalData, 'approved' | 'ratified'> | undefined): boolean {
+  return !!approval && approval.approved && approval.ratified === false;
+}
+
+/** Whether the floating bar shows, what it offers and what it says. */
+export function barState(approval: DevApprovalData | undefined, review?: DevReviewState): BarState {
+  if (!approval) return { show: false, action: 'none', line: '' };
+  const driftedMembers = membersToLock(approval);
+  const ownMoved = !approval.approved || approval.verdict.drifted;
+  if (!ownMoved) {
+    if (isUnratified(approval)) {
+      return { show: true, action: 'ratify', line: 'The lock on record was taken by an agent: no human stands behind it yet.' };
+    }
+    if (driftedMembers.length > 0) return { show: true, action: 'lock', line: memberChangedText(driftedMembers) };
+    return { show: false, action: 'none', line: '' };
+  }
+  const tail = driftedMembers.length > 0 ? ` ${memberChangedText(driftedMembers)}` : '';
+  if (designApproved(review)) {
+    return { show: true, action: 'lock', line: `Approved - the agent locks it.${tail}` };
+  }
+  if (!approval.approved) return { show: true, action: 'approve', line: `This design has not been approved yet.${tail}` };
+  const stamp = approval.approvedBy || approval.approvedAt
+    ? `Last locked${approval.approvedBy ? ` by ${approval.approvedBy}` : ''}${approval.approvedAt ? ` ${new Date(approval.approvedAt).toLocaleString()}` : ''}. `
+    : '';
+  const n = approval.verdict.moved?.length ?? 0;
+  return { show: true, action: 'approve', line: `${stamp}${n > 0 ? `${n} spec${n === 1 ? '' : 's'} changed since.` : 'The design changed since.'}${tail}` };
 }
 
 /** The notice shown when the checkout's branch changed between two approval reads; none on the first read or when nothing changed. */
@@ -164,20 +146,13 @@ export function approvalStatusLine(approval: DevApprovalData | undefined): strin
     const n = approval.verdict.moved?.length ?? 0;
     return n > 0 ? `${n} spec${n === 1 ? '' : 's'} changed since the last approval.` : 'The design changed since the last approval.';
   }
-  return 'This project is approved — saving a spec change puts that spec back in flux until it is approved again.';
+  if (isUnratified(approval)) return 'Locked by an agent - unratified until a human runs the lock.';
+  return 'This project is approved - saving a spec change puts that spec back in flux until it is approved again.';
 }
 
-/** Whether a Lock action belongs in place (specs / diagrams view). */
+/** Whether a Lock action belongs in place (specs / diagrams view): something to approve, or an agent's lock to ratify. */
 export function offersLockInPlace(approval: DevApprovalData | undefined): boolean {
-  return !!approval && (!approval.approved || approval.verdict.drifted);
-}
-
-/**
- * The subsystem an in-place Lock is scoped to: the one being looked at, only when it is the only one that
- * moved. Otherwise the lock is whole-design.
- */
-export function inPlaceScope(viewSubsystem: string | undefined, scope: MovedScope): string | undefined {
-  return viewSubsystem && scope.subsystem === viewSubsystem ? viewSubsystem : undefined;
+  return !!approval && (!approval.approved || approval.verdict.drifted || isUnratified(approval));
 }
 
 /** The subsystem a canvas route is inside: the first route segment naming a known subsystem. */
@@ -190,10 +165,9 @@ export function subsystemOfRoute(route: string, nodes: ScopeNode[]): string | un
   return undefined;
 }
 
-/** The request body of POST /web/dev/commands for a lock. */
-export function lockBody(subsystem: string | undefined, member?: string): { command: 'lock'; subsystem?: string; member?: string } {
-  if (member) return { command: 'lock', member };
-  return subsystem ? { command: 'lock', subsystem } : { command: 'lock' };
+/** The request body of POST /web/dev/commands for a lock (a member project's, when named). */
+export function lockBody(member?: string): { command: 'lock'; member?: string } {
+  return member ? { command: 'lock', member } : { command: 'lock' };
 }
 
 // Member projects.
@@ -219,26 +193,9 @@ export function memberReason(m: MemberApproval): string {
   return why.join('; ');
 }
 
-/** The subsystems the lock dialog offers: the server's lock scopes, else the tree's own subsystems (an id qualified `alias::name` belongs to a member project and is never offered). */
-export function lockScopeOptions(approval: Pick<DevApprovalData, 'lockScopes'> | undefined, nodes: ScopeNode[]): string[] {
-  const ids = approval?.lockScopes ?? nodes.filter((n) => n.kind === 'subsystem').map((n) => n.id);
-  return ids.filter((id) => !id.includes('::')).sort();
-}
-
 function memberChangedText(members: MemberApproval[]): string {
   const names = members.map(memberName).join(', ');
   return `Member project${members.length === 1 ? '' : 's'} ${names} ${members.length === 1 ? 'is' : 'are'} not approved.`;
-}
-
-/** The lock dialog's scope select encodes a member project as `member:<alias>`. */
-export const MEMBER_SCOPE_PREFIX = 'member:';
-export function memberOfScope(scope: string): string | undefined {
-  return scope.startsWith(MEMBER_SCOPE_PREFIX) ? scope.slice(MEMBER_SCOPE_PREFIX.length) : undefined;
-}
-
-/** A review entry's pending requests are the ones to act on; `member` names the member project it was made in. */
-export function pendingReviews<T extends { request: { status: string } }>(reviews: T[] | undefined): T[] {
-  return (reviews ?? []).filter((r) => r.request.status === 'pending');
 }
 
 // Changed specs: the specs page banner, tree markers and the changes panel.
@@ -320,7 +277,11 @@ export function bannerState(approval: DevApprovalData | undefined): BannerState 
     return { show: true, never: true, text: 'This design has not been locked yet.', specs: 0, members };
   }
   const specs = approval.verdict.moved?.length ?? 0;
-  if (!approval.verdict.drifted && members.length === 0) return none;
+  if (!approval.verdict.drifted && members.length === 0) {
+    return isUnratified(approval)
+      ? { show: true, never: false, text: 'Locked by an agent - unratified', specs: 0, members }
+      : none;
+  }
   const parts: string[] = [];
   if (specs > 0) parts.push(`${specs} spec${specs === 1 ? '' : 's'} changed`);
   else if (approval.verdict.drifted) parts.push('The design changed');
@@ -346,4 +307,100 @@ export function devPageTitle(name: string): string {
 export function hostedPageTitle(name?: string | null): string {
   const n = (name ?? '').trim();
   return n ? `${n} · wairon` : 'wairon';
+}
+
+// Review screen: changed specs, agent review, settings, copy references.
+
+/** The diff's changed, added and removed specs as the `~ path` / `+ path` / `- path` entries parseMoved reads. */
+export function reviewMoved(review: DevReviewState | undefined): string[] {
+  const d = review?.changed.diff;
+  if (!d) return [];
+  return [...d.changed.map((p) => `~ ${p}`), ...d.added.map((p) => `+ ${p}`), ...d.removed.map((p) => `- ${p}`)];
+}
+
+/** What the baseline line says: since when and by whom a human last looked, or that there is none. */
+export function baselineLine(review: DevReviewState | undefined): string {
+  const c = review?.changed;
+  if (!c || !c.baseline) return 'No approval or lock on record: the whole design is new to a reviewer.';
+  return `Changed since the ${c.baseline === 'approval' ? 'last approval' : 'last lock'}${c.since ? ` (${c.since})` : ''}.`;
+}
+
+/** The moved specs plus a changed-component mark per id the server named, for tree markers. */
+export function markedSpecs(moved: MovedSpec[], changedComponents: string[] | undefined): MovedSpec[] {
+  const have = new Set(moved.filter((m) => m.mark !== '-').map((m) => m.id));
+  const extra: MovedSpec[] = (changedComponents ?? [])
+    .filter((id) => !have.has(id))
+    .map((id) => ({ mark: '~' as const, path: id, folder: 'components', id }));
+  return [...moved, ...extra];
+}
+
+/** What the agent review section says: the verdict, or that none was recorded. */
+export function agentReviewLine(review: DevReviewState | undefined): string {
+  const r = review?.readiness.agentReview;
+  if (!r) return review?.readiness.settings.agentReview ? 'No agent review of this design yet.' : 'Agent review is off.';
+  return r.verdict === 'approved' ? 'The agent review approved this design.' : 'The agent review asked for changes.';
+}
+
+const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', machine: 'this machine', default: 'the default' };
+
+/** The level a setting came from, as the toggles show it. */
+export function levelLabel(from: ApprovalSettingsLevel): string {
+  return LEVEL_LABEL[from];
+}
+
+/** The body of POST /web/dev/approval-settings for flipping one toggle at a level. */
+export function settingsBody(
+  level: 'project' | 'machine', change: ApprovalSettingsOverride, reset?: boolean,
+): { level: 'project' | 'machine'; change: ApprovalSettingsOverride; reset?: boolean } {
+  return reset ? { level, change: {}, reset: true } : { level, change };
+}
+
+/** The toggled value of one setting, as the override to post. */
+export function toggled(settings: ApprovalSettings, which: 'approver' | 'agentReview'): ApprovalSettingsOverride {
+  return which === 'approver'
+    ? { approver: settings.approver === 'human' ? 'agent' : 'human' }
+    : { agentReview: !settings.agentReview };
+}
+
+// Copy references: what a human pastes into the agent conversation to name one thing in the design.
+
+/** A component: `<subsystem>/<component>`. */
+export function refComponent(subsystem: string, component: string): string {
+  return `${subsystem}/${component}`;
+}
+/** A link between two components. */
+export function refEdge(from: string, to: string, kind = 'dependsOn'): string {
+  return `${from} -> ${to} (${kind})`;
+}
+/** A contract method of a component: `<component>.<method>`. */
+export function refMethod(component: string, method: string): string {
+  return `${component}.${method}`;
+}
+/** One narrative step: `<implementation>.<method> step <n>`, with ` -> <component>.<method>` when it calls a collaborator. */
+export function refStep(implementation: string, method: string, step: number, component?: string, calledMethod?: string): string {
+  const at = `${implementation}.${method} step ${step}`;
+  return component && calledMethod ? `${at} -> ${component}.${calledMethod}` : at;
+}
+
+/** The reference builders the canvas engine offers its copy buttons (one source for the formats above). */
+export const canvasRefs = {
+  component: refComponent,
+  edge: refEdge,
+  method: refMethod,
+  step: refStep,
+};
+
+/** The query string of GET /web/dev/review for the served project (no member) or a direct member project. */
+export function reviewQuery(member?: string): string {
+  return member ? `?member=${encodeURIComponent(member)}` : '';
+}
+
+/** The body of POST /web/dev/review/approve for the served project or a direct member project. */
+export function approveBody(member?: string): { member?: string } {
+  return member ? { member } : {};
+}
+
+/** The member projects the review screen can switch to: those that hold something to approve, by name. */
+export function reviewableMembers(approval: Pick<DevApprovalData, 'members'> | undefined): string[] {
+  return (approval?.members ?? []).filter((m) => m.approvable !== false).map(memberName);
 }

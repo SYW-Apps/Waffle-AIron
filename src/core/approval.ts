@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import { getProjectRoot } from '../utils/fs.js';
 import { snapshotSpecFiles, graph, scanAllSpecs } from './specs.js';
-import { readLockRecord, readLockRecordAt } from './lockfile.js';
+import { readLockRecordAt } from './lockfile.js';
 import { approvalStamp, describeApprovalParts, upgradeLine, type ProjectApproval } from '../models/lock.js';
 import { parseYaml } from '../utils/yaml.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -223,32 +223,9 @@ function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | und
 /**
  * The `specs` map to record as approved. The caller is responsible for having
  * gated the tree — this describes a decision, it does not make one.
- *
- * A SCOPED approval (`lock --subsystem x`) approves only what it covers.
- * Everything outside keeps whatever approval it already had, so approving one
- * subsystem can never silently mark the rest of the tree reviewed — and a spec
- * deleted inside the scope leaves the record with it.
  */
-export function captureApprovedSpecs(
-  root: string = getProjectRoot(),
-  scope?: { paths: Set<string> },
-): Record<string, string> {
-  const current = currentSpecDigests(root);
-  if (!scope) return current;
-
-  // A scope names files by their path from the root; a part's file is approved
-  // under its storage-independent key (stage 8).
-  const parts = graph().nodes.find((n) => n.namespace === '')?.parts ?? [];
-  const keys = new Set([...scope.paths].map((rel) => approvalKeyIn(path.resolve(root, rel), root, parts)));
-  const previous = readLockRecord()?.specs ?? {};
-  const specs: Record<string, string> = { ...previous };
-  for (const rel of Object.keys(previous)) {
-    if (keys.has(rel) && current[rel] === undefined) delete specs[rel];
-  }
-  for (const rel of keys) {
-    if (current[rel] !== undefined) specs[rel] = current[rel];
-  }
-  return specs;
+export function captureApprovedSpecs(root: string = getProjectRoot()): Record<string, string> {
+  return currentSpecDigests(root);
 }
 
 /**
@@ -264,7 +241,14 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
   const record = approvalRecord(root);
   const approved = record?.specs ?? null;
   if (!approved) return null;
+  return diffAgainstSpecs(approved, root);
+}
 
+/**
+ * What differs between the tree and a given per-spec digest map (a review's),
+ * compared exactly as diffAgainstApproval compares against the record's.
+ */
+export function diffAgainstSpecs(approved: Record<string, string>, root: string = getProjectRoot()): ApprovalDiff {
   // Compared as design digests: the one reading a format-4 record carries.
   const current = currentSpecDigests(root);
   const added: string[] = [];

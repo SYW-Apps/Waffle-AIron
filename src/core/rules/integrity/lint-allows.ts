@@ -18,10 +18,12 @@ function unjudgedBy(ctx: RuleContext, a: Allow): string | undefined {
 
 /** The code that declares a recode transition from a.code and fired at the allow's site on its spec, with the version that moved it. */
 function recodedTo(ctx: RuleContext, a: Allow): { code: string; since: string } | undefined {
-  if (a.at === undefined) return undefined;
   for (const rc of ctx.ruleCodes) {
     const from = rc.recodedFrom?.find((r) => r.code === a.code);
-    if (from && ctx.sitesReported(a.specId, rc.code).sites.includes(a.at)) return { code: rc.code, since: from.since };
+    if (!from) continue;
+    const reported = ctx.sitesReported(a.specId, rc.code);
+    // An allow naming no site pairs with the new code reported with none: both whole-spec.
+    if (a.at === undefined ? reported.unsited : reported.sites.includes(a.at)) return { code: rc.code, since: from.since };
   }
   return undefined;
 }
@@ -58,7 +60,7 @@ function staleCause(ctx: RuleContext, a: Allow, reported: Reported): string {
   }
   const recoded = recodedTo(ctx, a);
   if (recoded) {
-    return `but "${a.code}" was recoded — retarget the allow to ${recoded.code} at the same site, keeping its reason; \`wairon doctor --fix\` retargets it (${a.code} was recoded to ${recoded.code} in wairon ${recoded.since})`;
+    return `but "${a.code}" was recoded — retarget the allow to ${recoded.code}${a.at === undefined ? '' : ' at the same site'}, keeping its reason; \`wairon doctor --fix\` retargets it (${a.code} was recoded to ${recoded.code} in wairon ${recoded.since})`;
   }
   if (a.code === 'UNUSED_METHOD' && ctx.componentMap.has(a.specId)) return `but ${movedMethodCause(ctx, a)}`;
   return 'but no such finding fired this run — remove the stale allow';
@@ -104,8 +106,11 @@ export const lintAllowsRule: SddRule = {
     // The codes only the family run judges over every member: known here, and
     // judged stale only there (family_validator.checkReach).
     const family = new Set(familyCodes());
+    // A code a release recoded to another is no unknown code: its allow is judged
+    // below like any other, so its finding can say where to retarget it.
+    const recodedFromCodes = new Set(ctx.ruleCodes.flatMap((rc) => (rc.recodedFrom ?? []).map((r) => r.code)));
     for (const a of ctx.lintAllows) {
-      if (!ctx.knownIssueCodes.has(a.code) && !family.has(a.code)) {
+      if (!ctx.knownIssueCodes.has(a.code) && !family.has(a.code) && !recodedFromCodes.has(a.code)) {
         if (ctx.retiredIssueCodes.has(a.code)) {
           ctx.addIssue(
             'notice',

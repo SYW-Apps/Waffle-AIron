@@ -7,6 +7,7 @@ import { useSession } from '../session';
 import { engineTheme, engineVars } from '../theme/canvasBridge';
 import { mountCanvas, type CanvasHandle } from '../canvas/engine';
 import { DEMO } from '../demo/flag';
+import { canvasRefs } from './devCockpitLogic';
 
 /**
  * The architecture canvas, mounted directly in React (no iframe) from the shared
@@ -18,6 +19,8 @@ export function CanvasView({
   projectId,
   route = '',
   unitPrefix = '',
+  changedComponents,
+  onCopyRef,
 }: {
   projectId: string;
   route?: string;
@@ -27,6 +30,10 @@ export function CanvasView({
    * preserved across in-canvas drills. Passed verbatim (already `/`-joined).
    */
   unitPrefix?: string;
+  /** The dev page's review: the components the changes touch, drawn marked on the canvas. */
+  changedComponents?: string[];
+  /** The dev page's review: copies a reference (a component, a dependsOn line, a method, a step); the canvas offers copy buttons only when given. */
+  onCopyRef?: (text: string) => void;
 }) {
   const state = useAsync<unknown>(
     () => get('/web/canvas-model?projectId=' + encodeURIComponent(projectId)),
@@ -48,6 +55,12 @@ export function CanvasView({
   const canvasVars = useMemo(() => engineVars(themeId, appearance, customThemes), [themeId, appearance, customThemes]);
 
   const navigate = useNavigate();
+  // The review marks and the copy hook reach the engine through refs, so neither remounts the graph.
+  const changedRef = useRef<string[]>(changedComponents ?? []);
+  changedRef.current = changedComponents ?? [];
+  const copyRef = useRef(onCopyRef);
+  copyRef.current = onCopyRef;
+  const hasCopy = !!onCopyRef;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
   // A refetch that answers the same model keeps the mounted graph (and the reader's
@@ -113,6 +126,10 @@ export function CanvasView({
       theme: canvasTheme,
       vars: canvasVars,
       embed: true,
+      // The dev page's review: marked components, and the copy-reference buttons.
+      changedComponents: changedRef.current,
+      refs: hasCopy ? canvasRefs : undefined,
+      onCopyRef: hasCopy ? (text: string) => copyRef.current?.(text) : undefined,
       // The issues overlay's first-visit default: on for the local development server (a reader's own
       // toggle is remembered and wins), off in the hosted app.
       showIssues: isLocal,
@@ -195,6 +212,12 @@ export function CanvasView({
     lastRouteRef.current = route;
     handleRef.current?.openRoute(route);
   }, [route]);
+
+  // The review's marked components follow the page's review state without remounting the graph.
+  const changedKey = (changedComponents ?? []).join('|');
+  useEffect(() => {
+    handleRef.current?.setChanged(changedRef.current);
+  }, [changedKey]);
 
   // Follow the app theme (palette + appearance) without remounting the graph.
   useEffect(() => {

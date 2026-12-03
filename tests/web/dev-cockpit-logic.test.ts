@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  bannerState, barState, branchChipText, lockScopeOptions, memberReason, changeCount, changeMarks, groupMoved, inPlaceScope, lockBody, memberName, memberOfScope, membersToLock, movedKind, movedScope,
-  offersLockInPlace, parseMoved, pendingReviews, specRoute, subsystemOfRoute, subsystemOfSpec,
+  agentReviewLine, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
+  approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
+import type { DevReviewState } from '../../web/src/types.js';
 
 const nodes: ScopeNode[] = [
   { id: 'a', kind: 'subsystem' },
@@ -17,7 +19,15 @@ const drifted = (moved: string[]): DevApprovalData => ({
 });
 const clean: DevApprovalData = { approved: true, verdict: { text: '', drifted: false } };
 
-describe('dev cockpit member projects and lock scopes', () => {
+const settings = { approver: 'human' as const, approverFrom: 'default' as const, agentReview: false, agentReviewFrom: 'project' as const };
+const reviewState = (over: Partial<DevReviewState['readiness']> = {}, diff?: DevReviewState['changed']): DevReviewState => ({
+  changed: diff ?? { baseline: 'approval', since: '2026-11-01 by Robbe', diff: { added: ['.wai/specs/types/t.yaml'], changed: ['.wai/specs/components/a_comp.yaml'], removed: ['.wai/specs/components/gone.yaml'], unchangedPaths: [], moved: [] } },
+  changedComponents: ['a_comp'],
+  readiness: { ready: false, stateId: 's', settings, missing: ['A human has not approved'], ...over },
+});
+const approvedReview = { stateId: 's', by: 'human' as const, reviewer: { id: 'r', source: 'git' }, verdict: 'approved' as const, at: '2026-12-01T10:00:00Z' };
+
+describe('dev cockpit member projects', () => {
   it('names why a member project is owed its own approval, in its own terms', () => {
     expect(memberReason({ key: 'm', state: 'never' })).toBe('never locked');
     expect(memberReason({ key: 'm', state: 'drifted', partsMoved: ['design', 'rules'] })).toBe('design, rules changed');
@@ -25,40 +35,98 @@ describe('dev cockpit member projects and lock scopes', () => {
     expect(memberReason({ key: 'm', state: 'drifted', partsMoved: ['design'], inputs: [{ kind: 'unpinned', subject: 'x', sentence: 'external x is not pinned' }] }))
       .toBe('design changed; external x is not pinned');
   });
-  it('offers the served project own subsystems and never a member project one', () => {
-    expect(lockScopeOptions({ lockScopes: ['b', 'a'] }, nodes)).toEqual(['a', 'b']);
-    expect(lockScopeOptions(undefined, [...nodes, { id: 'billing::ledger', kind: 'subsystem' }])).toEqual(['a', 'b']);
-    expect(lockScopeOptions({ lockScopes: ['a', 'billing::ledger'] }, nodes)).toEqual(['a']);
-  });
 });
 
 describe('dev cockpit action bar', () => {
-  it('shows nothing for a locked, unmoved design', () => {
-    expect(barState(clean, 0).show).toBe(false);
-    expect(barState(undefined, 0).show).toBe(false);
+  it('shows nothing for a locked, ratified, unmoved design', () => {
+    expect(barState(clean).show).toBe(false);
+    expect(barState({ ...clean, ratified: true }).show).toBe(false);
+    expect(barState(undefined).show).toBe(false);
   });
-  it('offers Review for a pending request, ahead of Lock', () => {
-    const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), 2, 'lock');
-    expect(s).toMatchObject({ show: true, action: 'review' });
-    expect(s.line).toContain('2 pending');
-  });
-  it('offers Lock when the design moved and says who locked and what moved', () => {
-    const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml', '+ .wai/specs/types/t.yaml']), 0);
-    expect(s).toMatchObject({ show: true, action: 'lock' });
+  it('offers Approve (review) for a moved design no one approved, and says who locked and what moved', () => {
+    const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml', '+ .wai/specs/types/t.yaml']), reviewState());
+    expect(s).toMatchObject({ show: true, action: 'approve' });
     expect(s.line).toContain('by Robbe');
     expect(s.line).toContain('2 specs changed');
   });
-  it('offers Lock when there is no lock at all', () => {
-    expect(barState({ approved: false, verdict: { text: '', drifted: false } }, 0)).toMatchObject({ show: true, action: 'lock' });
+  it('says the agent locks an approved design and still offers Lock', () => {
+    const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), reviewState({ approval: approvedReview, ready: true, missing: [] }));
+    expect(s).toMatchObject({ show: true, action: 'lock' });
+    expect(s.line).toContain('the agent locks it');
+  });
+  it('offers Approve when there is no lock at all', () => {
+    expect(barState({ approved: false, verdict: { text: '', drifted: false } })).toMatchObject({ show: true, action: 'approve' });
+  });
+  it('marks an agent lock unratified and offers Lock to ratify', () => {
+    const a: DevApprovalData = { ...clean, ratified: false };
+    expect(isUnratified(a)).toBe(true);
+    expect(barState(a)).toMatchObject({ show: true, action: 'ratify' });
+    expect(bannerState(a)).toMatchObject({ show: true });
+    expect(offersLockInPlace(a)).toBe(true);
+    expect(isUnratified({ approved: false, ratified: false })).toBe(false);
   });
   it('offers Lock in place only while something is to approve', () => {
     expect(offersLockInPlace(clean)).toBe(false);
     expect(offersLockInPlace(drifted([]))).toBe(true);
     expect(offersLockInPlace({ approved: false, verdict: { text: '', drifted: false } })).toBe(true);
   });
+  it('treats a human approval, or a ready lock, as approved', () => {
+    expect(designApproved(undefined)).toBe(false);
+    expect(designApproved(reviewState())).toBe(false);
+    expect(designApproved(reviewState({ approval: approvedReview }))).toBe(true);
+    expect(designApproved(reviewState({ ready: true, missing: [] }))).toBe(true);
+  });
 });
 
-describe('dev cockpit lock scoping', () => {
+describe('dev cockpit review screen', () => {
+  it('lists the diff as moved entries and says which baseline it is against', () => {
+    expect(reviewMoved(reviewState())).toEqual(['~ .wai/specs/components/a_comp.yaml', '+ .wai/specs/types/t.yaml', '- .wai/specs/components/gone.yaml']);
+    expect(reviewMoved(undefined)).toEqual([]);
+    expect(baselineLine(reviewState())).toBe('Changed since the last approval (2026-11-01 by Robbe).');
+    expect(baselineLine(reviewState({}, { }))).toContain('No approval or lock on record');
+  });
+  it('says what the agent review concluded', () => {
+    expect(agentReviewLine(reviewState())).toBe('Agent review is off.');
+    expect(agentReviewLine(reviewState({ settings: { ...settings, agentReview: true } }))).toBe('No agent review of this design yet.');
+    expect(agentReviewLine(reviewState({ agentReview: { ...approvedReview, by: 'agent', verdict: 'changes' } }))).toBe('The agent review asked for changes.');
+    expect(agentReviewLine(reviewState({ agentReview: { ...approvedReview, by: 'agent' } }))).toBe('The agent review approved this design.');
+  });
+  it('marks the components the server names beside the moved specs', () => {
+    const moved = markedSpecs(parseMoved(['~ .wai/specs/components/a_comp.yaml']), ['a_comp', 'b_comp']);
+    expect(moved.map((m) => m.id)).toEqual(['a_comp', 'b_comp']);
+    expect(Object.fromEntries(changeMarks(moved, nodes))).toEqual({ a_comp: '~', b_comp: '~' });
+    expect(markedSpecs([], undefined)).toEqual([]);
+  });
+  it('builds the settings requests and names the level a setting came from', () => {
+    expect(toggled(settings, 'approver')).toEqual({ approver: 'agent' });
+    expect(toggled(settings, 'agentReview')).toEqual({ agentReview: true });
+    expect(settingsBody('machine', { approver: 'agent' })).toEqual({ level: 'machine', change: { approver: 'agent' } });
+    expect(settingsBody('project', {}, true)).toEqual({ level: 'project', change: {}, reset: true });
+    expect(levelLabel('machine')).toBe('this machine');
+  });
+  it('writes the copy references an agent understands', () => {
+    expect(refComponent('sdd_host', 'dev_cockpit_orchestrator')).toBe('sdd_host/dev_cockpit_orchestrator');
+    expect(refEdge('a', 'b')).toBe('a -> b (dependsOn)');
+    expect(refStep('impl_a', 'run', 3, 'store', 'save')).toBe('impl_a.run step 3 -> store.save');
+    expect(refStep('impl_a', 'run', 4)).toBe('impl_a.run step 4');
+    expect(refMethod('store', 'save')).toBe('store.save');
+    expect(canvasRefs.edge('a', 'b', 'calls')).toBe('a -> b (calls)');
+  });
+  it('addresses a member project in the review request and the approval', () => {
+    expect(reviewQuery()).toBe('');
+    expect(reviewQuery('pay ments')).toBe('?member=pay%20ments');
+    expect(approveBody()).toEqual({});
+    expect(approveBody('payments')).toEqual({ member: 'payments' });
+    expect(reviewableMembers(undefined)).toEqual([]);
+    expect(reviewableMembers({ members: [
+      { key: 'a', alias: 'alpha', state: 'drifted' },
+      { key: 'b', state: 'never' },
+      { key: 'c', state: 'approved', approvable: false },
+    ] })).toEqual(['alpha', 'b']);
+  });
+});
+
+describe('dev cockpit specs', () => {
   it('parses moved entries and the new side of a relocation', () => {
     expect(parseMoved(['~ .wai/specs/components/a_comp.yaml', '+ .wai/specs/x/old.yaml -> .wai/specs/types/t.yaml'])).toEqual([
       { mark: '~', path: '.wai/specs/components/a_comp.yaml', folder: 'components', id: 'a_comp' },
@@ -70,26 +138,10 @@ describe('dev cockpit lock scoping', () => {
     expect(subsystemOfSpec('subsystem', 'b', nodes)).toBe('b');
     expect(subsystemOfSpec('type', 'unknown', nodes)).toBeUndefined();
   });
-  it('scopes to one subsystem only when every moved spec is in it', () => {
-    const one = movedScope(['~ .wai/specs/components/a_comp.yaml', '~ .wai/specs/interfaces/a_iface.yaml'], nodes);
-    expect(one.subsystem).toBe('a');
-    const two = movedScope(['~ .wai/specs/components/a_comp.yaml', '~ .wai/specs/components/b_comp.yaml'], nodes);
-    expect(two.subsystem).toBeUndefined();
-    expect(two.subsystems).toEqual(['a', 'b']);
-    const unplaced = movedScope(['~ .wai/specs/components/a_comp.yaml', '~ .wai/specs/types/mystery.yaml'], nodes);
-    expect(unplaced.subsystem).toBeUndefined();
-  });
-  it('locks the viewed subsystem in place only when it is the one that moved', () => {
-    const scope = movedScope(['~ .wai/specs/components/a_comp.yaml'], nodes);
-    expect(inPlaceScope('a', scope)).toBe('a');
-    expect(inPlaceScope('b', scope)).toBeUndefined();
-    expect(inPlaceScope(undefined, scope)).toBeUndefined();
-  });
-  it('finds the subsystem a canvas route is inside and builds the lock request body', () => {
+  it('finds the subsystem a canvas route is inside and builds the lock body', () => {
     expect(subsystemOfRoute('sub/b/x', nodes)).toBe('b');
     expect(subsystemOfRoute('', nodes)).toBeUndefined();
-    expect(lockBody('a')).toEqual({ command: 'lock', subsystem: 'a' });
-    expect(lockBody(undefined)).toEqual({ command: 'lock' });
+    expect(lockBody()).toEqual({ command: 'lock' });
   });
 });
 
@@ -113,10 +165,10 @@ describe('dev cockpit changes and member projects', () => {
     expect(memberName({ key: 'k' })).toBe('k');
   });
   it('shows the bar for a drifted member of an approved design', () => {
-    const s = barState(withMembers(clean, [member('drifted')]), 0);
+    const s = barState(withMembers(clean, [member('drifted')]));
     expect(s).toMatchObject({ show: true, action: 'lock' });
     expect(s.line).toContain('svc');
-    expect(barState(withMembers(clean, [member('approved')]), 0).show).toBe(false);
+    expect(barState(withMembers(clean, [member('approved')])).show).toBe(false);
   });
   it('shows no banner for an approved, unchanged design and one row when anything changed', () => {
     expect(bannerState(clean).show).toBe(false);
@@ -145,14 +197,9 @@ describe('dev cockpit changes and member projects', () => {
     expect(groups[0].items.map((i) => i.id)).toEqual(['a_comp', 'a_iface']);
     expect(groups[1].items.map((i) => `${i.mark}${i.id}`)).toEqual(['-gone', '+t']);
   });
-  it('builds spec routes, member scopes, lock bodies and pending reviews', () => {
+  it('builds spec routes, member lock bodies and kinds', () => {
     expect(specRoute('component', 'x::y z')).toBe('/specs/component/x/y%20z');
     expect(movedKind({ folder: 'interfaces' })).toBe('interface');
-    expect(memberOfScope('member:svc')).toBe('svc');
-    expect(memberOfScope('a')).toBeUndefined();
-    expect(lockBody(undefined, 'svc')).toEqual({ command: 'lock', member: 'svc' });
-    const r = [{ request: { status: 'pending' }, member: 'svc' }, { request: { status: 'locked' } }];
-    expect(pendingReviews(r)).toHaveLength(1);
-    expect(pendingReviews(undefined)).toEqual([]);
+    expect(lockBody('svc')).toEqual({ command: 'lock', member: 'svc' });
   });
 });

@@ -242,17 +242,17 @@ function planRetargets(firing: ValidationIssue[], recoded: RuleCode[], holders: 
   const planned: Retarget[] = [];
   for (const holder of holders) {
     for (const allow of holder.spec.lint?.allow ?? []) {
-      if (allow.at === undefined) continue;
-      const to = recoded.find((rc) => rc.recodedFrom?.some((r) => r.code === allow.code) && (probe || firesAt(firing, holder, rc.code, allow.at!)));
+      // An allow that names no site pairs with the new code reported with none on the same spec: both sides whole-spec.
+      const to = recoded.find((rc) => rc.recodedFrom?.some((r) => r.code === allow.code) && (probe || firesAt(firing, holder, rc.code, allow.at)));
       if (!to) continue;
-      planned.push({ holder, allow, to: to.code, relocation: { component: holder.spec.id, at: allow.at, reason: allow.reason, moves: {}, left: false, code: allow.code, recodedTo: to.code } });
+      planned.push({ holder, allow, to: to.code, relocation: { component: holder.spec.id, ...(allow.at !== undefined ? { at: allow.at } : {}), reason: allow.reason, moves: {}, left: false, code: allow.code, recodedTo: to.code } });
     }
   }
   return planned;
 }
 
 /** Whether a finding of the code fires at the site on the spec — or the spec already allows the code there, which silences it. */
-function firesAt(firing: ValidationIssue[], holder: Allowing, code: string, at: string): boolean {
+function firesAt(firing: ValidationIssue[], holder: Allowing, code: string, at: string | undefined): boolean {
   if (firing.some((i) => i.code === code && i.specId === holder.spec.id && i.at === at)) return true;
   return (holder.spec.lint?.allow ?? []).some((a) => a.code === code && a.at === at);
 }

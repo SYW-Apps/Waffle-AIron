@@ -17,7 +17,6 @@ import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from 
 //      no-op lock leaves .wai/lock.json untouched
 //   3  a bogus release stamp (newer, or no version) moves nothing: the release
 //      is no part of the approval
-//   4  `lock --subsystem` is refused as a first approval
 //   5  `member attach --report` announces the findings its result will have
 // ---------------------------------------------------------------------------
 
@@ -165,17 +164,6 @@ describe('3 — a bogus release stamp moves nothing: the release is no part of t
       expect(check.all).not.toMatch(/release stamp|re-validated under|newer wairon/);
     });
   }
-});
-
-describe('4 — `lock --subsystem` as a first approval (round 7: tinkerer N3)', () => {
-  it('is refused, saying a first approval covers the whole tree, and writes nothing', async () => {
-    const dir = sb.project('first-subsystem');
-    habitlyAt(dir, 'habitly');
-    const lock = await sb.run(['lock', '--subsystem', 'habits', '--yes'], dir);
-    expect(lock.code, transcript(lock)).not.toBe(0);
-    expect(lock.all).toContain('first approval covers the whole tree');
-    expect(fs.existsSync(path.join(dir, '.wai', 'lock.json'))).toBe(false);
-  });
 });
 
 describe('6 — `rules.conformance.requireCode: true`, spelled as cli.md spells it, takes effect (round 7: lib-and-app R7-3)', () => {

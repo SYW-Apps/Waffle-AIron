@@ -60,7 +60,9 @@ export {
   readProjectSystem,
   // What a removal, or a route move, takes away from consumers: the public names publishing the methods.
   publishedUsesOf,
-  // The review handshake (approval_portal requestReview / reviewStatus).
-  requestReview,
-  reviewStatus,
+  // The approval handshake: the agent review sdd_review records, the readiness sdd_lock and sdd_await_review read,
+  // and the lock record sdd_lock reads back.
+  recordAgentReview,
+  lockReadiness,
+  approvalRecord,
 } from '../../core/index.js';

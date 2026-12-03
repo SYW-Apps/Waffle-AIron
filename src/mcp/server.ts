@@ -73,8 +73,8 @@ import {
   readCatalogue,
   loadProjectConfig,
   loadProjectExtensions,
-  requestReview as recordReviewRequest,
-  reviewStatus as readReviewRequest,
+  recordAgentReview,
+  lockReadiness,
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
@@ -111,7 +111,8 @@ import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, rev
 import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
-import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, listRules } from './adapters/validator.js';
+import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, listRules, computeApprovalId } from './adapters/validator.js';
+import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
@@ -2062,53 +2063,111 @@ export interface ReviewWaitTiming {
   progressMs: number;
 }
 
+/** The id of this server process's session: made once, sent with every agent review and lock so the lock can tell a review by another session from its own. */
+const SERVER_SESSION_ID = crypto.randomUUID();
+
 const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000 };
 
+/** The identity of the design as it stands, spelled as the review and the lock compare it (`<algorithm>:<digest>`). */
+function currentApprovalId(): string {
+  const id = computeApprovalId();
+  return `${id.algorithm}:${id.digest}`;
+}
+
 /**
- * mcp_orchestrator.awaitReview: wait for a review request to be decided and
- * answer it as it stands. While it is pending, read it every `pollMs`; every
- * `progressMs` send a progress notification on the call's progress token (when
- * the client sent one) so a long wait is never cut off as idle.
+ * mcp_orchestrator.awaitReview: wait until the design as it stands may be locked.
+ * The identity is recomputed on every poll, so an edit made while waiting makes an
+ * earlier approval count for nothing. While not ready, read every `pollMs`; every
+ * `progressMs` send a progress notification on the call's progress token (when the
+ * client sent one) so a long wait is never cut off as idle. `timeoutSeconds` 0
+ * reads the readiness once.
  */
 export async function awaitReview(
-  id: string,
   timeoutSeconds: number,
+  session: string = SERVER_SESSION_ID,
   extra: ToolExtra = {},
   timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
 ): Promise<CallToolResult> {
   try {
     const started = Date.now();
     let lastProgress = started;
-    let request = readReviewRequest(id);
-    while (request.status === 'pending' && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
+    let readiness = lockReadiness(currentApprovalId(), session);
+    while (!readiness.ready && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
-      request = readReviewRequest(id);
+      readiness = lockReadiness(currentApprovalId(), session);
       const token = extra._meta?.progressToken;
-      if (request.status === 'pending' && token !== undefined && extra.sendNotification && Date.now() - lastProgress >= timing.progressMs) {
+      if (!readiness.ready && token !== undefined && extra.sendNotification && Date.now() - lastProgress >= timing.progressMs) {
         lastProgress = Date.now();
         try {
           await extra.sendNotification({
             method: 'notifications/progress',
-            params: { progressToken: token, progress: Math.round((lastProgress - started) / 1000), message: `Still waiting for the human to answer review request ${id}` },
+            params: { progressToken: token, progress: Math.round((lastProgress - started) / 1000), message: 'Still waiting for the design to be approved' },
           });
         } catch { /* a notification that cannot be sent never ends the wait */ }
       }
     }
-    if (request.status === 'pending') {
-      return structured(`Review request ${id} is still pending after ${timeoutSeconds} seconds: the human has not answered. Call sdd_await_review again to keep waiting.`, { request, timedOut: true });
+    if (readiness.ready) {
+      return structured('The design as it stands is approved: call sdd_lock now.', readiness);
     }
-    const d = request.decision;
-    const lines = [`Review request ${id} (${request.kind}) is ${request.status}${d ? `, decided by ${d.decidedBy} at ${d.decidedAt}` : ''}.`];
-    if (request.status === 'superseded') lines.push('The design changed after the request was made, so it no longer describes what the human would approve: ask again for the design as it stands.');
-    if (d?.comment) lines.push(`Comment: ${d.comment}`);
-    for (const n of d?.notes ?? []) lines.push(`Note on ${n.specId}: ${n.note}`);
-    return structured(lines.join('\n'), { request, timedOut: false });
+    const lines = [`The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`, ...readiness.missing.map((m) => `- ${m}`), 'Call sdd_await_review again to keep waiting.'];
+    return structured(lines.join('\n'), readiness);
   } catch (e) {
     return errMessage(e);
   }
 }
 
+/**
+ * mcp_orchestrator.review: validate as the lock will (design half only), then record
+ * this session's verdict and findings as the agent review of the design as it stands.
+ */
+export function reviewDesign(client: string, session: string, verdict: 'approved' | 'changes', findings?: string[]): CallToolResult {
+  try {
+    // Step 1: validate as the lock will.
+    const config = loadProjectConfig();
+    if (!config) throw new ProjectNotInitializedError();
+    const result = validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
+    // Steps 2-4: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
+    const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
+    const errors = result.issues.filter((i) => !codeCodes.has(i.code) && i.severity === 'error');
+    if (errors.length > 0) {
+      const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
+      return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
+    }
+    // Steps 5-6: the identity, and the review recorded for it.
+    const review = recordAgentReview(currentApprovalId(), client, session, verdict, findings);
+    // Step 7: the answer.
+    return structured(
+      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. A review this same session records never counts toward its own lock.`,
+      review,
+    );
+  } catch (e) {
+    return errMessage(e);
+  }
+}
 
+/**
+ * mcp_orchestrator.lock: read whether the approval settings are satisfied for the
+ * design as it stands, and when they are, run the CLI's own lock unattended.
+ */
+export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
+  try {
+    // Steps 1-2.
+    const readiness = lockReadiness(currentApprovalId(), session);
+    // Steps 3-4: not ready answers what is missing and runs nothing.
+    if (!readiness.ready) {
+      const answer: AgentLockResult = { locked: false, approver: null, ratified: false, missing: readiness.missing, output: '' };
+      return structured(`Not locked: the design is not approved yet.\n${readiness.missing.map((m) => `- ${m}`).join('\n')}`, answer);
+    }
+    // Steps 5-6.
+    const answer = runAgentLock(client, session, run ? { run } : {});
+    const head = answer.locked
+      ? `Locked${answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : ''}. Commit .wai/lock.json with the change.`
+      : 'Not locked: the lock refused.';
+    return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+  } catch (e) {
+    return errMessage(e);
+  }
+}
 
 /** Resolve an MCP resource URI (wairon-skill://<id>) back to its skill id. */
 function skillIdFromResourceUri(uri: string): string {
@@ -4689,66 +4748,37 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  // ── The review handshake: the agent asks, the human decides ─────────────
-  reg<{ kind: 'review' | 'lock'; note: string; subsystem?: string }>(server,
-    'sdd_request_review',
+  // ── The approval handshake: the human approves, an agent may review and lock ──
+  reg<{ verdict: 'approved' | 'changes'; findings?: string[] }>(server,
+    'sdd_review',
     {
-      description: 'Ask the human to review the design (kind "review": feedback only) or to approve it with a lock (kind "lock"; optionally one subsystem), with a note saying what changed and what to look at. Validates first and refuses, recording nothing, while the design has errors; otherwise records the request and answers where the human sees it (the running `wairon dev` page, or a line to ask the human to open it or run `wairon lock`). Never locks: only the human approves. Follow with sdd_await_review to hear the answer.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your findings, one sentence each. Only for a reviewer: a session asked to review the design independently, never the session that wrote it (a review this same session records never counts toward its own lock). Accepted only while the human\'s approval settings ask for an agent review; otherwise refused, naming the settings. It validates first: a design with errors is refused. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the findings beside their Approve button.',
       inputSchema: {
-        kind: z.enum(['review', 'lock']).describe('"review" for feedback only, "lock" to ask for approval'),
-        note: z.string().min(1).describe('What changed and what to review, shown to the human'),
-        subsystem: z.string().min(1).optional().describe('For a lock request: the one subsystem to re-approve'),
+        verdict: z.enum(['approved', 'changes']).describe('approved or changes'),
+        findings: z.array(z.string().min(1)).optional().describe('The findings, one sentence each'),
       },
     },
-    ({ kind, note, subsystem }) => {
-      try {
-        if (kind === 'review' && subsystem) return errText('sdd_request_review: a subsystem goes with kind "lock"; a review request covers the whole design.');
-        // Step 1: the validation gate. A lock request is judged as the lock will judge it.
-        const config = loadProjectConfig();
-        if (!config) throw new ProjectNotInitializedError();
-        const result = validateFamily({
-          rules: config.rules,
-          projectType: config.projectType,
-          ...(kind === 'lock' ? { treatAllAsComplete: true } : {}),
-          ...(subsystem ? { scopeSubsystem: subsystem } : {}),
-        });
-        // Step 2: the design half — a finding of a rule that judges code never refuses the request, as it never refuses the lock.
-        const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-        const design = result.issues.filter((i) => !codeCodes.has(i.code));
-        // Steps 3-4: every error is answered, nothing is recorded.
-        const errors = design.filter((i) => i.severity === 'error');
-        if (errors.length > 0) {
-          const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
-          return errText(`sdd_request_review refused: the design has ${errors.length} error(s), so the human is not asked yet. Fix them and ask again; nothing was recorded.\n${listed}`);
-        }
-        const warnings = design.filter((i) => i.severity === 'warning');
-        // Step 5: record.
-        const receipt = recordReviewRequest(kind, note, subsystem);
-        // Step 6: the answer.
-        const where = receipt.shownAt
-          ? `The \`wairon dev\` page at ${receipt.shownAt} shows it now.`
-          : 'No dev server runs for this project: ask the human to open `wairon dev` (it shows the request) or to run `wairon lock`.';
-        const warned = warnings.length > 0
-          ? ` ${warnings.length} warning(s) do not block the request (as they do not block \`wairon lock\`); fix them or explain them in the note:\n${warnings.map((i) => `- [${i.code}] ${i.message}`).join('\n')}\n`
-          : '';
-        const text = `Requested a ${kind}${subsystem ? ` of subsystem "${subsystem}"` : ''} (request ${receipt.request.id}).${warned} ${where} Call sdd_await_review with id "${receipt.request.id}" to wait for the answer.`;
-        return structured(text, { ...receipt, warnings: warnings.length });
-      } catch (e) {
-        return errMessage(e);
-      }
-    },
+    ({ verdict, findings }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, verdict, findings),
   );
 
-  reg<{ id: string; timeoutSeconds?: number }>(server,
+  reg<Record<string, never>>(server,
+    'sdd_lock',
+    {
+      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The human\'s approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an approving review by another session (sdd_review); with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
+      inputSchema: {},
+    },
+    () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
+  );
+
+  reg<{ timeoutSeconds?: number }>(server,
     'sdd_await_review',
     {
-      description: 'Wait for the human to answer a review request made with sdd_request_review: blocks until it is decided (locked, approved or changes_requested, with the human\'s comment and the notes pinned to specs), superseded (the design changed after the request) or withdrawn, or until the timeout (default 3600 seconds), when it answers pending and you wait again. A lock made anywhere (the terminal included) that covers the requested design answers a lock request.',
+      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, another session\'s agent review approved it). It blocks until then or until timeoutSeconds pass (default one hour), sending a progress notification every few minutes so a long wait stays alive; a timeout answers what is still missing and the agent may wait again. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing. Tell the human in the conversation what changed and what to look at before waiting; they approve, or tell you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
       inputSchema: {
-        id: z.string().min(1).describe('The request id sdd_request_review answered'),
-        timeoutSeconds: z.number().int().positive().optional().describe('How long to wait; default 3600'),
+        timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most (default 3600); 0 reads the readiness once'),
       },
     },
-    ({ id, timeoutSeconds }, extra) => awaitReview(id, timeoutSeconds ?? 3600, extra),
+    ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? 3600, SERVER_SESSION_ID, extra),
   );
 
   // ── Chained-subproject bind-time announcement ─────────────────────────────
