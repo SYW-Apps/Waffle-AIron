@@ -83,7 +83,9 @@ class CodedError extends Error {
 
 /** The project root as the settings file keys it: absolute, POSIX separators, no trailing slash, an uppercase drive letter. */
 function settingsKey(root: string | undefined): string {
-  const abs = path.resolve(root ?? getProjectRoot()).replace(/\\/g, '/').replace(/\/+$/, '');
+  let abs = path.resolve(root ?? getProjectRoot()).replace(/\\/g, '/');
+  // Trailing slashes trimmed by index, not by a `/+$` regex (polynomial on a run of slashes).
+  while (abs.length > 1 && abs.endsWith('/')) abs = abs.slice(0, -1);
   return abs.replace(/^([a-z]):/, (_m, d: string) => `${d.toUpperCase()}:`);
 }
 
