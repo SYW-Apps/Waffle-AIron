@@ -49,7 +49,7 @@ methods:
       recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
       ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
       member is locking its record.
-    signature: 'lockProject(credential: string, projectId: string, agent: string?): ProjectActionOutcome'
+    signature: 'lockProject(credential: string, projectId: string, agent?: string): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
       - name: credential
@@ -57,7 +57,11 @@ methods:
       - name: projectId
         type: string
       - name: agent
-        type: string?
+        type: string
+        description: >-
+          The label of the agent whose MCP call runs the lock; none for a human's lock from the CLI
+          or the web page
+        optional: true
     guarantees:
       - atomic
   - name: getApprovalStatus
@@ -259,4 +263,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-03T22:51:16.570Z'
+updatedAt: '2026-12-03T23:29:59.244Z'
