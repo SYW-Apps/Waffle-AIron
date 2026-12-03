@@ -7,6 +7,8 @@ description: >-
   under its lock and audited best-effort at security level.
 contract: iapproval_policy_orchestrator
 sourcePath: src/server/approval-policy.ts
+injectedParams:
+  - cfg
 methods:
   - name: settings
     narrative:
@@ -208,4 +210,4 @@ methods:
 detail: full
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-03T20:06:53.125Z'
+updatedAt: '2026-12-03T22:21:09.056Z'

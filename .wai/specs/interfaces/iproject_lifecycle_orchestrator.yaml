@@ -36,21 +36,28 @@ methods:
       only, a subsystem rule denying them write on any subsystem of the project refuses the lock,
       naming each subsystem and the rung that decided it). The tree is validated the way the lock
       would validate it (hosted_lock.assertApprovable): validation errors refuse, naming the error
-      count and each code; warnings do not block. The approval the project's hosted settings ask for
-      is then required (hosted_lock.requireApproval, the caller's token or session id as the
-      session): not approved refuses with an error naming each missing piece, executing nothing;
-      approved locks through the pre-authorized hosted_lock.execute, expecting the identity it was
-      approved for, as approver the human who approved on the review page under approver human, or
-      the agent's own label with source agent under approver agent, recording lockedVia when an
-      agent token ran it. Audits, and answers a completed ProjectActionOutcome carrying the lock
-      record. A member is a record of its own, so locking a member is locking its record.
-    signature: 'lockProject(credential: string, projectId: string): ProjectActionOutcome'
+      count and each code; warnings do not block. `agent` is the label of the agent whose MCP call
+      runs the lock (the data plane's sdd_lock passes it); a human's lock from the CLI or the web
+      page passes none. A human holding approval:decide approves as they lock, as a local `wairon
+      lock` does: the design as it stands is locked with them as approver, and no review is
+      required. Every other lock (an agent's, or a writer's without approval:decide) requires the
+      approval the project's hosted settings ask for (hosted_lock.requireApproval, the caller's
+      token or session id as the session): not approved refuses with an error naming each missing
+      piece, executing nothing; approved locks through the pre-authorized hosted_lock.execute,
+      expecting the identity it was approved for, as approver the human who approved on the review
+      page under approver human, or the agent's own label with source agent under approver agent,
+      recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
+      ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
+      member is locking its record.
+    signature: 'lockProject(credential: string, projectId: string, agent: string?): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
       - name: credential
         type: string
       - name: projectId
         type: string
+      - name: agent
+        type: string?
     guarantees:
       - atomic
   - name: getApprovalStatus
@@ -252,4 +259,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-03T20:18:20.857Z'
+updatedAt: '2026-12-03T22:51:16.570Z'

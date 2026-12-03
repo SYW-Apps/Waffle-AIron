@@ -61,11 +61,10 @@ methods:
     description: >-
       Authenticate the caller (bootstrap master or a user token) and require approval:decide over
       the target project (the admin plane's lock is the approver's; a writer locks through the
-      project lifecycle). The tree is validated as the lock would validate it (errors refuse), then
-      the approval the project's hosted settings ask for is required (hosted_lock.requireApproval):
-      until the design is approved on the project's review page (and, when the settings ask, an
-      agent review approved it) the lock is refused naming each missing piece. Approved, it locks
-      through the same pre-authorized workflow the lifecycle's lock runs (hosted_lock.execute). The
+      project lifecycle). The tree is validated as the lock would validate it (errors refuse). The
+      admin plane's lock is a human approver's, so it approves the design as it stands as it locks,
+      as a local `wairon lock` does: no review is required. It locks through the same pre-authorized
+      workflow the lifecycle's lock runs (hosted_lock.execute), with the caller as approver. The
       spec tree itself is never rewritten, and nothing is written below the project.
     signature: 'lockProject(credential: string, project: string): LockRecord'
     returns: LockRecord
@@ -282,4 +281,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-03T20:18:57.446Z'
+updatedAt: '2026-12-03T22:52:09.073Z'

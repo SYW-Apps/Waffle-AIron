@@ -832,19 +832,18 @@ methods:
         targetMethod: assertApprovable
       - stepNumber: 6
         description: >-
-          Require the approval the project's hosted settings ask for, exactly as the project
-          lifecycle's lock does: not approved refuses, naming each missing piece (an approver
-          approves the design on the project's review page); approved answers the identity and the
-          approver the record names
+          Capture the approval identity of the design as it stands: the admin plane's lock is a
+          human approver's, and approves as it locks, as a local `wairon lock` and the lifecycle's
+          human lock do; no review is required
         type: call
         targetComponent: hosted_lock
-        targetMethod: requireApproval
+        targetMethod: identity
       - stepNumber: 7
         description: >-
-          Lock through the pre-authorized entry with that approver, expecting the identity the
-          approval was read for: the same workflow the lifecycle's lock runs, so
-          capture-before-validation, the design-only gate, the member states and
-          requireApprovedMembers hold identically on both paths
+          Lock through the pre-authorized entry with the caller as approver, expecting the identity
+          just captured: the same workflow the lifecycle's lock runs, so capture-before-validation,
+          the design-only gate, the member states and requireApprovedMembers hold identically on
+          both paths
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
@@ -855,4 +854,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-03T20:18:53.306Z'
+updatedAt: '2026-12-03T22:52:05.886Z'

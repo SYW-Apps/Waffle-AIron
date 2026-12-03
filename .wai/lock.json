@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "5f426047b7c6beec5667f6320dbf3f824e4623278cbf3432d7fb4bdec5f33290"
+    "digest": "269bc615ace137dac4dc59d084a9f1f32961f07ab5cc6c69565c406dbfdac97f"
   },
-  "lockedAt": "2026-12-03T22:06:16.435Z",
+  "lockedAt": "2026-12-03T23:12:11.371Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -381,7 +381,7 @@
     ".wai/specs/components/web_session_store.yaml": "0683f7a5a858969f8da823178101787a86986cbc7e82bd8e1098ae90ca9ea801",
     ".wai/specs/components/web_view_cache.yaml": "148432cf7e0db5a5fb241c56b214cd3bfd2ae539151a29e1aa7d24aeae813c6d",
     ".wai/specs/components/wiring_rules.yaml": "6a43e74cd10c15a9d5fdec9af7692de5a59d755941fd0963e20c44f373d85cdf",
-    ".wai/specs/implementations/admin_orchestrator_impl.yaml": "f696174d55c1257df256c0968820deb745c273999f1fe843a9c4c06e147e3400",
+    ".wai/specs/implementations/admin_orchestrator_impl.yaml": "55a735bf299c546bdbf52ff905581a0030ef5e4cc14f2d8ab45b31e31d4c91a9",
     ".wai/specs/implementations/admin_portal_impl.yaml": "a6552be467a326614b002ef7c88fac0c296d813bca51b4201dc5d755aa1f1cc6",
     ".wai/specs/implementations/agent_context_portal_impl.yaml": "397c8a96743eab080c02aa2da2269deaf3bdaf300d3dbec5a68177a55bb9316f",
     ".wai/specs/implementations/agent_file_generator_impl.yaml": "ae080cb95e674f911b1fe180e6c9b18d371ee1946c943fef62c6ed928b6307bf",
@@ -501,7 +501,7 @@
     ".wai/specs/implementations/host_migration_adapter_impl.yaml": "c13f65fb7d7126b5cf52a3d0d851659c0185ee5c3626147b621309fc511fdda6",
     ".wai/specs/implementations/host_network_adapter_impl.yaml": "a55bc268e796a1309c498bc004ac4301b5ac7629c71456dde287dd5d6bdecb90",
     ".wai/specs/implementations/host_producer_adapter_impl.yaml": "81032b443baee66e92bc745a1a95ec0f21bf1613c9f3c7552ee33cfb6a5f5f5c",
-    ".wai/specs/implementations/host_request_orchestrator_impl.yaml": "ad4ce809c5e3bd0fab52159465ab52fdd70e8425249f2e5ab555e41ad749d16c",
+    ".wai/specs/implementations/host_request_orchestrator_impl.yaml": "aa971eed95a13678805ac33bcd8dbb885040dedbcde9806d8dac4ba225c00072",
     ".wai/specs/implementations/host_sdk_adapter_impl.yaml": "18b24d84942f64f34428b98e01f20038e0a1f372e8e9ef9837c32392bf329cb9",
     ".wai/specs/implementations/host_server_impl.yaml": "59111079703cf8f33f0d091dde3948d6df663170f9087c0925718873d2850d75",
     ".wai/specs/implementations/host_surfaces_adapter_impl.yaml": "efbc60a14b52ee8684507263e42518e001fb820fa665186baed7d1ba9f3917c8",
@@ -613,7 +613,7 @@
     ".wai/specs/implementations/project_config_store_impl.yaml": "7f6ced0759279b6d1746d6fc1bdcafa21ccd7355f565273e6d1cb4ee0d9288ac",
     ".wai/specs/implementations/project_family_index_impl.yaml": "f708c8058aced5182ad6fe9e7216036438b0265237c4849e90aa293896d5c366",
     ".wai/specs/implementations/project_index_impl.yaml": "81d3eda064821bb2844c330dd1f8fadbea2d41776549ada380dd6c94b82fd9e2",
-    ".wai/specs/implementations/project_lifecycle_orchestrator_impl.yaml": "ce6a6db4b9a4fe2dfdcceb146a066d85bd8016f1a7b3da74db15350f204f6997",
+    ".wai/specs/implementations/project_lifecycle_orchestrator_impl.yaml": "550c55952505537045db43664d1a41b0f8aeafe086f5f17450ae3aa3b0b16a9a",
     ".wai/specs/implementations/project_ops_orchestrator_impl.yaml": "1a0d11605e797fb170548c9b9517e06e08b2a97880e86ce4b6f778b5e1fccf27",
     ".wai/specs/implementations/project_policy_orchestrator_impl.yaml": "711091fc61c3372a30ccb9e1c90f6dc25ee045e70355d008807dfca442c68381",
     ".wai/specs/implementations/project_policy_portal_impl.yaml": "78c4f891141c174e54ba36e43bd66913b83237643c9b59716a8c75d1343eff38",
@@ -743,7 +743,7 @@
     ".wai/specs/implementations/web_session_store_impl.yaml": "3d7db61cd60f3eaccd22ed114c83cc7c6fe1527312a4e93ac5a42bdc1a582e37",
     ".wai/specs/implementations/web_view_cache_impl.yaml": "6a211b4dbf49cb862be0496d403cbecbee755caac1776c9508b1452bd8c9dad4",
     ".wai/specs/implementations/wiring_rules_impl.yaml": "afaa8769b783d01258ab0eea8fd9ce3384e018c59bd4ef9baba145ec2b79dea9",
-    ".wai/specs/interfaces/iadmin_orchestrator.yaml": "f8b6a852e1b2cf21378ddfb9385ac75d98a98ca83322e0eb7441fa769549f11a",
+    ".wai/specs/interfaces/iadmin_orchestrator.yaml": "33ef843ffd8fb5f58d40ece70e81520e87f882cca3040778206acfe53bee0739",
     ".wai/specs/interfaces/iadmin_portal.yaml": "00e960039bd77ae482fbfd59c295502478c65eec787b3acc37872870893b1caf",
     ".wai/specs/interfaces/iagent_context_portal.yaml": "791dc056e5d5ca59de767c767a6cc252d3e44747ad2267789a1e924613f84778",
     ".wai/specs/interfaces/iagent_file_generator.yaml": "c13a6c9dc9902066ed9d2be407d9b8604988030ea4df90741df396416d7b764b",
@@ -975,7 +975,7 @@
     ".wai/specs/interfaces/iproject_config_store.yaml": "a0261bed17a5754d2a9755912e76d291add6725b53546e306eed62920ace5c1c",
     ".wai/specs/interfaces/iproject_family_index.yaml": "a341f9b297344677afe96940dd6f86e75a39b6256b81746239399c9705eab472",
     ".wai/specs/interfaces/iproject_index.yaml": "32888766e22345f1cd576387c8ff5bedd985b8143c190dc1821ef0e2bbe89d60",
-    ".wai/specs/interfaces/iproject_lifecycle_orchestrator.yaml": "9f05989b0568282ff3b25c2490a887bf053d04fc1b144320b470cea1ac63e8f1",
+    ".wai/specs/interfaces/iproject_lifecycle_orchestrator.yaml": "9a37d464716d9d97aaa900840a19dd876b5fb11e5945b55e3d3ae4d34f7d312a",
     ".wai/specs/interfaces/iproject_ops_orchestrator.yaml": "19fcd9f6a5d99c5f98b568c0347d07224e8c3a4a7730c6d85bfaef4936133540",
     ".wai/specs/interfaces/iproject_policy_orchestrator.yaml": "714c44075afcf5304e589f4d261f5456edb116d63e5fd4c22e854d04ba9d7ac6",
     ".wai/specs/interfaces/iproject_policy_portal.yaml": "36d24ac31ba9adf669ba3d55e9771f6b71c07dc145a60796e1ef300ab2c5aad4",
@@ -1912,7 +1912,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "d5238610b102ddf21bde054ddd351d51cf684b051bbc31d809b664bf7f8351af",
+    "design": "7711efecd51943cf0aef783a300fcc7355211c675849a059a2665fd5830e66fc",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
@@ -1923,7 +1923,7 @@
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 35,
-    "notices": 101
+    "warnings": 4,
+    "notices": 100
   }
 }

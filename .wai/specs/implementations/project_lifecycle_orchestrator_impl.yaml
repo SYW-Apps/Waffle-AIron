@@ -869,6 +869,26 @@ methods:
         targetMethod: assertApprovable
       - stepNumber: 11
         description: >-
+          Is this a human approver's lock? A human holding approval:decide approves as they lock, as
+          a local `wairon lock` does
+        type: branch
+        condition: the caller's approval:decide resolved yes (step 3) and no agent label was passed
+        onTrueStep: 12
+        onFalseStep: 14
+      - stepNumber: 12
+        description: >-
+          Capture the approval identity of the design as it stands: the human's lock approves
+          exactly this design, with the caller's authenticated subject as approver, and no review is
+          required
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 13
+        description: 'Skip the approval requirement: the lock itself is the human''s approval'
+        type: jump
+        toStep: 15
+      - stepNumber: 14
+        description: >-
           Require the approval the project's hosted settings ask for: the caller's token id (or
           session id) as the session, and the label of the agent whose token runs the lock when one
           does. Not approved refuses, executing nothing, naming each missing piece (for example: a
@@ -877,42 +897,43 @@ methods:
         type: call
         targetComponent: hosted_lock
         targetMethod: requireApproval
-      - stepNumber: 12
+      - stepNumber: 15
         description: >-
           Lock through the pre-authorized lock entry on the project's own record id (a member's own
-          record when a member is locked), expecting the identity the approval was read for so the
-          lock never certifies a design other than the one approved, with that approver and, for an
-          agent's token, its label as via
+          record when a member is locked), expecting the identity captured for a human's lock (step
+          12) or the one the approval was read for (step 14), so the lock never certifies a design
+          other than the one approved; as approver the caller on a human's lock, else the approver
+          the approval answered, and the agent's label as via when an agent runs it
         type: call
         targetComponent: hosted_lock
         targetMethod: execute
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           Build a completed ProjectActionOutcome (action project:lock) carrying the lock record of
           the HostedLockOutcome the lock answered
         type: local
-      - stepNumber: 14
+      - stepNumber: 17
         description: Append a redacted audit event without letting a failure fail the action
         type: try
-        endStep: 16
+        endStep: 19
         catches:
           - error: audit append failure
-            step: 17
-      - stepNumber: 15
+            step: 20
+      - stepNumber: 18
         description: >-
           Append the redacted project-lifecycle audit event (security level) naming the approver
           and, for an agent's lock, the label it ran under
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 16
+      - stepNumber: 19
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 18
-      - stepNumber: 17
+        toStep: 21
+      - stepNumber: 20
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 18
+      - stepNumber: 21
         description: Return the completed project action outcome
         type: return
         outcome: the project action outcome
@@ -985,4 +1006,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-03T20:18:15.360Z'
+updatedAt: '2026-12-03T22:52:00.067Z'
