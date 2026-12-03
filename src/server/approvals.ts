@@ -14,7 +14,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //                        loaded from disk (missing file -> empty; corrupt ->
 //                        storage error naming the path).
 //   - ApprovalRegistry : the write path — create pending, record decisions,
-//                        mark completed, expire overdue. Owns the
+//                        mark completed, withdraw, expire overdue. Owns the
 //                        pending-and-unexpired state invariants and the
 //                        decidedBy/decidedAt/decisionReason stamping; performs
 //                        NO authorization (the self-approval check is the
@@ -22,7 +22,7 @@ import { withFileLock } from '../utils/file-lock.js';
 //   - ApprovalIndex    : the read path — by-id lookup and filtered,
 //                        newest-first queries over the store's set; never mutates.
 //   - facade           : the exported create/decide/getById/list/markCompleted/
-//                        cancel/expirePending functions; pure 1:1 forwarding to the
+//                        withdraw/expirePending functions; pure 1:1 forwarding to the
 //                        roles above (writes -> registry, reads -> index).
 //
 // An approval request is the record of a privileged action awaiting an
@@ -56,7 +56,7 @@ function readRequests(dataDir: string): ApprovalRequest[] {
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) throw new Error('expected a JSON array of approval requests');
-    return parsed.map(withApprovalId);
+    return parsed as ApprovalRequest[];
   } catch (e) {
     throw new Error(`Approval store at ${p} contains malformed JSON: ${(e as Error).message}`);
   }
@@ -68,18 +68,7 @@ function readCurrent(p: string): ApprovalRequest[] {
   if (!Array.isArray(parsed)) {
     throw new Error(`Approval store at ${p} contains malformed JSON: expected a JSON array of approval requests`);
   }
-  return parsed.map(withApprovalId);
-}
-
-/**
- * A request recorded before the field was renamed carries its identity as
- * `gateStateId`: read it as the `approvalId` it became, so the approved
- * execution still judges it (an identity under the older algorithm never
- * matches, and the request is cancelled as a design that changed).
- */
-function withApprovalId(raw: unknown): ApprovalRequest {
-  const { gateStateId, ...rest } = raw as ApprovalRequest & { gateStateId?: string };
-  return gateStateId !== undefined && rest.approvalId === undefined ? { ...rest, approvalId: gateStateId } : rest;
+  return parsed as ApprovalRequest[];
 }
 
 // ── redaction predicate ─────────────────────────────────────────────────────
@@ -236,33 +225,6 @@ class ApprovalRegistry {
   }
 
   /**
-   * Transition an approved request to cancelled, recording the reason as its
-   * executionSummary. Used when the approved workflow refused because the
-   * request no longer describes what would be done; a cancelled request is
-   * final and is never executed.
-   */
-  cancel(id: string, reason: string): ApprovalRequest {
-    let cancelled: ApprovalRequest | undefined;
-    this.store.update((requests) => {
-      const idx = requests.findIndex((r) => r.id === id);
-      if (idx === -1) {
-        throw new Error(`Approval request "${id}" not found.`);
-      }
-      const current = requests[idx];
-      if (current.status !== 'approved') {
-        throw new Error(
-          `Approval request "${id}" is ${current.status}, not approved; only an approved request can be cancelled.`,
-        );
-      }
-      cancelled = { ...current, status: 'cancelled', executionSummary: reason };
-      const next = [...requests];
-      next[idx] = cancelled;
-      return next;
-    });
-    return cancelled as ApprovalRequest;
-  }
-
-  /**
    * Transition a request that is PENDING at the moment of the write to
    * cancelled, recording the summary as its executionSummary in the same write:
    * the requester's withdrawal. The status check runs on the set read under the
@@ -391,12 +353,6 @@ export function listApprovalRequests(
 export function markApprovalCompleted(dataDir: string, id: string, executionSummary?: string): ApprovalRequest {
   const store = new ApprovalStore(dataDir);
   return new ApprovalRegistry(store).markCompleted(id, executionSummary);
-}
-
-/** Cancel an approved request that can no longer execute, recording why (atomic). */
-export function cancelApprovalRequest(dataDir: string, id: string, reason: string): ApprovalRequest {
-  const store = new ApprovalStore(dataDir);
-  return new ApprovalRegistry(store).cancel(id, reason);
 }
 
 /** Withdraw a request that is still pending at the moment of the write, recording the summary (atomic). */

@@ -341,7 +341,7 @@ export function agentReviewLine(review: DevReviewState | undefined): string {
   return r.verdict === 'approved' ? 'The agent review approved this design.' : 'The agent review asked for changes.';
 }
 
-const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', machine: 'this machine', default: 'the default' };
+const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', instance: 'the instance default', machine: 'this machine', default: 'the default' };
 
 /** The level a setting came from, as the toggles show it. */
 export function levelLabel(from: ApprovalSettingsLevel): string {

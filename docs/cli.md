@@ -770,8 +770,8 @@ refuses until the design is approved again. The agent then locks it with
 ### `wairon approval [--by human|agent] [--agent-review on|off] [--machine] [--reset]`
 Show or change the approval settings: who approves before an agent may lock
 (`human`, the default, or `agent`) and whether an approving agent review of the
-design comes first (`--agent-review on`; another session records it with
-`sdd_review`). The settings live in `~/.wairon/approval.json`
+design comes first (`--agent-review on`; a reviewer with fresh context records it with
+`sdd_review`, by the `sdd-review` skill). The settings live in `~/.wairon/approval.json`
 (`WAIRON_CONFIG_DIR` names another folder), never in the repository: a
 per-project override on this machine, or with `--machine` the default for every
 project on it. A setting not named stays; `--reset` drops the level's override
@@ -1654,7 +1654,7 @@ The local server offers 63 tools:
 | External systems (the catalogue) | `sdd_set_external_system` (add or replace an entry, with a dry run), `sdd_remove_external_system` (refused while an implementation reaches it, with a dry run) |
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
-| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; another session than the designer), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
+| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
 
 Every tool description ends with its argument names (`Arguments: id, newId, dryRun?.`). Every write

@@ -612,7 +612,7 @@ export function ApprovalSettingsPanel() {
         <div className="settings-cmd-text">
           <strong>Agent review</strong>
           <span className="hint">
-            {settings.agentReview ? 'Another agent session reviews the design before the lock.' : 'No agent review is required before the lock.'}{' '}
+            {settings.agentReview ? 'An agent review (the sdd-review skill, in a fresh context) comes before the lock.' : 'No agent review is required before the lock.'}{' '}
             From {levelLabel(settings.agentReviewFrom)}.
           </span>
         </div>
@@ -695,7 +695,7 @@ function AgentReviewSection(props: { review: DevReviewState }) {
       <h4>Agent review</h4>
       <p className="hint">
         {agentReviewLine(props.review)}
-        {r ? ` ${r.reviewer.name || r.reviewer.id}, ${new Date(r.at).toLocaleString()}.` : ''}
+        {r ? ` ${r.reviewer.name || r.reviewer.id}, ${new Date(r.at).toLocaleString()}${r.session ? `, session ${r.session}` : ''}.` : ''}
       </p>
       {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
       {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}

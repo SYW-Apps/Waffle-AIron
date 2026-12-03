@@ -64,6 +64,7 @@ export {
   approvalSettings,
   configureApproval,
   approveDesign,
+  recordAgentReview,
   lockReadiness,
   changedSinceReview,
   // The dev page's approval state: the bound project's lock record, and what that lock says

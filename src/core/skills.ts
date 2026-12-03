@@ -19,7 +19,7 @@ import { loadProjectExtensions, loadProjectConfig } from './adapters/skills-core
 // session — it does not orchestrate sessions itself.
 // ---------------------------------------------------------------------------
 
-const SKILL_NAMES = ['sdd-architect', 'sdd-narrative', 'sdd-auditor', 'sdd-implement', 'sdd-delegate'];
+const SKILL_NAMES = ['sdd-architect', 'sdd-narrative', 'sdd-auditor', 'sdd-implement', 'sdd-delegate', 'sdd-review'];
 
 /**
  * The install/resource id for a pack skill: namespaced by pack id so it never
@@ -324,7 +324,7 @@ export function activeTargetTypes(): string[] {
 const SKILL_RESOURCE_SCHEME = 'wairon-skill';
 
 /**
- * The five packaged SDD skills published as MCP resources, in a stable
+ * The packaged SDD skills published as MCP resources, in a stable
  * (alphabetical) order. Derived from SKILL_NAMES so the resource set can never
  * drift from the export source of truth.
  */

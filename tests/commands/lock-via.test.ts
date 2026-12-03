@@ -94,15 +94,11 @@ describe('lock --via: an agent carries out an approval', () => {
     expect(readLockRecordAt(root)?.lockedVia).toBe('claude');
   });
 
-  it('under approver agent with agent review on, refuses the session that reviewed itself and records an unratified agent lock', async () => {
+  it('under approver agent with agent review on, counts the own-session subagent review and records an unratified agent lock', async () => {
     project();
     portal.configureApproval('project', { approver: 'agent', agentReview: true });
     portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved');
-    await expect(runLock({ via: 'reviewer-bot', session: 'reviewer-session' }, gate, computeApprovalId()))
-      .rejects.toThrow(/another session/);
-    expect(readLockRecordAt(root)).toBeNull();
-
-    const record = (await runLock({ via: 'claude', session: 'locker-session' }, gate, computeApprovalId()))!;
+    const record = (await runLock({ via: 'claude', session: 'reviewer-session' }, gate, computeApprovalId()))!;
     expect(record.lockedBy).toEqual({ id: 'claude', source: 'agent' });
     expect(record.lockedVia).toBe('claude');
     expect(record.review).toMatchObject({ verdict: 'approved', reviewer: { id: 'reviewer-bot' }, session: 'reviewer-session' });

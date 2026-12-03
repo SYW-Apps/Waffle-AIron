@@ -47,7 +47,6 @@ import type {
   DisplayRole,
   RepositoryScope,
 } from './types.js';
-import { approver } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Admin Orchestrator (sdd_host)
@@ -62,6 +61,7 @@ import { approver } from './types.js';
 // ---------------------------------------------------------------------------
 
 import { AdminAuthError } from './errors.js';
+import { approver } from './types.js';
 
 function requireAdmin(credential: string | null): void {
   if (!authenticateMaster(credential).authenticated) throw new AdminAuthError();
@@ -251,17 +251,23 @@ export function listKeys(cfg: HostConfig, credential: string | null, project: st
 
 export function lockProject(cfg: HostConfig, credential: string | null, project: string): LockRecord {
   const principal = requirePrincipal(cfg, credential);
-  // A lock is the project's approval: only approval:decide over the project
-  // approves it. A writer requests one through sdd_host_lock_project instead.
+  // The admin plane's lock is the approver's: approval:decide over the project (a writer
+  // locks through the project lifecycle on the data or web plane).
   if (authorize(cfg.dataDir, principal, 'approval:decide', 'project', project).value !== 'yes') {
     throw new AdminAuthError(
-      'Forbidden — locking a project approves it, which requires approval:decide over it; '
-        + 'a writer requests the lock with sdd_host_lock_project, for someone else to approve',
+      'Forbidden — locking a project through the admin plane requires approval:decide over it; '
+        + 'a writer locks with sdd_host_lock_project once the design is approved on its review page',
     );
   }
-  // No subject is the bootstrap master credential: an instance-wide actor belonging to no user.
-  const who = principal.subject ? approver(principal.subject) : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
-  return hostedLock.execute(cfg, project, who).record;
+  // The tree the way the lock would validate it: errors refuse, naming the count and each code.
+  hostedLock.assertApprovable(cfg, project);
+  // The admin plane's lock is a human approver's: it approves the design as it stands as it
+  // locks, as a local `wairon lock` does, with the caller as approver and no review required.
+  const expected = hostedLock.identity(cfg, project);
+  const approvedBy = principal.subject
+    ? approver(principal.subject)
+    : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
+  return hostedLock.execute(cfg, project, approvedBy, expected).record;
 }
 
 /**

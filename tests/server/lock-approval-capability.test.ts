@@ -3,8 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import { lockProject, decideRequest } from '../../src/server/projectlifecycle.js';
-import { lockProject as webLockProject } from '../../src/server/webproject.js';
+import { lockProject, approveDesign } from '../../src/server/projectlifecycle.js';
+import { lockProject as webLockProject, approve as webApprove } from '../../src/server/webproject.js';
 import { createWebSession } from '../../src/server/websessions.js';
 import { createProject, lockProject as adminLockProject } from '../../src/server/admin.js';
 import { AdminAuthError, ForbiddenError } from '../../src/server/errors.js';
@@ -19,16 +19,17 @@ import { gatePartsProblem } from '../../src/models/lock.js';
 import type { ApiKeyRecord, Capability, HostConfig, PermissionValue, ScopeKind } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
-// A hosted lock is the project's APPROVAL: it is decided by approval:decide
-// over the project, never by the right to edit the project. A writer requests
-// the lock for someone else to approve; every surface that locks agrees (the
-// web UI forwards to the admin plane's lockProject).
+// A hosted design is APPROVED by approval:decide over the project, never by the
+// right to edit the project. The lock is an action that carries that approval
+// out: a writer may run it once someone who may approve has approved the
+// design, and every surface that locks agrees (the web UI forwards to the
+// lifecycle's lockProject).
 // ---------------------------------------------------------------------------
 
 const MASTER = 'master-credential-secret-value';
 const PROJECT = 'kb';
 
-describe('a hosted lock needs approval:decide, per role', () => {
+describe('a hosted lock carries out an approval, per role', () => {
   let dataDir: string;
   let cfg: HostConfig;
   const savedEnv = { ...process.env };
@@ -69,40 +70,29 @@ describe('a hosted lock needs approval:decide, per role', () => {
   const lockFile = () => path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json');
   const lockedBy = () => (JSON.parse(fs.readFileSync(lockFile(), 'utf8')) as { lockedBy?: { id?: string; source?: string } }).lockedBy;
   const pending = () => listApprovalRequests(dataDir).filter((r) => r.status === 'pending');
-  const approve = (requestId: string) => ({
-    requestId,
-    approved: true,
-    decidedBy: { userId: 'ignored', kind: 'human' as const, issuer: 'local' },
-    decidedAt: new Date().toISOString(),
-  });
 
-  it('a writer without approval:decide only requests the lock; nothing is approved', () => {
+  it('a writer without approval:decide cannot approve, and the lock is refused until someone who may has; nothing becomes a request', () => {
     const writer = mintToken('u-writer');
     allow('u-writer', 'project:read', 'project', PROJECT, 'yes');
     allow('u-writer', 'project:write', 'project', PROJECT, 'yes');
 
-    const outcome = lockProject(cfg, writer, PROJECT);
-
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.kind).toBe('project:lock');
-    expect(outcome.lock).toBeUndefined();
+    expect(() => approveDesign(cfg, writer, PROJECT)).toThrow(ForbiddenError);
+    expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile())).toBe(false);
-    expect(pending()).toHaveLength(1);
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
   });
 
-  it('a writer whose approval:decide is denied still only requests the lock', () => {
+  it('a writer whose approval:decide is denied cannot approve either', () => {
     const writer = mintToken('u-denied');
     allow('u-denied', 'project:write', 'project', PROJECT, 'yes');
     allow('u-denied', 'approval:decide', 'project', PROJECT, 'no');
 
-    const outcome = lockProject(cfg, writer, PROJECT);
-
-    expect(outcome.status).toBe('pending-approval');
+    expect(() => approveDesign(cfg, writer, PROJECT)).toThrow(ForbiddenError);
+    expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
     expect(fs.existsSync(lockFile())).toBe(false);
-    expect(pending()).toHaveLength(1);
   });
 
-  it('a writer cannot lock through the admin plane, which the web UI forwards to', () => {
+  it('a writer cannot lock through the admin plane, which needs approval:decide', () => {
     const writer = mintToken('u-writer2');
     allow('u-writer2', 'project:write', 'project', PROJECT, 'yes');
 
@@ -110,10 +100,11 @@ describe('a hosted lock needs approval:decide, per role', () => {
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
-  it('a caller whose approval:decide is yes locks directly on every surface, recorded as the approver', () => {
+  it('a caller whose approval:decide is yes approves, then locks on every surface, recorded as the approver', () => {
     const approver = mintToken('u-approver');
     allow('u-approver', 'approval:decide', 'project', PROJECT, 'yes');
 
+    approveDesign(cfg, approver, PROJECT);
     const outcome = lockProject(cfg, approver, PROJECT);
     expect(outcome.status).toBe('completed');
     expect(lockedBy()).toMatchObject({ id: 'u-approver', source: 'hosted' });
@@ -124,18 +115,15 @@ describe('a hosted lock needs approval:decide, per role', () => {
     expect(lockedBy()).toMatchObject({ id: 'u-approver', source: 'hosted' });
   });
 
-  it('a requested lock is approved by someone holding approval:decide, never by the requester', () => {
+  it('a design approved by a decider is locked by a writer, the record naming the approver and never the writer', () => {
     const writer = mintToken('u-req');
     allow('u-req', 'project:write', 'project', PROJECT, 'yes');
     const reviewer = mintToken('u-rev');
     allow('u-rev', 'approval:decide', 'project', PROJECT, 'yes');
 
-    const request = lockProject(cfg, writer, PROJECT).approval!;
-    expect(() => decideRequest(cfg, writer, approve(request.id))).toThrow(ForbiddenError);
-    expect(fs.existsSync(lockFile())).toBe(false);
-
-    const decided = decideRequest(cfg, reviewer, approve(request.id));
-    expect(decided.status).toBe('completed');
+    expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
+    approveDesign(cfg, reviewer, PROJECT);
+    expect(lockProject(cfg, writer, PROJECT).status).toBe('completed');
     expect(lockedBy()).toMatchObject({ id: 'u-rev', source: 'hosted' });
   });
 
@@ -160,12 +148,12 @@ describe('a hosted lock needs approval:decide, per role', () => {
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
-  it('approval:decide valued approval turns the lock into a request', () => {
+  it('approval:decide valued approval is no approval: it cannot approve, and cannot run the lock without writing', () => {
     const lead = mintToken('u-lead');
     allow('u-lead', 'approval:decide', 'project', PROJECT, 'approval');
 
-    const outcome = lockProject(cfg, lead, PROJECT);
-    expect(outcome.status).toBe('pending-approval');
+    expect(() => approveDesign(cfg, lead, PROJECT)).toThrow(ForbiddenError);
+    expect(() => lockProject(cfg, lead, PROJECT)).toThrow(ForbiddenError);
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
@@ -181,10 +169,11 @@ describe('a hosted lock needs approval:decide, per role', () => {
     }).id;
   }
 
-  it('the web Lock action: a decider locks directly under their own name, with no request', () => {
+  it('the web Lock action: a decider locks an unapproved design, approving it as it locks under their own name, with no request', () => {
     allow('u-webdecider', 'approval:decide', 'project', PROJECT, 'yes');
+    const session = webSession('u-webdecider');
 
-    const outcome = webLockProject(cfg, webSession('u-webdecider'), PROJECT);
+    const outcome = webLockProject(cfg, session, PROJECT);
 
     expect(outcome.status).toBe('completed');
     expect(outcome.lock).toBeDefined();
@@ -192,15 +181,14 @@ describe('a hosted lock needs approval:decide, per role', () => {
     expect(pending()).toHaveLength(0);
   });
 
-  it('the web Lock action: a writer creates a pending approval request instead of an error', () => {
+  it('the web Lock action: a writer is refused until someone approved, and never creates a request', () => {
     allow('u-webwriter', 'project:write', 'project', PROJECT, 'yes');
+    const session = webSession('u-webwriter');
 
-    const outcome = webLockProject(cfg, webSession('u-webwriter'), PROJECT);
-
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.kind).toBe('project:lock');
+    expect(() => webLockProject(cfg, session, PROJECT)).toThrow(/not approved for the lock/);
+    expect(() => webApprove(cfg, session, PROJECT)).toThrow(ForbiddenError);
     expect(fs.existsSync(lockFile())).toBe(false);
-    expect(pending()).toHaveLength(1);
+    expect(pending()).toHaveLength(0);
   });
 
   it('the web Lock action: a read-only user is refused and nothing is requested', () => {
@@ -211,11 +199,13 @@ describe('a hosted lock needs approval:decide, per role', () => {
     expect(fs.existsSync(lockFile())).toBe(false);
   });
 
-  it('the instance super-admin still locks directly, so a single-admin instance never deadlocks', () => {
+  it('the instance super-admin approves and locks, so a single-admin instance never deadlocks', () => {
+    approveDesign(cfg, MASTER, PROJECT);
     expect(lockProject(cfg, MASTER, PROJECT).status).toBe('completed');
   });
 
   it('a hosted lock records its approval parts, exactly as the local lock does', () => {
+    approveDesign(cfg, MASTER, PROJECT);
     lockProject(cfg, MASTER, PROJECT);
     const record = JSON.parse(fs.readFileSync(lockFile(), 'utf8')) as { stateId: { algorithm: string; digest: string }; parts?: Record<string, string> };
     const root = existingProjectRoot(dataDir, PROJECT)!;

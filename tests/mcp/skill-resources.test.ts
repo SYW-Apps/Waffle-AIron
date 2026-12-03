@@ -30,7 +30,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATES_DIR = path.join(REPO_ROOT, 'plugins', 'wairon', 'skills');
 
 // Alphabetical order — the stable publication order the specialist enumerates.
-const SKILL_IDS = ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative'];
+const SKILL_IDS = ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review'];
 
 async function connectInMemory(server: McpServer): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

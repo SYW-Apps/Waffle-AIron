@@ -75,6 +75,7 @@ import {
   loadProjectExtensions,
   recordAgentReview,
   lockReadiness,
+  changedSinceReview,
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
@@ -1219,6 +1220,50 @@ function catalogueSection(): string {
   }
 }
 
+/**
+ * sdd_get_status' Review section (mcp_orchestrator getStatus steps 8-10): the
+ * project id and the identity under review, the approval settings, the baseline
+ * with the specs changed since it (the reviewer's work list), the agent review
+ * with its session, and what the lock still needs. Nothing when it cannot be read.
+ */
+export function reviewSection(): string {
+  try {
+    const config = loadProjectConfig();
+    const id = config ? effectiveProjectId(config) : null;
+    const stateId = currentApprovalId();
+    const readiness = lockReadiness(stateId);
+    const since = changedSinceReview();
+    const s = readiness.settings;
+    const lines = [
+      'Review (what a reviewer reads; the sdd-review skill is the review itself):',
+      `- Project: ${id ?? 'unnamed'}`,
+      `- Under review: ${stateId}`,
+      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom})`,
+    ];
+    if (since.baseline && since.diff) {
+      const { added, changed, removed } = since.diff;
+      lines.push(`- Baseline: the ${since.baseline} of ${since.since}; changed since: ${added.length} added, ${changed.length} changed, ${removed.length} removed`);
+      if (added.length > 0) lines.push(`  added: ${added.join(', ')}`);
+      if (changed.length > 0) lines.push(`  changed: ${changed.join(', ')}`);
+      if (removed.length > 0) lines.push(`  removed: ${removed.join(', ')}`);
+      lines.push('  Read each with sdd_get_spec.');
+    } else {
+      lines.push('- Baseline: none (no human approval and no lock yet): the whole design is new to a reviewer.');
+    }
+    const review = readiness.agentReview;
+    if (review) {
+      const findings = review.findings && review.findings.length > 0 ? `; findings: ${review.findings.join(' ')}` : '';
+      lines.push(`- Agent review: ${review.verdict} by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${findings}`);
+    } else {
+      lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
+    }
+    lines.push(readiness.ready ? '- The lock needs nothing more: sdd_lock may run.' : `- The lock still needs: ${readiness.missing.join(' ')}`);
+    return `\n${lines.join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
 /** One finding, field for field as the validator raises it. */
 const validationIssueOutput = {
   severity: z.enum(['error', 'warning', 'notice']).describe('The finding\'s severity after project overrides.'),
@@ -2063,7 +2108,7 @@ export interface ReviewWaitTiming {
   progressMs: number;
 }
 
-/** The id of this server process's session: made once, sent with every agent review and lock so the lock can tell a review by another session from its own. */
+/** The id of this server process's session: made once, sent with every agent review and lock so a review shows which session recorded it. */
 const SERVER_SESSION_ID = crypto.randomUUID();
 
 const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000 };
@@ -2137,7 +2182,7 @@ export function reviewDesign(client: string, session: string, verdict: 'approved
     const review = recordAgentReview(currentApprovalId(), client, session, verdict, findings);
     // Step 7: the answer.
     return structured(
-      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. A review this same session records never counts toward its own lock.`,
+      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the findings.`,
       review,
     );
   } catch (e) {
@@ -4249,7 +4294,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), review: reviewSection(), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4752,7 +4797,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ verdict: 'approved' | 'changes'; findings?: string[] }>(server,
     'sdd_review',
     {
-      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your findings, one sentence each. Only for a reviewer: a session asked to review the design independently, never the session that wrote it (a review this same session records never counts toward its own lock). Accepted only while the human\'s approval settings ask for an agent review; otherwise refused, naming the settings. It validates first: a design with errors is refused. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the findings beside their Approve button.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your findings, one sentence each. For the reviewer the sdd-review skill describes: a subagent handed only the review, or a fresh session the human opened in this project — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. It validates first: a design with errors is refused. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the findings, and which session recorded them, beside their Approve button.',
       inputSchema: {
         verdict: z.enum(['approved', 'changes']).describe('approved or changes'),
         findings: z.array(z.string().min(1)).optional().describe('The findings, one sentence each'),
@@ -4764,7 +4809,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<Record<string, never>>(server,
     'sdd_lock',
     {
-      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The human\'s approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an approving review by another session (sdd_review); with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
+      description: 'Lock the design as it stands once it is approved — the long mechanical run (validate as complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver. The approval settings decide what must exist first: by default a human\'s approval of exactly this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also an approving agent review (sdd_review, by a reviewer the sdd-review skill describes); with the approver set to agent, the agent itself approves and the record reads unratified until a human locks the same design. Not approved yet: answers what is missing, runs nothing. A design that moved after its approval needs a new one. Answers whether it locked, the approver recorded, and what the lock printed. Commit .wai/lock.json with the change.',
       inputSchema: {},
     },
     () => lockDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID),
@@ -4773,7 +4818,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   reg<{ timeoutSeconds?: number }>(server,
     'sdd_await_review',
     {
-      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, another session\'s agent review approved it). It blocks until then or until timeoutSeconds pass (default one hour), sending a progress notification every few minutes so a long wait stays alive; a timeout answers what is still missing and the agent may wait again. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing. Tell the human in the conversation what changed and what to look at before waiting; they approve, or tell you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
+      description: 'Wait until the design as it stands may be locked — the human approved it (and, when the settings ask, an agent review approved it). It blocks until then or until timeoutSeconds pass (default one hour), sending a progress notification every few minutes so a long wait stays alive; a timeout answers what is still missing and the agent may wait again. The design is read anew on every poll: editing it while waiting makes an earlier approval count for nothing. Before waiting, tell the human in the conversation what changed and what to look at; when an agent review is needed, hand the reviewer its handoff (`Use the sdd-review skill to review the design of project <id>. Intent of this change: <one or two sentences>.`) — to a subagent where the AI tool has them, else show it to the human to paste into a fresh session opened in this project. The human approves, or tells you what to change. Claude Code moves a long call to the background, so the agent can keep working and is told when the answer arrives. Then call sdd_lock.',
       inputSchema: {
         timeoutSeconds: z.number().int().min(0).optional().describe('How long to wait at most (default 3600); 0 reads the readiness once'),
       },

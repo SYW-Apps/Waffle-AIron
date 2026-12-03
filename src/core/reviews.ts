@@ -157,13 +157,13 @@ export class ReviewOrchestrator {
   }
 
   /** Record a human's approval of the design as it stands. */
-  approve(stateId: string, root?: string): DesignReview {
+  approve(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview {
     const specs = captureApprovedSpecs(root);
     const review: DesignReview = {
       stateId,
       specs,
       by: 'human',
-      reviewer: localApprover(),
+      reviewer: reviewer ?? localApprover(),
       verdict: 'approved',
       at: new Date().toISOString(),
     };
@@ -174,12 +174,13 @@ export class ReviewOrchestrator {
   /** Record an agent reviewer's verdict on the design as it stands; refused while the settings ask for no agent review. */
   recordAgentReview(
     stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, findings?: string[], root?: string,
+    settings?: ApprovalSettings,
   ): DesignReview {
-    const settings = this.settings(root);
-    if (!settings.agentReview) {
+    const inForce = settings ?? this.settings(root);
+    if (!inForce.agentReview) {
       throw new CodedError(
         'AGENT_REVIEW_NOT_ENABLED',
-        `AGENT_REVIEW_NOT_ENABLED: the approval settings in force ask for no agent review (agent review is off, from the ${settings.agentReviewFrom} level); `
+        `AGENT_REVIEW_NOT_ENABLED: the approval settings in force ask for no agent review (agent review is off, from the ${inForce.agentReviewFrom} level); `
           + 'only the human turns it on (`wairon approval --agent-review on`, or the dev page).',
       );
     }
@@ -199,24 +200,23 @@ export class ReviewOrchestrator {
   }
 
   /** Whether an agent may lock the design as it stands, and what is missing. */
-  readiness(stateId: string, session?: string, root?: string): LockReadiness {
-    const settings = this.settings(root);
+  readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness {
+    const inForce = settings ?? this.settings(root);
     const human = this.store.latest('human');
     const agent = this.store.latest('agent');
     const approval = human && sameIdentity(human.stateId, stateId) ? human : undefined;
-    const ofIdentity = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
-    const bySession = ofIdentity !== undefined && session !== undefined && ofIdentity.session === session;
-    const agentReview = bySession ? undefined : ofIdentity;
+    const agentReview = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
+    const bySession = agentReview !== undefined && session !== undefined && agentReview.session === session;
     const missing: string[] = [];
-    if (settings.approver === 'human' && !approval) missing.push(this.humanMissing(human));
-    if (settings.agentReview) {
+    if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human));
+    if (inForce.agentReview) {
       const sentence = this.agentMissing(agentReview, bySession);
       if (sentence) missing.push(sentence);
     }
     return {
       ready: missing.length === 0,
       stateId,
-      settings,
+      settings: inForce,
       approval: approval ?? null,
       agentReview: agentReview ?? null,
       missing,
@@ -253,13 +253,13 @@ export class ReviewOrchestrator {
 
   /** The sentence for a missing or non-approving agent review; none when it approves. */
   private agentMissing(review: DesignReview | undefined, bySession: boolean): string | undefined {
-    if (bySession) {
-      return 'The agent review of this design was recorded by the session asking to lock, and a reviewer is another session: another session records one through sdd_review.';
+    if (!review) {
+      return 'No agent has reviewed this design: hand the sdd-review skill to a subagent, or to a fresh session in this project, to record an approving review through sdd_review.';
     }
-    if (!review) return 'No agent has reviewed this design: another session records an approving review through sdd_review.';
     if (review.verdict === 'approved') return undefined;
     const findings = review.findings && review.findings.length > 0 ? ` Its findings: ${review.findings.join(' ')}` : '';
-    return `The agent review by ${review.reviewer.id} asked for changes.${findings}`;
+    const own = bySession ? ' (recorded by the session asking to lock)' : '';
+    return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and ask for a new review.`;
   }
 }
 
@@ -268,11 +268,12 @@ export const approvalSettings = (root?: string): ApprovalSettings => new ReviewO
 export const configureApproval = (
   level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?: boolean, root?: string,
 ): ApprovalSettings => new ReviewOrchestrator().configure(level, change, reset, root);
-export const approveDesign = (stateId: string, root?: string): DesignReview => new ReviewOrchestrator().approve(stateId, root);
+export const approveDesign = (stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview => new ReviewOrchestrator().approve(stateId, root, reviewer);
 export const recordAgentReview = (
   stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, findings?: string[], root?: string,
-): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, findings, root);
-export const lockReadiness = (stateId: string, session?: string, root?: string): LockReadiness => new ReviewOrchestrator().readiness(stateId, session, root);
+  settings?: ApprovalSettings,
+): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, findings, root, settings);
+export const lockReadiness = (stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness => new ReviewOrchestrator().readiness(stateId, session, root, settings);
 export const changedSinceReview = (root?: string): ReviewBaselineDiff => new ReviewOrchestrator().changedSinceReview(root);
 export const announceDevServer = (url: string, pid: number): void => new ReviewOrchestrator().announceDevServer(url, pid);
 export const withdrawDevServer = (pid: number): void => new ReviewOrchestrator().withdrawDevServer(pid);

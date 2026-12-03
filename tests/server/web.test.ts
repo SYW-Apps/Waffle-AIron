@@ -2016,7 +2016,7 @@ describe('web project routes over HTTP (sdd_host)', () => {
     expect(listProjectPlacements(dataDir, 'made-here').map((p) => p.unitId)).toEqual([unit.id]);
   }, 20_000);
 
-  it('the Lock route answers a writer with a pending approval request (200), a decider with a completed lock, and a reader with 403', async () => {
+  it('the Lock route refuses a writer until the design is approved (409), a reader with 403, and locks for a decider once approved on the review page', async () => {
     enableWebUi();
     const unit = seedUnit(dataDir, 'lock-team');
     const cookieOf = (userId: string): string => {
@@ -2026,23 +2026,84 @@ describe('web project routes over HTTP (sdd_host)', () => {
       });
       return `wairon_session=${s.id}`;
     };
-    const lockAs = (cookie: string): Promise<{ status: number; body: string }> =>
-      raw({ method: 'POST', path: '/web/projects/lock', headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify({ projectId: 'lockable' }) });
+    const postAs = (cookie: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    const getAs = (cookie: string, p: string): Promise<{ status: number; body: string }> =>
+      raw({ method: 'GET', path: p, headers: { cookie } });
+    const lockAs = (cookie: string): Promise<{ status: number; body: string }> => postAs(cookie, '/web/projects/lock', { projectId: 'lockable' });
     webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'lockable', unit.id);
     allow(dataDir, 'route-writer', 'project:write', 'project', 'lockable');
     allow(dataDir, 'route-decider', 'approval:decide', 'project', 'lockable');
     allow(dataDir, 'route-reader', 'project:read', 'project', 'lockable');
+    allow(dataDir, 'route-decider', 'project:read', 'project', 'lockable');
 
+    // The lock is an action: refused, naming what is missing, until the design is approved.
     const writer = await lockAs(cookieOf('route-writer'));
-    expect(writer.status).toBe(200);
-    expect(JSON.parse(writer.body)).toMatchObject({ status: 'pending-approval', action: 'project:lock' });
+    expect(writer.status).toBe(409);
+    expect(JSON.parse(writer.body).error).toContain('not approved for the lock');
 
     const reader = await lockAs(cookieOf('route-reader'));
     expect(reader.status).toBe(403);
 
-    const decider = await lockAs(cookieOf('route-decider'));
-    expect(decider.status).toBe(200);
-    expect(JSON.parse(decider.body)).toMatchObject({ status: 'completed', action: 'project:lock' });
+    // The review page: what is shown, then the human's Approve (approval:decide only).
+    const decider = cookieOf('route-decider');
+    const review = await getAs(decider, '/web/projects/review?projectId=lockable');
+    expect(review.status).toBe(200);
+    expect(JSON.parse(review.body)).toMatchObject({ member: null, readiness: { ready: false, settings: { approver: 'human', approverFrom: 'default' } } });
+    expect((await postAs(cookieOf('route-writer'), '/web/projects/review/approve', { projectId: 'lockable' })).status).toBe(403);
+    const approved = await postAs(decider, '/web/projects/review/approve', { projectId: 'lockable' });
+    expect(approved.status).toBe(200);
+    expect(JSON.parse(approved.body)).toMatchObject({ by: 'human', verdict: 'approved', reviewer: { id: 'route-decider', source: 'hosted' } });
+    expect(JSON.parse((await getAs(decider, '/web/projects/review?projectId=lockable')).body).readiness.ready).toBe(true);
+
+    const locked = await lockAs(decider);
+    expect(locked.status).toBe(200);
+    expect(JSON.parse(locked.body)).toMatchObject({ status: 'completed', action: 'project:lock' });
+  }, 30_000);
+
+  it('the approval settings routes: a project administrator sets the override, an enforced instance default refuses it, the instance default is administered at instance level', async () => {
+    enableWebUi();
+    const unit = seedUnit(dataDir, 'settings-team');
+    const cookieOf = (userId: string): string => {
+      const s = createWebSession(dataDir, {
+        id: '', subject: { userId, kind: 'human', issuer: 'local' },
+        projects: ['*'], createdAt: '', expiresAt: FUTURE(),
+      });
+      return `wairon_session=${s.id}`;
+    };
+    const postAs = (cookie: string, p: string, body: unknown): Promise<{ status: number; body: string }> =>
+      raw({ method: 'POST', path: p, headers: { cookie, 'content-type': 'application/json', 'x-wairon-web': '1' }, body: JSON.stringify(body) });
+    const getAs = (cookie: string, p: string): Promise<{ status: number; body: string }> =>
+      raw({ method: 'GET', path: p, headers: { cookie } });
+    webproject.createProject(cfg, adminCookie().slice('wairon_session='.length), 'configurable', unit.id);
+    allow(dataDir, 'set-admin', 'project:admin', 'project', 'configurable');
+    allow(dataDir, 'set-admin', 'project:read', 'project', 'configurable');
+    allow(dataDir, 'set-reader', 'project:read', 'project', 'configurable');
+    const admin = cookieOf('set-admin');
+
+    // Defaults: a human approves, no agent review, each from the built-in default.
+    const initial = await getAs(cookieOf('set-reader'), '/web/projects/approval-settings?projectId=configurable');
+    expect(JSON.parse(initial.body)).toEqual({ approver: 'human', approverFrom: 'default', agentReview: false, agentReviewFrom: 'default' });
+
+    // A reader cannot change them; the project administrator can.
+    expect((await postAs(cookieOf('set-reader'), '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } })).status).toBe(403);
+    const set = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { agentReview: true } });
+    expect(set.status).toBe(200);
+    expect(JSON.parse(set.body)).toMatchObject({ agentReview: true, agentReviewFrom: 'project' });
+
+    // The instance default is the instance administrator's: another user is refused.
+    expect((await getAs(admin, '/web/admin/approval-default')).status).toBe(403);
+    const adminSession = adminCookie();
+    expect(JSON.parse((await getAs(adminSession, '/web/admin/approval-default')).body)).toEqual({});
+    const enforced = await postAs(adminSession, '/web/admin/approval-default', { change: { approver: 'agent', agentReview: false, enforced: true } });
+    expect(enforced.status).toBe(200);
+    expect(JSON.parse(enforced.body)).toEqual({ approver: 'agent', agentReview: false, enforced: true });
+
+    // Enforced fields override the project's own, and the project cannot set them any more.
+    const now = await getAs(admin, '/web/projects/approval-settings?projectId=configurable');
+    expect(JSON.parse(now.body)).toEqual({ approver: 'agent', approverFrom: 'instance', agentReview: false, agentReviewFrom: 'instance' });
+    const refused = await postAs(admin, '/web/projects/approval-settings', { projectId: 'configurable', change: { approver: 'human' } });
+    expect(refused.status).toBe(403);
   }, 30_000);
 
   it('a viewer is refused create/lock/destroy over HTTP (403, resolver denial) but can still read the scoped list', async () => {

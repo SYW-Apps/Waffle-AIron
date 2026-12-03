@@ -97,7 +97,7 @@ export async function runReview(action?: string): Promise<void> {
   printSettings(readiness.settings);
   if (readiness.agentReview) {
     const r = readiness.agentReview;
-    logger.info(`agent review: ${r.verdict} by ${r.reviewer.id} at ${r.at}`);
+    logger.info(`agent review: ${r.verdict} by ${r.reviewer.id} at ${r.at}${r.session ? ` (session ${r.session})` : ''}`);
     for (const f of r.findings ?? []) logger.info(`  - ${f}`);
   }
   logger.blank();

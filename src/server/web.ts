@@ -24,6 +24,7 @@ import { SSO_ADMIN_ROLE_ID, providerSetupProblem, providerNotSetUpMessage } from
 import * as webadmin from './webadmin.js';
 import * as webproject from './webproject.js';
 import * as projectops from './projectops.js';
+import type { HostedApprovalDefault } from './approval-policy.js';
 import { listIdentityProviderRecords } from './policy.js';
 import { getHealthReport, getUsage } from './operations.js';
 import { listPendingRequests, decideRequest } from './projectlifecycle.js';
@@ -3839,6 +3840,50 @@ function opsSetExposure(cfg: HostConfig, sessionId: string, policy: HostExposure
   return projectops.setExposurePolicy(cfg, sessionId, policy);
 }
 
+// ── Review and approval settings (session-scoped /web/projects/review*, /web/projects/approval-settings, /web/admin/approval-default) ──
+
+/** What the human reviewing a project's design is shown; forwards to web_project_orchestrator.review. */
+function getProjectReview(cfg: HostConfig, sessionId: string, projectId: string): DevReviewState {
+  return webproject.review(cfg, sessionId, projectId);
+}
+
+/** The human's Approve of a project's design as it stands; forwards to web_project_orchestrator.approve. */
+function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
+  return webproject.approve(cfg, sessionId, projectId);
+}
+
+/** The approval settings in force for a project; forwards to web_project_orchestrator.approvalSettings. */
+function getProjectApprovalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
+  return webproject.approvalSettings(cfg, sessionId, projectId);
+}
+
+/** Change a project's own approval settings; forwards to web_project_orchestrator.configureApprovalSettings. */
+function setProjectApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return webproject.configureApprovalSettings(cfg, sessionId, projectId, change, reset);
+}
+
+/** Read the instance approval default; forwards to project_ops_orchestrator.getApprovalDefault. */
+function adminGetApprovalDefault(cfg: HostConfig, sessionId: string): HostedApprovalDefault {
+  return projectops.getApprovalDefault(cfg, sessionId);
+}
+
+/** Change the instance approval default; forwards to project_ops_orchestrator.setApprovalDefault. */
+function adminSetApprovalDefault(cfg: HostConfig, sessionId: string, change: HostedApprovalDefault, reset?: boolean): HostedApprovalDefault {
+  return projectops.setApprovalDefault(cfg, sessionId, change, reset);
+}
+
+/** The fields a request body states as an object, or a refusal naming the field. */
+function bodyObject(value: unknown, what: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${what} must be an object`);
+  return value as Record<string, unknown>;
+}
+
 /**
  * Route one web UI request to the orchestrator and write the HTTP response,
  * managing the session cookie on the response. Owns its own error → status mapping
@@ -4149,9 +4194,30 @@ export async function handleWebRequest(
           ),
         );
       }
-      // POST /web/projects/lock { projectId } — lock (approval:decide over the project) or, for a writer, request it; decided by the lifecycle orchestrator.
+      // POST /web/projects/lock { projectId } — the lock, an action: refused naming what is missing until the design is approved on its review page.
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'lock') {
         return sendJson(res, 200, projectLock(cfg, sessionId, String(body?.projectId ?? '')));
+      }
+      // GET /web/projects/review?projectId= — what the human reviewing the design is shown (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'review') {
+        return sendJson(res, 200, getProjectReview(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/review/approve { projectId } — the human's Approve (approval:decide over the project).
+      if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'approve') {
+        const approvedProject = String(body?.projectId ?? '');
+        const review = approveProjectDesign(cfg, sessionId, approvedProject);
+        // The review pages open on this project (another reviewer's, an agent's wait) read it again.
+        publishNudge('project:' + approvedProject);
+        return sendJson(res, 200, review);
+      }
+      // GET /web/projects/approval-settings?projectId= — the settings in force, each with its level (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-settings') {
+        return sendJson(res, 200, getProjectApprovalSettings(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/approval-settings { projectId, change, reset? } — the project's own override (project:admin).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-settings') {
+        const change = bodyObject(body?.change, 'change') as ApprovalSettingsOverride;
+        return sendJson(res, 200, setProjectApprovalSettings(cfg, sessionId, String(body?.projectId ?? ''), change, body?.reset === true));
       }
       // POST /web/projects/destroy { id } — deregister (project:destroy scope).
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'destroy') {
@@ -4497,6 +4563,15 @@ export async function handleWebRequest(
       // POST /web/admin/exposure { ...HostExposurePolicy } — replace it (audited).
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'exposure') {
         return sendJson(res, 200, opsSetExposure(cfg, sessionId, body as HostExposurePolicy));
+      }
+      // GET /web/admin/approval-default — the instance approval default (instance-level project:admin).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-default') {
+        return sendJson(res, 200, adminGetApprovalDefault(cfg, sessionId));
+      }
+      // POST /web/admin/approval-default { change, reset? } — change it (audited).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-default') {
+        const change = bodyObject(body?.change, 'change') as HostedApprovalDefault;
+        return sendJson(res, 200, adminSetApprovalDefault(cfg, sessionId, change, body?.reset === true));
       }
       // GET /web/admin/git-backing — the container-level backup bindings in reach.
       if (req.method === 'GET' && parts.length === 3 && parts[2] === 'git-backing') {

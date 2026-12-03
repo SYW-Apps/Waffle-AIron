@@ -64,5 +64,6 @@ export {
   // and the lock record sdd_lock reads back.
   recordAgentReview,
   lockReadiness,
+  changedSinceReview,
   approvalRecord,
 } from '../../core/index.js';

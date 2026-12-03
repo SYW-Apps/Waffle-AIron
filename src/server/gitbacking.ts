@@ -288,6 +288,7 @@ const INSTANCE_STRUCTURE_FILES = [
   'pack-policy.json',
   'identity-providers.json',
   'exposure-policy.json',
+  'approval-policy.json',
   'approvals.json',
   'auth/credentials.json',
 ];

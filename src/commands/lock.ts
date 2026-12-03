@@ -71,7 +71,7 @@ export interface LockOptions {
    * satisfied for the design as it stands, and never asks for confirmation.
    */
   via?: string;
-  /** With via: the MCP session running the lock (an agent review it recorded itself never counts). */
+  /** With via: the MCP session running the lock (recorded beside the review it carried; a review from any session counts). */
   session?: string;
 }
 

@@ -23,6 +23,7 @@ import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCar
 import { InfoTip } from '../components/InfoTip';
 import { UnitSelect } from '../components/UnitSelect';
 import type {
+  ApprovalApprover,
   AvailableProfile,
   GitBackingBinding,
   HostExposurePolicy,
@@ -367,6 +368,85 @@ function ExposureForm(props: { policy: HostExposurePolicy; onSaved: () => void; 
   );
 }
 
+// ── Approval default ─────────────────────────────────────────────────────────
+
+/** The approval settings a hosted instance states for every project on it (what GET /web/admin/approval-default answers). */
+export interface HostedApprovalDefault {
+  approver?: ApprovalApprover;
+  agentReview?: boolean;
+  /** True when the fields stated here bind every project, over the project's own override. */
+  enforced?: boolean;
+}
+
+/** The instance approval default: who approves, whether an agent review comes first, and whether it is enforced over projects' own settings. */
+export function ApprovalDefaultTab() {
+  const toast = useToast();
+  const state = useAsync<HostedApprovalDefault>(() => get<HostedApprovalDefault>('/web/admin/approval-default'), []);
+  return (
+    <AsyncView state={state}>
+      {(d) => <ApprovalDefaultForm held={d} onSaved={state.reload} onOk={toast.ok} onError={toast.bad} />}
+    </AsyncView>
+  );
+}
+
+type Stated<T extends string> = T | '';
+
+function ApprovalDefaultForm(props: { held: HostedApprovalDefault; onSaved: () => void; onOk: (m: string) => void; onError: (m: string) => void }) {
+  const [approver, setApprover] = useState<Stated<ApprovalApprover>>(props.held.approver ?? '');
+  const [agentReview, setAgentReview] = useState<Stated<'on' | 'off'>>(props.held.agentReview === undefined ? '' : props.held.agentReview ? 'on' : 'off');
+  const [enforced, setEnforced] = useState(props.held.enforced === true);
+
+  async function save(reset: boolean) {
+    const change: HostedApprovalDefault = {
+      ...(approver !== '' ? { approver } : {}),
+      ...(agentReview !== '' ? { agentReview: agentReview === 'on' } : {}),
+      enforced,
+    };
+    await post('/web/admin/approval-default', { change, ...(reset ? { reset: true } : {}) });
+    props.onOk('Approval default saved');
+    props.onSaved();
+  }
+
+  return (
+    <div className="syw-card stack-lg">
+      <p className="hint">
+        Who approves a design before the lock may run, and whether an approving agent review comes first, for every project on this instance
+        without its own setting. A field left unset states nothing: the built-in default applies (a human approves, no agent review).
+        Enforced makes the fields stated here bind every project, over the project&rsquo;s own settings (which are then refused).
+      </p>
+      <Field label="Who approves">
+        <Select<Stated<ApprovalApprover>>
+          value={approver}
+          onChange={setApprover}
+          options={[
+            { value: '', label: 'not stated' },
+            { value: 'human', label: 'human' },
+            { value: 'agent', label: 'agent' },
+          ]}
+        />
+      </Field>
+      <Field label="Agent review">
+        <Select<Stated<'on' | 'off'>>
+          value={agentReview}
+          onChange={setAgentReview}
+          options={[
+            { value: '', label: 'not stated' },
+            { value: 'on', label: 'on' },
+            { value: 'off', label: 'off' },
+          ]}
+        />
+      </Field>
+      <Checkbox checked={enforced} onChange={setEnforced} label="Enforced" hint="The fields stated here bind every project; a project's own override of them is ignored and refused." />
+      <div className="row-actions">
+        <AsyncButton variant="primary" action={() => save(true)} onError={props.onError}>Save approval default</AsyncButton>
+        <AsyncButton variant="ghost" action={async () => { await post('/web/admin/approval-default', { change: {}, reset: true }); props.onOk('Approval default cleared'); props.onSaved(); }} onError={props.onError}>
+          Clear
+        </AsyncButton>
+      </div>
+    </div>
+  );
+}
+
 // ── Backups (container git-backing) ──────────────────────────────────────────
 
 function BackupsTab() {
@@ -581,6 +661,7 @@ const TABS = [
   { id: 'packs', label: 'Global packs' },
   { id: 'policy', label: 'Policy' },
   { id: 'exposure', label: 'Exposure' },
+  { id: 'approval', label: 'Approval' },
   { id: 'backups', label: 'Backups' },
 ];
 
@@ -591,7 +672,7 @@ export function Instance() {
       <div className="view-head">
         <div>
           <h2>Instance settings</h2>
-          <p className="hint">Instance-wide packs, project policy, control-plane exposure, and backup repositories.</p>
+          <p className="hint">Instance-wide packs, project policy, control-plane exposure, the approval default, and backup repositories.</p>
         </div>
       </div>
       <Tabs idBase="instance" label="Instance settings" tabs={TABS} active={tab} onSelect={setTab} />
@@ -599,6 +680,7 @@ export function Instance() {
         {tab === 'packs' && <GlobalPacksTab />}
         {tab === 'policy' && <PolicyTab />}
         {tab === 'exposure' && <ExposureTab />}
+        {tab === 'approval' && <ApprovalDefaultTab />}
         {tab === 'backups' && <BackupsTab />}
       </TabPanel>
     </div>

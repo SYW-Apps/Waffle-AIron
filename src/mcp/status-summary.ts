@@ -23,6 +23,8 @@ export interface StatusPieces {
   externals: string;
   /** The Catalogue section (empty when the catalogue is empty and reads clean). */
   catalogue?: string;
+  /** The Review section: project id, identity under review, settings, changed specs, agent review, what the lock needs (empty when unreadable). */
+  review?: string;
   /** The Network line (empty when nothing to say). */
   network: string;
   /** The wairon release of the running server. */
@@ -33,7 +35,7 @@ export interface StatusPieces {
 
 /** The whole answer: what `detail: full` returns, and what the tool always answered before. */
 export function fullStatus(p: StatusPieces): string {
-  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.catalogue ?? ''}\nwairon ${p.version}\n`;
+  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.catalogue ?? ''}${p.review ?? ''}\nwairon ${p.version}\n`;
 }
 
 interface Tally {
@@ -125,6 +127,8 @@ export function summarizeStatus(p: StatusPieces): string {
   if (externals) body.push('', externals);
   const catalogue = (p.catalogue ?? '').trim();
   if (catalogue) body.push('', catalogue);
+  const review = (p.review ?? '').trim();
+  if (review) body.push('', review);
   const network = p.network.trim();
   if (network) body.push('', network);
   body.push('', 'This is the summary: pass `detail: full` for the whole per-spec tree, use sdd_search_specs to look up one spec by name or meaning, and sdd_validate_tree for the findings (status does not validate).');

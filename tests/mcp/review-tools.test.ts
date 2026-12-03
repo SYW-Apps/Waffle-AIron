@@ -211,15 +211,13 @@ describe('approval tools', () => {
       expect((result as { structuredContent: { locked: boolean } }).structuredContent.locked).toBe(false);
     });
 
-    it('with agent review on, needs an approving review by ANOTHER session', () => {
+    it('with agent review on, counts an approving review whichever session recorded it', () => {
       root = project();
       portal.configureApproval('project', { agentReview: true });
       portal.approveDesign(identity());
       portal.recordAgentReview(identity(), 'reviewer', 'sess-1', 'approved');
-      const same = lockDesign('review-test', 'sess-1', () => 'x');
-      expect((same as { structuredContent: { locked: boolean } }).structuredContent.locked).toBe(false);
       let ran = false;
-      lockDesign('review-test', 'sess-2', () => { ran = true; return ''; });
+      lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
       expect(ran).toBe(true);
     });
   });

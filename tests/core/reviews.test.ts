@@ -212,15 +212,14 @@ describe('approval settings and reviews', () => {
       expect(ready.approval).toBeNull();
     });
 
-    it('sets aside an agent review recorded by the session that asks to lock', () => {
+    it('counts an agent review recorded by the session that asks to lock (a subagent review), keeping its session', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
       const id = identity();
       portal.recordAgentReview(id, 'self', 'same-session', 'approved');
       const own = portal.lockReadiness(id, 'same-session');
-      expect(own.ready).toBe(false);
-      expect(own.agentReview).toBeNull();
-      expect(own.missing[0]).toMatch(/another session/);
+      expect(own.ready).toBe(true);
+      expect(own.agentReview?.session).toBe('same-session');
       expect(portal.lockReadiness(id, 'other-session').ready).toBe(true);
     });
 

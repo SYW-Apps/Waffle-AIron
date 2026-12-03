@@ -487,10 +487,8 @@ const RETIRED_USER_STATUSES = new Set(['suspended', 'deactivated', 'disabled', '
 /** The operator behind the start-up upgrade: authority is access to the data directory. */
 const RETIRED_VALUE_OPERATOR: PrincipalSubject = { userId: 'operator:host-upgrade', kind: 'service', issuer: 'local' };
 
-/** The reason recorded on a lock request closed for its member-qualifier scope. */
-const MEMBER_SCOPE_CLOSED =
-  'closed by the upgrade: the request carried the member scope an older wairon recorded, which is no longer executed '
-  + '- ask again on the member record itself';
+/** The reason recorded on a lock request cancelled by the upgrade: a lock is an action now, never a request. */
+const LOCK_REQUESTS_RETIRED = 'lock requests are retired: a design is approved on its review page, then locked';
 
 /**
  * iretired_value_migration.run - report every retired value the data dir
@@ -577,26 +575,19 @@ export function run(
     }
   }
 
-  // Steps 5-7: lock requests carrying a member scope are closed, never carried to the member.
+  // Steps 5-7: pending or approved lock requests are cancelled, never executed or carried over.
   const approvalsPath = path.join(dataDir, 'approvals.json');
   const approvals = readRaw<ApprovalRequest[]>(approvalsPath);
   const closed: { id: string; projectId?: string; closedAs: string }[] = [];
   if (Array.isArray(approvals)) {
     for (const request of approvals) {
-      if (request.kind !== 'project:lock' || !request.payload) continue;
+      if (request.kind !== 'project:lock') continue;
       if (request.status !== 'pending' && request.status !== 'approved') continue;
-      const closedAs = request.status === 'pending' ? 'denied' : 'cancelled';
-      found('requests', `project:lock request "${request.id}" (${request.status}, project "${request.projectId ?? ''}") carries a member scope: it is ${closedAs}`);
+      const closedAs = 'cancelled';
+      found('requests', `project:lock request "${request.id}" (${request.status}, project "${request.projectId ?? ''}"): lock requests are retired, it is cancelled`);
       if (!apply) continue;
-      if (request.status === 'pending') {
-        request.status = 'denied';
-        request.decidedBy = RETIRED_VALUE_OPERATOR;
-        request.decidedAt = new Date().toISOString();
-        request.decisionReason = MEMBER_SCOPE_CLOSED;
-      } else {
-        request.status = 'cancelled';
-        request.executionSummary = MEMBER_SCOPE_CLOSED;
-      }
+      request.status = 'cancelled';
+      request.executionSummary = LOCK_REQUESTS_RETIRED;
       closed.push({ id: request.id, ...(request.projectId !== undefined ? { projectId: request.projectId } : {}), closedAs });
     }
     if (apply && closed.length > 0) writeRaw(approvalsPath, approvals);
@@ -612,7 +603,7 @@ export function run(
       actor: RETIRED_VALUE_OPERATOR,
       ...(c.projectId !== undefined ? { projectId: c.projectId } : {}),
       target: c.id,
-      metadata: JSON.stringify({ requestId: c.id, closedAs: c.closedAs, reason: MEMBER_SCOPE_CLOSED }),
+      metadata: JSON.stringify({ requestId: c.id, closedAs: c.closedAs, reason: LOCK_REQUESTS_RETIRED }),
     };
     try {
       appendAuditEvent(dataDir, event, effectiveAuditPolicy({ auditPolicy }));

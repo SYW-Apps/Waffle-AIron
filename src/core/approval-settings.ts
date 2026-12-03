@@ -19,7 +19,7 @@ import { files } from '../io/index.js';
 export type ApprovalApprover = 'human' | 'agent';
 
 /** The level an approval setting was taken from, narrowest first. */
-export type ApprovalSettingsLevel = 'project' | 'machine' | 'default';
+export type ApprovalSettingsLevel = 'project' | 'instance' | 'machine' | 'default';
 
 /** The approval settings in force for one project on this machine, each with the level it came from. */
 export interface ApprovalSettings {

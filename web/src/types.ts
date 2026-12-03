@@ -514,7 +514,7 @@ export interface DevStatus {
 /** Who approves a design before an agent may lock it. */
 export type ApprovalApprover = 'human' | 'agent';
 /** The level an approval setting was taken from, narrowest first. */
-export type ApprovalSettingsLevel = 'project' | 'machine' | 'default';
+export type ApprovalSettingsLevel = 'project' | 'instance' | 'machine' | 'default';
 
 /** The approval settings in force for the served project, each with the level it came from. */
 export interface ApprovalSettings {

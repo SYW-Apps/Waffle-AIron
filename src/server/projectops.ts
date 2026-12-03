@@ -5,9 +5,11 @@ import * as hostedProducers from './hosted-producers.js';
 import * as identity from './identity.js';
 import * as operations from './operations.js';
 import * as gitbacking from './gitbacking.js';
+import * as approvalPolicy from './approval-policy.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
 import type { ProducerConfig } from '../producers/index.js';
 import type { TreeExportResult, TreeImportResult } from '../core/treetransfer.js';
+import type { HostedApprovalDefault } from './approval-policy.js';
 import type { PackImpact } from '../models/pack-impact.js';
 import type {
   AuditEvent,
@@ -247,4 +249,14 @@ export function getExposurePolicy(cfg: HostConfig, credential: string | null): H
 
 export function setExposurePolicy(cfg: HostConfig, credential: string | null, policy: HostExposurePolicy): HostExposurePolicy {
   return operations.setExposurePolicy(cfg, credential, policy);
+}
+
+// ── instance approval default ─────────────────────────────────────────────────
+
+export function getApprovalDefault(cfg: HostConfig, credential: string | null): HostedApprovalDefault {
+  return approvalPolicy.getInstance(cfg, credential);
+}
+
+export function setApprovalDefault(cfg: HostConfig, credential: string | null, change: HostedApprovalDefault, reset?: boolean): HostedApprovalDefault {
+  return approvalPolicy.configureInstance(cfg, credential, change, reset);
 }

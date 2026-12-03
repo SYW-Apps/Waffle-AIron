@@ -21,7 +21,7 @@ describe('agent-tool plugin manifests', () => {
 
   it('ships each built-in skill once, in the plugin layout', () => {
     const names = fs.readdirSync(path.join(PLUGIN, 'skills')).sort();
-    expect(names).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative']);
+    expect(names).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']);
     for (const n of names) {
       const skill = fs.readFileSync(path.join(PLUGIN, 'skills', n, 'SKILL.md'), 'utf8');
       expect(skill).toMatch(new RegExp(`^---\\r?\\nname: ${n}\\r?\\ndescription: \\S`));
