@@ -72,11 +72,12 @@ methods:
       the declared name, kind library (for its author to confirm), and the declared `matches` when
       the declaration had them — and written into the project's catalogue unless project.yaml names
       the catalogue folder (a shared catalogue is its owner's to change: the entry is then only
-      proposed). Every implementation that declared any technology is re-saved through the ordinary
-      writer without it, gaining a reach (the entry id, no version) for each moved technology it
-      declared — a design change: its approval re-opens and the human re-locks. Narrative steps are
-      never rewritten. Idempotent: after an applied run no implementation declares technologies.
-      Without apply nothing is written.
+      proposed). Every implementation whose stored file holds the key is re-saved through the
+      ordinary writer without it — an empty `technologies: []` included, which declares nothing but
+      would otherwise linger as a retired key the spec's approval no longer reads — gaining a reach
+      (the entry id, no version) for each moved technology it declared: a design change, so its
+      approval re-opens and the human re-locks. Narrative steps are never rewritten. Idempotent:
+      after an applied run no implementation's file holds the key. Without apply nothing is written.
     signature: 'retireTechnologies(apply: bool): technology_retirement'
     returns: technology_retirement
     params:
@@ -86,4 +87,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-02T17:39:37.276Z'
-updatedAt: '2026-12-02T17:47:16.755Z'
+updatedAt: '2026-12-03T18:14:18.593Z'

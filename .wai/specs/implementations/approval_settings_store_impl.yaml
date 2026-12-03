@@ -19,11 +19,12 @@ methods:
     narrative: []
     detail: intent
     intent: >-
-      Create ~/.wairon when absent and write the whole file as indented JSON with a trailing
-      newline, through a temp file renamed over the old one, under the file's write lock.
+      Create ~/.wairon when absent and write the whole file as indented JSON with a trailing newline
+      to a temp file beside it, then rename the temp file over the settings file.
     calls:
       - files_adapter.ensureDir
       - files_adapter.writeText
+      - files_adapter.rename
 status: complete
 createdAt: '2026-12-03T16:52:59.792Z'
-updatedAt: '2026-12-03T16:53:00.475Z'
+updatedAt: '2026-12-03T18:11:10.075Z'

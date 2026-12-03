@@ -778,7 +778,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runReview
-    symbol: review
+    symbol: review [action]
   - name: approval
     sourcePath: src/cli/program.ts
     narrative:
@@ -790,4 +790,4 @@ methods:
     symbol: approval
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-03T17:11:14.060Z'
+updatedAt: '2026-12-03T18:11:13.392Z'

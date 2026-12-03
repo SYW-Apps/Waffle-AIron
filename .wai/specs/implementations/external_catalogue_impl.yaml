@@ -171,7 +171,8 @@ methods:
         label: gathered
         description: >-
           Parse it as YAML and collect its `technologies` entries (a bare name, or the name and
-          matches of `{ name, matches }`), grouped by nameKey across implementations
+          matches of `{ name, matches }`), grouped by nameKey across implementations; a file that
+          holds the key at all, an empty list included, is one to rewrite
         type: local
       - stepNumber: 9
         description: >-
@@ -191,7 +192,8 @@ methods:
         targetMethod: write
       - stepNumber: 12
         description: >-
-          Re-save each rewritten implementation through the ordinary writer, its reaches set and the
+          Re-save each rewritten implementation (every file that held the key, an empty
+          `technologies: []` included) through the ordinary writer, its reaches set and the
           technologies key gone
         type: call
         targetComponent: spec_loader
@@ -205,4 +207,4 @@ methods:
         outcome: retirement
 status: complete
 createdAt: '2026-12-02T17:40:06.275Z'
-updatedAt: '2026-12-02T22:22:24.761Z'
+updatedAt: '2026-12-03T18:14:27.402Z'

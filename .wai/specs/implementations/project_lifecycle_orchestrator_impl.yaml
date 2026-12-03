@@ -873,8 +873,29 @@ methods:
         outcome: the withdrawn approval request
     detail: full
     symbol: withdrawRequest
+  - name: newestPendingLockRequest
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Lazily expire overdue pending requests before reading (pass the current timestamp)
+        type: call
+        targetComponent: approval_repository
+        targetMethod: expirePending
+      - stepNumber: 3
+        description: List the caller's pending project:lock requests on this project, newest first
+        type: call
+        targetComponent: approval_repository
+        targetMethod: list
+      - stepNumber: 4
+        description: Return the newest, or none
+        type: return
+        outcome: the newest pending lock request or none
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-11-20T19:47:56.756Z'
+updatedAt: '2026-12-03T18:10:03.555Z'

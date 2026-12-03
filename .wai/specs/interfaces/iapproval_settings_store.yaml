@@ -13,9 +13,9 @@ methods:
     effect: read
   - name: save
     description: >-
-      Replace the settings file, creating ~/.wairon when absent: one read-change-write under the
-      file's write lock, through a temp file renamed over the old one, so a concurrent read never
-      sees half a file and two writers both keep their change.
+      Replace the settings file, creating ~/.wairon when absent, through a temp file renamed over
+      the old one, so a concurrent read never sees half a file. The CLI and the dev page are its
+      only writers, both the human's.
     signature: 'save(file: ApprovalSettingsFile): void'
     returns: void
     params:
@@ -25,4 +25,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-03T16:52:56.226Z'
-updatedAt: '2026-12-03T16:52:58.252Z'
+updatedAt: '2026-12-03T18:11:01.712Z'

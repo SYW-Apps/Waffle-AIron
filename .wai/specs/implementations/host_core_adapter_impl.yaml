@@ -299,6 +299,20 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: changedSinceReview
+  - name: loadComponentSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadComponentSpecs
+  - name: loadImplementationSpecs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the spec tree portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: loadImplementationSpecs
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-03T17:03:44.466Z'
+updatedAt: '2026-12-03T18:10:33.845Z'

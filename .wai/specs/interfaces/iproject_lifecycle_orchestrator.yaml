@@ -169,6 +169,20 @@ methods:
         optional: true
     guarantees:
       - atomic
+  - name: newestPendingLockRequest
+    description: >-
+      The caller's newest pending project:lock request on one project, or none: what
+      sdd_await_review waits on over the hosted data plane, where the tool names no request.
+      Authenticates the caller and lazily expires overdue pending requests first.
+    signature: 'newestPendingLockRequest(credential: string, projectId: string): ApprovalRequest?'
+    returns: ApprovalRequest?
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+        description: The bound project's record id
+    effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-11-20T01:30:33.730Z'
+updatedAt: '2026-12-03T18:09:56.211Z'

@@ -366,8 +366,16 @@ methods:
     description: 'Forward to the core approval portal: what changed since a human last approved or locked.'
     signatureFrom: approval_portal.changedSinceReview
     effect: read
+  - name: loadComponentSpecs
+    description: 'Forward to the core spec tree portal: every component spec of the bound tree.'
+    signatureFrom: spec_tree_portal.loadComponentSpecs
+    effect: read
+  - name: loadImplementationSpecs
+    description: 'Forward to the core spec tree portal: every implementation spec of the bound tree.'
+    signatureFrom: spec_tree_portal.loadImplementationSpecs
+    effect: read
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-03T17:08:27.454Z'
+updatedAt: '2026-12-03T18:10:24.506Z'
