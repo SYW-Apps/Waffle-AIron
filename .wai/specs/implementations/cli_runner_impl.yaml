@@ -1212,9 +1212,9 @@ methods:
         outcome: refused
       - stepNumber: 15
         description: >-
-          Summarize, apply requireApprovedMembers and the branch check, confirm with the human
-          (skipped under --yes), re-confirm the captured identity and write the record through the
-          lock adapter
+          Summarize, apply requireApprovedMembers and, when an agent runs the lock, the approval its
+          settings require; confirm with the human (skipped under --yes and when an agent runs it),
+          re-confirm the captured identity and write the record through the lock adapter
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: lockTree
@@ -3300,8 +3300,8 @@ methods:
         targetMethod: startHostServer
       - stepNumber: 7
         description: >-
-          Announce the page's URL in the project, so an agent's review request says where it is
-          shown
+          Announce the page's URL in the project, so an agent told an approval is missing learns
+          where the human gives it
         type: call
         targetComponent: cli_core_adapter
         targetMethod: announceDevServer
@@ -4628,18 +4628,105 @@ methods:
         type: throw
         error: WaironError
     detail: full
-  - name: runReviewWithdraw
+  - name: runReview
+    sourcePath: src/commands/approval.ts
     narrative:
       - stepNumber: 1
-        description: Withdraw the request through the core adapter
-        type: call
-        targetComponent: cli_core_adapter
-        targetMethod: withdrawReview
+        description: An action other than approve?
+        type: branch
+        condition: an action is given and it is not approve
+        onFalseStep: 3
       - stepNumber: 2
         description: >-
-          Print the request withdrawn, its kind and the branch it was made on; a refusal (unknown
-          id, no longer pending) is printed as an error naming the status, and exits non-zero
+          Refuse, naming the one action (`approve`) and that without one the command shows the
+          review
+        type: throw
+        error: unknown review action
+      - stepNumber: 3
+        description: >-
+          Compute the approval identity of the design as it stands (design and policy), the one a
+          lock would certify
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 4
+        description: Approving?
+        type: branch
+        condition: the action is approve
+        onFalseStep: 8
+      - stepNumber: 5
+        description: Record the human's approval of that identity
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approveDesign
+      - stepNumber: 6
+        description: Read whether the lock may run now
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 7
+        description: >-
+          Print what was approved (the identity, by whom, when) and either that the agent may lock
+          it now (sdd_lock; or `wairon lock` to lock it yourself) or what is still missing; a design
+          that moves after this approval needs a new one
+        type: return
+        outcome: approved
+      - stepNumber: 8
+        label: show
+        description: Read what changed since the human last approved or locked
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 9
+        description: Read whether the lock may run now, with the settings and the reviews of this identity
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 10
+        description: >-
+          Print the baseline and the specs added, changed and removed since it (past a dozen per
+          kind the first few and a count), the settings with where each came from, the agent review
+          with its verdict and findings when there is one, and whether this design is approved
+          already or how to approve it (`wairon review approve`, or the dev page)
+        type: return
+        outcome: shown
+  - name: runApproval
+    sourcePath: src/commands/approval.ts
+    narrative:
+      - stepNumber: 1
+        description: Any setting to change?
+        type: branch
+        condition: neither --by, --agent-review nor --reset is given
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Read the settings in force
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 3
+        description: >-
+          Print each setting with the level it came from (this project, this machine, or the
+          default) and the flags that change it
+        type: return
+        outcome: shown
+      - stepNumber: 4
+        label: change
+        description: >-
+          Refuse a --by other than human or agent and an --agent-review other than on or off, naming
+          the values
         type: local
+      - stepNumber: 5
+        description: Change the settings at the machine level under --machine, else at this project's
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: configureApproval
+      - stepNumber: 6
+        description: >-
+          Print the settings now in force with their levels, and that a running agent session reads
+          them on its next call; under approver agent, that its locks read unratified until a human
+          locks the same design and that `wairon lock-check --require-human` holds them in CI
+        type: return
+        outcome: changed
 lint:
   allow:
     - code: PARAM_TYPE_MISMATCH
@@ -4701,4 +4788,4 @@ lint:
         the adapter hops, and each new check adds a step, which is the point.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-02T17:42:04.359Z'
+updatedAt: '2026-12-03T17:13:10.907Z'

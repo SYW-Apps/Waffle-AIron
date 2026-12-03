@@ -1,0 +1,21 @@
+kind: enum
+id: approval_settings_level
+name: ApprovalSettingsLevel
+description: >-
+  The level an approval setting was taken from, narrowest first: what the CLI and the dev page show
+  beside each setting, so the human sees whether changing it here changes it for one project or for
+  every project on this machine.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/approval-settings.ts
+symbol: ApprovalSettingsLevel
+values:
+  - name: project
+    description: This project's override on this machine
+  - name: machine
+    description: This machine's default
+  - name: default
+    description: 'The built-in default: a human approves, no agent review'
+createdAt: '2026-12-03T16:52:01.095Z'
+updatedAt: '2026-12-03T16:52:01.838Z'

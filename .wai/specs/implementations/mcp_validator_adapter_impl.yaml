@@ -79,6 +79,14 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: listRules
+  - name: computeApprovalId
+    sourcePath: src/mcp/adapters/validator.ts
+    narrative:
+      - stepNumber: 1
+        description: Call computeApprovalId on the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: computeApprovalId
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-11T23:27:16.042Z'
+updatedAt: '2026-12-03T16:59:38.435Z'

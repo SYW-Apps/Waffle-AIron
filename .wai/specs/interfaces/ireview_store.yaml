@@ -1,34 +1,36 @@
 id: ireview_store
 name: Review Store Interface
-description: Read and write the local review requests and the dev server's announced address.
+description: Read and write the checkout's latest reviews and the dev server's announced address.
 component: review_store
 methods:
   - name: save
     description: >-
-      Write one review request to .wai/.local/reviews/<id>.yaml, creating the folder (and the
-      .wai/.gitignore line that keeps .local/ out of git) when absent.
-    signature: 'save(request: ReviewRequest): void'
+      Write one review as the latest of its kind: .wai/.local/reviews/human.yaml for a human
+      approval, agent.yaml for an agent review, replacing the one before it (only the latest can
+      still match the design as it stands). Creates the folder, and the .wai/.gitignore line that
+      keeps .local/ out of git, when absent.
+    signature: 'save(review: DesignReview): void'
     returns: void
     params:
-      - name: request
-        type: ReviewRequest
-        description: The request to write
+      - name: review
+        type: DesignReview
+        description: The review to keep
     effect: write
-  - name: load
-    description: One review request by id, or none.
-    signature: 'load(id: string): ReviewRequest?'
-    returns: ReviewRequest?
+    previousNames:
+      - ireview_store.saveReview
+  - name: latest
+    description: >-
+      The latest review of one kind, or none (absent, unreadable or unparsable). Any other file in
+      the folder, such as a review request an earlier dev build wrote, is never read.
+    signature: 'latest(by: ApprovalApprover): DesignReview?'
+    returns: DesignReview?
     params:
-      - name: id
-        type: string
-        description: The request id
+      - name: by
+        type: ApprovalApprover
+        description: human or agent
     effect: read
-  - name: list
-    description: Every review request, newest first; an unreadable file is skipped.
-    signature: 'list(): list<ReviewRequest>'
-    returns: list<ReviewRequest>
-    params: []
-    effect: read
+    previousNames:
+      - ireview_store.latestReview
   - name: announceDevServer
     description: >-
       Record the URL of the dev server now serving this project (.wai/.local/dev-server.json, with
@@ -62,4 +64,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:36:54.020Z'
-updatedAt: '2026-11-07T02:36:56.532Z'
+updatedAt: '2026-12-03T17:11:55.913Z'

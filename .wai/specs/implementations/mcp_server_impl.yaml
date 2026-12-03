@@ -259,12 +259,14 @@ lint:
         - mcp_core_adapter.loadGroupSpecs
         - mcp_validator_adapter.adviseNetwork
         - mcp_core_adapter.loadProjectExtensions
-        - mcp_core_adapter.requestReview
         - mcp_validator_adapter.listRules
         - mcp_core_adapter.ensureProjectInitialized
         - mcp_core_adapter.deriveParams
         - mcp_core_adapter.setExternalSystem
         - mcp_core_adapter.removeExternalSystem
+        - mcp_core_adapter.recordAgentReview
+        - mcp_core_adapter.lockReadiness
+        - mcp_validator_adapter.computeApprovalId
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -275,18 +277,16 @@ lint:
       at: create
       covers:
         - session_practice_store.replace
-        - review_orchestrator.request
-        - review_orchestrator.status
         - external_catalogue.setExternalSystem
         - external_catalogue.removeExternalSystem
+        - review_orchestrator.recordAgentReview
       reason: >-
         create is the tool registry: the sdd_use_practices handler it registers keeps the session's
-        practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_request_review
-        and sdd_await_review handlers record and bring up to date a review request
-        (mcp_orchestrator.requestReview and awaitReview narrate them), and the
+        practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_review handler
+        records an agent review (mcp_orchestrator.review narrates it), and the
         sdd_set_external_system and sdd_remove_external_system handlers write the catalogue
         (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them) — not calls
         create makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-02T22:22:39.168Z'
+updatedAt: '2026-12-03T17:12:49.659Z'

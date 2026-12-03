@@ -1,0 +1,41 @@
+kind: value-object
+id: lock_readiness
+name: LockReadiness
+description: >-
+  Whether an agent may lock the design as it stands under the approval settings in force, and what
+  is still missing when it may not. Computed for one approval identity: a review of any other
+  identity counts for nothing here.
+subsystem: sdd_core
+fields:
+  - name: ready
+    type: bool
+    description: True when every review the settings require exists for this identity and approves it
+    optional: false
+  - name: stateId
+    type: string
+    description: The approval identity judged
+    optional: false
+  - name: settings
+    type: ApprovalSettings
+    description: The settings in force, with where each came from
+    optional: false
+  - name: approval
+    type: DesignReview?
+    description: The human approval of this identity, when there is one
+    optional: false
+  - name: agentReview
+    type: DesignReview?
+    description: The latest agent review of this identity, approving or not, when there is one
+    optional: false
+  - name: missing
+    type: list<string>
+    description: >-
+      One sentence per missing piece, naming how to supply it (the human's `wairon review approve`
+      or the dev page's Approve; an agent review through sdd_review; an agent review that asked for
+      changes); empty when ready
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: LockReadiness
+createdAt: '2026-12-03T16:52:22.728Z'
+updatedAt: '2026-12-03T16:52:23.493Z'

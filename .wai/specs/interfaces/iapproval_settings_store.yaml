@@ -1,0 +1,28 @@
+id: iapproval_settings_store
+name: Approval Settings Store Interface
+description: Read and write this machine's approval settings file.
+component: approval_settings_store
+methods:
+  - name: load
+    description: >-
+      The settings file as stored; an absent or unreadable file reads as no machine default and no
+      project overrides.
+    signature: 'load(): ApprovalSettingsFile'
+    returns: ApprovalSettingsFile
+    params: []
+    effect: read
+  - name: save
+    description: >-
+      Replace the settings file, creating ~/.wairon when absent: one read-change-write under the
+      file's write lock, through a temp file renamed over the old one, so a concurrent read never
+      sees half a file and two writers both keep their change.
+    signature: 'save(file: ApprovalSettingsFile): void'
+    returns: void
+    params:
+      - name: file
+        type: ApprovalSettingsFile
+        description: The whole settings file
+    effect: write
+status: complete
+createdAt: '2026-12-03T16:52:56.226Z'
+updatedAt: '2026-12-03T16:52:58.252Z'

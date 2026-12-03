@@ -32,8 +32,9 @@ methods:
       command: wairon lock-check
   - name: lock
     description: >-
-      `wairon lock`: validate as complete, freeze and regenerate (the hosted lock in an attached
-      checkout).
+      `wairon lock`: validate as complete, approve and freeze, and regenerate (the hosted lock in an
+      attached checkout). The human's own one-step path; an agent locks through sdd_lock, which runs
+      it with --via.
     signatureFrom: cli_runner.runLock
     endpoint:
       transport: CLI
@@ -484,12 +485,22 @@ methods:
     endpoint:
       transport: CLI
       command: wairon host user <action>
-  - name: reviewWithdraw
-    description: '`wairon review withdraw <id>`: take a pending review request back.'
-    signatureFrom: cli_runner.runReviewWithdraw
+  - name: review
+    description: >-
+      `wairon review [approve]`: show what changed since the human last approved, or approve the
+      design as it stands so the agent can lock it.
+    signatureFrom: cli_runner.runReview
     endpoint:
       transport: CLI
-      command: wairon review withdraw
+      command: wairon review
+  - name: approval
+    description: >-
+      `wairon approval`: show or change who approves before an agent may lock, and whether an agent
+      review comes first.
+    signatureFrom: cli_runner.runApproval
+    endpoint:
+      transport: CLI
+      command: wairon approval
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-11-29T23:14:10.909Z'
+updatedAt: '2026-12-03T16:58:38.242Z'

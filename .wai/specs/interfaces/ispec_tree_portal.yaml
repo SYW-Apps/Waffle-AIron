@@ -130,18 +130,6 @@ methods:
         description: How to mark up each kind of thing, or nothing for plain text
     guarantees:
       - idempotent
-  - name: specPathsInScope
-    description: >-
-      Published read: every spec file path inside a scope, for an approval taken over part of a
-      tree. Forwarded to the spec loader.
-    signature: 'specPathsInScope(scopeSubsystem: string): list<string>'
-    returns: list<string>
-    params:
-      - name: scopeSubsystem
-        type: string
-        description: The subsystem to scope to, or the whole tree when omitted
-    guarantees:
-      - idempotent
   - name: loadSpec
     description: >-
       Load one spec of the named kind by id, or null when none is stored — for a caller that holds
@@ -579,4 +567,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-21T16:14:23.720Z'
+updatedAt: '2026-12-03T17:08:06.159Z'

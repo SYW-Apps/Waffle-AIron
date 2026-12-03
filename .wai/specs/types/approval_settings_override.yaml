@@ -1,0 +1,21 @@
+kind: value-object
+id: approval_settings_override
+name: ApprovalSettingsOverride
+description: >-
+  The approval settings one level states: either field may be left out, and a field left out takes
+  the next wider level's value (project, then machine, then the built-in default).
+subsystem: sdd_core
+fields:
+  - name: approver
+    type: ApprovalApprover
+    description: Who approves before an agent may lock
+    optional: true
+  - name: agentReview
+    type: bool
+    description: Whether an agent review of the design as it stands is required before the lock
+    optional: true
+methods: []
+sourcePath: src/core/approval-settings.ts
+symbol: ApprovalSettingsOverride
+createdAt: '2026-12-03T16:51:50.484Z'
+updatedAt: '2026-12-03T16:51:51.168Z'

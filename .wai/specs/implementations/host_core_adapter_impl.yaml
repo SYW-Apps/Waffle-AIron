@@ -243,27 +243,6 @@ methods:
         targetComponent: extension_portal
         targetMethod: findPackDeclaring
     detail: calls-only
-  - name: pendingReviews
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: pendingReviews
-  - name: decideReview
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: decideReview
-  - name: reviewStatus
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: reviewStatus
   - name: approvalVerdict
     narrative:
       - stepNumber: 1
@@ -285,6 +264,41 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: familyMembers
+  - name: approvalSettings
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approvalSettings
+  - name: configureApproval
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: configureApproval
+  - name: approveDesign
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: approveDesign
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: lockReadiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: changedSinceReview
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-11-10T19:05:42.279Z'
+updatedAt: '2026-12-03T17:03:44.466Z'

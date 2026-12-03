@@ -1,0 +1,34 @@
+kind: value-object
+id: dev_review_state
+name: DevReviewState
+description: >-
+  What the dev page shows a human reviewing one project's design: what changed since they last
+  approved or locked, which components those changes touch (marked on the canvas), the approval
+  settings in force, the latest agent review with its findings, and whether the design as it stands
+  is approved and may be locked.
+subsystem: sdd_host
+fields:
+  - name: member
+    type: string?
+    description: The alias of the direct member project this state is for, or none for the served project
+    optional: false
+  - name: changed
+    type: ReviewBaselineDiff
+    description: The baseline and the specs added, changed and removed since it
+    optional: false
+  - name: changedComponents
+    type: list<string>
+    description: >-
+      The ids of the components whose own spec, contract or implementation is among the changed or
+      added specs, for the canvas to mark; a removed component is named in the diff only
+    optional: false
+  - name: readiness
+    type: LockReadiness
+    description: >-
+      The settings in force, the human approval and agent review of the design as it stands, and
+      what the lock still needs
+    optional: false
+methods: []
+sourcePath: src/server/dev-commands.ts
+createdAt: '2026-12-03T17:01:55.937Z'
+updatedAt: '2026-12-03T17:01:56.633Z'

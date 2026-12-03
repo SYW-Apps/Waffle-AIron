@@ -1050,26 +1050,6 @@ methods:
         targetComponent: web_project_orchestrator
         targetMethod: devStatus
     symbol: getDevStatus
-  - name: getDevReviews
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Forward the session the router decoded to dev_cockpit_orchestrator.reviews, and hand back
-          its result for the router to encode
-        type: call
-        targetComponent: dev_cockpit_orchestrator
-        targetMethod: reviews
-    detail: calls-only
-  - name: decideDevReview
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Forward the session and the arguments the router decoded to
-          dev_cockpit_orchestrator.decide, and hand back its result for the router to encode
-        type: call
-        targetComponent: dev_cockpit_orchestrator
-        targetMethod: decide
-    detail: calls-only
   - name: runDevCommand
     narrative:
       - stepNumber: 1
@@ -1137,7 +1117,47 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: openSource
+  - name: getDevReview
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the member the router decoded to dev_cockpit_orchestrator.review,
+          and hand back its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: review
+    detail: calls-only
+  - name: approveDevDesign
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the member the router decoded to dev_cockpit_orchestrator.approve,
+          and hand back its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: approve
+    detail: calls-only
+  - name: getDevApprovalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session the router decoded to dev_cockpit_orchestrator.settings, and hand back
+          its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: settings
+    detail: calls-only
+  - name: setDevApprovalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded to
+          dev_cockpit_orchestrator.configure, and hand back its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: configure
+    detail: calls-only
 detail: calls-only
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-11-27T22:51:15.644Z'
+updatedAt: '2026-12-03T17:03:31.323Z'

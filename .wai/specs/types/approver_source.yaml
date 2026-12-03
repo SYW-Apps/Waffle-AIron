@@ -16,5 +16,10 @@ values:
     description: 'Self-declared: the OS username'
   - name: legacy
     description: 'A record written before the source was recorded: an opaque string'
+  - name: agent
+    description: >-
+      Self-declared: an AI agent's own label (the MCP client's name), approving under approval
+      settings that let an agent approve. A lock record whose approver has this source is unratified
+      until a human locks the same design
 createdAt: '2026-10-04T23:24:19.102Z'
-updatedAt: '2026-10-04T23:24:19.501Z'
+updatedAt: '2026-12-03T16:52:32.616Z'

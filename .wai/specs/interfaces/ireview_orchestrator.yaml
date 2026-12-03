@@ -1,85 +1,11 @@
 id: ireview_orchestrator
 name: Review Orchestrator Interface
-description: Request, read and decide reviews of the bound project's design.
+description: >-
+  The approval settings and the reviews of the bound project's design: who approves before an agent
+  may lock, a human's approval, an agent reviewer's verdict, whether the lock may run for the design
+  as it stands, and what changed since a human last approved.
 component: review_orchestrator
 methods:
-  - name: request
-    description: >-
-      Record a review request (`review`, or `lock` for approval, optionally of one subsystem) with
-      the agent's note, against the design identity as it stands and the branch and commit the
-      checkout has. Answers the request and, when a dev server announces itself for this project,
-      its URL.
-    signature: 'request(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What to review and why
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
-    effect: write
-  - name: status
-    description: >-
-      One request, brought up to date: a pending request made on another branch than the checkout
-      has now stays pending as it is (the checkout switched away; nothing about its design is known
-      here); otherwise a pending lock request whose design is now approved by a lock is `locked`
-      (decided by the lock record's approver), and a pending request whose design changed since is
-      `superseded`. Unknown id throws.
-    signature: 'status(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
-  - name: pending
-    description: >-
-      Every request still pending after being brought up to date, newest first: what the dev page
-      shows.
-    signature: 'pending(): list<ReviewRequest>'
-    returns: list<ReviewRequest>
-    params: []
-    effect: write
-  - name: decide
-    description: >-
-      The human's answer to a pending request: `approved` (a review request), `changes_requested`
-      with a comment and per-spec notes, or `locked` after the caller's lock succeeded. Decided by
-      this machine's git identity. A request no longer pending is refused, naming its status; a
-      request made on another branch than the checkout has now is refused, naming both branches.
-    signature: >-
-      decide(id: string, outcome: ReviewStatus, comment?: string, notes?: list<ReviewNote>):
-      ReviewRequest
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-      - name: outcome
-        type: ReviewStatus
-        description: approved, changes_requested or locked
-      - name: comment
-        type: string
-        description: The reviewer's comment
-        optional: true
-      - name: notes
-        type: list<ReviewNote>
-        description: Notes pinned to specs
-        optional: true
-    effect: write
-  - name: withdraw
-    description: The requester takes a pending request back.
-    signature: 'withdraw(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
   - name: announceDevServer
     description: Record where a starting dev server serves this project.
     signature: 'announceDevServer(url: string, pid: int): void'
@@ -101,16 +27,132 @@ methods:
         type: int
         description: The process id that announced it
     effect: write
-  - name: branchConflict
+  - name: settings
     description: >-
-      The newest pending lock request made on another branch than the checkout has now, or none:
-      what a lock of this checkout would approve is not the design that request asked to have
-      approved. None while a pending lock request was made on the checkout's own branch: the lock
-      answers that one, and leaves the other branch's requests pending for their own branch.
-    signature: 'branchConflict(): review_branch_conflict?'
-    returns: review_branch_conflict?
-    params: []
+      The approval settings in force for a project on this machine, each with the level it came
+      from: the project's override, else the machine default, else human approval with agent review
+      off.
+    signature: 'settings(root?: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: read
+  - name: configure
+    description: >-
+      Change the approval settings at one level, project (this project on this machine) or machine
+      (every project on this machine without an override); `default` is refused. With reset, the
+      level's override is dropped first, so a field the change leaves out falls back to the wider
+      level. Called only from the human's CLI and the local dev page; no MCP tool reaches it.
+      Answers the settings now in force for the project.
+    signature: >-
+      configure(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?: bool, root?:
+      string): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: level
+        type: ApprovalSettingsLevel
+        description: project or machine
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the level's override before applying the change
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: write
+  - name: approve
+    description: >-
+      Record a human's approval of the design as it stands: the approval identity the caller
+      computed, the per-spec digests of the tree now, this machine's approver identity and the time,
+      replacing the previous human approval. It validates nothing and locks nothing: the agent's
+      lock validates and carries it out, and refuses when the design moved after it.
+    signature: 'approve(stateId: string, root?: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: write
+  - name: recordAgentReview
+    description: >-
+      Record an agent reviewer's verdict on the design as it stands, with its findings, its own
+      label and the MCP session that recorded it, replacing the previous agent review. Refused while
+      the settings in force do not ask for an agent review.
+    signature: >-
+      recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
+      findings?: list<string>, root?: string): DesignReview
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: reviewer
+        type: string
+        description: The reviewing agent's own label
+      - name: session
+        type: string
+        description: The id of the MCP server session recording it
+      - name: verdict
+        type: ReviewVerdict
+        description: approved or changes
+      - name: findings
+        type: list<string>
+        description: The reviewer's findings, one sentence each
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: write
+    findings:
+      - code: AGENT_REVIEW_NOT_ENABLED
+        severity: error
+        summary: An agent review was offered while the approval settings in force ask for none
+  - name: readiness
+    description: >-
+      Whether an agent may lock the design as it stands: under approver human, a human approval of
+      exactly this identity; under approver agent with agent review on, an approving agent review of
+      this identity; with agent review on under approver human, both; under approver agent with
+      agent review off, nothing. An agent review recorded by the session that asks counts for
+      nothing: a reviewer is another session. Every missing piece is named with how to supply it.
+    signature: 'readiness(stateId: string, session?: string, root?: string): LockReadiness'
+    returns: LockReadiness
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: session
+        type: string
+        description: The MCP session asking to lock
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: read
+  - name: changedSinceReview
+    description: >-
+      What changed in the design since a human last approved it: the newer of the latest human
+      approval and the lock record is the baseline. No baseline answers no diff.
+    signature: 'changedSinceReview(root?: string): ReviewBaselineDiff'
+    returns: ReviewBaselineDiff
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
     effect: read
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-11-24T08:23:43.987Z'
+updatedAt: '2026-12-03T17:04:39.390Z'

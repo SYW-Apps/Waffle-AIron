@@ -267,20 +267,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: loadProjectExtensions
-  - name: requestReview
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: requestReview
-  - name: reviewStatus
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval portal
-        type: call
-        targetComponent: approval_portal
-        targetMethod: reviewStatus
   - name: reviseRules
     narrative:
       - stepNumber: 1
@@ -351,7 +337,21 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: readCatalogue
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: recordAgentReview
+  - name: lockReadiness
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: lockReadiness
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-02T17:41:25.306Z'
+updatedAt: '2026-12-03T17:12:02.397Z'

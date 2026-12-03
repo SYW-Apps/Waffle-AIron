@@ -1,223 +1,11 @@
 id: review_orchestrator_impl
 name: Review Orchestrator Implementation
-description: 'src/core/reviews.ts: the review handshake over the review store and the approval identity.'
+description: >-
+  src/core/reviews.ts: the approval settings and the reviews over the settings store, the review
+  store and the approval arithmetic.
 contract: ireview_orchestrator
 sourcePath: src/core/reviews.ts
 methods:
-  - name: request
-    narrative:
-      - stepNumber: 1
-        description: Refuse a kind other than review or lock, and a subsystem on a review request
-        type: branch
-        condition: the kind is not review or lock, or a review request names a subsystem
-        onFalseStep: 3
-      - stepNumber: 2
-        description: Refuse, naming the two kinds
-        type: throw
-        error: invalid review request
-      - stepNumber: 3
-        description: Take the design identity of the bound project's own specs as it stands
-        type: call
-        targetComponent: state_hash
-        targetMethod: ownDesign
-      - stepNumber: 4
-        description: Read the branch and commit the checkout has (none outside a git checkout)
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: head
-      - stepNumber: 5
-        description: >-
-          Record a new pending request with a fresh id, the kind, subsystem, note, that identity,
-          the branch and commit when known, and the time
-        type: call
-        targetComponent: review_store
-        targetMethod: save
-      - stepNumber: 6
-        description: Look up the dev server announced for this project
-        type: call
-        targetComponent: review_store
-        targetMethod: devServer
-      - stepNumber: 7
-        description: Return the request and, when a dev server runs, the URL that shows it
-        type: return
-        outcome: the receipt
-  - name: status
-    narrative:
-      - stepNumber: 1
-        description: Read the request
-        type: call
-        targetComponent: review_store
-        targetMethod: load
-      - stepNumber: 2
-        description: Unknown id?
-        type: branch
-        condition: no request has this id
-        onFalseStep: 4
-      - stepNumber: 3
-        description: Refuse, naming the id
-        type: throw
-        error: unknown review request
-      - stepNumber: 4
-        description: A request already decided is answered as it stands
-        type: branch
-        condition: the request is not pending
-        onTrueStep: 15
-        onFalseStep: 5
-      - stepNumber: 5
-        description: Read the branch the checkout has now
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: head
-      - stepNumber: 6
-        description: Take the design identity as it stands now
-        type: call
-        targetComponent: state_hash
-        targetMethod: ownDesign
-      - stepNumber: 7
-        description: >-
-          Made on another branch, with another design than the checkout has? The checkout switched
-          away: its design here says nothing about the request, which neither locks nor supersedes
-          it, and stays pending until the checkout is back on its branch. A request whose design the
-          checkout holds (its branch merged here) is judged as usual
-        type: branch
-        condition: >-
-          the request recorded a branch, the checkout's branch differs from it (a detached HEAD
-          differs from every branch), and the identity differs from the requested one
-        onTrueStep: 15
-        onFalseStep: 8
-      - stepNumber: 8
-        description: Read what the lock says about the tree now
-        type: call
-        targetComponent: approval_comparison
-        targetMethod: verdict
-      - stepNumber: 9
-        description: >-
-          A lock request whose design is approved: the identity is the one requested and the verdict
-          shows nothing moved since a lock
-        type: branch
-        condition: >-
-          the request is a lock request, the identity equals the requested one, and the tree is
-          approved
-        onFalseStep: 13
-      - stepNumber: 10
-        description: Read the lock record for its approver and time
-        type: call
-        targetComponent: approval_comparison
-        targetMethod: approvalRecord
-      - stepNumber: 11
-        description: Mark it locked, decided by the lock's approver at the lock's time, and save it
-        type: call
-        targetComponent: review_store
-        targetMethod: save
-      - stepNumber: 12
-        description: 'Locked: answer it'
-        type: jump
-        toStep: 14
-      - stepNumber: 13
-        description: >-
-          Mark it superseded and save it when the design changed since the request; otherwise it
-          stays pending
-        type: call
-        targetComponent: review_store
-        targetMethod: save
-      - stepNumber: 14
-        description: Return the request as it now stands
-        type: return
-        outcome: the up-to-date request
-      - stepNumber: 15
-        label: decided
-        description: 'Return the request unchanged: decided already, or pending on another branch'
-        type: return
-        outcome: the request
-  - name: pending
-    narrative:
-      - stepNumber: 1
-        description: Read every request
-        type: call
-        targetComponent: review_store
-        targetMethod: list
-      - stepNumber: 2
-        description: Bring each pending one up to date
-        type: call
-        targetComponent: review_orchestrator
-        targetMethod: status
-      - stepNumber: 3
-        description: Return those still pending, newest first
-        type: return
-        outcome: the pending requests
-  - name: decide
-    narrative:
-      - stepNumber: 1
-        description: Bring the request up to date
-        type: call
-        targetComponent: review_orchestrator
-        targetMethod: status
-      - stepNumber: 2
-        description: >-
-          Read the branch the checkout has now and the design identity as it stands, as status
-          judged them
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: head
-      - stepNumber: 3
-        description: >-
-          Only a pending request made on the branch the checkout has can be decided, and only to
-          approved (a review request), changes_requested, or locked (a lock request) — except that a
-          lock request the lock already answered (status found it locked) takes locked once more, so
-          the page's lock adds the human's comment and notes to it
-        type: branch
-        condition: >-
-          the request is not pending (other than a locked lock request taking locked), it is pending
-          only because it was made on another branch with another design than the checkout has now,
-          or the outcome does not fit its kind
-        onFalseStep: 5
-      - stepNumber: 4
-        description: >-
-          Refuse, naming the request's status, both branches (switch back to the request's branch to
-          decide it), or the outcomes its kind takes
-        type: throw
-        error: the request cannot take this decision
-      - stepNumber: 5
-        description: Resolve this machine's approver identity (git user, else the OS user)
-        type: call
-        targetComponent: local_approver
-        targetMethod: resolve
-      - stepNumber: 6
-        description: >-
-          Record the outcome with the comment, the notes, the time and that identity (a request the
-          lock already answered keeps the lock's approver and time, and gains the comment and notes)
-        type: call
-        targetComponent: review_store
-        targetMethod: save
-      - stepNumber: 7
-        description: Return the decided request
-        type: return
-        outcome: the decided request
-  - name: withdraw
-    narrative:
-      - stepNumber: 1
-        description: Bring the request up to date
-        type: call
-        targetComponent: review_orchestrator
-        targetMethod: status
-      - stepNumber: 2
-        description: Only a pending request can be withdrawn
-        type: branch
-        condition: the request is not pending
-        onFalseStep: 4
-      - stepNumber: 3
-        description: Refuse, naming its status
-        type: throw
-        error: the request is no longer pending
-      - stepNumber: 4
-        description: Mark it withdrawn and save it
-        type: call
-        targetComponent: review_store
-        targetMethod: save
-      - stepNumber: 5
-        description: Return it
-        type: return
-        outcome: the withdrawn request
   - name: announceDevServer
     narrative:
       - stepNumber: 1
@@ -232,56 +20,216 @@ methods:
         type: call
         targetComponent: review_store
         targetMethod: withdrawDevServer
-  - name: branchConflict
+  - name: settings
     narrative:
       - stepNumber: 1
-        description: Read every request
+        description: >-
+          Resolve the project root: the one given, else the bound project's, as an absolute path
+          with POSIX separators (the key the settings file holds projects under)
+        type: local
+      - stepNumber: 2
+        description: Read this machine's settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: load
+      - stepNumber: 3
+        description: >-
+          Take each field from the project's override, else the machine default, else the built-in
+          default (approver human, agent review off), recording the level each came from
+        type: local
+      - stepNumber: 4
+        description: Return the settings in force
+        type: return
+        outcome: the settings
+  - name: configure
+    narrative:
+      - stepNumber: 1
+        description: Is the level the built-in default?
+        type: branch
+        condition: the level is default
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the built-in default is not a setting; change the machine default or the project''s'
+        type: throw
+        error: the default level cannot be changed
+      - stepNumber: 3
+        description: Resolve the project root as settings resolves it
+        type: local
+      - stepNumber: 4
+        description: Read this machine's settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: load
+      - stepNumber: 5
+        description: >-
+          At the level (the project's entry, or the machine default): drop the override first when
+          reset is asked, then set each field the change states; an override left with no field is
+          removed
+        type: local
+      - stepNumber: 6
+        description: Write the settings file
+        type: call
+        targetComponent: approval_settings_store
+        targetMethod: save
+      - stepNumber: 7
+        description: Read the settings now in force for the project
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 8
+        description: Return them
+        type: return
+        outcome: the settings
+  - name: approve
+    narrative:
+      - stepNumber: 1
+        description: Digest every own spec file of the tree as it stands, as the lock record keys them
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 2
+        description: Resolve this machine's approver identity (git user, else the OS user)
+        type: call
+        targetComponent: local_approver
+        targetMethod: resolve
+      - stepNumber: 3
+        description: >-
+          Keep the approval as the latest human review: the identity given, those digests, by human,
+          that approver, verdict approved, and the time
         type: call
         targetComponent: review_store
-        targetMethod: list
+        targetMethod: save
+      - stepNumber: 4
+        description: Return it
+        type: return
+        outcome: the approval
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Read the settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
       - stepNumber: 2
-        description: Read the branch the checkout has now
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: head
+        description: Do the settings ask for an agent review?
+        type: branch
+        condition: agent review is off
+        onFalseStep: 4
       - stepNumber: 3
-        description: Take the design identity as it stands
+        description: >-
+          Refuse (AGENT_REVIEW_NOT_ENABLED), naming the settings and where they came from, and that
+          only the human turns agent review on (`wairon approval --agent-review on`, or the dev
+          page)
+        type: throw
+        error: AGENT_REVIEW_NOT_ENABLED
+      - stepNumber: 4
+        description: Digest every own spec file of the tree as it stands
         type: call
-        targetComponent: state_hash
-        targetMethod: ownDesign
+        targetComponent: approval_comparison
+        targetMethod: captureApprovedSpecs
+      - stepNumber: 5
+        description: >-
+          Keep the review as the latest agent review: the identity given, those digests, by agent,
+          the reviewer's label with source agent, the session, the verdict, the findings and the
+          time
+        type: call
+        targetComponent: review_store
+        targetMethod: save
+      - stepNumber: 6
+        description: Return it
+        type: return
+        outcome: the review
+  - name: readiness
+    narrative:
+      - stepNumber: 1
+        description: Read the settings in force
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: settings
+      - stepNumber: 2
+        description: Read the latest human approval
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 3
+        description: Read the latest agent review
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
       - stepNumber: 4
         description: >-
-          Is a pending lock request recorded on the checkout's own branch? A lock here answers that
-          request; another branch's request stays pending for its own branch, untouched
-        type: branch
-        condition: a pending lock request recorded the checkout's branch
-        onFalseStep: 6
+          Keep each only when it names the identity given; an agent review recorded by the asking
+          session is set aside as no review
+        type: local
       - stepNumber: 5
-        description: 'No conflict: the lock answers this branch''s request'
-        type: return
-        outcome: none
+        description: >-
+          Look up the dev server announced for this project, so a missing human approval can point
+          at the page that takes it
+        type: call
+        targetComponent: review_store
+        targetMethod: devServer
       - stepNumber: 6
         description: >-
-          Keep the pending lock requests that recorded a branch other than the checkout's, whose
-          design identity differs from the checkout's, and whose branch the checkout still has (a
-          request whose branch was deleted asks for nothing that can still be approved), newest
-          first
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: hasBranch
+          Name what is missing: under approver human, a human approval of this identity (a human
+          approval of an earlier identity says the design moved since it and asks for a new one,
+          through `wairon review approve` or the dev page, its URL named when one runs); with agent
+          review on, an agent review of this identity (none, one by the asking session, which a
+          reviewer never is, or one asking for changes, quoting its findings) through another
+          session's sdd_review
+        type: local
       - stepNumber: 7
-        description: None left?
+        description: >-
+          Return ready when nothing is missing, with the settings, the reviews kept and the missing
+          sentences
+        type: return
+        outcome: the readiness
+  - name: changedSinceReview
+    narrative:
+      - stepNumber: 1
+        description: Read the latest human approval
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 2
+        description: Read the lock record
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
+      - stepNumber: 3
+        description: Neither an approval nor a lock?
         type: branch
-        condition: no such request
+        condition: there is no human approval and no lock record
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Answer no baseline and no diff
+        type: return
+        outcome: no baseline
+      - stepNumber: 5
+        description: Take the newer of the two as the baseline, by its time
+        type: local
+      - stepNumber: 6
+        description: Is the lock the baseline?
+        type: branch
+        condition: the lock record is the newer
         onFalseStep: 9
+      - stepNumber: 7
+        description: Compare the tree with the lock record
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstApproval
       - stepNumber: 8
-        description: No conflict
+        description: Answer the lock as the baseline with the diff
         type: return
-        outcome: none
+        outcome: changed since the lock
       - stepNumber: 9
-        description: 'Answer the newest: its id, the branch it was made on, and the checkout''s branch'
+        description: Compare the tree with the approval's digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: diffAgainstSpecs
+      - stepNumber: 10
+        description: Answer the approval as the baseline with the diff
         type: return
-        outcome: the conflict
+        outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-11-24T08:23:41.785Z'
+updatedAt: '2026-12-03T17:12:11.202Z'

@@ -1,0 +1,25 @@
+kind: enum
+id: approval_approver
+name: ApprovalApprover
+description: >-
+  Who approves a design before an agent may lock it. Approval and locking are separate acts:
+  approving is a decision bound to one approval identity; locking is the mechanical run (validate as
+  complete, record the approval, refresh the generated outputs) that an agent performs once the
+  approval it needs exists.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/core/approval-settings.ts
+symbol: ApprovalApprover
+values:
+  - name: human
+    description: >-
+      A human approves (wairon review approve, the dev page's Approve button, or their own wairon
+      lock); the agent then locks, and the lock record names the human as the approver. The default.
+  - name: agent
+    description: >-
+      An agent approves: with agent review on, an approving agent review is the approval; with it
+      off, the agent locks without one. The lock record names the agent and reads unratified until a
+      human locks the same design.
+createdAt: '2026-12-03T16:51:47.915Z'
+updatedAt: '2026-12-03T16:51:48.632Z'

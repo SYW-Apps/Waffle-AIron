@@ -1,0 +1,26 @@
+kind: value-object
+id: review_baseline_diff
+name: ReviewBaselineDiff
+description: >-
+  What changed in the bound project's design since a human last looked at it: the newer of the last
+  human approval and the last lock is the baseline, so a long-running project always shows what
+  moved since its human last signed. No baseline (never approved, never locked) answers no diff.
+subsystem: sdd_core
+fields:
+  - name: since
+    type: string?
+    description: '`<time> by <who>` of the baseline, or none when there is none'
+    optional: false
+  - name: baseline
+    type: string?
+    description: 'Which baseline: `approval` or `lock`; none when there is none'
+    optional: false
+  - name: diff
+    type: ApprovalDiff?
+    description: The specs added, changed and removed since the baseline; none when there is no baseline
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: ReviewBaselineDiff
+createdAt: '2026-12-03T16:52:26.273Z'
+updatedAt: '2026-12-03T16:52:27.023Z'

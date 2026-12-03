@@ -1,0 +1,31 @@
+kind: value-object
+id: approval_settings
+name: ApprovalSettings
+description: >-
+  The approval settings in force for one project on this machine, each with the level it was taken
+  from: the project's override, else the machine default, else the built-in default (human approves,
+  agent review off). Read on every call, so a change made in the CLI or the dev page holds for a
+  running agent session at once.
+subsystem: sdd_core
+fields:
+  - name: approver
+    type: ApprovalApprover
+    description: Who approves before an agent may lock
+    optional: false
+  - name: approverFrom
+    type: ApprovalSettingsLevel
+    description: The level `approver` was taken from
+    optional: false
+  - name: agentReview
+    type: bool
+    description: Whether an approving agent review of the design as it stands is required before the lock
+    optional: false
+  - name: agentReviewFrom
+    type: ApprovalSettingsLevel
+    description: The level `agentReview` was taken from
+    optional: false
+methods: []
+sourcePath: src/core/approval-settings.ts
+symbol: ApprovalSettings
+createdAt: '2026-12-03T16:52:04.736Z'
+updatedAt: '2026-12-03T16:52:05.427Z'

@@ -1,13 +1,14 @@
 id: dev_cockpit_orchestrator
 name: Dev Cockpit Orchestrator
 description: >-
-  The local development server's control plane behind the dev page: the pending review requests an
-  agent made, the human's decision on one (locking a lock request runs the CLI's own lock first),
-  the human commands the CLI handed the server (lock, generate, doctor --fix), and the family
-  panel's commands (externals pin and live status, network declare and undeclare, the member
-  commands, each previewed with its report before it is applied), each answered with what it
-  printed. It also names the projects on disk the served project reads, which the dev server
-  watches. Refuses outside the local development server, where no commands were handed over.
+  The local development server's control plane behind the dev page: the human's review of the design
+  (what changed since they last approved, the components it touches, the agent review's findings)
+  and their Approve, which lets the agent lock; the approval settings toggles; the human commands
+  the CLI handed the server (lock, generate, doctor --fix); and the family panel's commands
+  (externals pin and live status, network declare and undeclare, the member commands, each previewed
+  with its report before it is applied), each answered with what it printed. It also names the
+  projects on disk the served project reads, which the dev server watches. Refuses outside the local
+  development server, where no commands were handed over.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -22,4 +23,4 @@ dependsOn:
   - process_adapter
 status: complete
 createdAt: '2026-11-07T02:41:33.911Z'
-updatedAt: '2026-11-27T22:50:50.201Z'
+updatedAt: '2026-12-03T17:03:01.280Z'

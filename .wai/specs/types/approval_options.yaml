@@ -1,0 +1,28 @@
+kind: value-object
+id: approval_options
+name: ApprovalOptions
+description: >-
+  Flags of `wairon approval`: with none, the command shows the settings in force and where each came
+  from; with any, it changes them.
+subsystem: sdd_cli
+fields:
+  - name: by
+    type: ApprovalApprover
+    description: '--by human|agent: who approves before an agent may lock'
+    optional: true
+  - name: agentReview
+    type: bool
+    description: '--agent-review on|off: whether an agent review is required before the lock'
+    optional: true
+  - name: machine
+    type: bool
+    description: '--machine: change this machine''s default instead of this project''s override'
+    optional: true
+  - name: reset
+    type: bool
+    description: '--reset: drop the level''s override first, so a setting not named falls back to the wider level'
+    optional: true
+methods: []
+sourcePath: src/commands/approval.ts
+createdAt: '2026-12-03T16:57:56.583Z'
+updatedAt: '2026-12-03T16:57:57.327Z'

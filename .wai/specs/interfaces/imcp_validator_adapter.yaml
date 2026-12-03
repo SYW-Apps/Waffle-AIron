@@ -99,6 +99,12 @@ methods:
       Calls listRules on the validator portal: the active rule set, each rule saying whether it
       judges the design or the code.
     signatureFrom: validator_portal.listRules
+  - name: computeApprovalId
+    description: >-
+      Forward to validator_portal.computeApprovalId: the approval identity (own design plus own
+      policy) a review names and a lock certifies.
+    signatureFrom: validator_portal.computeApprovalId
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-11T23:27:13.445Z'
+updatedAt: '2026-12-03T16:59:35.169Z'

@@ -1,0 +1,17 @@
+id: approval_settings_store
+name: Approval Settings Store
+description: >-
+  This machine's approval settings, held in ~/.wairon/approval.json beside the user's other wairon
+  settings: a machine default and one override per project root. Read from disk on every call, so a
+  setting the human changes in the CLI or the dev page holds for a running MCP session at once, with
+  no reconnect. Written only through the approval portal's settings write, which no MCP tool calls:
+  an agent session reads the settings, never changes them.
+subsystem: sdd_core
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-03T16:52:53.344Z'
+updatedAt: '2026-12-03T16:52:54.157Z'

@@ -14,26 +14,28 @@ component: cli_lock_adapter
 methods:
   - name: lockTree
     description: >-
-      Summarize what the human is approving (own specs changed since the last approval, or the
-      policy parts that moved; each direct member's own state, with the bottom-up warning for a
-      drifted one), refuse what assertApprovable refuses (writing nothing), confirm with the human
-      (skipped under --yes), then, immediately before writing, recompute the approval identity and
-      refuse when it differs from the one the caller captured before validation. Writes a format-4
-      record: stateId = the captured identity, parts = its five parts, specs = one design digest per
-      own spec, `code` (the code-conformance results and analyzer identity, beside the claim),
-      validationResult = the design half's counts, and the project's effective id. Records no member
-      and never writes into the spec tree or below this project. Returns the written record, or null
-      when the human declined.
+      Lock the tree: summarize what changed since the approval on record and confirm with the human
+      (skipped under --yes, and when an agent runs the lock), then, immediately before writing,
+      recompute the approval identity and refuse when it differs from the one the caller captured
+      before validation. Run by the human, the lock IS their approval. Run by an agent (`--via`,
+      which sdd_lock passes), it carries out an approval instead: it is refused, writing nothing,
+      unless the approval settings in force are satisfied for the captured identity
+      (approval_portal.lockReadiness), and records as the approver the human whose approval it
+      carries, or, under settings that let an agent approve, the agent (unratified), with the agent
+      that ran it as lockedVia and the agent review it carried. Writes a format-4 record: stateId =
+      the captured identity, parts = its five parts, specs = one design digest per own spec, `code`
+      (the code-conformance results and analyzer identity, beside the claim), validationResult = the
+      design half's counts, and the project's effective id. Records no member and never writes into
+      the spec tree or below this project. Returns the written record, or null when the human
+      declined.
     signature: 'lockTree(options: LockOptions, gate: ValidationResult, captured: StateId): async LockRecord?'
     returns: async LockRecord?
     params:
       - name: options
         type: LockOptions
         description: >-
-          CLI flags: --yes (skip confirmation), --subsystem (re-approve one subsystem: refused as a
-          first approval and whenever anything outside the scope moved since the approval, so the
-          record always agrees with the whole-tree identity it certifies), --all (list every changed
-          spec of the summary)
+          CLI flags: --yes (skip confirmation), --all (list every changed spec of the summary),
+          --via and --session (the agent running the lock and its MCP session, passed by sdd_lock)
       - name: gate
         type: ValidationResult
         description: >-
@@ -60,7 +62,7 @@ methods:
       that moved. `unlocked` is the opt-in seam and passes with a notice unless `strict` is asked
       for. A repository with no spec tree is reported as such rather than crashing or being mistaken
       for an unapproved one.
-    signature: 'checkApproval(strict: bool): ApprovalCheck'
+    signature: 'checkApproval(strict: bool, requireHuman?: bool): ApprovalCheck'
     returns: ApprovalCheck
     params:
       - name: strict
@@ -69,6 +71,12 @@ methods:
           Whether the absence of an approval is itself a refusal. False (the default) passes an
           unlocked or spec-tree-less repository with a notice.
         optional: false
+      - name: requireHuman
+        type: bool
+        description: >-
+          Whether an approval no human stands behind (an agent approved it) is a refusal. False when
+          omitted.
+        optional: true
   - name: holdsNoDesign
     description: >-
       Whether there is nothing approvable: the tree holds the L0 and nothing below it — no
@@ -115,22 +123,15 @@ methods:
       Refuse, writing nothing, what no lock may approve: a tree the loader could not read whole (a
       loader error: an escaping or circular member path, an unreadable document) or a family that
       could not be composed (a declared member with no project on disk, two members resolving to one
-      id), which no --force overrides; a project requiring approved members with a member project
-      not approved, or, unless forced, a pending lock request made on another branch than the
-      checkout has now while none was made on the checkout's own branch. Inputs are not refused
-      here: the lock refreshes the owed ones first, and lock-check refuses what stays owed.
-    signature: 'assertApprovable(members: list<ProjectApproval>, force?: bool): void'
+      id), and a project requiring approved members with a member project not approved. Inputs are
+      not refused here: the lock refreshes the owed ones first, and lock-check refuses what stays
+      owed.
+    signature: 'assertApprovable(members: list<ProjectApproval>): void'
     returns: void
     params:
       - name: members
         type: list<ProjectApproval>
         description: The direct members' approval entries
-      - name: force
-        type: bool
-        description: >-
-          `wairon lock --force`: approve this checkout although a pending lock request was made on
-          another branch
-        optional: true
   - name: refreshInputs
     description: >-
       Refresh what the build owes before a lock approves: pin each owed external (declared but never
@@ -145,4 +146,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-24T18:05:14.406Z'
-updatedAt: '2026-11-24T08:23:52.275Z'
+updatedAt: '2026-12-03T16:57:20.866Z'

@@ -57,17 +57,17 @@ methods:
       - stepNumber: 2
         description: >-
           Only the execute-primary project-lifecycle tools, the hosted landscape tools, the hosted
-          project-ops tools (packs/policy/producer/commit) and the two review tools are served here;
+          project-ops tools (packs/policy/producer/commit) and the approval tools are served here;
           every other tool belongs to the scoped MCP server. On the hosted data plane an agent's
-          sdd_request_review (kind lock) is the hosted lock request and sdd_await_review waits on
-          it, so an agent uses the same two tools locally and hosted; a review-only request (kind
-          review) is refused here, naming sdd_host_lock_project, because hosted approval is a lock
-          decision
+          sdd_lock is the hosted lock (executed for a caller who may approve, a pending approval
+          request for the instance's approvers otherwise) and sdd_await_review waits on that
+          approval, so an agent uses the same tools locally and hosted; sdd_review is refused here,
+          because a hosted approval is the approvers' decision on the instance
         type: branch
         condition: >-
           the message is not a tools/call, or the called tool is not one of the sdd_host_*
-          project-lifecycle or project-ops tools, the hosted landscape tools, sdd_request_review or
-          sdd_await_review
+          project-lifecycle or project-ops tools, the hosted landscape tools, sdd_lock,
+          sdd_await_review or sdd_review
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -115,10 +115,12 @@ methods:
             step: 37
           - value: sdd_host_withdraw_request
             step: 39
-          - value: sdd_request_review
-            step: 7
           - value: sdd_await_review
             step: 11
+          - value: sdd_lock
+            step: 7
+          - value: sdd_review
+            step: 42
         defaultStep: 5
       - stepNumber: 5
         description: >-
@@ -135,10 +137,10 @@ methods:
         description: >-
           Execute-or-request a project lock on the BOUND record — a member's own record when a
           member is bound, so its lock request, approval page and status are its own; the qualifier
-          argument is no longer passed (a member is never reached through its parent).
-          sdd_request_review arrives here with kind lock: a caller who may approve gets the lock
-          executed, as sdd_host_lock_project does; the agent's note is not part of a hosted request,
-          and the answer says so
+          argument is no longer passed (a member is never reached through its parent). sdd_lock
+          arrives here too: a caller who may approve gets the lock executed, as
+          sdd_host_lock_project does; any other caller's lock becomes a pending approval request the
+          instance's approvers decide
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
@@ -158,7 +160,8 @@ methods:
       - stepNumber: 11
         description: >-
           Long-poll for a decision on the caller's approval request, passing the credential, request
-          id, and timeout (sdd_await_review's id is the request id)
+          id, and timeout: sdd_host_await_approval names the request; sdd_await_review names none
+          and waits on the caller's newest pending lock request on the bound record
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: awaitApproval
@@ -328,6 +331,13 @@ methods:
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
+      - stepNumber: 42
+        label: review_refused
+        description: >-
+          Refuse sdd_review: on a hosted project the approval is the instance approvers' decision on
+          the lock request (sdd_lock), and no agent review is recorded on the instance
+        type: throw
+        error: sdd_review is not served on a hosted project
     symbol: dispatchProjectLifecycleTool
   - name: auditToolCall
     narrative:
@@ -709,4 +719,4 @@ lint:
         method makes.
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-11-26T14:33:59.152Z'
+updatedAt: '2026-12-03T17:14:20.623Z'

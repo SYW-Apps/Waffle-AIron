@@ -1,0 +1,22 @@
+kind: value-object
+id: approval_settings_file
+name: ApprovalSettingsFile
+description: >-
+  This machine's approval settings (~/.wairon/approval.json): a machine default and one override per
+  project root. It lives with the user, never in a repository, so a teammate's checkout keeps its
+  own settings, and no MCP tool writes it: only the human's CLI and the local dev page do.
+subsystem: sdd_core
+fields:
+  - name: machine
+    type: ApprovalSettingsOverride
+    description: The machine default, for every project this machine has no override for
+    optional: true
+  - name: projects
+    type: map<string, ApprovalSettingsOverride>
+    description: 'Per project: the absolute project root (normalized, POSIX separators) to its override'
+    optional: false
+methods: []
+sourcePath: src/core/approval-settings.ts
+symbol: ApprovalSettingsFile
+createdAt: '2026-12-03T16:51:53.811Z'
+updatedAt: '2026-12-03T16:51:54.549Z'

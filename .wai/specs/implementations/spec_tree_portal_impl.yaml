@@ -138,13 +138,6 @@ methods:
         type: call
         targetComponent: project_status
         targetMethod: report
-  - name: specPathsInScope
-    narrative:
-      - stepNumber: 1
-        description: Forward 1:1 to the core orchestrator
-        type: call
-        targetComponent: core_orchestrator
-        targetMethod: specPathsInScope
   - name: loadSpec
     narrative:
       - stepNumber: 1
@@ -399,4 +392,4 @@ methods:
         targetMethod: familyMembers
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-21T16:08:35.970Z'
+updatedAt: '2026-12-03T17:08:06.832Z'

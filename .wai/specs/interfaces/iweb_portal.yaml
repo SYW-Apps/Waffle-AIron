@@ -1636,74 +1636,20 @@ methods:
       transport: HTTP
       method: GET
       path: /web/dev/status
-  - name: getDevReviews
-    description: >-
-      Local development server only: the served project's pending review requests
-      (dev_cockpit_orchestrator.reviews). Mounted only under devMode. CLIENT CONTRACT: the app reads
-      this on start and on every `reviews` realtime nudge; a pending request shows in the floating
-      action bar wherever the human is, and Review opens the review screen: the agent's note, every
-      spec changed since the last approval (getDevApproval), the current warnings
-      (sdd_validate_tree; a request with errors is never made), a comment box and a note box per
-      spec, with Lock (a lock request, through the lock confirmation), Approve (a review request)
-      and Request changes.
-    signature: 'getDevReviews(sessionId: string): list<dev_review>'
-    returns: list<dev_review>
-    params:
-      - name: sessionId
-        type: string
-    endpoint:
-      transport: HTTP
-      method: GET
-      path: /web/dev/reviews
-  - name: decideDevReview
-    description: >-
-      Local development server only: the human's decision on a review request
-      (dev_cockpit_orchestrator.decide); locking runs the CLI's own lock first and answers its
-      output. Mounted only under devMode.
-    signature: >-
-      decideDevReview(sessionId: string, id: string, outcome: ReviewStatus, comment?: string,
-      notes?: list<ReviewNote>, member?: string): async DevReviewDecision
-    returns: async DevReviewDecision
-    params:
-      - name: sessionId
-        type: string
-      - name: id
-        type: string
-      - name: outcome
-        type: ReviewStatus
-      - name: comment
-        type: string
-        optional: true
-      - name: notes
-        type: list<ReviewNote>
-        optional: true
-      - name: member
-        type: string
-        description: The alias of the direct member project the request was made in
-        optional: true
-    endpoint:
-      transport: HTTP
-      method: POST
-      path: /web/dev/reviews/decide
   - name: runDevCommand
     description: >-
-      Local development server only: run a human command the CLI handed the server — `lock` (whole
-      design, or one subsystem), `generate` or `doctor` (with --fix) — and answer what it printed
+      Local development server only: run a human command the CLI handed the server — `lock`,
+      `generate` or `doctor` (with --fix) — and answer what it printed
       (dev_cockpit_orchestrator.run). Mounted only under devMode. CLIENT CONTRACT: the dev page
       offers these in a Commands panel, each with a one-line explanation of what it does, and shows
       the output when it finishes.
-    signature: >-
-      runDevCommand(sessionId: string, command: string, subsystem?: string, member?: string): async
-      DevCommandResult
+    signature: 'runDevCommand(sessionId: string, command: string, member?: string): async DevCommandResult'
     returns: async DevCommandResult
     params:
       - name: sessionId
         type: string
       - name: command
         type: string
-      - name: subsystem
-        type: string
-        optional: true
       - name: member
         type: string
         description: 'With lock only: the alias of a direct member project to lock at its own root'
@@ -1717,14 +1663,15 @@ methods:
       Local development server only: the served project's approval state
       (dev_cockpit_orchestrator.approval). Mounted only under devMode. CLIENT CONTRACT: the whole
       dev page is the cockpit, with no separate commands tab. A floating action bar shows on every
-      view while there is something to approve: a pending review or lock request, or a design that
-      moved since the last lock (read on start and on every `project:<id>` and `reviews` nudge). It
-      offers Lock, or Review for a pending request. The specs view and the diagrams offer Lock in
-      place, scoped to the subsystem being looked at when only that subsystem moved. Every Lock
-      opens a confirmation modal: what moved since the last lock, the current warnings, and whole
-      design or one subsystem; Confirm runs the lock (runDevCommand) and the modal shows it running
-      and then its output, success or failure. The header cog opens the settings panel: appearance,
-      plus Generate and Doctor --fix with what each does, each showing its output.
+      view while there is something to approve: a design that moved since the last lock and is not
+      approved yet (read on start and on every `project:<id>` and `reviews` nudge). It offers Review
+      (getDevReview) and Approve; once approved, it says the agent locks it, and still offers Lock
+      for the human who locks it themselves. Every Lock opens a confirmation modal: what moved since
+      the last lock and the current warnings; Confirm runs the lock (runDevCommand) and the modal
+      shows it running and then its output, success or failure. An approval no human stands behind
+      (an agent's) is marked unratified, with Lock to ratify it. The header cog opens the settings
+      panel: appearance, the approval settings, plus Generate and Doctor --fix with what each does,
+      each showing its output.
     signature: 'getDevApproval(sessionId: string): dev_approval'
     returns: dev_approval
     params:
@@ -1831,6 +1778,87 @@ methods:
       transport: HTTP
       method: POST
       path: /web/dev/open
+  - name: getDevReview
+    description: >-
+      Local development server only: what the human reviewing the design is shown
+      (dev_cockpit_orchestrator.review). Mounted only under devMode. CLIENT CONTRACT: the app reads
+      this on start and on every `reviews` realtime nudge (a review recorded anywhere, or the tree
+      changing). The review screen lists the specs changed since the last approval, marks the
+      components they touch on the canvas, shows the approval settings, the agent review's verdict
+      and findings when there is one, and one Approve button while the design as it stands is not
+      approved; every node, edge, method and step offers a copy button giving its reference
+      (`<subsystem>/<component>`, `<from> -> <to> (dependsOn)`, `<implementation>.<method> step <n>
+      -> <component>.<method>`) to paste into the agent conversation.
+    signature: 'getDevReview(sessionId: string, member?: string): dev_review_state'
+    returns: dev_review_state
+    params:
+      - name: sessionId
+        type: string
+      - name: member
+        type: string
+        description: The alias of a direct member project
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/review
+  - name: approveDevDesign
+    description: >-
+      Local development server only: the human's Approve (dev_cockpit_orchestrator.approve). Mounted
+      only under devMode.
+    signature: 'approveDevDesign(sessionId: string, member?: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: member
+        type: string
+        description: The alias of a direct member project
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/review/approve
+  - name: getDevApprovalSettings
+    description: >-
+      Local development server only: the approval settings in force
+      (dev_cockpit_orchestrator.settings). Mounted only under devMode. CLIENT CONTRACT: two toggles
+      in the page header — who approves (human | agent) and agent review (on | off) — each showing
+      the level it came from, with a choice between this project and this machine.
+    signature: 'getDevApprovalSettings(sessionId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/approval-settings
+  - name: setDevApprovalSettings
+    description: >-
+      Local development server only: change the approval settings
+      (dev_cockpit_orchestrator.configure). Mounted only under devMode.
+    signature: >-
+      setDevApprovalSettings(sessionId: string, level: ApprovalSettingsLevel, change:
+      ApprovalSettingsOverride, reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: level
+        type: ApprovalSettingsLevel
+        description: project or machine
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the level's override first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/dev/approval-settings
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-11-29T23:39:37.514Z'
+updatedAt: '2026-12-03T17:13:24.858Z'
