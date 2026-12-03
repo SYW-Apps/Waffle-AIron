@@ -84,8 +84,9 @@ methods:
   - name: lockRemoteProject
     description: >-
       Call sdd_host_lock_project against the bound hosted project (or the chained child a qualified
-      selector names). Execute-primary: an instance whose policy resolves to approval answers that a
-      REQUEST was created, which the caller must report rather than treat as locked.
+      selector names). The lock is an action: an instance whose design is not approved on its review
+      page yet refuses, naming what is missing, which the caller must report rather than treat as
+      locked.
     signature: 'lockRemoteProject(target: remote_target): async string'
     returns: async string
     params:
@@ -93,4 +94,4 @@ methods:
         type: remote_target
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-10-04T10:32:00.814Z'
+updatedAt: '2026-12-03T20:14:09.050Z'

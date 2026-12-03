@@ -58,7 +58,10 @@ methods:
       method: GET
       path: /admin/keys
   - name: lockProject
-    description: Validate-as-complete then write a StateId-scoped lock record for the project.
+    description: >-
+      Lock a project, a StateId-scoped lock record: refused until the design is approved on the
+      project's review page (naming what is missing), and refuses a tree that does not validate as
+      complete.
     signature: 'lockProject(credential: string, project: string): LockRecord'
     returns: LockRecord
     endpoint:
@@ -393,4 +396,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-07-04T12:50:05.545Z'
-updatedAt: '2026-10-07T22:29:21.448Z'
+updatedAt: '2026-12-03T20:14:52.889Z'

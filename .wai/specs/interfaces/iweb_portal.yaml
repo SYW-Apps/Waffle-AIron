@@ -385,8 +385,11 @@ methods:
   - name: projectLock
     description: >-
       Lock a project for the signed-in principal; forwards to web_project_orchestrator.lock, which
-      makes the MCP lock tool's decision: approval:decide locks directly, a writer gets a pending
-      approval request, anyone else is refused.
+      makes the MCP lock tool's decision. CLIENT CONTRACT: Lock is an action, never a request: while
+      the design is not approved the answer is refused, naming each missing piece (an approver
+      approves the design on the project's review page; an agent review when the settings ask for
+      one), and the page shows it beside the review; ready, it answers a completed outcome carrying
+      the lock record. There is no pending-approval outcome and no approval request for a lock.
     signature: 'projectLock(sessionId: string, projectId: string): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
@@ -1859,6 +1862,124 @@ methods:
       transport: HTTP
       method: POST
       path: /web/dev/approval-settings
+  - name: getProjectReview
+    description: >-
+      What the human reviewing a project's design is shown, as the dev page shows it: forwards to
+      web_project_orchestrator.review (project:read over the project). CLIENT CONTRACT: the review
+      page reads this on open and after every approve; it lists the specs changed since the last
+      approval, marks the components they touch on the canvas, shows the approval settings and where
+      each came from (project, instance or default), the agent review's verdict and findings when
+      there is one, what is still missing for the lock, and one Approve button while the design as
+      it stands is not approved and the caller may approve it (approval:decide over the project);
+      every node, edge, method and step offers a copy button giving its reference to paste into the
+      agent conversation. The page offers Lock only once the design is approved.
+    signature: 'getProjectReview(sessionId: string, projectId: string): DevReviewState'
+    returns: DevReviewState
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+        description: The hosted project record id
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/review
+  - name: approveProjectDesign
+    description: >-
+      The human's Approve of a project's design as it stands: forwards to
+      web_project_orchestrator.approve (approval:decide over the project's own record). Nothing is
+      validated or locked here.
+    signature: 'approveProjectDesign(sessionId: string, projectId: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/review/approve
+  - name: getProjectApprovalSettings
+    description: >-
+      The approval settings in force for a project: forwards to
+      web_project_orchestrator.approvalSettings (project:read). CLIENT CONTRACT: two toggles in the
+      review page header - who approves (human | agent) and agent review (on | off) - each showing
+      the level it came from (project, instance or default), editable by a project administrator for
+      this project only; a field an enforced instance default states is shown read-only. A hosted
+      instance has no machine or personal level.
+    signature: 'getProjectApprovalSettings(sessionId: string, projectId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/projects/approval-settings
+  - name: setProjectApprovalSettings
+    description: >-
+      Change a project's own approval settings: forwards to
+      web_project_orchestrator.configureApprovalSettings (project:admin over the project).
+    signature: >-
+      setProjectApprovalSettings(sessionId: string, projectId: string, change:
+      ApprovalSettingsOverride, reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the project's override first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/projects/approval-settings
+  - name: adminGetApprovalDefault
+    description: >-
+      Read the instance approval default; forwards to project_ops_orchestrator.getApprovalDefault
+      (instance-level project:admin). CLIENT CONTRACT: the admin screen shows who approves, whether
+      an agent review is required and whether the default is enforced over projects' own settings.
+    signature: 'adminGetApprovalDefault(sessionId: string): HostedApprovalDefault'
+    returns: HostedApprovalDefault
+    params:
+      - name: sessionId
+        type: string
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/admin/approval-default
+  - name: adminSetApprovalDefault
+    description: >-
+      Change the instance approval default; forwards to project_ops_orchestrator.setApprovalDefault
+      (instance-level project:admin).
+    signature: >-
+      adminSetApprovalDefault(sessionId: string, change: HostedApprovalDefault, reset?: bool):
+      HostedApprovalDefault
+    returns: HostedApprovalDefault
+    params:
+      - name: sessionId
+        type: string
+      - name: change
+        type: HostedApprovalDefault
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the stored default first
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /web/admin/approval-default
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-03T17:13:24.858Z'
+updatedAt: '2026-12-03T20:12:30.672Z'

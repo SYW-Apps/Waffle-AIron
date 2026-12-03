@@ -85,8 +85,9 @@ methods:
       - stepNumber: 1
         description: >-
           POST a tools/call for sdd_host_lock_project. The bound selector may name a chained child,
-          in which case exactly that child tree is frozen; an approval-gated instance answers that a
-          request was created, which is returned verbatim rather than reshaped into a success.
+          in which case exactly that child tree is frozen; an instance whose design is not approved
+          on its review page yet refuses, naming what is missing, which is returned verbatim rather
+          than reshaped into a success.
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -97,4 +98,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-10-07T10:52:46.379Z'
+updatedAt: '2026-12-03T20:14:12.607Z'

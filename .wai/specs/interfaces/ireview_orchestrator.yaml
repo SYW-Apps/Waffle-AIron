@@ -70,10 +70,12 @@ methods:
   - name: approve
     description: >-
       Record a human's approval of the design as it stands: the approval identity the caller
-      computed, the per-spec digests of the tree now, this machine's approver identity and the time,
-      replacing the previous human approval. It validates nothing and locks nothing: the agent's
-      lock validates and carries it out, and refuses when the design moved after it.
-    signature: 'approve(stateId: string, root?: string): DesignReview'
+      computed, the per-spec digests of the tree now, the reviewer and the time, replacing the
+      previous human approval. The reviewer is this machine's approver identity unless the caller
+      names one (a hosted instance names the authenticated principal who approved). It validates
+      nothing and locks nothing: the lock validates and carries it out, and refuses when the design
+      moved after it.
+    signature: 'approve(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview'
     returns: DesignReview
     params:
       - name: stateId
@@ -83,15 +85,20 @@ methods:
         type: string
         description: The project root; the bound project when omitted
         optional: true
+      - name: reviewer
+        type: ApproverIdentity
+        description: Who approved, when not this machine's approver (a hosted principal)
+        optional: true
     effect: write
   - name: recordAgentReview
     description: >-
       Record an agent reviewer's verdict on the design as it stands, with its findings, its own
-      label and the MCP session that recorded it, replacing the previous agent review. Refused while
-      the settings in force do not ask for an agent review.
+      label and the session that recorded it, replacing the previous agent review. Refused while the
+      settings in force do not ask for an agent review: this machine's for the project, unless the
+      caller passes the settings in force (a hosted instance passes its project's).
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      findings?: list<string>, root?: string): DesignReview
+      findings?: list<string>, root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -114,6 +121,10 @@ methods:
         type: string
         description: The project root; the bound project when omitted
         optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
     effect: write
     findings:
       - code: AGENT_REVIEW_NOT_ENABLED
@@ -121,12 +132,18 @@ methods:
         summary: An agent review was offered while the approval settings in force ask for none
   - name: readiness
     description: >-
-      Whether an agent may lock the design as it stands: under approver human, a human approval of
-      exactly this identity; under approver agent with agent review on, an approving agent review of
-      this identity; with agent review on under approver human, both; under approver agent with
-      agent review off, nothing. An agent review recorded by the session that asks counts for
-      nothing: a reviewer is another session. Every missing piece is named with how to supply it.
-    signature: 'readiness(stateId: string, session?: string, root?: string): LockReadiness'
+      Whether the lock may run for the design as it stands: under approver human, a human approval
+      of exactly this identity; under approver agent with agent review on, an approving agent review
+      of this identity; with agent review on under approver human, both; under approver agent with
+      agent review off, nothing. An agent review counts whichever session recorded it: what makes a
+      reviewer independent is a fresh context (a subagent handed only the review, or a new session),
+      which no session id can prove; the review records its session, and one recorded by the session
+      asking is reported so beside the findings. The settings are this machine's for the project
+      unless the caller passes the settings in force (a hosted instance passes its project's). Every
+      missing piece is named with how to supply it.
+    signature: >-
+      readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
+      LockReadiness
     returns: LockReadiness
     params:
       - name: stateId
@@ -134,11 +151,17 @@ methods:
         description: The approval identity digest as it stands now
       - name: session
         type: string
-        description: The MCP session asking to lock
+        description: >-
+          The session asking to lock, so a review recorded by that same session (a subagent's) is
+          reported as such
         optional: true
       - name: root
         type: string
         description: The project root; the bound project when omitted
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
         optional: true
     effect: read
   - name: changedSinceReview
@@ -155,4 +178,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-03T17:04:39.390Z'
+updatedAt: '2026-12-03T20:01:47.312Z'

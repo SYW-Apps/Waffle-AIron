@@ -38,11 +38,11 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Read the approval requests raw; a project:lock request that is pending or approved and
-          carries a payload (the member-qualifier scope an older major recorded) is a finding and,
-          in apply mode, is closed - denied when pending, cancelled when approved - with the reason
-          naming the member scope and telling the requester to ask again on the member's own record.
-          Its scope is never carried to the member: no approver decided that, so nothing is widened
+          Read the approval requests raw; every project:lock request that is pending or approved
+          (whether or not it carries a payload) is a finding and, in apply mode, is cancelled with
+          the reason "lock requests are retired: a design is approved on its review page, then
+          locked" recorded as its executionSummary. Nothing is executed or carried over: the
+          requester approves the design on its review page and locks it
         type: local
       - stepNumber: 6
         description: Was any request closed?
@@ -63,4 +63,4 @@ methods:
         outcome: MigrationReport
 status: complete
 createdAt: '2026-10-19T06:17:40.378Z'
-updatedAt: '2026-10-19T11:41:15.589Z'
+updatedAt: '2026-12-03T20:13:41.950Z'

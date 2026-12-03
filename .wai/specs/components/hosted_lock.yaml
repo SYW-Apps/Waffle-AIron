@@ -4,10 +4,12 @@ description: >-
   The hosted lock workflow behind every authorized caller: refresh a project's owed build inputs,
   capture and confirm its approval identity, validate its design half, write the format-4 lock
   record and publish the project's own .wai/ pathspec through its family repository. Also the
-  read-only pre-checks a lock request is made with (the identity a request records, whether the tree
-  is lockable). Pre-authorized: the admin orchestrator's direct lock and the project lifecycle's
-  approved requests authorize the caller first; nothing here authenticates. Writes the bound
-  project's .wai/lock.json and .wai/inputs.lock.yaml, never anything below it.
+  read-only checks the lock is made with: the identity the review, the approval and the lock are
+  bound to, whether the tree is lockable, and whether the design is approved as the project's hosted
+  settings require (requireApproval, which answers the approver the record names). Pre-authorized:
+  the project lifecycle and the admin plane authenticate and authorize the caller first; nothing
+  here authenticates. Writes the bound project's .wai/lock.json and .wai/inputs.lock.yaml, never
+  anything below it.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -17,6 +19,7 @@ dependsOn:
   - host_core_adapter
   - host_validator_adapter
   - host_surfaces_adapter
+  - approval_policy_orchestrator
 status: complete
 createdAt: '2026-11-20T00:38:23.901Z'
-updatedAt: '2026-11-20T00:38:24.348Z'
+updatedAt: '2026-12-03T20:19:46.668Z'

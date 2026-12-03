@@ -171,8 +171,9 @@ methods:
   - name: approveDesign
     description: >-
       Record a human's approval of the design as it stands (review_orchestrator.approve). Never
-      locks.
-    signature: 'approveDesign(stateId: string, root?: string): DesignReview'
+      locks. A hosted instance names the authenticated principal who approved as the reviewer;
+      absent, it is this machine's approver.
+    signature: 'approveDesign(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview'
     returns: DesignReview
     params:
       - name: stateId
@@ -182,14 +183,20 @@ methods:
         type: string
         description: The project root; the bound project when omitted
         optional: true
+      - name: reviewer
+        type: ApproverIdentity
+        description: Who approved, when not this machine's approver (a hosted principal, source hosted)
+        optional: true
     effect: write
   - name: recordAgentReview
     description: >-
       Record an agent reviewer's verdict on the design as it stands
-      (review_orchestrator.recordAgentReview).
+      (review_orchestrator.recordAgentReview). Refused while the settings in force ask for no agent
+      review: this machine's, unless the caller passes the settings in force (a hosted instance
+      passes its project's).
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      findings?: list<string>, root?: string): DesignReview
+      findings?: list<string>, root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -212,12 +219,19 @@ methods:
         type: string
         description: The project root; the bound project when omitted
         optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
     effect: write
   - name: lockReadiness
     description: >-
       Whether an agent may lock the design as it stands, and what is missing
-      (review_orchestrator.readiness).
-    signature: 'lockReadiness(stateId: string, session?: string, root?: string): LockReadiness'
+      (review_orchestrator.readiness), under this machine's settings unless the caller passes the
+      settings in force (a hosted instance passes its project's).
+    signature: >-
+      lockReadiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
+      LockReadiness
     returns: LockReadiness
     params:
       - name: stateId
@@ -230,6 +244,10 @@ methods:
       - name: root
         type: string
         description: The project root; the bound project when omitted
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
         optional: true
     effect: read
   - name: changedSinceReview
@@ -246,4 +264,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-03T17:13:19.799Z'
+updatedAt: '2026-12-03T20:11:23.371Z'

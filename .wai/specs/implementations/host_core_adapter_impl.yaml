@@ -313,6 +313,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: loadImplementationSpecs
+  - name: recordAgentReview
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: recordAgentReview
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-03T18:10:33.845Z'
+updatedAt: '2026-12-03T20:11:50.259Z'

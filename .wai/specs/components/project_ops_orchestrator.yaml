@@ -5,10 +5,11 @@ description: >-
   the web portal (browser session as the credential) and the MCP data plane (bearer token as the
   credential): declarative packs (global + per-project), pack/profile policy (read/replace,
   per-project evaluate/reconcile), producer targets (configure/list/remove/run), per-project git
-  backing (bind/unbind/sync/commit/status/sync-cadence), the scoped audit viewer, and the instance
-  exposure policy. Every method is a pure 1:1 forward passing the caller's credential to the OWNING
-  orchestrator, which authenticates and authorizes through the permission rules — no authorization
-  logic and no state lives here, so the two portals stay lean and the gates stay single-sourced.
+  backing (bind/unbind/sync/commit/status/sync-cadence), the scoped audit viewer, the instance
+  exposure policy and the instance approval default. Every method is a pure 1:1 forward passing the
+  caller's credential to the OWNING orchestrator, which authenticates and authorizes through the
+  permission rules — no authorization logic and no state lives here, so the two portals stay lean
+  and the gates stay single-sourced.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -20,6 +21,7 @@ dependsOn:
   - exposure_policy_orchestrator
   - git_backing_orchestrator
   - hosted_producers
+  - approval_policy_orchestrator
 lint:
   allow:
     - code: REMOVABLE_FORWARDER
@@ -31,4 +33,4 @@ lint:
         per-entry-path translation goes here when it is needed.
 status: complete
 createdAt: '2026-07-16T15:29:55.392Z'
-updatedAt: '2026-11-20T01:02:39.737Z'
+updatedAt: '2026-12-03T20:12:50.733Z'

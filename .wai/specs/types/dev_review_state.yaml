@@ -2,10 +2,11 @@ kind: value-object
 id: dev_review_state
 name: DevReviewState
 description: >-
-  What the dev page shows a human reviewing one project's design: what changed since they last
-  approved or locked, which components those changes touch (marked on the canvas), the approval
-  settings in force, the latest agent review with its findings, and whether the design as it stands
-  is approved and may be locked.
+  What a review page shows a human reviewing one project's design — the local dev page, or a hosted
+  project's review page: what changed since they last approved or locked, which components those
+  changes touch (marked on the canvas), the approval settings in force, the latest agent review with
+  its findings, and whether the design as it stands is approved and may be locked. On a hosted
+  project the member is always none: a member is a record of its own.
 subsystem: sdd_host
 fields:
   - name: member
@@ -31,4 +32,4 @@ fields:
 methods: []
 sourcePath: src/server/dev-commands.ts
 createdAt: '2026-12-03T17:01:55.937Z'
-updatedAt: '2026-12-03T17:01:56.633Z'
+updatedAt: '2026-12-03T20:14:56.642Z'

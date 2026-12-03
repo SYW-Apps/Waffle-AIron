@@ -2,8 +2,8 @@ id: approval_repository_impl
 name: Approval Repository Implementation
 description: >-
   Facade over the owned approval store, registry, and index. Pure 1:1 forwarding —
-  create/decide/markCompleted/cancel/expirePending go to the registry, getById/list go to the index;
-  no logic lives here.
+  create/decide/markCompleted/withdraw/expirePending go to the registry, getById/list go to the
+  index; no logic lives here.
 contract: iapproval_repository
 sourcePath: src/server/approvals.ts
 injectedParams:
@@ -57,14 +57,6 @@ methods:
         targetComponent: approval_index
         targetMethod: list
     symbol: listApprovalRequests
-  - name: cancel
-    narrative:
-      - stepNumber: 1
-        description: Forward to the approval registry
-        type: call
-        targetComponent: approval_registry
-        targetMethod: cancel
-    symbol: cancelApprovalRequest
   - name: withdraw
     narrative:
       - stepNumber: 1
@@ -76,4 +68,4 @@ methods:
 detail: calls-only
 status: complete
 createdAt: '2026-07-09T19:31:12.411Z'
-updatedAt: '2026-10-30T12:10:06.695Z'
+updatedAt: '2026-12-03T20:13:23.132Z'

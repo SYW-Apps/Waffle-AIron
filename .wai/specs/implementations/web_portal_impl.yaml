@@ -1157,7 +1157,71 @@ methods:
         targetComponent: dev_cockpit_orchestrator
         targetMethod: configure
     detail: calls-only
+  - name: getProjectReview
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          web_project_orchestrator.review, and hand back its result for the router to encode
+        type: call
+        targetComponent: web_project_orchestrator
+        targetMethod: review
+    detail: calls-only
+  - name: approveProjectDesign
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          web_project_orchestrator.approve, and hand back its result for the router to encode
+        type: call
+        targetComponent: web_project_orchestrator
+        targetMethod: approve
+    detail: calls-only
+  - name: getProjectApprovalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          web_project_orchestrator.approvalSettings, and hand back its result for the router to
+          encode
+        type: call
+        targetComponent: web_project_orchestrator
+        targetMethod: approvalSettings
+    detail: calls-only
+  - name: setProjectApprovalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          web_project_orchestrator.configureApprovalSettings, and hand back its result for the
+          router to encode
+        type: call
+        targetComponent: web_project_orchestrator
+        targetMethod: configureApprovalSettings
+    detail: calls-only
+  - name: adminGetApprovalDefault
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          project_ops_orchestrator.getApprovalDefault, and hand back its result for the router to
+          encode
+        type: call
+        targetComponent: project_ops_orchestrator
+        targetMethod: getApprovalDefault
+    detail: calls-only
+  - name: adminSetApprovalDefault
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the arguments the router decoded from the request to
+          project_ops_orchestrator.setApprovalDefault, and hand back its result for the router to
+          encode
+        type: call
+        targetComponent: project_ops_orchestrator
+        targetMethod: setApprovalDefault
+    detail: calls-only
 detail: calls-only
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-03T17:03:31.323Z'
+updatedAt: '2026-12-03T20:12:39.774Z'

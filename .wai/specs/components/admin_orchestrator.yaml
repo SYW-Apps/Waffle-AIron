@@ -2,8 +2,9 @@ id: admin_orchestrator
 name: Admin Orchestrator
 description: >-
   Control-plane workflows behind the admin portal: credential authentication, then project
-  create/destroy, API keys, secrets, diagrams, git backing and tree export/import, and the direct
-  lock (authorized here, run by hosted_lock). Producer targets are hosted_producers'.
+  create/destroy, API keys, secrets, diagrams, git backing and tree export/import, and the admin
+  plane's lock (authorized here, refused until the design is approved on its review page, run by
+  hosted_lock). Producer targets are hosted_producers'.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -22,4 +23,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:33:51.178Z'
-updatedAt: '2026-11-20T01:02:35.638Z'
+updatedAt: '2026-12-03T20:17:53.971Z'

@@ -355,11 +355,15 @@ methods:
     signatureFrom: approval_portal.configureApproval
     effect: write
   - name: approveDesign
-    description: 'Forward to the core approval portal: record the human''s approval of the design as it stands.'
+    description: >-
+      Forward to the core approval portal: record the human's approval of the design as it stands,
+      naming the hosted principal who approved as the reviewer.
     signatureFrom: approval_portal.approveDesign
     effect: write
   - name: lockReadiness
-    description: 'Forward to the core approval portal: whether an agent may lock the design as it stands.'
+    description: >-
+      Forward to the core approval portal: whether an agent may lock the design as it stands, under
+      the hosted settings the caller passes.
     signatureFrom: approval_portal.lockReadiness
     effect: read
   - name: changedSinceReview
@@ -374,8 +378,14 @@ methods:
     description: 'Forward to the core spec tree portal: every implementation spec of the bound tree.'
     signatureFrom: spec_tree_portal.loadImplementationSpecs
     effect: read
+  - name: recordAgentReview
+    description: >-
+      Forward to the core approval portal: record an agent reviewer's verdict on the design as it
+      stands, under the settings the caller passes (a hosted instance's).
+    signatureFrom: approval_portal.recordAgentReview
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-03T18:10:24.506Z'
+updatedAt: '2026-12-03T20:11:46.235Z'

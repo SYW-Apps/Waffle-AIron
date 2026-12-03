@@ -4,8 +4,9 @@ name: ProjectActionOutcome
 description: >-
   The standardized result of a project lifecycle action (initialize/lock). Execute-primary: when the
   caller is authorized the action runs and status is 'completed' with the natural result; when the
-  caller's effective permission is 'approval' the action is not run and status is 'pending-approval'
-  carrying the created request. A 'no' permission never returns this — it raises Forbidden.
+  caller's effective permission for an initialization is 'approval' the action is not run and status
+  is 'pending-approval' carrying the created request. A lock is never pending: it completes, or it
+  is refused naming what is missing. A 'no' permission never returns this — it raises Forbidden.
 subsystem: sdd_host
 fields:
   - name: status
@@ -19,12 +20,12 @@ fields:
   - name: summary
     type: string
     description: >-
-      Human-readable outcome (for completed, the result detail; for pending-approval, that a request
-      was submitted).
+      Human-readable outcome (for completed, the result detail; for pending-approval, that an init
+      request was submitted).
     optional: false
   - name: approval
     type: ApprovalRequest
-    description: The pending approval request, present only when status is 'pending-approval'.
+    description: The pending approval request, present only when status is 'pending-approval' (a project:init).
     optional: true
   - name: lock
     type: LockRecord
@@ -40,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-10-04T23:40:20.475Z'
+updatedAt: '2026-12-03T20:13:27.595Z'

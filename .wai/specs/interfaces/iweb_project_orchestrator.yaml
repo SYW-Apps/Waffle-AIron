@@ -3,8 +3,9 @@ name: Web Project Orchestrator Interface
 description: >-
   Contract for the web UI's project-lifecycle workflows. Every method is session-authenticated. list
   is owned here (scoped read); create routes through the project policy orchestrator's profile-aware
-  initialization; lock/destroy forward to the admin orchestrator with the session as the credential,
-  so the permission-rules authorization applies unchanged.
+  initialization; lock, the review of a design and its approval settings forward to the project
+  lifecycle and approval policy orchestrators and lock/destroy to the admin orchestrator, with the
+  session as the credential, so the permission-rules authorization applies unchanged.
 component: web_project_orchestrator
 methods:
   - name: list
@@ -50,12 +51,12 @@ methods:
   - name: lock
     description: >-
       Lock a project for the signed-in principal, making the decision the MCP lock tool makes;
-      forwards to project_lifecycle_orchestrator.lockProject with the session as the credential.
-      approval:decide over the project locks directly, recorded under the caller name, and answers a
-      completed outcome carrying the lock record; a caller who may write the project (or whose
-      approval:decide resolves to approval) gets a pending-approval outcome carrying the approval
-      request someone with approval rights decides; anyone else is Forbidden. The check lives in the
-      lifecycle orchestrator, so the web route cannot bypass it.
+      forwards to project_lifecycle_orchestrator.lockProject with the session as the credential. The
+      lock is an action: it is refused naming what is missing until the design is approved on the
+      project's review page (approval:decide over the project, or project:write, to run it); ready,
+      it locks and answers a completed outcome carrying the lock record, recorded under the approver
+      the review names. No pending outcome and no request exist. The check lives in the lifecycle
+      orchestrator, so the web route cannot bypass it.
     signature: 'lock(sessionId: string, projectId: string): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
@@ -92,8 +93,70 @@ methods:
       - name: sessionId
         type: string
     effect: read
+  - name: review
+    description: >-
+      What the human reviewing a project's design is shown: forwards to
+      project_lifecycle_orchestrator.reviewProject with the session as the credential (project:read
+      over the project enforced there).
+    signature: 'review(sessionId: string, projectId: string): DevReviewState'
+    returns: DevReviewState
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    effect: read
+  - name: approve
+    description: >-
+      The human's Approve of a project's design as it stands: forwards to
+      project_lifecycle_orchestrator.approveDesign with the session as the credential
+      (approval:decide over the project's own record enforced there).
+    signature: 'approve(sessionId: string, projectId: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    effect: write
+  - name: approvalSettings
+    description: >-
+      The approval settings in force for a project, each with the level it came from; forwards to
+      approval_policy_orchestrator.settingsFor with the session as the credential (project:read
+      enforced there).
+    signature: 'approvalSettings(sessionId: string, projectId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+    effect: read
+  - name: configureApprovalSettings
+    description: >-
+      Change a project's own approval override (who approves, whether an agent review comes first);
+      forwards to approval_policy_orchestrator.configureProject with the session as the credential
+      (project:admin over the project enforced there, and a field an enforced instance default
+      states refused).
+    signature: >-
+      configureApprovalSettings(sessionId: string, projectId: string, change:
+      ApprovalSettingsOverride, reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: sessionId
+        type: string
+      - name: projectId
+        type: string
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the project's override before applying the change
+        optional: true
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T20:36:24.967Z'
-updatedAt: '2026-10-23T22:29:51.955Z'
+updatedAt: '2026-12-03T20:12:02.372Z'

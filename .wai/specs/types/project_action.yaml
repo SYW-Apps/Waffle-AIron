@@ -1,7 +1,9 @@
 kind: enum
 id: project_action
 name: ProjectAction
-description: The hosted project lifecycle actions that run execute-primary.
+description: >-
+  The hosted project lifecycle actions: initialization runs execute-primary (it may wait on an
+  approval request), the lock is an action that never creates one.
 subsystem: sdd_host
 fields: []
 methods: []
@@ -10,6 +12,8 @@ values:
   - name: project:init
     description: Initialize a project's spec tree
   - name: project:lock
-    description: Approve a project's design
+    description: >-
+      Lock a project's approved design: carries out an approval made on the review page, never
+      requests one
 createdAt: '2026-10-04T23:18:19.271Z'
-updatedAt: '2026-10-04T23:18:19.686Z'
+updatedAt: '2026-12-03T20:13:26.272Z'

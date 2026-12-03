@@ -2,15 +2,18 @@ id: web_project_orchestrator
 name: Web Project Orchestrator
 description: >-
   Server-side project-lifecycle workflows for the web UI on the PUBLIC data plane. Bridges project
-  create/lock/destroy to the owning orchestrators passing the ws_ session AS the credential — those
-  methods authorize through the permission rules, so a signed-in human manages exactly the projects
-  their permissions allow. create routes through the PROJECT POLICY orchestrator profile-aware
-  initialization (the same body the MCP init uses), so a web create honors the instance pack policy
-  and can carry a profile selection. lock routes through the PROJECT LIFECYCLE orchestrator, the
-  decision the MCP lock tool makes: approval:decide locks directly, a writer creates a pending
-  approval request. list is owned here because the admin orchestrator list is master-only: it
-  resolves the session to a Principal, computes the caller project:read visible scopes over the
-  organization tree, and returns the project records within that scope.
+  create/lock/destroy, a design's review and approval, and its approval settings to the owning
+  orchestrators passing the ws_ session AS the credential - those methods authorize through the
+  permission rules, so a signed-in human manages exactly the projects their permissions allow.
+  create routes through the PROJECT POLICY orchestrator profile-aware initialization (the same body
+  the MCP init uses), so a web create honors the instance pack policy and can carry a profile
+  selection. lock routes through the PROJECT LIFECYCLE orchestrator, the decision the MCP lock tool
+  makes: an action, refused until the design is approved on its review page. review and approve
+  forward to the lifecycle's review (approving is approval:decide), approvalSettings and
+  configureApprovalSettings to the approval policy orchestrator. list is owned here because the
+  admin orchestrator list is master-only: it resolves the session to a Principal, computes the
+  caller project:read visible scopes over the organization tree, and returns the project records
+  within that scope.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -22,6 +25,16 @@ dependsOn:
   - project_repository
   - organization_repository
   - project_lifecycle_orchestrator
+  - approval_policy_orchestrator
+lint:
+  allow:
+    - code: INCOHESIVE_METHODS
+      reason: >-
+        Deliberate facade: the one set of project workflows the web UI calls with the session as the
+        credential. Every method is a single hand-off to the orchestrator that owns the workflow and
+        authorizes it (the lifecycle, the approval policy, the policy orchestrator, the admin
+        plane); only list and devStatus hold their own reads. Splitting it per owner would give the
+        web portal five orchestrators for one screen.
 status: complete
 createdAt: '2026-07-13T20:36:24.912Z'
-updatedAt: '2026-10-17T15:46:59.126Z'
+updatedAt: '2026-12-03T20:19:02.434Z'

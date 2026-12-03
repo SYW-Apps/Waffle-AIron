@@ -418,45 +418,6 @@ methods:
         type: return
         outcome: destroyed
     detail: full
-  - name: lockProject
-    narrative:
-      - stepNumber: 1
-        description: Authenticate the caller credential (bootstrap master or a user-bound token)
-        type: call
-        targetComponent: authentication
-        targetMethod: authenticateCredential
-      - stepNumber: 2
-        description: >-
-          Resolve the caller's approval:decide permission over the target project: a lock is the
-          project's approval
-        type: call
-        targetComponent: authorization
-        targetMethod: authorize
-      - stepNumber: 3
-        description: If the effective value is not yes, deny
-        type: branch
-        condition: the effective value is not yes
-        onTrueStep: 4
-        onFalseStep: 5
-      - stepNumber: 4
-        description: Reject the lock
-        type: throw
-        error: Forbidden — locking a project approves it, which requires approval:decide over it
-      - stepNumber: 5
-        description: >-
-          Lock through the pre-authorized entry with the authenticated caller as approver (its
-          subject's approver(), or the instance master credential when the credential resolved no
-          subject): the same workflow an approved request runs, so capture-before-validation, the
-          design-only gate, the member states and requireApprovedMembers hold identically on both
-          paths
-        type: call
-        targetComponent: hosted_lock
-        targetMethod: execute
-      - stepNumber: 6
-        description: Return the lock record of the HostedLockOutcome the lock answered
-        type: return
-        outcome: lock record
-    detail: full
   - name: enableGit
     narrative:
       - stepNumber: 1
@@ -837,6 +798,61 @@ methods:
         description: Return what was written and where the replaced tree was backed up
         type: return
         outcome: imported tree
+  - name: lockProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential (bootstrap master or a user-bound token)
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Resolve the caller's approval:decide permission over the target project: the admin plane's
+          lock is the approver's (a writer locks through the project lifecycle on the data or web
+          plane)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the lock
+        type: throw
+        error: Forbidden — locking a project through the admin plane requires approval:decide over it
+      - stepNumber: 5
+        description: >-
+          Validate the tree the way the lock would (as-complete, the design half): errors refuse,
+          naming the count and each code
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: assertApprovable
+      - stepNumber: 6
+        description: >-
+          Require the approval the project's hosted settings ask for, exactly as the project
+          lifecycle's lock does: not approved refuses, naming each missing piece (an approver
+          approves the design on the project's review page); approved answers the identity and the
+          approver the record names
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: requireApproval
+      - stepNumber: 7
+        description: >-
+          Lock through the pre-authorized entry with that approver, expecting the identity the
+          approval was read for: the same workflow the lifecycle's lock runs, so
+          capture-before-validation, the design-only gate, the member states and
+          requireApprovedMembers hold identically on both paths
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: execute
+      - stepNumber: 8
+        description: Return the lock record of the HostedLockOutcome the lock answered
+        type: return
+        outcome: lock record
+    detail: full
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-11-20T19:48:33.908Z'
+updatedAt: '2026-12-03T20:18:53.306Z'

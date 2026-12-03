@@ -35,8 +35,8 @@ fields:
   - name: session
     type: string
     description: >-
-      For an agent review: the id of the MCP server session that recorded it, so the lock can refuse
-      a review recorded by the very session that asks to lock
+      For an agent review: the id of the session that recorded it, shown beside its findings so a
+      review recorded in the authoring session (a subagent's) reads as such
     optional: true
   - name: verdict
     type: ReviewVerdict
@@ -55,4 +55,4 @@ componentClass: review_store
 sourcePath: src/core/reviews.ts
 symbol: DesignReview
 createdAt: '2026-12-03T16:52:18.064Z'
-updatedAt: '2026-12-03T16:52:18.790Z'
+updatedAt: '2026-12-03T20:01:52.760Z'

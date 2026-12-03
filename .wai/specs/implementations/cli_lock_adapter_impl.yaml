@@ -48,7 +48,7 @@ methods:
       - stepNumber: 5
         description: >-
           Read whether the approval settings in force are satisfied for the captured identity, as
-          the running session asks (an agent review that session recorded counts for nothing)
+          the running session asks
         type: call
         targetComponent: approval_portal
         targetMethod: lockReadiness
@@ -690,4 +690,4 @@ lint:
         would let drift.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-03T17:13:08.275Z'
+updatedAt: '2026-12-03T20:01:54.143Z'

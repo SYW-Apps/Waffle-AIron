@@ -1,0 +1,44 @@
+kind: value-object
+id: hosted_approval_default
+name: HostedApprovalDefault
+description: >-
+  The approval settings a hosted instance states for every project on it: who approves and whether
+  an agent review comes first. Either field may be left out (a field left out states nothing).
+  `enforced` makes the fields it states bind every project: a project's own override of them is then
+  ignored and refused. There is no per-person level on a hosted instance: a person's own settings
+  are their local wairon's, for what they lock locally.
+subsystem: sdd_host
+fields:
+  - name: approver
+    type: ApprovalApprover
+    description: >-
+      Who approves before an agent may lock, for every project without an override (or every
+      project, when enforced)
+    optional: true
+  - name: agentReview
+    type: bool
+    description: Whether an approving agent review is required before the lock, on the same terms
+    optional: true
+  - name: enforced
+    type: bool
+    description: >-
+      True when the fields stated here bind every project, over the project's own override; absent
+      or false, they are only the default
+    optional: true
+methods:
+  - name: lockedBy
+    signature: 'lockedBy(change: ApprovalSettingsOverride): list<string>'
+    params:
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields a project's configuration asks to set
+    returns: list<string>
+    description: >-
+      The fields a change would set that this default enforces, by name (approver, agentReview):
+      what a project's configuration is refused for while the default is enforced. Empty when the
+      default is not enforced or states none of the fields the change sets.
+    sourcePath: src/server/approval-policy.ts
+    symbol: enforcedFieldsSet
+sourcePath: src/server/approval-policy.ts
+createdAt: '2026-12-03T20:05:56.949Z'
+updatedAt: '2026-12-03T20:05:57.663Z'

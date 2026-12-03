@@ -759,6 +759,27 @@ methods:
         targetComponent: mcp_core_adapter
         targetMethod: readCatalogue
       - stepNumber: 8
+        description: Compute the approval identity of the design as it stands, for the Review section
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 9
+        description: >-
+          Read what changed since a human last approved or locked the design: the baseline and the
+          specs added, changed and removed since it
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: changedSinceReview
+      - stepNumber: 10
+        description: >-
+          Read the lock readiness of that identity, for a Review section: the project id and the
+          identity under review, the approval settings, the baseline with the changed specs (the
+          reviewer's work list, each spec read with sdd_get_spec), the agent review's verdict and
+          findings when there is one, and what the lock still needs; in the summary too
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 11
         description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
@@ -768,7 +789,7 @@ methods:
           validate's to list). A report that failed to load is the explanation and is never cut. The
           whole report stays the CLI's: only this answer is cut
         type: local
-      - stepNumber: 9
+      - stepNumber: 12
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
@@ -1285,9 +1306,7 @@ methods:
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
       - stepNumber: 2
-        description: >-
-          Read whether the settings are satisfied for that identity, as this session asks (an agent
-          review this session recorded counts for nothing)
+        description: Read whether the settings are satisfied for that identity, as this session asks
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -1329,4 +1348,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-03T17:01:27.987Z'
+updatedAt: '2026-12-03T20:02:15.759Z'

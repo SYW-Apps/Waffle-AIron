@@ -88,7 +88,9 @@ methods:
         targetComponent: approval_comparison
         targetMethod: captureApprovedSpecs
       - stepNumber: 2
-        description: Resolve this machine's approver identity (git user, else the OS user)
+        description: >-
+          Take the reviewer the caller names (a hosted principal), else resolve this machine's
+          approver identity (git user, else the OS user)
         type: call
         targetComponent: local_approver
         targetMethod: resolve
@@ -106,7 +108,9 @@ methods:
   - name: recordAgentReview
     narrative:
       - stepNumber: 1
-        description: Read the settings in force
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
         type: call
         targetComponent: review_orchestrator
         targetMethod: settings
@@ -142,7 +146,9 @@ methods:
   - name: readiness
     narrative:
       - stepNumber: 1
-        description: Read the settings in force
+        description: >-
+          Take the settings the caller passes (a hosted instance's), else read this machine's
+          settings in force
         type: call
         targetComponent: review_orchestrator
         targetMethod: settings
@@ -158,8 +164,8 @@ methods:
         targetMethod: latest
       - stepNumber: 4
         description: >-
-          Keep each only when it names the identity given; an agent review recorded by the asking
-          session is set aside as no review
+          Keep each only when it names the identity given, noting when the agent review was recorded
+          by the session asking (a subagent's review: reported beside its findings, still counted)
         type: local
       - stepNumber: 5
         description: >-
@@ -173,9 +179,9 @@ methods:
           Name what is missing: under approver human, a human approval of this identity (a human
           approval of an earlier identity says the design moved since it and asks for a new one,
           through `wairon review approve` or the dev page, its URL named when one runs); with agent
-          review on, an agent review of this identity (none, one by the asking session, which a
-          reviewer never is, or one asking for changes, quoting its findings) through another
-          session's sdd_review
+          review on, an approving agent review of this identity (none: hand the sdd-review skill to
+          a subagent, or to a fresh session in this project; one asking for changes: quoting its
+          findings, fix them and ask for a new review)
         type: local
       - stepNumber: 7
         description: >-
@@ -232,4 +238,4 @@ methods:
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-03T17:12:11.202Z'
+updatedAt: '2026-12-03T20:01:50.160Z'

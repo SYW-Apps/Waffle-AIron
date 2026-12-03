@@ -505,6 +505,10 @@ methods:
     description: Forward the lock readiness read to the core approval portal.
     signatureFrom: approval_portal.lockReadiness
     effect: read
+  - name: changedSinceReview
+    description: Forward the changed-since-review read to the core approval portal.
+    signatureFrom: approval_portal.changedSinceReview
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:12:01.676Z'
+updatedAt: '2026-12-03T20:02:11.828Z'

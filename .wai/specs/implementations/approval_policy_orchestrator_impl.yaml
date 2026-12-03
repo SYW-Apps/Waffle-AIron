@@ -1,0 +1,211 @@
+id: approval_policy_orchestrator_impl
+name: Approval Policy Orchestrator Implementation
+description: >-
+  Hosted approval settings workflows: the settings read the lock and review take (store read, then
+  the policy's own resolution), and the two administrations (a project's override, the instance
+  default), each authenticated, authorized through the permission rules, written through the store
+  under its lock and audited best-effort at security level.
+contract: iapproval_policy_orchestrator
+sourcePath: src/server/approval-policy.ts
+methods:
+  - name: settings
+    narrative:
+      - stepNumber: 1
+        description: Read the stored policy fresh; an absent file is the empty policy (no default, no override)
+        type: call
+        targetComponent: approval_policy_store
+        targetMethod: load
+      - stepNumber: 2
+        description: >-
+          Resolve the project's settings from the policy: HostedApprovalPolicy.resolve, per field
+          the enforced instance default, else the project's override, else the instance default,
+          else the built-in default, each with its level
+        type: local
+      - stepNumber: 3
+        description: Return the settings in force
+        type: return
+        outcome: the approval settings in force for the project
+  - name: settingsFor
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read permission over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:read value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the read
+        type: throw
+        error: Forbidden — reading the approval settings requires project:read over the project
+      - stepNumber: 5
+        description: Read the stored policy fresh; an absent file is the empty policy
+        type: call
+        targetComponent: approval_policy_store
+        targetMethod: load
+      - stepNumber: 6
+        description: Resolve the project's settings as settings does (HostedApprovalPolicy.resolve)
+        type: local
+      - stepNumber: 7
+        description: Return the settings in force
+        type: return
+        outcome: the approval settings in force for the project
+  - name: configureProject
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the change
+        type: throw
+        error: Forbidden — changing the approval settings requires project:admin over the project
+      - stepNumber: 5
+        description: >-
+          Replace the policy through the store with a change that runs under its lock: it names the
+          fields the change sets that the instance default enforces (HostedApprovalDefault.lockedBy)
+          and refuses naming them, so nothing is written; it drops the project's override when reset
+          is set; and it merges the fields the change states into the project's override, a field
+          left out keeping its stored value
+        type: call
+        targetComponent: approval_policy_store
+        targetMethod: update
+      - stepNumber: 6
+        description: Resolve the project's settings from the policy just written (HostedApprovalPolicy.resolve)
+        type: local
+      - stepNumber: 7
+        description: Append a redacted audit event without letting a failure fail the change
+        type: try
+        endStep: 9
+        catches:
+          - error: audit append failure
+            step: 10
+      - stepNumber: 8
+        description: >-
+          Append the redacted approval.settings.changed audit event (security level) naming the
+          project and the fields set
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 9
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 11
+      - stepNumber: 10
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 11
+        description: Return the settings now in force
+        type: return
+        outcome: the approval settings now in force for the project
+  - name: getInstance
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission at instance scope
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the read
+        type: throw
+        error: Forbidden — the instance approval default requires instance-level project:admin
+      - stepNumber: 5
+        description: Read the stored policy fresh
+        type: call
+        targetComponent: approval_policy_store
+        targetMethod: load
+      - stepNumber: 6
+        description: Answer the stored default, or an empty one when none is set
+        type: return
+        outcome: the instance approval default
+  - name: configureInstance
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin permission at instance scope
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: If the effective value is not yes, deny
+        type: branch
+        condition: the effective project:admin value is not yes
+        onTrueStep: 4
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Reject the change
+        type: throw
+        error: Forbidden — the instance approval default requires instance-level project:admin
+      - stepNumber: 5
+        description: >-
+          Replace the policy through the store with a change that runs under its lock: the stored
+          default is dropped first when reset is set, and the fields the change states are merged
+          into it, a field left out keeping its stored value; the projects' overrides are untouched
+        type: call
+        targetComponent: approval_policy_store
+        targetMethod: update
+      - stepNumber: 6
+        description: Append a redacted audit event without letting a failure fail the change
+        type: try
+        endStep: 8
+        catches:
+          - error: audit append failure
+            step: 9
+      - stepNumber: 7
+        description: >-
+          Append the redacted approval.default.changed audit event (security level) naming the
+          fields set
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 8
+        description: On a successful append, continue to the return and skip the audit-failure handler
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 10
+        description: Return the default now stored
+        type: return
+        outcome: the instance approval default now stored
+detail: full
+status: complete
+createdAt: '2026-12-03T20:06:52.461Z'
+updatedAt: '2026-12-03T20:06:53.125Z'

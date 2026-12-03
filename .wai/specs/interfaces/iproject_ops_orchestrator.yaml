@@ -503,6 +503,29 @@ methods:
         type: string
     guarantees:
       - idempotent
+  - name: getApprovalDefault
+    description: Forward to approval_policy_orchestrator.getInstance (instance-level project:admin upstream).
+    signature: 'getApprovalDefault(credential: string): HostedApprovalDefault'
+    returns: HostedApprovalDefault
+    params:
+      - name: credential
+        type: string
+  - name: setApprovalDefault
+    description: >-
+      Forward to approval_policy_orchestrator.configureInstance (instance-level project:admin
+      upstream; audited there).
+    signature: >-
+      setApprovalDefault(credential: string, change: HostedApprovalDefault, reset?: bool):
+      HostedApprovalDefault
+    returns: HostedApprovalDefault
+    params:
+      - name: credential
+        type: string
+      - name: change
+        type: HostedApprovalDefault
+      - name: reset
+        type: bool
+        optional: true
 status: complete
 createdAt: '2026-07-16T15:30:37.725Z'
-updatedAt: '2026-10-04T10:32:10.867Z'
+updatedAt: '2026-12-03T20:12:53.241Z'

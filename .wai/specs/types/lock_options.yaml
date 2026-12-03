@@ -24,10 +24,10 @@ fields:
   - name: session
     type: string
     description: >-
-      With --via: the MCP session running the lock, so an agent review that session recorded itself
-      never counts as the review.
+      With --via: the MCP session running the lock, recorded so the lock reads whether its agent
+      review came from that same session.
     optional: true
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-07-24T18:06:34.277Z'
-updatedAt: '2026-12-03T16:57:00.125Z'
+updatedAt: '2026-12-03T20:01:53.338Z'
