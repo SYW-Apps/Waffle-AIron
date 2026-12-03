@@ -251,6 +251,20 @@ methods:
     description: 'Forward to spec_tree_portal.loadGroupSpecs: the type group tree the type-groups rule judges'
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
+  - name: readCatalogue
+    description: >-
+      Forward to project_config_portal.readCatalogue: the catalogue of external systems of the
+      project at a root (the bound root when omitted), which the rule context answers catalogueOf
+      from.
+    signature: 'readCatalogue(root?: string): catalogue_read'
+    returns: catalogue_read
+    params:
+      - name: root
+        type: string
+        description: The project root, absolute; the bound root when omitted
+        optional: true
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-21T16:08:53.020Z'
+updatedAt: '2026-12-02T17:40:46.949Z'

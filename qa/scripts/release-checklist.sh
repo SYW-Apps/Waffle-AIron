@@ -31,7 +31,7 @@ const problems = [];
 // What the CLI needs at runtime, and what a user reads.
 for (const p of ['dist/cli/index.js', 'dist/index.js', 'dist/webapp.html', 'dist/templates/architect.yaml',
   'dist/templates/canvas/cytoscape.min.js', 'README.md', 'LICENSE', 'package.json', 'CONTRIBUTING.md', 'CHANGELOG.md',
-  'docs/cli.md', 'schemas/design-export-2.json']) if (!has(p)) problems.push(`missing ${p}`);
+  'docs/cli.md', 'schemas/design-export-3.json']) if (!has(p)) problems.push(`missing ${p}`);
 // Every plain entry of package.json "files" that exists must have shipped something.
 const files = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).files ?? [];
 for (const entry of files.filter((f) => !/[*]/.test(f) && fs.existsSync(path.join(repo, f))))

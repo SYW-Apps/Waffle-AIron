@@ -16,8 +16,8 @@
  *    mutation (UNDECLARED_WRITE_CALL quiet).
  *  - An underscore-named parameter the analysis proves unused is set aside,
  *    never undeclared (UNDECLARED_PARAM quiet on a node:http handler).
- *  - A technology package imported by an unowned helper module is its
- *    importer's (TECH_LEAKAGE_IN_CODE).
+ *  - An external system's package imported by an unowned helper module is its
+ *    importer's (EXTERNAL_LEAKAGE_IN_CODE).
  */
 import { defineRuleFixture, type FixtureTree } from '../harness.js';
 import { habitly, NO_FIELD, orchestratorFile, portalFile, type HabitlyOptions } from '../../helpers/conformance-r6-trees.js';
@@ -118,14 +118,14 @@ export default [
     tree: tree({ portal: portalFile({ signature: 'req: object, url: URL, params: Record<string, string>', field: NO_FIELD, head: '', dispatch: "params.id ?? ''" }) }),
   }),
   defineRuleFixture({
-    code: 'TECH_LEAKAGE_IN_CODE',
+    code: 'EXTERNAL_LEAKAGE_IN_CODE',
     expectFire: true,
     severity: 'warning',
     scenario: 'The habit Portal imports a db.ts helper module that opens a Postgres client, while the check-in Store is Postgres\'s home.',
     tree: tree({ postgres: true, portal: portalFile({ field: NO_FIELD, head: "import { db } from './db.js';", body: 'void db;' }), files: { 'src/db.ts': DB } }),
   }),
   defineRuleFixture({
-    code: 'TECH_LEAKAGE_IN_CODE',
+    code: 'EXTERNAL_LEAKAGE_IN_CODE',
     expectFire: false,
     reason: 'Only the Store, Postgres\'s home, imports the helper.',
     scenario: 'The check-in Store imports the db.ts helper module that opens its Postgres client.',

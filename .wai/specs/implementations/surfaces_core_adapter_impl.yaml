@@ -178,6 +178,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: resolveChainingParent
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Call readCatalogue on the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: readCatalogue
 status: complete
 createdAt: '2026-07-10T23:15:53.589Z'
-updatedAt: '2026-11-28T00:20:20.294Z'
+updatedAt: '2026-12-02T17:44:45.727Z'

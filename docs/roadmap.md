@@ -16,7 +16,7 @@ reflects what is actually shipped in `src/` and what is planned. The
   rule registry (`wairon rules list`): reference integrity,
   contract↔implementation method symmetry, narrative-call resolution and
   control-flow soundness, component-stereotype dependency rules (including the
-  Supervisor/Actor doctrine and the Repository pattern), technology-leakage
+  Supervisor/Actor doctrine and the Repository pattern), external-system leakage
   fencing, dependency-cycle detection, draft-aware severity, per-project
   severity overrides and per-spec `lint.allow`. `--ci` for pipelines.
 - **Code↔spec conformance** — a spec's `sourcePath` is checked against the code:

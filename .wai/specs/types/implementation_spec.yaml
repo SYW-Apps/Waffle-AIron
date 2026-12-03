@@ -67,13 +67,6 @@ fields:
       conformance proves it exists and that its import graph wires this component's real modules and
       each direct dependency's
     optional: true
-  - name: technologies
-    type: list<Technology>
-    description: >-
-      External technologies this implementation binds to (e.g. mysql), each a bare name or `{ name,
-      matches }` (see technology); its component's ownership tree becomes each technology's home,
-      which the technology-boundaries rule enforces by matching each technology's tokens
-    optional: true
   - name: lint
     type: LintConfig
     description: >-
@@ -141,6 +134,18 @@ fields:
       named by one component's implementations alone is in that component's brief fence; one several
       components name is listed as shared.
     optional: true
+  - name: reaches
+    type: list<string>
+    description: >-
+      The external systems this implementation's code reaches, each a catalogue entry id,
+      `<id>@<version>` when the entry lists versions (external_reach.read reads one): the manifest
+      line of the realization, replacing wairon 6's `technologies`. Declared on the implementation,
+      not the component, because two realizations of one contract reach different systems (an
+      in-memory store and a MySQL one). The declaring component's ownership tree becomes the
+      system's home in this project, which the external-boundaries rule enforces with the entry's
+      tokens. Never derived from narrative steps: a reach is an architecture decision, judged before
+      any narrative exists. Never this project's own code.
+    optional: true
 methods:
   - name: sourceFiles
     signature: 'sourceFiles(): string[]'
@@ -161,12 +166,20 @@ methods:
       simPath, its router, its injectedParams, its spec-level conformance tier, and on each method
       the method's sourcePath, symbol, exportedVia and conformance tier; readiness is its status
       (draft/design/complete says how far authoring is, never what the design says); the volatile
-      metadata is createdAt and updatedAt. Everything else stays: the contract, technologies (the
-      vendor binding is design: TECH_LEAKAGE judges it), the detail dial, each method's narrative,
-      intent and declared calls, the rename trace, lint and ext. Pure: over the spec's own fields;
-      the same spec always gives the same view, so a sourcePath added, moved or removed, or a status
-      promoted, never changes it.
+      metadata is createdAt and updatedAt. Everything else stays: the contract, reaches (which
+      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), the detail dial, each
+      method's narrative, intent and declared calls, the rename trace, lint and ext. Pure: over the
+      spec's own fields; the same spec always gives the same view, so a sourcePath added, moved or
+      removed, or a status promoted, never changes it.
     symbol: implementationDesignView
+  - name: externalReaches
+    signature: 'externalReaches(): list<external_reach>'
+    params: []
+    returns: list<external_reach>
+    description: >-
+      Every reach this implementation declares, read (external_reach.read), in declared order; empty
+      when it declares none. Pure.
+    symbol: implementationReaches
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-11-27T22:48:23.772Z'
+updatedAt: '2026-12-02T17:47:59.946Z'

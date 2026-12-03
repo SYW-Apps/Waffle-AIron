@@ -388,6 +388,7 @@ const UNKNOWN_KEY_HINTS: Readonly<Record<string, string>> = {
   'system.export': 'The L0 export table is `publicInterfaces` (sdd_set_public_interfaces writes it).',
   'subsystem.exports': 'A subsystem publishes through `publicInterfaces`.',
   'component.type': 'A component\'s stereotype is `componentType`.',
+  'implementation.technologies': 'wairon 7 retired `technologies`: an implementation declares `reaches`, catalogue entry ids, and each external system is described once in the catalogue (.wai/catalogue). Run `wairon doctor --fix` to rewrite it.',
   'implementation.symbol': 'A symbol names the code realizing ONE contract method: set it on that method (`methods[].symbol`).',
 };
 
@@ -6905,7 +6906,7 @@ export class SpecWorkspace {
 
     /**
      * A list of plain values — owns, dependsOn, guarantees, previousNames, a
-     * technology's matches, the L0's requirements written as text — MERGES like
+     * catalogue entry's matches, the L0's requirements written as text — MERGES like
      * every other list (F-r6 M1). It used to be replaced wholesale, so a delta
      * naming one requirement silently deleted every other one while the tool
      * promised that arrays upsert. Now each value the delta names that the
@@ -6982,7 +6983,7 @@ export class SpecWorkspace {
      * identities, none added, none removed, no marker — in another order takes
      * the delta's order. Under upsert a restated element merges in place, so a
      * reorder used to be a silent no-op answered "the delta matches what is
-     * stored"; the order of requirements, boundaries or technologies is design
+     * stored"; the order of requirements, boundaries or reaches is design
      * (priority, reading order), and a delta that states one is an edit. An
      * element the delta adds still appends: the order follows the delta only
      * when the delta names the whole list.
@@ -7740,7 +7741,7 @@ export class SpecWorkspace {
     const gateNotices = hooks?.gate?.(kind, mergedResult);
     // Staged exactly as the save will make it — the writer's parse and its
     // home's write checks — for a dry run too. The dry run used to answer
-    // before the save ever parsed, so `technologies: [{name: …}]` and an unset
+    // before the save ever parsed, so `reaches: [3]` and an unset
     // required field read "would be made" and were refused on the write: the
     // disk is now the only thing a dry run skips.
     this.stageWrite(kind, mergedResult, id);

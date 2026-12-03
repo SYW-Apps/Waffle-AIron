@@ -263,6 +263,8 @@ lint:
         - mcp_validator_adapter.listRules
         - mcp_core_adapter.ensureProjectInitialized
         - mcp_core_adapter.deriveParams
+        - mcp_core_adapter.setExternalSystem
+        - mcp_core_adapter.removeExternalSystem
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -275,12 +277,16 @@ lint:
         - session_practice_store.replace
         - review_orchestrator.request
         - review_orchestrator.status
+        - external_catalogue.setExternalSystem
+        - external_catalogue.removeExternalSystem
       reason: >-
         create is the tool registry: the sdd_use_practices handler it registers keeps the session's
-        practice entries (mcp_orchestrator.usePractices narrates that write), and the
-        sdd_request_review and sdd_await_review handlers record and bring up to date a review
-        request (mcp_orchestrator.requestReview and awaitReview narrate them) — not calls create
-        makes. Remove once the registry is split into per-group registration methods.
+        practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_request_review
+        and sdd_await_review handlers record and bring up to date a review request
+        (mcp_orchestrator.requestReview and awaitReview narrate them), and the
+        sdd_set_external_system and sdd_remove_external_system handlers write the catalogue
+        (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them) — not calls
+        create makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-01T22:37:45.842Z'
+updatedAt: '2026-12-02T22:22:39.168Z'

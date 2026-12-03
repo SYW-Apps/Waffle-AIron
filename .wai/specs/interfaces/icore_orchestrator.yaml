@@ -1789,11 +1789,17 @@ methods:
       advised removed. (2) Every allow that covered nothing this run while a code declaring a recode
       transition from its code (RuleCode.recodedFrom, read from the rule catalogue) fires at its
       spec and site is retargeted in place to that code, keeping its `at` and reason; a spec already
-      allowing the new code at that site keeps its own allow and the old one is removed. Only
-      declared transitions are retargeted. Every spec it writes goes through the ordinary writer.
-      Only the bound project's own specs are moved. lint.allow is part of the approved design, so a
-      move re-opens the approval of every spec it writes, and the human re-locks. Idempotent: after
-      an applied run the plan is empty. Without apply nothing is written.
+      allowing the new code at that site keeps its own allow and the old one is removed. (3) Every
+      severity the project sets in rules.sddRuleSeverity for a code that a code declares a recode
+      transition from is re-keyed to that code with its severityReasons entry, since the recoded
+      code is the same finding under its new name and a severity left under the old code would
+      silently stop applying; a project already setting a severity for the new code keeps its own
+      and the old one is removed. Only declared transitions are retargeted or re-keyed. Every spec
+      it writes goes through the ordinary writer, and the configuration through its own. Only the
+      bound project's own specs and configuration are moved. lint.allow is part of the approved
+      design, so a move re-opens the approval of every spec it writes, and the human re-locks; a
+      re-keyed severity changes the rule configuration, which the approval covers too. Idempotent:
+      after an applied run the plan is empty. Without apply nothing is written.
     signature: >-
       relocateAllows(firing: list<ValidationIssue>, apply: bool, recoded: list<RuleCode>):
       list<AllowRelocation>
@@ -1885,4 +1891,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T22:37:33.627Z'
+updatedAt: '2026-12-02T17:43:05.140Z'

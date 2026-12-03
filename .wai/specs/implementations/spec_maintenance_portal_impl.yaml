@@ -189,6 +189,13 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: deriveParams
+  - name: retireTechnologies
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the catalogue workflows
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: retireTechnologies
 status: complete
 createdAt: '2026-09-25T17:33:05.650Z'
-updatedAt: '2026-12-01T22:14:55.615Z'
+updatedAt: '2026-12-02T17:40:36.076Z'

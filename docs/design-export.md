@@ -22,7 +22,7 @@ read back into a tree.
 |---|---|
 | CLI | `wairon export` prints the JSON to stdout, and nothing else. `wairon export --out design.json` writes the file and reports the path and the approval state. A project with member projects names them (on stderr without `--out`, when it holds no design of its own): they are dependencies, exported from their own roots. See [cli.md](cli.md#wairon-export---out-file). |
 | Library | `const { exportDesign } = require('@wairon/cli')` (or `import` from an ES module), then `exportDesign(outPath?, approval?)`, which returns the document and writes it when `outPath` is given. The package ships TypeScript declarations for the library entry (`dist/index.d.ts`, the `types` field), so `DesignExport` and `exportDesign` are typed. |
-| JSON Schema | `schemas/design-export-2.json`, shipped in the package (`require.resolve('@wairon/cli/schemas/design-export-2.json')`). It is a JSON Schema draft-07 document (it declares `$schema`) and carries no `$id`: reference it by its path in the package. It is generated from the zod schema in `src/models/design-export.ts` at build time, and a test fails if the two drift. |
+| JSON Schema | `schemas/design-export-3.json`, shipped in the package (`require.resolve('@wairon/cli/schemas/design-export-3.json')`). It is a JSON Schema draft-07 document (it declares `$schema`) and carries no `$id`: reference it by its path in the package. It is generated from the zod schema in `src/models/design-export.ts` at build time, and a test fails if the two drift. |
 
 The CLI decides the approval verdict first, the same way `wairon lock-check` does (not strict),
 and stamps it. It also exports a tree that is not approved, stamped with its state.
@@ -30,16 +30,18 @@ and stamps it. It also exports a tree that is not approved, stamped with its sta
 ## Compatibility promise
 
 - **`format`** is always `"wairon-design"`.
-- **`formatVersion`** is `MAJOR.MINOR` and is currently `2.4`. 2.0 is the reachability
+- **`formatVersion`** is `MAJOR.MINOR` and is currently `3.0`. 2.0 is the reachability
   model's: `portalType` became `transport`, listener `mounts` are gone, a Portal may carry
   the `invokedBy` entry its verbs inherit, and `invokedBy` kinds are `entry | runtime` with a
   `scope`. 2.1 adds `detailStated` to each method body. 2.2 adds the type group tree
   (`typeGroups`) and each type's `group`. 2.3 adds abstractions: a component's `abstract`,
   and an interface's `implements` and `omits`. 2.4 adds `typeVocabulary`, the type grammar's
-  reading table.
+  reading table. 3.0 is the external systems model's, a major: an implementation's
+  `technologies` are gone, replaced by its `reaches`, and the document gains
+  `externalSystems`, the project's catalogue.
   - **A minor version only adds.** It adds new fields, or new members of a closed set (a
-    `role`, an approval state). A consumer must **ignore fields it does not know**. A 1.x
-    document validates against `design-export-2.json`.
+    `role`, an approval state). A consumer must **ignore fields it does not know**. A 3.x
+    document validates against `design-export-3.json`.
   - **A major version breaks.** It removes or renames a field, or changes what one means. Every
     major version is named in the CHANGELOG, and wairon emits one major version at a time.
 - **A design change is never a format change.** Two exports of different trees in the same
@@ -109,6 +111,7 @@ binds no exported name stays as written; the validator reports it.
 | `subsystems`, `components`, `interfaces`, `implementations`, `types` | The design itself, one list per level. |
 | `typeGroups` | The type group tree, sorted by key. Omitted when the project has no groups. See [`typeGroups`](#typegroups-design_type_group). |
 | `typeVocabulary` | The type grammar's reading table, always present. See [`typeVocabulary`](#typevocabulary-type_vocabulary). |
+| `externalSystems` | The project's catalogue of external systems, sorted by id; empty when it has none. See [`externalSystems`](#externalsystems-external_system). |
 
 ### `source` (`design_source`)
 
@@ -215,7 +218,7 @@ A type's pure methods use the same shape.
 An implementation carries:
 
 - `key`, `contract`, `component`, `name`, `description` and `status`;
-- `technologies`, by name;
+- `reaches`, each as written (`<entry id>` or `<entry id>@<version>`; the entries are in the document's `externalSystems`);
 - `sourcePath`, `methods`, `formerly` and `ext`.
 
 Each method body carries:
@@ -272,6 +275,20 @@ ignoring case.
   `Result` ...) to its canonical form: `list`, `set`, `map`, `optional`, `async` or `result`;
 - `notNeutral`, each legacy builtin with no neutral meaning (`uuid`, `decimal`, `char`, `box`, `arc` ...)
   to the replacement the `TYPE_NOT_NEUTRAL` finding names for it.
+
+### `externalSystems` (`external_system`)
+
+The project's catalogue as it reads now (one file per entry under `.wai/catalogue`, or the folder
+`project.yaml` names): what each implementation's `reaches` name. The catalogue is live and outside
+the approval. Sorted by `id`; each entry carries:
+
+- `id`, the name a reach declares, `name` and `kind` (`library`, `api`, `partner` or `tool`);
+- `docs`, a link, when the entry has one;
+- `matches`, the distinctive tokens the leakage checks police, and `packages`, the package names its
+  code is imported by;
+- `versions`, each `{ id, status?, docs? }` with a status of `current`, `deprecated` or `retired`.
+
+A file of the catalogue that does not read as an entry is left out of the export; `validate` reports it.
 
 ## What is left out, and why
 

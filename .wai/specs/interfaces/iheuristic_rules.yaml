@@ -3,7 +3,7 @@ name: Heuristic Rules Interface
 description: >-
   One method per rule, named after it, in run order. Each takes the run's RuleContext, reports
   through its addIssue, and declares the codes it reports as findings. These rules give advisory
-  judgements on size, naming and technology fit.
+  judgements on size, naming and the fit of external systems.
 component: heuristic_rules
 methods:
   - name: couplingHealth
@@ -52,59 +52,68 @@ methods:
       - code: LANGUAGE_FOREIGN_FLOW
         severity: warning
         summary: Narrative flow step uses a construct the target language does not have
-  - name: technologyBinding
+  - name: externalBinding
     description: >-
-      Rule technology-binding. Only the stereotypes that sit at a technology seam
-      (Adapter/Store/Registry/Index, Observer — the edge block that subscribes to a messaging
-      technology — and a Portal, the transport seam, which binds the framework that serves its
-      endpoints) should bind a technology directly: an L4 that declares `technologies` on logic has
-      no swap seam. A Portal binding a technology an Adapter, Store, Registry, Index or Observer of
-      the tree also binds is reaching past its own seam into theirs, and is reported. No hardcoded
-      vendor lists — only declared tokens are policed, so the rule never fires on a tree that
-      doesn't opt in.
-    signature: 'technologyBinding(ctx: RuleContext): void'
+      Rule external-binding. Only the stereotypes that sit at a seam (Adapter/Store/Registry/Index,
+      Observer — the edge block that subscribes to a messaging system — and a Portal, the transport
+      seam, which reaches the framework that serves its endpoints) should reach an external system
+      directly: an L4 that declares `reaches` on logic has no swap seam. A Portal reaching an
+      external system an Adapter, Store, Registry, Index or Observer of the same project also
+      reaches is reaching past its own seam into theirs, and is reported. Reaches are compared by
+      catalogue entry id, the version set aside. No hardcoded vendor lists — only declared reaches
+      are judged, so the rule never fires on a tree that declares none. The catalogue declares the
+      findings contract the code keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from
+      TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site.
+    signature: 'externalBinding(ctx: RuleContext): void'
     returns: void
     params:
       - name: ctx
         type: RuleContext
         description: The validation run's shared read model and issue sink
     findings:
-      - code: TECH_ON_LOGIC_COMPONENT
+      - code: EXTERNAL_ON_LOGIC_COMPONENT
         severity: warning
         summary: >-
-          Technology bound by a stereotype that sits at no technology seam, or a Portal binding a
-          technology a data-layer stereotype binds
-  - name: technologyBoundaries
+          An external system reached by a stereotype that sits at no seam, or a Portal reaching an
+          external system a data-layer stereotype reaches
+    previousNames:
+      - iheuristic_rules.technologyBinding
+  - name: externalBoundaries
     description: >-
-      Rule technology-boundaries. Technology stays behind its owning boundary: an L4 that declares
-      `technologies` (e.g. [mysql]) makes its component's ownership tree the technology's home.
-      References outside that tree are leakage, and L3 contract identifiers must stay
-      intent-language — the contract is the swap seam, so the vendor name is wrong even on the
-      owning component's own interface. A word in prose is not a binding: the PROSE of a technology
-      seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging
-      technology — the stereotypes that may bind a technology at all) — its component description,
-      its contract's descriptions and its implementations' descriptions, intents and step prose —
-      names the technology about its own realization ("in memory now, Redis later"), so it is not
-      leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source
-      file) still are, and every surface of any other stereotype still is. A technology is matched
-      by its name, or — when it declares `matches` because its name is also an ordinary word of the
-      tree (a package named after the file format it reads) — by those tokens alone. Two
-      declarations of one technology are one home whichever notation each is written in: a component
-      binding it as a bare name and one binding it as `{name, matches}` are both inside it, even
-      when one form's tokens police nothing.
-    signature: 'technologyBoundaries(ctx: RuleContext): void'
+      Rule external-boundaries. An external system stays behind the boundary that reaches it: in
+      each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership
+      tree the system's home in that project. A home is per project: another project's declaration
+      never widens or narrows it, so a family run judges each project against its own declarations
+      only, and a spec is judged only against the homes of its own project. References outside the
+      home are leakage, and L3 contract identifiers must stay intent-language — the contract is the
+      swap seam, so the system's name is wrong even on the owning component's own interface. A word
+      in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an
+      Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its
+      component description, its contract's descriptions and its implementations' descriptions,
+      intents and step prose — names the system about its own realization ("in memory now, Redis
+      later"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's
+      call target, a source file) still are, and every surface of any other stereotype still is.
+      Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its
+      id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices
+      nothing (external-reaches reports it), and a word no entry names is policed nowhere. Two
+      reaches of one entry in a project, whatever versions they name, are one home. The catalogue
+      declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE
+      and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.
+    signature: 'externalBoundaries(ctx: RuleContext): void'
     returns: void
     params:
       - name: ctx
         type: RuleContext
         description: The validation run's shared read model and issue sink
     findings:
-      - code: TECH_LEAKAGE
+      - code: EXTERNAL_LEAKAGE
         severity: warning
-        summary: Technology referenced outside its owning boundary
-      - code: VENDOR_NAME_IN_CONTRACT
+        summary: An external system referenced outside the boundary that reaches it
+      - code: EXTERNAL_NAME_IN_CONTRACT
         severity: warning
-        summary: Technology name in L3 contract identifiers
+        summary: An external system's name in L3 contract identifiers
+    previousNames:
+      - iheuristic_rules.technologyBoundaries
   - name: namingConventions
     description: >-
       Rule naming-conventions. Enforces naming conventions (casing styles or regular expressions)
@@ -302,4 +311,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-11-22T02:26:25.083Z'
+updatedAt: '2026-12-02T17:34:42.399Z'

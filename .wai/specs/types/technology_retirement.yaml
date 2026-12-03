@@ -1,0 +1,35 @@
+kind: value-object
+id: technology_retirement
+name: TechnologyRetirement
+description: >-
+  The plan, or the result, of retiring wairon 6's `technologies` from a project's implementations:
+  every technology met, the implementations rewritten, and the catalogue entries written or
+  proposed. Empty when no implementation of the project declares technologies.
+fields:
+  - name: applied
+    type: bool
+    description: True when the rewrite was written; false for a plan
+    optional: false
+  - name: catalogueFolder
+    type: string
+    description: The project's catalogue folder, relative to its root
+    optional: false
+  - name: sharedCatalogue
+    type: bool
+    description: 'True when project.yaml names the catalogue folder: entries are then proposed, never written'
+    optional: false
+  - name: technologies
+    type: list<retired_technology>
+    description: Every technology name met, ordered by name
+    optional: false
+  - name: rewritten
+    type: list<string>
+    description: >-
+      The implementations whose `technologies` was removed (and `reaches` written where any moved),
+      by id. Each is a design change: its approval re-opens and the human re-locks
+    optional: false
+methods: []
+sourcePath: src/models/external-systems.ts
+symbol: TechnologyRetirement
+createdAt: '2026-12-02T17:39:19.609Z'
+updatedAt: '2026-12-02T17:39:20.220Z'

@@ -55,7 +55,7 @@ const COMPONENT_FIELDS = [
 const INTERFACE_FIELDS = ['id', 'name', 'description', 'component', 'methods', 'status'];
 const INTERFACE_METHOD_FIELDS = ['name', 'description', 'signature', 'returns', 'params', 'guarantees', 'effect', 'invokedBy', 'findings', 'ext'];
 const IMPL_FIELDS = [
-  'id', 'name', 'description', 'contract', 'sourcePath', 'simPath', 'technologies', 'injectedParams', 'detail',
+  'id', 'name', 'description', 'contract', 'sourcePath', 'simPath', 'reaches', 'injectedParams', 'detail',
   'conformance', 'methods', 'status',
 ];
 const IMPL_METHOD_FIELDS = ['name', 'sourcePath', 'detail', 'intent', 'conformance', 'symbol', 'exportedVia', 'ext', 'narrative', 'calls'];

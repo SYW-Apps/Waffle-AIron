@@ -15,7 +15,7 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 //      collaboration (UNDECLARED_DEPENDENCY), and the write is the shortcut
 //      written in code (PORTAL_WRITE_SHORTCUT_IN_CODE).
 //   2. A Portal importing a technology's package (pg) that another component
-//      binds was never judged: TECH_LEAKAGE read the spec tree only.
+//      reaches was never judged: EXTERNAL_LEAKAGE read the spec tree only.
 //   3. An Adapter's call step to a remote Portal verb — the link the
 //      reachability model needs — could never resolve to the remote file and
 //      kept the gate red (CALL_ORIGIN_UNRESOLVED / CALL_STEP_UNREALIZED).
@@ -47,6 +47,11 @@ function createTempProject() {
   writeSpec('subsystem', 'sub-a', 'schemaVersion: 1.0.0\nid: sub-a\nname: SubA\ndescription: d\nparentSystem: TestSystem');
   return {
     tempDir,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string, extra = '') => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: library\n${extra}`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     contract: (compId: string, methods: Array<[string, string?]>) =>
@@ -164,11 +169,12 @@ describe('a call through a type-only-imported collaborator', () => {
   });
 });
 
-describe("a technology's package imported outside its home", () => {
+describe("an external system's package imported outside its home", () => {
   function storeShape(p: ReturnType<typeof createTempProject>, portalImport: string): void {
+    p.catalogue('postgres', 'matches: [pg, postgres]\n');
     p.component('db-store', 'Store', 'durability: read-through');
     p.contract('db-store', [['save', 'write']]);
-    p.impl('db-store', `sourcePath: src/db.ts\ntechnologies: [{ name: postgres, matches: [pg, postgres] }]\nmethods:\n${intent('save')}`);
+    p.impl('db-store', `sourcePath: src/db.ts\nreaches: [postgres]\nmethods:\n${intent('save')}`);
     p.source('src/db.ts', "import { Pool } from 'pg';\nexport function save(id: string): string { void Pool; return id; }\n");
     p.component('api-b', 'Portal', 'transport: InProcess');
     p.contract('api-b', [['hit']]);
@@ -180,17 +186,17 @@ describe("a technology's package imported outside its home", () => {
     proj = createTempProject();
     storeShape(proj, "import { Pool } from 'pg';\nvoid Pool;");
     proj.activate();
-    const leaks = byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
     expect(leaks).toHaveLength(1);
     expect(leaks[0].message).toContain('src/api.ts');
     expect(leaks[0].message).toContain('postgres');
   });
 
-  it('never guesses: a package neither the technology nor the built-in table names is not its package', () => {
+  it('never guesses: a package neither the catalogue entry nor the built-in table names is not its package', () => {
     proj = createTempProject();
     storeShape(proj, "import { Kysely } from 'kysely';\nvoid Kysely;");
     proj.activate();
-    expect(byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE')).toHaveLength(0);
+    expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE')).toHaveLength(0);
   });
 });
 

@@ -1705,14 +1705,12 @@ methods:
       - stepNumber: 9
         description: Does it carry behaviour?
         type: branch
-        condition: >-
-          the implementation has a method with a narrative, an intent or calls, or declares
-          technologies
+        condition: the implementation has a method with a narrative, an intent or calls, or declares reaches
         onFalseStep: 11
       - stepNumber: 10
         description: >-
           Report ABSTRACTION_HAS_BEHAVIOUR (error, on the implementation id; draft context
-          ctx.isImplementationDraft(impl)) naming each narrative, intent, call or technology: an
+          ctx.isImplementationDraft(impl)) naming each narrative, intent, call or reach: an
           abstraction's implementation names only the file declaring the interface, trait or
           Protocol and, per method, the symbol of its member, and its methods are realized by
           declaration
@@ -1988,4 +1986,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-11-25T20:24:14.331Z'
+updatedAt: '2026-12-02T17:43:25.646Z'

@@ -1,0 +1,23 @@
+kind: enum
+id: external_system_kind
+name: ExternalSystemKind
+description: >-
+  What kind of software a catalogue entry is. Every kind is built by someone else: "not built by us"
+  is the only test of an external system, and a kind that would have to be "our code" is the sign
+  the entry is a subsystem or a wairon project instead.
+fields: []
+methods: []
+sourcePath: src/models/external-systems.ts
+values:
+  - name: library
+    description: 'Code linked into the process: a database engine embedded as a library, a crypto crate, an SDK'
+  - name: api
+    description: >-
+      A service reached over the network: a shipping API, a payment provider, a message broker
+      cluster
+  - name: partner
+    description: 'A partner''s system: an outsourced application, a partner''s webhook'
+  - name: tool
+    description: 'A program run as a process: a version-control client, a compiler driven from its command line'
+createdAt: '2026-12-02T17:32:49.770Z'
+updatedAt: '2026-12-02T17:32:50.438Z'

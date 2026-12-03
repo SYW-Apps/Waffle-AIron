@@ -985,6 +985,45 @@ methods:
         summary: >-
           A component's external link is not an absolute https URL (http only for localhost), or
           carries credentials — it would be rendered as a clickable link
+  - name: externalReaches
+    description: >-
+      Rule external-reaches. Every reach an implementation declares resolves in the catalogue of the
+      implementation's own project (ctx.catalogueOf; a part reads its project's): its entry id names
+      an entry there (EXTERNAL_SYSTEM_UNKNOWN, an error naming the catalogue folder, the nearest
+      entry ids, and sdd_set_external_system to add the entry; an empty id or version counts as
+      unknown); a version it names is one the entry lists (EXTERNAL_VERSION_UNKNOWN, an error naming
+      the versions listed); and when the entry lists versions, the reach names one
+      (EXTERNAL_VERSION_MISSING, a warning naming the versions listed, since which version the code
+      reaches is part of the decision). Each catalogue file of a project that does not read is
+      EXTERNAL_CATALOGUE_INVALID (an error on that project's L0, naming the file and what to write),
+      once per project per file. A catalogue entry this project reaches whose id is, ignoring case
+      and separators (nameKey), the id of one of the project's own subsystems, a member's alias or a
+      declared external's alias is EXTERNAL_SYSTEM_IS_OWN_CODE (a warning on the implementation): an
+      external system is something the design reaches but does not build, and the project's own code
+      is a subsystem, a part or a project, reached by dependsOn or `alias::name`, never declared as
+      reached. No finding when no implementation declares a reach and every catalogue reads.
+    signature: 'externalReaches(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: EXTERNAL_SYSTEM_UNKNOWN
+        severity: error
+        summary: A reach names an external system the project's catalogue does not hold
+      - code: EXTERNAL_VERSION_UNKNOWN
+        severity: error
+        summary: A reach names a version its catalogue entry does not list
+      - code: EXTERNAL_VERSION_MISSING
+        severity: warning
+        summary: A reach names no version of an entry that lists versions
+      - code: EXTERNAL_CATALOGUE_INVALID
+        severity: error
+        summary: A catalogue file does not read as an external system entry
+      - code: EXTERNAL_SYSTEM_IS_OWN_CODE
+        severity: warning
+        summary: A reached catalogue entry names the project's own subsystem, member or external
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-02T00:25:31.792Z'
+updatedAt: '2026-12-02T17:36:11.931Z'

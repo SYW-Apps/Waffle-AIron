@@ -33,6 +33,8 @@ export {
   clearLoaderIssues,
   scanAllSpecs,
   loadProjectVariants,
+  // The catalogue of external systems per project, which the rule context answers catalogueOf from.
+  readCatalogue,
   // The resolved export tables the export-tables rule judges.
   resolveSubsystemExports,
   resolveProjectExports,

@@ -2,8 +2,8 @@ id: heuristic_rules_impl
 name: Heuristic Rules Implementation
 description: >-
   The heuristic rule family - coupling health, target-language fit in contracts and in narratives,
-  technology binding and boundaries, naming conventions, and complexity/metadata - implemented under
-  src/core/rules/heuristic/.
+  the binding and boundaries of external systems, naming conventions, and complexity/metadata -
+  implemented under src/core/rules/heuristic/.
 contract: iheuristic_rules
 simPath: tests/core/validation.test.ts
 methods:
@@ -800,12 +800,14 @@ methods:
         type: local
     symbol: check
     exportedVia: narrativeLanguageConstructsRule
-  - name: technologyBinding
-    sourcePath: src/core/rules/heuristic/technology-binding.ts
+  - name: externalBinding
+    sourcePath: src/core/rules/heuristic/external-binding.ts
     narrative:
       - stepNumber: 1
         label: impl_loop
-        description: For each implementation, judge the stereotype that binds whatever technology it declares.
+        description: >-
+          For each implementation, judge the stereotype that reaches whatever external systems it
+          declares.
         type: loop
         loopKind: forEach
         over: ctx.implementations
@@ -819,25 +821,25 @@ methods:
       - stepNumber: 3
         label: binding_guard
         description: >-
-          Branch on whether this implementation binds a technology on a component that may not hold
-          one. A dangling contract is the hierarchy rule's finding, not this one's, and an
-          abstraction's technologies are abstraction-shape's ABSTRACTION_HAS_BEHAVIOUR, so it is
-          never judged twice.
+          Branch on whether this implementation reaches an external system on a component that may
+          not reach one. A dangling contract is the hierarchy rule's finding, not this one's, and an
+          abstraction's reaches are abstraction-shape's ABSTRACTION_HAS_BEHAVIOUR, so it is never
+          judged twice.
         type: branch
         condition: >-
-          impl.technologies is non-empty, comp resolves, comp.abstract is not true, and
-          comp.componentType is not one of the technology-seam stereotypes (Adapter, Store,
-          Registry, Index, Observer, Portal) — or comp is a Portal binding a technology (by
-          technology.label, case set aside) that an implementation of an Adapter, Store, Registry,
-          Index or Observer of the tree also binds
+          impl.reaches is non-empty, comp resolves, comp.abstract is not true, and
+          comp.componentType is not one of the seam stereotypes (Adapter, Store, Registry, Index,
+          Observer, Portal) — or comp is a Portal reaching an external system (by catalogue entry
+          id, external_reach.read, the version set aside) that an implementation of an Adapter,
+          Store, Registry, Index or Observer of the same project (ctx.projectOf) also reaches
         onFalseStep: 5
       - stepNumber: 4
         label: report_binding
         description: >-
-          Report TECH_ON_LOGIC_COMPONENT (warning; draft context ctx.isImplementationDraft(impl))
-          naming impl.id, the name of each technology in impl.technologies (technology.label),
-          comp.id and comp.componentType: for a Portal, the data-layer technologies it binds that a
-          data-layer component binds too, and that a Portal is the transport seam, binding only the
+          Report EXTERNAL_ON_LOGIC_COMPONENT (warning; draft context
+          ctx.isImplementationDraft(impl)) naming impl.id, each reach as written, comp.id and
+          comp.componentType: for a Portal, the external systems it reaches that a data-layer
+          component reaches too, and that a Portal is the transport seam, reaching only the
           framework that serves its endpoints; for any other stereotype, the data-layer seam to
           extract.
         type: local
@@ -846,9 +848,9 @@ methods:
         description: This implementation is processed.
         type: local
     symbol: check
-    exportedVia: technologyBindingRule
-  - name: technologyBoundaries
-    sourcePath: src/core/rules/heuristic/technology-boundaries.ts
+    exportedVia: externalBindingRule
+  - name: externalBoundaries
+    sourcePath: src/core/rules/heuristic/external-boundaries.ts
     narrative:
       - stepNumber: 1
         label: ownership_helpers
@@ -862,12 +864,14 @@ methods:
       - stepNumber: 2
         label: declarations
         description: >-
-          Gather the declarations: for every implementation that declares at least one technology
-          and whose contract's component resolves and is not abstract (a dangling contract declares
-          nothing - the hierarchy rule reports it; an abstraction declares no technology,
-          abstraction-shape reporting it), one entry per declared technology, carrying that
-          component, the technology's name (technology.label) and the tokens it is matched by
-          (technology.tokens: its declared `matches`, else its name).
+          Gather the declarations: for every implementation that declares at least one reach and
+          whose contract's component resolves and is not abstract (a dangling contract declares
+          nothing - the hierarchy rule reports it; an abstraction reaches nothing, abstraction-shape
+          reporting it), one entry per reach, carrying that component, its project
+          (ctx.projectOf(impl.id)), the entry id (external_reach.read) and the tokens of the
+          catalogue entry its project's catalogue holds under that id (ctx.externalSystemOf(impl.id,
+          id), external_system.tokens). A reach whose entry the catalogue lacks carries no tokens:
+          external-reaches reports it.
         type: local
       - stepNumber: 3
         label: scope_of
@@ -880,12 +884,12 @@ methods:
       - stepNumber: 4
         label: homes_init
         description: >-
-          Initialize homes (a Map from a normalized technology key to {label, match,
+          Initialize homes (a Map from the project and the entry id to {label, project, match,
           ownerComponents, scope}).
         type: local
       - stepNumber: 5
         label: declaration_loop
-        description: Register every declared token in the homes index.
+        description: Register every declared reach in the homes index.
         type: loop
         loopKind: forEach
         over: the declarations
@@ -895,15 +899,12 @@ methods:
         description: >-
           matchers = makeMatcher(token) for each of the declaration's tokens, keeping the non-null
           ones (a token that normalizes to 3+ significant characters is policeable); key = the
-          normalized fused form of the technology's NAME, so two declarations of one technology
-          share a home whichever notation and tokens each declares; fetch or create homes.get(key)
-          as {label: name, match: a text matches when any of the home's matchers does,
-          ownerComponents: [], scope: []}, add this declaration's matchers to the home, add comp.id
-          to its ownerComponents and merge scopeOf(comp) into its scope — whether or not this
-          declaration's own tokens police anything, since a component binding the technology is
-          inside its home either way — and homes.set(key, home). A technology whose name is also a
-          word the tree uses for something else (a package named after the file format it reads)
-          declares `matches`, and its name is then never matched at all.
+          declaration's project and entry id, so two reaches of one entry in one project share a
+          home whatever versions they name, and one project's reach never widens another's home;
+          fetch or create homes.get(key) as {label: the entry id, project, match: a text matches
+          when any of the home's matchers does, ownerComponents: [], scope: []}, add this
+          declaration's matchers to the home, add comp.id to its ownerComponents and merge
+          scopeOf(comp) into its scope, and homes.set(key, home).
         type: local
       - stepNumber: 7
         label: homes_empty_guard
@@ -911,14 +912,12 @@ methods:
           Branch on whether there is anything to police at all: drop every home none of whose
           declarations brought a policeable token
         type: branch
-        condition: no home has a matcher (no implementation declared a policeable technology)
+        condition: no home has a matcher (no implementation reaches a catalogue entry with policeable tokens)
         onFalseStep: 9
       - stepNumber: 8
-        description: >-
-          Return early: no implementation declared a policeable technology, so there is nothing
-          further to check.
+        description: 'Return early: nothing to police.'
         type: return
-        outcome: no technologies declared - nothing to police
+        outcome: no reaches declared - nothing to police
       - stepNumber: 9
         label: define_owners_desc
         description: 'Define ownersDesc(home): the quoted, comma-joined list of home.ownerComponents.'
@@ -926,15 +925,18 @@ methods:
       - stepNumber: 10
         label: home_loop
         description: >-
-          For each registered technology home, scan the whole spec tree for contract exposure and
-          boundary leakage.
+          For each registered home, scan the specs of the home's own project for contract exposure
+          and boundary leakage: a spec of another project (ctx.projectOf differs) is never judged
+          against it.
         type: loop
         loopKind: forEach
         over: homes.values()
         endStep: 22
       - stepNumber: 11
         label: vendor_intf_loop
-        description: For every interface, check whether its contract identifiers name this technology.
+        description: >-
+          For every interface of the home's project, check whether its contract identifiers name
+          this external system.
         type: loop
         loopKind: forEach
         over: ctx.interfaces
@@ -944,14 +946,16 @@ methods:
         description: >-
           offending = the names of intf.methods whose contractIdentifiers (name, signature, returns,
           each param's name/type, and any endpoint values) match home; when offending is non-empty,
-          report VENDOR_NAME_IN_CONTRACT (warning; draft context
+          report EXTERNAL_NAME_IN_CONTRACT (warning; draft context
           ctx.isComponentDraft(intf.component) or intf.status being 'draft' or 'design') naming
-          intf.id, home.label, offending and ownersDesc(home). ALL interfaces are scanned, including
-          the owning component's own: the contract is the swap seam.
+          intf.id, home.label, offending and ownersDesc(home). ALL interfaces of the project are
+          scanned, including the owning component's own: the contract is the swap seam.
         type: local
       - stepNumber: 13
         label: leak_comp_loop
-        description: For every component outside the owning scope, scan its surfaces for the technology's name.
+        description: >-
+          For every component of the home's project outside the owning scope, scan its surfaces for
+          the system's tokens.
         type: loop
         loopKind: forEach
         over: ctx.components
@@ -960,15 +964,17 @@ methods:
         label: comp_leak_check
         description: >-
           When comp.id is outside home.scope, check its surfaces (id/name, description, dependsOn,
-          owns, basePath) for a match against home — the description only when comp is no technology
-          seam (Adapter, Store, Registry, Index or Observer): a seam's prose names a technology
-          about its own realization, which is no binding; when any surface matches, report
-          TECH_LEAKAGE (warning; draft context ctx.isComponentDraft(comp.id)) naming comp.id,
+          owns, basePath) for a match against home — the description only when comp is no seam
+          (Adapter, Store, Registry, Index or Observer): a seam's prose names an external system
+          about its own realization, which is no reach; when any surface matches, report
+          EXTERNAL_LEAKAGE (warning; draft context ctx.isComponentDraft(comp.id)) naming comp.id,
           home.label, the matched surfaces and ownersDesc(home).
         type: local
       - stepNumber: 15
         label: leak_sub_loop
-        description: For every subsystem outside the owning scope, scan its identity and description.
+        description: >-
+          For every subsystem of the home's project outside the owning scope, scan its identity and
+          description.
         type: loop
         loopKind: forEach
         over: ctx.subsystems
@@ -977,12 +983,14 @@ methods:
         label: sub_leak_check
         description: >-
           When sub.id is outside home.scope and home matches '${sub.id} ${sub.name}
-          ${sub.description}', report TECH_LEAKAGE (warning; draft context sub.status being 'draft'
-          or 'design') naming sub.id, home.label and ownersDesc(home).
+          ${sub.description}', report EXTERNAL_LEAKAGE (warning; draft context sub.status being
+          'draft' or 'design') naming sub.id, home.label and ownersDesc(home).
         type: local
       - stepNumber: 17
         label: leak_intf_loop
-        description: For every interface outside the owning scope, scan its prose descriptions.
+        description: >-
+          For every interface of the home's project outside the owning scope, scan its prose
+          descriptions.
         type: loop
         loopKind: forEach
         over: ctx.interfaces
@@ -990,18 +998,18 @@ methods:
       - stepNumber: 18
         label: intf_leak_check
         description: >-
-          When intf.id is outside home.scope and intf.component is no technology seam, and home
-          matches the joined prose of intf.description and every method's description, report
-          TECH_LEAKAGE (warning; draft context ctx.isComponentDraft(intf.component) or intf.status
-          being 'draft' or 'design') naming intf.id, home.label and ownersDesc(home). Prose INSIDE
-          the owning scope may name the tech - that is honest documentation, not coupling - and so
-          may a seam's contract prose about its own realization.
+          When intf.id is outside home.scope and intf.component is no seam, and home matches the
+          joined prose of intf.description and every method's description, report EXTERNAL_LEAKAGE
+          (warning; draft context ctx.isComponentDraft(intf.component) or intf.status being 'draft'
+          or 'design') naming intf.id, home.label and ownersDesc(home). Prose INSIDE the owning
+          scope may name the system - that is honest documentation, not coupling - and so may a
+          seam's contract prose about its own realization.
         type: local
       - stepNumber: 19
         label: leak_impl_loop
         description: >-
-          For every implementation outside the owning scope, scan its description, source files and
-          narrative.
+          For every implementation of the home's project outside the owning scope, scan its
+          description, source files and narrative.
         type: loop
         loopKind: forEach
         over: ctx.implementations
@@ -1011,17 +1019,17 @@ methods:
         description: >-
           When this implementation's id is outside home.scope, match home against
           implementationText(impl): its source files and, for every narrative step, its
-          targetComponent/targetMethod; and, unless the implementation realizes a technology seam's
-          contract, its description, every method's intent and every step's
+          targetComponent/targetMethod; and, unless the implementation realizes a seam's contract,
+          its description, every method's intent and every step's
           description/condition/over/on/outcome/error with every case value / catch error. On a
-          match, report TECH_LEAKAGE (warning; draft context ctx.isImplementationDraft(impl)) naming
-          the implementation's id, home.label and ownersDesc(home).
+          match, report EXTERNAL_LEAKAGE (warning; draft context ctx.isImplementationDraft(impl))
+          naming the implementation's id, home.label and ownersDesc(home).
         type: local
       - stepNumber: 21
         label: leak_type_loop
         description: >-
-          For every type - no owning exemption applies to shared type space - scan its shape for the
-          technology's name.
+          For every type of the home's project - no owning exemption applies to shared type space -
+          scan its shape for the system's tokens.
         type: loop
         loopKind: forEach
         over: ctx.types
@@ -1030,11 +1038,11 @@ methods:
         label: type_leak_check
         description: >-
           Gather parts = t.id, t.name, t.description, every field's name/type, every method's
-          name/signature/returns; when home matches the joined parts, report TECH_LEAKAGE (warning)
-          naming t.id, home.label and ownersDesc(home).
+          name/signature/returns; when home matches the joined parts, report EXTERNAL_LEAKAGE
+          (warning) naming t.id, home.label and ownersDesc(home).
         type: local
     symbol: check
-    exportedVia: technologyRule
+    exportedVia: externalBoundariesRule
   - name: signatureSourceSuggestions
     sourcePath: src/core/rules/heuristic/signature-source-suggestions.ts
     narrative:
@@ -1145,4 +1153,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-11-30T23:56:47.041Z'
+updatedAt: '2026-12-02T17:35:30.999Z'

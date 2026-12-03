@@ -45,6 +45,8 @@ export {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
+  // `wairon doctor` (spec_maintenance_portal retireTechnologies): wairon 6's technologies into reaches and catalogue entries.
+  retireTechnologies,
   // `wairon doctor --fix` (spec_maintenance_portal relocateAllows).
   relocateAllows,
   renderDiagram,

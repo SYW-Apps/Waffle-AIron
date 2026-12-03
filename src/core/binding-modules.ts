@@ -7,7 +7,7 @@ import * as path from 'path';
 // consumer's code spells another project's names. A binding module is a
 // declaration file — signatures and shapes, no logic — so it is read by its
 // syntax, without the compiler (which stays the source analysis adapter's
-// technology): comments blanked (a doc comment's `alias::name` kept for the
+// external system): comments blanked (a doc comment's `alias::name` kept for the
 // declaration it precedes), strings skipped, brackets balanced. TypeScript and
 // JavaScript only; any other language is answered `unsupported`, never guessed.
 // ---------------------------------------------------------------------------

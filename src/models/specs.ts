@@ -2,6 +2,7 @@ import { z } from 'zod';
 // The zod 3 wording of refused values, set before any parse (models/zod-messages.ts).
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
+import { readReach, type ExternalReach } from './external-systems.js';
 import { fieldTypeRefs, methodTypeRefs, qualifiedTypeId, resolveTypeRef, signatureTypeRefs } from './type-references.js';
 
 // ---------------------------------------------------------------------------
@@ -1614,38 +1615,6 @@ export function claimSite(claim: CallClaim): string {
   return claim.step !== undefined ? `step ${claim.step}` : 'a declared call';
 }
 
-/**
- * technology — one entry of an implementation's `technologies`: a vendor,
- * engine, library or service someone else builds, behind the contract that
- * keeps it swappable — never this system's own code. A bare name (`mysql`) is
- * also the token the technology-boundaries rule matches, wherever the word
- * appears; `{ name, matches }` is for a name that is no usable marker of the
- * technology. The `yaml` package is named after the file format the whole tree
- * talks about, so its bare name reported every mention of the format as leaked
- * vendor text. `matches` names the tokens that DO mark it and nothing else —
- * a package or crate name, one of its API's own identifiers — never an intent
- * word the design uses anyway (`send_command`, `store`), and only those are
- * policed. The name stays the label.
- */
-export const TechnologySchema = z.union([
-  z.string().min(1),
-  z.object({
-    name: z.string().min(1),
-    matches: z.array(z.string().min(1)).min(1),
-  }).strict(),
-]);
-export type Technology = z.infer<typeof TechnologySchema>;
-
-/** technology.label — the technology's name, whichever form the entry is written in. */
-export function technologyName(tech: Technology): string {
-  return typeof tech === 'string' ? tech : tech.name;
-}
-
-/** technology.tokens — what the technology-boundaries rule matches: the declared `matches`, else the name. */
-export function technologyTokens(tech: Technology): string[] {
-  return typeof tech === 'string' ? [tech] : [...tech.matches];
-}
-
 export const ImplementationSpecSchema = z.object({
   id: SpecIdSchema,
   name: DisplayNameSchema,
@@ -1673,17 +1642,18 @@ export const ImplementationSpecSchema = z.object({
    */
   bindings: z.array(z.string()).optional(),
   /**
-   * External technologies (vendor, engine, SDK, service) this implementation
-   * binds to — e.g. ["mysql"], ["sendgrid"] — third-party, never the project's
-   * own code. `matches` tokens must be distinctive (package or API
-   * identifiers), never generic intent words such as `send_command`. Declaring one makes this
-   * component's ownership tree the technology's home: references anywhere
-   * outside it are flagged (TECH_LEAKAGE), contract identifiers must stay
-   * intent-language (VENDOR_NAME_IN_CONTRACT), and only data-layer
-   * stereotypes should bind tech directly (TECH_ON_LOGIC_COMPONENT). An entry
-   * is a bare name or `{ name, matches }` (see TechnologySchema).
+   * The external systems this implementation's code reaches — each a catalogue
+   * entry id, `<id>@<version>` when the entry lists versions (readReach reads
+   * one): third-party, never the project's own code. The manifest line of the
+   * realization, declared here rather than on the component because two
+   * realizations of one contract reach different systems. Declaring one makes
+   * this component's ownership tree the system's home in this project: its
+   * tokens referenced anywhere outside it are flagged (EXTERNAL_LEAKAGE),
+   * contract identifiers must stay intent-language (EXTERNAL_NAME_IN_CONTRACT),
+   * and only data-layer stereotypes should reach one directly
+   * (EXTERNAL_ON_LOGIC_COMPONENT). Never derived from narrative steps.
    */
-  technologies: z.array(TechnologySchema).optional(),
+  reaches: z.array(z.string().min(1)).optional(),
   /**
    * The parameter names THIS realization takes BEFORE the ones its contract
    * declares — a config object, a data root, the transport handles a portal is
@@ -2109,7 +2079,7 @@ export const DESIGN_VIEW_FIELDS = {
   implementation: {
     linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'conformance', 'createdAt', 'updatedAt'],
     readiness: ['status'],
-    design: ['id', 'name', 'description', 'contract', 'technologies', 'methods', 'detail', 'previousIds', 'lint', 'ext'],
+    design: ['id', 'name', 'description', 'contract', 'reaches', 'methods', 'detail', 'previousIds', 'lint', 'ext'],
   },
   implementationMethod: {
     linkage: ['sourcePath', 'symbol', 'exportedVia', 'conformance'],
@@ -2178,7 +2148,7 @@ function eachOf<T>(items: T, project: (item: unknown) => unknown): T {
  * its own sourcePath, simPath, injectedParams and conformance tier, each
  * method's sourcePath, symbol, exportedVia and conformance tier, and the
  * readiness (status) and the timestamps left out. Everything else — the
- * contract, technologies, the detail dial, each method's narrative, intent and
+ * contract, reaches, the detail dial, each method's narrative, intent and
  * calls, the rename trace, lint, ext — stays. Pure: a sourcePath added, moved
  * or removed, or a status promoted, never changes it. Reads a stored (raw)
  * spec as readily as a loaded one.
@@ -2187,6 +2157,14 @@ export function implementationDesignView<T extends object>(impl: T): T {
   const view = withoutFields(impl, outOfApproval('implementation')) as Record<string, unknown>;
   if ('methods' in view) view.methods = eachOf(view.methods, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.implementationMethod.linkage));
   return view as T;
+}
+
+/**
+ * implementation_spec.externalReaches — every reach this implementation
+ * declares, read, in declared order; empty when it declares none. Pure.
+ */
+export function implementationReaches(impl: Pick<ImplementationSpec, 'reaches'>): ExternalReach[] {
+  return (impl.reaches ?? []).map(readReach);
 }
 
 /**

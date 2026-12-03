@@ -12,7 +12,7 @@ import {
 // through an Orchestrator verb declaring no effect (solo-app, platform), a
 // node:http handler's imposed parameters (lib-and-app R6-17) — and the two
 // misses: a parameter rename under an external type (lib-and-app R6-19) and a
-// technology import moved into a helper module (platform).
+// external system import moved into a helper module (platform).
 //
 // Every shape runs with its control. Fixture: Habitly — Portal habit_portal ->
 // Orchestrator habit_orchestrator -> Store habit_store (addCheckIn write, find
@@ -149,14 +149,14 @@ describe('r6 (lib-and-app R6-19): a rename under an EXTERNAL parameter type', ()
   });
 });
 
-describe('r6 (platform): a technology import moved into a helper module', () => {
+describe('r6 (platform): an external system import moved into a helper module', () => {
   const DB = "import { Client } from 'pg';\nexport const db = new Client();\n";
 
-  it('the Portal imports src/db.ts, which imports pg → TECH_LEAKAGE_IN_CODE naming the hop', async () => {
+  it('the Portal imports src/db.ts, which imports pg → EXTERNAL_LEAKAGE_IN_CODE naming the hop', async () => {
     const r = await sb.run(['validate'], habits({
       postgres: true, portal: portalFile({ field: NO_FIELD, head: "import { db } from './db.js';", body: 'void db;' }), files: { 'src/db.ts': DB },
     }));
-    expect(r.all, transcript(r)).toMatch(/\[TECH_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts"[^\n]*imports "pg" through "src\/db\.ts"[^\n]*whose home is habit_store/);
+    expect(r.all, transcript(r)).toMatch(/\[EXTERNAL_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts"[^\n]*imports "pg" through "src\/db\.ts"[^\n]*whose home is habit_store/);
   });
   it('control — only the Store, the home, imports the helper: nothing', async () => {
     const r = await sb.run(['validate'], habits({
@@ -164,6 +164,6 @@ describe('r6 (platform): a technology import moved into a helper module', () => 
       store: "import { db } from './db.js';\nexport class HabitStore {\n  addCheckIn(id: string): string { void db; return id; }\n  find(id: string): string { return id; }\n}\n",
       files: { 'src/db.ts': DB },
     }));
-    expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
   });
 });

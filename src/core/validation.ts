@@ -1,6 +1,10 @@
 import { AgentRecord } from '../models/agent.js';
 import { ProjectConfig, RulesConfig } from '../models/project.js';
 import { Registry } from '../models/registry.js';
+import * as path from 'path';
+import type { CatalogueRead } from '../models/external-systems.js';
+import { implementationReaches } from '../models/specs.js';
+import { compareOrdinal } from '../utils/canonical-json.js';
 
 // validator_core_adapter and validator_surfaces_adapter: every name this
 // validator takes from another subsystem lands on the adapter's own module,
@@ -23,6 +27,7 @@ import {
   settledSpecPaths,
   readLockRecord,
   loadProjectVariants,
+  readCatalogue,
   resolveSubsystemExports,
   resolveProjectExports,
   projectFamily,
@@ -986,6 +991,14 @@ function runOwnersGate(
     const memberTables = family.nodes
       .filter((n) => n.namespace !== '')
       .map((n) => resolveProjectExports(n.namespace));
+    // Step 40: each project's catalogue of external systems, read once per
+    // project — the bound project's, and each member project's at its root (a
+    // part's subsystems belong to its project's node, which reads for it).
+    const catalogues = new Map(
+      family.nodes
+        .filter((n) => !n.pathExternal)
+        .map((n) => [n.namespace, n.namespace === '' ? readCatalogue() : readCatalogue(n.directory)] as const),
+    );
     const producers = new Set(family.references.filter((r) => r.consumer === '').map((r) => r.producer));
     const exportUsages = [...producers].map((producer) => exportUsage('', producer));
     // Step 45: what the scan's signature resolution recorded — the loaded
@@ -1014,6 +1027,7 @@ function runOwnersGate(
       scopeSubsystem,
       extensions,
       variants: loadProjectVariants(),
+      catalogues,
       // Every subsystem's resolved export table, then the project's: the
       // export-tables rule judges the problems the resolver met.
       exportTables: [
@@ -1273,9 +1287,19 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
   const sequence = ruleSequence();
   const skipped = sequence.filter((r) => r.needsWholeTree);
   const knownCodes = new Set([...knownIssueCodes().map((rc) => rc.code), ...extensions.assertions.map((a) => a.fullCode)]);
+  // A part has no catalogue of its own: it reads its project's, at the parent's root its partOf names.
+  const partCatalogues = new Map<string, CatalogueRead>();
+  if (config.partOf?.path !== undefined) {
+    try {
+      partCatalogues.set('', readCatalogue(path.resolve(root, config.partOf.path)));
+    } catch {
+      // The parent is unreadable: the part reads an empty catalogue, and the pinned-parent findings say why.
+    }
+  }
   const ctx = buildRuleContext({
     system, ...all, rules, projectType, scopeSubsystem, extensions,
     variants: loadProjectVariants(),
+    catalogues: partCatalogues,
     exportTables: [],
     projectFamily: projectFamily(),
     exportUsages: [],
@@ -1404,7 +1428,13 @@ export function validateAsCompleteFresh(options?: ValidationOptions): Validation
   // Steps 15-16: the code half summarized apart, with the analyzer that took
   // it — never removed from the issues; the lock partitions with designOnly.
   const sequence = ruleSequence();
-  const doctrineDigest = analyzerDigest(sequence, { rules: options?.rules ?? projectRules() });
+  // Step 16: the packages the reached own catalogue entries declare are code tuning too.
+  let catalogue: Pick<GateConfig, 'catalogueFolder' | 'externalSystems'> = {};
+  try {
+    const config = loadProjectConfig();
+    if (config) catalogue = catalogueGateOf(config);
+  } catch { /* a configuration that fails its schema: no catalogue tuning */ }
+  const doctrineDigest = analyzerDigest(sequence, { rules: options?.rules ?? projectRules(), ...catalogue });
   return { ...result, validatorVersion: WAIRON_VERSION, analysis: codeAnalysisOf(result, sequence, codeModel, doctrineDigest) };
 }
 
@@ -1515,7 +1545,7 @@ export function computeApprovalId(): StateId {
   scanAllSpecs();
   // Step 2: the own design identity, a member's specs never in it.
   const design = computeOwnDesignId();
-  // Steps 3-4: the project's configuration is its policy. A configuration
+  // Steps 3-5: the project's configuration is its policy. A configuration
   // that fails its schema contributes nothing, and the design identity still
   // stands on its own.
   let gate: GateConfig = {};
@@ -1529,17 +1559,37 @@ export function computeApprovalId(): StateId {
         // Only when declared: an undeclared network leaves the digest as it was.
         ...(config.network ? { network: config.network } : {}),
         selections: packSelectionsOf(config),
+        // Step 4: the catalogue its reaches resolve to.
+        ...catalogueGateOf(config),
       };
     }
   } catch { /* a configuration that fails its schema: an empty gate config */ }
-  // Steps 5-6: the built-in rules are read only to tell the code-judging severity overrides apart.
+  // Steps 6-7: the built-in rules are read only to tell the code-judging severity overrides apart.
   registerBuiltinRules();
   const builtin = ruleSequence();
-  // Steps 7-9: the identity, and each half of it on its own.
+  // Steps 8-10: the identity, and each half of it on its own.
   return {
     ...computeApprovalIdentity(design, builtin, gate),
     parts: approvalParts(design, builtin, gate),
   };
+}
+
+/**
+ * The catalogue half of the policy: the folder project.yaml names when it
+ * names one (a shared catalogue, whose content stays live), else the entries
+ * of the own catalogue the project's own implementations reach, in id order.
+ * Nothing when nothing is reached, so such a project keeps its identity.
+ */
+function catalogueGateOf(config: NonNullable<ReturnType<typeof loadProjectConfig>>): Pick<GateConfig, 'catalogueFolder' | 'externalSystems'> {
+  if (config.catalogue !== undefined) return { catalogueFolder: config.catalogue };
+  const reached = new Set(
+    loadImplementationSpecs()
+      .filter((impl) => !impl.id.includes('::'))
+      .flatMap((impl) => implementationReaches(impl).map((reach) => reach.system)),
+  );
+  if (reached.size === 0) return {};
+  const entries = readCatalogue().entries.filter((entry) => reached.has(entry.id));
+  return entries.length > 0 ? { externalSystems: [...entries].sort((a, b) => compareOrdinal(a.id, b.id)) } : {};
 }
 
 /** A configuration's pack selections as the policy states them: name, declared version, scope. */

@@ -749,5 +749,5 @@ rules:
 
 Narratives still carry full value: the detail dial (`full | calls-only |
 intent`) describes platform scenarios as well as code, `sourcePath` is
-simply omitted, and L4 `technologies` still fences vendor specifics (e.g.
+simply omitted, and L4 `reaches` (an entry of the catalogue of external systems) still fences vendor specifics (e.g.
 a datastore product) behind their owning Adapter/Store boundaries.

@@ -81,7 +81,7 @@ function seed(): string {
   } as never);
   saveSpec('implementation', {
     id: 'link_repository_impl', name: 'RepoImpl', description: 'repo impl', contract: 'ilink_repository',
-    technologies: ['postgres', 'redis'],
+    reaches: ['postgres', 'redis'],
     methods: [{ name: 'find', narrative: [] }], status: 'draft', createdAt: now, updatedAt: now,
   } as never);
   saveSpec('interface', {
@@ -215,10 +215,10 @@ describe('N2: deleting a container takes its subtree, and is refused while other
 describe('list edits: reorder, element-level reports, unset, and a dry run that is refused like the write', () => {
   it('applies a reorder of a plain list and of an identified list, and reports it', () => {
     seed();
-    const tech = updateSpecGated('implementation', 'link_repository_impl', { technologies: ['redis', 'postgres'] });
+    const tech = updateSpecGated('implementation', 'link_repository_impl', { reaches: ['redis', 'postgres'] });
     expect(tech.written).toBe(true);
-    expect(tech.changes).toEqual([expect.objectContaining({ path: 'technologies', change: 'reordered' })]);
-    expect((loadSpec('implementation', 'link_repository_impl') as { technologies: string[] }).technologies).toEqual(['redis', 'postgres']);
+    expect(tech.changes).toEqual([expect.objectContaining({ path: 'reaches', change: 'reordered' })]);
+    expect((loadSpec('implementation', 'link_repository_impl') as { reaches: string[] }).reaches).toEqual(['redis', 'postgres']);
     const req = updateSpec('system', 'system', { globalRequirements: ['three', 'two', 'one'] });
     expect(req.changes.map((c) => c.change)).toEqual(['reordered']);
     const bounds = updateSpec('system', 'system', { boundaries: [{ name: 'second' }, { name: 'first' }] });
@@ -245,7 +245,7 @@ describe('list edits: reorder, element-level reports, unset, and a dry run that 
   it('a dry run is refused exactly when the write is (an object in a plain list, an unset required field)', () => {
     seed();
     for (const [kind, id, delta] of [
-      ['implementation', 'link_repository_impl', { technologies: [{ name: 'redis', role: 'store', version: '7' }] }],
+      ['implementation', 'link_repository_impl', { reaches: [{ name: 'redis', role: 'store', version: '7' }] }],
       ['system', 'system', { unset: ['vision'] }],
     ] as const) {
       let dry = '';
@@ -269,8 +269,8 @@ describe('property: a dry run and the write give the same verdict and the same r
     () => ['system', 'system', { globalRequirements: [{ value: 'nine', action: 'delete' }] }],
     () => ['system', 'system', { unset: ['vision'] }],
     () => ['system', 'system', { boundaries: [{ name: 'second' }, { name: 'first' }] }],
-    () => ['implementation', 'link_repository_impl', { technologies: [{ name: 'x' }] }],
-    () => ['implementation', 'link_repository_impl', { technologies: [{ value: 'redis', action: 'delete' }, 'kafka'] }],
+    () => ['implementation', 'link_repository_impl', { reaches: [{ name: 'x' }] }],
+    () => ['implementation', 'link_repository_impl', { reaches: [{ value: 'redis', action: 'delete' }, 'kafka'] }],
     () => ['component', 'link_workflow', { unset: ['dependsOn'] }],
     () => ['component', 'link_workflow', { dependsOn: ['link_store'] }],
     () => ['component', 'stats_portal', { dependsOn: ['hit_store'] }],

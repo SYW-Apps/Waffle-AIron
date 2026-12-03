@@ -1,0 +1,90 @@
+kind: value-object
+id: external_system
+name: ExternalSystem
+description: >-
+  One catalogue entry: something the design reaches but does not build — a library, a service, a
+  partner's system, a program it runs — defined once, so every implementation that reaches it names
+  the same entry. Stored one file per entry, `<id>.yaml`, in the project's catalogue folder. wairon
+  records what the system is and who reaches it, never its insides: nothing is fetched, pinned or
+  diffed. Its tokens are what the leakage and contract checks police, defined here once instead of
+  on each implementation, and they must be distinctive identifiers — a package or crate name, one of
+  its API's own identifiers — never an intent word the design uses anyway. Never this project's own
+  code: a subsystem or a wairon project is never a catalogue entry.
+fields:
+  - name: id
+    type: string
+    description: >-
+      The entry's id, the name a reach declares (`postnl`, `postnl@v5`): lower case, letters, digits
+      and `-` or `_`, and the file's name
+    optional: false
+  - name: name
+    type: string
+    description: Its display name (PostNL Shipping API)
+    optional: false
+  - name: kind
+    type: external_system_kind
+    description: What kind of software it is
+    optional: false
+  - name: docs
+    type: string
+    description: A link to its documentation
+    optional: true
+  - name: matches
+    type: list<string>
+    description: >-
+      The tokens that mark it in design text, at least one when given, each distinctive of the
+      system. Absent, the id is the one token. Each is matched identifier-aware, 3+ significant
+      characters, a multi-word token matching consecutive words
+    optional: true
+  - name: packages
+    type: list<string>
+    description: >-
+      The package names its code is imported by, which the code twin of the leakage rule compares an
+      import's package name with (beside its tokens, the built-in table and what loaded packs
+      contribute under its id)
+    optional: true
+  - name: versions
+    type: list<external_system_version>
+    description: Its named versions, oldest first. When it lists any, a reach must name one
+    optional: true
+methods:
+  - name: tokens
+    signature: 'tokens(): list<string>'
+    params: []
+    returns: list<string>
+    description: >-
+      The tokens the leakage and contract checks match for this entry: its `matches` when it
+      declares them, else its id alone.
+    symbol: externalSystemTokens
+  - name: packages
+    signature: 'packages(contributed: map<string, list<string>>): list<string>'
+    params:
+      - name: contributed
+        type: map<string, list<string>>
+        description: Package names loaded packs contribute, keyed by entry id
+    returns: list<string>
+    description: >-
+      The package names the code twin of the leakage rule (EXTERNAL_LEAKAGE_IN_CODE) compares an
+      import's package name with, lower-cased and de-duplicated: the entry's tokens and its
+      `packages`, then the curated built-in table's packages for its id or name
+      (src/models/technology-packages.ts — the common Node drivers of postgres, mysql, redis,
+      mongodb, sqlite, kafka and rabbitmq, each named by the system's usual spellings; an HTTP
+      client is never an external system), then the packages `contributed` lists under its id (what
+      loaded packs contribute). Pure: the contributions are handed in.
+    sourcePath: src/models/technology-packages.ts
+    symbol: externalSystemPackages
+  - name: version
+    signature: 'version(label: string): external_system_version?'
+    params:
+      - name: label
+        type: string
+        description: The version label a reach names
+    returns: external_system_version?
+    description: >-
+      The listed version with this label, matched exactly; none when the entry lists no such
+      version.
+    symbol: externalSystemVersion
+sourcePath: src/models/external-systems.ts
+symbol: ExternalSystem
+createdAt: '2026-12-02T17:33:07.220Z'
+updatedAt: '2026-12-02T17:33:07.871Z'

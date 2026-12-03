@@ -4,11 +4,8 @@ description: 'File reads of the deployment-side inputs: a bindings document and 
 contract: inetwork_file_adapter
 sourcePath: src/network/adapters/files.ts
 simPath: tests/network/network-gate.test.ts
-technologies:
-  - name: yaml
-    matches:
-      - yaml package
-      - parseDocument
+reaches:
+  - yaml
 methods:
   - name: readBindings
     narrative: []
@@ -27,4 +24,4 @@ methods:
       number; nothing is half-read.
 status: complete
 createdAt: '2026-10-06T13:11:40.982Z'
-updatedAt: '2026-10-31T23:30:37.415Z'
+updatedAt: '2026-12-02T22:21:23.206Z'

@@ -217,6 +217,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: loadGroupSpecs
+  - name: readCatalogue
+    narrative:
+      - stepNumber: 1
+        description: Call readCatalogue on the project config portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: readCatalogue
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-21T16:08:34.244Z'
+updatedAt: '2026-12-02T17:40:49.368Z'

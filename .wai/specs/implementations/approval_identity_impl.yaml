@@ -24,23 +24,28 @@ methods:
           config WITHOUT its code-conformance tuning (rules.conformance, and every
           rules.sddRuleSeverity override of a code collected in step 1) — the design severity
           overrides, complexity caps and design depth stay; the composition block; the network
-          declaration; and the pack selections projected by name, declared version (null when
-          absent) and scope, sorted by name, version and scope. A selection is what the project
-          chose; what it resolves to is a build input and is not read here
+          declaration; the pack selections projected by name, declared version (null when absent)
+          and scope, sorted by name, version and scope; and the catalogue policy: the named folder
+          (catalogueFolder) and each reached own entry projected to {id, tokens} — the entry's
+          tokens lower-cased, deduplicated and codepoint-sorted, entries sorted by id; its name,
+          kind, docs, versions and packages are not read. A selection is what the project chose;
+          what it resolves to is a build input and is not read here
         type: local
       - stepNumber: 3
         description: >-
           Digest with sha256, in hex, the canonical form of {design: the own design identity's
-          digest, policy: {projectType, rules, composition, network when declared, selections}}:
-          object keys sorted recursively, serialized as JSON. The network key is LEFT OUT when the
-          project declares no network, never written as null
+          digest, policy: {projectType, rules, composition, network when declared, selections,
+          catalogue when stated}}: object keys sorted recursively, serialized as JSON. The network
+          key is LEFT OUT when the project declares no network, and the catalogue key when the gate
+          config has neither a named folder nor a reached own entry, never written as null — a
+          project reaching nothing keeps the identity it had
         type: local
       - stepNumber: 4
         description: >-
           Return the approval identity {algorithm: 'sha256+design+policy', digest}. The built-in
-          rules, the wairon version, the packs' content, the consumed contracts and the members are
-          not in it: a release, a pack update, a re-pin or a member's re-lock never re-opens an
-          approval
+          rules, the wairon version, the packs' content, the consumed contracts, the members and a
+          shared catalogue's entries are not in it: a release, a pack update, a re-pin, a member's
+          re-lock or a shared catalogue's edit never re-opens an approval
         type: return
         outcome: StateId (the approval identity)
     symbol: computeApprovalIdentity
@@ -53,14 +58,17 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Take the project's code-conformance tuning: gate.rules.conformance, and the
+          Take the project's code-conformance tuning: gate.rules.conformance, the
           rules.sddRuleSeverity overrides of the codes the code-judging rules declare (sorted by
-          code); each null or empty when absent
+          code), and the reached own entries' declared packages (external_system.packages as
+          written, never the built-in table or a pack's), lower-cased, deduplicated and
+          codepoint-sorted, keyed by entry id; each null or empty when absent
         type: local
       - stepNumber: 3
         description: >-
           Digest with sha256, in hex, the canonical form of {rules: the projected code rules,
-          conformance: the conformance tuning, severities: the code-judging severity overrides}, and
+          conformance: the conformance tuning, severities: the code-judging severity overrides,
+          packages: the reached entries' packages — the key LEFT OUT when none declares any}, and
           return it
         type: return
         outcome: doctrine digest (hex)
@@ -71,17 +79,18 @@ methods:
         description: >-
           Project the policy exactly as compute does, and split the payload into its halves: the own
           design digest; the project type with the design rule config; the composition block; the
-          network declaration when one is declared; the pack selections. design, rules, composition
-          and network keep the projection the wairon 6 gate parts of the same names had, so an
-          upgrade compares them with a wairon 6 record's parts directly
+          network declaration when one is declared; the pack selections; the catalogue policy when
+          one is stated. design, rules, composition and network keep the projection the wairon 6
+          gate parts of the same names had, so an upgrade compares them with a wairon 6 record's
+          parts directly
         type: local
       - stepNumber: 2
         description: 'Digest each half on its own: sha256 over its canonical form, in hex'
         type: local
       - stepNumber: 3
         description: >-
-          Answer the digests keyed design, rules, composition, network (only when declared) and
-          selections
+          Answer the digests keyed design, rules, composition, network (only when declared),
+          selections and catalogue (only when stated)
         type: return
         outcome: map<string, string>
     symbol: approvalParts
@@ -93,7 +102,7 @@ methods:
           languages, its patterns by id and version, its guarantee tokens, its assertions by
           fullCode, and its rules by name, each with its codes and default severities — every list
           codepoint-sorted. Leave out its skills and instructions (agent-facing prose that cannot
-          change a verdict) and its technology packages (they feed only code findings)
+          change a verdict) and its external system packages (they feed only code findings)
         type: local
       - stepNumber: 2
         description: Digest each pack's projection with sha256, in hex, over its canonical form
@@ -108,4 +117,4 @@ previousIds:
   - gate_identity_impl
 status: complete
 createdAt: '2026-09-15T17:55:53.605Z'
-updatedAt: '2026-11-19T21:53:24.646Z'
+updatedAt: '2026-12-02T21:08:34.279Z'

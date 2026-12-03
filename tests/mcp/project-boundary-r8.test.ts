@@ -46,7 +46,7 @@ function files(dir: string): string[] {
 /** The tools that write a project's own specs, other than the family migrations and the member and external declarations. */
 const NOT_SPEC_AUTHORING = new Set([
   'sdd_add_member', 'sdd_move_member', 'sdd_rename_project', 'sdd_rename_member_alias', 'sdd_add_external',
-  'sdd_update_external', 'sdd_set_network',
+  'sdd_update_external', 'sdd_set_network', 'sdd_set_external_system', 'sdd_remove_external_system',
   // The project configuration tools write .wai/project.yaml, never a spec.
   'sdd_update_rules', 'sdd_carry_findings', 'sdd_configure_project', 'sdd_update_member',
 ]);

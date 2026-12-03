@@ -960,8 +960,7 @@ function detailSection(record: AgentRecord): string | null {
 }
 
 /**
- * The language a record's implementations are written in: a technology they
- * bind that names a language a dialect is shipped for, else the language their
+ * The language a record's implementations are written in: the language their
  * source files are analyzed as. Undefined when the record implements nothing
  * (the architect, a delegating member owner) or no file names a language.
  */
@@ -969,12 +968,6 @@ function implementationLanguage(record: AgentRecord): string | undefined {
   const owned = new Set(record.ownedPaths);
   const implementations = loadImplementationSpecs()
     .filter((impl) => implementationSourceFiles(impl).some((file) => owned.has(file)));
-  for (const impl of implementations) {
-    for (const technology of impl.technologies ?? []) {
-      const name = typeof technology === 'string' ? technology : technology.name;
-      if (typeMappingFor(name)) return name.toLowerCase();
-    }
-  }
   for (const impl of implementations) {
     for (const file of implementationSourceFiles(impl)) {
       const language = languageOfSourcePath(file);
@@ -1256,7 +1249,7 @@ function abstractionBrief(record: AgentRecord): { section: string; readPaths: st
       const implementers = chain.implementersOf(comp.id).filter((id) => byId.has(id));
       const named = files.length > 0 ? ` in ${files.map((f) => `\`${f}\``).join(', ')}` : ` (the file is not named yet; name the type \`${abstractionTypeName(comp)}\` when you write it)`;
       const inTurn = above.length > 0 ? ` It implements ${above.map((c) => `\`${c.id}\``).join(', ')} in turn: its declaration states every method of each itself, since nothing inherits.` : '';
-      lines.push(`- \`${comp.id}\` IS an abstraction. Declare the interface, trait or Protocol only${named} — no behaviour, no body, no narrative, no technology: its methods are realized by that declaration, which serves every implementer${implementers.length > 0 ? ` (${implementers.map((c) => `\`${c}\``).join(', ')})` : ''}, at every level below it.${inTurn}`);
+      lines.push(`- \`${comp.id}\` IS an abstraction. Declare the interface, trait or Protocol only${named} — no behaviour, no body, no narrative, no reach: its methods are realized by that declaration, which serves every implementer${implementers.length > 0 ? ` (${implementers.map((c) => `\`${c}\``).join(', ')})` : ''}, at every level below it.${inTurn}`);
     }
     // Caller: a dependency that is an abstraction.
     for (const depId of [...comp.dependsOn, ...(comp.owns ?? [])]) {

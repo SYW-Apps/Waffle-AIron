@@ -1668,6 +1668,48 @@ methods:
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_derive_params
+  - name: setExternalSystem
+    description: >-
+      Tool: add or replace one entry of the project's catalogue of external systems — something the
+      design reaches but does not build (a library, a service, a partner's system, a program it
+      runs): its id (the name a reach declares), name, kind (library | api | partner | tool), docs
+      link, matches (the distinctive tokens the leakage checks police; the id when omitted),
+      packages (the package names its code is imported by) and versions (each a label with an
+      optional status and docs link; when any is listed, a reach names one, `postnl@v5`). Never the
+      project's own code: an id naming one of its subsystems, members or externals is refused. The
+      catalogue is outside every approval, so nothing re-opens. The answer is the receipt: added,
+      updated or unchanged, the file, and the implementations that reach the entry.
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_set_external_system
+  - name: removeExternalSystem
+    description: >-
+      Tool: remove one entry of the project's catalogue of external systems. Refused while an
+      implementation still reaches it, naming each (remove those reaches first through
+      sdd_write_narrative or sdd_update_spec).
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: id
+        type: string
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_remove_external_system
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-01T22:18:28.929Z'
+updatedAt: '2026-12-02T17:41:07.710Z'

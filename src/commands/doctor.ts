@@ -15,6 +15,7 @@ import {
   repairForeignStepFields,
   repairSignatures,
   repairTypeSpellings,
+  retireTechnologies,
   relocateAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
@@ -354,6 +355,21 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       }
     } catch (e) {
       line(tally, 'warn', `Could not plan the narrative-step repair: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    // ── Technologies ───────────────────────────────────────────────────────
+    // wairon 6's `technologies`, dry-run: each name an implementation still
+    // declares and what `doctor --fix` would do with it. Silent once none is.
+    try {
+      const retirement = retireTechnologies(false);
+      if (retirement.technologies.length > 0) {
+        console.log(chalk.bold('Technologies'));
+        for (const tech of retirement.technologies) line(tally, 'warn', `${tech.name} (${tech.implementations.join(', ')}): ${tech.message}`);
+        line(tally, 'warn', 'Run `wairon doctor --fix` to rewrite them into reaches and catalogue entries (a design change: the human re-locks).');
+        logger.blank();
+      }
+    } catch (e) {
+      line(tally, 'warn', `Could not plan the technologies retirement: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // ── Signatures ─────────────────────────────────────────────────────────
@@ -819,6 +835,27 @@ function repairProjectSpecs(who: string): void {
     console.log(`  ${icon('error')} ${at}Type-spelling repair failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 
+  // Retire wairon 6's `technologies`: each implementation declaring them is
+  // re-saved without them, gaining a reach of the catalogue entry each moved
+  // technology becomes. Before the gate below, so its findings read the retired
+  // tree. Reaches are design: the approval of each implementation rewritten
+  // re-opens.
+  try {
+    const retirement = retireTechnologies(true);
+    if (retirement.technologies.length > 0) {
+      const n = retirement.technologies.length;
+      console.log(`  ${icon('ok')} ${at}Retired ${n} technolog${n === 1 ? 'y' : 'ies'} from ${retirement.rewritten.length} implementation(s); the approval of each re-opens:`);
+      for (const tech of retirement.technologies) {
+        console.log(`      ${tech.name}: ${tech.message}${tech.proposal ? ` Entry: ${JSON.stringify(tech.proposal)}` : ''}`);
+      }
+      if (retirement.technologies.some((t) => t.outcome === 'moved')) {
+        console.log(`  ${icon('warn')} ${at}Each proposed entry's kind is "library": confirm it (api, partner or tool) with sdd_set_external_system or in ${retirement.catalogueFolder}.`);
+      }
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Technologies retirement failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   // Move the component allows of UNUSED_METHOD onto the contract methods the
   // project's own gate reports it at (wairon 6.0.0 moved the code there and
   // nothing moved the allows), and retarget the allows whose code was recoded
@@ -841,8 +878,12 @@ function repairProjectSpecs(who: string): void {
     }
     const retargeted = relocations.filter((r) => r.recodedTo !== undefined);
     if (retargeted.length > 0) {
-      console.log(`  ${icon('ok')} ${at}Retargeted ${retargeted.length} allow(s) whose code was recoded, keeping each reason:`);
-      for (const r of retargeted) console.log(`      ${r.component}: ${r.code} allow at ${r.at} → ${r.recodedTo}`);
+      console.log(`  ${icon('ok')} ${at}Retargeted ${retargeted.length} allow(s) or severity setting(s) whose code was recoded, keeping each reason:`);
+      for (const r of retargeted) {
+        console.log(r.severity !== undefined
+          ? `      ${r.component}: ${r.code} severity ${r.severity} → ${r.recodedTo}`
+          : `      ${r.component}: ${r.code} allow at ${r.at} → ${r.recodedTo}`);
+      }
     }
     for (const r of relocations.filter((x) => x.left)) {
       const left = `${r.component}: UNUSED_METHOD allow${r.at ? ` at ${r.at}` : ''} left in place`;
@@ -1056,6 +1097,7 @@ function reportMemberRepairs(tally: Tally): void {
         respell: spellings.reduce((n, r) => n + r.rewritten.length, 0),
         proposals: spellings.reduce((n, r) => n + r.proposals.length + r.enumProposals.length, 0),
         authorNeeded: spellings.reduce((n, r) => n + r.authorNeeded.length, 0),
+        technologies: retireTechnologies(false).technologies.length,
       };
     });
     if (!counts) continue;
@@ -1065,6 +1107,7 @@ function reportMemberRepairs(tally: Tally): void {
       counts.respell ? `${counts.respell} type position(s) to respell` : '',
       counts.proposals ? `${counts.proposals} proposal(s)` : '',
       counts.authorNeeded ? `${counts.authorNeeded} position(s) needing an author` : '',
+      counts.technologies ? `${counts.technologies} technolog${counts.technologies === 1 ? 'y' : 'ies'} to retire` : '',
       counts.surfaces.length ? `agent surfaces: ${counts.surfaces.join(', ')}` : '',
     ].filter(Boolean);
     if (parts.length === 0) continue;

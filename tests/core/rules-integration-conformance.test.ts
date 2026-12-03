@@ -43,6 +43,11 @@ function createTempProject() {
   return {
     tempDir,
     writeSpec,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string) => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: api\n`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     wire: (compId: string, file: string, extraImpl = '') => {
@@ -155,17 +160,18 @@ describe('integration conformance — subsystem adoption + wiring proof', () => 
     } finally { proj.cleanup(); }
   });
 
-  it('reach is transitive through the component module, and technology-boundary deps stay exempt', () => {
+  it('reach is transitive through the component module, and deps that reach an external system stay exempt', () => {
     const proj = createTempProject();
     proj.component('orch-a', 'Orchestrator', 'dependsOn: [orch-b, mail-adapter]');
     proj.component('orch-b', 'Orchestrator', 'dependencyClass: pure');
     proj.component('mail-adapter', 'Adapter');
     proj.wire('orch-a', 'src/a.ts', 'simPath: tests/integration/a.sim.ts\n');
     proj.wire('orch-b', 'src/b.ts');
-    proj.wire('mail-adapter', 'src/mail.ts', 'technologies: [sendgrid]\n');
+    proj.catalogue('sendgrid');
+    proj.wire('mail-adapter', 'src/mail.ts', 'reaches: [sendgrid]\n');
     // The sim imports only the component; the component imports its dep —
     // transitive reach over the analyzed set covers orch-b. The mail adapter
-    // is a declared technology boundary: a contract-faithful fake is fine.
+    // reaches an external system: a contract-faithful fake is fine.
     proj.source('src/a.ts', body('orcha', "import { runorchb } from './b.js';\nrunorchb();\n"));
     proj.source('src/b.ts', body('orchb'));
     proj.source('src/mail.ts', body('mailadapter'));

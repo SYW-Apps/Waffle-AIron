@@ -10,7 +10,7 @@ description: >-
 contract: isource_analysis_adapter
 sourcePath: src/core/source-analysis.ts
 simPath: tests/core/analyzer-reach.test.ts
-technologies:
+reaches:
   - typescript-compiler
 methods:
   - name: buildCodeModel
@@ -521,4 +521,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-11-26T14:26:23.534Z'
+updatedAt: '2026-12-02T22:21:24.696Z'

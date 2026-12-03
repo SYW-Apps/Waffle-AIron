@@ -424,7 +424,7 @@ describe('the design export', () => {
     bound(senders());
     const exported = exportDesign();
     const sender = exported.components.find((c) => c.key === 'notice-sender');
-    expect(exported.formatVersion, 'abstract, implements and omits are a MINOR addition').toBe('2.4');
+    expect(exported.formatVersion, 'abstract, implements and omits travel in the current format').toBe('3.0');
     expect(sender?.abstract).toBe(true);
     expect(exported.components.find((c) => c.key === 'email-sender')?.abstract).toBeUndefined();
     expect(exported.interfaces.find((i) => i.key === 'iemail_sender')?.implements).toEqual(['notice-sender']);

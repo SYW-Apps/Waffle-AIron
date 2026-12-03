@@ -288,15 +288,17 @@ describe('journey: inputs that were accepted without a word now refuse or report
     writeFile(dir, '.wai/specs/interfaces/iroute_planner.yaml', planner);
   });
 
-  it('an Observer naming its messaging technology in its own description is no TECH_LEAKAGE (platform-r5)', async () => {
+  it('an Observer naming its messaging system in its own description is no EXTERNAL_LEAKAGE (platform-r5)', async () => {
     const add = await callTool(client, 'sdd_add_component', { id: 'nats_publisher', name: 'NATS Publisher', description: 'Publishes route.planned.', subsystem: 'routing', componentType: 'Adapter' });
     expect(add.ok, add.text).toBe(true);
     const contract = await callTool(client, 'sdd_define_interface', { id: 'inats_publisher', name: 'Publisher', description: 'Publishes events.', component: 'nats_publisher', methods: [{ name: 'publish', description: 'Publish one event.', params: [{ name: 'routeId', type: 'string' }], returns: 'void', effect: 'io' }] });
     expect(contract.ok, contract.text).toBe(true);
-    const impl = await callTool(client, 'sdd_write_narrative', { id: 'nats_publisher_impl', name: 'NATS publisher', description: 'Publishes over NATS.', contract: 'inats_publisher', technologies: ['nats'], detail: 'intent', methods: [{ name: 'publish', intent: 'Publishes the event.' }] });
+    const entry = await callTool(client, 'sdd_set_external_system', { entry: { id: 'nats', name: 'NATS', kind: 'library' } });
+    expect(entry.ok, entry.text).toBe(true);
+    const impl = await callTool(client, 'sdd_write_narrative', { id: 'nats_publisher_impl', name: 'NATS publisher', description: 'Publishes over NATS.', contract: 'inats_publisher', reaches: ['nats'], detail: 'intent', methods: [{ name: 'publish', intent: 'Publishes the event.' }] });
     expect(impl.ok, impl.text).toBe(true);
     const r = await sb.run(['validate'], dir);
-    expect(r.all, transcript(r)).not.toMatch(/\[route_events\] \[TECH_LEAKAGE\]/);
+    expect(r.all, transcript(r)).not.toMatch(/\[route_events\] \[EXTERNAL_LEAKAGE\]/);
   });
 });
 

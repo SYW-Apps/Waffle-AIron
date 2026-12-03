@@ -123,8 +123,9 @@ import { exportConformanceRule } from './conformance/export-conformance.js';
 import { carriedDebtRule } from './conformance/carried-debt.js';
 import { couplingRule } from './heuristic/coupling-health.js';
 import { narrativeLanguageConstructsRule } from './heuristic/narrative-language-constructs.js';
-import { technologyBindingRule } from './heuristic/technology-binding.js';
-import { technologyRule } from './heuristic/technology-boundaries.js';
+import { externalBindingRule } from './heuristic/external-binding.js';
+import { externalBoundariesRule } from './heuristic/external-boundaries.js';
+import { externalReachesRule } from './integrity/external-reaches.js';
 import { namingRule } from './heuristic/naming-conventions.js';
 import { complexityRule } from './heuristic/complexity-and-metadata.js';
 import { narrativeComplexityRule } from './heuristic/narrative-complexity.js';
@@ -175,6 +176,8 @@ export const SDD_RULES: SddRule[] = [
   // The type grammar beside the signatures: how each stored type position is
   // spelled, then what an enum and a named scalar may hold.
   typeExpressionsRule,
+  // Every reach an implementation declares resolves in its project's catalogue.
+  externalReachesRule,
   enumTypesRule,
   namedScalarTypesRule,
   // The type groups: the layout tree types sit in, and the files that follow it.
@@ -381,10 +384,10 @@ export const SDD_RULES: SddRule[] = [
   // Target-language fit: what a NARRATIVE may describe. What a contract may
   // name is the neutral type grammar's (type-expressions), not a language's.
   narrativeLanguageConstructsRule,
-  // The declaration before the consequences: which stereotype may bind a
-  // technology at all, then where its name may appear.
-  technologyBindingRule,
-  technologyRule,
+  // The declaration before the consequences: which stereotype may reach an
+  // external system at all, then where its name may appear.
+  externalBindingRule,
+  externalBoundariesRule,
   namingRule,
   complexityRule,
   // The doctrine heuristics ride with the structural caps: same subject

@@ -116,18 +116,26 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 16
         description: >-
+          Read the bound project's catalogue of external systems through the core adapter, for the
+          packages of the own entries the project reaches
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 17
+        description: >-
           Build the rule context and run the same rule sequence as validateProject at full
           strictness — the owner's gate alone: a contained member's specs are its own lock's, never
           this one's
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
-          Digest the code analyzer's doctrine: the rules of the sequence that judge code and the
-          project's rules.conformance tuning
+          Digest the code analyzer's doctrine: the rules of the sequence that judge code, the
+          project's rules.conformance tuning, and the packages of the own catalogue's entries the
+          project reaches
         type: call
         targetComponent: approval_identity
         targetMethod: analyzer
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Summarize the code half into the result's `analysis`: the codes declared by the rules that
           judge code, the counts per severity among the issues carrying them, and the analyzer
@@ -136,7 +144,7 @@ methods:
           is removed from the issues: callers other than the lock see the run unchanged, and the
           lock partitions it with ValidationResult.designOnly
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: Return the as-complete validation result
         type: return
         outcome: as-complete ValidationResult
@@ -251,37 +259,47 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 4
         description: >-
-          Take the gate config from the configuration's projectType, rules, composition, network
-          declaration and pack selections, empty when the project has no configuration or its
-          configuration fails its schema: the design identity still stands on its own
-        type: local
+          Read the bound project's catalogue of external systems through the core adapter, for the
+          entries its own implementations reach
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readCatalogue
       - stepNumber: 5
+        description: >-
+          Take the gate config from the configuration's projectType, rules, composition, network
+          declaration and pack selections, and its catalogue: the folder project.yaml names when it
+          names one, else the entries of the own catalogue the project's own implementations reach
+          (implementation_spec.externalReaches, a member's never), in id order — none when nothing
+          is reached. Empty when the project has no configuration or its configuration fails its
+          schema: the design identity still stands on its own
+        type: local
+      - stepNumber: 6
         description: Seed the built-in SDD rule set into the in-memory rule set
         type: call
         targetComponent: rule_repository
         targetMethod: registerBuiltinRules
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Read the built-in rule sequence: approval_identity reads it only to tell the code-judging
           severity overrides apart
         type: call
         targetComponent: rule_repository
         targetMethod: ruleSequence
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Compute the approval identity from the own design identity, the built-in rules and the
           gate config
         type: call
         targetComponent: approval_identity
         targetMethod: compute
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Digest each half of that identity on its own and carry them as the answer's `parts`: the
           lock records them, and a later check compares them half by half to name the one that moved
         type: call
         targetComponent: approval_identity
         targetMethod: parts
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the approval identity with its parts
         type: return
         outcome: StateId (the approval identity)
@@ -600,12 +618,20 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadProjectVariants
       - stepNumber: 40
+        description: >-
+          Read the catalogue of external systems of every project of the run through the core
+          adapter — the bound project's, and each member project's at its root (a part reads its
+          project's) — once per project, for the rule context's catalogueOf
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readCatalogue
+      - stepNumber: 41
         description: For each loaded subsystem
         type: loop
         loopKind: forEach
         over: the loaded subsystems
-        endStep: 41
-      - stepNumber: 41
+        endStep: 42
+      - stepNumber: 42
         label: subsystem-exports
         description: >-
           Read the subsystem's resolved export table through the core adapter — the resolver's
@@ -613,12 +639,12 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveSubsystemExports
-      - stepNumber: 42
+      - stepNumber: 43
         description: Read the project's resolved L0 export table through the core adapter
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 43
+      - stepNumber: 44
         label: project-family
         description: >-
           Read the project graph of this scan through the core adapter: the bound project, the
@@ -629,13 +655,13 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 44
+      - stepNumber: 45
         description: For each contained member or path producer
         type: loop
         loopKind: forEach
         over: the graph's nodes other than the bound root
-        endStep: 45
-      - stepNumber: 45
+        endStep: 46
+      - stepNumber: 46
         label: member-exports
         description: >-
           Read the member's resolved L0 export table through the core adapter: its public names are
@@ -644,15 +670,15 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 46
+      - stepNumber: 47
         description: >-
           For each pair of projects the graph's cross-project references connect whose consumer is
           the bound project
         type: loop
         loopKind: forEach
         over: the distinct (bound project, producer) pairs of the graph's cross-project references
-        endStep: 47
-      - stepNumber: 47
+        endStep: 48
+      - stepNumber: 48
         label: pair-usage
         description: >-
           Map the bound project's references into the producer onto the producer's public names
@@ -660,7 +686,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: exportUsage
-      - stepNumber: 48
+      - stepNumber: 49
         label: signature-facts
         description: >-
           Read what the scan's signature resolution recorded through the core adapter: the sources
@@ -669,7 +695,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: signatureFacts
-      - stepNumber: 49
+      - stepNumber: 50
         label: type-spelling-facts
         description: >-
           Read what the scan's type canonicalisation recorded through the core adapter: the stored
@@ -678,7 +704,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: typeSpellingFacts
-      - stepNumber: 50
+      - stepNumber: 51
         description: >-
           Build the rule context from the gathered inputs: the loaded specs and their lookup maps,
           the signature facts, the type-spelling facts, the foreign surface snapshots, the pinned
@@ -696,25 +722,25 @@ methods:
           never read here: a parent's requirements do not reach any member's own gate, and whether
           members adopt this project's requirements is the family run's question
         type: local
-      - stepNumber: 51
+      - stepNumber: 52
         description: For each rule in the run sequence
         type: loop
         loopKind: forEach
         over: the rule run sequence read in step 20 (built-ins, then pack rules, lint-allows last)
-        endStep: 52
-      - stepNumber: 52
+        endStep: 53
+      - stepNumber: 53
         label: run-rule
         description: >-
           Run the rule's check against the rule context; the rule reports its findings through
           ctx.addIssue
         type: local
-      - stepNumber: 53
+      - stepNumber: 54
         label: hint
         description: Does the project declare externals?
         type: branch
         condition: the pinned externals read in step 10 are not empty
-        onFalseStep: 55
-      - stepNumber: 54
+        onFalseStep: 56
+      - stepNumber: 55
         description: >-
           Add the one-line hint to the result: its externals were judged against their pins alone;
           the advisory live comparison beside this verdict reads their live producers (offline), and
@@ -723,7 +749,7 @@ methods:
           composes them against their live producers (a project that declares externals runs its
           family run whether or not it declares members)
         type: local
-      - stepNumber: 55
+      - stepNumber: 56
         label: code-reading
         description: >-
           Ask which compiler an exact-grade analysis read the code with, through the source analysis
@@ -744,7 +770,7 @@ methods:
         type: call
         targetComponent: source_analysis_adapter
         targetMethod: compilerIdentity
-      - stepNumber: 56
+      - stepNumber: 57
         label: done
         description: Return the project's verdict — the same from every root
         type: return
@@ -900,4 +926,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-26T14:34:12.842Z'
+updatedAt: '2026-12-02T21:09:01.650Z'

@@ -83,6 +83,12 @@ function buildTree(root: string): void {
     "schemaVersion: '1.0.0'", 'id: billing', 'name: Billing', 'targets:', '  - type: claude', '    outputDir: .claude/agents',
     '    enabled: true', `createdAt: '${now}'`, `updatedAt: '${now}'`, '',
   ].join('\n'));
+  // The catalogue the reaches below name: written out of id order, exported ordered by id.
+  fs.mkdirSync(path.join(root, '.wai', 'catalogue'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.wai', 'catalogue', 'yaml.yaml'), [
+    'id: yaml', 'name: yaml', 'kind: library', 'matches:', '  - yaml package', 'versions:', '  - id: "2"', '    status: current', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(root, '.wai', 'catalogue', 'postgres.yaml'), ['id: postgres', 'name: PostgreSQL', 'kind: library', ''].join('\n'));
   runWithProjectRoot(root, () => {
     saveSystemSpec({
       schemaVersion: '1.0.0',
@@ -160,7 +166,7 @@ function buildTree(root: string): void {
     } as ImplementationSpec);
     saveImplementationSpec({
       id: 'billing-orch-impl', name: 'Billing Orchestrator', description: 'orch', contract: 'ibilling-orch',
-      technologies: ['postgres', { name: 'yaml', matches: ['yaml package'] }],
+      reaches: ['postgres', 'yaml@2'],
       previousIds: ['invoice-orch-impl'],
       methods: [{ name: 'compute', narrative: [{ stepNumber: 1, description: 'Sum', type: 'local' }] }],
       status: 'complete', createdAt: now, updatedAt: now,
@@ -408,7 +414,7 @@ describe('the design export projector', () => {
       }
     });
 
-    it('projects bodies: detail after the stereotype default, calls and steps as keys, technologies by name', () => {
+    it('projects bodies: detail after the stereotype default, calls and steps as keys, reaches as written, the catalogue as externalSystems', () => {
       const portal = design.implementations.find((i) => i.key === 'billing-portal-impl')!;
       expect(portal.component).toBe('billing-portal');
       const get = portal.methods.find((m) => m.method === 'ibilling-portal.getInvoice')!;
@@ -418,7 +424,9 @@ describe('the design export projector', () => {
       expect(get.narrative[0]).toMatchObject({ type: 'call', targetComponent: 'billing-orch', targetMethod: 'ibilling-orch.compute' });
       const onChange = portal.methods.find((m) => m.method === 'ibilling-portal.onChange')!;
       expect(onChange).toMatchObject({ detail: 'intent', detailStated: true, calls: ['ibilling-orch.compute'], narrative: [] });
-      expect(design.implementations.find((i) => i.key === 'billing-orch-impl')!.technologies).toEqual(['postgres', 'yaml']);
+      expect(design.implementations.find((i) => i.key === 'billing-orch-impl')!.reaches).toEqual(['postgres', 'yaml@2']);
+      expect(design.externalSystems.map((e) => e.id)).toEqual(['postgres', 'yaml']);
+      expect(design.externalSystems[1]).toEqual({ id: 'yaml', name: 'yaml', kind: 'library', matches: ['yaml package'], versions: [{ id: '2', status: 'current' }] });
       expect(design.components.find((c) => c.key === 'billing-orch')!.emits).toEqual([{ topic: 'invoices', event: 'invoice.created' }]);
     });
 

@@ -699,6 +699,34 @@ methods:
         type: bool
         description: Answer the plan and write nothing; true when omitted, so adopting is always asked for
         optional: true
+  - name: setExternalSystem
+    description: >-
+      Add or replace one catalogue entry through the core adapter and answer its receipt; with
+      dryRun, the receipt the write would give, writing nothing.
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+  - name: removeExternalSystem
+    description: >-
+      Remove one catalogue entry through the core adapter and answer its receipt; refused while an
+      implementation reaches it.
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: id
+        type: string
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-01T22:15:09.590Z'
+updatedAt: '2026-12-02T17:41:11.257Z'

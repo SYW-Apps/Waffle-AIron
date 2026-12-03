@@ -32,7 +32,8 @@ import {
   storedMethodSignature,
 } from '../models/specs.js';
 import { EndpointSchema, transportKind, transportRequiresEndpoint, type Endpoint, type EndpointTransport, type Transport, type PublicInterface, type SubsystemSpec, type SystemSpec, type TypeSpec, type GroupSpec, type InterfaceSpec, type ImplementationSpec } from '../models/specs.js';
-import type { ComponentSpec, Technology } from '../models/specs.js';
+import type { ComponentSpec } from '../models/specs.js';
+import { ExternalSystemSchema, type ExternalSystem } from '../models/external-systems.js';
 import type { SpecDeletion, SpecRestatement, SpecWriteReceipt } from '../core/authoring.js';
 import type { CallersToReview, ProjectSystemRead, SpecChange, SpecChangeReport } from '../core/specs.js';
 import * as pathsModule from '../config/paths.js';
@@ -67,6 +68,9 @@ import {
   renameField,
   renameParam,
   deriveParams,
+  setExternalSystem,
+  removeExternalSystem,
+  readCatalogue,
   loadProjectConfig,
   loadProjectExtensions,
   requestReview as recordReviewRequest,
@@ -1182,6 +1186,36 @@ function externalsSection(advised: ValidationIssue[]): string {
   if (advised.length === 0) return '';
   const lines = advised.map((i) => `- [${i.code}] ${i.message}`);
   return `\nExternals (compared live, advisory — the pin still gates):\n${lines.join('\n')}\n`;
+}
+
+/**
+ * sdd_get_status' Catalogue section (mcp_orchestrator getStatus step 7): the
+ * bound project\'s catalogue of external systems — each entry's id, kind and
+ * versions with the implementations reaching it, and each file that did not
+ * read. Nothing when the catalogue is empty and reads clean.
+ */
+function catalogueSection(): string {
+  try {
+    const read = readCatalogue();
+    if (read.entries.length === 0 && read.problems.length === 0) return '';
+    const lines = read.entries.map((entry) => {
+      const versions = entry.versions && entry.versions.length > 0
+        ? ` (${entry.versions.map((v) => (v.status && v.status !== 'current' ? `${v.id} ${v.status}` : v.id)).join(', ')})`
+        : '';
+      // The receipt of an unchanged write names who reaches the entry; a dry run writes nothing.
+      let reached: string[] = [];
+      try {
+        reached = setExternalSystem(entry, true).reachedBy;
+      } catch {
+        reached = [];
+      }
+      return `- ${entry.id} [${entry.kind}]${versions}${reached.length > 0 ? ` — reached by ${reached.join(', ')}` : ' — reached by nothing'}`;
+    });
+    for (const problem of read.problems) lines.push(`- [unreadable] ${problem.file}: ${problem.message}`);
+    return `\nCatalogue (${read.folder}):\n${lines.join('\n')}\n`;
+  } catch {
+    return '';
+  }
 }
 
 /** One finding, field for field as the validator raises it. */
@@ -3031,6 +3065,44 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
+  reg<{ entry: ExternalSystem; dryRun?: boolean }>(server,
+    'sdd_set_external_system',
+    {
+      description: 'Add or replace one entry of the project\'s catalogue of external systems — something the design reaches but does not build (a library, a service, a partner\'s system, a program it runs). Its id is the name a reach declares; kind is library | api | partner | tool; docs is a link; matches are the distinctive tokens the leakage checks police (the id when omitted — never an intent word the design uses anyway); packages are the package names its code is imported by; versions are labels each with an optional status (current | deprecated | retired) and docs link, and when any is listed a reach names one (`postnl@v5`). Never the project\'s own code: an id naming one of its subsystems, members or externals is refused. A reached entry\'s tokens are part of the approval (changing them re-opens it, as tuning a design rule does); its name, kind, docs and versions are read live, and a shared catalogue folder\'s entries never enter it. The answer is the receipt: added, updated or unchanged, the entry\'s file, and the implementations that reach it.',
+      inputSchema: {
+        entry: ExternalSystemSchema.describe('The entry to store: { id, name, kind, docs?, matches?, packages?, versions? }'),
+        dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),
+      },
+    },
+    ({ entry, dryRun }) => {
+      try {
+        // mcp_orchestrator.setExternalSystem: write through the core adapter, passing dryRun, answer the receipt.
+        return json(setExternalSystem(entry, dryRun === true));
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
+  reg<{ id: string; dryRun?: boolean }>(server,
+    'sdd_remove_external_system',
+    {
+      description: 'Remove one entry of the project\'s catalogue of external systems. Refused while an implementation still reaches it, naming each (remove those reaches first through sdd_write_narrative or sdd_update_spec). An entry nothing reaches is in no approval. The answer is the receipt.',
+      inputSchema: {
+        id: z.string().describe('The entry\'s id'),
+        dryRun: z.boolean().optional().describe('Answer the receipt and write nothing'),
+      },
+    },
+    ({ id, dryRun }) => {
+      try {
+        // mcp_orchestrator.removeExternalSystem: remove through the core adapter, passing dryRun, answer the receipt.
+        return json(removeExternalSystem(id, dryRun === true));
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
+
   reg<{ from: string; to: string; methods: string[]; dryRun?: boolean }>(server,
     'sdd_move_methods',
     {
@@ -3492,10 +3564,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     description: z.string().describe('Implementation details'),
     contract: z.string().describe('The L3 Interface contract ID this implements'),
     sourcePath: z.string().optional().describe('Optional: target source code file path relative to project root — for a chained subproject\'s implementation (qualified id), relative to that subproject\'s root; a path given relative to this root that lands inside the subproject is re-expressed for you'),
-    simPath: z.string().optional().describe('Optional: the committed integration-sim harness file (project-relative; N:1 sharing allowed). The validator proves it exists and its import graph wires the REAL modules (this component + each direct dependency; technology adapters may stay faked) — running it is CI\'s job. Declaring the first simPath in a subsystem activates MISSING_INTEGRATION_SIM for its other complete non-leaf implementations'),
+    simPath: z.string().optional().describe('Optional: the committed integration-sim harness file (project-relative; N:1 sharing allowed). The validator proves it exists and its import graph wires the REAL modules (this component + each direct dependency; external-system adapters may stay faked) — running it is CI\'s job. Declaring the first simPath in a subsystem activates MISSING_INTEGRATION_SIM for its other complete non-leaf implementations'),
     bindings: z.array(z.string()).optional().describe('Optional code linkage: the hand-written binding modules (project-relative; N:1 sharing allowed) through which this realization reaches another project\'s code — a typed binding to a native library, a client stub. Outside the approval, like sourcePath. Validate compares each with the pinned snapshots of the externals this component reaches (function and method names, parameter names and arity, type field names) and reports a name the pin renamed or no longer exports (BINDING_DRIFT)'),
     router: z.string().min(1).optional().describe('Portal-only code linkage: the router entry this Portal\'s own file exports, through which whatever process serves the Portal hands it its requests (replaces the retired listener mount\'s `via`). Route coverage reads the routes out of it and export conformance holds the file to it. Outside the approval, like sourcePath'),
-    technologies: z.array(z.union([z.string(), z.object({ name: z.string(), matches: z.array(z.string()).min(1).describe('The tokens the leakage and contract checks match INSTEAD of the name — for a technology whose name is also an ordinary word of the tree (the yaml package, the YAML format)') }).strict()])).optional().describe('External technologies this implementation binds to (e.g. ["mysql"], or [{ "name": "yaml", "matches": ["yaml package", "parseDocument"] }] when the bare name would match a common word) — declares this component\'s ownership tree as the technology\'s home; references outside it are flagged (TECH_LEAKAGE) and contract identifiers must stay intent-language. Only for Adapter/Store/Registry/Index components, and an Observer bound to a messaging technology.'),
+    reaches: z.array(z.string().min(1)).optional().describe('The external systems this implementation\'s code reaches (the manifest line of the realization, replacing wairon 6\'s technologies): each a catalogue entry id ("mysql"), written `<id>@<version>` ("postnl@v5") when the entry lists versions. Add the entry first with sdd_set_external_system; an unknown id is EXTERNAL_SYSTEM_UNKNOWN, an unlisted version EXTERNAL_VERSION_UNKNOWN, a missing one EXTERNAL_VERSION_MISSING. Declares this component\'s ownership tree as the system\'s home: references to its tokens outside it are flagged (EXTERNAL_LEAKAGE) and contract identifiers must stay intent-language. Only for Adapter/Store/Registry/Index components, and an Observer bound to a messaging system. Never the project\'s own code.'),
     injectedParams: z.array(z.string()).optional().describe('Code linkage, set by the implementer once the code exists — never at design time: leave it out while designing, and remove a name the code does not take. The parameter names this realization takes BEFORE the ones its contract declares — a config object, a data root, the transport handles a portal is handed. Supplied by whatever wires the component up, never by the caller the contract describes, which is why they belong here and not to the contract: another realization may hold them as fields instead. Declared rather than guessed, because a leading parameter the contract does not name cannot be told from one it named under a different name (`seed(config)` realized as `bootstrapInstance(cfg)`); a leading parameter this list does not name is reported (UNDECLARED_PARAM). A name matches with or without a leading `_` (`ctx` names `_ctx`). A LEADING run of these names is dropped, and so is a TRAILING run of names the contract does not declare (a handler\'s `res` after the contract\'s own parameters); one appearing in the middle of the contract\'s parameters is an argument of the caller\'s list, not wiring'),
     detail: detailEnum.optional().describe('Spec-level narrative detail default for all methods'),
     conformance: conformanceEnum.optional().describe('Spec-level conformance tier default: declared | anchored | off (omitted = stereotype default: Portal → anchored, else declared)'),
@@ -3504,14 +3576,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   };
   const implInputFields = Object.keys(implInput);
 
-  reg<{ id: string; name: string; description: string; contract: string; sourcePath?: string; simPath?: string; bindings?: string[]; router?: string; technologies?: Technology[]; injectedParams?: string[]; detail?: 'full' | 'calls-only' | 'intent'; conformance?: 'declared' | 'anchored' | 'off'; methods?: { name: string; sourcePath?: string; detail?: 'full' | 'calls-only' | 'intent'; intent?: string; conformance?: 'declared' | 'anchored' | 'off'; symbol?: string; exportedVia?: string; ext?: Record<string, unknown>; narrative?: NarrativeStepIn[]; calls?: string[] }[]; status?: StatedStatus }>(server,
+  reg<{ id: string; name: string; description: string; contract: string; sourcePath?: string; simPath?: string; bindings?: string[]; router?: string; reaches?: string[]; injectedParams?: string[]; detail?: 'full' | 'calls-only' | 'intent'; conformance?: 'declared' | 'anchored' | 'off'; methods?: { name: string; sourcePath?: string; detail?: 'full' | 'calls-only' | 'intent'; intent?: string; conformance?: 'declared' | 'anchored' | 'off'; symbol?: string; exportedVia?: string; ext?: Record<string, unknown>; narrative?: NarrativeStepIn[]; calls?: string[] }[]; status?: StatedStatus }>(server,
     'sdd_write_narrative',
     {
       description: 'Write L4 Concrete Implementation spec containing L5 method narratives. Narratives are a FLAT ordered step list; flow steps (branch/switch/loop/try/parallel/jump/return/throw) jump by step number — blocks are just skipped regions. Steps may declare a `label` anchor, and every jump field has a *Label twin (toLabel, onTrueLabel, endLabel, …) resolved to step numbers at write time — prefer labels over hand-counted numbers; an unresolvable label rejects the write. Detail dial per method: full (narrative required) | calls-only (call choreography suffices) | intent (prose instead of steps); omitted = stereotype default (Portal/Observer/Adapter: calls-only, Store/Index/Registry: intent, else full). A method whose narrative shows no steps declares the calls it makes in `calls` (one "<component>.<method>" each): the reachability walk takes exactly those edges and no others, so an intent-level method that reaches a collaborator must name it or that collaborator is reported unused. Conformance dial per method or spec: declared | anchored | off — how strictly structural conformance requires contract methods to be realized in their source file (omitted = Portal: anchored, else declared). A method whose body lives in its own file names it in the method\'s sourcePath; the implementation\'s sourcePath is the default for every method that names none. Parameters the realization takes BEFORE its contract\'s own — a config object, a data root, a portal\'s transport handles — or after them (a handler\'s response handle), are wiring, and are declared once for the spec in injectedParams (matched with or without a leading `_`); a leading or trailing parameter it does not name is reported against the contract (UNDECLARED_PARAM). injectedParams are code linkage, set when the code exists: do NOT declare them while designing — the implementer declares them once its code takes such a parameter, and removes a design-time guess its code does not take (UNUSED_INJECTED_PARAM); neither asks for a re-lock. Re-authoring an existing id REPLACES the method list: a method left out of the input is REMOVED together with its narrative (and reported); spec-level lint/ext are carried forward, and the stored status is kept unless this input states a higher one. The answer carries a write receipt as structured content beside the sentence — the status written, whether a spec already held the id, and the notices a restatement raised, each as its own entry.',
       inputSchema: implInput,
       outputSchema: specWriteReceiptOutput,
     },
-    ({ id, name, description, contract, sourcePath, simPath, bindings, router, technologies, injectedParams, detail, conformance, methods, status }) => {
+    ({ id, name, description, contract, sourcePath, simPath, bindings, router, reaches, injectedParams, detail, conformance, methods, status }) => {
       try {
         // mcp_orchestrator.writeNarrative step 1: the restatement, each step
         // numbered by its position where the input left the number out. The
@@ -3528,7 +3600,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             simPath,
             ...(bindings ? { bindings } : {}),
             ...(router ? { router } : {}),
-            technologies,
+            reaches,
             injectedParams,
             detail,
             conformance,
@@ -3996,7 +4068,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       inputSchema: {
         kind: z.enum(['system', 'subsystem', 'component', 'interface', 'implementation', 'type', 'group']).describe('The spec kind to update (group = a type group: name, description, parent, subsystem; system = the singleton L0 — vision, boundaries, globalRequirements, databases, and publicInterfaces: the project export table, each entry a re-export {from, component, interface, typeDef, as, name, type, details, audience: project|department|instance|partner|external} — from alone re-exports everything a subsystem exports)'),
         id: z.string().describe('The ID of the spec to update (namespaced if needed)'),
-        delta: z.record(z.string(), z.any()).describe('The fields to merge. LISTS UPSERT by identity at every depth: naming one element leaves the others, and a named element merges field by field — a field left out, or null, keeps its stored value (a method named without "narrative" keeps its steps). Identity is name or id by default; dispatch by capability, lifecycle by phase+component+method, emits/subscribesTo by topic+event, trustedLinks by subsystem, publicInterfaces by component+interface (a re-export by from+item+interface+as), lint.allow by code+at, findings by code, boundaries by name, globalRequirements by description, cases by value, catches by error. Plain-value lists (owns, dependsOn, guarantees, technologies, requirements written as text) append what they lack and keep what they hold. Restating a list with exactly its stored elements in another order REORDERS it. Remove an element with "action": "delete" (or "remove": true) beside its identity, a plain value as {"value": …, "action": "delete"}; [] clears a list; {"unset": ["basePath"]} removes an optional field (null means no change). NARRATIVE steps are addressed by stepNumber, applied in ascending order against the numbering earlier entries of the same delta left: "action": "insert" shifts later steps up, "delete" shifts them down — refused when a jump still targets the step, when a restated label or description does not match it, or for a loop/try/parallel header whose body stands. Stored jumps relocate; a jump the delta writes names the final numbering; "captureJumps": true on an insert lands entry jumps on the new step. Every jump field has a *Label twin (toLabel, onFalseLabel, endLabel, a case or catch "label") resolved after the merge. Retyping a step rebuilds it for its new type and names the fields dropped. lint: {"allow": [{code, at, covers, reason}]} silences a warning or notice on this spec: "at" is the site the finding reports and is required when it reports one, "covers" lists an aggregating finding\'s units; errors never silence. Local ids are qualified as the loader qualifies them. A key that is not a field at its depth is named back under NO EFFECT: read that list.'),
+        delta: z.record(z.string(), z.any()).describe('The fields to merge. LISTS UPSERT by identity at every depth: naming one element leaves the others, and a named element merges field by field — a field left out, or null, keeps its stored value (a method named without "narrative" keeps its steps). Identity is name or id by default; dispatch by capability, lifecycle by phase+component+method, emits/subscribesTo by topic+event, trustedLinks by subsystem, publicInterfaces by component+interface (a re-export by from+item+interface+as), lint.allow by code+at, findings by code, boundaries by name, globalRequirements by description, cases by value, catches by error. Plain-value lists (owns, dependsOn, guarantees, reaches, requirements written as text) append what they lack and keep what they hold. Restating a list with exactly its stored elements in another order REORDERS it. Remove an element with "action": "delete" (or "remove": true) beside its identity, a plain value as {"value": …, "action": "delete"}; [] clears a list; {"unset": ["basePath"]} removes an optional field (null means no change). NARRATIVE steps are addressed by stepNumber, applied in ascending order against the numbering earlier entries of the same delta left: "action": "insert" shifts later steps up, "delete" shifts them down — refused when a jump still targets the step, when a restated label or description does not match it, or for a loop/try/parallel header whose body stands. Stored jumps relocate; a jump the delta writes names the final numbering; "captureJumps": true on an insert lands entry jumps on the new step. Every jump field has a *Label twin (toLabel, onFalseLabel, endLabel, a case or catch "label") resolved after the merge. Retyping a step rebuilds it for its new type and names the fields dropped. lint: {"allow": [{code, at, covers, reason}]} silences a warning or notice on this spec: "at" is the site the finding reports and is required when it reports one, "covers" lists an aggregating finding\'s units; errors never silence. Local ids are qualified as the loader qualifies them. A key that is not a field at its depth is named back under NO EFFECT: read that list.'),
         dryRun: z.boolean().optional().describe('Ask what this delta WOULD do: the whole write runs — the gate and the writer\'s parse included — and answers the report it would produce, marked DRY RUN, with not one byte written.'),
         search: z.array(z.string()).optional().describe('Folders to scan for consumer checkouts outside the family, read when the delta removes contract methods: the removal names the consumers it breaks, as a rename does'),
       },
@@ -4118,7 +4190,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);

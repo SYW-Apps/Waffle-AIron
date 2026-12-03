@@ -8,7 +8,7 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { pinExternals } from '../../src/core/surfaces.js';
 import { renameMethod } from '../../src/core/provision.js';
-import { technologyPackages } from '../../src/models/index.js';
+import { externalSystemPackages } from '../../src/models/index.js';
 import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from '../rules-matrix/harness.js';
 
 // ---------------------------------------------------------------------------
@@ -20,9 +20,9 @@ import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from 
 //   2. `this.x!.write()`, `const s = this.x; s.write()` and destructuring of a
 //      field hid a Portal's write shortcut; a receiver nothing declares was
 //      passed in silence.
-//   3. TECH_LEAKAGE_IN_CODE was inert for `technologies: [postgres]` (it
+//   3. EXTERNAL_LEAKAGE_IN_CODE was inert for `reaches: [postgres]` (it
 //      compared `pg` with `postgres`), and mixing the two notations raised a
-//      spurious spec-side TECH_LEAKAGE.
+//      spurious spec-side EXTERNAL_LEAKAGE.
 //   4. A type with no sourcePath was never shape-checked, and nothing said so.
 //   5. Implementing another project's snake_case extension point from a
 //      camelCase tree tripped the casing rule, and the rename tool refused the
@@ -57,6 +57,11 @@ function createTempProject() {
   writeSpec('subsystem', 'sub-a', 'schemaVersion: 1.0.0\nid: sub-a\nname: SubA\ndescription: d\nparentSystem: TestSystem');
   return {
     tempDir,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string, extra = '') => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: library\n${extra}`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     contract: (compId: string, methods: Array<[string, string?]>) =>
@@ -209,16 +214,17 @@ describe('2. a write shortcut hidden behind `!`, a cast or a local alias', () =>
   });
 });
 
-describe('3. technology packages known by default', () => {
-  function storeShape(p: ReturnType<typeof createTempProject>, technology: string, portalImport: string, second?: string): void {
+describe('3. external system packages known by default', () => {
+  function storeShape(p: ReturnType<typeof createTempProject>, technology: string, portalImport: string, second?: string, entryExtra = ''): void {
+    p.catalogue('postgres', entryExtra);
     p.component('db-store', 'Store', 'durability: read-through');
     p.contract('db-store', [['save', 'write']]);
-    p.impl('db-store', `sourcePath: src/db.ts\ntechnologies: [${technology}]\nmethods:\n${intent('save')}`);
+    p.impl('db-store', `sourcePath: src/db.ts\nreaches: [${technology}]\nmethods:\n${intent('save')}`);
     p.source('src/db.ts', "import { Pool } from 'pg';\nexport function save(id: string): string { void Pool; return id; }\n");
     if (second !== undefined) {
       p.component('user-store', 'Store', 'durability: read-through\ndescription: Users kept in postgres');
       p.contract('user-store', [['add', 'write']]);
-      p.impl('user-store', `sourcePath: src/users.ts\ntechnologies: [${second}]\nmethods:\n${intent('add')}`);
+      p.impl('user-store', `sourcePath: src/users.ts\nreaches: [${second}]\nmethods:\n${intent('add')}`);
       p.source('src/users.ts', 'export function add(id: string): string { return id; }\n');
     }
     p.component('api-b', 'Portal', 'transport: InProcess');
@@ -227,35 +233,37 @@ describe('3. technology packages known by default', () => {
     p.source('src/api.ts', `${portalImport}\nexport function hit(id: string): string { return id; }\n`);
   }
 
-  it('`technologies: [postgres]` alone polices `pg`', () => {
+  it('`reaches: [postgres]` alone polices `pg`', () => {
     proj = createTempProject();
     storeShape(proj, 'postgres', "import pg from 'pg';\nvoid pg;");
     proj.activate();
-    const leaks = byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
     expect(leaks).toHaveLength(1);
     expect(leaks[0].message).toContain('src/api.ts');
     expect(leaks[0].message).toContain('"pg"');
   });
 
-  it('an HTTP client is never a technology leak', () => {
+  it('an HTTP client is never an external-system leak', () => {
     proj = createTempProject();
     storeShape(proj, 'postgres', "import axios from 'axios';\nvoid axios;");
     proj.activate();
-    expect(byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE')).toEqual([]);
+    expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE')).toEqual([]);
   });
 
-  it('a string and an object notation of one technology raise no spurious TECH_LEAKAGE', () => {
+  it('two reaches of one entry, one naming a version label, raise no spurious EXTERNAL_LEAKAGE', () => {
     proj = createTempProject();
-    storeShape(proj, '{ name: postgres, matches: [pg] }', "export const x = 1;", 'postgres');
+    storeShape(proj, 'postgres', "export const x = 1;", 'postgres', 'matches: [pg]\nversions:\n  - id: v16\n');
     proj.activate();
-    expect(byCode(validateProject(), 'TECH_LEAKAGE')).toEqual([]);
+    expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE')).toEqual([]);
   });
 
-  it('the table is extended per technology by what packs contribute', () => {
-    expect(technologyPackages('postgres')).toEqual(expect.arrayContaining(['postgres', 'pg', '@neondatabase/serverless']));
-    expect(technologyPackages('PostgreSQL')).toContain('pg');
-    expect(technologyPackages({ name: 'yaml', matches: ['yaml package'] })).toEqual(['yaml package']);
-    expect(technologyPackages('cockroach', { cockroach: ['@cockroachdb/driver'] })).toEqual(['cockroach', '@cockroachdb/driver']);
+  it('the table is extended per entry by what its own packages and packs contribute', () => {
+    const entry = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, kind: 'library' as const, ...extra });
+    expect(externalSystemPackages(entry('postgres'))).toEqual(expect.arrayContaining(['postgres', 'pg', '@neondatabase/serverless']));
+    expect(externalSystemPackages(entry('db', { name: 'PostgreSQL' }))).toContain('pg');
+    expect(externalSystemPackages(entry('yaml', { matches: ['yaml package'] }))).toEqual(['yaml package']);
+    expect(externalSystemPackages(entry('yaml', { matches: ['yaml package'], packages: ['js-yaml'] }))).toEqual(['yaml package', 'js-yaml']);
+    expect(externalSystemPackages(entry('cockroach'), { cockroach: ['@cockroachdb/driver'] })).toEqual(['cockroach', '@cockroachdb/driver']);
   });
 });
 

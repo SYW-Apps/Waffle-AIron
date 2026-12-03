@@ -1,23 +1,26 @@
 import { SddRule } from '../types.js';
 import {
-  implementationSourceFiles, isDraftSubsystem, technologyName, technologyTokens,
+  externalSystemTokens, implementationReaches, implementationSourceFiles, isDraftSubsystem,
   type ComponentSpec, type ImplementationSpec, type MethodSignature,
 } from '../../../models/index.js';
 
 /**
- * Technology-boundary rules: an L4 that declares `technologies` (e.g.
- * ["mysql"]) makes its component's ownership tree the technology's home.
- * The rest of the system may only know the boundary's intent interface —
- * that is what makes the implementation swappable (mysql → postgresql)
- * without contract change. No hardcoded vendor lists: only declared tokens
- * are policed, so the rule never fires on a tree that doesn't opt in. WHICH
- * stereotype may bind one at all is technology-binding's question.
+ * External-boundary rules: in each project, an L4 that declares `reaches`
+ * (e.g. ["postnl@v5"]) makes its component's ownership tree the external
+ * system's home in that project. The rest of the project may only know the
+ * boundary's intent interface — that is what makes the implementation
+ * swappable (mysql → postgresql) without contract change. No hardcoded vendor
+ * lists: only the tokens of catalogue entries a design reaches are policed, so
+ * the rule never fires on a tree that doesn't opt in. WHICH stereotype may
+ * reach one at all is external-binding's question.
  *
- * A technology is matched by its name, unless it declares `matches`: a
- * package named after an ordinary word of the tree (the `yaml` package and
- * the YAML format every spec names) would otherwise report every mention of
- * that word as leaked vendor text. Its declared tokens are then the only ones
- * policed, and the name is only the label findings carry.
+ * A home is per project, keyed by (project, entry id): a reach is resolved in
+ * its own project's catalogue and a spec is judged only against the homes of
+ * its own project. The tokens are the catalogue entry's (external_system.tokens:
+ * its `matches`, else its id), defined once there — a package named after an
+ * ordinary word of the tree (the `yaml` package and the YAML format every spec
+ * names) says so in its entry's `matches`, and the id is then only the label
+ * findings carry.
  */
 
 /**
@@ -47,10 +50,11 @@ function makeMatcher(tech: string): ((text: string | undefined | null) => boolea
   };
 }
 
-/** An empty home for one technology: it matches a text when any matcher added to it later does. */
-function newHome(label: string): TechHome {
+/** An empty home for one external system in one project: it matches a text when any matcher added to it later does. */
+function newHome(label: string, project: string): TechHome {
   const home: TechHome = {
     label,
+    project,
     matchers: [],
     match: (text) => home.matchers.some((m) => m(text)),
     ownerComponents: new Set<string>(),
@@ -68,37 +72,38 @@ function contractIdentifiers(m: MethodSignature): string {
 }
 
 /**
- * The stereotypes that may bind a technology at all (technology-binding's
- * DATA_LAYER). Their PROSE naming a technology describes their own
+ * The stereotypes that may reach an external system at all (external-binding's
+ * DATA_LAYER). Their PROSE naming an external system describes their own
  * realization — "in memory now, Redis later" — which is no binding and no
  * leak; their identifiers still are.
  */
 const SEAMS = new Set(['Adapter', 'Store', 'Registry', 'Index', 'Observer']);
 
-/** One technology an implementation declares — its name and the tokens it is matched by — with the declaring component. */
-interface TechDeclaration {
+/** One reach an implementation declares — the entry id and the tokens it is matched by — with the declaring component and its project. */
+interface ReachDeclaration {
   comp: ComponentSpec;
+  project: string;
   name: string;
   tokens: string[];
 }
 
-/** The scope one technology is at home in, the matchers of its tokens, and who declared it. */
+/** The scope one external system is at home in within one project, the matchers of its tokens, and who declared it. */
 interface TechHome {
   label: string;
+  project: string;
   matchers: ((text: string | undefined | null) => boolean)[];
   match: (text: string | undefined | null) => boolean;
   ownerComponents: Set<string>;
   scope: Set<string>;
 }
 
-export const technologyRule: SddRule = {
-  name: 'technology-boundaries',
+export const externalBoundariesRule: SddRule = {
+  name: 'external-boundaries',
   judges: 'design',
-  description:
-    "Technology stays behind its owning boundary: an L4 that declares `technologies` (e.g. [mysql]) makes its component's ownership tree the technology's home. References outside that tree are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the vendor name is wrong even on the owning component's own interface. A word in prose is not a binding: the PROSE of a technology seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging technology — the stereotypes that may bind a technology at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the technology about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. A technology is matched by its name, or — when it declares `matches` because its name is also an ordinary word of the tree (a package named after the file format it reads) — by those tokens alone. Two declarations of one technology are one home whichever notation each is written in: a component binding it as a bare name and one binding it as `{name, matches}` are both inside it, even when one form's tokens police nothing.",
+  description: "An external system stays behind the boundary that reaches it: in each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership tree the system's home in that project. A home is per project: another project's declaration never widens or narrows it, so a family run judges each project against its own declarations only, and a spec is judged only against the homes of its own project. References outside the home are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the system's name is wrong even on the owning component's own interface. A word in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the system about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices nothing (external-reaches reports it), and a word no entry names is policed nowhere. Two reaches of one entry in a project, whatever versions they name, are one home. The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.",
   codes: [
-    { code: 'TECH_LEAKAGE', defaultSeverity: 'warning', summary: 'Technology referenced outside its owning boundary' },
-    { code: 'VENDOR_NAME_IN_CONTRACT', defaultSeverity: 'warning', summary: 'Technology name in L3 contract identifiers' },
+    { code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning', summary: 'An external system referenced outside the boundary that reaches it', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] },
+    { code: 'EXTERNAL_NAME_IN_CONTRACT', defaultSeverity: 'warning', summary: 'An external system\'s name in L3 contract identifiers', recodedFrom: [{ code: 'VENDOR_NAME_IN_CONTRACT', since: '7.0.0' }] },
   ],
   check(ctx) {
     // -- ownership helpers ----------------------------------------------------
@@ -132,18 +137,22 @@ export const technologyRule: SddRule = {
       return out;
     };
 
-    // -- collect declarations → per-technology owning scopes -------------------
-    // Every declared technology, paired with the component that declares it: a
-    // dangling contract declares nothing (the hierarchy rule reports it).
-    const declarations: TechDeclaration[] = [];
+    // -- collect declarations → per-project, per-entry owning scopes -----------
+    // Every reach, paired with the component that declares it, its project and
+    // the tokens of the entry its project's catalogue holds under that id: a
+    // dangling contract declares nothing (the hierarchy rule reports it), and a
+    // reach whose entry the catalogue lacks carries no tokens (external-reaches
+    // reports it).
+    const declarations: ReachDeclaration[] = [];
     for (const impl of ctx.implementations) {
-      if (!impl.technologies?.length) continue;
+      if (!impl.reaches?.length) continue;
       const intf = ctx.interfaceMap.get(impl.contract);
       const comp = intf ? ctx.componentMap.get(intf.component) : undefined;
-      // An abstraction declares no technology (abstraction-shape reports it).
+      // An abstraction reaches nothing (abstraction-shape reports it).
       if (!comp || comp.abstract === true) continue;
-      for (const tech of impl.technologies) {
-        declarations.push({ comp, name: technologyName(tech), tokens: technologyTokens(tech) });
+      for (const reach of implementationReaches(impl)) {
+        const entry = ctx.externalSystemOf(impl.id, reach.system);
+        declarations.push({ comp, project: ctx.projectOf(impl.id), name: reach.system, tokens: entry ? externalSystemTokens(entry) : [] });
       }
     }
 
@@ -173,17 +182,16 @@ export const technologyRule: SddRule = {
       return scope;
     };
 
-    // Keyed by the technology's NAME, so two declarations of one technology
-    // share a home whichever tokens each declares; a home matches a text when
-    // any of its tokens does.
+    // Keyed by the project and the entry id, so two reaches of one entry in a
+    // project share a home whatever versions they name, and one project's reach
+    // never widens another's; a home matches a text when any of its tokens does.
     const homes = new Map<string, TechHome>();
-    for (const { comp, name, tokens } of declarations) {
-      // A declaration whose tokens police nothing (a 2-letter package name)
-      // still puts its component INSIDE the technology's home: a bare name and
-      // `{name, matches}` are one technology whichever form each is written in.
+    for (const { comp, project, name, tokens } of declarations) {
+      // A reach whose tokens police nothing (a 2-letter package name) still
+      // puts its component INSIDE the home.
       const matchers = tokens.map(makeMatcher).filter((m): m is NonNullable<typeof m> => m !== null);
-      const key = name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('');
-      const home = homes.get(key) ?? newHome(name);
+      const key = JSON.stringify([project, name]);
+      const home = homes.get(key) ?? newHome(name, project);
       home.matchers.push(...matchers);
       home.ownerComponents.add(comp.id);
       for (const id of scopeOf(comp)) home.scope.add(id);
@@ -205,12 +213,13 @@ export const technologyRule: SddRule = {
       // is wrong even there. (Prose descriptions inside the owning scope may
       // name the tech — that is honest documentation, not coupling.)
       for (const intf of ctx.interfaces) {
+        if (ctx.projectOf(intf.id) !== home.project) continue;
         const offending = intf.methods.filter(m => home.match(contractIdentifiers(m))).map(m => m.name);
         if (offending.length) {
           ctx.addIssue(
             'warning',
-            'VENDOR_NAME_IN_CONTRACT',
-            `Interface "${intf.id}" exposes technology "${home.label}" in contract identifiers (method${offending.length > 1 ? 's' : ''}: ${offending.join(', ')}). Name the intent, not the vendor — the technology is owned by component ${ownersDesc(home)} and must stay swappable behind this contract.`,
+            'EXTERNAL_NAME_IN_CONTRACT',
+            `Interface "${intf.id}" exposes external system "${home.label}" in contract identifiers (method${offending.length > 1 ? 's' : ''}: ${offending.join(', ')}). Name the intent, not the vendor — the external system is reached by component ${ownersDesc(home)} and must stay swappable behind this contract.`,
             intf.id,
             ctx.isComponentDraft(intf.component) || intf.status === 'draft' || intf.status === 'design',
           );
@@ -219,7 +228,7 @@ export const technologyRule: SddRule = {
 
       // Leakage — every spec outside the owning scope, all text surfaces.
       for (const comp of ctx.components) {
-        if (home.scope.has(comp.id)) continue;
+        if (home.scope.has(comp.id) || ctx.projectOf(comp.id) !== home.project) continue;
         const surfaces: [string, string | undefined][] = [
           ['id/name', `${comp.id} ${comp.name}`],
           ['description', isSeam(comp.id) ? undefined : comp.description],
@@ -231,8 +240,8 @@ export const technologyRule: SddRule = {
         if (found.length) {
           ctx.addIssue(
             'warning',
-            'TECH_LEAKAGE',
-            `Component "${comp.id}" references "${home.label}" (${found.join(', ')}) outside its owning boundary — the technology lives behind component ${ownersDesc(home)}. Route through that boundary's intent interface.`,
+            'EXTERNAL_LEAKAGE',
+            `Component "${comp.id}" references "${home.label}" (${found.join(', ')}) outside its owning boundary — the external system lives behind component ${ownersDesc(home)}. Route through that boundary's intent interface.`,
             comp.id,
             ctx.isComponentDraft(comp.id),
           );
@@ -240,12 +249,12 @@ export const technologyRule: SddRule = {
       }
 
       for (const sub of ctx.subsystems) {
-        if (home.scope.has(sub.id)) continue;
+        if (home.scope.has(sub.id) || ctx.projectOf(sub.id) !== home.project) continue;
         if (home.match(`${sub.id} ${sub.name} ${sub.description}`)) {
           ctx.addIssue(
             'warning',
-            'TECH_LEAKAGE',
-            `Subsystem "${sub.id}" references "${home.label}" outside the technology's owning boundary (component ${ownersDesc(home)}).`,
+            'EXTERNAL_LEAKAGE',
+            `Subsystem "${sub.id}" references "${home.label}" outside the external system's owning boundary (component ${ownersDesc(home)}).`,
             sub.id,
             isDraftSubsystem(sub),
           );
@@ -253,12 +262,12 @@ export const technologyRule: SddRule = {
       }
 
       for (const intf of ctx.interfaces) {
-        if (home.scope.has(intf.id) || isSeam(intf.component)) continue;
+        if (home.scope.has(intf.id) || ctx.projectOf(intf.id) !== home.project || isSeam(intf.component)) continue;
         const prose = [intf.description, ...intf.methods.map(m => m.description)].join(' ');
         if (home.match(prose)) {
           ctx.addIssue(
             'warning',
-            'TECH_LEAKAGE',
+            'EXTERNAL_LEAKAGE',
             `Interface "${intf.id}" describes "${home.label}" outside its owning boundary (component ${ownersDesc(home)}) — consumers must not know backend specifics.`,
             intf.id,
             ctx.isComponentDraft(intf.component) || intf.status === 'draft' || intf.status === 'design',
@@ -267,12 +276,12 @@ export const technologyRule: SddRule = {
       }
 
       for (const impl of ctx.implementations) {
-        if (home.scope.has(impl.id)) continue;
+        if (home.scope.has(impl.id) || ctx.projectOf(impl.id) !== home.project) continue;
         if (home.match(implementationText(impl, !isSeam(ctx.interfaceMap.get(impl.contract)?.component)))) {
           ctx.addIssue(
             'warning',
-            'TECH_LEAKAGE',
-            `Implementation "${impl.id}" references "${home.label}" outside its owning boundary — call the intent interface of component ${ownersDesc(home)} instead of naming its technology.`,
+            'EXTERNAL_LEAKAGE',
+            `Implementation "${impl.id}" references "${home.label}" outside its owning boundary — call the intent interface of component ${ownersDesc(home)} instead of naming its external system.`,
             impl.id,
             ctx.isImplementationDraft(impl),
           );
@@ -282,14 +291,15 @@ export const technologyRule: SddRule = {
       // Types are shared data space — vendor-specific shapes don't belong in
       // it at all, so every type is scanned (there is no owning exemption).
       for (const t of ctx.types) {
+        if (ctx.projectOf(t.id) !== home.project) continue;
         const parts: string[] = [t.id, t.name, t.description ?? ''];
         for (const f of t.fields ?? []) parts.push(f.name, f.type);
         for (const m of t.methods ?? []) parts.push(m.name, m.signature, m.returns);
         if (home.match(parts.join(' '))) {
           ctx.addIssue(
             'warning',
-            'TECH_LEAKAGE',
-            `Type "${t.id}" carries technology "${home.label}" in the shared type space — vendor-specific shapes belong inside the owning boundary (component ${ownersDesc(home)}), or the type should be renamed to its intent.`,
+            'EXTERNAL_LEAKAGE',
+            `Type "${t.id}" carries external system "${home.label}" in the shared type space — vendor-specific shapes belong inside the owning boundary (component ${ownersDesc(home)}), or the type should be renamed to its intent.`,
             t.id,
           );
         }

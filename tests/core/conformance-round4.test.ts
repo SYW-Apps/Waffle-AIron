@@ -48,6 +48,11 @@ function createTempProject() {
   writeSpec('subsystem', 'sub-a', 'schemaVersion: 1.0.0\nid: sub-a\nname: SubA\ndescription: d\nparentSystem: TestSystem');
   return {
     tempDir,
+    /** One catalogue entry, `<id>.yaml` in the project's default catalogue folder. */
+    catalogue: (id: string, extra = '') => {
+      fs.mkdirSync(path.join(waiDir, 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(waiDir, 'catalogue', `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: library\n${extra}`);
+    },
     component: (id: string, type: string, extra = '') =>
       writeSpec('component', id, `schemaVersion: 1.0.0\nid: ${id}\nname: ${id}\ndescription: d\nsubsystem: sub-a\ncomponentType: ${type}\n${extra}`),
     contract: (compId: string, methods: Array<[string, string?]>) =>
@@ -366,26 +371,27 @@ describe('6. nothing a long-lived process remembers outlives what it depends on'
   });
 });
 
-describe('7. a technology package no implementation binds', () => {
-  function storeImporting(technologies: string): void {
+describe('7. an external system package no implementation reaches', () => {
+  function storeImporting(reaches: string): void {
     proj = createTempProject();
+    proj.catalogue('redis');
     proj.component('cache-a', 'Store', 'durability: cache\nlint:\n  allow:\n    - { code: UNOWNED_STORE, reason: one keyed cache }');
     proj.contract('cache-a', [['put', 'write']]);
-    proj.impl('cache-a', `sourcePath: src/cache.ts\n${technologies}methods:\n${intent('put')}`);
+    proj.impl('cache-a', `sourcePath: src/cache.ts\n${reaches}methods:\n${intent('put')}`);
     proj.source('src/cache.ts', "import Redis from 'ioredis';\nexport function put(id: string): string { void Redis; return id; }\n");
     proj.activate();
   }
 
-  it('an `ioredis` import with no technology bound anywhere → TECH_LEAKAGE_IN_CODE naming the missing binding', () => {
+  it('an `ioredis` import with no reach of redis anywhere → EXTERNAL_LEAKAGE_IN_CODE naming the missing reach', () => {
     storeImporting('');
-    const leaks = byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
     expect(leaks).toHaveLength(1);
     expect(leaks[0].message).toContain('"ioredis"');
-    expect(leaks[0].message).toContain('which no implementation binds');
+    expect(leaks[0].message).toContain('which no implementation reaches');
   });
 
-  it('control: the Store binding redis is its home', () => {
-    storeImporting('technologies: [redis]\n');
-    expect(byCode(validateProject(), 'TECH_LEAKAGE_IN_CODE')).toEqual([]);
+  it('control: the Store reaching redis is its home', () => {
+    storeImporting('reaches: [redis]\n');
+    expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE')).toEqual([]);
   });
 });

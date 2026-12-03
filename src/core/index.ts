@@ -519,6 +519,17 @@ export {
   removeMember,
 } from './specs.js';
 
+// The catalogue of external systems (project_config_portal readCatalogue /
+// setExternalSystem / removeExternalSystem, spec_maintenance_portal
+// retireTechnologies) — forwards to the catalogue workflows, republished by
+// identity.
+export {
+  read as readCatalogue,
+  setExternalSystem,
+  removeExternalSystem,
+  retireTechnologies,
+} from './external-catalogue.js';
+
 // The project_config type's own behaviour, for callers deriving from a loaded configuration.
 export { declaredPackNames, declaredProfileIds } from '../models/project.js';
 

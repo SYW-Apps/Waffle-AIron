@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "wairon design export, format 2.x",
+  "title": "wairon design export, format 3.x",
   "description": "One project's whole design, resolved (format `wairon-design`). A MINOR formatVersion only adds a field or a member of a closed set, and consumers ignore what they do not know; a MAJOR removes, renames or changes a meaning and is named in the CHANGELOG. Generated from the zod schema in src/models/design-export.ts — never edit by hand.",
   "$ref": "#/definitions/DesignExport",
   "definitions": {
@@ -877,7 +877,7 @@
               "status": {
                 "type": "string"
               },
-              "technologies": {
+              "reaches": {
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -1136,7 +1136,7 @@
               "name",
               "description",
               "status",
-              "technologies",
+              "reaches",
               "methods",
               "formerly"
             ],
@@ -1620,6 +1620,65 @@
             "notNeutral"
           ],
           "additionalProperties": {}
+        },
+        "externalSystems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "docs": {
+                "type": "string"
+              },
+              "matches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "docs": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "additionalProperties": {}
+          }
         }
       },
       "required": [
@@ -1634,7 +1693,8 @@
         "interfaces",
         "implementations",
         "types",
-        "typeVocabulary"
+        "typeVocabulary",
+        "externalSystems"
       ],
       "additionalProperties": {}
     }

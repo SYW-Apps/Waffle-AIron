@@ -41,14 +41,14 @@ describe('design export of type groups', () => {
     expect(v.notNeutral.uuid).toContain('value-object');
   });
 
-  it('is format 2.4 and lists the group tree sorted by key, each type naming its group', () => {
-    expect(DESIGN_FORMAT_VERSION).toBe('2.4');
+  it('is format 3.0 and lists the group tree sorted by key, each type naming its group', () => {
+    expect(DESIGN_FORMAT_VERSION).toBe('3.0');
     group('runtime', { parent: 'platform', description: 'The runtime' });
     group('platform');
     put('heap', { group: 'runtime' });
     put('plain');
     const design = exportDesign();
-    expect(design.formatVersion).toBe('2.4');
+    expect(design.formatVersion).toBe('3.0');
     expect(design.typeGroups).toEqual([
       { key: 'platform', name: 'PLATFORM' },
       { key: 'runtime', name: 'RUNTIME', description: 'The runtime', parent: 'platform' },

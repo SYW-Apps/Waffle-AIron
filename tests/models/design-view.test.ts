@@ -54,7 +54,7 @@ describe('the projections drop exactly the linkage', () => {
     const impl = {
       id: 'x_impl', name: 'X', description: 'd', contract: 'ix', status: 'complete',
       sourcePath: 'src/x.ts', simPath: 'tests/sim/x.ts', router: 'handleX', injectedParams: ['config'], conformance: 'anchored',
-      technologies: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
+      reaches: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
       methods: [{
         name: 'run', narrative: [{ stepNumber: 1, description: 'go', type: 'local' }], intent: 'i',
         sourcePath: 'src/run.ts', symbol: 'runIt', exportedVia: 'xRule', conformance: 'off', ext: { 'a:c': 2 },
@@ -63,7 +63,7 @@ describe('the projections drop exactly the linkage', () => {
     };
     expect(implementationDesignView(impl)).toEqual({
       id: 'x_impl', name: 'X', description: 'd', contract: 'ix',
-      technologies: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
+      reaches: ['postgres'], detail: 'full', previousIds: ['old_impl'], lint: { allow: [] }, ext: { 'a:b': 1 },
       methods: [{ name: 'run', narrative: [{ stepNumber: 1, description: 'go', type: 'local' }], intent: 'i', ext: { 'a:c': 2 } }],
     });
     // Pure: the spec itself is untouched.

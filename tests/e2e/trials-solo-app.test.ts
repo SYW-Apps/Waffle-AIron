@@ -18,7 +18,7 @@ import { createTrialSandbox, countCode, readFile, transcript, writeFile, type Tr
 //   - design-first planned sourcePaths (round 1: an ERROR; round 2: one notice
 //     per FILE) and code linkage that must never stale the approval;
 //   - a type with no sourcePath, never shape-checked and never said so;
-//   - the technology fence that was inert for `technologies: [postgres]`;
+//   - the external-system fence that was inert for `reaches: [postgres]`;
 //   - the cheaper output/UX findings (empty tree, "Passed with N warning(s)",
 //     `exports:` in the L0, field-rename trace, init naming, shared contracts).
 //
@@ -95,7 +95,8 @@ interface HabitlyOptions {
   /** Write the source files (false = a design-only tree with planned paths). */
   code?: boolean;
   portal?: PortalShape;
-  storeTechnologies?: unknown[];
+  /** Catalogue entry ids the Store's implementation reaches (each written as `.wai/catalogue/<id>.yaml`). */
+  storeReaches?: string[];
   types?: Record<string, unknown>[];
   extraFiles?: Record<string, string>;
 }
@@ -125,7 +126,7 @@ function habitly(o: HabitlyOptions = {}): FixtureTree {
     implementations: [
       {
         id: 'habit_store_pg', contract: 'ihabit_store', sourcePath: 'src/habit-store.ts',
-        ...(o.storeTechnologies ? { technologies: o.storeTechnologies } : {}),
+        ...(o.storeReaches ? { reaches: o.storeReaches } : {}),
         methods: [intent('addCheckIn'), intent('find')],
       },
       {
@@ -151,6 +152,7 @@ function habitly(o: HabitlyOptions = {}): FixtureTree {
     ...(o.types ? { types: o.types } : {}),
     files: {
       '.wai/project.yaml': PROJECT_YAML,
+      ...Object.fromEntries((o.storeReaches ?? []).map((id) => [`.wai/catalogue/${id}.yaml`, `id: ${id}\nname: ${id}\nkind: library\n`])),
       ...(code ? {
         'src/habit-store.ts': STORE_FILE,
         'src/habit-orchestrator.ts': ORCH_FILE,
@@ -384,48 +386,48 @@ describe('solo-app: a type with no sourcePath is said so (MISSING_TYPE_SOURCE_PA
   });
 });
 
-describe('solo-app: the technology fence on a plain design (TECH_LEAKAGE_IN_CODE)', () => {
+describe('solo-app: the external-system fence on a plain design (EXTERNAL_LEAKAGE_IN_CODE)', () => {
   // Round 2 MAJOR (B2b) and round 3 MAJOR: a Portal importing `pg` and running
-  // its own INSERT was silent while the design said `technologies: [postgres]`
+  // its own INSERT was silent while the design said `reaches: [postgres]`
   // — the rule compared `pg` with `postgres`. The curated package table fixes it.
-  it('`technologies: [postgres]` alone: a Portal importing `pg` → TECH_LEAKAGE_IN_CODE naming the home', async () => {
+  it('`reaches: [postgres]` alone: a Portal importing `pg` → EXTERNAL_LEAKAGE_IN_CODE naming the home', async () => {
     const r = await sb.run(['validate'], fresh(habitly({
-      storeTechnologies: ['postgres'],
+      storeReaches: ['postgres'],
       portal: { extra: "import pg from 'pg';\nconst pool = new pg.Pool(); void pool;" },
     })));
-    expect(r.all).toMatch(/\[habit_portal_http\] \[TECH_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts" \(realizing habit_portal\) imports "pg", the package of technology "postgres", whose home is habit_store/);
-    expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
+    expect(r.all).toMatch(/\[habit_portal_http\] \[EXTERNAL_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts" \(realizing habit_portal\) imports "pg", the package of external system "postgres", whose home is habit_store/);
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(1);
   });
 
-  it('`technologies: [redis]` alone: a Portal importing `ioredis` → TECH_LEAKAGE_IN_CODE', async () => {
+  it('`reaches: [redis]` alone: a Portal importing `ioredis` → EXTERNAL_LEAKAGE_IN_CODE', async () => {
     const r = await sb.run(['validate'], fresh(habitly({
-      storeTechnologies: ['redis'],
+      storeReaches: ['redis'],
       portal: { extra: "import Redis from 'ioredis';\nvoid Redis;" },
     })));
-    expect(r.all, transcript(r)).toMatch(/\[TECH_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts" \(realizing habit_portal\) imports "ioredis", the package of technology "redis"/);
+    expect(r.all, transcript(r)).toMatch(/\[EXTERNAL_LEAKAGE_IN_CODE\] "src\/habit-portal\.ts" \(realizing habit_portal\) imports "ioredis", the package of external system "redis"/);
   });
 
-  it('control: an HTTP client in the Portal is no technology leak, and the store importing its own driver is home', async () => {
-    const tree = habitly({ storeTechnologies: ['postgres'], portal: { extra: "import axios from 'axios';\nvoid axios;" } });
+  it('control: an HTTP client in the Portal is no external-system leak, and the store importing its own driver is home', async () => {
+    const tree = habitly({ storeReaches: ['postgres'], portal: { extra: "import axios from 'axios';\nvoid axios;" } });
     (tree.files as Record<string, string>)['src/habit-store.ts'] = `import pg from 'pg';\nvoid pg;\n${STORE_FILE}`;
     const r = await sb.run(['validate'], fresh(tree));
-    expect(countCode(r.all, 'TECH_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE_IN_CODE'), transcript(r)).toBe(0);
     expect(r.code, transcript(r)).toBe(0);
   });
 
   // Round 3 MINOR: mixing `postgres` and `{name: postgres, matches: [pg]}` on
-  // two Stores raised two spurious spec-side TECH_LEAKAGE warnings.
-  it('control: a string and an object notation of one technology raise no spurious TECH_LEAKAGE', async () => {
-    const tree = habitly({ storeTechnologies: [{ name: 'postgres', matches: ['pg'] }] });
+  // two Stores raised two spurious spec-side EXTERNAL_LEAKAGE warnings.
+  it('control: two Stores reaching one catalogue entry raise no spurious EXTERNAL_LEAKAGE', async () => {
+    const tree = habitly({ storeReaches: ['postgres'] });
     (tree.components as Record<string, unknown>[]).push({
       id: 'user_store', componentType: 'Store', durability: 'read-through', description: 'Users kept in postgres.',
       lint: { allow: [{ code: 'UNOWNED_STORE', reason: 'simple keyed rows; lookups beyond the key are single SQL queries served by Postgres indexes' }] },
     });
     (tree.interfaces as Record<string, unknown>[]).push({ id: 'iuser_store', component: 'user_store', methods: [{ ...method('addUser', 'write'), invokedBy: { kind: 'runtime', caller: 'The sign-up worker, once per accepted registration.' } }] });
-    (tree.implementations as Record<string, unknown>[]).push({ id: 'user_store_pg', contract: 'iuser_store', sourcePath: 'src/user-store.ts', technologies: ['postgres'], methods: [intent('addUser')] });
+    (tree.implementations as Record<string, unknown>[]).push({ id: 'user_store_pg', contract: 'iuser_store', sourcePath: 'src/user-store.ts', reaches: ['postgres'], methods: [intent('addUser')] });
     (tree.files as Record<string, string>)['src/user-store.ts'] = 'export class UserStore { addUser(id: string): string { return id; } }\n';
     const r = await sb.run(['validate'], fresh(tree));
-    expect(countCode(r.all, 'TECH_LEAKAGE'), transcript(r)).toBe(0);
+    expect(countCode(r.all, 'EXTERNAL_LEAKAGE'), transcript(r)).toBe(0);
   });
 });
 

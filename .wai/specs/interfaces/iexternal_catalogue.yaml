@@ -1,0 +1,89 @@
+id: iexternal_catalogue
+name: External Catalogue Interface
+description: >-
+  Read, change and migrate into a project's catalogue of external systems. Every write names what it
+  did; a dry run answers the same receipt and writes nothing.
+component: external_catalogue
+methods:
+  - name: read
+    description: >-
+      The catalogue of the project at a root (the bound root when omitted): its configuration's
+      catalogue folder (project_config.catalogueFolder), resolved against that root and read whole;
+      a folder the configuration names explicitly and that does not exist is a problem, the default
+      folder absent is an empty catalogue. A part has no catalogue of its own: the caller passes its
+      project's root.
+    signature: 'read(root?: string): catalogue_read'
+    returns: catalogue_read
+    params:
+      - name: root
+        type: string
+        description: The project root, absolute; the bound root when omitted
+        optional: true
+    effect: read
+    previousNames:
+      - iexternal_catalogue.readCatalogue
+  - name: setExternalSystem
+    description: >-
+      Add or replace one entry of the bound project's catalogue. The entry is judged before anything
+      is written: an id that is not lower case letters, digits, `-` and `_`, a `matches` token under
+      3 significant characters, a duplicate version label, or an id that is, by nameKey, one of the
+      project's own subsystems, a member's alias or a declared external's alias (own code is never
+      an external system) is refused, naming the fix. An entry equal to the stored one writes
+      nothing (unchanged). Answers the receipt with the implementations of the bound project that
+      reach the entry. The catalogue is outside every approval, so nothing re-opens.
+    signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: entry
+        type: external_system
+        description: The entry to store
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    effect: write
+  - name: removeExternalSystem
+    description: >-
+      Remove one entry from the bound project's catalogue. Refused while an implementation of the
+      bound project reaches it, naming each (remove the reaches first); refused for an id the
+      catalogue does not hold, naming the ids it holds.
+    signature: 'removeExternalSystem(id: string, dryRun?: bool): external_system_change'
+    returns: external_system_change
+    params:
+      - name: id
+        type: string
+        description: The entry's id
+      - name: dryRun
+        type: bool
+        description: Answer the receipt and write nothing
+        optional: true
+    effect: write
+  - name: retireTechnologies
+    description: >-
+      Plan, and with apply write, the retirement of wairon 6's `technologies` from the bound
+      project's own implementations. The key is read from each implementation's stored file (the
+      loader no longer knows it). Each distinct technology name (compared by nameKey) gets one
+      outcome: own_code when it names one of the project's subsystems, a member's alias or a
+      declared external's alias; language when it names a programming language; platform when it
+      names a platform capability with no distinctive token (filesystem, fs, file, files, network,
+      net, http, https, process, shell, os, env, clock, time, console, stdio, memory); otherwise
+      moved, to the catalogue entry whose id is the name's slug (lower case, every run of other
+      characters one `-`): an existing entry with that id is kept as it is, else one is proposed —
+      the declared name, kind library (for its author to confirm), and the declared `matches` when
+      the declaration had them — and written into the project's catalogue unless project.yaml names
+      the catalogue folder (a shared catalogue is its owner's to change: the entry is then only
+      proposed). Every implementation that declared any technology is re-saved through the ordinary
+      writer without it, gaining a reach (the entry id, no version) for each moved technology it
+      declared — a design change: its approval re-opens and the human re-locks. Narrative steps are
+      never rewritten. Idempotent: after an applied run no implementation declares technologies.
+      Without apply nothing is written.
+    signature: 'retireTechnologies(apply: bool): technology_retirement'
+    returns: technology_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
+    effect: write
+status: complete
+createdAt: '2026-12-02T17:39:37.276Z'
+updatedAt: '2026-12-02T17:47:16.755Z'

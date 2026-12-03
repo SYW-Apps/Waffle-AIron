@@ -793,6 +793,17 @@ export const ProjectConfigSchema = z.object({
   practices: PracticeSelectionSchema.optional(),
 
   /**
+   * The folder holding this project's catalogue of external systems, relative
+   * to the project root (`../catalogue` shares one with sibling projects).
+   * Absent: `.wai/catalogue`. The key itself is policy: naming, changing or
+   * clearing it re-opens the approval. A shared folder's entries are read live;
+   * in the own folder, the tokens of the entries the project reaches enter the
+   * approval (gate_config.externalSystems). A part has none of its own: it reads
+   * its project's.
+   */
+  catalogue: z.string().min(1).optional(),
+
+  /**
    * The type/profile of the project, which configures targeted guidelines, rules,
    * templates, and validation constraints. Open string: built-ins are backend,
    * frontend-reactive, frontend-controller, lowlevel-os, game-ecs,
@@ -1010,6 +1021,14 @@ export function pluginTargetTypes(config: ProjectConfig): string[] {
   return targets
     .filter((t): t is TargetConfig => typeof t !== 'string' && t.enabled !== false && t.via === 'plugin')
     .map((t) => t.type);
+}
+
+/**
+ * project_config.catalogueFolder — the catalogue folder relative to the project
+ * root: `catalogue` when it is set, else `.wai/catalogue`.
+ */
+export function catalogueFolder(config: Pick<ProjectConfig, 'catalogue'>): string {
+  return config.catalogue ?? '.wai/catalogue';
 }
 
 // ── project_config type behaviour ───────────────────────────────────────────

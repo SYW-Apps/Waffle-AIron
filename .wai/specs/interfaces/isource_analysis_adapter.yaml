@@ -3,9 +3,9 @@ name: Source Analysis Adapter Interface
 description: >-
   Adapter contract for building the pure source-code model that structural conformance validates
   against, and for finding the source files a project declares as its own. Intent-language only —
-  the parser technology is a swap seam declared on the L4. The contract promises graceful
-  degradation: analysis grade may vary per file, but a readable file always yields facts and a
-  failed file yields a classified non-analyzed entry; the run itself never fails.
+  the parser is an external system the L4 reaches. The contract promises graceful degradation:
+  analysis grade may vary per file, but a readable file always yields facts and a failed file yields
+  a classified non-analyzed entry; the run itself never fails.
 component: source_analysis_adapter
 methods:
   - name: buildCodeModel
@@ -157,4 +157,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-12-01T21:10:34.651Z'
+updatedAt: '2026-12-02T17:45:23.176Z'

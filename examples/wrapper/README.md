@@ -64,8 +64,8 @@ Break something to see the doctrine bite: add an `Actor` component to the
 demo project (→ `PROFILE_FORBIDDEN_STEREOTYPE`), give a Portal
 `transport: HTTP` (→ `FLOWOPS_PORTAL_TRANSPORT`), or mention
 "Google Sheets" in a component outside `record-repository`
-(→ `TECH_LEAKAGE` — the demo's `sheets-adapter` L4 declares
-`technologies: [google-sheets]`). The golden test
+(→ `EXTERNAL_LEAKAGE` — the demo's `sheets-adapter` L4 declares
+`reaches: [google-sheets]`, an entry of `.wai/catalogue`). The golden test
 (`tests/examples/wrapper-example.test.ts`) does exactly this, so the
 example is verified on every CI run.
 

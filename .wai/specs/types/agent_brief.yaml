@@ -75,9 +75,9 @@ fields:
     type: list<string>
     description: >-
       How the neutral types of the contracts this agent implements are spelled in its language
-      (type_dialect.mappingLines of the dialect for the language its implementations' technologies
-      or source files name), also folded into instructions. Absent when no dialect is shipped for
-      that language or the agent implements nothing.
+      (type_dialect.mappingLines of the dialect for the language its implementations' source files
+      are written in), also folded into instructions. Absent when no dialect is shipped for that
+      language or the agent implements nothing.
     optional: true
   - name: codeFence
     type: list<string>
@@ -114,4 +114,4 @@ fields:
 methods: []
 sourcePath: src/models/agent.ts
 createdAt: '2026-08-08T11:11:36.097Z'
-updatedAt: '2026-10-08T08:20:33.745Z'
+updatedAt: '2026-12-02T17:44:03.265Z'

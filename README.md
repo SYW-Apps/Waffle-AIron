@@ -48,7 +48,7 @@ off by default, on with `rules.materializeAgentFiles: true`.
 
 | Layer | What is checked | What is not |
 |-------|-----------------|-------------|
-| **Specs** | The design rules `wairon validate` / `sdd_validate_tree` enforce: reference integrity, contract↔implementation symmetry, narrative-call resolution and control flow, stereotype dependency rules, technology fencing, cycles, reachability | Whether the design is a good one for your problem |
+| **Specs** | The design rules `wairon validate` / `sdd_validate_tree` enforce: reference integrity, contract↔implementation symmetry, narrative-call resolution and control flow, stereotype dependency rules, external-system fencing, cycles, reachability | Whether the design is a good one for your problem |
 | **Code against the design** | **TypeScript** is read by the compiler (grade `exact`): methods, params, returns where annotated, public members, imports, calls, routes, data types. **Python** and other languages are read by pattern readers (grade `pattern`): methods, params, returns where annotated, public members, imports, calls through declared receivers; Python also checks routes (decorator routers, guard functions, routers named through package re-exports) and data types (dataclass, Pydantic, `TypedDict`, `NamedTuple`, attrs fields). Data types are compared by field name, optionality and a field's scalar type, in both languages. A language with only a pattern table checks methods only (grade `generic` is the floor). `validate` prints the grade and the unchecked list per language | At any grade: calls inside helpers and to collaborators a narrative never names; libraries and platform I/O a component uses (a file read, fetch, an HTTP client) — only a bound technology's packages are compared, so I/O outside an Adapter passes. This is a known limitation |
 | **Behaviour** | Tests and code review. A deleted business rule passes the gate while the signatures and calls remain | Anything about what the code does at run time |
 | **Agent guidance** | Generated briefs and file fences instruct the AI tool which files are its own | They are guidance, not enforcement: they do not restrict the tool's filesystem permissions |
@@ -74,7 +74,7 @@ A complete system is specified top-down across six levels:
 | **L1 Subsystem** | `.wai/specs/<sub>/.index.yaml` | An isolated software service, its public interfaces, and trusted links |
 | **L2 Component** | `…/<component>/.index.yaml` | A building block (Portal, Orchestrator, Supervisor, Actor, Store, Index, Query, Registry, Adapter, Observer, and View for UIs) or pattern (Repository; FeatureComponent and RouterComponent for UIs) + `owns`/`dependsOn`. A gateway is a Portal with the `gateway` variant; logic is an Orchestrator whose `dependencyClass` bounds what it may depend on |
 | **L3 Interface** | `…/<component>/.interface.yaml` | Method signatures & structured params (+ optional wire endpoint bindings) |
-| **L4 Implementation** | `…/<component>/.implementation.yaml` | Concrete implementation of a contract: narrative detail level, bound `technologies` (the swap seam for vendors/engines), optional source path |
+| **L4 Implementation** | `…/<component>/.implementation.yaml` | Concrete implementation of a contract: narrative detail level, the external systems it `reaches` (catalogue entries; the swap seam for vendors/engines), optional source path |
 | **L5 Narrative** | (within L4) | Step-by-step method logic as a flat numbered list — `call` steps resolve to real dependency methods, and flow steps (`branch`/`switch`/`loop`/`try`/`jump`/`return`/`throw`) jump by step number |
 
 (A tree written by an older wairon major — undotted names such as `system.yaml` —
@@ -83,7 +83,7 @@ is moved by `wairon upgrade`.)
 `wairon validate` enforces conformance across the tree: reference integrity,
 contract↔implementation method symmetry, narrative-call resolution and
 control-flow soundness, the component-stereotype dependency rules (e.g. a
-Portal may not depend on a Store), technology-leakage fencing, language-aware
+Portal may not depend on a Store), external-system leakage fencing, language-aware
 checks, and dependency-cycle detection — a documented rule registry
 (`wairon rules list`) with per-project severity overrides and per-spec
 `lint.allow` suppressions. Severity is relaxed to warnings while specs are

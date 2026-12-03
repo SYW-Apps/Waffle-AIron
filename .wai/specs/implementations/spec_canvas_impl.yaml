@@ -32,7 +32,7 @@ methods:
         targetMethod: loadInterfaceSpecs
       - stepNumber: 5
         description: >-
-          Load the implementations of the bound tree, whose narratives and technologies the canvas
+          Load the implementations of the bound tree, whose narratives and reaches the canvas
           carries
         type: call
         targetComponent: spec_loader
@@ -179,4 +179,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-11-12T13:45:33.819Z'
+updatedAt: '2026-12-02T17:45:32.030Z'
