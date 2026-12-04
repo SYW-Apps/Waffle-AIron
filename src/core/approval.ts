@@ -1,7 +1,9 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import { getProjectRoot } from '../utils/fs.js';
-import { snapshotSpecFiles, graph, scanAllSpecs } from './specs.js';
+import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange } from './specs.js';
+import { ApprovedViewStore } from './approved-views.js';
+import { ReviewStore } from './review-store.js';
 import { readLockRecordAt } from './lockfile.js';
 import { approvalStamp, describeApprovalParts, upgradeLine, type ProjectApproval } from '../models/lock.js';
 import { parseYaml } from '../utils/yaml.js';
@@ -116,12 +118,23 @@ function designDigest(kind: LinkedKind | undefined, content: string): string {
   const key = `${kind ?? ''}\u0000${content}`;
   const memo = designDigestMemo.get(key);
   if (memo !== undefined) return memo;
-  const parsed = parsedSpec(content);
-  if (!parsed) return digest(content);
-  const out = viewDigest(designViewOf(kind, schemaRead(kind, parsed)));
+  const view = designViewIn(kind, content);
+  if (!view) return digest(content);
+  const out = viewDigest(view);
   if (designDigestMemo.size > 20000) designDigestMemo.clear();
   designDigestMemo.set(key, out);
   return out;
+}
+
+/** The design view of one spec file's content, or null when the file does not parse. */
+function designViewIn(kind: LinkedKind | undefined, content: string): object | null {
+  const parsed = parsedSpec(content);
+  return parsed ? designViewOf(kind, schemaRead(kind, parsed)) : null;
+}
+
+/** A design view as it is kept and compared: canonical (timestamps dropped, keys sorted), as plain data. */
+function keptForm(view: object): Record<string, unknown> {
+  return JSON.parse(canonicalize(view)) as Record<string, unknown>;
 }
 
 /**
@@ -225,7 +238,56 @@ function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | und
  * gated the tree — this describes a decision, it does not make one.
  */
 export function captureApprovedSpecs(root: string = getProjectRoot()): Record<string, string> {
-  return currentSpecDigests(root);
+  // Steps 1-2: every own spec file, digested as its design view.
+  const out: Record<string, string> = {};
+  const views: Record<string, object> = {};
+  for (const file of ownSpecFiles(root)) {
+    out[file.key] = designDigest(file.kind, file.content);
+    const view = designViewIn(file.kind, file.content);
+    if (view) views[out[file.key]] = keptForm(view);
+  }
+  // Step 3: keep each view under its digest.
+  const store = new ApprovedViewStore();
+  store.keep(views);
+  // Steps 4-5: the baselines the views still serve: the record's and the human approval's.
+  const named = new Set<string>(Object.values(out));
+  for (const d of baselineDigests(root)) named.add(d);
+  // Step 6: drop the views none of them names.
+  store.prune(named);
+  return out;
+}
+
+/** The digests the approval record and the latest human approval carry (each none when absent or unreadable). */
+function baselineDigests(root: string): string[] {
+  const digests: string[] = [];
+  try {
+    digests.push(...Object.values(readLockRecordAt(root)?.specs ?? {}));
+  } catch { /* an unreadable record names nothing */ }
+  try {
+    digests.push(...Object.values(new ReviewStore().latest('human')?.specs ?? {}));
+  } catch { /* none */ }
+  return digests;
+}
+
+/**
+ * Which fields of each changed spec moved since the approved digests: for each
+ * spec whose design digest now differs and whose approved view is kept, the
+ * field changes from the approved view to the one now. Added and removed specs,
+ * and a spec with no kept view, are absent.
+ */
+export function fieldChanges(approved: Record<string, string>, root: string = getProjectRoot()): Record<string, SpecChange[]> {
+  const store = new ApprovedViewStore();
+  const out: Record<string, SpecChange[]> = {};
+  for (const file of ownSpecFiles(root)) {
+    const before = approved[file.key];
+    if (before === undefined || before === designDigest(file.kind, file.content)) continue;
+    const approvedView = store.view(before);
+    const now = designViewIn(file.kind, file.content);
+    if (!approvedView || !now) continue;
+    const changes = specChanges(approvedView, keptForm(now));
+    if (changes.length > 0) out[file.key] = changes;
+  }
+  return out;
 }
 
 /**

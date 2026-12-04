@@ -71,7 +71,7 @@ describe('reviewProject', () => {
     expect(state.readiness.missing[0]).toContain('No human has approved');
     expect(state.changedComponents).toEqual([]);
     // Nothing locked yet: no baseline to measure the change against.
-    expect(state.changed).toEqual({ since: null, baseline: null, diff: null });
+    expect(state.changed).toEqual({ since: null, baseline: null, diff: null, fields: null });
   });
 
   it('needs project:read over the project', () => {

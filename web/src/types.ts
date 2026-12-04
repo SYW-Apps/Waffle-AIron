@@ -514,7 +514,7 @@ export interface DevStatus {
 /** Who approves a design before an agent may lock it. */
 export type ApprovalApprover = 'human' | 'agent';
 /** The level an approval setting was taken from, narrowest first. */
-export type ApprovalSettingsLevel = 'project' | 'instance' | 'machine' | 'default';
+export type ApprovalSettingsLevel = 'project' | 'family' | 'instance' | 'machine' | 'default';
 
 /** The approval settings in force for the served project, each with the level it came from. */
 export interface ApprovalSettings {
@@ -522,6 +522,10 @@ export interface ApprovalSettings {
   approverFrom: ApprovalSettingsLevel;
   agentReview: boolean;
   agentReviewFrom: ApprovalSettingsLevel;
+  /** The project root whose override supplied `approver` (project or family level). */
+  approverRoot?: string;
+  /** The project root whose override supplied `agentReview` (project or family level). */
+  agentReviewRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */
@@ -568,6 +572,16 @@ export interface ReviewBaselineDiff {
   since: string | null;
   baseline: 'approval' | 'lock' | null;
   diff: ReviewApprovalDiff | null;
+  /** The field-level changes of each changed spec, by spec key; null/absent when the server cannot say. */
+  fields?: Record<string, SpecChange[]> | null;
+}
+
+/** One field-level change inside a spec. */
+export interface SpecChange {
+  path: string;
+  change: 'set' | 'added' | 'removed' | 'cleared' | 'renumbered' | 'relocated' | 'reordered';
+  before?: unknown;
+  after?: unknown;
 }
 
 /** What GET /web/dev/review answers: what the reviewing human is shown. */

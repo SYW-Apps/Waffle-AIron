@@ -21,11 +21,12 @@ import {
 } from '../ui';
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { SharingTab } from './Sharing';
-import { CopyRef } from './DevCockpit';
+import { CopyRef, FieldChanges } from './DevCockpit';
 import {
   agentReviewLine,
   baselineLine,
   designApproved,
+  offersApprove,
   groupMoved,
   levelLabel,
   markedSpecs,
@@ -1042,6 +1043,7 @@ function ChangedSpecs(props: { projectId: string; review: DevReviewState; nodes:
               <div key={`${m.path}`} className="change-row">
                 {item}
                 {m.mark !== '-' && m.folder === 'components' && g.subsystem && <CopyRef text={refComponent(g.subsystem, m.id)} />}
+                <FieldChanges review={props.review} spec={m} />
               </div>
             );
           })}
@@ -1158,13 +1160,13 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
             <section className="stack-sm">
               <div className="row-actions">
                 <h4>Review the design</h4>
-                {approved ? <Badge tone="ok">approved</Badge> : <Badge tone="warn">not approved</Badge>}
+                {approved ? <Badge tone="ok">approved</Badge> : <Badge tone="warn">not ready to lock</Badge>}
               </div>
               <p className="hint">{baselineLine(r)}</p>
               <ChangedSpecs projectId={projectId} review={r} nodes={nodes.data?.nodes ?? []} />
               {r.readiness.missing.length > 0 && <p className="hint">Before the lock can run: {r.readiness.missing.join(' ')}</p>}
               <div className="row-actions">
-                {!approved && (
+                {offersApprove(r) && (
                   <AsyncButton variant="primary" action={approve} onError={toast.bad}>
                     Approve
                   </AsyncButton>
@@ -1175,7 +1177,7 @@ export function ProjectReviewTab({ projectId }: { projectId: string }) {
                   </AsyncButton>
                 )}
               </div>
-              {!approved && <p className="hint">Approving needs approval:decide over this project. The lock does not validate or approve anything itself: it carries out an approval.</p>}
+              {offersApprove(r) && <p className="hint">Approving needs approval:decide over this project. The lock does not validate or approve anything itself: it carries out an approval.</p>}
             </section>
             <AgentReviewSection review={r} />
             <section className="stack-sm">

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useNavigate } from 'react-router-dom';
 import { get, mcpCall, post } from '../api';
 import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinner, useAsync, useToast } from '../ui';
+import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
 import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus } from '../types';
@@ -15,7 +16,11 @@ import {
   bannerState,
   changeCount,
   designApproved,
+  fieldChangeRow,
+  fieldChangesOf,
   groupMoved,
+  missingLine,
+  offersApprove,
   isUnratified,
   levelLabel,
   lockBody,
@@ -69,7 +74,13 @@ interface Cockpit {
   nodes: ScopeNode[];
   /** Open the lock confirmation; `member` (a member project's alias) locks that member project. */
   openLock: (member?: string) => void;
-  openReview: () => void;
+  /** Open the review screen for the served project, or for a direct member project (its alias). */
+  openReview: (member?: string) => void;
+  /** Whether the header's settings panel is open, and whether it was asked to focus the approval section. */
+  settingsOpen: boolean;
+  settingsFocusApproval: boolean;
+  /** Open (or close) the header settings panel; `focusApproval` scrolls it to the approval settings. */
+  setSettingsOpen: (open: boolean, focusApproval?: boolean) => void;
   /** Read the approval, review and settings again. */
   reload: () => void;
 }
@@ -124,7 +135,8 @@ export function CockpitProvider(props: { children: ReactNode }) {
   const nodes = useMemo(() => graph.data?.nodes ?? [], [graph.data]);
 
   const [lock, setLock] = useState<{ member?: string } | null>(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState<{ member?: string } | null>(null);
+  const [settingsPanel, setSettingsPanel] = useState({ open: false, focusApproval: false });
   const reload = () => {
     approvalState.reload();
     reviewState.reload();
@@ -137,7 +149,10 @@ export function CockpitProvider(props: { children: ReactNode }) {
     settings,
     nodes,
     openLock: (member) => setLock({ member }),
-    openReview: () => setReviewOpen(true),
+    openReview: (member) => setReviewOpen({ member }),
+    settingsOpen: settingsPanel.open,
+    settingsFocusApproval: settingsPanel.focusApproval,
+    setSettingsOpen: (open, focusApproval = false) => setSettingsPanel({ open, focusApproval: open && focusApproval }),
     reload,
   };
   const bar = barState(approval, review);
@@ -151,23 +166,29 @@ export function CockpitProvider(props: { children: ReactNode }) {
           <div className="cockpit-bar-text">
             <strong>{bar.line}</strong>
             {approval?.branch && <span className="dim"> on {approval.branch}</span>}
-            {bar.action === 'approve' && approval?.verdict.text && approval.verdict.drifted && (
+            {bar.action === 'review' && approval?.verdict.text && approval.verdict.drifted && (
               <span className="dim"> {firstLine(approval.verdict.text)}</span>
             )}
           </div>
           {changes > 0 && <ChangesButton approval={approval} nodes={nodes} />}
-          {bar.action === 'approve' ? (
-            <Button size="sm" variant="primary" onClick={() => setReviewOpen(true)}>
+          {bar.action === 'review' && (
+            <Button size="sm" variant="primary" onClick={() => ctx.openReview(undefined)}>
               Review
             </Button>
-          ) : (
+          )}
+          {(bar.action === 'lock' || bar.action === 'ratify') && (
             <Button size="sm" variant="primary" onClick={() => ctx.openLock(undefined)}>
               {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
             </Button>
           )}
+          {membersToLock(approval).map((m) => (
+            <Button key={m.key} size="sm" variant={bar.action === 'none' ? 'primary' : undefined} onClick={() => ctx.openReview(memberName(m))}>
+              Review {memberName(m)}
+            </Button>
+          ))}
         </div>
       )}
-      {reviewOpen && <ReviewScreen onClose={() => setReviewOpen(false)} />}
+      {reviewOpen && <ReviewScreen initialMember={reviewOpen.member} onClose={() => setReviewOpen(null)} />}
       {lock && (
         <LockModal
           initialMember={lock.member}
@@ -230,8 +251,56 @@ const MARK_TITLE: Record<MovedSpec['mark'], string> = {
   '-': 'removed since the baseline',
 };
 
+/** A before or after value: short ones inline, long ones collapsed. */
+function FieldValue(props: { v: { text: string; long: boolean } }) {
+  return props.v.long ? (
+    <details className="field-value">
+      <summary className="dim">{props.v.text.slice(0, 60)}...</summary>
+      <pre className="cmd-output">{props.v.text}</pre>
+    </details>
+  ) : (
+    <code className="field-value">{props.v.text}</code>
+  );
+}
+
+/**
+ * The field-level changes of one changed spec: path, kind, and before -> after. Without them (the server could not
+ * say, or the spec was added or removed) the spec reads as changed as a whole.
+ */
+export function FieldChanges(props: { review?: DevReviewState; spec: MovedSpec }) {
+  if (props.spec.mark !== '~') return null;
+  const changes = fieldChangesOf(props.review, props.spec);
+  if (!changes) return <div className="field-changes dim">changed as a whole</div>;
+  if (changes.length === 0) return null;
+  return (
+    <ul className="field-changes">
+      {changes.map((c, n) => {
+        const r = fieldChangeRow(c);
+        return (
+          <li key={`${c.path}:${n}`} className="field-change">
+            <code className="field-path">{c.path}</code> <span className="dim">{r.change}</span>
+            {r.before && (
+              <>
+                {' '}
+                <FieldValue v={r.before} />
+              </>
+            )}
+            {r.before && r.after && <span className="dim"> -&gt; </span>}
+            {r.after && (
+              <>
+                {' '}
+                <FieldValue v={r.after} />
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Moved specs grouped by subsystem; a spec opens on the Specs page, a removed one is struck through, a component copies its reference. */
-function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void }) {
+function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void; review?: DevReviewState }) {
   const groups = groupMoved(props.moved, props.nodes);
   return (
     <div className="change-list">
@@ -260,6 +329,7 @@ function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (ki
               <div key={m.path} className="change-row">
                 {item}
                 {m.mark !== '-' && m.folder === 'components' && g.subsystem && <CopyRef text={refComponent(g.subsystem, m.id)} />}
+                {props.review && <FieldChanges review={props.review} spec={m} />}
               </div>
             );
           })}
@@ -271,7 +341,7 @@ function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (ki
 
 /** The floating bar's "N changes" button and its popover: changed specs by subsystem, drifted member projects with Lock. */
 function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }) {
-  const { openLock } = useCockpit();
+  const { openReview } = useCockpit();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -322,10 +392,10 @@ function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }
                     variant="primary"
                     onClick={() => {
                       setOpen(false);
-                      openLock(memberName(m));
+                      openReview(memberName(m));
                     }}
                   >
-                    Lock
+                    Review
                   </Button>
                 </div>
               ))}
@@ -349,7 +419,6 @@ export function ApprovalBanner() {
   if (!b.show) return null;
   const moved = parseMoved(approval?.verdict.moved);
   const bar = barState(approval, review);
-  const onlyMembers = approval?.approved && !approval.verdict.drifted && b.members.length > 0;
   return (
     <div className="syw-alert syw-alert--warning lock-banner approval-banner" role="status">
       <div className="approval-banner-row">
@@ -360,16 +429,21 @@ export function ApprovalBanner() {
             {showList ? 'Hide changes' : 'Show changes'}
           </Button>
         )}
-        {bar.action === 'approve' && (
-          <Button size="sm" variant="primary" onClick={openReview}>
+        {bar.action === 'review' && (
+          <Button size="sm" variant="primary" onClick={() => openReview(undefined)}>
             Review
           </Button>
         )}
-        {bar.action !== 'approve' && (
-          <Button size="sm" variant="primary" onClick={() => openLock(onlyMembers ? memberName(b.members[0]) : undefined)}>
+        {(bar.action === 'lock' || bar.action === 'ratify') && (
+          <Button size="sm" variant="primary" onClick={() => openLock(undefined)}>
             {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
           </Button>
         )}
+        {b.members.map((m) => (
+          <Button key={m.key} size="sm" variant={bar.action === 'none' ? 'primary' : undefined} title={memberReason(m)} onClick={() => openReview(memberName(m))}>
+            Review {memberName(m)}
+          </Button>
+        ))}
       </div>
       {showList && moved.length > 0 && (
         <ChangeList moved={moved} nodes={nodes} onOpen={(kind, id) => nav(specRoute(kind, id))} />
@@ -396,7 +470,7 @@ export function LockInPlaceButton() {
   }
   if (!designApproved(review)) {
     return (
-      <Button size="sm" variant="primary" title="Review what changed and approve the design" onClick={openReview}>
+      <Button size="sm" variant="primary" title="Review what changed and approve the design" onClick={() => openReview(undefined)}>
         Review
       </Button>
     );
@@ -581,19 +655,29 @@ function FindingsList(props: { state: ReturnType<typeof useAsync<Findings>> }) {
 export function ApprovalSettingsPanel() {
   const { settings, reload } = useCockpit();
   const toast = useToast();
-  const [level, setLevel] = useState<'project' | 'machine'>('project');
+  const [busy, setBusy] = useState(false);
   if (!settings) return <p className="hint">The approval settings are not available.</p>;
+  const ownSomewhere = settings.approverFrom === 'project' || settings.agentReviewFrom === 'project';
 
-  async function apply(body: ReturnType<typeof settingsBody>) {
+  // Every change is written for this project only, saved at once, and confirmed with a toast. The machine
+  // default stays the CLI's (`wairon approval --machine`), so a click here never changes other projects.
+  async function apply(body: ReturnType<typeof settingsBody>, done: string) {
+    setBusy(true);
     try {
       await post<ApprovalSettings>('/web/dev/approval-settings', body);
+      toast.ok(done);
       reload();
     } catch (e) {
       toast.bad(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
   return (
     <section className="settings-cmd approval-settings">
+      <p className="hint">
+        For this project only. A change is saved as soon as you pick it. A member project without its own setting follows its family root.
+      </p>
       <div className="settings-cmd-row">
         <div className="settings-cmd-text">
           <strong>Who approves</strong>
@@ -601,88 +685,77 @@ export function ApprovalSettingsPanel() {
             {settings.approver === 'human'
               ? 'A human approves; the agent then locks.'
               : 'An agent approves; the lock stays unratified until a human runs it.'}{' '}
-            From {levelLabel(settings.approverFrom)}.
+            {originLine(settings.approverFrom, settings.approverRoot)}
           </span>
         </div>
-        <Button size="sm" onClick={() => apply(settingsBody(level, toggled(settings, 'approver')))}>
-          {settings.approver === 'human' ? 'human' : 'agent'}
-        </Button>
+        <SywSegmented
+          aria-label="Who approves"
+          value={settings.approver}
+          options={[{ value: 'human', label: 'Human' }, { value: 'agent', label: 'Agent' }]}
+          onChange={(v) => {
+            if (busy || v === settings.approver) return;
+            void apply(settingsBody('project', toggled(settings, 'approver')), `${v === 'agent' ? 'An agent' : 'A human'} now approves this project.`);
+          }}
+        />
       </div>
       <div className="settings-cmd-row">
         <div className="settings-cmd-text">
           <strong>Agent review</strong>
           <span className="hint">
             {settings.agentReview ? 'An agent review (the sdd-review skill, in a fresh context) comes before the lock.' : 'No agent review is required before the lock.'}{' '}
-            From {levelLabel(settings.agentReviewFrom)}.
+            {originLine(settings.agentReviewFrom, settings.agentReviewRoot)}
           </span>
         </div>
-        <Button size="sm" onClick={() => apply(settingsBody(level, toggled(settings, 'agentReview')))}>
-          {settings.agentReview ? 'on' : 'off'}
-        </Button>
-      </div>
-      <div className="settings-cmd-row">
-        <div className="settings-cmd-text">
-          <strong>Change applies to</strong>
-          <span className="hint">The level a change is written at.</span>
-        </div>
-        <Select
-          value={level}
-          onChange={setLevel}
-          options={[
-            { value: 'project', label: 'This project' },
-            { value: 'machine', label: 'This machine' },
-          ]}
+        <SywSegmented
+          aria-label="Agent review"
+          value={settings.agentReview ? 'on' : 'off'}
+          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => {
+            if (busy || (v === 'on') === settings.agentReview) return;
+            void apply(settingsBody('project', toggled(settings, 'agentReview')), `Agent review is now ${v} for this project.`);
+          }}
         />
-        <Button size="sm" variant="ghost" onClick={() => apply(settingsBody(level, {}, true))}>
-          Reset
-        </Button>
       </div>
+      {ownSomewhere ? (
+        <div className="settings-cmd-row">
+          <div className="settings-cmd-text">
+            <span className="hint">Drop this project's own settings to follow its family root, or this machine's default.</span>
+          </div>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => apply(settingsBody('project', {}, true), "This project's own approval settings were cleared.")}>
+            Clear own settings
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
 
-/** The header's approval chips (who approves, agent review) and the popover holding the settings panel. */
+/** Where a setting in force came from, as one sentence. */
+function originLine(from: ApprovalSettings['approverFrom'], root?: string): string {
+  if (from === 'family') return `Follows the family project at ${root ?? 'an enclosing folder'}.`;
+  if (from === 'project') return 'Set for this project.';
+  return `From ${levelLabel(from)}.`;
+}
+
+/**
+ * The header's approval indicator (who approves, agent review). The settings live in one place, the header
+ * settings panel: a click opens it focused on the approval section.
+ */
 export function ApprovalToggles() {
-  const { settings } = useCockpit();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const { settings, settingsOpen, setSettingsOpen } = useCockpit();
   if (!settings) return null;
   return (
-    <div className="hmenu" ref={rootRef}>
-      <button
-        type="button"
-        className={`syw-button syw-button--ghost btn-sm approval-toggles ${open ? 'is-open' : ''}`}
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        data-tip={`Approval: ${settings.approver} approves (from ${levelLabel(settings.approverFrom)}); agent review ${settings.agentReview ? 'on' : 'off'} (from ${levelLabel(settings.agentReviewFrom)})`}
-      >
-        <span>{settings.approver} approves</span>
-        <span className="dim"> · review {settings.agentReview ? 'on' : 'off'}</span>
-      </button>
-      {open && (
-        <div className="syw-popover hmenu-pop settings-pop" role="group" aria-label="Approval settings">
-          <div className="settings-pop-body">
-            <ApprovalSettingsPanel />
-          </div>
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      className={`syw-button syw-button--ghost btn-sm approval-toggles ${settingsOpen ? 'is-open' : ''}`}
+      aria-haspopup="true"
+      aria-expanded={settingsOpen}
+      onClick={() => setSettingsOpen(true, true)}
+      data-tip={`Approval: ${settings.approver} approves (from ${levelLabel(settings.approverFrom)}); agent review ${settings.agentReview ? 'on' : 'off'} (from ${levelLabel(settings.agentReviewFrom)}). Click to change.`}
+    >
+      <span>{settings.approver} approves</span>
+      <span className="dim"> · review {settings.agentReview ? 'on' : 'off'}</span>
+    </button>
   );
 }
 
@@ -708,11 +781,11 @@ function AgentReviewSection(props: { review: DevReviewState }) {
   );
 }
 
-function ReviewScreen(props: { onClose: () => void }) {
+function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   const toast = useToast();
-  const { approval, review: servedReview, nodes, reload } = useCockpit();
+  const { approval, review: servedReview, nodes, reload, setSettingsOpen } = useCockpit();
   // The review screen shows the served project, or switches to one of its member projects.
-  const [member, setMember] = useState<string | undefined>(undefined);
+  const [member, setMember] = useState<string | undefined>(props.initialMember);
   const memberReview = useAsync<DevReviewState | null>(
     () => (member ? get<DevReviewState>(`/web/dev/review${reviewQuery(member)}`).catch(() => null) : Promise.resolve(null)),
     [member],
@@ -732,6 +805,7 @@ function ReviewScreen(props: { onClose: () => void }) {
   );
   const moved = parseMoved(reviewMoved(review));
   const approved = designApproved(review);
+  const canApprove = offersApprove(review);
 
   async function approve() {
     await post<DesignReview>('/web/dev/review/approve', approveBody(member));
@@ -749,17 +823,21 @@ function ReviewScreen(props: { onClose: () => void }) {
         footer={
           <>
             <Button onClick={props.onClose}>Close</Button>
-            {approved ? (
-              <>
-                <span className="hint">Approved - the agent locks it.</span>
-                <Button variant="primary" onClick={() => setLockOpen(true)}>
-                  Lock
-                </Button>
-              </>
-            ) : (
+            {approved && <span className="hint">Approved - the agent locks it.</span>}
+            {!approved && review && !canApprove && <span className="hint">{missingLine(review)}</span>}
+            {canApprove && (
               <AsyncButton variant="primary" action={approve} onError={toast.bad}>
                 Approve
               </AsyncButton>
+            )}
+            {review && (
+              <Button
+                variant={approved ? 'primary' : undefined}
+                title="Lock the design yourself, in one step (what wairon lock does)"
+                onClick={() => setLockOpen(true)}
+              >
+                Lock it yourself
+              </Button>
             )}
           </>
         }
@@ -788,6 +866,7 @@ function ReviewScreen(props: { onClose: () => void }) {
                   <ChangeList
                     moved={moved}
                     nodes={nodes}
+                    review={review}
                     onOpen={(kind, id) => {
                       props.onClose();
                       nav(specRoute(kind, id));
@@ -797,11 +876,31 @@ function ReviewScreen(props: { onClose: () => void }) {
                 {review.readiness.missing.length > 0 && (
                   <p className="hint">Before the agent can lock: {review.readiness.missing.join(' ')}</p>
                 )}
+                {review.readiness.settings.approver === 'agent' && !approved && (
+                  <p className="hint">
+                    The agent approves under these settings, not you: ask it to hand the design to a review and lock it. A human approval is not
+                    what the lock needs here. You can still lock it yourself.
+                  </p>
+                )}
               </section>
               <AgentReviewSection review={review} />
               <section className="stack-sm">
                 <h4>Approval settings</h4>
-                <ApprovalSettingsPanel />
+                <p className="hint">
+                  {review.readiness.settings.approver} approves; agent review {review.readiness.settings.agentReview ? 'on' : 'off'}.{' '}
+                  {member ? `These are ${member}'s own settings.` : (
+                  <button
+                    type="button"
+                    className="syw-button syw-button--ghost btn-sm"
+                    onClick={() => {
+                      props.onClose();
+                      setSettingsOpen(true, true);
+                    }}
+                  >
+                    Change in settings
+                  </button>
+                  )}
+                </p>
               </section>
             </>
           )}
@@ -881,7 +980,9 @@ function CommandRunner(props: { id: 'generate' | 'doctor'; label: string; explai
 
 /** The header cog: opens the settings panel (appearance; Generate and Doctor --fix in dev mode). */
 export function SettingsCog() {
-  const [open, setOpen] = useState(false);
+  const { settingsOpen: open, settingsFocusApproval, setSettingsOpen } = useCockpit();
+  const setOpen = (v: boolean | ((o: boolean) => boolean)) => setSettingsOpen(typeof v === 'function' ? v(open) : v);
+  const approvalRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Fetched once the panel opens: nothing to read while it is closed.
   const status = useAsync<DevStatus | null>(
@@ -893,13 +994,22 @@ export function SettingsCog() {
 
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Opened from the header's approval chip: bring the approval section into view and focus it once it renders
+  // (it renders after the dev status loads).
+  useEffect(() => {
+    if (!open || !settingsFocusApproval || !dev || !approvalRef.current) return;
+    approvalRef.current.scrollIntoView?.({ block: 'nearest' });
+    approvalRef.current.focus({ preventScroll: true });
+  }, [open, settingsFocusApproval, dev]);
+
   // Closes on an outside press (captured, so the canvas cannot swallow it), on Escape, from the close
-  // button, and from the cog (a toggle). The theme flyout is portaled to <body>: a press in it is inside.
+  // button, and from the cog (a toggle). The theme flyout is portaled to <body>: a press in it is inside,
+  // and so is the header's approval chip, which opens this panel.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (rootRef.current?.contains(t) || t?.closest?.('.tmenu-panel')) return;
+      if (rootRef.current?.contains(t) || t?.closest?.('.tmenu-panel') || t?.closest?.('.approval-toggles')) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -947,7 +1057,11 @@ export function SettingsCog() {
           </div>
           <div className="settings-pop-body">
             <ThemeSections />
-            {dev && <ApprovalSettingsPanel />}
+            {dev && (
+              <div ref={approvalRef} tabIndex={-1} className="approval-focus" aria-label="Approval settings">
+                <ApprovalSettingsPanel />
+              </div>
+            )}
             {dev && SETTINGS_COMMANDS.map((c) => <CommandRunner key={c.id} {...c} busy={busy} setBusy={setBusy} />)}
           </div>
           {status.data?.version && (

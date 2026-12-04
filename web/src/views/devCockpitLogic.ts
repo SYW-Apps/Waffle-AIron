@@ -4,7 +4,7 @@
  * on its own.
  */
 
-import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DevReviewState, MemberApproval } from '../types';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DevReviewState, MemberApproval, SpecChange } from '../types';
 
 /** What the server's GET /web/dev/approval answers (the DevApproval type). */
 export interface ApprovalVerdictData {
@@ -85,15 +85,30 @@ export function subsystemOfSpec(kind: string, id: string, nodes: ScopeNode[]): s
 
 export interface BarState {
   show: boolean;
-  /** What the bar offers: Approve for a design no one approved yet, Lock to take the lock, Ratify for an agent's lock. */
-  action: 'approve' | 'lock' | 'ratify' | 'none';
+  /**
+   * What the bar offers: Review (the review screen) while the lock is not ready, Lock once it is, Ratify for an
+   * agent's lock, and none (only the line) for member projects, which are approved at their own roots.
+   */
+  action: 'review' | 'lock' | 'ratify' | 'none';
   /** The line to show. */
   line: string;
 }
 
-/** Whether the human's approval (or the settings' stand-in for it) covers the design as it stands. */
+/** Whether the lock may run on the design as it stands: the readiness the server computed under the settings in force. */
 export function designApproved(review: DevReviewState | undefined): boolean {
-  return !!review && (!!review.readiness.approval || review.readiness.ready);
+  return !!review && review.readiness.ready;
+}
+
+/** Whether the review screen offers Approve: a human approves, and none stands behind this design yet. */
+export function offersApprove(review: DevReviewState | undefined): boolean {
+  return !!review && !review.readiness.ready && review.readiness.settings.approver === 'human' && !review.readiness.approval;
+}
+
+/** What is still missing before the lock may run, as one line: the first sentence, plus a count of the rest. */
+export function missingLine(review: DevReviewState | undefined): string {
+  const m = review?.readiness.missing ?? [];
+  if (m.length === 0) return '';
+  return m.length === 1 ? m[0] : `${m[0]} (and ${m.length - 1} more)`;
 }
 
 /** Whether the lock on record was taken under an agent's approval and no human has run `wairon lock` on it. */
@@ -110,19 +125,21 @@ export function barState(approval: DevApprovalData | undefined, review?: DevRevi
     if (isUnratified(approval)) {
       return { show: true, action: 'ratify', line: 'The lock on record was taken by an agent: no human stands behind it yet.' };
     }
-    if (driftedMembers.length > 0) return { show: true, action: 'lock', line: memberChangedText(driftedMembers) };
+    if (driftedMembers.length > 0) return { show: true, action: 'none', line: memberChangedText(driftedMembers) };
     return { show: false, action: 'none', line: '' };
   }
   const tail = driftedMembers.length > 0 ? ` ${memberChangedText(driftedMembers)}` : '';
   if (designApproved(review)) {
     return { show: true, action: 'lock', line: `Approved - the agent locks it.${tail}` };
   }
-  if (!approval.approved) return { show: true, action: 'approve', line: `This design has not been approved yet.${tail}` };
+  const missing = missingLine(review);
+  if (missing) return { show: true, action: 'review', line: `${missing}${tail}` };
+  if (!approval.approved) return { show: true, action: 'review', line: `This design has not been approved yet.${tail}` };
   const stamp = approval.approvedBy || approval.approvedAt
     ? `Last locked${approval.approvedBy ? ` by ${approval.approvedBy}` : ''}${approval.approvedAt ? ` ${new Date(approval.approvedAt).toLocaleString()}` : ''}. `
     : '';
   const n = approval.verdict.moved?.length ?? 0;
-  return { show: true, action: 'approve', line: `${stamp}${n > 0 ? `${n} spec${n === 1 ? '' : 's'} changed since.` : 'The design changed since.'}${tail}` };
+  return { show: true, action: 'review', line: `${stamp}${n > 0 ? `${n} spec${n === 1 ? '' : 's'} changed since.` : 'The design changed since.'}${tail}` };
 }
 
 /** The notice shown when the checkout's branch changed between two approval reads; none on the first read or when nothing changed. */
@@ -194,8 +211,48 @@ export function memberReason(m: MemberApproval): string {
 }
 
 function memberChangedText(members: MemberApproval[]): string {
-  const names = members.map(memberName).join(', ');
-  return `Member project${members.length === 1 ? '' : 's'} ${names} ${members.length === 1 ? 'is' : 'are'} not approved.`;
+  return members
+    .map((m) => `Member project ${memberName(m)} ${m.state === 'never' ? 'is not approved' : 'changed since its approval'}.`)
+    .join(' ');
+}
+
+// Field-level changes of a changed spec (the review screen's change list).
+
+/** The key the server files a spec's field changes under: its path as the diff names it. */
+export function fieldChangesOf(review: DevReviewState | undefined, m: Pick<MovedSpec, 'path' | 'id'>): SpecChange[] | undefined {
+  const f = review?.changed.fields;
+  if (!f) return undefined;
+  return f[m.path] ?? f[m.id];
+}
+
+/** A value as one short line (JSON, strings quoted); `long` when it deserves a collapsible. */
+export function formatValue(v: unknown): { text: string; long: boolean } {
+  if (v === undefined) return { text: '(none)', long: false };
+  let text: string;
+  try {
+    text = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? String(v);
+  } catch {
+    text = String(v);
+  }
+  return { text, long: text.length > 80 || text.includes('\n') };
+}
+
+export interface FieldChangeRow {
+  path: string;
+  change: SpecChange['change'];
+  before: { text: string; long: boolean } | null;
+  after: { text: string; long: boolean } | null;
+  /** The whole row would be long: render it collapsed. */
+  long: boolean;
+}
+
+/** One change as the row the review screen renders: path, kind, and before -> after where the kind has them. */
+export function fieldChangeRow(c: SpecChange): FieldChangeRow {
+  const hasBefore = c.change === 'set' || c.change === 'removed' || c.change === 'cleared' || c.change === 'relocated' || c.change === 'renumbered' || c.change === 'reordered';
+  const hasAfter = c.change === 'set' || c.change === 'added' || c.change === 'relocated' || c.change === 'renumbered' || c.change === 'reordered';
+  const before = hasBefore && c.before !== undefined ? formatValue(c.before) : null;
+  const after = hasAfter && c.after !== undefined ? formatValue(c.after) : null;
+  return { path: c.path, change: c.change, before, after, long: !!(before?.long || after?.long) };
 }
 
 // Changed specs: the specs page banner, tree markers and the changes panel.
@@ -341,7 +398,7 @@ export function agentReviewLine(review: DevReviewState | undefined): string {
   return r.verdict === 'approved' ? 'The agent review approved this design.' : 'The agent review asked for changes.';
 }
 
-const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', instance: 'the instance default', machine: 'this machine', default: 'the default' };
+const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', family: 'the family root', instance: 'the instance default', machine: 'this machine', default: 'the default' };
 
 /** The level a setting came from, as the toggles show it. */
 export function levelLabel(from: ApprovalSettingsLevel): string {

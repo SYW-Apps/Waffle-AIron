@@ -76,6 +76,7 @@ import {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  fieldLines,
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
@@ -1226,7 +1227,7 @@ function catalogueSection(): string {
  * with the specs changed since it (the reviewer's work list), the agent review
  * with its session, and what the lock still needs. Nothing when it cannot be read.
  */
-export function reviewSection(): string {
+export function reviewSection(withFields = true): string {
   try {
     const config = loadProjectConfig();
     const id = config ? effectiveProjectId(config) : null;
@@ -1238,13 +1239,19 @@ export function reviewSection(): string {
       'Review (what a reviewer reads; the sdd-review skill is the review itself):',
       `- Project: ${id ?? 'unnamed'}`,
       `- Under review: ${stateId}`,
-      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom})`,
+      `- Approval settings: approver ${s.approver} (from ${s.approverFrom}${s.approverRoot ? ` at ${s.approverRoot}` : ''}), agent review ${s.agentReview ? 'on' : 'off'} (from ${s.agentReviewFrom}${s.agentReviewRoot ? ` at ${s.agentReviewRoot}` : ''})`,
     ];
     if (since.baseline && since.diff) {
       const { added, changed, removed } = since.diff;
       lines.push(`- Baseline: the ${since.baseline} of ${since.since}; changed since: ${added.length} added, ${changed.length} changed, ${removed.length} removed`);
       if (added.length > 0) lines.push(`  added: ${added.join(', ')}`);
-      if (changed.length > 0) lines.push(`  changed: ${changed.join(', ')}`);
+      if (changed.length > 0 && !withFields) lines.push(`  changed: ${changed.join(', ')}`);
+      if (changed.length > 0 && withFields) {
+        lines.push('  changed:');
+        for (const spec of changed) {
+          lines.push(`  - ${spec}`, ...fieldLines(since, spec));
+        }
+      }
       if (removed.length > 0) lines.push(`  removed: ${removed.join(', ')}`);
       lines.push('  Read each with sdd_get_spec.');
     } else {
@@ -4294,7 +4301,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), review: reviewSection(), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
