@@ -1484,51 +1484,26 @@ methods:
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_use_practices
-  - name: requestReview
-    description: >-
-      Tool: ask the human to review the design (`kind: review`) or to approve it with a lock (`kind:
-      lock`, optionally of one subsystem), with a note saying what changed and what to look at. It
-      validates first: a design with errors is refused with every error and nothing is shown to the
-      human (a lock request is validated as the lock will validate it), so the human only ever
-      reviews a design that validates; warnings are answered but do not block. It never locks: the
-      human decides, in the `wairon dev` page (which shows the request at once when it runs) or by
-      running `wairon lock`. Answers the request id, and the dev page's URL when one runs, else that
-      the human should open `wairon dev` or lock in the terminal. Wait for the answer with
-      sdd_await_review. On a hosted server a lock request is the hosted approval request.
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What changed and what the human should look at
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
-    endpoint:
-      transport: JSONRPC
-      method: tools/call sdd_request_review
   - name: awaitReview
     description: >-
-      Tool: wait for the human's answer to a review request — locked, approved, changes requested
-      (with the comment and every note pinned to a spec), superseded (the design changed after the
-      request) or withdrawn. It blocks until decided or until timeoutSeconds pass (default one
-      hour), sending a progress notification every few minutes so a long wait stays alive; a timeout
-      answers `pending` and the agent may wait again. A lock made in the terminal answers it too.
-      Claude Code moves a long call to the background, so the agent can keep working and is told
-      when the answer arrives.
-    signature: 'awaitReview(id: string, timeoutSeconds?: int): ReviewRequest'
-    returns: ReviewRequest
+      Tool: wait until the design as it stands may be locked — the human approved it (and, when the
+      settings ask, an agent review approved it). It blocks until then or until timeoutSeconds pass
+      (default one hour), sending a progress notification every few minutes so a long wait stays
+      alive; a timeout answers what is still missing and the agent may wait again. The design is
+      read anew on every poll: editing it while waiting makes an earlier approval count for nothing.
+      Before waiting, tell the human in the conversation what changed and what to look at; when an
+      agent review is needed, hand the reviewer its handoff (`Use the sdd-review skill to review the
+      design of project <id>. Intent of this change: <one or two sentences>.`) — to a subagent where
+      the AI tool has them, else show it to the human to paste into a fresh session opened in this
+      project. The human approves, or tells you what to change. Claude Code moves a long call to the
+      background, so the agent can keep working and is told when the answer arrives. Then call
+      sdd_lock.
+    signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
+    returns: LockReadiness
     params:
-      - name: id
-        type: string
-        description: The request id sdd_request_review answered
       - name: timeoutSeconds
         type: int
-        description: How long to wait at most (default 3600); 0 reads the status once
+        description: How long to wait at most (default 3600); 0 reads the readiness once
         optional: true
     endpoint:
       transport: JSONRPC
@@ -1710,6 +1685,37 @@ methods:
     endpoint:
       transport: JSONRPC
       method: tools/call sdd_remove_external_system
+  - name: review
+    description: >-
+      Tool: record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or
+      `changes`) and your findings, one sentence each. For the reviewer the sdd-review skill
+      describes: a subagent handed only the review, or a fresh session the human opened in this
+      project — never the author reviewing its own work in its own context. Accepted only while the
+      approval settings ask for an agent review; otherwise refused, naming the settings. It
+      validates first: a design with errors is refused. A review counts for the design exactly as it
+      stands: any change after it needs a new review. The human sees the findings, and which session
+      recorded them, beside their Approve button.
+    signatureFrom: mcp_orchestrator.review
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_review
+    effect: write
+  - name: lock
+    description: >-
+      Tool: lock the design as it stands once it is approved — the long mechanical run (validate as
+      complete, write .wai/lock.json, refresh the generated outputs) carried out for the approver.
+      The approval settings decide what must exist first: by default a human's approval of exactly
+      this design (`wairon review approve`, or Approve in `wairon dev`); with agent review on, also
+      an approving agent review (sdd_review, by a reviewer the sdd-review skill describes); with the
+      approver set to agent, the agent itself approves and the record reads unratified until a human
+      locks the same design. Not approved yet: answers what is missing, runs nothing. A design that
+      moved after its approval needs a new one. Answers whether it locked, the approver recorded,
+      and what the lock printed. Commit .wai/lock.json with the change.
+    signatureFrom: mcp_orchestrator.lock
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_lock
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-02T17:41:07.710Z'
+updatedAt: '2026-12-03T20:02:08.380Z'

@@ -36,8 +36,10 @@ fields:
   - name: lockedBy
     type: ApproverIdentity
     description: >-
-      The principal that authorized the lock, with the source that established them (never a raw
-      credential).
+      The principal that APPROVED the lock, with the source that established them (never a raw
+      credential): the human whose approval of this identity the lock carried out, the human who ran
+      `wairon lock` themselves, or, under settings that let an agent approve, the agent (source
+      agent), which leaves the record unratified until a human locks the same design.
     optional: false
   - name: validatorVersion
     type: string
@@ -55,7 +57,9 @@ fields:
     optional: false
   - name: status
     type: string
-    description: Always "ready". The lock IS the human gate; there is no second state.
+    description: >-
+      Always "ready": a lock record is one approval, carried out. Whether a human stands behind it
+      is `ratified()`, read from the approver.
     optional: false
   - name: commitSha
     type: string
@@ -119,6 +123,19 @@ fields:
       unchanged; otherwise the old identity is kept, so the record reads stale until one `wairon
       lock`.
     optional: true
+  - name: lockedVia
+    type: string
+    description: >-
+      The agent that RAN the lock on the approver's behalf (its own label, self-declared), when an
+      agent ran it through sdd_lock; absent when the approver ran it. Running a lock is mechanical:
+      it carries out an approval, it never is one.
+    optional: true
+  - name: review
+    type: DesignReview
+    description: >-
+      The agent review the lock carried, when the settings required one: its reviewer, verdict,
+      findings and time. Absent when no agent review was required.
+    optional: true
 methods:
   - name: approvalStamp
     signature: 'approvalStamp(): string'
@@ -166,6 +183,17 @@ methods:
       on one side only counts as moved), sorted. Pure.
     sourcePath: src/models/lock.ts
     symbol: movedParts
+  - name: ratified
+    signature: 'ratified(): bool'
+    params: []
+    returns: bool
+    description: >-
+      Whether a human stands behind this approval: false when the approver's source is agent (an
+      agent approved under settings that let it), true otherwise. `wairon lock-check
+      --require-human` fails an unratified record, and a human's `wairon lock` of the same design
+      ratifies it by replacing the record. Pure.
+    sourcePath: src/models/lock.ts
+    symbol: lockRatified
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -175,4 +203,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/core/lockfile.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-11-29T23:11:16.705Z'
+updatedAt: '2026-12-03T16:52:40.443Z'

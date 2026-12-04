@@ -109,6 +109,7 @@ export const CANVAS_SKELETON = `<header id="hdr">
     <div id="typesWarn"></div>
     <div class="legend" id="legend"></div>
     <div class="reltip" id="relTip"></div>
+    <div class="refbar" id="refBar"></div>
   </div>
   <div id="panelResizer" title="Drag to resize details sidebar"></div>
   <div id="panel"></div>

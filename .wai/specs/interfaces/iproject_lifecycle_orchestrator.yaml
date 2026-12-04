@@ -1,11 +1,13 @@
 id: iproject_lifecycle_orchestrator
 name: Project Lifecycle Orchestrator Interface
 description: >-
-  Project lifecycle contract for initialize/lock requested over MCP, CLI, or UI. Execute-primary:
-  every method authenticates the caller credential and resolves the caller's permission — yes
-  executes the action directly and returns its natural result, approval creates a pending
-  ApprovalRequest (the security exception), no raises Forbidden. Approved requests auto-execute on
-  decision.
+  Project lifecycle contract over MCP, CLI, or UI: initialization (execute-primary: every method
+  authenticates the caller credential and resolves the caller's permission - yes executes the action
+  directly, approval creates a pending ApprovalRequest, the security exception, no raises Forbidden;
+  approved requests auto-execute on decision) and the lock, which is an ACTION and never an approval
+  request: a design is approved on its review page (reviewProject, approveDesign, recordAgentReview,
+  readiness) under the approval settings hosted for the project, and the lock carries out that
+  approval when it is ready.
 component: project_lifecycle_orchestrator
 methods:
   - name: initializeProject
@@ -28,36 +30,43 @@ methods:
       - atomic
   - name: lockProject
     description: >-
-      Project lock - the project's approval, so it is decided by approval:decide over the project's
-      OWN record, never by the right to edit it. Authenticate the caller and resolve their
-      approval:decide permission over the project: yes -> lock directly via the pre-authorized
-      hosted_lock.execute, the caller recorded as the approver, and return a completed
-      ProjectActionOutcome carrying the lock record. Otherwise resolve their project:write
-      permission over the project: a caller who may write it at the project rung (yes or approval -
-      a subsystem's yes never reaches a whole-tree action), or whose approval:decide resolves to
-      approval, creates a pending project:lock ApprovalRequest that someone else holding
-      approval:decide decides, and gets a pending-approval outcome; anyone else -> Forbidden. A lock
-      signs the whole tree, so a request is refused - naming each subsystem and the rung that
-      decided it - when a subsystem rule denies the caller write on any subsystem of the project. A
-      request is also refused while the tree has validation errors: it is validated the way the
-      approved lock would validate it (hosted_lock.assertApprovable), and the refusal names the
-      error count and each error's code; warnings do not block, as at the local `wairon lock`, and
-      no pending request is created. Nor is a second one created when the caller already holds a
-      pending lock request for the same design: that request is returned as the pending outcome. A
-      member is a record of its own, so locking a member is locking its record.
-    signature: 'lockProject(credential: string, projectId: string): ProjectActionOutcome'
+      Project lock - an action that carries out an approval, never a request for one. Authenticate
+      the caller; they need approval:decide over the project's OWN record, or project:write at the
+      project rung (a subsystem's yes never reaches a whole-tree action: when the caller is a writer
+      only, a subsystem rule denying them write on any subsystem of the project refuses the lock,
+      naming each subsystem and the rung that decided it). The tree is validated the way the lock
+      would validate it (hosted_lock.assertApprovable): validation errors refuse, naming the error
+      count and each code; warnings do not block. `agent` is the label of the agent whose MCP call
+      runs the lock (the data plane's sdd_lock passes it); a human's lock from the CLI or the web
+      page passes none. A human holding approval:decide approves as they lock, as a local `wairon
+      lock` does: the design as it stands is locked with them as approver, and no review is
+      required. Every other lock (an agent's, or a writer's without approval:decide) requires the
+      approval the project's hosted settings ask for (hosted_lock.requireApproval, the caller's
+      token or session id as the session): not approved refuses with an error naming each missing
+      piece, executing nothing; approved locks through the pre-authorized hosted_lock.execute,
+      expecting the identity it was approved for, as approver the human who approved on the review
+      page under approver human, or the agent's own label with source agent under approver agent,
+      recording the agent's label as lockedVia when an agent ran it. Audits, and answers a completed
+      ProjectActionOutcome carrying the lock record. A member is a record of its own, so locking a
+      member is locking its record.
+    signature: 'lockProject(credential: string, projectId: string, agent?: string): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
       - name: credential
         type: string
       - name: projectId
         type: string
+      - name: agent
+        type: string
+        description: >-
+          The label of the agent whose MCP call runs the lock; none for a human's lock from the CLI
+          or the web page
+        optional: true
     guarantees:
       - atomic
   - name: getApprovalStatus
     description: >-
-      Authenticate the caller, lazily expire overdue pending requests and cancel a pending
-      project:lock request whose design moved since it was requested, then return one approval
+      Authenticate the caller, lazily expire overdue pending requests, then return one approval
       request visible only to its original requester (matching subject or requesting token id) or to
       a caller whose resolved approval:decide permission over the request's project is yes; never
       exposes unrelated requests.
@@ -70,12 +79,10 @@ methods:
         type: string
   - name: listPendingRequests
     description: >-
-      Authenticate the caller, gather the permission world, expire overdue pending requests and
-      cancel each pending project:lock request whose design moved since it was requested (no one can
-      approve it any more, as deciding it would say), then list pending approval requests the caller
-      may decide: an instance-admin sees all; otherwise a request is included only when the caller's
-      resolved approval:decide permission over the request's project is yes. Optionally narrowed to
-      one project.
+      Authenticate the caller, gather the permission world, expire overdue pending requests, then
+      list pending approval requests the caller may decide: an instance-admin sees all; otherwise a
+      request is included only when the caller's resolved approval:decide permission over the
+      request's project is yes. Optionally narrowed to one project.
     signature: 'listPendingRequests(credential: string, projectId?: string): list<ApprovalRequest>'
     returns: list<ApprovalRequest>
     params:
@@ -90,15 +97,10 @@ methods:
       request's project (must be yes); reject self-approval (decidedBy MUST differ from requestedBy
       - a yes-permission caller executes directly and never enters the approval path, so this guard
       cannot deadlock); record the approve/deny decision, which is refused for a request no longer
-      pending (a withdrawn one included); then AUTO-EXECUTE an approved request immediately by
-      dispatching by kind to the pre-authorized entrypoints (project:init -> executeApprovedInit;
-      project:lock -> the admin plane on the request's record id - a member's own record for a
-      member lock - with the request's approvalId as the expected identity) and mark it completed.
-      Audit at security level. A project:lock whose pinned identity no longer matches the tree is
-      CANCELLED, with the reason recorded on it ("the design changed since it was requested
-      (requested <id>, now <id>); request the lock again"), and the call refuses with that reason.
-      Any other failure at execution leaves the approval approved, not completed (retryable via
-      executeApprovedRequest).
+      pending (a withdrawn one included); then AUTO-EXECUTE an approved request immediately through
+      the pre-authorized entrypoint of its kind (project:init -> executeApprovedInit) and mark it
+      completed. Audit at security level. Any failure at execution leaves the approval approved, not
+      completed (retryable via executeApprovedRequest).
     signature: 'decideRequest(credential: string, decision: ApprovalDecision): ApprovalRequest'
     returns: ApprovalRequest
     params:
@@ -114,11 +116,9 @@ methods:
       require the request to be approved and unexpired, then dispatch by kind: project:init to the
       policy orchestrator's pre-authorized executeApprovedInit (which enforces pack policy,
       provisions the project via the admin plane, applies required/default packs, and records the
-      profile selection), and project:lock to the pre-authorized hosted_lock.execute on the
-      request's record id with its approvalId, so this retry path confines and pins exactly as the
-      auto-execute path does, and cancels the request with the same reason when the tree moved after
-      the request; mark the approval completed, and audit the execution at security level. Rejects
-      pending, denied, expired, completed, cancelled, or unauthorized requests.
+      profile selection); mark the approval completed, and audit the execution at security level.
+      Rejects pending, denied, expired, completed, cancelled, or unauthorized requests, and any
+      other kind (a lock is no request: it is an action).
     signature: 'executeApprovedRequest(credential: string, requestId: string): string'
     returns: string
     params:
@@ -169,6 +169,98 @@ methods:
         optional: true
     guarantees:
       - atomic
+  - name: reviewProject
+    description: >-
+      What the human reviewing a hosted project's design is shown, as the dev page shows it locally:
+      authenticate the caller and require project:read over the project; compute the approval
+      identity, read what changed since a human last approved or locked, read the lock readiness of
+      that identity under the project's hosted approval settings, and map each changed or added spec
+      path to the component it belongs to for the canvas to mark (as dev_cockpit_orchestrator.review
+      does). A read; not audited.
+    signature: 'reviewProject(credential: string, projectId: string): DevReviewState'
+    returns: DevReviewState
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+        description: The hosted record id (a member is its own record)
+    effect: read
+  - name: approveDesign
+    description: >-
+      The human's Approve of a hosted design as it stands: approving is deciding, so authenticate
+      the caller and require approval:decide over the project's OWN record (never project:write);
+      capture the approval identity and record it as approved through the core review, naming the
+      caller's authenticated subject as the reviewer with source hosted. Nothing is validated or
+      locked here: the lock does that, and refuses a design that moved after this approval. Audited
+      at security level.
+    signature: 'approveDesign(credential: string, projectId: string): DesignReview'
+    returns: DesignReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+    guarantees:
+      - atomic
+    effect: write
+  - name: recordAgentReview
+    description: >-
+      Record an agent reviewer's verdict on the hosted design as it stands (what sdd_review does on
+      the data plane): authenticate the caller and require project:write over the project; read the
+      project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
+      no agent review; capture the approval identity and record the verdict, findings, the
+      reviewer's label and the session through the core review under those settings. Audited.
+    signature: >-
+      recordAgentReview(credential: string, projectId: string, verdict: ReviewVerdict, findings?:
+      list<string>, reviewerLabel: string, session: string): DesignReview
+    returns: DesignReview
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: verdict
+        type: ReviewVerdict
+        description: approved or changes
+      - name: findings
+        type: list<string>
+        description: The reviewer's findings, one sentence each
+        optional: true
+      - name: reviewerLabel
+        type: string
+        description: The reviewing agent's own label
+      - name: session
+        type: string
+        description: The id of the MCP session recording it
+    effect: write
+    findings: []
+  - name: readiness
+    description: >-
+      Whether the lock may run for the hosted design as it stands, and what is missing: authenticate
+      the caller and require project:read over the project; capture the approval identity and read
+      the lock readiness of it under the project's hosted approval settings, the session (when
+      given) reported against a review it recorded. With timeoutSeconds it waits, re-reading until
+      the design is ready or the time elapses (what sdd_await_review does on the data plane);
+      without, one read. A read; not audited.
+    signature: >-
+      readiness(credential: string, projectId: string, session?: string, timeoutSeconds?: int):
+      async LockReadiness
+    returns: async LockReadiness
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: session
+        type: string
+        description: The session asking to lock, so a review it recorded itself is reported as such
+        optional: true
+      - name: timeoutSeconds
+        type: int
+        description: How long to wait for the design to become ready; none reads once
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-11-20T01:30:33.730Z'
+updatedAt: '2026-12-03T23:29:59.244Z'

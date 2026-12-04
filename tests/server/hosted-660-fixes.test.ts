@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import { lockProject, decideRequest, withdrawRequest, getApprovalStatus } from '../../src/server/projectlifecycle.js';
+import { lockProject, initializeProject, decideRequest, withdrawRequest, getApprovalStatus } from '../../src/server/projectlifecycle.js';
 import { createProject } from '../../src/server/admin.js';
 import { assertApprovable as checkLockable } from '../../src/server/hosted-lock.js';
 import { LockValidationError, ForbiddenError } from '../../src/server/errors.js';
@@ -15,7 +15,6 @@ import {
   getApprovalRequestById,
   decideApprovalRequest,
   withdrawApprovalRequest,
-  cancelApprovalRequest,
 } from '../../src/server/approvals.js';
 import { setAssignment } from '../../src/server/permissions.js';
 import { listUsers } from '../../src/server/identity.js';
@@ -98,7 +97,7 @@ function breakTheTree(): void {
 
 const pending = () => listApprovalRequests(dataDir).filter((r) => r.status === 'pending');
 
-describe('a lock request is refused while the tree has validation errors', () => {
+describe('a lock is refused while the tree has validation errors', () => {
   it('names the error count and each error code, and creates no pending request', () => {
     seedProject();
     const writer = mintToken('u-writer');
@@ -121,16 +120,16 @@ describe('a lock request is refused while the tree has validation errors', () =>
     expect(fs.existsSync(path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json'))).toBe(false);
   });
 
-  it('checkLockable is read-only and accepts a clean tree, which then reaches the request', () => {
+  it('checkLockable is read-only and accepts a clean tree, which then reaches the approval the lock requires', () => {
     seedProject();
     const writer = mintToken('u-writer');
     allow('u-writer', 'project:write', 'project', PROJECT, 'yes');
     expect(() => checkLockable(cfg, PROJECT)).not.toThrow();
     expect(fs.existsSync(path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json'))).toBe(false);
 
-    const outcome = lockProject(cfg, writer, PROJECT);
-    expect(outcome.status).toBe('pending-approval');
-    expect(pending()).toHaveLength(1);
+    // The lock is an action: until the design is approved it is refused, and it never makes a request.
+    expect(() => lockProject(cfg, writer, PROJECT)).toThrow(/not approved for the lock/);
+    expect(pending()).toHaveLength(0);
   });
 });
 
@@ -142,15 +141,15 @@ describe('withdrawing an approval request', () => {
     decidedAt: new Date().toISOString(),
   });
 
-  /** A writer's pending lock request, and a separate approver. */
-  function requested(): { writer: string; approver: string; requestId: string } {
-    seedProject();
-    const writer = mintToken('u-writer');
-    allow('u-writer', 'project:write', 'project', PROJECT, 'yes');
-    const approver = mintToken('u-approver');
-    allow('u-approver', 'approval:decide', 'project', PROJECT, 'yes');
-    const outcome = lockProject(cfg, writer, PROJECT);
-    return { writer, approver, requestId: outcome.approval!.id };
+  /** A requester's pending project:init request, and a separate approver. */
+  function requested(newId = 'fresh'): { writer: string; approver: string; requestId: string; unitId: string } {
+    const unitId = seedProject();
+    const writer = mintToken('u-writer', ['*']);
+    allow('u-writer', 'project:create', 'unit', unitId, 'approval');
+    const approver = mintToken('u-approver', ['*']);
+    allow('u-approver', 'approval:decide', 'instance', undefined, 'yes');
+    const outcome = initializeProject(cfg, writer, { id: newId, ownerUnitId: unitId });
+    return { writer, approver, requestId: outcome.approval!.id, unitId };
   }
 
   it('the requester withdraws a pending request: cancelled, with the reason, nothing executed', () => {
@@ -162,7 +161,7 @@ describe('withdrawing an approval request', () => {
     expect(withdrawn.executionSummary).toBe('withdrawn by the requester: the tree changed');
     expect(getApprovalStatus(cfg, writer, requestId)).toMatchObject({ status: 'cancelled' });
     expect(pending()).toHaveLength(0);
-    expect(fs.existsSync(path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json'))).toBe(false);
+    expect(existingProjectRoot(dataDir, 'fresh')).toBeNull();
   });
 
   it('the reason is optional', () => {
@@ -189,7 +188,7 @@ describe('withdrawing an approval request', () => {
 
     expect(() => decideRequest(cfg, approver, approveInput(requestId))).toThrow(/cancelled, not pending/);
     expect(getApprovalRequestById(dataDir, requestId)?.status).toBe('cancelled');
-    expect(fs.existsSync(path.join(existingProjectRoot(dataDir, PROJECT)!, '.wai', 'lock.json'))).toBe(false);
+    expect(existingProjectRoot(dataDir, 'fresh')).toBeNull();
   });
 
   it('a withdrawal after a decision is refused and cannot cancel an approved request', () => {
@@ -202,21 +201,15 @@ describe('withdrawing an approval request', () => {
   });
 
   it('a completed, denied or already-withdrawn request is refused naming its status', () => {
-    const { writer, approver, requestId } = requested();
+    const { writer, approver, requestId, unitId } = requested();
     decideRequest(cfg, approver, approveInput(requestId));
     expect(getApprovalRequestById(dataDir, requestId)?.status).toBe('completed');
     expect(() => withdrawRequest(cfg, writer, requestId)).toThrow(/completed, not pending/);
 
-    const second = lockProject(cfg, writer, PROJECT);
-    // the project is locked now; a fresh request still pends
-    const id2 = second.approval!.id;
+    // a fresh request still pends
+    const id2 = initializeProject(cfg, writer, { id: 'fresh-2', ownerUnitId: unitId }).approval!.id;
     withdrawRequest(cfg, writer, id2);
     expect(() => withdrawRequest(cfg, writer, id2)).toThrow(/cancelled, not pending/);
-  });
-
-  it('cancel stays approved-only: a pending request is refused by it', () => {
-    const { requestId } = requested();
-    expect(() => cancelApprovalRequest(dataDir, requestId, 'x')).toThrow(/not approved/);
   });
 });
 

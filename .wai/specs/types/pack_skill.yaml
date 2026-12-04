@@ -33,10 +33,10 @@ fields:
     type: string
     description: >-
       The builtin skill this section is appended to (sdd-architect | sdd-narrative | sdd-auditor |
-      sdd-implement). Present when extending; absent for a new skill. An extending skill publishes
-      no resource of its own — it composes into the builtin's content.
+      sdd-implement | sdd-delegate | sdd-review). Present when extending; absent for a new skill. An
+      extending skill publishes no resource of its own — it composes into the builtin's content.
     optional: true
 methods: []
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:56:18.960Z'
-updatedAt: '2026-11-06T23:39:58.092Z'
+updatedAt: '2026-12-03T20:01:41.903Z'

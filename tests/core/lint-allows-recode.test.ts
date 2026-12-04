@@ -90,3 +90,24 @@ describe('the rule catalogue', () => {
     expect(codes.find((c) => c.code === 'TYPE_FORM_UNSUPPORTED')?.recodedFrom).toEqual([{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }]);
   });
 });
+
+describe('lint-allows: a recoded code no rule emits any more', () => {
+  it('pairs an allow naming no site with the new code reported with none, never calling it unknown', () => {
+    const out: Found[] = [];
+    const ctx: any = {
+      lintAllows: [{ specId: 's', code: 'TECH_LEAKAGE', reason: 'a long standing reason', used: false }],
+      knownIssueCodes: new Set(['EXTERNAL_LEAKAGE']),
+      retiredIssueCodes: new Set<string>(),
+      ruleCodes: [{ code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning', summary: '', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] }],
+      componentMap: new Map(),
+      interfacesByComponent: new Map(),
+      severityOf: () => 'warning',
+      sitesReported: (specId: string, code: string) => ({ sites: [], unsited: specId === 's' && code === 'EXTERNAL_LEAKAGE', errored: false }),
+      addIssue: (severity: string, code: string, message: string) => { out.push({ severity, code, message }); },
+    };
+    lintAllowsRule.check(ctx);
+    expect(out.map((f) => f.code)).toEqual(['UNUSED_LINT_ALLOW']);
+    expect(out[0]!.message).toContain('retarget the allow to EXTERNAL_LEAKAGE, keeping its reason');
+    expect(out[0]!.message).not.toContain('at the same site');
+  });
+});

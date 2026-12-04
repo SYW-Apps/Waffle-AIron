@@ -922,6 +922,13 @@ button.change-item:hover { background: var(--hover); }
 .change-item.is-removed { color: var(--ink-dim); cursor: default; }
 .change-item.is-removed .change-name { text-decoration: line-through; }
 .change-folder { font-size: 11px; }
+.change-row { display: flex; align-items: center; gap: 6px; }
+.change-row .change-item { flex: 1; min-width: 0; }
+.copy-ref { font-size: 11px; opacity: .75; }
+.copy-ref:hover { opacity: 1; }
+.approval-toggles { font-size: 12px; white-space: nowrap; }
+.approval-toggles .dim { color: var(--ink-dim); }
+.approval-settings .syw-select { min-width: 120px; }
 .change-mark, .tree-change { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace; font-weight: 600; }
 .mark-chg { color: var(--accent); }
 .mark-add { color: var(--ok, #2e9e5b); }

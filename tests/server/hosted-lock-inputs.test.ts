@@ -4,7 +4,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as hostedLock from '../../src/server/hosted-lock.js';
 import * as hostedProducers from '../../src/server/hosted-producers.js';
-import { getApprovalRequestById } from '../../src/server/approvals.js';
 import { LockValidationError } from '../../src/server/errors.js';
 import { createProjectRecord } from '../../src/server/projects.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
@@ -14,9 +13,8 @@ import type { HostConfig } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------
 // hosted_lock + hosted_producers (sdd_host): the refresh of the owed build
-// inputs a hosted lock takes first, the read-only checks a lock request is made
-// with, the producer workflows' own credential gate, and a persisted request
-// recorded under the field's former name.
+// inputs a hosted lock takes first, the read-only checks a lock is made with, and
+// the producer workflows' own credential gate.
 // ---------------------------------------------------------------------------
 
 const APPROVER = { id: 'u-approver', name: 'Approver', source: 'hosted' as const };
@@ -78,18 +76,5 @@ describe('hosted_producers', () => {
     expect(() => hostedProducers.configure(cfg, null, 'solo', 'notion', 'page')).toThrow();
     expect(() => hostedProducers.remove(cfg, null, 'solo', 'notion')).toThrow();
     await expect(hostedProducers.produce(cfg, null, 'solo', 'notion')).rejects.toThrow();
-  });
-});
-
-describe('a persisted approval request recorded before the field was renamed', () => {
-  it('reads its identity as the approvalId it became', () => {
-    const stored = {
-      id: 'req-1', kind: 'project:lock', status: 'pending', projectId: 'solo', requestedBy: 'u-requester',
-      summary: 'Lock project solo', createdAt: now, expiresAt: '2099-01-01T00:00:00Z', gateStateId: 'sha256+design-2+doctrine+inputs+members:' + 'a'.repeat(64),
-    };
-    fs.writeFileSync(path.join(dataDir, 'approvals.json'), JSON.stringify([stored]));
-    const read = getApprovalRequestById(dataDir, 'req-1')!;
-    expect(read.approvalId).toBe(stored.gateStateId);
-    expect((read as unknown as { gateStateId?: string }).gateStateId).toBeUndefined();
   });
 });

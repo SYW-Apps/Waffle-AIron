@@ -241,8 +241,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Freeze the attached project's tree on the instance, carrying an approval-requested outcome
-          back as such.
+          Lock the attached project on the instance, carrying a refusal back as such: the instance
+          refuses until the design is approved on the project's review page, and the refusal names
+          what is missing.
         type: call
         targetComponent: cli_remote_adapter
         targetMethod: lockRemoteProject
@@ -292,4 +293,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-10-17T14:48:36.199Z'
+updatedAt: '2026-12-03T20:13:56.642Z'

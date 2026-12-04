@@ -11,7 +11,6 @@ import {
   diffSize,
   localApprover,
   writeLockRecord,
-  specPathsInScope,
   loadSystemSpec,
   findOrphanedSpecFiles,
   loadComponentSpecs,
@@ -23,15 +22,14 @@ import {
   readLockState,
   readLockRecord,
   loadProjectConfig,
-  reviewBranchConflict,
-  pendingReviews,
+  lockReadiness,
   projectFamily,
   getLoaderIssues,
   type LockRecord,
   type StateId,
 } from '../core/index.js';
 import { effectiveProjectId, projectIdentity } from '../models/project.js';
-import { approvalKeyIn } from '../models/project-family.js';
+
 import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
 import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
@@ -40,8 +38,8 @@ import { computeApprovalId, familyApprovals, resolvedPacks, unpinnedExternals, u
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
 import type { ExternalPin } from '../models/specs.js';
 import {
-  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts,
-  type CodeAnalysis, type ProjectApproval,
+  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified,
+  type ApproverIdentity, type CodeAnalysis, type ProjectApproval,
 } from '../models/lock.js';
 import { canonicalize } from '../utils/canonical-json.js';
 
@@ -63,12 +61,18 @@ import { canonicalize } from '../utils/canonical-json.js';
 export interface LockOptions {
   /** Skip the interactive confirmation (for scripts / CI). */
   yes?: boolean;
-  /** Limit lock scope to a specific subsystem. */
-  subsystem?: string;
+
   /** List every changed spec in the summary instead of summarizing a long list. */
   all?: boolean;
-  /** Lock although a pending lock request was made on another branch than the checkout has now. */
-  force?: boolean;
+  /**
+   * The agent running this lock on the approver's behalf, by its own label
+   * (sdd_lock passes it). The lock then carries out an approval instead of
+   * being one: it is refused unless the approval settings in force are
+   * satisfied for the design as it stands, and never asks for confirmation.
+   */
+  via?: string;
+  /** With via: the MCP session running the lock (recorded beside the review it carried; a review from any session counts). */
+  session?: string;
 }
 
 /** Flags of the `wairon lock-check` merge gate (cli_lock_adapter LockCheckOptions). */
@@ -80,6 +84,12 @@ export interface LockCheckOptions {
    * CI start failing.
    */
   strict?: boolean;
+  /**
+   * Also fail an approval no human stands behind (an agent approved it under
+   * settings that let it). A human ratifies it by running `wairon lock` on the
+   * same design. Off by default.
+   */
+  requireHuman?: boolean;
 }
 
 /** The four things `wairon lock-check` can find. */
@@ -188,7 +198,7 @@ function ownApprovalBeside(state: string, own: ProjectApproval | undefined): str
   return `This project's own approval does not cover it either (what it was approved under moved since it was taken)${after}`;
 }
 
-export function checkApproval(strict: boolean): ApprovalCheck {
+export function checkApproval(strict: boolean, requireHuman?: boolean): ApprovalCheck {
   // Steps 1-3: no L0 — no tree, or a tree whose root is gone.
   const tree = treeVerdict(strict);
   if (tree) return tree;
@@ -257,7 +267,9 @@ export function checkApproval(strict: boolean): ApprovalCheck {
             + 'Fix: run `wairon lock` in each member\'s own folder and commit its .wai/lock.json.',
         };
       }
-      // Step 17: pass, and never call a never-approved member approved.
+      // Steps 18-19: --require-human asks for a human behind the approval.
+      if (requireHuman && !lockRatified(record!)) return unratifiedVerdict(record!);
+      // Step 20: pass, and never call a never-approved member approved.
       const approvedMembers = members.length - never.length;
       const family = members.length === 0
         ? ''
@@ -316,6 +328,24 @@ export function checkApproval(strict: boolean): ApprovalCheck {
             + '`wairon lock-check --strict`, which fails here. Run `wairon lock` and commit the record to approve the design.',
       };
   }
+}
+
+/**
+ * The refusal `lock-check --require-human` gives an approval an agent made: the
+ * agent, when it locked, the review it carried, and the way to ratify it.
+ */
+function unratifiedVerdict(record: LockRecord): ApprovalCheck {
+  const agent = describeApprover(record.lockedBy);
+  const via = record.lockedVia && record.lockedVia !== record.lockedBy.id ? ` (run by ${record.lockedVia})` : '';
+  const review = record.review
+    ? ` It carried an agent review by ${record.review.reviewer.id} (${record.review.verdict}) of ${record.review.at}.`
+    : ' It carried no agent review.';
+  return {
+    state: 'locked',
+    approved: false,
+    message: `The approval on record was made by an agent, not a human: ${agent}${via} locked it at ${record.lockedAt || 'an unrecorded time'}.${review} `
+      + `--require-human asks for a human behind every approval. Fix: a human runs \`${waironCommand()} lock\` on this same design (it ratifies the approval) and commits .wai/lock.json.`,
+  };
 }
 
 /**
@@ -813,19 +843,18 @@ export function refreshInputs(): InputsRefresh {
 
 /**
  * cli_lock_adapter.assertApprovable — refuse, writing nothing, what no lock
- * may approve: a tree the loader could not read whole (no --force overrides
- * it), a project requiring approved members with a member project not
- * approved, or a pending lock request made on another branch (unless forced).
- * Inputs are not refused here: the lock refreshes the owed ones first.
+ * may approve: a tree the loader could not read whole, a family that could not
+ * be composed, or a project requiring approved members with a member project
+ * not approved. Inputs are not refused here: the lock refreshes the owed ones first.
  */
-export function assertApprovable(members: ProjectApproval[], force?: boolean): void {
+export function assertApprovable(members: ProjectApproval[]): void {
   // Steps 1-3: the approval records one digest per spec read, so a tree read
   // in part would be approved as if the rest did not exist.
   const loaderErrors = getLoaderIssues().filter((issue) => issue.severity === 'error');
   if (loaderErrors.length > 0) {
     throw new LockRefusedError(
       `the tree could not be read whole — ${loaderErrors.map((issue) => `[${issue.specId ?? 'tree'}] ${issue.code}: ${issue.message}`).join(' ')} `
-        + 'Fix the declaration, then lock; --force does not override this. Nothing was written.',
+        + 'Fix the declaration, then lock. Nothing was written.',
     );
   }
   // A family that could not be composed (a declared member whose directory is gone, two projects
@@ -839,7 +868,7 @@ export function assertApprovable(members: ProjectApproval[], force?: boolean): v
       return `${p.kind} "${p.id ?? p.projects.join(', ')}": ${p.detail} (${fix})`;
     });
     throw new LockRefusedError(
-      `the family could not be composed — ${named.join('; ')}. --force does not override this. Nothing was written.`,
+      `the family could not be composed — ${named.join('; ')}. Nothing was written.`,
     );
   }
   const config = loadProjectConfig();
@@ -849,15 +878,6 @@ export function assertApprovable(members: ProjectApproval[], force?: boolean): v
     throw new LockRefusedError(
       `composition.requireApprovedMembers: direct member(s) not approved — ${unapproved.map(describeMemberState).join(', ')}. `
         + 'Lock each at its own root first (`wairon lock` there); a parent never approves below itself. Nothing was written.',
-    );
-  }
-  // A pending lock request made on another branch asks to approve a design this checkout does not have.
-  const conflict = force ? undefined : reviewBranchConflict();
-  if (conflict) {
-    const here = conflict.checkedOut ? `"${conflict.checkedOut}"` : 'a detached HEAD';
-    throw new LockRefusedError(
-      `the pending lock request was made on another branch: request ${conflict.requestId} was made on "${conflict.requestedOn}", and this checkout is on ${here}, `
-        + "so this lock would approve a design the request did not ask for. Switch to the request's branch, withdraw the request with `wairon review withdraw " + conflict.requestId + "` when it is no longer wanted, or pass --force to approve this checkout's design anyway. Nothing was written.",
     );
   }
 }
@@ -876,22 +896,21 @@ export function assertApprovable(members: ProjectApproval[], force?: boolean): v
  * certifies.
  */
 export async function runLock(options: LockOptions, gate: ValidationResult, captured: StateId): Promise<LockRecord | null> {
-  // Steps 2-4: a --subsystem lock narrows a RE-approval, never a first one,
-  // and only when nothing outside its scope moved — refused before anything else.
-  assertScopeApprovable(options, captured);
-  // Steps 5-7: what is being approved, and each direct member at its own root.
+  // Steps 1-2: what is being approved, and each direct member at its own root.
   const approvals = familyApprovals(1);
   const members = approvals.filter((a) => a.parent === '');
-  // What no lock may approve is refused before anything is printed or written, so a
+  // Step 3: what no lock may approve is refused before anything is printed or written, so a
   // refused lock never says the gate would pass.
-  assertApprovable(members, options.force);
+  assertApprovable(members);
+  // Steps 4-7: an agent's lock carries out an approval; it is refused, before any summary, without it.
+  const carried = options.via !== undefined ? assertAgentMayLock(options.via, options.session, captured) : undefined;
   summarize(gate, members, captured, options);
   const config = loadProjectConfig();
   logger.blank();
   logger.warn('This records the current design as approved in .wai/lock.json (no spec file is rewritten) and refreshes the generated outputs of this project.');
 
-  // --- Confirm (the "are you sure?" gate) ---
-  if (!options.yes) {
+  // --- Confirm (the "are you sure?" gate): skipped under --yes and when an agent runs the lock ---
+  if (!options.yes && options.via === undefined) {
     if (!process.stdin.isTTY) {
       logger.error('Non-interactive shell — re-run with --yes to confirm the lock.');
       process.exit(1);
@@ -914,9 +933,6 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   // per spec, so an edit after approval returns that spec to draft context on
   // its own instead of staying marked complete.
 
-  // A scoped approval passed the scope check: nothing outside its scope moved,
-  // so the rest is carried forward as previously approved — which is exactly
-  // the whole tree's capture, the record agreeing with the whole-tree identity.
   const root = getProjectRoot();
 
   // --- Persist the commit-scoped lock record at the CAPTURED gate identity ---
@@ -934,7 +950,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   // (PROJECT_ID_CHANGED) rather than silently re-keying everything that keys on it.
   const projectId = config ? effectiveProjectId(config) : null;
   const specs = captureApprovedSpecs(root);
-  const lockedBy = localApprover();
+  const lockedBy = carried ? carried.approver : localApprover();
 
   // Steps 11-13: did any input move while the lock ran — between the capture
   // before validation and now, the confirmation prompt included? Then the
@@ -956,6 +972,8 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     stateId: { algorithm: captured.algorithm, digest: captured.digest },
     lockedAt: new Date().toISOString(),
     lockedBy,
+    ...(options.via !== undefined ? { lockedVia: options.via } : {}),
+    ...(carried?.review ? { review: carried.review } : {}),
     validatorVersion: WAIRON_VERSION,
     validationResult: { valid: design.valid, errors: count('error'), warnings: count('warning'), notices: count('notice') },
     status: 'ready',
@@ -978,22 +996,38 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     const refreshed = evidenceRefresh(onFile, gate, captured);
     if (!refreshed) return onFile;
     writeLockRecord(refreshed.record);
-    bringReviewsUpToDate();
     return refreshed.record;
   }
-  // Step 26: the only file this lock writes.
+  // Step 21: the only file this lock writes.
   writeLockRecord(record);
-  // Step 21: the pending review requests, brought up to date by the approval just written.
-  bringReviewsUpToDate();
   return record;
 }
 
+/** What an agent's lock carries out: who the record names as approver, and the agent review it carried. */
+interface CarriedApproval {
+  approver: ApproverIdentity;
+  review?: LockRecord['review'];
+}
+
 /**
- * Refresh the pending review requests so a lock request this approval answered is marked locked and
- * one whose design moved is superseded (another branch's is left alone). Never fails the lock.
+ * Steps 4-7 of lockTree: refuse, writing nothing, an agent's lock the approval
+ * settings in force do not allow for the captured identity, naming each missing
+ * piece and how it is supplied. Otherwise the approver the lock records: under
+ * approver human the human whose approval it carries out, under approver agent
+ * the agent itself (source agent), with the agent review the settings required.
  */
-function bringReviewsUpToDate(): void {
-  try { pendingReviews(); } catch { /* the lock stands whatever the refresh does */ }
+function assertAgentMayLock(via: string, session: string | undefined, captured: StateId): CarriedApproval {
+  const readiness = lockReadiness(`${captured.algorithm}:${captured.digest}`, session);
+  if (!readiness.ready) {
+    throw new LockRefusedError(
+      `the design is not approved for an agent's lock (approver ${readiness.settings.approver}, agent review ${readiness.settings.agentReview ? 'on' : 'off'}): `
+        + `${readiness.missing.join(' ')} Nothing was written.`,
+    );
+  }
+  const approver: ApproverIdentity = readiness.settings.approver === 'human' && readiness.approval
+    ? readiness.approval.reviewer
+    : { id: via, source: 'agent' };
+  return { approver, ...(readiness.settings.agentReview && readiness.agentReview ? { review: readiness.agentReview } : {}) };
 }
 
 /**
@@ -1058,92 +1092,6 @@ function partsRepair(record: LockRecord, captured: StateId): string | null {
   if (!matches || !captured.parts) return null;
   if (Object.keys(record.parts).length === 0) return 'the record carries none';
   return gatePartsProblem(record, captured);
-}
-
-/**
- * Steps 2-4 of lockTree: refuse, writing nothing, a --subsystem lock that
- * cannot be approved alone. The gate identity a record certifies is the whole
- * design's, so a scope may only re-approve: a first approval covers the whole
- * tree, and a scoped one needs a record whose gate parts show nothing but the
- * design moved and no spec outside the scope changed, was added or removed.
- */
-function assertScopeApprovable(options: LockOptions, captured: StateId): void {
-  if (!options.subsystem) return;
-  const scope = options.subsystem;
-  // A member PROJECT's subsystem is approved at the member's own root: a
-  // parent never writes below itself, and its record pins the member's
-  // approval, so a scope inside a member could only ever report a no-op.
-  const owner = memberProjectOf(scope);
-  if (owner) {
-    const dir = memberFolders().get(owner.key);
-    const shown = dir ? (path.relative(process.cwd(), dir) || '.') : undefined;
-    const local = scope.slice(scope.indexOf('::') + 2);
-    throw new LockRefusedError(
-      `\`wairon lock --subsystem ${scope}\` names a subsystem of the member project ${owner.alias ?? owner.key}: a member's subsystem is approved at the member's own root, `
-        + `never by a parent, which never writes below itself. Run \`wairon lock --subsystem ${local}\` ${shown ? `in ${shown}` : 'at its own root'}, then \`wairon lock\` here to pin its new approval. Nothing was written.`,
-    );
-  }
-  const root = getProjectRoot();
-  // Keyed as the approval keys them: a part's file under members/<alias>/… (stage 8).
-  const scanned = projectFamily().nodes.find((n) => n.namespace === '')?.parts ?? [];
-  const inScope = new Set(specPathsInScope(scope).map((p) => approvalKeyIn(path.resolve(root, p), root, scanned)));
-  const previous = readLockRecord();
-  const diff = diffAgainstApproval();
-  if (!previous || !diff) {
-    throw new LockRefusedError(
-      `\`wairon lock --subsystem ${scope}\` re-approves one subsystem of an approved design, and this is a first approval`
-        + `${previous ? ' (the record on file carries no per-spec digests)' : ''}: the identity a lock certifies is the whole design's, `
-        + 'so a first approval covers the whole tree. Run `wairon lock` without --subsystem. Nothing was written.',
-    );
-  }
-  const parts = usableParts(previous, captured);
-  const sameIdentity = previous.stateId.algorithm === captured.algorithm && previous.stateId.digest === captured.digest;
-  if (!parts && !sameIdentity) {
-    throw new LockRefusedError(
-      `\`wairon lock --subsystem ${scope}\` cannot show that nothing outside the subsystem moved: the approval on record `
-        + `(${approvalStamp(previous)}) carries no parts that break down its identity. Run \`wairon lock\` once without --subsystem; `
-        + 'later scoped locks then work. Nothing was written.',
-    );
-  }
-  const inputs = parts ? movedParts(previous, captured.parts ?? {}).filter((p) => p !== 'design') : [];
-  if (inputs.length > 0) {
-    throw new LockRefusedError(
-      `\`wairon lock --subsystem ${scope}\` re-approves one subsystem, but what the whole design is approved under moved too: `
-        + `${describeApprovalParts(inputs)}. That is the whole project's to approve: run \`wairon lock\` without --subsystem. Nothing was written.`,
-    );
-  }
-  const outside = [
-    ...diff.changed.map((p) => `~ ${p}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`),
-  ].filter((entry) => !inScope.has(entry.slice(2)) && !(entry.startsWith('- ') && removedInScope(entry.slice(2), scope, inScope)));
-  if (outside.length > 0) {
-    throw new LockRefusedError(
-      `\`wairon lock --subsystem ${scope}\` re-approves only that subsystem, but ${outside.length} spec(s) outside it moved since the approval `
-        + `(${outside.slice(0, 5).join(', ')}${outside.length > 5 ? ', …' : ''}): the identity a lock certifies is the whole design's, so it cannot `
-        + 'approve the subsystem while they stay unreviewed. Run `wairon lock` without --subsystem to approve them all (or revert them). Nothing was written.',
-    );
-  }
-  logger.info(`--subsystem ${scope}: ${inScope.size} spec file(s) in scope; nothing outside it moved since the approval, so the rest stays approved as it was.`);
-}
-
-/**
- * Whether a spec REMOVED since the approval lay inside the scope. A removed spec
- * has no content left to read its subsystem from, so its stored path answers: in
- * the nested layout a subsystem's specs live under the folder holding its own
- * `.index.yaml`. A removed spec stored where the path shows no subsystem (the flat
- * legacy layout) cannot be told from one outside, and stays outside.
- */
-function removedInScope(key: string, scope: string, inScope: ReadonlySet<string>): boolean {
-  const homes = [...inScope].filter((p) => p.endsWith('/.index.yaml')).sort((a, b) => a.length - b.length);
-  const home = homes.length > 0 ? path.posix.dirname(homes[0]) : null;
-  return home !== null && path.posix.basename(home) === scope && key.startsWith(`${home}/`);
-}
-
-/** The direct member PROJECT a `<alias>::<subsystem>` scope names, or null (a local scope, or a part's). */
-function memberProjectOf(scope: string): ProjectApproval | null {
-  const at = scope.indexOf('::');
-  if (at <= 0) return null;
-  const alias = scope.slice(0, at);
-  return familyApprovals(1).find((a) => a.parent === '' && a.as !== 'part' && (a.alias ?? a.key) === alias) ?? null;
 }
 
 /** The analysis as a lock records it: its codes list is noise the analyzer identity already pins. */

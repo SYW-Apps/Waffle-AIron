@@ -91,7 +91,7 @@ describe('the retired values are reported by a dry run, which writes nothing', (
       'users', 'users', 'users', 'users',
       'surfaces',
       'shares', 'shares',
-      'requests', 'requests',
+      'requests', 'requests', 'requests',
     ]);
     expect(snapshot()).toEqual(before);
     expect(queryAuditEvents(dataDir, { action: 'approval.request.closed' })).toEqual([]);
@@ -131,27 +131,25 @@ describe('applying rewrites every retired value', () => {
     expect(readJson<Record<string, unknown>>('share-snapshots/current.json')).toEqual({ id: 'current', projectId: 'platform', view: 'v', capturedAt: NOW, openapiSet: [] });
   });
 
-  it('closes a pending member-scoped lock request as denied and an approved one as cancelled; others are left alone', () => {
+  it('cancels every pending or approved lock request, payload or none, with the reason recorded; others are left alone', () => {
     const byId = (id: string) => getApprovalRequestById(dataDir, id)!;
-    expect(byId('r-pending')).toMatchObject({ status: 'denied', decidedBy: { userId: 'operator:host-upgrade' } });
-    expect(byId('r-pending').decisionReason).toMatch(/member scope.*ask again/);
-    expect(byId('r-approved')).toMatchObject({ status: 'cancelled' });
-    expect(byId('r-approved').executionSummary).toMatch(/member scope.*ask again/);
+    const reason = 'lock requests are retired: a design is approved on its review page, then locked';
+    for (const id of ['r-pending', 'r-approved', 'r-plain-pending']) {
+      expect(byId(id)).toMatchObject({ status: 'cancelled', executionSummary: reason });
+    }
     expect(byId('r-completed').status).toBe('completed');
     expect(byId('r-denied').status).toBe('denied');
-    expect(byId('r-plain-pending').status).toBe('pending');
     expect(byId('r-init').status).toBe('pending');
     expect(listApprovalRequests(dataDir, 'approved')).toEqual([]);
   });
 
   it('audits approval.request.closed per closed request, naming the request, its project and the reason', () => {
     const events = queryAuditEvents(dataDir, { action: 'approval.request.closed' });
-    expect(events.map((e) => e.target).sort()).toEqual(['r-approved', 'r-pending']);
+    expect(events.map((e) => e.target).sort()).toEqual(['r-approved', 'r-pending', 'r-plain-pending']);
     for (const e of events) {
       expect(e.projectId).toBe('platform');
-      expect(JSON.parse(e.metadata!)).toMatchObject({ requestId: e.target, reason: expect.stringContaining('member scope') });
+      expect(JSON.parse(e.metadata!)).toMatchObject({ requestId: e.target, closedAs: 'cancelled', reason: expect.stringContaining('lock requests are retired') });
     }
-    expect(events.map((e) => JSON.parse(e.metadata!).closedAs).sort()).toEqual(['cancelled', 'denied']);
   });
 
   it('is idempotent: the second run finds nothing, writes nothing and audits nothing more', () => {
@@ -159,7 +157,7 @@ describe('applying rewrites every retired value', () => {
     const again = migrateRetiredValues(dataDir, true);
     expect(again).toEqual({ findings: [], applied: true });
     expect(snapshot()).toEqual(before);
-    expect(queryAuditEvents(dataDir, { action: 'approval.request.closed' })).toHaveLength(2);
+    expect(queryAuditEvents(dataDir, { action: 'approval.request.closed' })).toHaveLength(3);
   });
 });
 
@@ -183,10 +181,10 @@ describe('the start upgrade runs the step', () => {
     expect(readVersion(dataDir)).toBe(report.toMajor);
     expect(getExposurePolicyRecord(dataDir)?.adminApiMode).toBe('enabled');
     expect(getUserById(dataDir, 'u-suspended')?.status).toBe('inactive');
-    expect(getApprovalRequestById(dataDir, 'r-pending')?.status).toBe('denied');
+    expect(getApprovalRequestById(dataDir, 'r-pending')?.status).toBe('cancelled');
     // The key naming no member is revoked (its record removed).
     expect(listCredentials(dataDir, '*').map((k) => k.id)).toEqual([]);
-    expect(queryAuditEvents(dataDir, { action: 'approval.request.closed' })).toHaveLength(2);
+    expect(queryAuditEvents(dataDir, { action: 'approval.request.closed' })).toHaveLength(3);
   });
 
   it('does not run on a current data directory: its retired values stay for the loaders to refuse', () => {

@@ -113,7 +113,7 @@ describe('a pack extends a builtin skill', () => {
     const ids = listSkillResources().map((d) => d.id);
 
     // One coherent instruction is the point — not two skills to reconcile.
-    expect(ids).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative']);
+    expect(ids).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']);
     expect(ids).not.toContain('appenser-make-implementer');
   });
 

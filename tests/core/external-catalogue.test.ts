@@ -253,6 +253,17 @@ describe('external_catalogue.retireTechnologies', () => {
     expect(storedImplementation('pg_adapter').reaches).toEqual(['postgresql', 'yaml']);
   });
 
+  it('rewrites an implementation whose technologies key is an empty list, without the key', () => {
+    project({ empty_list: {} });
+    declareTechnologies('empty_list', []);
+    expect(storedImplementation('empty_list').technologies).toEqual([]);
+    expect(retireTechnologies(false).rewritten).toEqual(['empty_list']);
+    const done = retireTechnologies(true);
+    expect(done).toMatchObject({ technologies: [], rewritten: ['empty_list'] });
+    expect(storedImplementation('empty_list').technologies).toBeUndefined();
+    expect(retireTechnologies(true).rewritten).toEqual([]);
+  });
+
   it('answers an empty retirement for a project that declares no technologies', () => {
     project({ plain: {} });
     expect(retireTechnologies(true)).toMatchObject({ technologies: [], rewritten: [] });

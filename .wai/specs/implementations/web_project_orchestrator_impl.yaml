@@ -2,8 +2,9 @@ id: web_project_orchestrator_impl
 name: Web Project Orchestrator Implementation
 description: >-
   Bridges project lifecycle to the owning orchestrators (session as credential; authorized there):
-  lock goes through the project lifecycle orchestrator, the decision the MCP lock tool makes; owns
-  the scoped project list because the admin list is master-only.
+  lock goes through the project lifecycle orchestrator, the decision the MCP lock tool makes; the
+  review, approval and approval settings forward to the lifecycle and approval policy orchestrators;
+  owns the scoped project list because the admin list is master-only.
 contract: iweb_project_orchestrator
 sourcePath: src/server/webproject.ts
 injectedParams:
@@ -13,9 +14,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Forward to the project lifecycle orchestrator passing the sessionId as the credential
-          (approval:decide locks directly, a writer requests the lock, anyone else is forbidden;
-          enforced there)
+          Forward to the project lifecycle orchestrator passing the sessionId as the credential (the
+          lock is an action refused until the design is approved; who may run it is enforced there)
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
@@ -133,7 +133,47 @@ methods:
         type: return
         outcome: dev status
     detail: full
+  - name: review
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the project lifecycle orchestrator's review passing the sessionId as the
+          credential (project:read enforced there)
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: reviewProject
+    detail: calls-only
+  - name: approve
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the project lifecycle orchestrator passing the sessionId as the credential
+          (approval:decide over the project enforced there)
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: approveDesign
+    detail: calls-only
+  - name: approvalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the approval policy orchestrator passing the sessionId as the credential
+          (project:read enforced there)
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settingsFor
+    detail: calls-only
+  - name: configureApprovalSettings
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the approval policy orchestrator passing the sessionId as the credential
+          (project:admin enforced there)
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: configureProject
+    detail: calls-only
 detail: calls-only
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-11-29T10:47:20.055Z'
+updatedAt: '2026-12-03T20:12:08.300Z'

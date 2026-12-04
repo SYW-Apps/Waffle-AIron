@@ -1,8 +1,8 @@
 id: review_store_impl
 name: Review Store Implementation
 description: >-
-  src/core/review-store.ts: the review requests and the dev server announcement as YAML/JSON files
-  under the bound project's .wai/.local/.
+  src/core/review-store.ts: the latest human and agent reviews and the dev server announcement as
+  YAML/JSON files under the bound project's .wai/.local/.
 contract: ireview_store
 sourcePath: src/core/review-store.ts
 methods:
@@ -19,39 +19,22 @@ methods:
           keeping every other line
         type: local
       - stepNumber: 3
-        description: Write the request as <id>.yaml
+        description: Write the review as human.yaml or agent.yaml, by its kind, replacing the one before it
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
     detail: calls-only
-  - name: load
+  - name: latest
     narrative:
       - stepNumber: 1
-        description: Read <id>.yaml when it exists; a missing or unreadable file is none
+        description: Read human.yaml or agent.yaml, by the kind asked; a missing or unreadable file is none
         type: call
         targetComponent: files_adapter
         targetMethod: readText
       - stepNumber: 2
-        description: Return the parsed request
+        description: Return the parsed review, or none when it does not parse as one
         type: return
-        outcome: the request or none
-    detail: calls-only
-  - name: list
-    narrative:
-      - stepNumber: 1
-        description: List the files in .wai/.local/reviews/ (none when the folder is absent)
-        type: call
-        targetComponent: files_adapter
-        targetMethod: list
-      - stepNumber: 2
-        description: Read each one, skipping a file that cannot be read or parsed
-        type: call
-        targetComponent: files_adapter
-        targetMethod: readText
-      - stepNumber: 3
-        description: Return them newest first
-        type: return
-        outcome: the requests
+        outcome: the review or none
     detail: calls-only
   - name: announceDevServer
     narrative:
@@ -91,10 +74,10 @@ methods:
       - stepNumber: 2
         description: >-
           Return its URL only while the process it names is alive (a signal-0 probe), so a crashed
-          server is never reported as showing the request
+          server is never reported as running
         type: return
         outcome: the URL or none
     detail: calls-only
 status: complete
 createdAt: '2026-11-07T02:37:07.880Z'
-updatedAt: '2026-11-07T02:37:08.694Z'
+updatedAt: '2026-12-03T17:11:56.585Z'

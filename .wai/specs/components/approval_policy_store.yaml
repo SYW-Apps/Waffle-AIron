@@ -1,0 +1,17 @@
+id: approval_policy_store
+name: Approval Policy Store
+description: >-
+  Persisted hosted approval policy: the instance default and each project's override, in one JSON
+  file under the data root (approval-policy.json). Read-through like the policy store beside it:
+  every read parses the file fresh, every change replaces it under its own write lock, so a change
+  by one administrator holds for the next lock at once.
+subsystem: sdd_host
+componentType: Store
+owns: []
+dependsOn:
+  - file_write_lock
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-03T20:06:08.054Z'
+updatedAt: '2026-12-03T20:06:08.857Z'

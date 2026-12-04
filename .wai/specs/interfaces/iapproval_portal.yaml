@@ -39,15 +39,11 @@ methods:
       Capture the CURRENT spec tree as approved: one DESIGN digest per spec file (its design view in
       canonical form — code linkage, readiness and timestamps out), keyed by path relative to the
       project root. A member project's own specs are excluded — the trees are approved separately.
-      An optional scope restricts the capture (lock --subsystem).
-    signature: 'captureApprovedSpecs(root?: string, scope?: ApprovalScope): map<string, string>'
+    signature: 'captureApprovedSpecs(root?: string): map<string, string>'
     returns: map<string, string>
     params:
       - name: root
         type: string
-        optional: true
-      - name: scope
-        type: ApprovalScope
         optional: true
   - name: localApprover
     description: >-
@@ -115,74 +111,10 @@ methods:
     params: []
     guarantees:
       - idempotent
-  - name: requestReview
-    description: >-
-      An agent asks the human to review the design, or to approve it with a lock
-      (review_orchestrator.request). Never locks.
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What to review and why
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
-    effect: write
-  - name: reviewStatus
-    description: One review request, brought up to date (review_orchestrator.status).
-    signature: 'reviewStatus(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
-  - name: pendingReviews
-    description: The review requests still pending (review_orchestrator.pending).
-    signature: 'pendingReviews(): list<ReviewRequest>'
-    returns: list<ReviewRequest>
-    params: []
-    effect: write
-  - name: decideReview
-    description: The human's answer to a review request (review_orchestrator.decide).
-    signature: >-
-      decideReview(id: string, outcome: ReviewStatus, comment?: string, notes?: list<ReviewNote>):
-      ReviewRequest
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-      - name: outcome
-        type: ReviewStatus
-        description: approved, changes_requested or locked
-      - name: comment
-        type: string
-        description: The reviewer's comment
-        optional: true
-      - name: notes
-        type: list<ReviewNote>
-        description: Notes pinned to specs
-        optional: true
-    effect: write
-  - name: withdrawReview
-    description: The requester takes a pending review request back (review_orchestrator.withdraw).
-    signature: 'withdrawReview(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
   - name: announceDevServer
     description: >-
-      A starting dev server records where it serves this project, so review requests can say where
-      they are shown (review_store.announceDevServer).
+      A starting dev server records where it serves this project, so a missing approval can name the
+      page that gives it (review_store.announceDevServer).
     signature: 'announceDevServer(url: string, pid: int): void'
     returns: void
     params:
@@ -202,15 +134,134 @@ methods:
         type: int
         description: The process id that announced it
     effect: write
-  - name: reviewBranchConflict
+  - name: approvalSettings
+    description: The approval settings in force for a project on this machine (review_orchestrator.settings).
+    signature: 'approvalSettings(root?: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: read
+  - name: configureApproval
     description: >-
-      The newest pending lock request made on another branch than the checkout has now, or none
-      (review_orchestrator.branchConflict; none while a pending lock request was made on the
-      checkout's own branch): what `wairon lock` checks before it approves this checkout.
-    signature: 'reviewBranchConflict(): review_branch_conflict?'
-    returns: review_branch_conflict?
-    params: []
+      Change the approval settings at the project or machine level (review_orchestrator.configure).
+      The human's CLI and the local dev page call it; no MCP tool does.
+    signature: >-
+      configureApproval(level: ApprovalSettingsLevel, change: ApprovalSettingsOverride, reset?:
+      bool, root?: string): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: level
+        type: ApprovalSettingsLevel
+        description: project or machine
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the level's override before applying the change
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+    effect: write
+  - name: approveDesign
+    description: >-
+      Record a human's approval of the design as it stands (review_orchestrator.approve). Never
+      locks. A hosted instance names the authenticated principal who approved as the reviewer;
+      absent, it is this machine's approver.
+    signature: 'approveDesign(stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview'
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+      - name: reviewer
+        type: ApproverIdentity
+        description: Who approved, when not this machine's approver (a hosted principal, source hosted)
+        optional: true
+    effect: write
+  - name: recordAgentReview
+    description: >-
+      Record an agent reviewer's verdict on the design as it stands
+      (review_orchestrator.recordAgentReview). Refused while the settings in force ask for no agent
+      review: this machine's, unless the caller passes the settings in force (a hosted instance
+      passes its project's).
+    signature: >-
+      recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
+      findings?: list<string>, root?: string, settings?: ApprovalSettings): DesignReview
+    returns: DesignReview
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: reviewer
+        type: string
+        description: The reviewing agent's own label
+      - name: session
+        type: string
+        description: The id of the MCP server session recording it
+      - name: verdict
+        type: ReviewVerdict
+        description: approved or changes
+      - name: findings
+        type: list<string>
+        description: The reviewer's findings, one sentence each
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
+    effect: write
+  - name: lockReadiness
+    description: >-
+      Whether an agent may lock the design as it stands, and what is missing
+      (review_orchestrator.readiness), under this machine's settings unless the caller passes the
+      settings in force (a hosted instance passes its project's).
+    signature: >-
+      lockReadiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
+      LockReadiness
+    returns: LockReadiness
+    params:
+      - name: stateId
+        type: string
+        description: The approval identity digest as it stands now
+      - name: session
+        type: string
+        description: The MCP session asking to lock
+        optional: true
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
+      - name: settings
+        type: ApprovalSettings
+        description: The settings in force, when not this machine's (a hosted instance's)
+        optional: true
+    effect: read
+  - name: changedSinceReview
+    description: >-
+      What changed since a human last approved or locked the design
+      (review_orchestrator.changedSinceReview).
+    signature: 'changedSinceReview(root?: string): ReviewBaselineDiff'
+    returns: ReviewBaselineDiff
+    params:
+      - name: root
+        type: string
+        description: The project root; the bound project when omitted
+        optional: true
     effect: read
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-11-24T08:23:50.327Z'
+updatedAt: '2026-12-03T20:11:23.371Z'

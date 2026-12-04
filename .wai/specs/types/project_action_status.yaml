@@ -10,6 +10,8 @@ values:
   - name: completed
     description: The caller was authorized and the action ran
   - name: pending-approval
-    description: 'The caller''s permission was approval: a request was created and awaits a decision'
+    description: >-
+      The caller's permission was approval: a project:init request was created and awaits a decision
+      (a lock never waits on a request)
 createdAt: '2026-10-04T23:18:17.357Z'
-updatedAt: '2026-10-04T23:18:17.752Z'
+updatedAt: '2026-12-03T20:13:28.805Z'

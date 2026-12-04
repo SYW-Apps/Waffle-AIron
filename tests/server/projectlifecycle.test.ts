@@ -6,6 +6,7 @@ import * as crypto from 'node:crypto';
 import {
   initializeProject,
   lockProject,
+  approveDesign,
   getApprovalStatus,
   listPendingRequests,
   decideRequest,
@@ -175,6 +176,36 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     fs.writeFileSync(approvalsPath, JSON.stringify(records));
   }
 
+  /** The human's Approve on the review page (MASTER approves), then the lock by `credential`: the lock is an action that carries out an approval. */
+  function approveAndLock(credential: string, projectId: string): ReturnType<typeof lockProject> {
+    approveDesign(cfg, MASTER, projectId);
+    return lockProject(cfg, credential, projectId);
+  }
+
+  /** A pending project:init request by a fresh requester (project:create is `approval` over a fresh unit): the vehicle for the approval-request flow. */
+  function pendingRequest(userId: string, projectId: string): { requester: string; request: ApprovalRequest } {
+    const unit = seedUnit(`req-${projectId}`);
+    const requester = mintToken(`t-${userId}`, userId);
+    allow(userId, 'project:create', 'unit', unit.id, 'approval');
+    const request = initializeProject(cfg, requester, { id: projectId, ownerUnitId: unit.id }).approval!;
+    return { requester, request };
+  }
+
+  /** A pending project:init request recorded against an EXISTING project (what a scoped decider's reach is judged by). */
+  function seededRequestFor(id: string, projectId: string, userId: string): ApprovalRequest {
+    const request: ApprovalRequest = {
+      id,
+      kind: 'project:init',
+      status: 'pending',
+      requestedBy: subject({ userId }),
+      projectId,
+      summary: `Initialize project ${projectId}`,
+      createdAt: nowIso(),
+      expiresAt: new Date(Date.now() + SEVEN_DAYS_MS).toISOString(),
+    };
+    return request;
+  }
+
   const nowIso = () => new Date().toISOString();
   const decision = (requestId: string, approved: boolean, reason?: string) => ({
     requestId,
@@ -308,31 +339,98 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
 
   // ── lockProject: execute-primary ────────────────────────────────────────────
 
-  it('MASTER (instance-admin) locks directly: completed outcome carrying the lock record — the original 403 deadlock is gone', () => {
+  it('the lock is refused until the design is approved, naming what is missing, and never creates a request', () => {
+    seedProject('lock-first');
+
+    expect(() => lockProject(cfg, MASTER, 'lock-first', '')).toThrow(/not approved for the lock.*No human has approved/s);
+    expect(fs.existsSync(lockPathOf(existingProjectRoot(dataDir, 'lock-first')!))).toBe(false);
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
+  });
+
+  it('a decider locking with no agent approves as it locks: an unapproved design locks, the decider is the approver, no lockedVia and no request', () => {
+    seedProject('lock-self');
+    const decider = mintToken('ld', 'u-ld');
+    allow('u-ld', 'approval:decide', 'project', 'lock-self', 'yes');
+
+    const outcome = lockProject(cfg, decider, 'lock-self');
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock?.lockedBy.id).toBe('u-ld');
+    expect(outcome.lock?.lockedVia).toBeUndefined();
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
+
+    // The master identity approves under its own name.
+    seedProject('lock-self-master');
+    const byMaster = lockProject(cfg, MASTER, 'lock-self-master');
+    expect(byMaster.lock?.lockedBy.id).toBe('bootstrap');
+    expect(byMaster.lock?.lockedVia).toBeUndefined();
+  });
+
+  it('the same decider locking as an agent (an agent label) is gated: refused until approved, then locks under the approver with lockedVia', () => {
+    seedProject('lock-agent');
+    const decider = mintToken('la', 'u-la');
+    allow('u-la', 'approval:decide', 'project', 'lock-agent', 'yes');
+
+    expect(() => lockProject(cfg, decider, 'lock-agent', '')).toThrow(/not approved for the lock/);
+    expect(fs.existsSync(lockPathOf(existingProjectRoot(dataDir, 'lock-agent')!))).toBe(false);
+
+    approveDesign(cfg, decider, 'lock-agent');
+    const outcome = lockProject(cfg, decider, 'lock-agent', '');
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock?.lockedVia).toContain('la');
+  });
+
+  it('MASTER (instance-admin) approves the design, then locks it: completed outcome carrying the lock record, recorded under the approver', () => {
     seedProject('lock-now');
 
+    const review = approveDesign(cfg, MASTER, 'lock-now');
+    expect(review.by).toBe('human');
+    expect(review.reviewer.source).toBe('hosted');
     const outcome = lockProject(cfg, MASTER, 'lock-now');
 
     expect(outcome.status).toBe('completed');
     expect(outcome.action).toBe('project:lock');
     expect(outcome.lock?.status).toBe('ready');
+    expect(outcome.lock?.lockedBy).toEqual(review.reviewer);
     expect(outcome.summary).toContain('Locked project "lock-now"');
-    // Executed directly — no approval request was ever created.
+    // An action, never a request: no approval request was ever created.
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
+    expect(queryAuditEvents(dataDir, { action: 'design.approved' })[0].level).toBe('security');
+  });
+
+  it('a writer without approval:decide runs the lock once someone who may approve has approved: the record names the approver, never the writer', () => {
+    seedProject('lock-later');
+    const writer = mintToken('lr', 'u-lr');
+    allow('u-lr', 'project:write', 'project', 'lock-later', 'yes');
+
+    // Refused until approved — and the writer cannot approve.
+    expect(() => lockProject(cfg, writer, 'lock-later')).toThrow(/not approved for the lock/);
+    expect(() => approveDesign(cfg, writer, 'lock-later')).toThrow(/approval:decide/);
+
+    approveDesign(cfg, MASTER, 'lock-later');
+    const outcome = lockProject(cfg, writer, 'lock-later');
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock?.lockedBy.id).toBe('bootstrap');
+    // A writer without an agent label is gated but records no lockedVia.
+    expect(outcome.lock?.lockedVia).toBeUndefined();
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
   });
 
-  it('an approval-valued project:write creates a pending request instead of executing', () => {
-    seedProject('lock-later');
-    const requester = mintToken('lr', 'u-lr');
-    allow('u-lr', 'project:write', 'project', 'lock-later', 'approval');
+  it('a design that moved after its approval is refused: the approval was for another identity', () => {
+    seedProject('moved');
+    approveDesign(cfg, MASTER, 'moved');
+    const root = existingProjectRoot(dataDir, 'moved')!;
+    seedSubsystem(root, 'late-sub');
+    invalidateSpecCache();
 
-    const outcome = lockProject(cfg, requester, 'lock-later');
-    expect(outcome.status).toBe('pending-approval');
-    const req = outcome.approval!;
-    expect(req.kind).toBe('project:lock');
-    expect(req.projectId).toBe('lock-later');
-    expect(req.summary).toBe('Lock project lock-later');
-    expect(queryAuditEvents(dataDir, { action: 'approval.request.created' })).toHaveLength(1);
+    expect(() => lockProject(cfg, MASTER, 'moved', '')).toThrow(/The design moved since the human's approval|No human has approved/);
+  });
+
+  it('an approval:decide-valued-approval caller (not yes) who cannot write is refused', () => {
+    seedProject('lock-approval-val');
+    const caller = mintToken('lav', 'u-lav');
+    allow('u-lav', 'project:write', 'project', 'lock-approval-val', 'approval');
+    expect(() => lockProject(cfg, caller, 'lock-approval-val')).toThrow(ForbiddenError);
+    expect(listApprovalRequests(dataDir)).toHaveLength(0);
   });
 
   it('a no-valued (or unreachable) project:write is 403 for lock', () => {
@@ -348,9 +446,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(() => lockProject(cfg, MASTER, 'ghost')).toThrow(/unknown project/i);
   });
 
-  it('rejects an unknown project on the approval path too (no dangling requests)', () => {
+  it('rejects an unknown project for a writer too (no dangling requests)', () => {
     const requester = mintToken('gh', 'u-gh');
-    allow('u-gh', 'project:write', 'project', 'ghost', 'approval');
+    allow('u-gh', 'project:write', 'project', 'ghost', 'yes');
     expect(() => lockProject(cfg, requester, 'ghost')).toThrow(/unknown project/i);
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
   });
@@ -387,6 +485,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const writer = mintToken('cw', 'u-cw');
     allow('u-cw', 'approval:decide', 'project', 'confine-lock', 'yes');
 
+    approveDesign(cfg, writer, 'billing');
     const outcome = lockProject(cfg, writer, 'billing');
 
     expect(outcome.status).toBe('completed');
@@ -413,7 +512,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   it('an unqualified lock still locks the project itself and never touches the child (no regression)', () => {
     const { parent, child } = seedChainedSubproject('confine-plain', 'billing');
 
-    const outcome = lockProject(cfg, MASTER, 'confine-plain');
+    const outcome = approveAndLock(MASTER, 'confine-plain');
     expect(outcome.status).toBe('completed');
     expect(outcome.summary).toContain('Locked project "confine-plain"');
     expect(outcome.summary).not.toContain('subproject');
@@ -551,11 +650,11 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const { parent, child } = seedChainedSubproject('confine-promo', 'billing');
 
     // Locking the PARENT leaves the child unlocked — the trees are independent.
-    lockProject(cfg, MASTER, 'confine-promo');
+    approveAndLock(MASTER, 'confine-promo');
     expect(runWithProjectRoot(child, () => hostCore.readLockState(computeApprovalId())).state).toBe('unlocked');
 
     // Lock the child: its own record appears and the parent's is untouched.
-    const locked = lockProject(cfg, MASTER, 'billing');
+    const locked = approveAndLock(MASTER, 'billing');
     expect(locked.status).toBe('completed');
     expect(locked.summary).toContain('Locked project "billing"');
     expect(readLock(child).status).toBe('ready');
@@ -583,27 +682,16 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(fs.existsSync(lockPathOf(child))).toBe(false);
   });
 
-  it('the APPROVAL path stays confined: an approved member lock freezes the member, never the parent', () => {
+  it('an approved member lock freezes the member, never the parent: the approval and the lock are on the member record', () => {
     const { parent, child } = seedChainedSubproject('confine-appr', 'billing');
-    const requester = mintToken('ca', 'u-ca');
-    allow('u-ca', 'project:write', 'project', 'confine-appr', 'approval');
+    const writer = mintToken('ca', 'u-ca');
+    allow('u-ca', 'project:write', 'project', 'confine-appr', 'yes');
 
-    // The request names the member's own record — the record id alone confines
-    // it, so no qualifier payload is recorded.
-    const outcome = lockProject(cfg, requester, 'billing');
-    expect(outcome.status).toBe('pending-approval');
-    expect(outcome.approval?.projectId).toBe('billing');
-    expect(outcome.approval?.summary).toContain('billing');
-    expect(outcome.approval?.payloadType).toBeUndefined();
-
-    // A DIFFERENT identity approves (self-approval is refused), which auto-executes.
-    const decider = mintToken('cd', 'u-cd');
-    allow('u-cd', 'approval:decide', 'project', 'confine-appr', 'yes');
-    const decided = decideRequest(cfg, decider, {
-      ...decision(outcome.approval!.id, true),
-      decidedBy: subject({ userId: 'u-cd' }),
-    });
-    expect(decided.status).toBe('completed');
+    // The approval is a human's, on the member's own record; the writer then runs the lock.
+    approveDesign(cfg, MASTER, 'billing');
+    const outcome = lockProject(cfg, writer, 'billing');
+    expect(outcome.status).toBe('completed');
+    expect(outcome.lock?.projectId).toBe('billing');
 
     // CONFINED: the member froze; the parent did NOT.
     expect(fs.existsSync(lockPathOf(child))).toBe(true);
@@ -611,33 +699,17 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(fs.existsSync(lockPathOf(parent))).toBe(false);
   });
 
-  it('an approved UNQUALIFIED lock still locks the project itself (no regression)', () => {
-    const { parent, child } = seedChainedSubproject('confine-appr2', 'billing');
-    const requester = mintToken('ca2', 'u-ca2');
-    allow('u-ca2', 'project:write', 'project', 'confine-appr2', 'approval');
+  it("the parent's approval never carries to its member: the member's own design is approved on its own record", () => {
+    seedChainedSubproject('confine-appr2', 'billing');
+    approveDesign(cfg, MASTER, 'confine-appr2');
 
-    const outcome = lockProject(cfg, requester, 'confine-appr2');
-    expect(outcome.approval?.payloadType).toBeUndefined(); // shape unchanged for existing requests
-    expect(outcome.approval?.summary).toBe('Lock project confine-appr2');
-
-    const decider = mintToken('cd2', 'u-cd2');
-    allow('u-cd2', 'approval:decide', 'project', 'confine-appr2', 'yes');
-    decideRequest(cfg, decider, {
-      ...decision(outcome.approval!.id, true),
-      decidedBy: subject({ userId: 'u-cd2' }),
-    });
-
-    expect(fs.existsSync(lockPathOf(parent))).toBe(true);
-    expect(fs.existsSync(lockPathOf(child))).toBe(false);
+    expect(() => lockProject(cfg, MASTER, 'billing', '')).toThrow(/not approved for the lock/);
   });
 
   // ── getApprovalStatus visibility ─────────────────────────────────────────────
 
   it('visible to the original requester and to an admin, denied to an unrelated non-admin', () => {
-    seedProject('proj-a');
-    const requester = mintToken('vr', 'u-vr');
-    allow('u-vr', 'project:write', 'project', 'proj-a', 'approval');
-    const req = lockProject(cfg, requester, 'proj-a').approval!;
+    const { requester, request: req } = pendingRequest('u-vr', 'proj-a');
 
     expect(getApprovalStatus(cfg, requester, req.id).id).toBe(req.id); // own
     expect(getApprovalStatus(cfg, MASTER, req.id).id).toBe(req.id); // admin sees all
@@ -651,11 +723,11 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     seedApprovals([
       {
         id: 'od-1',
-        kind: 'project:lock',
+        kind: 'project:init',
         status: 'pending',
         requestedBy: subject({ userId: 'u-od' }),
         projectId: 'proj-a',
-        summary: 'Lock project proj-a',
+        summary: 'Initialize project proj-a',
         createdAt: '2020-01-01T00:00:00.000Z',
         expiresAt: '2020-01-02T00:00:00.000Z',
       },
@@ -671,14 +743,10 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   // ── listPendingRequests ─────────────────────────────────────────────────────
 
   it('gated to approval:decide or admin, and filterable by project', () => {
-    seedProject('p1');
-    seedProject('p2');
-    const requester = mintToken('lpr', 'u-lpr');
-    allow('u-lpr', 'project:write', 'instance', undefined, 'approval');
-    lockProject(cfg, requester, 'p1');
-    lockProject(cfg, requester, 'p2');
+    const { requester } = pendingRequest('u-lpr', 'p1');
+    pendingRequest('u-lpr2', 'p2');
 
-    // The requester holds project:write reach but not approval:decide → denied.
+    // The requester holds project:create reach but not approval:decide → denied.
     expect(() => listPendingRequests(cfg, requester)).toThrow(ForbiddenError);
 
     // Admin lists all pending.
@@ -686,10 +754,12 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     // Project filter narrows.
     expect(listPendingRequests(cfg, MASTER, 'p1').map((r) => r.projectId)).toEqual(['p1']);
 
-    // An instance-wide approval:decide assignment is authorized.
+    // An instance-wide approval:decide assignment is authorized, and sees the requests of the projects that exist
+    // (an init for a project not created yet is an instance-admin's).
+    seedProject('reach-p');
     const decider = mintToken('lpd', 'u-lpd');
     allow('u-lpd', 'approval:decide', 'instance', undefined, 'yes');
-    expect(listPendingRequests(cfg, decider)).toHaveLength(2);
+    expect(listPendingRequests(cfg, decider)).toHaveLength(0);
   });
 
   it('a project-scoped approval:decide lists/decides only its own project; a unit-scoped one only its subtree', () => {
@@ -697,17 +767,9 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const unitB = seedUnit('unit-b');
     createProject(cfg, MASTER, 'in-proj', unitA.id);
     createProject(cfg, MASTER, 'out-proj', unitB.id);
-
-    const reqIn = (() => {
-      const t = mintToken('ri', 'u-ri');
-      allow('u-ri', 'project:write', 'project', 'in-proj', 'approval');
-      return lockProject(cfg, t, 'in-proj').approval!;
-    })();
-    const reqOut = (() => {
-      const t = mintToken('ro2', 'u-ro2');
-      allow('u-ro2', 'project:write', 'project', 'out-proj', 'approval');
-      return lockProject(cfg, t, 'out-proj').approval!;
-    })();
+    const reqIn = seededRequestFor('req-in', 'in-proj', 'u-ri');
+    const reqOut = seededRequestFor('req-out', 'out-proj', 'u-ro2');
+    seedApprovals([reqIn, reqOut]);
 
     // Project-scoped decider: only in-proj.
     const projDecider = mintToken('pd', 'u-pd');
@@ -721,18 +783,15 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(listPendingRequests(cfg, unitDecider).map((r) => r.projectId)).toEqual(['in-proj']);
     expect(() => decideRequest(cfg, unitDecider, decision(reqOut.id, true))).toThrow(ForbiddenError);
 
-    // The in-scope decision succeeds — and AUTO-EXECUTES (approved = done).
-    const decided = decideRequest(cfg, unitDecider, decision(reqIn.id, true));
-    expect(decided.status).toBe('completed');
+    // The in-scope decision succeeds (a denial: nothing to execute for the seeded record).
+    const decided = decideRequest(cfg, unitDecider, decision(reqIn.id, false, 'scope check'));
+    expect(decided.status).toBe('denied');
   });
 
   // ── decideRequest: auto-execution ────────────────────────────────────────────
 
-  it('approving AUTO-EXECUTES: a decided project:lock completes and the project is actually locked', () => {
-    seedProject('auto-lock');
-    const requester = mintToken('al', 'u-al');
-    allow('u-al', 'project:write', 'project', 'auto-lock', 'approval');
-    const req = lockProject(cfg, requester, 'auto-lock').approval!;
+  it('approving AUTO-EXECUTES: a decided project:init completes and the project is actually created', () => {
+    const { request: req } = pendingRequest('u-al', 'auto-init');
 
     const decider = mintToken('ad', 'u-ad');
     allow('u-ad', 'approval:decide', 'instance', undefined, 'yes');
@@ -743,44 +802,33 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(decided.status).toBe('completed');
     // … the decidedBy is caller-derived (never the client-supplied value) …
     expect(decided.decidedBy?.userId).toBe('u-ad');
-    // … and the lock actually happened: the project's own record reads ready.
-    expect(runWithProjectRoot(existingProjectRoot(dataDir, 'auto-lock')!, () => hostCore.readLockState(computeApprovalId())).state).toBe('locked');
+    // … and the init actually happened.
+    expect(existingProjectRoot(dataDir, 'auto-init')).toBeTruthy();
     expect(queryAuditEvents(dataDir, { action: 'approval.decided' })[0].level).toBe('security');
   });
 
   it('denying records the denial and never executes', () => {
-    seedProject('deny-proj');
-    const requester = mintToken('dr', 'u-dr');
-    allow('u-dr', 'project:write', 'project', 'deny-proj', 'approval');
-    const req = lockProject(cfg, requester, 'deny-proj').approval!;
+    const { request: req } = pendingRequest('u-dr', 'deny-init');
 
-    const decider = mintToken('dd', 'u-dd');
-    allow('u-dd', 'approval:decide', 'instance', undefined, 'yes');
-
-    const denied = decideRequest(cfg, decider, decision(req.id, false, 'not now'));
+    const denied = decideRequest(cfg, MASTER, decision(req.id, false, 'not now'));
     expect(denied.status).toBe('denied');
     expect(denied.decisionReason).toBe('not now');
+    expect(existingProjectRoot(dataDir, 'deny-init')).toBeNull();
   });
 
   it('rejects self-approval even when the requester holds approval:decide', () => {
-    seedProject('self-proj');
-    const selfTok = mintToken('self-tok', 'u-self');
-    allow('u-self', 'project:write', 'project', 'self-proj', 'approval');
-    const req = lockProject(cfg, selfTok, 'self-proj').approval!;
+    const { requester, request: req } = pendingRequest('u-self', 'self-init');
     // Granted the decision only after requesting: still never their own request.
     allow('u-self', 'approval:decide', 'instance', undefined, 'yes');
 
-    expect(() => decideRequest(cfg, selfTok, decision(req.id, true))).toThrow(ForbiddenError);
+    expect(() => decideRequest(cfg, requester, decision(req.id, true))).toThrow(ForbiddenError);
   });
 
   it('a non-decider cannot decide at all', () => {
-    seedProject('plain-proj');
-    const requester = mintToken('pr', 'u-pr');
-    allow('u-pr', 'project:write', 'project', 'plain-proj', 'approval');
-    const req = lockProject(cfg, requester, 'plain-proj').approval!;
+    const { request: req } = pendingRequest('u-pr', 'plain-init');
 
     const plain = mintToken('pl', 'u-pl');
-    allow('u-pl', 'project:read', 'project', 'plain-proj', 'yes');
+    allow('u-pl', 'project:read', 'project', 'plain-init', 'yes');
     expect(() => decideRequest(cfg, plain, decision(req.id, true))).toThrow(ForbiddenError);
   });
 
@@ -852,16 +900,13 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   });
 
   it('rejects a request that is not approved, an expired approval, and an unrelated caller', () => {
-    seedProject('proj-a');
-    const requester = mintToken('nar', 'u-nar');
-    allow('u-nar', 'project:write', 'project', 'proj-a', 'approval');
-    const req = lockProject(cfg, requester, 'proj-a').approval!; // still pending
+    const { request: req } = pendingRequest('u-nar', 'nar-init'); // still pending
     expect(() => executeApprovedRequest(cfg, MASTER, req.id)).toThrow(/not approved/i);
 
     seedApprovals([
       {
         id: 'exp-1',
-        kind: 'project:lock',
+        kind: 'project:init',
         status: 'approved',
         requestedBy: subject({ userId: 'u-e' }),
         projectId: 'proj-a',
@@ -871,7 +916,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
       },
       {
         id: 'ok-1',
-        kind: 'project:lock',
+        kind: 'project:init',
         status: 'approved',
         requestedBy: subject({ userId: 'u-owner' }),
         projectId: 'proj-a',
@@ -890,10 +935,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   // ── awaitApproval ────────────────────────────────────────────────────────────
 
   it('returns the current state immediately on a zero timeout, and only to the original requester', async () => {
-    seedProject('aw-proj');
-    const requester = mintToken('aw', 'u-aw');
-    allow('u-aw', 'project:write', 'project', 'aw-proj', 'approval');
-    const req = lockProject(cfg, requester, 'aw-proj').approval!;
+    const { requester, request: req } = pendingRequest('u-aw', 'aw-proj');
 
     const still = await awaitApproval(cfg, requester, req.id, 0);
     expect(still.status).toBe('pending');
@@ -904,18 +946,12 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
   });
 
   it('resolves once the request is decided (auto-executed → completed)', async () => {
-    seedProject('aw-live');
-    const requester = mintToken('awl', 'u-awl');
-    allow('u-awl', 'project:write', 'project', 'aw-live', 'approval');
-    const req = lockProject(cfg, requester, 'aw-live').approval!;
-
-    const decider = mintToken('awd', 'u-awd');
-    allow('u-awd', 'approval:decide', 'instance', undefined, 'yes');
+    const { requester, request: req } = pendingRequest('u-awl', 'aw-live');
 
     // Decide shortly after the await begins.
     const deciding = new Promise<void>((resolve) =>
       setTimeout(() => {
-        decideRequest(cfg, decider, decision(req.id, true));
+        decideRequest(cfg, MASTER, decision(req.id, true));
         resolve();
       }, 300),
     );

@@ -622,18 +622,19 @@ member's agents by reference (`delegatesTo: <alias>::<agentId>`) instead of
 copying them, and a brief for `<alias>::<agent>` composes at the member's own
 root. `--family` also generates each member's own layer, in its own root.
 
-### `wairon lock [-y, --yes] [--subsystem <id>]`
+### `wairon lock [-y, --yes] [--all]`
 Review and approve the design. Validates the spec tree **as if complete** (full
 strictness, no draft-status relaxation) and — only if the **design** passes —
 records the current tree as approved and refreshes this project's generated
 outputs (agent files only when `rules.materializeAgentFiles` is on).
 
-**A pending lock request made on another branch.** When an agent asked for the
-lock (`sdd_request_review`) on one branch and this checkout is on another with
-another design, `wairon lock` refuses, nothing written, naming the request, the
-branch it was made on and the branch checked out. Switch to that branch, take the
-request back with `wairon review withdraw <id>` when it is no longer wanted, or
-pass `--force` to approve this checkout's design anyway.
+**A human's lock, and an agent's.** This command is the human's lock: it records
+your git identity as the approver. An agent locks through `sdd_lock` instead,
+after the approval its settings ask for (see `wairon review` and
+`wairon approval` below), and the record it writes names the agent as the
+approver and reads **unratified**: no human stands behind it yet. Running
+`wairon lock` on the same design ratifies it. `wairon lock-check
+--require-human` holds an unratified approval in CI.
 
 **It approves; it does not change statuses.** No spec's `status` is rewritten:
 approval lives in `.wai/lock.json`. Implementation gates on that approval —
@@ -736,15 +737,8 @@ a human is actually answering:
   + sdd_core/spec_index/.index.yaml
 ```
 
-`--yes` skips the confirmation (for CI). `--subsystem <id>` *re-approves* one
-subsystem of an approved design: the identity a lock certifies is always the
-whole design's, so it is refused as a first approval (run `wairon lock`), and
-refused whenever a spec outside the subsystem — or an input the identity covers
-besides the design (rule tuning, packs, network) moved since the approval; when it passes, the rest stays approved
-exactly as it was, and the record is the one a full lock would write. A
-member project's subsystem (`--subsystem payments_svc::payments` at a parent) is
-refused: a member's subsystem is approved at the member's own root
-(`wairon lock --subsystem payments` in its folder). When
+`--yes` skips the confirmation (for CI). `--all` lists every changed spec in the summary instead of summarizing a long list. A lock always approves the whole design: there is no scoped lock, and no flag forces one past another branch's review.
+When
 nothing changed, `lock` leaves the approval on record as it is — its `lockedAt`
 and restamp trace — and `.wai/lock.json` untouched by that run; only evidence
 recorded *beside* the approval (the code results, the design counts, gate parts
@@ -760,14 +754,33 @@ the tuning you approve is shown, not only digested.
 Another approver locking an unchanged design records their own approval. A shell
 with no terminal and no `--yes` writes nothing.
 
-### `wairon review withdraw <id>`
-Take a pending review request back (one an agent made with `sdd_request_review`),
-so a lock request made on another branch, or one nobody will answer, stops
-blocking `wairon lock` without `--force`. It prints the request withdrawn, its
-kind and the branch it was made on. An unknown id, or a request that is no longer
-pending, is refused as an error naming its status, and the exit code is non-zero.
+### `wairon review [approve]`
+Without an action, show what the human is asked to look at: the specs added,
+changed and removed since the baseline (your last approval or lock, named with
+its time and approver), the approval settings in force, the latest agent review
+with its findings, and whether the design as it stands is approved already and
+what is still missing before an agent may lock. `wairon review approve` approves
+the design as it stands: it records your git identity against the design's
+approval identity, nothing else (no validation, no lock). The dev page's Approve
+button does the same. An approval covers exactly the design it was given for: a
+spec that moves afterwards makes it count for nothing, and the agent's lock
+refuses until the design is approved again. The agent then locks it with
+`sdd_lock`, or you lock it yourself with `wairon lock`.
 
-### `wairon lock-check [--strict]`
+### `wairon approval [--by human|agent] [--agent-review on|off] [--machine] [--reset]`
+Show or change the approval settings: who approves before an agent may lock
+(`human`, the default, or `agent`) and whether an approving agent review of the
+design comes first (`--agent-review on`; a reviewer with fresh context records it with
+`sdd_review`, by the `sdd-review` skill). The settings live in `~/.wairon/approval.json`
+(`WAIRON_CONFIG_DIR` names another folder), never in the repository: a
+per-project override on this machine, or with `--machine` the default for every
+project on it. A setting not named stays; `--reset` drops the level's override
+first, so a setting not named falls back to the wider level. Under approver
+`agent` the locks read unratified until a human locks the same design. The
+`wairon dev` header shows the same two settings, each with the level it came
+from.
+
+### `wairon lock-check [--strict] [--require-human]`
 The **merge gate**. One question, one exit code: *is the design in this working
 tree the design that was approved?* It compares the tree's gate identity against
 the one recorded in `.wai/lock.json` **as it is in the working tree**. In CI that
@@ -794,6 +807,8 @@ pull request* — passes, because it reads exactly like one that never opted in.
 **In CI, run `wairon lock-check --strict`** (or the reusable workflow with
 `strict: true`) once the project has been locked: then a missing record, or a
 member nobody ever approved, fails.
+
+**`--require-human`** also fails an approval no human stands behind: a lock an agent took under approver `agent` (see `wairon approval`) reads unratified, and the check refuses it, naming the command, until a human runs `wairon lock` on the same design. Without the flag an unratified approval passes like any other.
 
 **Members.** The approval covers the project's own design and policy only, so the root records nothing about its members. `lock-check` passes when the root's own record is approved, no build input is owed, and each member project's own approval holds at its own root, read from its last committed lock. A member whose specs moved past its own approval fails the root's check: run `wairon lock` in that member's folder. A member that re-locked changes nothing at the root. A path external (`../x` declared under `externals`) is not a member: it is read live and judged for validity only, never as an approval.
 
@@ -1622,7 +1637,7 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
-The local server offers 62 tools:
+The local server offers 63 tools:
 
 | Group | Tools |
 |-------|-------|
@@ -1639,7 +1654,7 @@ The local server offers 62 tools:
 | External systems (the catalogue) | `sdd_set_external_system` (add or replace an entry, with a dry run), `sdd_remove_external_system` (refused while an implementation reaches it, with a dry run) |
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
-| Review | `sdd_request_review` (ask the human to review the design, or to approve it with a lock; validates first, records the request under `.wai/.local/reviews/`), `sdd_await_review` (wait for the answer: the decision, its comment and the notes pinned to specs) |
+| Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
 
 Every tool description ends with its argument names (`Arguments: id, newId, dryRun?.`). Every write

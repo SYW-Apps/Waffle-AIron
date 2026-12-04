@@ -6,6 +6,7 @@ import { LockRecordUnreadableError } from '../utils/errors.js';
 // The approver is shared vocabulary, not this store's private shape: a command
 // that only wants to RENDER one must not have to reach a Store to do it.
 import type { ApproverIdentity, CodeAnalysis } from '../models/lock.js';
+import type { DesignReview } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Lock Registry (sdd_host / sdd_core)
@@ -90,6 +91,13 @@ export interface LockRecord {
    * resolves to a different id.
    */
   projectId?: string;
+  /**
+   * The agent that RAN the lock on the approver's behalf (its own label,
+   * self-declared), when an agent ran it through sdd_lock.
+   */
+  lockedVia?: string;
+  /** The agent review the lock carried, when the settings required one. */
+  review?: DesignReview;
   /** For git-backed projects: the pushed commit the PR is at. */
   commitSha?: string;
   /** For git-backed projects: the compare/PR URL a human opens to merge. */
@@ -110,7 +118,7 @@ export function normalizeApprover(value: unknown): ApproverIdentity {
   if (value && typeof value === 'object' && typeof (value as ApproverIdentity).id === 'string') {
     const v = value as ApproverIdentity;
     const source: ApproverIdentity['source'] =
-      v.source === 'git' || v.source === 'hosted' || v.source === 'os' ? v.source : 'legacy';
+      v.source === 'git' || v.source === 'hosted' || v.source === 'os' || v.source === 'agent' ? v.source : 'legacy';
     return { id: v.id, ...(v.name ? { name: v.name } : {}), source };
   }
   return { id: typeof value === 'string' && value ? value : 'unknown', source: 'legacy' };

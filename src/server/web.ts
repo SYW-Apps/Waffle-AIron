@@ -24,6 +24,7 @@ import { SSO_ADMIN_ROLE_ID, providerSetupProblem, providerNotSetUpMessage } from
 import * as webadmin from './webadmin.js';
 import * as webproject from './webproject.js';
 import * as projectops from './projectops.js';
+import type { HostedApprovalDefault } from './approval-policy.js';
 import { listIdentityProviderRecords } from './policy.js';
 import { getHealthReport, getUsage } from './operations.js';
 import { listPendingRequests, decideRequest } from './projectlifecycle.js';
@@ -44,8 +45,8 @@ import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
 import type { FamilyMember } from '../core/index.js';
 import * as devCockpit from './dev-commands.js';
-import type { DevApproval, DevCommandResult, DevReview, DevFamilyAction, DevFamilyCommand, DevReviewDecision, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
-import type { ReviewNote, ReviewStatus } from '../core/reviews.js';
+import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
 import * as hostSurfaces from './adapters/surfaces.js';
 import * as hostNetwork from './adapters/network.js';
 import { validateAsCompleteAsync } from './adapters/validator.js';
@@ -755,22 +756,30 @@ function memberOf(body: Record<string, unknown> | undefined | null): string | un
   return member;
 }
 
-/** Forward the session to the dev cockpit orchestrator: the pending review requests of the served project and its member projects. */
-export function getDevReviews(cfg: HostConfig, sessionId: string): DevReview[] {
-  return devCockpit.reviews(cfg, sessionId); // step 1 (call)
+/** Forward the session to the dev cockpit orchestrator: what the reviewing human is shown for the served project, or a direct member project's. */
+export function getDevReview(cfg: HostConfig, sessionId: string, member?: string): DevReviewState {
+  return devCockpit.review(cfg, sessionId, member); // step 1 (call)
 }
 
-/** Forward the session and the decoded arguments to the dev cockpit orchestrator: the human's decision on a review request. */
-export function decideDevReview(
+/** Forward the session to the dev cockpit orchestrator: the human's Approve of the design as it stands. */
+export function approveDevDesign(cfg: HostConfig, sessionId: string, member?: string): DesignReview {
+  return devCockpit.approve(cfg, sessionId, member); // step 1 (call)
+}
+
+/** Forward the session to the dev cockpit orchestrator: the approval settings in force for the served project. */
+export function getDevApprovalSettings(cfg: HostConfig, sessionId: string): ApprovalSettings {
+  return devCockpit.settings(cfg, sessionId); // step 1 (call)
+}
+
+/** Forward the session and the decoded arguments to the dev cockpit orchestrator: change the approval settings. */
+export function setDevApprovalSettings(
   cfg: HostConfig,
   sessionId: string,
-  id: string,
-  outcome: ReviewStatus,
-  comment?: string,
-  notes?: ReviewNote[],
-  member?: string,
-): Promise<DevReviewDecision> {
-  return devCockpit.decide(cfg, sessionId, id, outcome, comment, notes, member); // step 1 (call)
+  level: ApprovalSettingsLevel,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return devCockpit.configure(cfg, sessionId, level, change, reset); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the served project's approval state. */
@@ -779,8 +788,8 @@ export function getDevApproval(cfg: HostConfig, sessionId: string): DevApproval 
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
-export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, subsystem?: string, member?: string): Promise<DevCommandResult> {
-  return devCockpit.run(cfg, sessionId, command, subsystem, member); // step 1 (call)
+export function runDevCommand(cfg: HostConfig, sessionId: string, command: string, member?: string): Promise<DevCommandResult> {
+  return devCockpit.run(cfg, sessionId, command, member); // step 1 (call)
 }
 
 /** Forward the session to the dev cockpit orchestrator: the trees an older major wrote, or null when none. */
@@ -3831,6 +3840,50 @@ function opsSetExposure(cfg: HostConfig, sessionId: string, policy: HostExposure
   return projectops.setExposurePolicy(cfg, sessionId, policy);
 }
 
+// ── Review and approval settings (session-scoped /web/projects/review*, /web/projects/approval-settings, /web/admin/approval-default) ──
+
+/** What the human reviewing a project's design is shown; forwards to web_project_orchestrator.review. */
+function getProjectReview(cfg: HostConfig, sessionId: string, projectId: string): DevReviewState {
+  return webproject.review(cfg, sessionId, projectId);
+}
+
+/** The human's Approve of a project's design as it stands; forwards to web_project_orchestrator.approve. */
+function approveProjectDesign(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
+  return webproject.approve(cfg, sessionId, projectId);
+}
+
+/** The approval settings in force for a project; forwards to web_project_orchestrator.approvalSettings. */
+function getProjectApprovalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
+  return webproject.approvalSettings(cfg, sessionId, projectId);
+}
+
+/** Change a project's own approval settings; forwards to web_project_orchestrator.configureApprovalSettings. */
+function setProjectApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return webproject.configureApprovalSettings(cfg, sessionId, projectId, change, reset);
+}
+
+/** Read the instance approval default; forwards to project_ops_orchestrator.getApprovalDefault. */
+function adminGetApprovalDefault(cfg: HostConfig, sessionId: string): HostedApprovalDefault {
+  return projectops.getApprovalDefault(cfg, sessionId);
+}
+
+/** Change the instance approval default; forwards to project_ops_orchestrator.setApprovalDefault. */
+function adminSetApprovalDefault(cfg: HostConfig, sessionId: string, change: HostedApprovalDefault, reset?: boolean): HostedApprovalDefault {
+  return projectops.setApprovalDefault(cfg, sessionId, change, reset);
+}
+
+/** The fields a request body states as an object, or a refusal naming the field. */
+function bodyObject(value: unknown, what: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${what} must be an object`);
+  return value as Record<string, unknown>;
+}
+
 /**
  * Route one web UI request to the orchestrator and write the HTTP response,
  * managing the session cookie on the response. Owns its own error → status mapping
@@ -3996,36 +4049,40 @@ export async function handleWebRequest(
       return sendJson(res, 200, getDevStatus(cfg, sessionId));
     }
 
-    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's pending
-    // review requests, the human's decision on one, and the commands the CLI handed the server.
+    // The dev cockpit's routes — DEV MODE ONLY, mounted nowhere else: the served project's review,
+    // the human's Approve, the approval settings, and the commands the CLI handed the server.
     // The session is authenticated by the orchestrator exactly as the other /web routes are.
-    // GET /web/dev/reviews → the pending review requests.
-    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'reviews') {
-      return sendJson(res, 200, getDevReviews(cfg, sessionId));
+    // GET /web/dev/review?member= → what the reviewing human is shown.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'review') {
+      const member = new URL(req.url ?? '/', 'http://local').searchParams.get('member');
+      return sendJson(res, 200, getDevReview(cfg, sessionId, member === null || member === '' ? undefined : member));
+    }
+    // GET /web/dev/approval-settings → the approval settings in force, each with its level.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      return sendJson(res, 200, getDevApprovalSettings(cfg, sessionId));
+    }
+    // POST /web/dev/approval-settings { level, change, reset? } → the settings now in force.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval-settings') {
+      const level = String(body?.level ?? '');
+      if (level !== 'project' && level !== 'machine') throw new Error('level must be "project" or "machine"');
+      const change = body?.change;
+      if (change === null || typeof change !== 'object' || Array.isArray(change)) throw new Error('change must be an object');
+      return sendJson(res, 200, setDevApprovalSettings(cfg, sessionId, level, change as ApprovalSettingsOverride, body?.reset === true));
+    }
+    // POST /web/dev/review/approve { member? } → the human's approval, as recorded.
+    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
+      return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
     }
     // GET /web/dev/approval → the served project's approval state (the lock bar and the lock confirmation).
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {
       return sendJson(res, 200, getDevApproval(cfg, sessionId));
     }
-    // POST /web/dev/reviews/decide { id, outcome, comment?, notes?, member? } → { request, lock? }.
-    if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'reviews' && parts[3] === 'decide') {
-      return sendJson(res, 200, await decideDevReview(
-        cfg,
-        sessionId,
-        String(body?.id ?? ''),
-        String(body?.outcome ?? '') as ReviewStatus,
-        typeof body?.comment === 'string' ? body.comment : undefined,
-        Array.isArray(body?.notes) ? (body.notes as ReviewNote[]) : undefined,
-        memberOf(body),
-      ));
-    }
-    // POST /web/dev/commands { command, subsystem?, member? } → { command, ok, output }.
+    // POST /web/dev/commands { command, member? } → { command, ok, output }.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'commands') {
       return sendJson(res, 200, await runDevCommand(
         cfg,
         sessionId,
         String(body?.command ?? ''),
-        typeof body?.subsystem === 'string' && body.subsystem !== '' ? body.subsystem : undefined,
         memberOf(body),
       ));
     }
@@ -4137,9 +4194,30 @@ export async function handleWebRequest(
           ),
         );
       }
-      // POST /web/projects/lock { projectId } — lock (approval:decide over the project) or, for a writer, request it; decided by the lifecycle orchestrator.
+      // POST /web/projects/lock { projectId } — the lock, an action: refused naming what is missing until the design is approved on its review page.
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'lock') {
         return sendJson(res, 200, projectLock(cfg, sessionId, String(body?.projectId ?? '')));
+      }
+      // GET /web/projects/review?projectId= — what the human reviewing the design is shown (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'review') {
+        return sendJson(res, 200, getProjectReview(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/review/approve { projectId } — the human's Approve (approval:decide over the project).
+      if (req.method === 'POST' && parts.length === 4 && parts[2] === 'review' && parts[3] === 'approve') {
+        const approvedProject = String(body?.projectId ?? '');
+        const review = approveProjectDesign(cfg, sessionId, approvedProject);
+        // The review pages open on this project (another reviewer's, an agent's wait) read it again.
+        publishNudge('project:' + approvedProject);
+        return sendJson(res, 200, review);
+      }
+      // GET /web/projects/approval-settings?projectId= — the settings in force, each with its level (project:read).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-settings') {
+        return sendJson(res, 200, getProjectApprovalSettings(cfg, sessionId, projectIdParam(url)));
+      }
+      // POST /web/projects/approval-settings { projectId, change, reset? } — the project's own override (project:admin).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-settings') {
+        const change = bodyObject(body?.change, 'change') as ApprovalSettingsOverride;
+        return sendJson(res, 200, setProjectApprovalSettings(cfg, sessionId, String(body?.projectId ?? ''), change, body?.reset === true));
       }
       // POST /web/projects/destroy { id } — deregister (project:destroy scope).
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'destroy') {
@@ -4485,6 +4563,15 @@ export async function handleWebRequest(
       // POST /web/admin/exposure { ...HostExposurePolicy } — replace it (audited).
       if (req.method === 'POST' && parts.length === 3 && parts[2] === 'exposure') {
         return sendJson(res, 200, opsSetExposure(cfg, sessionId, body as HostExposurePolicy));
+      }
+      // GET /web/admin/approval-default — the instance approval default (instance-level project:admin).
+      if (req.method === 'GET' && parts.length === 3 && parts[2] === 'approval-default') {
+        return sendJson(res, 200, adminGetApprovalDefault(cfg, sessionId));
+      }
+      // POST /web/admin/approval-default { change, reset? } — change it (audited).
+      if (req.method === 'POST' && parts.length === 3 && parts[2] === 'approval-default') {
+        const change = bodyObject(body?.change, 'change') as HostedApprovalDefault;
+        return sendJson(res, 200, adminSetApprovalDefault(cfg, sessionId, change, body?.reset === true));
       }
       // GET /web/admin/git-backing — the container-level backup bindings in reach.
       if (req.method === 'GET' && parts.length === 3 && parts[2] === 'git-backing') {

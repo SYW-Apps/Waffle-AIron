@@ -7,7 +7,14 @@ import {
   destroyProject as adminDestroyProject,
 } from './admin.js';
 import { initializeProjectWithProfile } from './policy.js';
-import { lockProject as lifecycleLockProject } from './projectlifecycle.js';
+import {
+  lockProject as lifecycleLockProject,
+  reviewProject as lifecycleReviewProject,
+  approveDesign as lifecycleApproveDesign,
+} from './projectlifecycle.js';
+import * as approvalPolicy from './approval-policy.js';
+import type { ApprovalSettings, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
+import type { DevReviewState } from './dev-commands.js';
 import type {
   DevStatus,
   GovernedProjectCreation,
@@ -113,15 +120,58 @@ export function createProject(
 }
 
 /**
- * Lock a project: the same decision the MCP lock tool makes for the signed-in
+ * Lock a project: the same action the MCP lock tool runs for the signed-in
  * principal. Forwards to project_lifecycle_orchestrator.lockProject passing the
- * sessionId as the credential — approval:decide over the project locks directly
- * (recorded under the caller's name); a writer gets a pending approval request
- * someone with approval rights decides; anyone else is refused. The permission
- * check lives there, so this route cannot bypass it.
+ * sessionId as the credential — it locks the design once it is approved on its
+ * review page, and is refused naming what is missing until then; it never
+ * creates an approval request. The permission check lives there, so this route
+ * cannot bypass it.
  */
 export function lockProject(cfg: HostConfig, sessionId: string, projectId: string): ProjectActionOutcome {
   return lifecycleLockProject(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * What the human reviewing a project's design is shown: forwards to
+ * project_lifecycle_orchestrator.reviewProject with the session as the
+ * credential (project:read over the project enforced there).
+ */
+export function review(cfg: HostConfig, sessionId: string, projectId: string): DevReviewState {
+  return lifecycleReviewProject(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * The human's Approve of a project's design as it stands: forwards to
+ * project_lifecycle_orchestrator.approveDesign with the session as the
+ * credential (approval:decide over the project's own record enforced there).
+ */
+export function approve(cfg: HostConfig, sessionId: string, projectId: string): DesignReview {
+  return lifecycleApproveDesign(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * The approval settings in force for a project, each with the level it came
+ * from: forwards to approval_policy_orchestrator.settingsFor with the session
+ * as the credential (project:read enforced there).
+ */
+export function approvalSettings(cfg: HostConfig, sessionId: string, projectId: string): ApprovalSettings {
+  return approvalPolicy.settingsFor(cfg, sessionId, projectId); // step 1 (forward)
+}
+
+/**
+ * Change a project's own approval override: forwards to
+ * approval_policy_orchestrator.configureProject with the session as the
+ * credential (project:admin over the project enforced there, and a field an
+ * enforced instance default states refused).
+ */
+export function configureApprovalSettings(
+  cfg: HostConfig,
+  sessionId: string,
+  projectId: string,
+  change: ApprovalSettingsOverride,
+  reset?: boolean,
+): ApprovalSettings {
+  return approvalPolicy.configureProject(cfg, sessionId, projectId, change, reset); // step 1 (forward)
 }
 
 /**

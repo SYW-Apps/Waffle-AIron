@@ -643,37 +643,17 @@ methods:
         type: list<string>
         description: Practice ids to take out of force for this session, the project's own included
         optional: true
-  - name: requestReview
-    description: >-
-      The sdd_request_review tool workflow: record the request through the core client adapter and
-      shape the answer — the request id, and where it is shown (the dev page's URL, or that no dev
-      server runs).
-    signature: 'requestReview(kind: string, note: string, subsystem?: string): ReviewReceipt'
-    returns: ReviewReceipt
-    params:
-      - name: kind
-        type: string
-        description: '`review` or `lock`'
-      - name: note
-        type: string
-        description: What to review and why
-      - name: subsystem
-        type: string
-        description: For a lock request, the one subsystem to re-approve
-        optional: true
   - name: awaitReview
     description: >-
-      The sdd_await_review tool workflow: poll the request's up-to-date status until it is decided
-      or the timeout passes, sending progress notifications while waiting.
-    signature: 'awaitReview(id: string, timeoutSeconds?: int): ReviewRequest'
-    returns: ReviewRequest
+      The sdd_await_review tool workflow: poll the lock readiness of the design as it stands
+      (recomputing its identity on every poll) until it is ready or the timeout passes, sending
+      progress notifications while waiting.
+    signature: 'awaitReview(timeoutSeconds?: int): LockReadiness'
+    returns: LockReadiness
     params:
-      - name: id
-        type: string
-        description: The request id
       - name: timeoutSeconds
         type: int
-        description: How long to wait at most (default 3600)
+        description: How long to wait at most (default 3600); 0 reads it once
         optional: true
   - name: deriveParams
     description: >-
@@ -727,6 +707,31 @@ methods:
         type: bool
         description: Answer the receipt and write nothing
         optional: true
+  - name: review
+    description: >-
+      The sdd_review tool workflow: validate the design as the lock will, refuse one with design
+      errors, and record this session's verdict and findings on the design as it stands as the agent
+      review.
+    signature: 'review(verdict: ReviewVerdict, findings?: list<string>): DesignReview'
+    returns: DesignReview
+    params:
+      - name: verdict
+        type: ReviewVerdict
+        description: approved or changes
+      - name: findings
+        type: list<string>
+        description: The findings, one sentence each
+        optional: true
+    effect: write
+  - name: lock
+    description: >-
+      The sdd_lock tool workflow: read whether the approval settings are satisfied for the design as
+      it stands, and when they are, run the CLI's own lock unattended with this agent as the one
+      running it, answering what it recorded and printed.
+    signature: 'lock(): async AgentLockResult'
+    returns: async AgentLockResult
+    params: []
+    effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-02T17:41:11.257Z'
+updatedAt: '2026-12-03T17:01:27.226Z'

@@ -118,6 +118,8 @@ export interface CanvasModel {
     }[];
     narratives: {
       method: string;
+      /** The implementation (L4 id) the narrative belongs to, for the reference a reviewer copies. */
+      implementation?: string;
       steps: {
         n: number;
         text: string;
@@ -425,6 +427,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
         }
         narratives.push({
           method: m.name,
+          implementation: impl.id,
           steps: m.narrative.map(s => ({
             n: s.stepNumber,
             text: s.description,
@@ -1005,6 +1008,8 @@ body[data-theme="light"] .selectControl { color-scheme:light; }
 #cy { position:absolute; inset:0; }
 .legend { position:absolute; left:12px; bottom:12px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:10px; padding:8px 12px; font-size:11px; color:var(--dim); z-index:5; pointer-events:none; }
 .legend .sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1.5px solid; }
+.refbar { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); display:none; align-items:center; gap:8px; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:4px 6px 4px 10px; font-size:11px; color:var(--dim); z-index:6; max-width:80%; }
+.refbar code { color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .reltip { position:absolute; display:none; background:var(--chrome); border:1px solid var(--chrome-border); border-radius:8px; padding:6px 10px; font-size:11px; color:var(--dim); white-space:pre; z-index:6; pointer-events:none; max-width:520px; overflow:hidden; }
 /* Stage overlays clear the floating header (52px + 10px top + 10px gap). The
    header hides in presentation mode, where they return to the top edge. */
@@ -1039,8 +1044,9 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .method .mname .grow { flex:1; }
 #panel .method code { font-size:11px; word-break:break-all; color:var(--dim); display:block; margin-top:3px; }
 #panel .method .mdesc { color:var(--dim); font-size:12px; margin-top:3px; }
-#panel .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
-#panel .flowbtn:hover { background:var(--hover-bg); }
+#panel .flowbtn, #flowSteps .flowbtn, .refbar .flowbtn { border:1px solid var(--chrome-border); background:var(--input-bg); color:var(--accent); font-size:10.5px; padding:2px 8px; border-radius:7px; cursor:pointer; }
+#panel .flowbtn:hover, #flowSteps .flowbtn:hover, .refbar .flowbtn:hover { background:var(--hover-bg); }
+#flowSteps .flowbtn { margin-left:8px; }
 #panel .issue { border-left:3px solid var(--danger); padding:6px 9px; margin:6px 0; background:var(--card); font-size:12px; border-radius:0 7px 7px 0; }
 #panel .issue.warning { border-left-color:var(--warn); }
 #panel .issue.notice { border-left-color:var(--accent); }
@@ -1211,6 +1217,7 @@ body.presentation #exitPresent, body.presentation #presentDetails { display:bloc
     <div id="typesWarn"></div>
     <div class="legend" id="legend"></div>
     <div class="reltip" id="relTip"></div>
+    <div class="refbar" id="refBar"></div>
   </div>
   <div id="panelResizer" title="Drag to resize details sidebar"></div>
   <div id="panel"></div>
@@ -1416,6 +1423,11 @@ var MODEL = __MODEL_JSON__;
   // Set by buildTypeElements when the ERD is degraded for performance (huge
   // scopes); consumed by renderTypesNotice to explain the level-of-detail.
   var typesNotice = '';
+  // Review marks and copy references (host hooks, dev page only): the component ids the changes under
+  // review touch, and the reference builders + clipboard hook. Without the hooks no copy button shows.
+  var changedSet = {};
+  if (typeof opts !== 'undefined' && opts && opts.changedComponents) opts.changedComponents.forEach(function (id) { changedSet[id] = true; });
+  var REFS = (typeof opts !== 'undefined' && opts && opts.refs && typeof opts.onCopyRef === 'function') ? opts.refs : null;
   // Stage J: true while openRoute is applying a URL-driven view change, so the
   // onViewChange callback is suppressed and we do not loop URL -> engine -> URL.
   var applyingRoute = false;
@@ -1649,6 +1661,9 @@ var MODEL = __MODEL_JSON__;
       // Notices only: the node keeps its own border colour and width (no layout
       // nudge), drawn dotted so it reads as noted rather than failing.
       { selector: '.hasNotice', style: { 'border-style': 'dotted' } },
+      // A component the changes under review touch: a quiet amber halo beneath the box (an underlay,
+      // so geometry never moves), distinct from the cyan/blue selection overlay.
+      { selector: '.changedNode', style: { 'underlay-color': t.warn, 'underlay-opacity': 0.34, 'underlay-padding': 5, 'underlay-shape': 'round-rectangle' } },
       // Overlay only (no border) — a border changes node geometry, which nudges
       // the compound parent and makes hover flicker; overlay never affects layout.
       { selector: '.sel', style: { 'overlay-color': t.selGlow, 'overlay-opacity': 0.34, 'overlay-padding': 6 } },
@@ -1783,7 +1798,8 @@ var MODEL = __MODEL_JSON__;
       (state.dataCoupling ? '&nbsp; · &nbsp;<span style="color:' + t.typeV.stroke + '">- - \\u25B8 uses models</span>' : '') +
       (HAS_IMPLEMENTS ? '<br><span style="color:' + t.pageEdge + '">- - \u25B7 dashed, hollow head</span> = implements an abstraction' : '') +
       (HAS_WEAK ? '<br><span style="color:' + t.weakEdge + '">thin grey</span> = uses a type of that project · <span style="color:' + t.weakEdge + '">\u00B7\u00B7\u00B7 dotted</span> = declared, nothing used yet' : '') +
-      relationLegend(t);
+      relationLegend(t) +
+      (Object.keys(changedSet).length ? '<br><span style="color:' + t.warn + '">\\u25A3 amber halo</span> = touched by the changes under review' : '');
   }
 
   // ---- view layout ---------------------------------------------------------------
@@ -3115,7 +3131,7 @@ var MODEL = __MODEL_JSON__;
       var relCls = e.consumption ? 'rel rel-' + (e.health || 'unchecked') + ' ' : '';
       if (e.kind === 'uses' || e.kind === 'declared' || e.kind === 'implements') relCls += 'k-' + e.kind + ' ';
       eles.push({
-        data: { id: 'e' + (i++), source: e.src, target: e.tgt, lbl: (bundle ? e.n + ' links' : '') + (glyph ? (bundle ? ' ' : '') + glyph : ''), rels: (e.rels || []).join('|'), cpDist: route.cpDist, cpWeight: route.cpWeight, taxiTurn: route.taxiTurn },
+        data: { id: 'e' + (i++), source: e.src, target: e.tgt, ekind: e.kind, lbl: (bundle ? e.n + ' links' : '') + (glyph ? (bundle ? ' ' : '') + glyph : ''), rels: (e.rels || []).join('|'), cpDist: route.cpDist, cpWeight: route.cpWeight, taxiTurn: route.taxiTurn },
         classes: 'routed ' + (e.cross ? 'cross ' : '') + (bundle ? 'bundle ' : '') + (e.ghost ? 'toghost ' : '') + relCls + (dim ? 'dimmed' : ''),
       });
     });
@@ -4385,6 +4401,69 @@ var MODEL = __MODEL_JSON__;
     applySavedPositions();
     if (fit) fitView();
     if (typeof edgeRouter !== 'undefined' && edgeRouter) edgeRouter.schedule();
+    applyChangedMarks();
+  }
+  // Mark the components the changes under review touch: the node itself, its inner tile, or (when it sits
+  // inside a box this view shows closed) the box that holds it, so no change hides behind a drill.
+  function applyChangedMarks() {
+    if (typeof cy === 'undefined' || !cy) return;
+    cy.nodes().removeClass('changedNode');
+    Object.keys(changedSet).forEach(function (id) {
+      var n = cy.getElementById(CN(id));
+      if (!n.length) n = cy.getElementById(IN('component', id));
+      if (!n.length && compById[id] && state.view.kind !== 'types' && state.view.kind !== 'databases') {
+        var holder = childOfScopeContaining(id, state.view);
+        if (holder) n = cy.getElementById(anchorNodeId(holder));
+      }
+      if (n.length) n.addClass('changedNode');
+    });
+  }
+  function setChangedComponents(ids) {
+    changedSet = {};
+    (ids || []).forEach(function (id) { changedSet[id] = true; });
+    applyChangedMarks();
+    renderLegend();
+  }
+  // Copy references: a small bar over the canvas names the selected component or dependsOn line and copies it.
+  function copyButton(text, label) {
+    if (!REFS || !text) return '';
+    return '<button class="flowbtn" data-copy-ref="' + esc(text) + '" title="Copy: ' + esc(text) + '">' + (label || 'copy ref') + '</button>';
+  }
+  function wireCopyButtons(root) {
+    var btns = root.querySelectorAll('[data-copy-ref]');
+    for (var i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.addEventListener('click', function (ev) {
+          if (ev && ev.stopPropagation) ev.stopPropagation();
+          opts.onCopyRef(b.getAttribute('data-copy-ref'));
+          var was = b.getAttribute('data-label') || b.textContent;
+          b.setAttribute('data-label', was);
+          b.textContent = 'copied';
+          setTimeout(function () { b.textContent = was; }, 1200);
+        });
+      })(btns[i]);
+    }
+  }
+  function showRefBar(text) {
+    var bar = document.getElementById('refBar');
+    if (!bar) return;
+    if (!REFS || !text) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+    bar.innerHTML = '<code>' + esc(text) + '</code>' + copyButton(text);
+    bar.style.display = 'flex';
+    wireCopyButtons(bar);
+  }
+  function componentOfNode(n) {
+    var raw = n.id();
+    if (raw.indexOf('c~') === 0) return compById[raw.slice(2)] ? raw.slice(2) : null;
+    if (raw.indexOf('i~component~') === 0) return compById[raw.slice(12)] ? raw.slice(12) : null;
+    return null;
+  }
+  function edgeRef(edge) {
+    if (!REFS) return '';
+    var k = edge.data('ekind');
+    if (k !== 'depends' && k !== 'calls') return '';
+    var a = componentOfNode(edge.source()), b = componentOfNode(edge.target());
+    return a && b ? REFS.edge(a, b, k === 'calls' ? 'calls' : 'dependsOn') : '';
   }
   function rebuild(fit) {
     pinnedProxy = null;
@@ -4765,6 +4844,7 @@ var MODEL = __MODEL_JSON__;
     if (ids) select('relation', ids, false);
     else select(null, null, false);
     focusEdge(ev.target);
+    showRefBar(edgeRef(ev.target));
   });
 
   cy.on('tap', 'node', function (ev) {
@@ -5895,9 +5975,11 @@ var MODEL = __MODEL_JSON__;
           + esc(s.call.component + '.' + s.call.method + '()') + (callable ? ' \\u21B4' : '') + '</span>'
           + (s.detach ? ' <span style="opacity:.72">\\u21E2 detached \\u2014 fire &amp; forget</span>' : '');
       }
-      return '<div class="fstep"><span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + '</div>';
+      var stepRef = REFS ? REFS.step(narrative.implementation || top.comp, top.method, s.n, s.call ? s.call.component : undefined, s.call ? s.call.method : undefined) : '';
+      return '<div class="fstep"><span class="num">' + s.n + '.</span> ' + escText(flowStepText(s)) + callHtml + (stepRef ? ' ' + copyButton(stepRef, 'copy ref') : '') + '</div>';
     }).join('');
     el.innerHTML = html;
+    wireCopyButtons(el);
     // Single click on the styled step link drills in (it looks like a hyperlink,
     // so it behaves like one). The flowchart graph keeps double-click, since a
     // single tap in a dense chart is too easy to land accidentally.
@@ -6163,6 +6245,7 @@ var MODEL = __MODEL_JSON__;
       } else { clearFocus(); }
     } else { clearFocus(); }
     renderPanel();
+    showRefBar(kind === 'component' && compById[id] && REFS ? REFS.component(compById[id].subsystem, id) : '');
   }
 
   function openViewButton(kind, id, hasKids) {
@@ -6288,6 +6371,7 @@ var MODEL = __MODEL_JSON__;
             var mIntent = null;
             (c.intents || []).forEach(function (x) { if (x.method === m.name) mIntent = x.text; });
             return '<div class="method"><div class="mname">' + esc(m.name) + '<span class="grow"></span>'
+              + (REFS ? copyButton(REFS.method(c.id, m.name)) : '')
               + (hasNarr
                 ? '<button class="flowbtn" data-flow-comp="' + esc(c.id) + '" data-flow-method="' + esc(m.name) + '" data-flow-mode="flow">flow \\u25F7</button>'
                   + '<button class="flowbtn" data-flow-comp="' + esc(c.id) + '" data-flow-method="' + esc(m.name) + '" data-flow-mode="steps">steps</button>'
@@ -6544,6 +6628,7 @@ var MODEL = __MODEL_JSON__;
         });
       })(oprojs[opi]);
     }
+    wireCopyButtons(panel);
     var flows = panel.querySelectorAll('[data-flow-comp]');
     for (var j = 0; j < flows.length; j++) {
       (function (b) {

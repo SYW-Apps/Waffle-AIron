@@ -35,15 +35,6 @@ methods:
       Expire pending approval requests older than their expiresAt timestamp and return the number
       expired.
     signatureFrom: approval_registry.expirePending
-  - name: cancel
-    description: >-
-      Cancel an approved request whose privileged workflow refused because the request no longer
-      describes what would be done (a project:lock whose pinned gate identity moved), recording the
-      reason on it as its executionSummary. Only an approved request may be cancelled; a cancelled
-      request is never executed.
-    signatureFrom: approval_registry.cancel
-    guarantees:
-      - atomic
   - name: withdraw
     description: >-
       Withdraw a request that is still pending at the moment of the write: it becomes cancelled with
@@ -54,4 +45,4 @@ methods:
       - atomic
 status: complete
 createdAt: '2026-07-09T07:19:42.563Z'
-updatedAt: '2026-10-30T12:10:03.550Z'
+updatedAt: '2026-12-03T20:13:08.403Z'

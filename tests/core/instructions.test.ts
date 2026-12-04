@@ -160,7 +160,7 @@ describe('wairon instructions (the wairon-owned default)', () => {
     try {
       // A briefing loaded into every session's system prompt must stay small;
       // the depth lives in the skill documents this points at.
-      expect(buildServerInstructions().length).toBeLessThan(6000);
+      expect(buildServerInstructions().length).toBeLessThan(6200); // six skill pointers (sdd-review joined the five)
     } finally { proj.cleanup(); }
   });
 });

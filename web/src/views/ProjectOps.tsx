@@ -21,10 +21,30 @@ import {
 } from '../ui';
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { SharingTab } from './Sharing';
+import { CopyRef } from './DevCockpit';
+import {
+  agentReviewLine,
+  baselineLine,
+  designApproved,
+  groupMoved,
+  levelLabel,
+  markedSpecs,
+  movedKind,
+  parseMoved,
+  refComponent,
+  reviewMoved,
+  toggled,
+  type MovedSpec,
+  type ScopeNode,
+} from './devCockpitLogic';
 import { FamilyPanel } from './FamilyPanel';
 import { externalTone } from './familyPanelLogic';
 import { SpecsTab } from './SpecsEditor';
 import type {
+  ApprovalSettings,
+  ApprovalSettingsOverride,
+  DesignReview,
+  DevReviewState,
   DoctrineChange,
   GitBackingStatus,
   ImpactFinding,
@@ -968,10 +988,212 @@ export function MemberLinks(props: { projectId: string; projects: ProjectRecord[
 
 export { externalTone };
 
+// ── Review ────────────────────────────────────────────────────────────────────
+//
+// The hosted project review page, the hosted twin of the dev page's review screen: what changed since a
+// human last approved or locked, the components the changes touch (each with a copy-reference button to
+// paste into the agent conversation), the approval settings in force with the level each came from
+// (project, instance or default), the agent review's verdict and findings, what is still missing for the
+// lock, one Approve button while the design as it stands is not approved (approval:decide over the project
+// decides it, checked on the server), and Lock once the design is approved.
+//
+// The instance default (who approves, whether an agent review comes first, and whether it is enforced over
+// the projects' own settings) is administered on the instance settings page (ApprovalDefaultTab).
+
+const MARK_TITLE: Record<MovedSpec['mark'], string> = {
+  '~': 'changed since the baseline',
+  '+': 'added since the baseline',
+  '-': 'removed since the baseline',
+};
+
+/** The specs that moved, by subsystem; a spec opens on the project's Specs tab, a component copies its reference. */
+function ChangedSpecs(props: { projectId: string; review: DevReviewState; nodes: ScopeNode[] }) {
+  const nav = useNavigate();
+  const moved = markedSpecs(parseMoved(reviewMoved(props.review)), props.review.changedComponents);
+  if (moved.length === 0) return <p className="hint">No spec has changed.</p>;
+  const groups = groupMoved(moved, props.nodes);
+  return (
+    <div className="change-list">
+      {groups.map((g) => (
+        <div key={g.subsystem || '(other)'} className="change-group">
+          <span className="change-group-head">{g.subsystem || 'Other'}</span>
+          {g.items.map((m) => {
+            const kind = movedKind(m);
+            const label = (
+              <>
+                <span className={`change-mark mark-${m.mark === '~' ? 'chg' : m.mark === '+' ? 'add' : 'del'}`} aria-hidden="true">{m.mark}</span>
+                <span className="change-name">{m.id}</span>
+                {m.folder && <span className="dim change-folder">{m.folder}</span>}
+              </>
+            );
+            const item = m.mark !== '-' && kind ? (
+              <button
+                type="button"
+                className="change-item"
+                title={`${MARK_TITLE[m.mark]} - open`}
+                onClick={() => nav(`/projects/${encodeURIComponent(props.projectId)}/specs/${kind}/${encodeURIComponent(m.id)}`)}
+              >
+                {label}
+              </button>
+            ) : (
+              <span className={m.mark === '-' ? 'change-item is-removed' : 'change-item'} title={MARK_TITLE[m.mark]}>{label}</span>
+            );
+            return (
+              <div key={`${m.path}`} className="change-row">
+                {item}
+                {m.mark !== '-' && m.folder === 'components' && g.subsystem && <CopyRef text={refComponent(g.subsystem, m.id)} />}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The latest agent review of the design as it stands: its verdict and findings. */
+function AgentReviewSection(props: { review: DevReviewState }) {
+  const r: DesignReview | null = props.review.readiness.agentReview;
+  return (
+    <section className="stack-sm">
+      <h4>Agent review</h4>
+      <p className="hint">
+        {agentReviewLine(props.review)}
+        {r ? ` ${r.reviewer.name || r.reviewer.id}, ${new Date(r.at).toLocaleString()}${r.session ? `, session ${r.session}` : ''}.` : ''}
+      </p>
+      {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
+      {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
+      {(r?.findings ?? []).map((f, n) => (
+        <div key={n} className="review-finding">
+          <div className="finding-msg">{f}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * The two approval settings of one project: who approves (human | agent) and agent review (on | off), each
+ * with the level it came from. A change is written at this project's own level; a field an enforced
+ * instance default states is refused by the server, which names it.
+ */
+function ProjectApprovalSettings(props: { projectId: string; settings: ApprovalSettings; onChanged: () => void }) {
+  const toast = useToast();
+  const s = props.settings;
+
+  async function apply(change: ApprovalSettingsOverride, reset?: boolean) {
+    try {
+      await post<ApprovalSettings>('/web/projects/approval-settings', { projectId: props.projectId, change, ...(reset ? { reset: true } : {}) });
+      props.onChanged();
+    } catch (e) {
+      toast.bad(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const origin = (from: ApprovalSettings['approverFrom']): string =>
+    from === 'instance' ? 'From the instance default (it may be enforced over a project’s own).' : `From ${levelLabel(from)}.`;
+
+  return (
+    <section className="settings-cmd approval-settings">
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Who approves</strong>
+          <span className="hint">
+            {s.approver === 'human' ? 'A human approves on this page; the agent then locks.' : 'An agent approves; the lock stays unratified until a human runs it.'} {origin(s.approverFrom)}
+          </span>
+        </div>
+        <Button size="sm" onClick={() => apply(toggled(s, 'approver'))}>{s.approver}</Button>
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>Agent review</strong>
+          <span className="hint">
+            {s.agentReview ? 'An approving agent review (the sdd-review skill, in a fresh context) comes before the lock.' : 'No agent review is required before the lock.'} {origin(s.agentReviewFrom)}
+          </span>
+        </div>
+        <Button size="sm" onClick={() => apply(toggled(s, 'agentReview'))}>{s.agentReview ? 'on' : 'off'}</Button>
+      </div>
+      <div className="settings-cmd-row">
+        <div className="settings-cmd-text">
+          <strong>This project&rsquo;s own settings</strong>
+          <span className="hint">Changing them needs project:admin over the project. Reset drops them, so the instance default applies.</span>
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => apply({}, true)}>Reset</Button>
+      </div>
+    </section>
+  );
+}
+
+/** The review page of one hosted project (a tab of the project's operations). */
+export function ProjectReviewTab({ projectId }: { projectId: string }) {
+  const toast = useToast();
+  const enc = encodeURIComponent(projectId);
+  const review = useAsync<DevReviewState>(
+    () => get<DevReviewState>(`/web/projects/review?projectId=${enc}`),
+    [projectId],
+    [`project:${projectId}`, 'reviews'],
+  );
+  const nodes = useAsync<{ nodes: ScopeNode[] }>(
+    () => get<{ nodes: ScopeNode[] }>(`/web/graph?tier=project&projectId=${enc}&level=4`).catch(() => ({ nodes: [] as ScopeNode[] })),
+    [projectId],
+    [`project:${projectId}`],
+  );
+
+  async function approve() {
+    await post<DesignReview>('/web/projects/review/approve', { projectId });
+    toast.ok('Approved');
+    review.reload();
+  }
+  async function lock() {
+    await post('/web/projects/lock', { projectId });
+    toast.ok(`Locked ${projectId}`);
+    review.reload();
+  }
+
+  return (
+    <AsyncView state={review}>
+      {(r) => {
+        const approved = designApproved(r);
+        return (
+          <div className="stack-lg">
+            <section className="stack-sm">
+              <div className="row-actions">
+                <h4>Review the design</h4>
+                {approved ? <Badge tone="ok">approved</Badge> : <Badge tone="warn">not approved</Badge>}
+              </div>
+              <p className="hint">{baselineLine(r)}</p>
+              <ChangedSpecs projectId={projectId} review={r} nodes={nodes.data?.nodes ?? []} />
+              {r.readiness.missing.length > 0 && <p className="hint">Before the lock can run: {r.readiness.missing.join(' ')}</p>}
+              <div className="row-actions">
+                {!approved && (
+                  <AsyncButton variant="primary" action={approve} onError={toast.bad}>
+                    Approve
+                  </AsyncButton>
+                )}
+                {r.readiness.ready && (
+                  <AsyncButton variant="primary" action={lock} onError={toast.bad}>
+                    Lock
+                  </AsyncButton>
+                )}
+              </div>
+              {!approved && <p className="hint">Approving needs approval:decide over this project. The lock does not validate or approve anything itself: it carries out an approval.</p>}
+            </section>
+            <AgentReviewSection review={r} />
+            <section className="stack-sm">
+              <h4>Approval settings</h4>
+              <ProjectApprovalSettings projectId={projectId} settings={r.readiness.settings} onChanged={review.reload} />
+            </section>
+          </div>
+        );
+      }}
+    </AsyncView>
+  );
+}
+
 // ── Ops shell ────────────────────────────────────────────────────────────────
 
 const OPS_TABS = [
   { id: 'specs', label: 'Specs' },
+  { id: 'review', label: 'Review' },
   { id: 'packs', label: 'Packs' },
   { id: 'policy', label: 'Policy' },
   { id: 'producers', label: 'Producers' },
@@ -1029,6 +1251,7 @@ export function ProjectOps() {
       <Tabs idBase="project-ops" label="Project sections" tabs={OPS_TABS} active={tab} onSelect={selectTab} />
       <TabPanel idBase="project-ops" id={tab}>
         {tab === 'specs' && <SpecsTab projectId={projectId} selection={selection} onSelectSpec={selectSpec} />}
+        {tab === 'review' && <ProjectReviewTab projectId={projectId} />}
         {tab === 'packs' && <PacksTab projectId={projectId} />}
         {tab === 'policy' && <PolicyTab projectId={projectId} />}
         {tab === 'producers' && <ProducersTab projectId={projectId} />}

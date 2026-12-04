@@ -76,7 +76,7 @@ export async function demoGet<T>(path: string): Promise<T> {
 }
 
 /** Tools that change a design; asked for here they are refused rather than reported missing. */
-const WRITE_TOOL = /^sdd_(add|update|delete|define|set|write|rename|move|pin|remove|promote|demote|attach|detach|adopt|internalize|externalize|initialize|request)_/;
+const WRITE_TOOL = /^sdd_((add|update|delete|define|set|write|rename|move|pin|remove|promote|demote|attach|detach|adopt|internalize|externalize|initialize)_|lock$|review$)/;
 
 /** A recorded MCP tool call, by tool name and arguments. */
 export async function demoMcp<T>(name: string, args: object): Promise<T> {

@@ -7,11 +7,15 @@
 // a command file, which is what this used to be (src/commands/subsystem.ts).
 // ---------------------------------------------------------------------------
 export {
-  // `wairon dev` tells the project where its page is shown, so an agent's review request can say.
+  // `wairon dev` tells the project where its page is shown, so an agent's review (sdd_review) can say.
   announceDevServer,
   withdrawDevServer,
-  // `wairon review withdraw` (approval_portal withdrawReview).
-  withdrawReview,
+  // `wairon review` / `wairon approval` (approval_portal).
+  approvalSettings,
+  configureApproval,
+  approveDesign,
+  lockReadiness,
+  changedSinceReview,
   loadSystemSpec,
   createMember,
   moveMember,

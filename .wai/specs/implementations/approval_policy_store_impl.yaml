@@ -1,0 +1,30 @@
+id: approval_policy_store_impl
+name: Approval Policy Store Implementation
+description: >-
+  Read-through file I/O over the hosted approval policy: approval-policy.json under the server data
+  root. Reads parse fresh; each update holds the file's write lock across a fresh read and the
+  replacement.
+contract: iapproval_policy_store
+sourcePath: src/server/approval-policy.ts
+methods:
+  - name: load
+    narrative: []
+    intent: >-
+      Read approval-policy.json fresh, with no in-memory copy, and answer the policy; a missing file
+      answers none, which the orchestrator resolves to the built-in default. An unreadable file or
+      structurally invalid JSON fails with a storage error naming the path: the store never silently
+      drops a persisted policy, because losing it would silently change who may lock every project.
+  - name: update
+    narrative: []
+    intent: >-
+      Under approval-policy.json's write lock (file_write_lock.run), read the file fresh (none when
+      absent; unreadable or malformed throws and nothing is written), apply the change, replace the
+      file atomically via write-temp-then-rename and release the lock, also when the change throws.
+      Answers the policy written.
+    calls:
+      - file_write_lock.run
+      - files_adapter.ensureDir
+detail: intent
+status: complete
+createdAt: '2026-12-03T20:06:39.488Z'
+updatedAt: '2026-12-03T20:06:40.142Z'

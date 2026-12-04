@@ -212,6 +212,11 @@ function technologiesOf(document: unknown): Array<{ name: string; matches?: stri
   return out;
 }
 
+/** Whether a stored implementation file holds the `technologies` key at all, even as an empty list. */
+function holdsTechnologiesKey(document: unknown): boolean {
+  return !!document && typeof document === 'object' && (document as Record<string, unknown>).technologies !== undefined;
+}
+
 /** The catalogue entry id of a technology name: lower case, every run of other characters one `-`. */
 function slugOf(name: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -246,12 +251,16 @@ export function retireTechnologies(apply: boolean): TechnologyRetirement {
     const file = getImplementationPath(impl.id, impl.contract);
     // A file that cannot be read (gone, unreadable) holds nothing to retire.
     let declared: Array<{ name: string; matches?: string[] }>;
+    let holdsKey: boolean;
     try {
-      declared = technologiesOf(parseYaml(files.readText(file), file));
+      const document = parseYaml(files.readText(file), file);
+      declared = technologiesOf(document);
+      holdsKey = holdsTechnologiesKey(document);
     } catch {
       continue;
     }
-    if (declared.length === 0) continue;
+    // A file with no key holds nothing to retire; an empty list is still the key, re-saved without it.
+    if (!holdsKey) continue;
     const keys: string[] = [];
     for (const tech of declared) {
       const key = nameKey(tech.name);

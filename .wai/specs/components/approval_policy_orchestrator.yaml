@@ -1,0 +1,21 @@
+id: approval_policy_orchestrator
+name: Approval Policy Orchestrator
+description: >-
+  Who approves a hosted project's design, and whether an agent review comes first: the settings in
+  force for a project (its override, unless the instance default is enforced, then the instance
+  default, then the built-in human approval with agent review off), read by the hosted lock and
+  review, and their administration: a project's override (project:admin over the project, refused
+  for a field an enforced instance default states) and the instance default (instance-level
+  project:admin, as the exposure policy). Every write is audited at security level. Hosted has no
+  per-person level.
+subsystem: sdd_host
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - authentication
+  - authorization
+  - approval_policy_store
+  - audit_repository
+status: complete
+createdAt: '2026-12-03T20:06:10.358Z'
+updatedAt: '2026-12-03T20:06:11.102Z'

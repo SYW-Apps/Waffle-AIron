@@ -115,8 +115,9 @@ methods:
         optional: true
   - name: lockAttached
     description: >-
-      Freeze the ATTACHED hosted project's tree. Reports an approval-requested outcome as such —
-      never as a completed lock.
+      Lock the ATTACHED hosted project's tree. The instance refuses until the design is approved on
+      the project's review page: that refusal, naming what is missing, is reported as such - never
+      as a completed lock.
     signature: 'lockAttached(target: remote_target): async string'
     returns: async string
     params:
@@ -174,4 +175,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-10-04T10:32:12.618Z'
+updatedAt: '2026-12-03T20:14:01.158Z'

@@ -3,11 +3,10 @@ id: dev_approval
 name: DevApproval
 description: >-
   The served project's approval state for the dev page: whether the design or its policy moved since
-  the last lock and which specs, who locked it when, the branch the checkout has, the project's
-  name, each member project's own approval with its reason, and the scopes a lock may be narrowed
-  to. Drives the page's lock bar, the lock confirmation, the lock-scope list, the header and tab
-  title naming which project the page serves, and what the page says when the checkout switched
-  branches or a review request was made on another branch.
+  the last lock and which specs, who locked it when and whether a human stands behind it, the branch
+  the checkout has, the project's name, and each member project's own approval with its reason.
+  Drives the page's lock bar, the lock confirmation, the header and tab title naming which project
+  the page serves, and what the page says when the checkout switched branches.
 fields:
   - name: approved
     type: bool
@@ -44,15 +43,14 @@ fields:
       are approved with the served project and are not listed. A member's approval never moves the
       served project's. Absent when the project declares no member project
     optional: true
-  - name: lockScopes
-    type: list<string>
+  - name: ratified
+    type: bool
     description: >-
-      The subsystems a `wairon lock --subsystem` here may re-approve: the served project's own
-      subsystems, a part's included (a part's subsystems are its own). Never a member project's
-      subsystem: a member is locked at its own root, which the page offers through `members`.
+      Whether a human stands behind the approval on record (LockRecord.ratified()); false when an
+      agent approved it, true when there is none
     optional: false
 methods: []
 componentClass: dev_cockpit_orchestrator
 sourcePath: src/server/dev-commands.ts
 createdAt: '2026-11-07T15:07:10.520Z'
-updatedAt: '2026-11-20T00:31:18.968Z'
+updatedAt: '2026-12-03T17:13:28.185Z'

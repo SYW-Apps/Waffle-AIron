@@ -509,37 +509,74 @@ export interface DevStatus {
   version?: string;
 }
 
-// ── Dev cockpit (`wairon dev`): review requests and page-run commands ─────────
+// ── Dev cockpit (`wairon dev`): approval, review and page-run commands ───────
 
-export type ReviewStatus = 'pending' | 'locked' | 'approved' | 'changes_requested' | 'superseded' | 'withdrawn';
+/** Who approves a design before an agent may lock it. */
+export type ApprovalApprover = 'human' | 'agent';
+/** The level an approval setting was taken from, narrowest first. */
+export type ApprovalSettingsLevel = 'project' | 'instance' | 'machine' | 'default';
 
-/** A reviewer's note pinned to one spec. */
-export interface ReviewNote {
-  specId: string;
-  note: string;
+/** The approval settings in force for the served project, each with the level it came from. */
+export interface ApprovalSettings {
+  approver: ApprovalApprover;
+  approverFrom: ApprovalSettingsLevel;
+  agentReview: boolean;
+  agentReviewFrom: ApprovalSettingsLevel;
 }
 
-/** How the human answered a review request. */
-export interface ReviewDecision {
-  comment?: string;
-  notes: ReviewNote[];
-  decidedAt: string;
-  decidedBy: string;
+/** The approval settings one level states: a field left out takes the next wider level's value. */
+export interface ApprovalSettingsOverride {
+  approver?: ApprovalApprover;
+  agentReview?: boolean;
 }
 
-/** An agent's request that the human review the design (`review`) or approve it with a lock (`lock`). */
-export interface ReviewRequest {
-  id: string;
-  kind: 'review' | 'lock' | string;
-  subsystem?: string;
-  note: string;
-  designId: string;
-  requestedAt: string;
-  status: ReviewStatus;
-  decision?: ReviewDecision;
-  /** The branch the checkout had when the request was made. */
-  branch?: string;
-  commit?: string;
+/** One review of the design as it stands: a human's approval, or an agent reviewer's verdict. */
+export interface DesignReview {
+  stateId: string;
+  by: ApprovalApprover;
+  reviewer: { id: string; name?: string; source: string };
+  session?: string;
+  verdict: 'approved' | 'changes';
+  findings?: string[];
+  at: string;
+}
+
+/** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */
+export interface LockReadiness {
+  ready: boolean;
+  stateId: string;
+  settings: ApprovalSettings;
+  /** The human approval of this design, when there is one. */
+  approval: DesignReview | null;
+  /** The latest agent review of this design, approving or not, when there is one. */
+  agentReview: DesignReview | null;
+  missing: string[];
+}
+
+/** The specs added, changed and removed since a baseline. */
+export interface ReviewApprovalDiff {
+  added: string[];
+  changed: string[];
+  removed: string[];
+  unchangedPaths: string[];
+  moved: string[];
+}
+
+/** What changed since a human last looked at the design. */
+export interface ReviewBaselineDiff {
+  /** `<time> by <who>` of the baseline; absent when there is none. */
+  since: string | null;
+  baseline: 'approval' | 'lock' | null;
+  diff: ReviewApprovalDiff | null;
+}
+
+/** What GET /web/dev/review answers: what the reviewing human is shown. */
+export interface DevReviewState {
+  member: string | null;
+  changed: ReviewBaselineDiff;
+  /** The components whose own spec, contract or implementation changed or was added, for the canvas and tree to mark. */
+  changedComponents: string[];
+  readiness: LockReadiness;
 }
 
 /** A direct member project's approval state (mirrors the server's ProjectApproval). */
@@ -561,21 +598,9 @@ export interface MemberApproval {
   inputs?: { kind: string; subject: string; sentence: string }[];
 }
 
-/** One entry of GET /web/dev/reviews: the request, and the member project it was made in (its alias), when not the served one. */
-export interface DevReview {
-  request: ReviewRequest;
-  member?: string;
-}
-
 /** What a human command run from the dev page printed. */
 export interface DevCommandResult {
   command: string;
   ok: boolean;
   output: string[];
-}
-
-/** The answer to deciding a review request; the request stays pending when its lock failed. */
-export interface DevReviewDecision {
-  request: ReviewRequest;
-  lock?: DevCommandResult;
 }

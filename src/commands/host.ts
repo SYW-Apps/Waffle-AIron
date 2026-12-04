@@ -473,15 +473,15 @@ function familyArgv(program: Command, command: DevFamilyCommand): string[] {
 
 /**
  * The human commands `wairon dev` hands its server so the page runs exactly what the terminal runs:
- * the CLI's lock (unattended, of one subsystem when named, this machine's git identity as approver
+ * the CLI's lock (unattended, this machine's git identity as approver
  * exactly as `wairon lock` records it), generate, doctor --fix, and the family panel's commands,
  * each parsed by a fresh copy of the CLI's own command tree, which the CLI hands in.
  */
 export function devCommandsFor(root: string, commandTree?: () => Command): DevCommands {
-  const lock: DevCommand = (subsystem, at) => captureCommand('lock', at ?? root, async () => {
+  const lock: DevCommand = (at) => captureCommand('lock', at ?? root, async () => {
     // Imported on use: the runner imports this module's siblings.
     const { lockCommand } = await import('../cli/runner.js');
-    await lockCommand({ yes: true, subsystem: subsystem ?? undefined });
+    await lockCommand({ yes: true });
   });
   const generate: DevCommand = () => captureCommand('generate', root, async () => { await runGenerate({}); });
   const doctor: DevCommand = () => captureCommand('doctor', root, async () => { await runDoctor({ fix: true }); });
@@ -591,7 +591,7 @@ export async function runDev(options: HostOptions = {}): Promise<void> {
       logger.warn(`  ${m.qualifier}${m.record.memberPath ? chalk.gray(` (${m.record.memberPath})`) : ''}: ${m.reason ?? 'it cannot be read'}`);
     }
   }
-  // Say where the page is shown, so an agent's review request can name it.
+  // Say where the page is shown, so an agent's review (sdd_review) can name it.
   try { runWithProjectRoot(cwd, () => announceDevServer(url, process.pid)); } catch { /* an unwritable announcement never stops the server */ }
 
   logger.blank();

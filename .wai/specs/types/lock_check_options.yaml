@@ -2,9 +2,8 @@ kind: value-object
 id: lock_check_options
 name: LockCheckOptions
 description: >-
-  Flags of the `wairon lock-check` merge gate. One flag, and it is the whole opt-in seam: without it
-  the gate refuses only a design that moved past its own approval, which no unapproved project can
-  do.
+  Flags of the `wairon lock-check` merge gate. Each is an opt-in: without them the gate refuses only
+  a design that moved past its own approval, which no unapproved project can do.
 subsystem: sdd_cli
 fields:
   - name: strict
@@ -14,7 +13,15 @@ fields:
       failure rather than a notice. Off by default, so importing the gate cannot make an existing
       project's CI start failing.
     optional: true
+  - name: requireHuman
+    type: bool
+    description: >-
+      Also fail an approval no human stands behind (LockRecord.ratified() false: an agent approved
+      under settings that let it). A human ratifies it by running `wairon lock` on the same design.
+      Off by default; a project whose agents may approve turns it on in CI to keep every merge
+      behind a human.
+    optional: true
 methods: []
 sourcePath: src/commands/lock.ts
 createdAt: '2026-09-19T12:25:29.023Z'
-updatedAt: '2026-10-04T10:20:24.325Z'
+updatedAt: '2026-12-03T16:57:04.844Z'

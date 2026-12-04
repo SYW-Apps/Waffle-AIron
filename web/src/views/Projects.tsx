@@ -126,10 +126,9 @@ export function Projects() {
   const [placing, setPlacing] = useState<ProjectRecord | null>(null);
 
   async function lock(id: string) {
-    const outcome = await post<{ status?: string }>('/web/projects/lock', { projectId: id });
-    toast.ok(outcome?.status === 'pending-approval'
-      ? `Approval requested for ${id}; someone with approval rights decides it`
-      : `Locked ${id}`);
+    // The lock carries out an approval made on the review page; it is refused, naming what is missing, until then.
+    await post('/web/projects/lock', { projectId: id });
+    toast.ok(`Locked ${id}`);
     projects.reload();
   }
   async function destroy(id: string) {
@@ -205,6 +204,9 @@ export function Projects() {
                     </Button>
                     <Button size="sm" onClick={() => nav(`/projects/${encodeURIComponent(p.id)}`)}>
                       Ops
+                    </Button>
+                    <Button size="sm" onClick={() => nav(`/projects/${encodeURIComponent(p.id)}/review`)} title="Review the design and approve it, then lock">
+                      Review
                     </Button>
                     <AsyncButton size="sm" action={() => lock(p.id)} onError={toast.bad}>
                       Lock

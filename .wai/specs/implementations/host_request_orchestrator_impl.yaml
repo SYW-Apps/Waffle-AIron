@@ -57,17 +57,18 @@ methods:
       - stepNumber: 2
         description: >-
           Only the execute-primary project-lifecycle tools, the hosted landscape tools, the hosted
-          project-ops tools (packs/policy/producer/commit) and the two review tools are served here;
+          project-ops tools (packs/policy/producer/commit) and the approval tools are served here;
           every other tool belongs to the scoped MCP server. On the hosted data plane an agent's
-          sdd_request_review (kind lock) is the hosted lock request and sdd_await_review waits on
-          it, so an agent uses the same two tools locally and hosted; a review-only request (kind
-          review) is refused here, naming sdd_host_lock_project, because hosted approval is a lock
-          decision
+          sdd_lock is the hosted lock - an action, executed for a caller who may approve or write
+          once the design is approved on its review page, refused naming what is missing otherwise -
+          sdd_await_review waits until the lock may run, and sdd_review records an agent reviewer's
+          verdict when the project's hosted approval settings ask for one, so an agent uses the same
+          tools locally and hosted
         type: branch
         condition: >-
           the message is not a tools/call, or the called tool is not one of the sdd_host_*
-          project-lifecycle or project-ops tools, the hosted landscape tools, sdd_request_review or
-          sdd_await_review
+          project-lifecycle or project-ops tools, the hosted landscape tools, sdd_lock,
+          sdd_await_review or sdd_review
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -88,37 +89,39 @@ methods:
           - value: sdd_host_await_approval
             step: 11
           - value: sdd_landscape_list_reachable_projects
-            step: 13
-          - value: sdd_landscape_list_reachable_project_interfaces
             step: 15
-          - value: sdd_landscape_list_visible_surfaces
+          - value: sdd_landscape_list_reachable_project_interfaces
             step: 17
-          - value: sdd_landscape_get_project_surface
+          - value: sdd_landscape_list_visible_surfaces
             step: 19
-          - value: sdd_host_pack_list
+          - value: sdd_landscape_get_project_surface
             step: 21
-          - value: sdd_host_pack_install
+          - value: sdd_host_pack_list
             step: 23
-          - value: sdd_host_policy_evaluate
+          - value: sdd_host_pack_install
             step: 25
-          - value: sdd_host_policy_reconcile
+          - value: sdd_host_policy_evaluate
             step: 27
-          - value: sdd_host_produce
+          - value: sdd_host_policy_reconcile
             step: 29
-          - value: sdd_host_commit_project
+          - value: sdd_host_produce
             step: 31
-          - value: sdd_host_export_tree
+          - value: sdd_host_commit_project
             step: 33
-          - value: sdd_host_import_tree
+          - value: sdd_host_export_tree
             step: 35
-          - value: sdd_host_pack_impact
+          - value: sdd_host_import_tree
             step: 37
-          - value: sdd_host_withdraw_request
+          - value: sdd_host_pack_impact
             step: 39
-          - value: sdd_request_review
-            step: 7
+          - value: sdd_host_withdraw_request
+            step: 41
           - value: sdd_await_review
-            step: 11
+            step: 13
+          - value: sdd_lock
+            step: 7
+          - value: sdd_review
+            step: 44
         defaultStep: 5
       - stepNumber: 5
         description: >-
@@ -130,22 +133,24 @@ methods:
       - stepNumber: 6
         description: Continue to shape the response
         type: jump
-        toStep: 40
+        toStep: 42
       - stepNumber: 7
         description: >-
-          Execute-or-request a project lock on the BOUND record — a member's own record when a
-          member is bound, so its lock request, approval page and status are its own; the qualifier
-          argument is no longer passed (a member is never reached through its parent).
-          sdd_request_review arrives here with kind lock: a caller who may approve gets the lock
-          executed, as sdd_host_lock_project does; the agent's note is not part of a hosted request,
-          and the answer says so
+          Lock the BOUND record - a member's own record when a member is bound, so its review page,
+          readiness and status are its own; the qualifier argument is no longer passed (a member is
+          never reached through its parent). sdd_lock is the agent's tool: the agent's label (the
+          MCP client name, else its token id) is passed as the agent, and the lock is refused until
+          the design is approved as the project's settings require. sdd_host_lock_project is the
+          human CLI's remote `wairon lock` and passes no agent, so a credential holding
+          approval:decide approves as it locks, as the local `wairon lock` does. Neither creates a
+          request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
       - stepNumber: 8
         description: Continue to shape the response
         type: jump
-        toStep: 40
+        toStep: 42
       - stepNumber: 9
         description: Get the approval-request status, passing the credential and request id
         type: call
@@ -154,116 +159,132 @@ methods:
       - stepNumber: 10
         description: Continue to shape the response
         type: jump
-        toStep: 40
+        toStep: 42
       - stepNumber: 11
         description: >-
-          Long-poll for a decision on the caller's approval request, passing the credential, request
-          id, and timeout (sdd_await_review's id is the request id)
+          Long-poll for a decision on the caller's approval request (a project:init request - a lock
+          is no request), passing the credential, request id, and timeout: sdd_host_await_approval
+          names its request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: awaitApproval
       - stepNumber: 12
         description: Continue to shape the response
         type: jump
-        toStep: 40
+        toStep: 42
       - stepNumber: 13
+        label: await_review
+        description: >-
+          sdd_await_review names no request: wait until the lock may run for the BOUND record's
+          design as it stands - the approver approved it on the review page and, when the project's
+          hosted approval settings ask, an agent review approved it - or the tool's timeout elapses,
+          with the caller's session (their token id or session id); the readiness answered names
+          what is still missing when the time ran out first
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: readiness
+      - stepNumber: 14
+        description: Continue to shape the response
+        type: jump
+        toStep: 42
+      - stepNumber: 15
         description: Dispatch the reachable-projects discovery with currentProjectId = the bound project
         type: call
         targetComponent: surface_exchange_orchestrator
         targetMethod: listReachableProjectsForMcp
-      - stepNumber: 14
+      - stepNumber: 16
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 15
+        toStep: 42
+      - stepNumber: 17
         description: >-
           Dispatch the reachable-target interface discovery (currentProjectId = bound project,
           target from arguments)
         type: call
         targetComponent: surface_exchange_orchestrator
         targetMethod: listReachableProjectInterfacesForMcp
-      - stepNumber: 16
+      - stepNumber: 18
         description: Continue to shape the response (reachable-interfaces path)
         type: jump
-        toStep: 40
-      - stepNumber: 17
+        toStep: 42
+      - stepNumber: 19
         description: >-
           Dispatch the visibility-resolved discovery catalog (currentProjectId = the BOUND project;
           never from arguments)
         type: call
         targetComponent: surface_exchange_orchestrator
         targetMethod: listVisibleSurfaces
-      - stepNumber: 18
+      - stepNumber: 20
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 19
+        toStep: 42
+      - stepNumber: 21
         description: >-
           Dispatch the contract-grade surface fetch (currentProjectId = the BOUND project;
           targetProjectId from arguments)
         type: call
         targetComponent: surface_exchange_orchestrator
         targetMethod: getProjectSurfaceForMcp
-      - stepNumber: 20
+      - stepNumber: 22
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 21
+        toStep: 42
+      - stepNumber: 23
         description: >-
           Dispatch the per-project pack listing (project = the BOUND project) — project:read gated
           upstream
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listProjectPacks
-      - stepNumber: 22
+      - stepNumber: 24
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 23
+        toStep: 42
+      - stepNumber: 25
         description: >-
           Dispatch the per-project declarative pack install (project = the BOUND project,
           name/content from arguments) — project:admin gated upstream
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: installProjectPack
-      - stepNumber: 24
+      - stepNumber: 26
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 25
+        toStep: 42
+      - stepNumber: 27
         description: >-
           Dispatch the pack/profile compliance evaluation (projectId = the BOUND project) —
           project:write gated upstream
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: evaluateProjectPolicy
-      - stepNumber: 26
+      - stepNumber: 28
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 27
+        toStep: 42
+      - stepNumber: 29
         description: >-
           Dispatch the pack/profile policy reconciliation (projectId = the BOUND project) —
           project:write gated upstream
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: reconcileProjectPolicy
-      - stepNumber: 28
+      - stepNumber: 30
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 29
+        toStep: 42
+      - stepNumber: 31
         description: >-
           Dispatch the producer projection run (project = the BOUND project, target from arguments)
           — project:admin gated upstream
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: produceProducer
-      - stepNumber: 30
+      - stepNumber: 32
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 31
+        toStep: 42
+      - stepNumber: 33
         description: >-
           Dispatch the deliberate .wai/-scoped commit+push (project = the BOUND project — the data
           plane binds ONE project so no project argument exists; optional subsystem + message from
@@ -271,11 +292,11 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: commitProject
-      - stepNumber: 32
+      - stepNumber: 34
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 33
+        toStep: 42
+      - stepNumber: 35
         description: >-
           Export the BOUND record's tree as a .waitree archive — a member's own tree when a member
           is bound — project:read gated upstream. The bytes are base64-encoded into the tool result,
@@ -283,22 +304,22 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: exportProjectTree
-      - stepNumber: 34
+      - stepNumber: 36
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 35
+        toStep: 42
+      - stepNumber: 37
         description: >-
           Import a base64-decoded .waitree archive into the BOUND record's tree — project:admin
           gated upstream, executable entries always refused, and the replaced tree backed up.
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: importProjectTree
-      - stepNumber: 36
+      - stepNumber: 38
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 37
+        toStep: 42
+      - stepNumber: 39
         label: pack_impact
         description: >-
           Dispatch the per-project pack impact preview (project = the BOUND project; name, and the
@@ -308,11 +329,11 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: previewProjectPack
-      - stepNumber: 38
+      - stepNumber: 40
         description: Continue to shape the response
         type: jump
-        toStep: 40
-      - stepNumber: 39
+        toStep: 42
+      - stepNumber: 41
         label: withdraw_request
         description: >-
           Withdraw the caller's own pending approval request, passing the credential, request id and
@@ -321,10 +342,30 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: withdrawRequest
-      - stepNumber: 40
+      - stepNumber: 42
+        label: shape
         description: Shape the project-lifecycle or landscape result into the JSON-RPC tool response envelope
         type: local
-      - stepNumber: 41
+      - stepNumber: 43
+        description: Return the JSON-RPC tool response envelope the caller sends
+        type: return
+        outcome: the JSON-RPC tool response envelope
+      - stepNumber: 44
+        label: review_record
+        description: >-
+          Record the agent reviewer's verdict on the BOUND record's design as it stands: the verdict
+          and findings from the tool arguments, the reviewer's label from the MCP client's name and
+          the session id of the caller's session; refused with AGENT_REVIEW_NOT_ENABLED when the
+          project's hosted approval settings ask for no agent review
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: recordAgentReview
+      - stepNumber: 45
+        description: >-
+          Shape the recorded review into the JSON-RPC tool response envelope, as the common tail
+          does
+        type: local
+      - stepNumber: 46
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
@@ -707,6 +748,16 @@ lint:
         change, and audit. Each stage gates the next, and the status codes it returns (401, 400,
         403) belong to this one entry; splitting it would move a stage behind a call that only this
         method makes.
+    - code: NARRATIVE_COMPLEXITY
+      at: dispatchProjectLifecycleTool
+      reason: >-
+        The score counts the arms of the hosted data plane's tool table: one guard, one switch, one
+        flat arm per tool (a call to the orchestrator that owns it, then the jump to the one
+        envelope-shaping step). The approval tools (sdd_lock, sdd_review, sdd_await_review) added
+        three arms, which lifted it from 18 to 20 without one nested decision. Splitting it by
+        owning orchestrator would invent sub-dispatchers src/server/request.ts does not have, each
+        with an unreachable default; the same reasoning as this method's EXCESSIVE_NARRATIVE_STEPS
+        allow.
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-11-26T14:33:59.152Z'
+updatedAt: '2026-12-03T23:12:40.367Z'

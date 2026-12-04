@@ -1,0 +1,99 @@
+id: iapproval_policy_orchestrator
+name: Approval Policy Orchestrator Interface
+description: >-
+  Contract for the hosted approval settings: the settings in force for a project (read by the lock
+  and the review) and their administration at the project and instance level. Hosted has no
+  per-person level.
+component: approval_policy_orchestrator
+methods:
+  - name: settings
+    description: >-
+      The approval settings in force for one hosted project, each with the level it came from: the
+      project's override unless the instance default is enforced and states the field, then the
+      instance default, then the built-in default (a human approves, no agent review).
+      Pre-authorized: its callers (the lifecycle's lock, review and readiness) authorize first;
+      nothing here authenticates. Read fresh on every call, so a change holds for the next lock at
+      once.
+    signature: 'settings(projectId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record id
+    effect: read
+  - name: settingsFor
+    description: >-
+      The settings in force for a project, for a caller who may read it: authenticate and require
+      project:read over the project, then answer settings. A read; not audited.
+    signature: 'settingsFor(credential: string, projectId: string): ApprovalSettings'
+    returns: ApprovalSettings
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+    effect: read
+  - name: configureProject
+    description: >-
+      Change a project's own override: authenticate and require project:admin over the project. A
+      change that sets a field the instance default enforces is refused, naming the field. With
+      reset the project's override is dropped first, so a field the change leaves out falls back to
+      the instance default. Persists through the store, audits at security level, and answers the
+      settings now in force for the project.
+    signature: >-
+      configureProject(credential: string, projectId: string, change: ApprovalSettingsOverride,
+      reset?: bool): ApprovalSettings
+    returns: ApprovalSettings
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: change
+        type: ApprovalSettingsOverride
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the project's override before applying the change
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
+  - name: getInstance
+    description: >-
+      The instance default, for an instance administrator: authenticate and require instance-level
+      project:admin (as the exposure policy), then answer the stored default, or an empty one when
+      none is set. A read; not audited.
+    signature: 'getInstance(credential: string): HostedApprovalDefault'
+    returns: HostedApprovalDefault
+    params:
+      - name: credential
+        type: string
+    effect: read
+  - name: configureInstance
+    description: >-
+      Change the instance default: authenticate and require instance-level project:admin. With reset
+      the stored default is dropped first, so a field the change leaves out states nothing;
+      otherwise a field left out keeps its stored value. Persists through the store, audits at
+      security level, and answers the default now stored. Tightening it (enforced) takes effect for
+      the next lock of every project.
+    signature: >-
+      configureInstance(credential: string, change: HostedApprovalDefault, reset?: bool):
+      HostedApprovalDefault
+    returns: HostedApprovalDefault
+    params:
+      - name: credential
+        type: string
+      - name: change
+        type: HostedApprovalDefault
+        description: The fields to set
+      - name: reset
+        type: bool
+        description: Drop the stored default before applying the change
+        optional: true
+    guarantees:
+      - atomic
+    effect: write
+status: complete
+createdAt: '2026-12-03T20:06:24.387Z'
+updatedAt: '2026-12-03T20:06:26.509Z'

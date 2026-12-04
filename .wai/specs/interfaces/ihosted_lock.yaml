@@ -2,10 +2,10 @@ id: ihosted_lock
 name: Hosted Lock Interface
 description: >-
   Contract of the hosted lock workflow: the lock itself, the build inputs it refreshes first, and
-  the read-only checks a lock request is made with. Every method is pre-authorized: its callers
-  (admin_orchestrator.lockProject for a direct lock, project_lifecycle_orchestrator for a request
-  and its approved execution) authenticate and authorize first, and nothing here does. Never exposed
-  on any portal.
+  the read-only checks the lock is made with. Every method is pre-authorized: its callers
+  (project_lifecycle_orchestrator, which authenticates the caller and requires the approval the
+  project's settings ask for first) authenticate and authorize first, and nothing here does. Never
+  exposed on any portal.
 component: hosted_lock
 methods:
   - name: execute
@@ -17,15 +17,18 @@ methods:
       parent's or siblings' trees. The owed build inputs are refreshed first (refreshInputs),
       exactly as the local lock does, and never block the approval. The approval identity is
       CAPTURED before validation and confirmed unchanged before the record is written (refused
-      otherwise, no record written); when `expected` is given (an approval request's recorded
-      approvalId) the captured identity must equal it, so an approval never certifies a design other
-      than the one requested; the lock gates on the design half of the as-complete run only; the
+      otherwise, no record written); when `expected` is given (the identity the caller's readiness
+      was read for) the captured identity must equal it, so a lock never certifies a design other
+      than the one approved; the lock gates on the design half of the as-complete run only; the
       record is format 4 (the identity, its five parts, the per-spec design digests and the code
-      results beside the claim, no members); and with composition.requireApprovedMembers it refuses
-      while a direct member is drifted or never approved, naming each. It answers a
+      results beside the claim, no members) and names the approver and, when an agent's token ran
+      it, the label it ran under as lockedVia; and with composition.requireApprovedMembers it
+      refuses while a direct member is drifted or never approved, naming each. It answers a
       HostedLockOutcome: the persisted record, the pin outcomes of the refresh (a refused one
       included) and the input debts that remain. Nothing is ever written below the bound project.
-    signature: 'execute(projectId: string, approver: ApproverIdentity, expected?: string): HostedLockOutcome'
+    signature: >-
+      execute(projectId: string, approver: ApproverIdentity, expected?: string, via?: string):
+      HostedLockOutcome
     returns: HostedLockOutcome
     params:
       - name: projectId
@@ -33,15 +36,22 @@ methods:
       - name: approver
         type: ApproverIdentity
         description: >-
-          Who approves, as the caller AUTHENTICATED it: the approving subject's approver() (the
-          credential's subject on a direct lock, the decider on an approved request), or the
-          instance master credential when the credential resolved no subject. Recorded as the
-          record's lockedBy. Pre-authorized callers resolve it; nothing here re-authenticates.
+          Who approved, as the caller resolved it: the human whose approval the review recorded
+          (source hosted) under approver human, or the agent's own label (source agent) under
+          approver agent, or the instance master credential when no subject was resolved. Recorded
+          as the record's lockedBy. Pre-authorized callers resolve it; nothing here
+          re-authenticates.
       - name: expected
         type: string
         description: >-
-          The approval identity (`<algorithm>:<digest>`) an approval request recorded when it was
-          made; absent for a direct lock.
+          The approval identity (`<algorithm>:<digest>`) the caller's readiness was read for; absent
+          for a lock not about a particular design.
+        optional: true
+      - name: via
+        type: string
+        description: >-
+          The label of the agent whose token ran the lock, recorded as the record's lockedVia;
+          absent when a human's own credential did.
         optional: true
     previousNames:
       - iadmin_orchestrator.executeApprovedLock
@@ -50,8 +60,8 @@ methods:
     description: >-
       The approval identity (own design plus own policy) a lock of this project's own record would
       certify NOW, rendered `<algorithm>:<digest>`. Read-only: no sync, no validation, no write.
-      project_lifecycle_orchestrator records it on a project:lock request when it is created, so the
-      approved execution can refuse a tree that moved after the request.
+      project_lifecycle_orchestrator captures it to review, approve and lock the design as it
+      stands, so a review, an approval and the lock are bound to one identity.
     signature: 'identity(projectId: string): string'
     returns: string
     params:
@@ -68,8 +78,8 @@ methods:
       the design half), and refuse with a LockValidationError naming the error count and each
       error's code when it has errors. Warnings and notices never refuse, matching the local `wairon
       lock`. Read-only: no sync, no lock record, no write. project_lifecycle_orchestrator calls it
-      before it creates a pending project:lock request, so a request is never made about a tree the
-      approved lock would refuse.
+      before it reads the readiness, so a tree the lock would refuse is refused first with its
+      errors named.
     signature: 'assertApprovable(projectId: string): void'
     returns: void
     params:
@@ -98,6 +108,33 @@ methods:
     effect: write
     previousNames:
       - iadmin_orchestrator.refreshInputs
+  - name: requireApproval
+    description: >-
+      Refuse unless the design of this project's own record is approved as the project's hosted
+      approval settings require, and answer the approval the lock then carries out. Captures the
+      approval identity, reads the settings hosted for the project
+      (approval_policy_orchestrator.settings) and the lock readiness of that identity
+      (host_core_adapter.lockReadiness, the session reported against a review it recorded); not
+      ready refuses with an error naming each missing piece and how to supply it (an approver
+      approves the design on the project's review page; an agent review when the settings ask),
+      executing nothing. Ready, it answers the identity and the approver: the human whose approval
+      the review recorded (source hosted) under approver human, or the agent's own label with source
+      agent under approver agent. Read-only: no sync, no validation, no write. Pre-authorized: its
+      callers authorize first.
+    signature: 'requireApproval(projectId: string, session?: string, agent?: string): HostedLockApproval'
+    returns: HostedLockApproval
+    params:
+      - name: projectId
+        type: string
+      - name: session
+        type: string
+        description: The caller's token id or session id, so a review it recorded itself is reported as such
+        optional: true
+      - name: agent
+        type: string
+        description: The label of the agent whose token runs the lock; the approver's name under approver agent
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-11-20T19:48:16.919Z'
+updatedAt: '2026-12-03T20:17:38.386Z'

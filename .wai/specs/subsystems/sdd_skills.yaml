@@ -2,9 +2,13 @@ id: sdd_skills
 name: SDD Skills Exporter
 description: >-
   Bootstraps and synchronizes the built-in SDD AI Skills (sdd-architect, sdd-narrative, sdd-auditor,
-  sdd-implement, sdd-delegate) to local AI CLI directories, composes pack skill extensions into
-  them, and publishes the same skill content plus the composed server instructions over MCP for
-  cloud-only agents.
+  sdd-implement, sdd-delegate, sdd-review) to local AI CLI directories, composes pack skill
+  extensions into them, and publishes the same skill content plus the composed server instructions
+  over MCP for cloud-only agents. sdd-review is the agent reviewer's: given a handoff naming the
+  project and the change's intent, it reads what changed since the last approval (sdd_get_status)
+  and the specs, validates, judges the change, and records its verdict and findings with sdd_review,
+  never editing a spec. It runs as a subagent where the AI tool has them, else in a fresh session
+  the human opens in the same project.
 parentSystem: Waffle-AIron
 publicInterfaces:
   - details: Provides skill exporting services.
@@ -12,4 +16,4 @@ publicInterfaces:
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-10-06T18:55:26.165Z'
+updatedAt: '2026-12-03T20:01:40.325Z'

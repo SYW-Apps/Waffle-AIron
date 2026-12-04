@@ -55,17 +55,17 @@ methods:
         targetComponent: host_validator_adapter
         targetMethod: computeApprovalId
       - stepNumber: 6
-        description: Was this lock requested about a particular design?
+        description: Was this lock made about a particular design?
         type: branch
         condition: >-
-          an expected identity was passed (the request's approvalId) and the captured identity
-          differs from it
+          an expected identity was passed (the identity the approval was read for) and the captured
+          identity differs from it
         onFalseStep: 8
       - stepNumber: 7
         description: >-
-          Refuse, writing nothing to .wai/lock.json: the design changed after the lock was
-          requested, so approving now would certify a design nobody asked to have approved. The
-          requester asks again.
+          Refuse, writing nothing to .wai/lock.json: the design changed after the readiness this
+          lock was made for was read, so locking now would certify a design nobody approved. The
+          caller asks again.
         type: throw
         error: the design changed since the lock was requested
       - stepNumber: 8
@@ -146,11 +146,12 @@ methods:
         label: assemble
         description: >-
           Assemble a format-4 LockRecord exactly as the local lock does: stateId = the captured
-          identity (sha256+design+policy), parts = its five parts, lockedAt, the AUTHENTICATED
-          approver the caller resolved from the credential, validatorVersion (provenance only),
-          validationResult = the design half's counts, status ready, the effective id as projectId,
-          specs = the captured per-spec design digests, and `code` = the result's analysis without
-          its codes list. No members: each member's own lock is its approval
+          identity (sha256+design+policy), parts = its five parts, lockedAt, the approver the caller
+          resolved (lockedBy) and, when an agent's token ran the lock, its label as lockedVia,
+          validatorVersion (provenance only), validationResult = the design half's counts, status
+          ready, the effective id as projectId, specs = the captured per-spec design digests, and
+          `code` = the result's analysis without its codes list. No members: each member's own lock
+          is its approval
         type: local
       - stepNumber: 19
         description: >-
@@ -277,6 +278,59 @@ methods:
         type: return
         outcome: list<ExternalPin>
     detail: full
+  - name: requireApproval
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Capture the approval identity of the project's own tree (the identity the review, the
+          readiness and the lock are bound to)
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 2
+        description: >-
+          Read the approval settings hosted for the project: its override, the instance default or
+          the built-in default
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 3
+        description: Resolve the project's own root, where the review is held
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: >-
+          Read the lock readiness of the captured identity under those settings: the session as
+          given, the project's root, the settings passed in
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 5
+        description: Is the design approved as the settings require?
+        type: branch
+        condition: the readiness is not ready
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, executing nothing and writing no record: the error names each missing piece the
+          readiness lists with how to supply it (for example: a review approval is needed: an
+          approver approves the design on the project's review page; an agent review is needed: it
+          is recorded with sdd_review)
+        type: throw
+        error: 'the design is not approved for the lock: <each missing piece of the readiness>'
+      - stepNumber: 7
+        description: >-
+          Name the approver the lock record carries: the human whose approval of this identity the
+          readiness found (readiness.approval.reviewer, source hosted) under approver human; under
+          approver agent, the agent's own label with source agent (the lock then reads unratified)
+        type: local
+      - stepNumber: 8
+        description: Answer the captured identity and that approver
+        type: return
+        outcome: HostedLockApproval
+    detail: full
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-11-20T19:43:26.813Z'
+updatedAt: '2026-12-03T20:19:42.552Z'

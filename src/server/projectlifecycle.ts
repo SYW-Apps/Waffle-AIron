@@ -5,13 +5,17 @@ import {
   getApprovalRequestById,
   listApprovalRequests,
   markApprovalCompleted,
-  cancelApprovalRequest,
   withdrawApprovalRequest,
   expirePendingApprovals,
 } from './approvals.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
+import * as approvalPolicy from './approval-policy.js';
+import * as hostCore from './adapters/core.js';
+import { runWithProjectRoot } from '../utils/fs.js';
+import type { DevReviewState } from './dev-commands.js';
+import type { DesignReview, LockReadiness, ReviewVerdict } from '../core/index.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateInitRequest, executeApprovedInit } from './policy.js';
@@ -35,17 +39,15 @@ import type {
 // ---------------------------------------------------------------------------
 // Project Lifecycle Orchestrator (sdd_host)
 //
-// EXECUTE-PRIMARY project lifecycle actions — initialize / lock —
-// requested over MCP, CLI, or UI. The action is the caller's normal intent;
-// an approval request is the EXCEPTION added for separation of duties. Every
+// EXECUTE-PRIMARY project initialization, requested over MCP, CLI, or UI. The
+// action is the caller's normal intent; an approval request is the EXCEPTION
+// added for separation of duties. Every
 // method authenticates the caller credential (via authentication) and
 // resolves their permission through the authorization seam, then acts on the
 // resolved value:
-//   yes      → execute directly through the pre-authorized entry points
-//              (project:init through the policy orchestrator's
-//              executeApprovedInit; project:lock through the hosted lock's
-//              execute) and
-//              return a completed ProjectActionOutcome.
+//   yes      → execute directly through the policy orchestrator's
+//              pre-authorized executeApprovedInit and return a completed
+//              ProjectActionOutcome.
 //   approval → create a pending ApprovalRequest and return a pending-approval
 //              outcome; deciding it AUTO-EXECUTES the action.
 //   no       → Forbidden (403).
@@ -53,6 +55,13 @@ import type {
 // A caller whose own permission is yes executes directly and never enters the
 // approval path, so the self-approval guard cannot deadlock a single-admin
 // instance.
+//
+// The LOCK is an action, never a request: a design is approved on its review
+// page (reviewProject shows it, approveDesign records the human's approval,
+// recordAgentReview an agent reviewer's verdict, readiness says whether the
+// lock may run) under the approval settings hosted for the project, and
+// lockProject carries that approval out — refused, naming what is missing,
+// until the design is approved for its current identity.
 //
 // Exported as plain functions in the same house shape as identity.ts
 // (cfg, credential, …). Every audit append is best-effort: an append failure is
@@ -75,6 +84,8 @@ const APPROVAL_DECIDE_CAPABILITY = 'approval:decide';
 /** The capability that lets a caller lock a project. The legacy
  *  `mcp:write` / `lock:create` / `promote:mark-ready` permissions all map here. */
 const PROJECT_WRITE_CAPABILITY = 'project:write';
+/** The capability that lets a caller read a project: reviewing its design and reading the lock readiness. */
+const PROJECT_READ_CAPABILITY = 'project:read';
 /** The capability that lets a caller initialize a project into a unit. */
 const PROJECT_CREATE_CAPABILITY = 'project:create';
 
@@ -315,40 +326,101 @@ export function initializeProject(
   }
 }
 
-/** The identity a lock records: the subject's own approver, or the instance master credential when the credential resolved no subject. */
+/** The identity a design approval records: the subject's own approver, or the instance master credential when the credential resolved no subject. */
 function approverOf(subject?: PrincipalSubject): ApproverIdentity {
   return subject ? approver(subject) : { id: 'master', name: 'instance master credential', source: 'hosted' as const };
 }
 
 /**
- * Project lock — the project's approval. A caller whose approval:decide over
- * the project's OWN record is yes locks directly via the admin plane's
- * pre-authorized hostedLock.execute (completed outcome carrying the lock
- * record); a caller who may write the project (or holds approval:decide as
- * approval) creates a pending project:lock request someone else decides;
- * anyone else is forbidden. Since
- * stage 7 a member is a record of its own, so locking a member is locking its
- * record: no qualifier exists.
+ * The label an agent's lock runs under: the one its call names, else its token
+ * id (the hosted data plane carries no MCP client name).
+ */
+function agentLabelOf(principal: Principal, named: string): string {
+  if (named.trim()) return named.trim();
+  return principal.tokenId ? `agent token ${principal.tokenId}` : 'agent';
+}
+
+/** The session a review or a readiness is reported against: the caller's token id, never a web session id (a secret). */
+function sessionOf(principal: Principal): string | undefined {
+  return principal.tokenId ? principal.tokenId : undefined;
+}
+
+/**
+ * Project lock — an ACTION that carries out an approval, never a request for
+ * one. The caller needs approval:decide over the project's own record, or
+ * project:write at the project rung (a subsystem's yes never reaches a
+ * whole-tree action: a writer is refused when a subsystem rule denies them
+ * write on any subsystem of the project). The tree is validated the way the
+ * lock would validate it (errors refuse), then the approval the project's hosted
+ * settings ask for is required: not approved refuses naming each missing piece,
+ * executing nothing. Approved, it locks through the pre-authorized hosted lock,
+ * expecting the identity it was approved for, recording the approver and, for an
+ * agent's token, its label as lockedVia. Since stage 7 a member is a record of
+ * its own, so locking a member is locking its record: no qualifier exists.
  */
 export function lockProject(
   cfg: HostConfig,
   credential: string | null,
   projectId: string,
+  agent?: string,
 ): ProjectActionOutcome {
-  return lifecycleAction(cfg, credential, projectId, {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Steps 2-3: the one who may approve the design may lock it.
+  const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
+  if (decide.value !== 'yes') refuseUnlessWriter(cfg, principal, projectId);
+  // Step 10: a tree with validation errors is refused, naming the count and each code.
+  hostedLock.assertApprovable(cfg, projectId);
+  const via = agent === undefined ? undefined : agentLabelOf(principal, agent);
+  let approval: { identity: string; approver: ApproverIdentity };
+  if (decide.value === 'yes' && via === undefined) {
+    // Steps 11-13: a human approver's lock is their approval, as a local `wairon lock` is:
+    // the design as it stands, with the caller as approver, and no review required.
+    approval = { identity: hostedLock.identity(cfg, projectId), approver: approverOf(principal.subject) };
+  } else {
+    // Step 14: the approval the project's hosted settings ask for, or a refusal naming what is missing.
+    approval = hostedLock.requireApproval(cfg, projectId, sessionOf(principal), via);
+  }
+  // Step 15: lock the project's own record, expecting the identity approved.
+  const lock = hostedLock.execute(cfg, projectId, approval.approver, approval.identity, via).record;
+  // Step 16.
+  const outcome: ProjectActionOutcome = {
+    status: 'completed',
     action: 'project:lock',
-    verb: 'Lock',
-    noun: 'lock',
-    execute: (who) => {
-      const lock = hostedLock.execute(cfg, projectId, who).record;
-      return {
-        status: 'completed',
-        action: 'project:lock',
-        summary: `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
-        lock,
-      };
-    },
-  });
+    summary: `Locked project "${projectId}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
+    lock,
+  };
+  // Steps 17-20.
+  tryAppendAudit(
+    cfg,
+    buildAuditEvent(principal, 'lifecycle.completed', 'security', {
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({
+        kind: 'project:lock',
+        approver: approval.approver.id,
+        ...(via !== undefined ? { via } : {}),
+      }),
+    }),
+  );
+  // Step 21.
+  return outcome;
+}
+
+/**
+ * Steps 4-9 of the lock: a caller who may not approve the design themselves may
+ * run the lock only as a writer at the project rung, and only when no subsystem
+ * rule denies them write on any subsystem of the project.
+ */
+function refuseUnlessWriter(cfg: HostConfig, principal: Principal, projectId: string): void {
+  const write = authorize(cfg.dataDir, principal, PROJECT_WRITE_CAPABILITY, 'project', projectId);
+  if (write.value !== 'yes') {
+    throw new ForbiddenError(
+      `caller may not lock this project: it needs approval:decide or project:write over it `
+        + `(project:write decided at ${describeDecision(write)})`,
+    );
+  }
+  refuseDeniedSubsystems(cfg, principal, projectId);
 }
 
 /**
@@ -362,119 +434,205 @@ function codeBesideClaim(lock: LockRecord): string {
     + `analyzer ${lock.code.analyzer.validatorVersion}, grade ${lock.code.analyzer.grade})`;
 }
 
-/** Shared body for the gated lifecycle actions. A lock is the project's
- *  APPROVAL, so it is decided by approval:decide over the project's own
- *  record, never by the right to edit it:
- *    approval:decide yes → execute through the supplied pre-authorized entry,
- *      the caller recorded as the approver;
- *    otherwise, a caller who may write the project (project:write yes or
- *      approval at the project rung) or whose approval:decide resolves to
- *      approval → create the pending request someone else decides;
- *    anyone else → Forbidden.
- *  The REQUEST path pins the approval identity of the project's tree
- *  (approvalId), so the approved execution refuses a tree that moved since;
- *  the record id alone confines it. */
-function lifecycleAction(
-  cfg: HostConfig,
-  credential: string | null,
-  projectId: string,
-  opts: {
-    action: 'project:lock';
-    verb: string;
-    noun: string;
-    execute: (who: ApproverIdentity) => ProjectActionOutcome;
-  },
-): ProjectActionOutcome {
+// ── the design's review: what the human is shown, approves, and what an agent reviews ──
+
+/** The caller, once authenticated and holding project:read over the project (what reading a review or a readiness needs). */
+function requireReader(cfg: HostConfig, credential: string | null, projectId: string, what: string): Principal {
   const principal = requirePrincipal(cfg, credential);
+  if (authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', projectId).value !== 'yes') {
+    throw new ForbiddenError(`${what} requires project:read over the project`);
+  }
+  return principal;
+}
 
-  // Steps 2-3: resolve approval:decide over the project through permission
-  // rules (the leaf->root walk: project, its unit subtree, the instance
-  // default — so nobody reaches across tenants). Only a yes approves.
-  const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
-  if (decide.value === 'yes') {
-    // Steps 4-6: the pre-authorized entries validate existence themselves (Unknown project).
-    const outcome = opts.execute(approverOf(principal.subject));
-    tryAppendAudit(
-      cfg,
-      buildAuditEvent(principal, 'lifecycle.completed', 'security', {
-        target: projectId,
-        projectId,
-        metadata: JSON.stringify({ kind: opts.action }),
-      }),
-    );
-    return outcome;
-  }
+/** The project's own root, or an unknown-project error. */
+function rootOf(cfg: HostConfig, projectId: string): string {
+  const root = existingProjectRoot(cfg.dataDir, projectId);
+  if (!root) throw new Error(`Unknown project "${projectId}".`);
+  return root;
+}
 
-  // Steps 7-9: anyone else may only REQUEST the lock, and only when they may
-  // write the project at its rung (a subsystem's yes never reaches a
-  // whole-tree action) or hold approval:decide as approval.
-  const write = authorize(cfg.dataDir, principal, PROJECT_WRITE_CAPABILITY, 'project', projectId);
-  if (write.value === 'no' && decide.value !== 'approval') {
-    throw new ForbiddenError(
-      `caller may not ${opts.noun} this project: approving it needs approval:decide over the project, `
-        + `and requesting the ${opts.noun} for someone else to approve needs project:write over it `
-        + `(project:write decided at ${describeDecision(write)})`,
-    );
-  }
-  // Steps 10-12: a lock signs the whole tree — nobody requests a signature
-  // over a subsystem they may not change.
-  if (write.value !== 'no') refuseDeniedSubsystems(cfg, principal, projectId);
-  if (!existingProjectRoot(cfg.dataDir, projectId)) {
-    throw new Error(`Unknown project "${projectId}".`);
-  }
-  // Step 13: a tree with validation errors is refused here, before any request
-  // exists: the approved lock would refuse it, so nobody is asked to approve it.
-  hostedLock.assertApprovable(cfg, projectId);
-  // Steps 14-17: pin the design the request is about: the approved execution
-  // refuses a tree whose approval identity moved after this moment. No qualifier is
-  // recorded — the record id (a member's own) confines the request.
-  const approvalId = hostedLock.identity(cfg, projectId);
-  // Steps 15-17: a caller who already holds a pending lock request for this very
-  // design is handed that request back, not a second one; nothing new happened,
-  // so nothing is audited.
-  const existing = listApprovalRequests(cfg.dataDir, 'pending', projectId, principalSubject(principal).userId, opts.action)
-    .find((r) => r.approvalId === approvalId);
-  if (existing) {
-    return {
-      status: 'pending-approval',
-      action: opts.action,
-      summary: `Approval required: request ${existing.id} is already pending for this design and awaiting a decision.`,
-      approval: existing,
-    };
-  }
-  const pending = buildPendingRequest(
-    principal,
-    opts.action,
-    `${opts.verb} project ${projectId}`,
-    projectId,
-    { approvalId },
-  );
-  return createPendingOutcome(cfg, principal, pending, opts.action);
+/** An approval identity for an audit event: the audit refuses a 32+ character hex run (it reads as a credential), so the digest is cut to its first 16 characters. */
+function shortIdentity(stateId: string): string {
+  const at = stateId.lastIndexOf(':');
+  return `${stateId.slice(0, at + 1)}${stateId.slice(at + 1, at + 17)}`;
 }
 
 /**
- * A pending project:lock request recording an approvalId that differs from its
- * project's approval identity now can never be approved: cancel it through the
- * repository's atomic withdraw, recording why, and return it as it now stands.
- * A request found no longer pending at that moment is simply read again. Null
- * when the request is not such a request or its design has not moved.
+ * The components a set of changed spec paths (as the lock record keys them)
+ * belongs to: a component's own file, its contract's, its implementation's.
+ * Both layouts are read: a component's folder holding `.index.yaml`,
+ * `.interface.yaml` and `.implementation.yaml`, and the flat
+ * `components/<id>.yaml`, `interfaces/<id>.yaml`, `implementations/<id>.yaml`.
  */
-function cancelIfDesignMoved(cfg: HostConfig, req: ApprovalRequest): ApprovalRequest | null {
-  if (req.status !== 'pending' || req.kind !== 'project:lock' || !req.approvalId || !req.projectId) return null;
-  let now: string;
-  try {
-    now = hostedLock.identity(cfg, req.projectId);
-  } catch {
-    return null; // a tree that cannot be read now is not proof the design moved
+function componentsOf(paths: readonly string[]): string[] {
+  const components = new Set(hostCore.loadComponentSpecs().map((c) => c.id));
+  const contractOwner = new Map(hostCore.loadInterfaceSpecs().map((i) => [i.id, i.component] as const));
+  const implOwner = new Map(hostCore.loadImplementationSpecs().map((i) => [i.id, contractOwner.get(i.contract)] as const));
+  const out = new Set<string>();
+  for (const p of paths) {
+    const segments = p.split('/');
+    const file = segments[segments.length - 1];
+    const stem = file.replace(/.ya?ml$/, '');
+    const folder = segments[segments.length - 2] ?? '';
+    const inTypes = segments.includes('types');
+    if (file.startsWith('.') && !inTypes && components.has(folder)) out.add(folder);
+    else if (folder === 'components' && components.has(stem)) out.add(stem);
+    else if (folder === 'interfaces' && contractOwner.has(stem)) out.add(contractOwner.get(stem) as string);
+    else if (folder === 'implementations' && implOwner.get(stem)) out.add(implOwner.get(stem) as string);
   }
-  if (now === req.approvalId) return null;
-  const reason = `the design changed since it was requested (requested ${req.approvalId}, now ${now}); `
-    + 'request the lock again';
-  try {
-    return withdrawApprovalRequest(cfg.dataDir, req.id, reason);
-  } catch {
-    return getApprovalRequestById(cfg.dataDir, req.id) ?? null;
+  return [...out].sort();
+}
+
+/**
+ * What the human reviewing a hosted project's design is shown, as the dev page
+ * shows it locally: what changed since a human last approved or locked, the
+ * lock readiness of the design as it stands under the project's hosted settings,
+ * and the components the changed specs belong to, for the canvas to mark.
+ * project:read over the project. A read; not audited.
+ */
+export function reviewProject(cfg: HostConfig, credential: string | null, projectId: string): DevReviewState {
+  // Steps 1-4.
+  requireReader(cfg, credential, projectId, 'reviewing a design');
+  // Step 5.
+  const root = rootOf(cfg, projectId);
+  // Step 6: the identity of the design as it stands.
+  const stateId = hostedLock.identity(cfg, projectId);
+  // Step 7: the settings hosted for the project.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  return runWithProjectRoot(root, () => {
+    // Step 8: what changed since a human last approved or locked.
+    const changed = hostCore.changedSinceReview();
+    // Step 9: whether the lock may run, under the hosted settings.
+    const readiness = hostCore.lockReadiness(stateId, undefined, root, settings);
+    // Steps 10-12: the components those changes touch.
+    const diff = changed.diff;
+    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed]) : [];
+    // Step 13: a member is a record of its own, so no member is named.
+    return { member: null, changed, changedComponents, readiness };
+  });
+}
+
+/**
+ * The human's Approve of a hosted design as it stands: approving is deciding, so
+ * the caller needs approval:decide over the project's OWN record (never
+ * project:write). The approval identity is captured and recorded as approved
+ * through the core review, naming the caller's authenticated subject as the
+ * reviewer, source hosted. Nothing is validated or locked here: the lock does
+ * that, and refuses a design that moved after this approval. Audited at
+ * security level.
+ */
+export function approveDesign(cfg: HostConfig, credential: string | null, projectId: string): DesignReview {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Steps 2-4.
+  if (authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId).value !== 'yes') {
+    throw new ForbiddenError('approving a design requires approval:decide over the project');
   }
+  // Step 5.
+  const root = rootOf(cfg, projectId);
+  // Step 6: the identity this approval is bound to.
+  const stateId = hostedLock.identity(cfg, projectId);
+  // Step 7: the human's approval of that identity, the caller's approver as the reviewer.
+  const review = runWithProjectRoot(root, () => hostCore.approveDesign(stateId, root, approverOf(principal.subject)));
+  // Steps 8-11.
+  tryAppendAudit(
+    cfg,
+    buildAuditEvent(principal, 'design.approved', 'security', {
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({ stateId: shortIdentity(stateId), approver: review.reviewer.id }),
+    }),
+  );
+  // Step 12.
+  return review;
+}
+
+/**
+ * Record an agent reviewer's verdict on the hosted design as it stands (what
+ * sdd_review does on the data plane): project:write over the project, then the
+ * verdict, findings, the reviewer's label and the session are recorded through
+ * the core review under the project's hosted settings, which refuse with
+ * AGENT_REVIEW_NOT_ENABLED while they ask for no agent review. Audited.
+ */
+export function recordAgentReview(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  verdict: ReviewVerdict,
+  findings: string[] | undefined = undefined,
+  reviewerLabel: string,
+  session: string,
+): DesignReview {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  if (verdict !== 'approved' && verdict !== 'changes') throw new Error('verdict must be "approved" or "changes"');
+  // Steps 2-4: an agent reviewer acts for a writer, never as an approver.
+  if (authorize(cfg.dataDir, principal, PROJECT_WRITE_CAPABILITY, 'project', projectId).value !== 'yes') {
+    throw new ForbiddenError('recording a review requires project:write over the project');
+  }
+  // Step 5.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 6.
+  const root = rootOf(cfg, projectId);
+  // Step 7.
+  const stateId = hostedLock.identity(cfg, projectId);
+  // Step 8: refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+  const review = runWithProjectRoot(root, () =>
+    hostCore.recordAgentReview(stateId, reviewerLabel, session || sessionOf(principal) || 'unknown session', verdict, findings, root, settings));
+  // Steps 9-12.
+  tryAppendAudit(
+    cfg,
+    buildAuditEvent(principal, 'design.reviewed', 'security', {
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: reviewerLabel }),
+    }),
+  );
+  // Step 13.
+  return review;
+}
+
+/** One read of the lock readiness of the design as it stands now: identity, hosted settings, then the readiness of that identity. */
+function readinessNow(cfg: HostConfig, root: string, projectId: string, session?: string): LockReadiness {
+  const stateId = hostedLock.identity(cfg, projectId);
+  const settings = approvalPolicy.settings(cfg, projectId);
+  return runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
+}
+
+/**
+ * Whether the lock may run for the hosted design as it stands, and what is
+ * missing (project:read over the project). With timeoutSeconds it waits,
+ * re-reading until the design is ready or the time elapses (what
+ * sdd_await_review does on the data plane); without, one read. The wait is
+ * clamped to AWAIT_MAX_TIMEOUT_S. A read; not audited.
+ */
+export async function readiness(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  session?: string,
+  timeoutSeconds?: number,
+): Promise<LockReadiness> {
+  // Steps 1-4.
+  const principal = requireReader(cfg, credential, projectId, 'reading the lock readiness');
+  const asking = session ?? sessionOf(principal);
+  // Step 5.
+  const root = rootOf(cfg, projectId);
+  // Step 6: the wait, none asked: one read.
+  const asked = Number.isFinite(timeoutSeconds) ? (timeoutSeconds as number) : 0;
+  const deadline = Date.now() + Math.max(0, Math.min(asked, AWAIT_MAX_TIMEOUT_S)) * 1000;
+  let latest: LockReadiness;
+  let first = true;
+  do {
+    // Step 7: a short interval between reads.
+    if (!first) await new Promise((resolve) => setTimeout(resolve, Math.min(AWAIT_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()))));
+    first = false;
+    // Steps 8-10.
+    latest = readinessNow(cfg, root, projectId, asking);
+  } while (!latest.ready && Date.now() < deadline);
+  // Step 11.
+  return latest;
 }
 
 /**
@@ -544,9 +702,8 @@ export function getApprovalStatus(
   const principal = requirePrincipal(cfg, credential);
   expirePendingApprovals(cfg.dataDir, new Date().toISOString());
 
-  let req = getApprovalRequestById(cfg.dataDir, requestId);
+  const req = getApprovalRequestById(cfg.dataDir, requestId);
   if (!req) throw new Error(`Approval request "${requestId}" not found.`);
-  req = cancelIfDesignMoved(cfg, req) ?? req;
 
   // Visible to the original requester, or to a caller whose resolved
   // approval:decide scope permits the request's project (a request with no
@@ -579,10 +736,7 @@ export function listPendingRequests(
     throw new ForbiddenError('deciding approvals requires approval:decide over at least one project');
   }
   expirePendingApprovals(cfg.dataDir, new Date().toISOString());
-  // A lock request whose design moved is cancelled (and so dropped); one found
-  // no longer pending at that moment is dropped as well.
-  const pending = listApprovalRequests(cfg.dataDir, 'pending', projectId)
-    .filter((r) => cancelIfDesignMoved(cfg, r) === null);
+  const pending = listApprovalRequests(cfg.dataDir, 'pending', projectId);
   if (admin) return pending;
   // Filter to requests whose project the caller may decide (honoring any optional
   // project narrowing already applied above). A request with no projectId is
@@ -700,60 +854,9 @@ function executeApproved(cfg: HostConfig, req: ApprovalRequest): ApprovedExecuti
         executionSummary: executionSummaryOf(creation),
       };
     }
-    case 'project:lock': {
-      // A lock request carries no payload. One that does recorded the member-qualifier
-      // scope an older major used (the instance upgrade closes those): refuse it rather than
-      // execute it on the record it names, which would widen the scope its requester was
-      // confined to.
-      if (req.payload) {
-        throw new Error(
-          `Approved ${req.kind} request "${req.id}" carries a payload (the member scope an older wairon recorded) - ` +
-            "refusing to execute it, because it would lock the whole project it names; ask again on the member's own record.",
-        );
-      }
-      // The request's record id: a member's own record for a member lock.
-      const target = req.projectId ?? '';
-      // The request's approvalId is the expected identity: an approval never
-      // certifies a design other than the one requested (a request without one,
-      // created before stage 5, executes against the tree as it stands).
-      const lock = lockAsRequested(cfg, req, target);
-      return {
-        outcome: `Locked project "${target}" (status: ${lock.status}). ${codeBesideClaim(lock)}.`,
-      };
-    }
     default:
       throw new Error(`Unsupported approval kind "${req.kind}".`);
   }
-}
-
-/**
- * Execute an approved project:lock through the admin plane on the request's
- * record, with the request's approvalId as the expected identity.
- * When the design moved after the request, the request is CANCELLED with the
- * reason recorded on it (never left approved and un-executable until it
- * expires), and the refusal says the same; the requester asks again.
- */
-function lockAsRequested(cfg: HostConfig, req: ApprovalRequest, target: string): LockRecord {
-  try {
-    // The DECIDER is the approver: in the approval path the requester did not
-    // have the authority, and the decision is what conferred it. The requester
-    // is not lost — the ApprovalRequest and the audit event both carry them.
-    return hostedLock.execute(cfg, target, approverOf(req.decidedBy), req.approvalId).record;
-  } catch (err) {
-    const moved = designMovedSince(err);
-    if (!moved) throw err;
-    const reason = `the design changed since it was requested (requested ${moved.requested}, now ${moved.now}); `
-      + 'request the lock again';
-    cancelApprovalRequest(cfg.dataDir, req.id, reason);
-    throw new Error(`Approval request "${req.id}" was cancelled: ${reason}.`);
-  }
-}
-
-/** The two identities of a lock refused because its requested design moved, or null for any other failure. */
-function designMovedSince(err: unknown): { requested: string; now: string } | null {
-  if (!(err instanceof Error) || err.name !== 'LockRefusedError') return null;
-  const { requested, now } = err as Error & { requested?: unknown; now?: unknown };
-  return typeof requested === 'string' && typeof now === 'string' ? { requested, now } : null;
 }
 
 /**
@@ -762,7 +865,7 @@ function designMovedSince(err: unknown): { requested: string; now: string } | nu
  * in approved status (error naming the actual status) and unexpired, dispatch by
  * kind to the pre-authorized execution entry point (project:init to the policy
  * orchestrator's executeApprovedInit, which re-evaluates the active policy and may
- * reject; project:lock to the admin plane), mark the approval
+ * reject; a lock is no request kind), mark the approval
  * completed, audit at security level (best-effort), and return an outcome summary.
  * The manual retry path behind decideRequest's auto-execution. A re-evaluation
  * failure at execution leaves the approval approved, not completed. Rejects

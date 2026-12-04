@@ -10,8 +10,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Enumerate Wairon's four packaged built-in SDD skill templates: sdd-architect, sdd-auditor,
-          sdd-implement, sdd-narrative.
+          Enumerate Wairon's packaged built-in SDD skill templates: sdd-architect, sdd-auditor,
+          sdd-implement, sdd-narrative, sdd-delegate, sdd-review.
         type: local
       - stepNumber: 2
         description: Load the governing extension packs to obtain their provided skills.
@@ -65,4 +65,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-07-10T12:20:56.185Z'
-updatedAt: '2026-10-31T23:35:24.930Z'
+updatedAt: '2026-12-03T20:01:38.305Z'

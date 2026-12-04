@@ -39,8 +39,9 @@ methods:
         type: string?
   - name: lockProject
     description: >-
-      Record the state-scoped lock for a project; refuses a tree that does not validate as complete
-      with the lock's validation failure.
+      Lock a project; refused until the design is approved on the project's review page (naming what
+      is missing), and refuses a tree that does not validate as complete with the lock's validation
+      failure.
     signature: 'lockProject(credential: string?, project: string): LockRecord'
     returns: LockRecord
     params:
@@ -477,4 +478,4 @@ methods:
         type: string
 status: complete
 createdAt: '2026-09-25T22:39:47.086Z'
-updatedAt: '2026-11-20T19:43:25.432Z'
+updatedAt: '2026-12-03T20:14:47.714Z'

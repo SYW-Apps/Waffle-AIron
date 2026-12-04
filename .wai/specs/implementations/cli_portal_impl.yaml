@@ -770,15 +770,24 @@ methods:
         targetComponent: cli_runner
         targetMethod: runHostUser
     symbol: user <action>
-  - name: reviewWithdraw
+  - name: review
     sourcePath: src/cli/program.ts
     narrative:
       - stepNumber: 1
-        description: Dispatch `wairon review withdraw` with its argument to cli_runner.runReviewWithdraw.
+        description: Dispatch `wairon review` with its optional action to cli_runner.runReview.
         type: call
         targetComponent: cli_runner
-        targetMethod: runReviewWithdraw
-    symbol: withdraw <id>
+        targetMethod: runReview
+    symbol: review [action]
+  - name: approval
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon approval` with its parsed flags to cli_runner.runApproval.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runApproval
+    symbol: approval
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-11-23T07:02:15.431Z'
+updatedAt: '2026-12-03T18:11:13.392Z'

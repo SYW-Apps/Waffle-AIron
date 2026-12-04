@@ -1844,22 +1844,6 @@ methods:
           register edits it made, and the prose still naming the old home
         type: return
         outcome: moved
-  - name: specPathsInScope
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Walk the spec tree's own layout and collect every spec file path inside the scope — the
-          subsystem's index, its components with their contracts and implementations, and every type
-          whose `subsystem` names it (a subsystem's own type is inside it, wherever the layout
-          stores its file) — or all of them when no subsystem was named, the L0 and the
-          project-level types included
-        type: local
-      - stepNumber: 2
-        description: >-
-          Answer the paths, so an approval taken over part of a tree records exactly which files it
-          covers rather than implying the whole
-        type: return
-        outcome: paths
   - name: loadSpec
     narrative:
       - stepNumber: 1
@@ -4360,4 +4344,4 @@ methods:
         outcome: ParamDerivationReport
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-02T17:42:54.988Z'
+updatedAt: '2026-12-03T17:08:56.767Z'

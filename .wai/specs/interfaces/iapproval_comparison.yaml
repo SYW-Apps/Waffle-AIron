@@ -20,19 +20,12 @@ methods:
       string form survives a re-save that writes the list. Keyed by the project's own spec files'
       path from its root, and each part's under `members/<alias>/<path inside the part>`. A part
       fetched from git is digested from the cache at its pinned commit.
-    signature: 'captureApprovedSpecs(root?: string, scope?: any): map<string, string>'
+    signature: 'captureApprovedSpecs(root?: string): map<string, string>'
     returns: map<string, string>
     params:
       - name: root
         type: string
         description: The project root being approved; the bound project when omitted
-        optional: true
-      - name: scope
-        type: any
-        description: >-
-          { paths: Set<string> } — a scoped approval (lock --subsystem) restricts the capture to
-          those spec files; everything outside keeps the approval it already had. Omitted captures
-          the whole tree
         optional: true
   - name: diffAgainstApproval
     description: >-
@@ -100,6 +93,23 @@ methods:
         optional: true
     guarantees:
       - idempotent
+  - name: diffAgainstSpecs
+    description: >-
+      What differs between the tree as it stands and a given per-spec digest map (a review's),
+      compared exactly as diffAgainstApproval compares against the record: added, changed, removed,
+      untouched, and the specs that only moved.
+    signature: 'diffAgainstSpecs(approved: map<string, string>, root?: string): ApprovalDiff'
+    returns: ApprovalDiff
+    params:
+      - name: approved
+        type: map<string, string>
+        description: The digests to compare against, keyed as captureApprovedSpecs keys them
+      - name: root
+        type: string
+        description: The project root to compare; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-11-22T02:20:50.742Z'
+updatedAt: '2026-12-03T17:08:19.328Z'

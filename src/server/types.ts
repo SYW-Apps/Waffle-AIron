@@ -649,7 +649,7 @@ export type ApprovalRequestStatus = 'pending' | 'approved' | 'denied' | 'expired
  *  The payload is redacted — never raw secrets or bearer tokens. */
 export interface ApprovalRequest {
   id: string;
-  /** Requested action kind: 'project:init' | 'project:lock' (more later). */
+  /** Requested action kind: 'project:init', 'token:mint', 'pack:install'… A lock is never a request kind: it is an action. */
   kind: string;
   status: ApprovalRequestStatus;
   /** Identity that requested the action. */
@@ -676,13 +676,6 @@ export interface ApprovalRequest {
    *  GovernedProjectCreation). The full impacts are in the project.init.policy
    *  audit event. Absent for every other kind and before execution. */
   executionSummary?: string;
-  /** A project:lock request only: the approval identity (own design plus own
-   *  policy) of the tree the request was made about, captured when it was
-   *  created, `<algorithm>:<digest>`. The approved execution refuses when the
-   *  tree's identity no longer matches it — an approval never certifies a
-   *  design nobody asked to have approved. Absent on a request created before
-   *  it was recorded, which executes against the tree as it then stands. */
-  approvalId?: string;
 }
 
 /** A decision supplied by an authorized user/admin for a pending approval request. */

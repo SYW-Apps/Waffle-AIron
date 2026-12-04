@@ -101,6 +101,8 @@ export interface CanvasHandle {
   /** Apply a URL route (Stage J) to the engine WITHOUT echoing onViewChange —
    *  used by the shell for browser back/forward that changed the URL. */
   openRoute(route: string): void;
+  /** Mark the components the changes under review touch (the dev page's review); replaces the previous set. */
+  setChanged(ids: string[]): void;
 }
 
 /** Mount the classic canvas into \`host\`. shadow (default true) isolates its CSS
@@ -221,6 +223,10 @@ ${eng}
     // letting the shell honour browser back/forward without a mount/unmount.
     openRoute(route) {
       try { if (typeof openRoute === 'function') openRoute(route); } catch (e) { /* ignore */ }
+    },
+    // The components the changes under review touch, drawn with a quiet halo (opts.changedComponents seeds it).
+    setChanged(ids) {
+      try { if (typeof setChangedComponents === 'function') setChangedComponents(ids); } catch (e) { /* ignore */ }
     },
   };
 }

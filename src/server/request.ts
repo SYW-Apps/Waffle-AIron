@@ -25,7 +25,10 @@ import {
   getApprovalStatus,
   awaitApproval,
   withdrawRequest,
+  recordAgentReview,
+  readiness,
 } from './projectlifecycle.js';
+import type { ReviewVerdict } from '../core/index.js';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -164,10 +167,12 @@ const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_withdraw_request',
 ]);
 
-/** The two review tools: on the hosted data plane an agent's lock request is the hosted lock request
- *  and its wait is the wait on the approval request, so an agent uses the same two tools everywhere. */
+/** The three approval tools: on the hosted data plane an agent's sdd_lock is the hosted lock (an action,
+ *  refused until the design is approved on its review page), its sdd_await_review waits until the lock may
+ *  run and its sdd_review records an agent reviewer's verdict, so an agent uses the same tools everywhere. */
 const REVIEW_TOOLS = new Set<string>([
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review',
   'sdd_await_review',
 ]);
 
@@ -380,7 +385,8 @@ export type ToolScope = 'tree' | 'record';
 /** The TREE-scoped hosted tools the data plane dispatches itself. */
 const TREE_SCOPED_HOST_TOOLS = new Set<string>([
   'sdd_host_lock_project',
-  'sdd_request_review',
+  'sdd_lock',
+  'sdd_review', // refused on the hosted data plane, classified on purpose all the same
   ...TREE_TRANSFER_TOOLS,
 ]);
 
@@ -421,7 +427,7 @@ export function isExplicitlyClassifiedTool(toolName: string): boolean {
 const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_initialize_project',
   'sdd_host_lock_project',
-  'sdd_request_review', // a lock request executes or requests the hosted lock
+  'sdd_lock', // a lock executes or requests the hosted lock
   'sdd_await_review',
   'sdd_host_await_approval', // a decided approval may have executed the action
   'sdd_host_withdraw_request', // a withdrawn request leaves the pending lists
@@ -485,10 +491,10 @@ function dataPlanePermissionError(
   }
 
   // Step 19. A write held only as `approval` is not a refusal of the person but of
-  // the write: say what the grant does allow (requesting the lock) and what lets them write.
+  // the write: say that it is no yes, and what lets them write (and run the lock).
   const text = decided.value === 'approval' && needed === 'project:write'
-    ? `Forbidden — permission ${needed} required for ${name}: you hold \`approval\` here, which lets you request the lock `
-      + `(sdd_host_lock_project) but not write; \`project:write = yes\` lets you write (decided at ${describeDecision(decided)})`
+    ? `Forbidden — permission ${needed} required for ${name}: you hold \`approval\` here, which is no yes: it neither writes nor runs the lock `
+      + `(sdd_host_lock_project); \`project:write = yes\` lets you write (decided at ${describeDecision(decided)})`
     : `Forbidden — permission ${needed} required for ${name}, decided at ${describeDecision(decided)}`;
   return {
     jsonrpc: '2.0',
@@ -551,27 +557,35 @@ export async function dispatchProjectLifecycleTool(
         value = initializeProject(cfg, credential, args as unknown as ProjectInitRequest);
         break;
       case 'sdd_host_lock_project':
-        // The BOUND record (args ignored): a member's own lock request,
-        // approval page and status when a member is bound.
+        // The BOUND record (args ignored): a member's own lock, review page
+        // and status when a member is bound.
         value = lockProject(cfg, credential, projectId);
         break;
-      case 'sdd_request_review':
-        // A review-only request is local: hosted approval is a lock decision. A lock
-        // request is the hosted lock request on the BOUND record; the agent's note is
-        // not part of a hosted request.
-        if (args.kind !== 'lock') {
-          throw new Error('sdd_request_review: kind "review" is local only; on the hosted data plane request a lock (kind: "lock"), which is sdd_host_lock_project');
-        }
-        value = lockProject(cfg, credential, projectId);
+      case 'sdd_lock':
+        // The agent's lock on the BOUND record: its label (the one it names, else its token
+        // id) runs it, and it is refused naming what is missing until the design is approved
+        // as the project's settings require. sdd_host_lock_project above is the human CLI's
+        // remote `wairon lock`: a credential holding approval:decide approves as it locks.
+        value = lockProject(cfg, credential, projectId, typeof args.agent === 'string' ? args.agent : '');
         break;
-      case 'sdd_await_review':
-        // The request id is the hosted approval request's id.
-        value = await awaitApproval(
+      case 'sdd_review':
+        // An agent reviewer's verdict on the BOUND record's design as it stands: the label from
+        // the arguments, the session the lifecycle resolves from the caller's credential; refused
+        // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
+        value = recordAgentReview(
           cfg,
           credential,
-          String(args.id ?? ''),
-          Number(args.timeoutSeconds ?? 3600),
+          projectId,
+          String(args.verdict ?? '') as ReviewVerdict,
+          Array.isArray(args.findings) ? args.findings.map(String) : undefined,
+          typeof args.reviewer === 'string' && args.reviewer ? args.reviewer : 'unknown agent',
+          '',
         );
+        break;
+      case 'sdd_await_review':
+        // Waits until the lock may run for the BOUND record's design as it stands, or the timeout
+        // elapses; the readiness names what is still missing.
+        value = await readiness(cfg, credential, projectId, undefined, Number(args.timeoutSeconds ?? 300));
         break;
       case 'sdd_host_await_approval':
         // Long-poll for a decision on the caller's own approval request.

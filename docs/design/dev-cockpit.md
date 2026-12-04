@@ -73,6 +73,27 @@ cockpit, and it was slow.
 
 The SYW Design System adoption (every view, bundled at build) is a separate PR after this one.
 
+## Revision: the human approves, the agent locks
+
+Decisions 2 to 5 and 7 to 8 above describe the first design, in which an agent asked for a review or a
+lock and the human decided each request. That flow is retired:
+
+- **No review requests.** `sdd_request_review`, the pending-request list, the decide screen (comment,
+  notes, Request changes), `wairon review withdraw`, `wairon lock --subsystem` and `--force` are gone. The
+  human approves the design as it stands (`wairon review approve`, or the review screen's one Approve
+  button); the agent waits with `sdd_await_review`, which returns when the lock may run, and then locks
+  with `sdd_lock`. A lock is always the whole design.
+- **Settings decide what must exist first.** Who approves (`human` or `agent`) and whether an
+  agent review (`sdd_review`, by the `sdd-review` skill in a fresh context) comes first are per project or per machine (`wairon approval`;
+  the page header shows both with the level each came from and writes either level).
+- **The review screen** lists the specs changed since the baseline (the last approval or lock), the
+  settings, the agent review's verdict, findings and recording session, and every node, edge, method and step offers a copy
+  button giving its reference (`<subsystem>/<component>`, `<from> -> <to> (dependsOn)`,
+  `<implementation>.<method> step <n> -> <component>.<method>`) to paste into the agent conversation.
+- **Unratified locks.** A lock taken under an agent's approval is marked unratified; the bar offers
+  Lock to ratify, which is the human's own `wairon lock` on the same design, and
+  `wairon lock-check --require-human` holds it in CI.
+
 ## Second PR: family and externals panel
 
 Externals status and pins, network declare and member migrations in the page, each explained in

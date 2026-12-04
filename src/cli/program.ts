@@ -1,5 +1,5 @@
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { setLogLevel } from '../utils/logger.js';
 // cli_portal — the `wairon` binary's inbound surface. This file defines the commands
@@ -25,7 +25,8 @@ import {
   runNetworkWhy,
   runNetworkDeclare,
   runNetworkUndeclare,
-  runReviewWithdraw,
+  runReview,
+  runApproval,
 } from './runner.js';
 import { runAliasesList, runAliasesEnable, runAliasesDisable } from '../commands/aliases.js';
 import { runInit } from '../commands/init.js';
@@ -163,6 +164,7 @@ export function buildProgram(): Command {
     .command('lock-check')
     .description('Merge gate: is the design in this working tree the design that was approved? Compares the tree\'s gate identity against .wai/lock.json as it is in the working tree (in CI, the file committed in the checked-out revision; locally, an uncommitted record counts too). Exits 1 when the design moved past its approval; passes with a notice when the project never locked, unless --strict.')
     .option('--strict', 'also fail when nothing was ever approved, or when there is no spec tree at all')
+    .option('--require-human', 'also fail an approval no human stands behind (an agent approved it); `wairon lock` on the same design ratifies it')
     .action(async (opts) => {
       await lockCheckCommand(opts);
     });
@@ -171,9 +173,9 @@ export function buildProgram(): Command {
     .command('lock')
     .description('Record human approval of the design: validate the spec tree, judging draft specs as strictly as finished ones (a design error refuses the lock; warnings, DRAFT_* ones included, and code findings do not), write the approval to .wai/lock.json (one digest per spec; spec files are not rewritten), and refresh this project\'s generated outputs — only if the design validates. Commit .wai/lock.json; `wairon lock-check` gates on it. In an attached checkout, locks the hosted project instead.')
     .option('-y, --yes', 'skip the confirmation prompt (for scripts / CI)')
-    .option('--subsystem <id>', 'only lock specs in the specified subsystem')
     .option('--all', 'list every changed spec in the summary instead of summarizing a long list')
-    .option('--force', 'lock although a pending lock request was made on another branch than this checkout has')
+    .addOption(new Option('--via <agent>', 'the agent running this lock on the approver\'s behalf (sdd_lock passes it): the lock carries out an approval instead of being one').hideHelp())
+    .addOption(new Option('--session <id>', 'with --via: the MCP session running the lock').hideHelp())
     .action(async (opts) => {
       await lockCommand(opts);
     });
@@ -1271,15 +1273,22 @@ export function buildProgram(): Command {
       await runNetworkUndeclare(opts);
     });
 
-  const reviewCmd = program
-    .command('review')
-    .description('Review requests an agent made for the human');
+  program
+    .command('review [action]')
+    .description('Review the design: without an action, show what changed since you last approved or locked it and whether it is approved; `approve` records your approval of the design as it stands, so the agent may lock it')
+    .action(async (action?: string) => {
+      await runReview(action);
+    });
 
-  reviewCmd
-    .command('withdraw <id>')
-    .description('Take a pending review request back, so one made on another branch (or one nobody will answer) stops blocking `wairon lock` without --force')
-    .action(async (id: string) => {
-      await runReviewWithdraw(id);
+  program
+    .command('approval')
+    .description('Show or change who approves before an agent may lock (human or agent) and whether an agent review comes first; per project on this machine, or for every project on it with --machine')
+    .option('--by <who>', 'who approves before an agent may lock: human or agent')
+    .option('--agent-review <state>', 'whether an agent review is required before the lock: on or off')
+    .option('--machine', "change this machine's default instead of this project's override")
+    .option('--reset', "drop the level's override first, so a setting not named falls back to the wider level")
+    .action(async (opts) => {
+      await runApproval(opts);
     });
 
   return program;

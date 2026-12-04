@@ -20,6 +20,7 @@ import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { readYamlFile } from '../../src/utils/yaml.js';
 import * as admin from '../../src/server/admin.js';
 import * as hostedLock from '../../src/server/hosted-lock.js';
+import { approveDesign } from '../../src/server/projectlifecycle.js';
 import { AdminAuthError } from '../../src/server/errors.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import { resolveSecret } from '../../src/utils/secrets.js';
@@ -277,6 +278,7 @@ describe('git-backed projects (sdd_git)', () => {
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: edited in the container'));
     invalidateSpecCache();
 
+    approveDesign(cfg, ADMIN, 'demo');
     const rec = admin.lockProject(cfg, ADMIN, 'demo');
     expect(rec.status).toBe('ready');
     expect(rec.commitSha).toMatch(/^[0-9a-f]{40}$/);
@@ -513,6 +515,7 @@ describe('git-backed projects (sdd_git)', () => {
     fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/vision:.*/, 'vision: stateid message test'));
     invalidateSpecCache();
 
+    approveDesign(cfg, ADMIN, 'demo');
     const rec = admin.lockProject(cfg, ADMIN, 'demo');
     const subject = git(['log', '-1', '--pretty=%s', 'wairon/work'], root);
     expect(subject).toContain('wairon lock: demo @');

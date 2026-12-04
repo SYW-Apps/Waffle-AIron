@@ -37,7 +37,8 @@ import {
   lockAttached,
   storedCredentialFor,
 } from '../commands/remote.js';
-import { composeAgentBrief, loadProjectConfig, resolveAgentTopology, setNetwork, withdrawReview } from '../commands/adapters/core.js';
+import { composeAgentBrief, loadProjectConfig, resolveAgentTopology, setNetwork } from '../commands/adapters/core.js';
+import { runReview as runReviewCommand, runApproval as runApprovalCommand, parseApprovalFlags } from '../commands/approval.js';
 import { summarize } from '../models/execution.js';
 import { NetworkOptionsError } from '../utils/errors.js';
 import type { NetworkCommandOptions } from '../commands/network.js';
@@ -121,7 +122,6 @@ async function runLock(options: LockOptions): Promise<void> {
   const dry = validateAsComplete({
     rules: projectConfig.rules,
     projectType: projectConfig.projectType,
-    scopeSubsystem: options.subsystem,
   });
 
   // Step 11: the design half is what the approval certifies and the only
@@ -165,7 +165,7 @@ async function runLock(options: LockOptions): Promise<void> {
   // THIS project's generated outputs only — never --family: a parent lock
   // writes nothing below itself, generated outputs included.
   logger.blank();
-  await runGenerate({ domain: options.subsystem });
+  await runGenerate({});
 
   logger.blank();
   logger.success('Specs locked and generated outputs reconciled.');
@@ -192,14 +192,14 @@ async function runLock(options: LockOptions): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** cli_runner.runLock — hosted when attached, else the local approval. */
-export async function lockCommand(options: { yes?: boolean; subsystem?: string; all?: boolean; force?: boolean }): Promise<void> {
+export async function lockCommand(options: { yes?: boolean; all?: boolean; via?: string; session?: string }): Promise<void> {
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
     const outcome = await lockAttached(target);
     logger.success(`Hosted lock of "${target.projectId}" on ${target.url}: ${outcome}`);
     return;
   }
-  await runLock({ yes: options.yes, subsystem: options.subsystem, all: options.all, force: options.force });
+  await runLock({ yes: options.yes, all: options.all, via: options.via, session: options.session });
 }
 
 /** cli_runner.runValidate — hosted when attached, else the local validation. */
@@ -302,7 +302,7 @@ export function announceBinding(commandPath: string): void {
 export async function lockCheckCommand(options: LockCheckOptions): Promise<void> {
   // No assertProjectInitialized(): a repository with no .wai/ at all must be
   // told exactly that, not met with an error about an uninitialized project.
-  const verdict = checkApproval(options.strict === true);
+  const verdict = checkApproval(options.strict === true, options.requireHuman === true);
 
   // Print BEFORE deciding — the log carries the verdict whichever way it goes.
   if (!verdict.approved) logger.error(verdict.message);
@@ -657,19 +657,16 @@ export async function runNetworkDeclare(options: NetworkCommandOptions): Promise
   logger.info('The network rules now judge the design (GATEWAY_BYPASSED, ENTRY_UNPROVEN, ...): run `wairon validate`. The declaration is part of the gate identity — re-lock (`wairon lock`) once it validates.');
 }
 
-/** cli_runner.runReviewWithdraw — `wairon review withdraw <id>`: take a pending review request back. */
-export async function runReviewWithdraw(id: string): Promise<void> {
+/** cli_runner.runReview — `wairon review [approve]` (src/commands/approval.ts). */
+export async function runReview(action?: string): Promise<void> {
   assertProjectInitialized();
-  // Step 1: through the core adapter; a refusal (unknown id, no longer pending) is one error line, exit non-zero.
-  let request;
-  try {
-    request = withdrawReview(id);
-  } catch (err) {
-    throw new WaironError(err instanceof Error ? err.message : String(err));
-  }
-  // Step 2.
-  const branch = request.branch ? `branch "${request.branch}"` : 'no recorded branch';
-  logger.success(`Withdrew the ${request.kind} request ${request.id}, made on ${branch}.`);
+  await runReviewCommand(action);
+}
+
+/** cli_runner.runApproval — `wairon approval [--by] [--agent-review] [--machine] [--reset]` (src/commands/approval.ts). */
+export async function runApproval(flags: { by?: string; agentReview?: string; machine?: boolean; reset?: boolean }): Promise<void> {
+  assertProjectInitialized();
+  await runApprovalCommand(parseApprovalFlags(flags));
 }
 
 /** cli_runner.runNetworkUndeclare — `wairon network undeclare`: remove this project's network declaration. */

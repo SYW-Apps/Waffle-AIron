@@ -1,0 +1,58 @@
+kind: entity
+id: design_review
+name: DesignReview
+description: >-
+  One review of the bound project's design, bound to the approval identity it reviewed: a human's
+  approval, or an agent reviewer's verdict with its findings. Held per checkout in
+  .wai/.local/reviews/ (out of git): only the latest review of each kind is kept, because only the
+  latest can still match the design as it stands. A review counts for exactly the identity it names:
+  once the design or its policy moves, it no longer approves anything, and the moved specs show what
+  changed since. The lasting record of an approval is the lock record a lock writes from it.
+subsystem: sdd_core
+fields:
+  - name: stateId
+    type: string
+    description: >-
+      The approval identity digest reviewed (the design together with its policy), exactly as a lock
+      would certify it
+    optional: false
+  - name: specs
+    type: map<string, string>
+    description: >-
+      The design digest of every own spec file when reviewed, keyed as the lock record keys them:
+      what 'changed since the last review' is measured against
+    optional: false
+  - name: by
+    type: ApprovalApprover
+    description: human for a human's approval, agent for an agent reviewer's verdict
+    optional: false
+  - name: reviewer
+    type: ApproverIdentity
+    description: >-
+      Who reviewed: this machine's approver identity for a human; for an agent, the agent's own
+      label with source agent (self-declared)
+    optional: false
+  - name: session
+    type: string
+    description: >-
+      For an agent review: the id of the session that recorded it, shown beside its findings so a
+      review recorded in the authoring session (a subagent's) reads as such
+    optional: true
+  - name: verdict
+    type: ReviewVerdict
+    description: approved, or (an agent review only) changes
+    optional: false
+  - name: findings
+    type: list<string>
+    description: An agent reviewer's findings, one sentence each; shown to a human beside the Approve button
+    optional: true
+  - name: at
+    type: string
+    description: ISO-8601 time of the review
+    optional: false
+methods: []
+componentClass: review_store
+sourcePath: src/core/reviews.ts
+symbol: DesignReview
+createdAt: '2026-12-03T16:52:18.064Z'
+updatedAt: '2026-12-03T20:01:52.760Z'

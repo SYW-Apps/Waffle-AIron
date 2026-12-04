@@ -31,21 +31,6 @@ methods:
           instead, so it is still recorded and any edit to it still shows
         type: local
       - stepNumber: 3
-        description: >-
-          When the re-lock is scoped to named files, read the project graph through the spec loader
-          for the root project's parts, so a part's file is approved under its storage-independent
-          key rather than its path
-        type: call
-        targetComponent: spec_loader
-        targetMethod: graph
-      - stepNumber: 4
-        description: >-
-          Read the record already on file, so a scoped approval carries forward the digests it is
-          not re-capturing rather than dropping them
-        type: call
-        targetComponent: lock_store
-        targetMethod: read
-      - stepNumber: 5
         description: Answer with the digest map to write into the record
         type: return
         outcome: captured
@@ -179,6 +164,19 @@ methods:
         type: return
         outcome: verdict
     symbol: approvalVerdict
+  - name: diffAgainstSpecs
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Digest the tree under the given root as design digests (schema-read keys only) and compare
+          against the given digests exactly as diffAgainstApproval compares against a record's:
+          added, changed, removed and unchanged, then each added path paired with a removed one of
+          the same digest (in path order, each used once) as a move
+        type: local
+      - stepNumber: 2
+        description: 'Answer with the lists: added, changed, removed, unchanged and moved'
+        type: return
+        outcome: compared
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-11-25T20:24:40.544Z'
+updatedAt: '2026-12-03T17:08:50.643Z'

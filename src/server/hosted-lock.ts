@@ -11,6 +11,7 @@ import { effectiveProjectId } from '../models/project.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
 import * as hostGit from './adapters/git.js';
+import * as approvalPolicy from './approval-policy.js';
 import { validateAsComplete, computeApprovalId, familyApprovals, resolvedPacks } from './adapters/validator.js';
 import { pinExternals, recordPacks } from './adapters/surfaces.js';
 import type { HostConfig, RepositoryScope } from './types.js';
@@ -22,10 +23,11 @@ import { LockValidationError } from './errors.js';
 // The hosted lock workflow behind every authorized caller: refresh a project's
 // owed build inputs, capture and confirm its approval identity, validate its
 // design half, write the format-4 lock record and publish the project's own
-// .wai/ pathspec through its family repository. Also the read-only pre-checks a
-// lock request is made with. Pre-authorized throughout: the admin
-// orchestrator's direct lock and the project lifecycle's approved requests
-// authorize the caller first; nothing here authenticates. Never exposed on any
+// .wai/ pathspec through its family repository. Also the read-only checks a lock
+// is made with: the tree's errors, the identity, and the approval the project's
+// hosted settings require. Pre-authorized throughout: the admin orchestrator's
+// lock and the project lifecycle's lock authorize the caller first; nothing here
+// authenticates. Never exposed on any
 // portal. Writes the bound project's .wai/lock.json and .wai/inputs.lock.yaml,
 // never anything below it.
 // ---------------------------------------------------------------------------
@@ -44,14 +46,14 @@ export class LockRefusedError extends Error {
 }
 
 /**
- * The refusal of a lock requested about a design that has since moved. It
- * carries both identities, so the approval workflow can cancel the request
- * with the reason; its name stays LockRefusedError, which the portals map.
+ * The refusal of a lock made about a design that has since moved (a lock
+ * expecting the identity its approval was read for). It carries both
+ * identities; its name stays LockRefusedError, which the portals map.
  */
 export class RequestedDesignMovedError extends LockRefusedError {
   constructor(readonly requested: string, readonly now: string) {
-    super(`The design changed since the lock was requested (requested ${requested}, now ${now}); `
-      + 'request the lock again. Nothing was written.');
+    super(`The design changed since it was approved (approved ${requested}, now ${now}); `
+      + 'approve it again, then lock. Nothing was written.');
   }
 }
 
@@ -69,7 +71,19 @@ export interface HostedLockOutcome {
   debts: InputDebt[];
 }
 
-/** An approval identity rendered the way requests store it. */
+/**
+ * hosted_lock_approval — the approval a hosted lock carries out, once the design is approved as
+ * the project's hosted settings require: the identity it was approved for and the approver the
+ * lock record names.
+ */
+export interface HostedLockApproval {
+  /** The approval identity (`<algorithm>:<digest>`) the readiness was read for: the lock expects exactly this identity. */
+  identity: string;
+  /** The human whose approval the review recorded (source hosted) under approver human; the agent's own label (source agent) under approver agent. */
+  approver: ApproverIdentity;
+}
+
+/** An approval identity rendered `<algorithm>:<digest>`. */
 function renderIdentity(stateId: StateId): string {
   return `${stateId.algorithm}:${stateId.digest}`;
 }
@@ -110,6 +124,7 @@ export function execute(
   projectId: string,
   approver: ApproverIdentity,
   expected?: string,
+  via?: string,
 ): HostedLockOutcome {
   // Step 1: the family repository scope, and the project's own root to bind.
   const scope = repositoryScopeOf(cfg, projectId);
@@ -143,7 +158,7 @@ export function execute(
     // Steps 15-17: did the design or its policy move while the lock ran?
     refuseMovedInputs(captured, computeApprovalId());
     // Step 18.
-    const record = lockRecordOf(captured, approver, design, gate, config, specs);
+    const record = lockRecordOf(captured, approver, design, gate, config, specs, via);
     // Step 19: write the record BEFORE publishing, so the commit that ships the
     // specs also contains the approval that certifies them.
     hostCore.writeLockRecord(record);
@@ -167,6 +182,51 @@ export function identity(cfg: HostConfig, projectId: string): string {
   const root = boundLifecycleRoot(cfg, projectId);
   // Steps 2-3.
   return runWithProjectRoot(root, () => renderIdentity(computeApprovalId()));
+}
+
+/**
+ * hosted_lock.requireApproval — refuse unless the design of this project's own
+ * record is approved as the project's hosted approval settings require, and
+ * answer the approval the lock then carries out: the identity and the approver
+ * the lock record names (the human whose approval the review recorded, under
+ * approver human; the agent's own label, source agent, under approver agent).
+ * Not ready refuses with an error naming each missing piece, executing nothing.
+ * Read-only: no sync, no validation, no write. Pre-authorized.
+ */
+export function requireApproval(cfg: HostConfig, projectId: string, session?: string, agent?: string): HostedLockApproval {
+  // Step 1: the identity the review, the readiness and the lock are bound to.
+  const stateId = identity(cfg, projectId);
+  // Step 2: the settings hosted for the project.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 3: the project's own root, where the review is held.
+  const root = boundLifecycleRoot(cfg, projectId);
+  // Step 4: the readiness of that identity under those settings.
+  const readiness = runWithProjectRoot(root, () => hostCore.lockReadiness(stateId, session, root, settings));
+  // Steps 5-6: not approved as the settings require.
+  if (!readiness.ready) {
+    throw new LockRefusedError(
+      `the design is not approved for the lock (approver ${settings.approver}, agent review ${settings.agentReview ? 'on' : 'off'}): `
+        + `${readiness.missing.map(hostedGuidance).join(' ')} Nothing was written.`,
+    );
+  }
+  // Step 7: the approver the record names.
+  const approver: ApproverIdentity = settings.approver === 'human' && readiness.approval
+    ? readiness.approval.reviewer
+    : { id: agent !== undefined && agent !== '' ? agent : 'agent', source: 'agent' };
+  // Step 8.
+  return { identity: stateId, approver };
+}
+
+/**
+ * The core names the local ways to approve (the CLI and the dev page); on the
+ * hosted server a design is approved on the project's review page, or by an
+ * approver who locks it themselves.
+ */
+function hostedGuidance(missing: string): string {
+  return missing.replace(
+    /approve it with `wairon review approve`.*$/,
+    "an approver approves it on the project's review page, or locks it themselves.",
+  );
 }
 
 /**
@@ -248,6 +308,7 @@ function lockRecordOf(
   gate: ValidationResult,
   config: ProjectConfig | null,
   specs: LockRecord['specs'],
+  via?: string,
 ): LockRecord {
   const count = (severity: string): number => design.issues.filter((i) => i.severity === severity).length;
   // The bound tree's effective id, so a later id change is caught (PROJECT_ID_CHANGED).
@@ -257,6 +318,7 @@ function lockRecordOf(
     stateId: { algorithm: captured.algorithm, digest: captured.digest },
     lockedAt: new Date().toISOString(),
     lockedBy: approver,
+    ...(via !== undefined && via !== '' ? { lockedVia: via } : {}),
     validatorVersion: WAIRON_VERSION,
     validationResult: { valid: design.valid, errors: count('error'), warnings: count('warning'), notices: count('notice') },
     status: 'ready',

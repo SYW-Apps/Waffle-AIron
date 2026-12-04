@@ -25,20 +25,6 @@ methods:
         type: string
         description: The checkout's folder (a project root)
     effect: io
-  - name: hasBranch
-    description: >-
-      Whether the checkout at this folder still has a branch of this name (a loose ref or a
-      packed-refs entry); false when it is no git checkout.
-    signature: 'hasBranch(root: string, branch: string): bool'
-    returns: bool
-    params:
-      - name: root
-        type: string
-        description: The checkout's folder (a project root)
-      - name: branch
-        type: string
-        description: The branch name, as head answers it
-    effect: io
 status: complete
 createdAt: '2026-11-10T18:57:12.881Z'
-updatedAt: '2026-11-27T22:50:55.965Z'
+updatedAt: '2026-12-03T17:12:07.855Z'

@@ -15,5 +15,8 @@ export { searchSpecs, findReferences } from '../../core/validation.js';
 // its own, each marked advisory — what sdd_validate_tree appends beside them.
 export { adviseNetwork } from '../../core/validation.js';
 // listRules: the active rule set, each rule saying whether it judges the design or
-// the code — sdd_request_review keeps the design half, as the lock does.
+// the code — sdd_review keeps the design half, as the lock does.
 export { listRules } from '../../core/validation.js';
+// computeApprovalId: the identity of the design as it stands, which sdd_review, sdd_lock and sdd_await_review
+// judge the approval against.
+export { computeApprovalId } from '../../core/validation.js';

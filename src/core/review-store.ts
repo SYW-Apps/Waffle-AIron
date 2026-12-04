@@ -1,18 +1,18 @@
-import * as path from 'path';
 import { files } from '../io/index.js';
 import { aiDir } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
-import type { ReviewRequest } from './reviews.js';
+import type { ApprovalApprover } from './approval-settings.js';
+import type { DesignReview } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Review Store (sdd_core)
 //
-// The local review handshake between an agent and the human, held in the bound
-// project's .wai/.local/ folder (kept out of git by .wai/.gitignore): one YAML
-// file per review request under reviews/, and the address a running
-// `wairon dev` server announces in dev-server.json. Read from disk on every
-// call, so a request written by one process (the MCP server) is seen at once by
-// another (the dev server).
+// The latest reviews of the bound project's design, held per checkout in its
+// .wai/.local/ folder (kept out of git by .wai/.gitignore): the latest human
+// approval (reviews/human.yaml), the latest agent review (reviews/agent.yaml),
+// and the address a running `wairon dev` server announces in dev-server.json.
+// Read from disk on every call, so a review written by one process (the MCP
+// server) is seen at once by another (the dev server).
 // ---------------------------------------------------------------------------
 
 const IGNORE_LINE = '.local/';
@@ -21,8 +21,8 @@ function localDir(...segments: string[]): string {
   return aiDir('.local', ...segments);
 }
 
-function requestFile(id: string): string {
-  return localDir('reviews', `${id.replace(/[^A-Za-z0-9._-]/g, '_')}.yaml`);
+function reviewFile(by: ApprovalApprover): string {
+  return localDir('reviews', by === 'agent' ? 'agent.yaml' : 'human.yaml');
 }
 
 function announcementFile(): string {
@@ -38,11 +38,13 @@ function readOrNull(file: string): string | null {
   }
 }
 
-/** Parse one stored request; null when it is not one. */
-function parseRequest(text: string): ReviewRequest | null {
+/** Parse one stored review; null when it is not one. */
+function parseReview(text: string): DesignReview | null {
   try {
-    const value = parseYaml(text) as ReviewRequest | null;
-    return value && typeof value === 'object' && typeof value.id === 'string' && typeof value.status === 'string' ? value : null;
+    const v = parseYaml(text) as DesignReview | null;
+    const ok = v && typeof v === 'object' && typeof v.stateId === 'string' && v.specs && typeof v.specs === 'object'
+      && (v.by === 'human' || v.by === 'agent') && typeof v.verdict === 'string' && v.reviewer && typeof v.reviewer.id === 'string';
+    return ok ? v : null;
   } catch {
     return null;
   }
@@ -59,36 +61,17 @@ function isAlive(pid: number): boolean {
 }
 
 export class ReviewStore {
-  /** Write one request to .wai/.local/reviews/<id>.yaml, with the .wai/.gitignore line that keeps .local/ out of git. */
-  save(request: ReviewRequest): void {
+  /** Keep one review as the latest of its kind, with the .wai/.gitignore line that keeps .local/ out of git. */
+  save(review: DesignReview): void {
     files.ensureDir(localDir('reviews'));
     this.ignoreLocal();
-    files.writeText(requestFile(request.id), serializeYaml(request));
+    files.writeText(reviewFile(review.by), serializeYaml(review));
   }
 
-  /** One request by id, or null. */
-  load(id: string): ReviewRequest | null {
-    const text = readOrNull(requestFile(id));
-    return text === null ? null : parseRequest(text);
-  }
-
-  /** Every request, newest first; an unreadable file is skipped. */
-  list(): ReviewRequest[] {
-    const dir = localDir('reviews');
-    let names: string[];
-    try {
-      names = files.list(dir);
-    } catch {
-      return [];
-    }
-    const found: ReviewRequest[] = [];
-    for (const name of names) {
-      if (!name.endsWith('.yaml')) continue;
-      const text = readOrNull(path.join(dir, name));
-      const request = text === null ? null : parseRequest(text);
-      if (request) found.push(request);
-    }
-    return found.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : a.requestedAt > b.requestedAt ? -1 : 0));
+  /** The latest review of one kind, or null (absent, unreadable or unparsable). */
+  latest(by: ApprovalApprover): DesignReview | null {
+    const text = readOrNull(reviewFile(by));
+    return text === null ? null : parseReview(text);
   }
 
   /** Record where the dev server serves this project. */
@@ -129,7 +112,7 @@ export class ReviewStore {
     const held = readOrNull(file);
     if (held !== null && held.split(/\r?\n/).some((l) => l.trim() === IGNORE_LINE)) return;
     const body = held === null
-      ? `# Machine-local state (review requests, the dev server's address): never committed.\n${IGNORE_LINE}\n`
+      ? `# Machine-local state (reviews, the dev server's address): never committed.\n${IGNORE_LINE}\n`
       : `${held}${held === '' || held.endsWith('\n') ? '' : '\n'}${IGNORE_LINE}\n`;
     files.writeText(file, body);
   }

@@ -30,16 +30,6 @@ methods:
     calls:
       - files_adapter.statOrNull
       - files_adapter.readText
-  - name: hasBranch
-    narrative: []
-    detail: intent
-    intent: >-
-      Resolve the git folder as head does and answer whether refs/heads/<branch> exists as a loose
-      ref file or a packed-refs line (in the git folder or a worktree's common folder). No git
-      checkout, or a read that fails, answers false.
-    calls:
-      - files_adapter.statOrNull
-      - files_adapter.readText
 status: complete
 createdAt: '2026-11-10T18:57:20.233Z'
-updatedAt: '2026-11-27T22:50:47.798Z'
+updatedAt: '2026-12-03T17:12:08.540Z'

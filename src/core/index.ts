@@ -49,7 +49,7 @@ export * from './rules/index.js';
 // and sdd_host all read through these Portals and none of them may import
 // ../core/specs.js.
 //
-// spec_tree_portal: every read of the tree (loadSystemSpec … specPathsInScope).
+// spec_tree_portal: every read of the tree (loadSystemSpec … snapshotSpecFiles).
 // spec_store_portal: the raw, UNGATED writes — saveSpec, deleteSpec,
 // updateSpec and moveMethods — published to
 // the authoring seam alone, which gates every authored write before it lands
@@ -89,7 +89,6 @@ export {
   updateSpec,
   moveMethods,
   dryRunSerializeSpecs,
-  specPathsInScope,
   buildProjectGraph,
   resolveChainingParent,
   resolveSubprojectForNamespace,
@@ -631,15 +630,18 @@ export type { SyncResult } from './context.js';
 export { getStatusReport } from './status.js';
 export type { StatusDecor, StatusOptions, StatusReport } from './status.js';
 
-// approval_portal requestReview … withdrawDevServer — the review handshake between an agent and the human.
+// approval_portal approvalSettings … withdrawDevServer — the approval settings and the reviews of the design.
 export {
-  requestReview,
-  reviewStatus,
-  pendingReviews,
-  decideReview,
-  withdrawReview,
+  approvalSettings,
+  configureApproval,
+  approveDesign,
+  recordAgentReview,
+  lockReadiness,
+  changedSinceReview,
   announceDevServer,
   withdrawDevServer,
-  reviewBranchConflict,
 } from './reviews.js';
-export type { ReviewStatus, ReviewNote, ReviewDecision, ReviewRequest, ReviewReceipt, ReviewBranchConflict } from './reviews.js';
+export type {
+  ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
+  ReviewVerdict, DesignReview, LockReadiness, ReviewBaselineDiff,
+} from './reviews.js';

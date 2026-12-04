@@ -142,14 +142,11 @@ methods:
       Capture the CURRENT spec tree as approved: one content digest per spec file, keyed by path
       relative to the project root. A chained child's own specs are excluded. Records a decision;
       the caller is responsible for having gated it, and persists it on the lock record.
-    signature: 'captureApprovedSpecs(root?: string, scope?: ApprovalScope): map<string, string>'
+    signature: 'captureApprovedSpecs(root?: string): map<string, string>'
     returns: map<string, string>
     params:
       - name: root
         type: string
-        optional: true
-      - name: scope
-        type: ApprovalScope
         optional: true
   - name: loadProjectConfig
     description: >-
@@ -333,43 +330,6 @@ methods:
         description: >-
           Paths whose packs are not another pack: the install's own target, its source or staging
           folder.
-  - name: pendingReviews
-    description: 'Forward to the core approval portal: the served project''s pending review requests.'
-    signature: 'pendingReviews(): list<ReviewRequest>'
-    returns: list<ReviewRequest>
-    params: []
-    effect: write
-  - name: decideReview
-    description: 'Forward to the core approval portal: the human''s answer to a review request.'
-    signature: >-
-      decideReview(id: string, outcome: ReviewStatus, comment?: string, notes?: list<ReviewNote>):
-      ReviewRequest
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-      - name: outcome
-        type: ReviewStatus
-        description: approved, changes_requested or locked
-      - name: comment
-        type: string
-        description: The reviewer's comment
-        optional: true
-      - name: notes
-        type: list<ReviewNote>
-        description: Notes pinned to specs
-        optional: true
-    effect: write
-  - name: reviewStatus
-    description: 'Forward to the core approval portal: one review request, brought up to date.'
-    signature: 'reviewStatus(id: string): ReviewRequest'
-    returns: ReviewRequest
-    params:
-      - name: id
-        type: string
-        description: The request id
-    effect: write
   - name: approvalVerdict
     description: >-
       Forward to approval_portal.approvalVerdict: what the lock says about the bound tree as it
@@ -384,8 +344,48 @@ methods:
     returns: list<family_member>
     params: []
     effect: read
+  - name: approvalSettings
+    description: >-
+      Forward to the core approval portal: the approval settings in force for the bound project on
+      this machine.
+    signatureFrom: approval_portal.approvalSettings
+    effect: read
+  - name: configureApproval
+    description: 'Forward to the core approval portal: change the approval settings (the local dev page only).'
+    signatureFrom: approval_portal.configureApproval
+    effect: write
+  - name: approveDesign
+    description: >-
+      Forward to the core approval portal: record the human's approval of the design as it stands,
+      naming the hosted principal who approved as the reviewer.
+    signatureFrom: approval_portal.approveDesign
+    effect: write
+  - name: lockReadiness
+    description: >-
+      Forward to the core approval portal: whether an agent may lock the design as it stands, under
+      the hosted settings the caller passes.
+    signatureFrom: approval_portal.lockReadiness
+    effect: read
+  - name: changedSinceReview
+    description: 'Forward to the core approval portal: what changed since a human last approved or locked.'
+    signatureFrom: approval_portal.changedSinceReview
+    effect: read
+  - name: loadComponentSpecs
+    description: 'Forward to the core spec tree portal: every component spec of the bound tree.'
+    signatureFrom: spec_tree_portal.loadComponentSpecs
+    effect: read
+  - name: loadImplementationSpecs
+    description: 'Forward to the core spec tree portal: every implementation spec of the bound tree.'
+    signatureFrom: spec_tree_portal.loadImplementationSpecs
+    effect: read
+  - name: recordAgentReview
+    description: >-
+      Forward to the core approval portal: record an agent reviewer's verdict on the design as it
+      stands, under the settings the caller passes (a hosted instance's).
+    signatureFrom: approval_portal.recordAgentReview
+    effect: write
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-11-12T21:50:01.481Z'
+updatedAt: '2026-12-03T20:11:46.235Z'
