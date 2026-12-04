@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   agentReviewLine, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
   approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
-  settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
+  fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
 import type { DevReviewState } from '../../web/src/types.js';
@@ -45,9 +45,52 @@ describe('dev cockpit action bar', () => {
   });
   it('offers Approve (review) for a moved design no one approved, and says who locked and what moved', () => {
     const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml', '+ .wai/specs/types/t.yaml']), reviewState());
-    expect(s).toMatchObject({ show: true, action: 'approve' });
-    expect(s.line).toContain('by Robbe');
-    expect(s.line).toContain('2 specs changed');
+    expect(s).toMatchObject({ show: true, action: 'review' });
+    expect(s.line).toContain('A human has not approved');
+  });
+  it('says what is missing under approver agent even when a human approved: Review, never Lock', () => {
+    const agentSettings = { ...settings, approver: 'agent' as const, agentReview: true };
+    const r = reviewState({ settings: agentSettings, approval: approvedReview, missing: ['An agent review is missing.', 'x'] });
+    expect(designApproved(r)).toBe(false);
+    expect(offersApprove(r)).toBe(false);
+    const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), r);
+    expect(s).toMatchObject({ show: true, action: 'review' });
+    expect(s.line).toContain('An agent review is missing. (and 1 more)');
+    expect(s.line).not.toContain('Approved');
+    expect(missingLine(reviewState({ missing: [] }))).toBe('');
+  });
+  it('offers Approve only to a human approver with no approval yet', () => {
+    expect(offersApprove(reviewState())).toBe(true);
+    expect(offersApprove(reviewState({ approval: approvedReview }))).toBe(false);
+    expect(offersApprove(reviewState({ ready: true, missing: [] }))).toBe(false);
+  });
+  it('names drifted members on an unmoved root and offers no Lock for them', () => {
+    const a: DevApprovalData = { ...clean, members: [{ key: 'svc', alias: 'svc', state: 'drifted' }] };
+    const s = barState(a);
+    expect(s).toMatchObject({ show: true, action: 'none' });
+    expect(s.line).toBe('Member project svc changed since its approval.');
+    expect(barState({ ...a, members: [{ key: 'n', state: 'never' }] }).line).toBe('Member project n is not approved.');
+    expect(s.line).not.toContain('Lock');
+    const own = barState({ ...a, verdict: { text: 'x', drifted: true, moved: [] } }, reviewState());
+    expect(own.action).toBe('review');
+    expect(own.line).toContain('svc');
+    expect(barState({ ...a, ratified: false }).action).toBe('ratify');
+  });
+  it('renders field changes: before -> after per kind, short vs long, absent as a whole', () => {
+    const fields = { '.wai/specs/components/a_comp.yaml': [
+      { path: 'description', change: 'set' as const, before: 'old', after: 'new' },
+      { path: 'tags', change: 'added' as const, after: ['x'] },
+      { path: 'notes', change: 'cleared' as const, before: 'z'.repeat(100) },
+    ] };
+    const r = reviewState({}, { baseline: 'approval', since: null, diff: null, fields });
+    const [a] = parseMoved(['~ .wai/specs/components/a_comp.yaml']);
+    const rows = fieldChangesOf(r, a)!.map(fieldChangeRow);
+    expect(rows[0]).toMatchObject({ path: 'description', change: 'set', before: { text: '"old"' }, after: { text: '"new"' }, long: false });
+    expect(rows[1]).toMatchObject({ before: null, after: { text: '["x"]' } });
+    expect(rows[2]).toMatchObject({ before: { long: true }, after: null, long: true });
+    expect(fieldChangesOf(reviewState(), a)).toBeUndefined();
+    const byId = reviewState({}, { baseline: 'approval', since: null, diff: null, fields: { a_comp: fields['.wai/specs/components/a_comp.yaml'] } });
+    expect(fieldChangesOf(byId, a)).toHaveLength(3);
   });
   it('says the agent locks an approved design and still offers Lock', () => {
     const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), reviewState({ approval: approvedReview, ready: true, missing: [] }));
@@ -55,7 +98,7 @@ describe('dev cockpit action bar', () => {
     expect(s.line).toContain('the agent locks it');
   });
   it('offers Approve when there is no lock at all', () => {
-    expect(barState({ approved: false, verdict: { text: '', drifted: false } })).toMatchObject({ show: true, action: 'approve' });
+    expect(barState({ approved: false, verdict: { text: '', drifted: false } })).toMatchObject({ show: true, action: 'review' });
   });
   it('marks an agent lock unratified and offers Lock to ratify', () => {
     const a: DevApprovalData = { ...clean, ratified: false };
@@ -70,10 +113,10 @@ describe('dev cockpit action bar', () => {
     expect(offersLockInPlace(drifted([]))).toBe(true);
     expect(offersLockInPlace({ approved: false, verdict: { text: '', drifted: false } })).toBe(true);
   });
-  it('treats a human approval, or a ready lock, as approved', () => {
+  it('treats only a ready lock as approved, whatever human approval exists', () => {
     expect(designApproved(undefined)).toBe(false);
     expect(designApproved(reviewState())).toBe(false);
-    expect(designApproved(reviewState({ approval: approvedReview }))).toBe(true);
+    expect(designApproved(reviewState({ approval: approvedReview }))).toBe(false);
     expect(designApproved(reviewState({ ready: true, missing: [] }))).toBe(true);
   });
 });
@@ -166,7 +209,7 @@ describe('dev cockpit changes and member projects', () => {
   });
   it('shows the bar for a drifted member of an approved design', () => {
     const s = barState(withMembers(clean, [member('drifted')]));
-    expect(s).toMatchObject({ show: true, action: 'lock' });
+    expect(s).toMatchObject({ show: true, action: 'none' });
     expect(s.line).toContain('svc');
     expect(barState(withMembers(clean, [member('approved')])).show).toBe(false);
   });

@@ -8,8 +8,9 @@ import {
   changedSinceReview,
   configureApproval,
   lockReadiness,
+  fieldLines,
 } from './adapters/core.js';
-import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness } from '../core/index.js';
+import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
 
 // ---------------------------------------------------------------------------
 // `wairon review [approve]` and `wairon approval` (cli_runner runReview /
@@ -38,17 +39,22 @@ function currentIdentity(): string {
   return `${id.algorithm}:${id.digest}`;
 }
 
-function levelWords(level: string): string {
-  return level === 'project' ? 'this project' : level === 'machine' ? 'this machine' : 'the default';
+function levelWords(level: string, root?: string): string {
+  if (level === 'project') return 'this project';
+  if (level === 'family') return `the family project at ${root ?? 'an enclosing folder'}`;
+  return level === 'machine' ? 'this machine' : 'the default';
 }
 
 function printSettings(settings: ApprovalSettings): void {
-  logger.info(`approver: ${settings.approver} (from ${levelWords(settings.approverFrom)})`);
-  logger.info(`agent review: ${settings.agentReview ? 'on' : 'off'} (from ${levelWords(settings.agentReviewFrom)})`);
+  logger.info(`approver: ${settings.approver} (from ${levelWords(settings.approverFrom, settings.approverRoot)})`);
+  logger.info(`agent review: ${settings.agentReview ? 'on' : 'off'} (from ${levelWords(settings.agentReviewFrom, settings.agentReviewRoot)})`);
 }
 
-function printKind(mark: string, paths: string[]): void {
-  for (const p of paths.slice(0, LIST_LIMIT)) logger.info(`  ${mark} ${p}`);
+function printKind(mark: string, paths: string[], since?: ReviewBaselineDiff): void {
+  for (const p of paths.slice(0, LIST_LIMIT)) {
+    logger.info(`  ${mark} ${p}`);
+    if (since) for (const line of fieldLines(since, p)) logger.info(line);
+  }
   if (paths.length > LIST_LIMIT) logger.info(`  … and ${paths.length - LIST_LIMIT} more ${mark}`);
 }
 
@@ -90,7 +96,7 @@ export async function runReview(action?: string): Promise<void> {
     const diff = since.diff;
     if (diff.added.length + diff.changed.length + diff.removed.length === 0) logger.info('  no spec has changed.');
     printKind('+', diff.added);
-    printKind('~', diff.changed);
+    printKind('~', diff.changed, since);
     printKind('-', diff.removed);
   }
   logger.blank();

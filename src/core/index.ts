@@ -640,6 +640,8 @@ export {
   changedSinceReview,
   announceDevServer,
   withdrawDevServer,
+  // review_baseline_diff.fieldLines: the value's own formatting travels with the type, as diffSize does.
+  fieldLines,
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,

@@ -922,7 +922,12 @@ button.change-item:hover { background: var(--hover); }
 .change-item.is-removed { color: var(--ink-dim); cursor: default; }
 .change-item.is-removed .change-name { text-decoration: line-through; }
 .change-folder { font-size: 11px; }
-.change-row { display: flex; align-items: center; gap: 6px; }
+.change-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.field-changes { flex-basis: 100%; margin: 0 0 4px 18px; padding: 0; list-style: none; font-size: 12px; }
+.field-change { display: block; overflow-wrap: anywhere; }
+.field-path, .field-value { font-family: var(--mono, monospace); font-size: 11px; }
+.field-value pre { margin: 2px 0; max-height: 160px; overflow: auto; }
+.approval-focus { outline: none; }
 .change-row .change-item { flex: 1; min-width: 0; }
 .copy-ref { font-size: 11px; opacity: .75; }
 .copy-ref:hover { opacity: 1; }

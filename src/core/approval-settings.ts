@@ -19,7 +19,7 @@ import { files } from '../io/index.js';
 export type ApprovalApprover = 'human' | 'agent';
 
 /** The level an approval setting was taken from, narrowest first. */
-export type ApprovalSettingsLevel = 'project' | 'instance' | 'machine' | 'default';
+export type ApprovalSettingsLevel = 'project' | 'family' | 'instance' | 'machine' | 'default';
 
 /** The approval settings in force for one project on this machine, each with the level it came from. */
 export interface ApprovalSettings {
@@ -31,6 +31,10 @@ export interface ApprovalSettings {
   agentReview: boolean;
   /** The level `agentReview` was taken from. */
   agentReviewFrom: ApprovalSettingsLevel;
+  /** The root of the project whose override supplied `approver` (project or family level, local only). */
+  approverRoot?: string;
+  /** The root of the project whose override supplied `agentReview` (project or family level, local only). */
+  agentReviewRoot?: string;
 }
 
 /** The approval settings one level states: a field left out takes the next wider level's value. */

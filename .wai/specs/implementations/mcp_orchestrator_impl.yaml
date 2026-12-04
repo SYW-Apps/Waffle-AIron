@@ -765,8 +765,9 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 9
         description: >-
-          Read what changed since a human last approved or locked the design: the baseline and the
-          specs added, changed and removed since it
+          Read what changed since a human last approved or locked the design: the baseline, the
+          specs added, changed and removed since it, and the fields that changed in each changed
+          spec whose approved view this checkout keeps
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: changedSinceReview
@@ -774,8 +775,11 @@ methods:
         description: >-
           Read the lock readiness of that identity, for a Review section: the project id and the
           identity under review, the approval settings, the baseline with the changed specs (the
-          reviewer's work list, each spec read with sdd_get_spec), the agent review's verdict and
-          findings when there is one, and what the lock still needs; in the summary too
+          reviewer's work list, each spec read with sdd_get_spec), under each changed spec the paths
+          of its changed fields with their change (a long list cut with a count of the rest; a spec
+          without kept fields says it changed as a whole), the agent review's verdict and findings
+          when there is one, and what the lock still needs; in the summary too, without the field
+          lines
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -1348,4 +1352,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-03T20:02:15.759Z'
+updatedAt: '2026-12-04T00:28:09.093Z'

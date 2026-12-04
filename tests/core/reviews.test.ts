@@ -75,6 +75,11 @@ function changeDesign(): void {
   invalidateSpecCache();
 }
 
+function changeDesign2(): void {
+  updateSpec('component', 'worker', { description: 'a worker component, changed again' });
+  invalidateSpecCache();
+}
+
 describe('approval settings and reviews', () => {
   let root: string;
   let configDir: string;
@@ -105,7 +110,7 @@ describe('approval settings and reviews', () => {
       portal.configureApproval('machine', { approver: 'agent', agentReview: true });
       expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
       portal.configureApproval('project', { agentReview: false });
-      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project' });
+      expect(portal.approvalSettings()).toEqual({ approver: 'agent', approverFrom: 'machine', agentReview: false, agentReviewFrom: 'project', agentReviewRoot: expect.any(String) });
       // Another project root sees only the machine default.
       expect(portal.approvalSettings(path.join(root, 'elsewhere'))).toMatchObject({ approverFrom: 'machine', agentReview: true, agentReviewFrom: 'machine' });
     });
@@ -117,11 +122,39 @@ describe('approval settings and reviews', () => {
       expect(portal.approvalSettings()).toMatchObject({ approver: 'agent', agentReview: true });
       // reset with one field: the other falls back to the wider level.
       expect(portal.configureApproval('project', { approver: 'human' }, true)).toEqual({
-        approver: 'human', approverFrom: 'project', agentReview: false, agentReviewFrom: 'default',
+        approver: 'human', approverFrom: 'project', approverRoot: expect.any(String), agentReview: false, agentReviewFrom: 'default',
       });
       // reset with nothing: the override is gone.
       expect(portal.configureApproval('project', {}, true)).toMatchObject({ approverFrom: 'default', agentReviewFrom: 'default' });
       expect(new ApprovalSettingsStore().load().projects).toEqual({});
+    });
+
+    it('lets a member project without its own setting follow the nearest family project stating it', () => {
+      root = project();
+      const member = path.join(root, 'core');
+      fs.mkdirSync(path.join(member, '.wai', 'specs'), { recursive: true });
+      fs.writeFileSync(path.join(member, '.wai', 'project.yaml'), JSON.stringify({ schemaVersion: '1.0.0', name: 'core', projectType: 'backend', rules: {}, createdAt: now, updatedAt: now }));
+      const config = JSON.parse(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as Record<string, unknown>;
+      fs.writeFileSync(path.join(root, '.wai', 'project.yaml'), JSON.stringify({ ...config, members: { core: 'core' } }));
+      portal.configureApproval('machine', { approver: 'human' });
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const familyRoot = portal.approvalSettings().approverRoot;
+      // The member states nothing: both fields come from the family root, which it names.
+      expect(portal.approvalSettings(member)).toEqual({
+        approver: 'agent', approverFrom: 'family', approverRoot: familyRoot,
+        agentReview: true, agentReviewFrom: 'family', agentReviewRoot: familyRoot,
+      });
+      // The member's own setting wins for its field; the other still follows the family.
+      portal.configureApproval('project', { agentReview: false }, false, member);
+      expect(portal.approvalSettings(member)).toMatchObject({ approverFrom: 'family', agentReview: false, agentReviewFrom: 'project' });
+      // A folder no project declares as its member sees only the machine default.
+      expect(portal.approvalSettings(path.join(root, 'elsewhere'))).toMatchObject({ approver: 'human', approverFrom: 'machine' });
+    });
+
+    it('names where agent review was read when it refuses an agent review', () => {
+      root = project();
+      portal.configureApproval('project', { agentReview: false });
+      expect(() => portal.recordAgentReview(identity(), 'reviewer', 'session', 'approved')).toThrow(/agent review is off, from this project's own setting/);
     });
 
     it('refuses the default level', () => {
@@ -263,8 +296,63 @@ describe('approval settings and reviews', () => {
   describe('changedSinceReview', () => {
     it('answers no baseline before any approval or lock', () => {
       root = project();
-      expect(portal.changedSinceReview()).toEqual({ since: null, baseline: null, diff: null });
+      expect(portal.changedSinceReview()).toEqual({ since: null, baseline: null, diff: null, fields: null });
     });
+
+    it('carries the changed fields of a changed spec, against the approval and against the lock', () => {
+      root = project();
+      portal.approveDesign(identity());
+      changeDesign();
+      const since = portal.changedSinceReview();
+      const key = Object.keys(since.fields ?? {}).find((p) => p.includes('worker'))!;
+      expect(since.fields![key]).toEqual([
+        expect.objectContaining({ path: 'description', change: 'set', before: expect.stringContaining('a worker component'), after: expect.stringContaining('changed') }),
+      ]);
+      lock('2999-01-01T00:00:00Z');
+      changeDesign2();
+      const afterLock = portal.changedSinceReview();
+      expect(afterLock.baseline).toBe('lock');
+      expect(afterLock.fields![key].map((c) => c.path)).toEqual(['description']);
+    });
+
+    it('has no entry for a changed spec whose approved view is not kept', () => {
+      root = project();
+      portal.approveDesign(identity());
+      changeDesign();
+      fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
+      const since = portal.changedSinceReview();
+      expect(since.diff?.changed.some((p) => p.includes('worker'))).toBe(true);
+      expect(since.fields).toEqual({});
+    });
+  });
+
+  describe('a human lock as the approval', () => {
+    const agentLock = (): void => {
+      writeLockRecord({
+        stateId: computeApprovalId(), lockedAt: '2026-09-12T08:00:00Z', lockedBy: { id: 'bot', source: 'agent' },
+        validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
+        specs: captureApprovedSpecs(), format: 4, parts: {},
+      });
+    };
+
+    it('stands as the human approval of exactly its identity when no review is kept', () => {
+      root = project();
+      lock();
+      const ready = portal.lockReadiness(identity());
+      expect(ready.ready).toBe(true);
+      expect(ready.approval?.reviewer.id).toContain('locker');
+      changeDesign();
+      expect(portal.lockReadiness(identity())).toMatchObject({ ready: false, approval: null });
+    });
+
+    it('is not an agent\'s unratified lock', () => {
+      root = project();
+      agentLock();
+      expect(portal.lockReadiness(identity())).toMatchObject({ ready: false, approval: null });
+    });
+  });
+
+  describe('changedSinceReview baselines', () => {
 
     it('takes the human approval as the baseline and shows what moved since it', () => {
       root = project();

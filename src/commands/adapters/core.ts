@@ -16,6 +16,7 @@ export {
   approveDesign,
   lockReadiness,
   changedSinceReview,
+  fieldLines,
   loadSystemSpec,
   createMember,
   moveMember,

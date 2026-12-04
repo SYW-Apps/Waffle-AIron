@@ -4467,6 +4467,11 @@ var MODEL = __MODEL_JSON__;
   }
   function rebuild(fit) {
     pinnedProxy = null;
+    // The flow animation holds the focused element sets of the view being torn
+    // down: stop it before the elements go, or its dots replay on whatever
+    // lines of the new view share those edge ids. A selection that survives the
+    // rebuild re-applies its own focus below.
+    if (typeof edgeOverlay !== 'undefined' && edgeOverlay) edgeOverlay.stopFlow();
     cy.batch(function () {
       cy.elements().remove();
       cy.add(buildElements());

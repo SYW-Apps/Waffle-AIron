@@ -34,10 +34,37 @@ methods:
         targetMethod: load
       - stepNumber: 3
         description: >-
-          Take each field from the project's override, else the machine default, else the built-in
-          default (approver human, agent review off), recording the level each came from
+          Take each field the project's own override states (level project, naming this project's
+          root); the project's root is the current root
         type: local
       - stepNumber: 4
+        description: While a field is still unstated, walk up the family
+        type: loop
+        condition: a field is still unstated
+        loopKind: while
+        endStep: 7
+      - stepNumber: 5
+        description: Find the project that declares the current root as its member
+        type: call
+        targetComponent: spec_loader
+        targetMethod: findChainingParent
+      - stepNumber: 6
+        description: Was an enclosing project found?
+        type: branch
+        condition: a parent declares the current root as a member
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Take each still-unstated field the parent's override states (level family, naming the
+          parent's root); the parent's root becomes the current root
+        type: local
+      - stepNumber: 8
+        label: fallback
+        description: >-
+          Take each field still unstated from the machine default, else the built-in default
+          (approver human, agent review off), recording the level each came from
+        type: local
+      - stepNumber: 9
         description: Return the settings in force
         type: return
         outcome: the settings
@@ -164,17 +191,28 @@ methods:
         targetMethod: latest
       - stepNumber: 4
         description: >-
-          Keep each only when it names the identity given, noting when the agent review was recorded
-          by the session asking (a subagent's review: reported beside its findings, still counted)
-        type: local
+          Read the lock record, whose signature is a human approval when a human locked exactly this
+          identity
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: approvalRecord
       - stepNumber: 5
+        description: >-
+          Keep each only when it names the identity given, noting when the agent review was recorded
+          by the session asking (a subagent's review: reported beside its findings, still counted).
+          A lock record of exactly this identity locked by a human (not an agent's unratified lock)
+          stands as the human approval when no review of it is kept: the lock is the human's
+          signature, so a project locked before reviews existed, or on another machine, needs no
+          fresh approval for a design that has not moved
+        type: local
+      - stepNumber: 6
         description: >-
           Look up the dev server announced for this project, so a missing human approval can point
           at the page that takes it
         type: call
         targetComponent: review_store
         targetMethod: devServer
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Name what is missing: under approver human, a human approval of this identity (a human
           approval of an earlier identity says the design moved since it and asks for a new one,
@@ -183,7 +221,7 @@ methods:
           a subagent, or to a fresh session in this project; one asking for changes: quoting its
           findings, fix them and ask for a new review)
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Return ready when nothing is missing, with the settings, the reviews kept and the missing
           sentences
@@ -217,25 +255,35 @@ methods:
         description: Is the lock the baseline?
         type: branch
         condition: the lock record is the newer
-        onFalseStep: 9
+        onFalseStep: 10
       - stepNumber: 7
         description: Compare the tree with the lock record
         type: call
         targetComponent: approval_comparison
         targetMethod: diffAgainstApproval
       - stepNumber: 8
-        description: Answer the lock as the baseline with the diff
+        description: Read which fields of each changed spec moved since the lock, against the record's digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: fieldChanges
+      - stepNumber: 9
+        description: Answer the lock as the baseline with the diff and the field changes
         type: return
         outcome: changed since the lock
-      - stepNumber: 9
+      - stepNumber: 10
         description: Compare the tree with the approval's digests
         type: call
         targetComponent: approval_comparison
         targetMethod: diffAgainstSpecs
-      - stepNumber: 10
-        description: Answer the approval as the baseline with the diff
+      - stepNumber: 11
+        description: Read which fields of each changed spec moved since the approval, against its digests
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: fieldChanges
+      - stepNumber: 12
+        description: Answer the approval as the baseline with the diff and the field changes
         type: return
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-03T20:01:50.160Z'
+updatedAt: '2026-12-04T08:25:39.450Z'

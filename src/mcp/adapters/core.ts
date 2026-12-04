@@ -65,5 +65,7 @@ export {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  // review_baseline_diff.fieldLines: the Review section's lines under a changed spec.
+  fieldLines,
   approvalRecord,
 } from '../../core/index.js';

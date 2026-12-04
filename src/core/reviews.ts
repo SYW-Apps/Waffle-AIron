@@ -1,14 +1,16 @@
 import * as path from 'path';
 import {
-  approvalRecord, captureApprovedSpecs, diffAgainstApproval, diffAgainstSpecs, type ApprovalDiff,
+  approvalRecord, captureApprovedSpecs, diffAgainstApproval, diffAgainstSpecs, fieldChanges, type ApprovalDiff,
 } from './approval.js';
+import { findChainingParent, type SpecChange } from './specs.js';
 import { localApprover } from './approver.js';
 import { ReviewStore } from './review-store.js';
 import {
   ApprovalSettingsStore,
   type ApprovalApprover, type ApprovalSettings, type ApprovalSettingsLevel, type ApprovalSettingsOverride,
 } from './approval-settings.js';
-import { approvalStamp, describeApprover, type ApproverIdentity } from '../models/lock.js';
+import { approvalStamp, describeApprover, lockRatified, type ApproverIdentity } from '../models/lock.js';
+import type { LockRecord } from './lockfile.js';
 import { getProjectRoot } from '../utils/fs.js';
 
 // ---------------------------------------------------------------------------
@@ -71,6 +73,36 @@ export interface ReviewBaselineDiff {
   baseline: 'approval' | 'lock' | null;
   /** The specs added, changed and removed since the baseline; null when there is no baseline. */
   diff: ApprovalDiff | null;
+  /**
+   * For each changed spec whose approved design view is kept on this checkout,
+   * the fields that moved since the baseline; a spec with none kept is absent
+   * (it shows as changed as a whole). Null when there is no baseline.
+   */
+  fields: Record<string, SpecChange[]> | null;
+}
+
+/**
+ * review_baseline_diff.fieldLines — the lines a review surface prints under one
+ * changed spec: each changed field's path, its change and a short before/after,
+ * the first `limit` of them and then how many more. A changed spec whose
+ * approved view is not kept here reads as changed as a whole. The value
+ * object's own formatting, realized as a free function over the value (as
+ * diffSize is over ApprovalDiff), so the CLI and the MCP status print the same
+ * lines.
+ */
+export function fieldLines(d: ReviewBaselineDiff, spec: string, limit = 12): string[] {
+  const indent = '    ';
+  const changes = d.fields?.[spec];
+  if (!changes) return [`${indent}(changed as a whole: no approved view kept on this checkout)`];
+  const short = (s: string): string => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
+  const lines = changes.slice(0, limit).map((c) => {
+    const detail = c.before !== undefined && c.after !== undefined
+      ? `: ${short(c.before)} -> ${short(c.after)}`
+      : c.after !== undefined ? `: ${short(c.after)}` : c.before !== undefined ? ` (was ${short(c.before)})` : '';
+    return `${indent}${c.path} [${c.change}]${detail}`;
+  });
+  if (changes.length > limit) lines.push(`${indent}… ${changes.length - limit} more`);
+  return lines;
 }
 
 /** An error carrying a finding code the caller can match. */
@@ -102,6 +134,15 @@ function level(projectValue: unknown, machineValue: unknown): ApprovalSettingsLe
   return 'default';
 }
 
+/** Where a setting came from, in words: the level, and the project root its override was read at. */
+function settingsOrigin(from: ApprovalSettingsLevel, root: string | undefined): string {
+  if (from === 'project') return `this project's own setting${root ? ` (${root})` : ''}`;
+  if (from === 'family') return `the family project at ${root ?? 'an enclosing folder'}`;
+  if (from === 'machine') return "this machine's default";
+  if (from === 'instance') return "the instance's default";
+  return 'the built-in default';
+}
+
 export class ReviewOrchestrator {
   constructor(
     private readonly store: ReviewStore = new ReviewStore(),
@@ -120,17 +161,38 @@ export class ReviewOrchestrator {
 
   /** The approval settings in force for a project on this machine: the project's override, else the machine default, else the built-in default. */
   settings(root?: string): ApprovalSettings {
+    // Step 1.
     const key = settingsKey(root);
+    // Step 2.
     const file = this.settingsStore.load();
-    const project: ApprovalSettingsOverride | undefined = Object.entries(file.projects).find(([root]) => root === key)?.[1];
+    const overrideAt = (k: string): ApprovalSettingsOverride | undefined => file.projects[k];
+    // Step 3: the project's own override.
+    const own = overrideAt(key);
+    let approver: { value: ApprovalApprover; from: ApprovalSettingsLevel; root: string } | undefined =
+      own?.approver !== undefined ? { value: own.approver, from: 'project', root: key } : undefined;
+    let agentReview: { value: boolean; from: ApprovalSettingsLevel; root: string } | undefined =
+      own?.agentReview !== undefined ? { value: own.agentReview, from: 'project', root: key } : undefined;
+    // Steps 4-7: while a field is unstated, walk up the family to the nearest project stating it.
+    let current = root ?? getProjectRoot();
+    for (let hops = 0; (approver === undefined || agentReview === undefined) && hops < 32; hops++) {
+      const parent = findChainingParent(current);
+      if (!parent) break;
+      const parentKey = settingsKey(parent.parentRoot);
+      const held = overrideAt(parentKey);
+      if (approver === undefined && held?.approver !== undefined) approver = { value: held.approver, from: 'family', root: parentKey };
+      if (agentReview === undefined && held?.agentReview !== undefined) agentReview = { value: held.agentReview, from: 'family', root: parentKey };
+      current = parent.parentRoot;
+    }
+    // Step 8: the machine default, else the built-in default.
     const machine = file.machine;
-    const approver = project?.approver ?? machine?.approver ?? 'human';
-    const agentReview = project?.agentReview ?? machine?.agentReview ?? false;
+    // Step 9.
     return {
-      approver,
-      approverFrom: level(project?.approver, machine?.approver),
-      agentReview,
-      agentReviewFrom: level(project?.agentReview, machine?.agentReview),
+      approver: approver?.value ?? machine?.approver ?? 'human',
+      approverFrom: approver?.from ?? level(undefined, machine?.approver),
+      ...(approver ? { approverRoot: approver.root } : {}),
+      agentReview: agentReview?.value ?? machine?.agentReview ?? false,
+      agentReviewFrom: agentReview?.from ?? level(undefined, machine?.agentReview),
+      ...(agentReview ? { agentReviewRoot: agentReview.root } : {}),
     };
   }
 
@@ -182,8 +244,8 @@ export class ReviewOrchestrator {
     if (!inForce.agentReview) {
       throw new CodedError(
         'AGENT_REVIEW_NOT_ENABLED',
-        `AGENT_REVIEW_NOT_ENABLED: the approval settings in force ask for no agent review (agent review is off, from the ${inForce.agentReviewFrom} level); `
-          + 'only the human turns it on (`wairon approval --agent-review on`, or the dev page).',
+        `AGENT_REVIEW_NOT_ENABLED: the approval settings in force ask for no agent review (agent review is off, from ${settingsOrigin(inForce.agentReviewFrom, inForce.agentReviewRoot)}); `
+          + 'only the human turns it on (`wairon approval --agent-review on` in this project or its family root, or the dev page).',
       );
     }
     const specs = captureApprovedSpecs(root);
@@ -206,7 +268,10 @@ export class ReviewOrchestrator {
     const inForce = settings ?? this.settings(root);
     const human = this.store.latest('human');
     const agent = this.store.latest('agent');
-    const approval = human && sameIdentity(human.stateId, stateId) ? human : undefined;
+    // Step 4-5: a lock record of exactly this identity locked by a human stands as the human approval when no review of it is kept.
+    const record = this.safeRecord(root);
+    const heldApproval = human && sameIdentity(human.stateId, stateId) ? human : undefined;
+    const approval = heldApproval ?? this.lockAsApproval(record, stateId);
     const agentReview = agent && sameIdentity(agent.stateId, stateId) ? agent : undefined;
     const bySession = agentReview !== undefined && session !== undefined && agentReview.session === session;
     const missing: string[] = [];
@@ -229,18 +294,42 @@ export class ReviewOrchestrator {
   changedSinceReview(root?: string): ReviewBaselineDiff {
     const human = this.store.latest('human');
     const record = approvalRecord(root);
-    if (!human && !record) return { since: null, baseline: null, diff: null };
+    if (!human && !record) return { since: null, baseline: null, diff: null, fields: null };
     const lockTime = record ? Date.parse(record.lockedAt) || 0 : -1;
     const approvalTime = human ? Date.parse(human.at) || 0 : -1;
     if (record && (!human || lockTime >= approvalTime)) {
       const diff = diffAgainstApproval(root);
-      return { since: approvalStamp(record), baseline: 'lock', diff: diff ?? null };
+      const fields = record.specs ? fieldChanges(record.specs, root) : {};
+      return { since: approvalStamp(record), baseline: 'lock', diff: diff ?? null, fields };
     }
     const approved = human as DesignReview;
     return {
       since: `${approved.at} by ${describeApprover(approved.reviewer)}`,
       baseline: 'approval',
       diff: diffAgainstSpecs(approved.specs, root),
+      fields: fieldChanges(approved.specs, root),
+    };
+  }
+
+  /** The lock record under the root, or null when there is none or it cannot be read. */
+  private safeRecord(root?: string): LockRecord | null {
+    try {
+      return approvalRecord(root);
+    } catch {
+      return null;
+    }
+  }
+
+  /** A human's lock of exactly this identity, read as the human approval it carries; null otherwise (an agent's unratified lock included). */
+  private lockAsApproval(record: LockRecord | null, stateId: string): DesignReview | undefined {
+    if (!record || !lockRatified(record) || !sameIdentity(record.stateId.digest, stateId)) return undefined;
+    return {
+      stateId,
+      specs: record.specs ?? {},
+      by: 'human',
+      reviewer: record.lockedBy,
+      verdict: 'approved',
+      at: record.lockedAt,
     };
   }
 

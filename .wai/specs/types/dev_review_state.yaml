@@ -15,7 +15,10 @@ fields:
     optional: false
   - name: changed
     type: ReviewBaselineDiff
-    description: The baseline and the specs added, changed and removed since it
+    description: >-
+      The baseline, the specs added, changed and removed since it, and the fields that changed in
+      each changed spec whose approved view is kept (the review page lists them under the spec, each
+      path with its value before and after)
     optional: false
   - name: changedComponents
     type: list<string>
@@ -32,4 +35,4 @@ fields:
 methods: []
 sourcePath: src/server/dev-commands.ts
 createdAt: '2026-12-03T17:01:55.937Z'
-updatedAt: '2026-12-03T20:14:56.642Z'
+updatedAt: '2026-12-04T00:28:11.112Z'
