@@ -19,8 +19,15 @@ fields:
     type: ApprovalDiff?
     description: The specs added, changed and removed since the baseline; none when there is no baseline
     optional: false
+  - name: fields
+    type: map<string, list<SpecChange>>?
+    description: >-
+      For each changed spec whose approved design view this checkout keeps, the fields that changed
+      since the baseline (approval_comparison.fieldChanges); a changed spec absent here shows at
+      spec level only. None when there is no baseline
+    optional: false
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: ReviewBaselineDiff
 createdAt: '2026-12-03T16:52:26.273Z'
-updatedAt: '2026-12-03T16:52:27.023Z'
+updatedAt: '2026-12-04T00:27:13.888Z'

@@ -31,6 +31,30 @@ methods:
           instead, so it is still recorded and any edit to it still shows
         type: local
       - stepNumber: 3
+        description: >-
+          Keep each spec's design view under its digest, so a later review can show which fields
+          moved since this approval
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: keep
+      - stepNumber: 4
+        description: Read the approval record under the root, whose digests are a baseline
+        type: call
+        targetComponent: lock_store
+        targetMethod: readAt
+      - stepNumber: 5
+        description: Read the latest human approval, whose digests are the other baseline
+        type: call
+        targetComponent: review_store
+        targetMethod: latest
+      - stepNumber: 6
+        description: >-
+          Drop the kept views none of them names: not this capture's, not the record's, not the
+          human approval's
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: prune
+      - stepNumber: 7
         description: Answer with the digest map to write into the record
         type: return
         outcome: captured
@@ -177,6 +201,40 @@ methods:
         description: 'Answer with the lists: added, changed, removed, unchanged and moved'
         type: return
         outcome: compared
+  - name: fieldChanges
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Digest the tree under the given root as design digests, with each spec's design view,
+          exactly as captureApprovedSpecs does
+        type: local
+      - stepNumber: 2
+        description: For each spec whose digest now differs from the approved one
+        type: loop
+        loopKind: forEach
+        over: the changed specs
+        endStep: 5
+      - stepNumber: 3
+        description: Read the approved design view kept under the approved digest
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: view
+      - stepNumber: 4
+        description: 'None kept: leave the spec out, so it shows at spec level only'
+        type: branch
+        condition: no view is kept under the approved digest
+        onTrueStep: 2
+        onFalseStep: 5
+      - stepNumber: 5
+        description: >-
+          Compare the approved view with the view now, field by field: lists matched by identity, a
+          narrative by step, values summarized, each change addressed by its dotted path as
+          sdd_update_spec reports one
+        type: local
+      - stepNumber: 6
+        description: Answer with the field changes by spec key
+        type: return
+        outcome: the field changes
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-03T17:08:50.643Z'
+updatedAt: '2026-12-04T00:27:07.821Z'

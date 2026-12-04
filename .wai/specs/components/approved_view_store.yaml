@@ -1,0 +1,21 @@
+id: approved_view_store
+name: Approved View Store
+description: >-
+  The design views of approved specs, kept so a reviewer can be shown WHICH fields of a spec changed
+  since its approval, not only that it changed. Content-addressed: each view is held under the
+  design digest it hashes to (.wai/.local/approved-views/<digest>.json, kept out of git by
+  .wai/.gitignore), so every approval and lock on this checkout adds only the views it does not hold
+  yet, and a baseline is looked up by the digest the lock record or the review already carries.
+  Local to the checkout on purpose: the record is committed and small, the views are bulky and only
+  serve the review surfaces of the machine where the design was approved; a baseline approved
+  elsewhere shows spec-level changes only. Read-through: every call reads the disk, so a view one
+  process kept is seen by another at once.
+subsystem: sdd_core
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+durability: read-through
+status: complete
+createdAt: '2026-12-04T00:26:25.394Z'
+updatedAt: '2026-12-04T00:26:25.895Z'

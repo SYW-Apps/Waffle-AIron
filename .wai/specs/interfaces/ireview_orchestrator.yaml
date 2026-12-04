@@ -133,14 +133,15 @@ methods:
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
-      of exactly this identity; under approver agent with agent review on, an approving agent review
-      of this identity; with agent review on under approver human, both; under approver agent with
-      agent review off, nothing. An agent review counts whichever session recorded it: what makes a
-      reviewer independent is a fresh context (a subagent handed only the review, or a new session),
-      which no session id can prove; the review records its session, and one recorded by the session
-      asking is reported so beside the findings. The settings are this machine's for the project
-      unless the caller passes the settings in force (a hosted instance passes its project's). Every
-      missing piece is named with how to supply it.
+      of exactly this identity (a lock record a human signed for exactly this identity stands as
+      one); under approver agent with agent review on, an approving agent review of this identity;
+      with agent review on under approver human, both; under approver agent with agent review off,
+      nothing. An agent review counts whichever session recorded it: what makes a reviewer
+      independent is a fresh context (a subagent handed only the review, or a new session), which no
+      session id can prove; the review records its session, and one recorded by the session asking
+      is reported so beside the findings. The settings are this machine's for the project unless the
+      caller passes the settings in force (a hosted instance passes its project's). Every missing
+      piece is named with how to supply it.
     signature: >-
       readiness(stateId: string, session?: string, root?: string, settings?: ApprovalSettings):
       LockReadiness
@@ -167,7 +168,9 @@ methods:
   - name: changedSinceReview
     description: >-
       What changed in the design since a human last approved it: the newer of the latest human
-      approval and the lock record is the baseline. No baseline answers no diff.
+      approval and the lock record is the baseline, with the specs added, changed and removed and,
+      for each changed spec whose approved view this checkout keeps, the fields that changed. No
+      baseline answers no diff.
     signature: 'changedSinceReview(root?: string): ReviewBaselineDiff'
     returns: ReviewBaselineDiff
     params:
@@ -178,4 +181,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-03T20:01:47.312Z'
+updatedAt: '2026-12-04T00:29:22.657Z'

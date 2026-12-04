@@ -19,7 +19,11 @@ methods:
       one-entry list as its plain string, an empty list as absent), so an approval recorded over the
       string form survives a re-save that writes the list. Keyed by the project's own spec files'
       path from its root, and each part's under `members/<alias>/<path inside the part>`. A part
-      fetched from git is digested from the cache at its pinned commit.
+      fetched from git is digested from the cache at its pinned commit. Every capture is an approval
+      about to be recorded (a lock, a human's approval, an agent's review), so it also keeps each
+      spec's design view under its digest (approved_view_store), for the field-level diff, and
+      prunes the views no baseline names any more: neither this capture, the lock record nor the
+      latest human approval.
     signature: 'captureApprovedSpecs(root?: string): map<string, string>'
     returns: map<string, string>
     params:
@@ -27,6 +31,7 @@ methods:
         type: string
         description: The project root being approved; the bound project when omitted
         optional: true
+    effect: write
   - name: diffAgainstApproval
     description: >-
       What differs between the tree as it stands and the approval on record, compared as design
@@ -110,6 +115,29 @@ methods:
         optional: true
     guarantees:
       - idempotent
+  - name: fieldChanges
+    description: >-
+      Which fields of each changed spec differ from its approved state, for a reviewer: for every
+      spec whose design digest differs from the given one and whose approved design view this
+      checkout keeps, the changes between that view and the spec's design view now, addressed by
+      dotted paths with names and step numbers as sdd_update_spec reports a write's changes (lists
+      matched by identity, a narrative by step). A changed spec whose approved view is not kept here
+      (approved on another machine, or before views were kept) is absent, so its caller shows that
+      spec's change at spec level only. Added and removed specs are absent too: the whole spec is
+      the change.
+    signature: 'fieldChanges(approved: map<string, string>, root?: string): map<string, list<SpecChange>>'
+    returns: map<string, list<SpecChange>>
+    params:
+      - name: approved
+        type: map<string, string>
+        description: The approved digests, keyed as captureApprovedSpecs keys them
+      - name: root
+        type: string
+        description: The project root to compare; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-03T17:08:19.328Z'
+updatedAt: '2026-12-04T00:26:57.130Z'

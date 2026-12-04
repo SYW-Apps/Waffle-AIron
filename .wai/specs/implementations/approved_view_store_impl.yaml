@@ -1,0 +1,56 @@
+id: approved_view_store_impl
+name: Approved View Store Implementation
+description: >-
+  src/core/approved-views.ts: one JSON file per kept design view under the bound project's
+  .wai/.local/approved-views/, named by its design digest.
+contract: iapproved_view_store
+sourcePath: src/core/approved-views.ts
+methods:
+  - name: keep
+    narrative:
+      - stepNumber: 1
+        description: Make sure .wai/.local/approved-views/ exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Make sure .wai/.gitignore keeps .local/ out of git, adding the line when it is missing and
+          keeping every other line
+        type: local
+      - stepNumber: 3
+        description: >-
+          Write each view not held yet as <digest>.json; a file already present is left as it is,
+          since its content is the content its name hashes
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+    detail: calls-only
+  - name: view
+    narrative:
+      - stepNumber: 1
+        description: Read <digest>.json; absent or unreadable is none
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Return the parsed view, or none when it does not parse
+        type: return
+        outcome: the view or none
+    detail: calls-only
+  - name: prune
+    narrative:
+      - stepNumber: 1
+        description: List the kept views
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 2
+        description: Remove each one whose digest the set does not name
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+    detail: calls-only
+status: complete
+createdAt: '2026-12-04T00:26:34.654Z'
+updatedAt: '2026-12-04T00:26:42.625Z'
