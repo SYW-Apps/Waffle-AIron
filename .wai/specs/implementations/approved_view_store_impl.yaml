@@ -20,8 +20,13 @@ methods:
         type: local
       - stepNumber: 3
         description: >-
-          Write each view not held yet as <digest>.json; a file already present is left as it is,
-          since its content is the content its name hashes
+          Check each view's file: one already held is left as it is, since its content is the
+          content its name hashes (an approval re-keeps hundreds of views, most unchanged)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
+        description: Write each view not held yet as <digest>.json
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
@@ -53,4 +58,4 @@ methods:
     detail: calls-only
 status: complete
 createdAt: '2026-12-04T00:26:34.654Z'
-updatedAt: '2026-12-04T00:26:42.625Z'
+updatedAt: '2026-12-04T00:50:01.285Z'

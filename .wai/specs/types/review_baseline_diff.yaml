@@ -26,8 +26,16 @@ fields:
       since the baseline (approval_comparison.fieldChanges); a changed spec absent here shows at
       spec level only. None when there is no baseline
     optional: false
-methods: []
+methods:
+  - name: fieldLines
+    signature: 'fieldLines(spec: string, limit: int): list<string>'
+    returns: list<string>
+    description: >-
+      The lines a review surface prints under one changed spec: each changed field's path, its
+      change and a short before -> after, the first `limit` of them and then how many more; a
+      changed spec whose approved view is not kept here reads as changed as a whole. Pure formatting
+      over the type's own fields, so the CLI and the MCP status print the same lines.
 sourcePath: src/core/reviews.ts
 symbol: ReviewBaselineDiff
 createdAt: '2026-12-03T16:52:26.273Z'
-updatedAt: '2026-12-04T00:27:13.888Z'
+updatedAt: '2026-12-04T00:50:12.995Z'

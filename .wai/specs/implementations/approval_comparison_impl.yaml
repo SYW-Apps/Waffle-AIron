@@ -227,14 +227,15 @@ methods:
         onFalseStep: 5
       - stepNumber: 5
         description: >-
-          Compare the approved view with the view now, field by field: lists matched by identity, a
-          narrative by step, values summarized, each change addressed by its dotted path as
-          sdd_update_spec reports one
-        type: local
+          Compare the approved view with the view now, field by field, as a write's changes are
+          reported
+        type: call
+        targetComponent: spec_loader
+        targetMethod: specChanges
       - stepNumber: 6
         description: Answer with the field changes by spec key
         type: return
         outcome: the field changes
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-04T00:27:07.821Z'
+updatedAt: '2026-12-04T00:50:19.279Z'

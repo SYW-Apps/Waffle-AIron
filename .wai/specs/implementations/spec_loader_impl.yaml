@@ -369,8 +369,22 @@ methods:
         type: call
         targetComponent: spec_registry
         targetMethod: moveGroup
+  - name: specChanges
+    narrative: []
+    detail: intent
+    intent: >-
+      Walk both versions together: an array of identity-bearing elements is matched by identity (a
+      narrative step by its step number, with renumbered runs and relocated jump fields reported as
+      such), an emptied list is one cleared change, a reordered one a reordered change; objects
+      recurse by key; any other differing value is set, both sides summarized. Answers the changes
+      in path order.
 lint:
-  allow: []
+  allow:
+    - code: UNNARRATED_COMPLEXITY
+      reason: >-
+        specChanges is a recursive structural comparison of two values: its branches choose by value
+        shape (array with identities, narrative, plain object, scalar) and call no collaborator, so
+        a step narrative would restate the type switch, not choreography.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-21T16:11:02.776Z'
+updatedAt: '2026-12-04T00:54:19.905Z'

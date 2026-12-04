@@ -25,5 +25,10 @@ values:
     description: This machine's default (local only; a hosted instance has none)
   - name: default
     description: 'The built-in default: a human approves, no agent review'
+  - name: family
+    description: >-
+      An enclosing project's override, locally: a member project with no override of its own for a
+      setting takes it from the nearest project of its family (its parent, then the parent's parent)
+      whose override states it, before the machine default. The settings name that project's root
 createdAt: '2026-12-03T16:52:01.095Z'
-updatedAt: '2026-12-03T20:05:50.029Z'
+updatedAt: '2026-12-04T08:24:52.222Z'

@@ -3,7 +3,9 @@ name: Review Orchestrator
 description: >-
   Who approves a design before an agent may lock it, and the reviews that approve it. The approval
   settings (approver human or agent, agent review on or off) are read per project from this
-  machine's settings file on every call and changed only by the human's CLI and the local dev page.
+  machine's settings file on every call and changed only by the human's CLI and the local dev page;
+  a member project with no override of its own for a setting takes it from the nearest enclosing
+  project of its family that states it, so a setting made at the family root holds for its members.
   A human's approval and an agent reviewer's verdict are each bound to the approval identity they
   reviewed, so a design that moves after them is unapproved again; readiness says whether the
   reviews the settings require exist for the design as it stands, and what changed since the human
@@ -17,6 +19,7 @@ dependsOn:
   - approval_comparison
   - local_approver
   - approval_settings_store
+  - spec_loader
 status: complete
 createdAt: '2026-11-07T02:37:25.763Z'
-updatedAt: '2026-12-03T17:04:54.864Z'
+updatedAt: '2026-12-04T08:24:51.370Z'

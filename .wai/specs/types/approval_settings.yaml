@@ -3,10 +3,11 @@ id: approval_settings
 name: ApprovalSettings
 description: >-
   The approval settings in force for one project, each with the level it was taken from: locally the
-  project's override, else the machine default, else the built-in default (human approves, agent
-  review off); on a hosted instance the project's override unless the instance default is enforced,
-  else the instance default, else the built-in default. Read on every call, so a change made in the
-  CLI, the dev page or the instance's admin holds for a running agent session at once.
+  project's override, else the nearest enclosing family project's override that states it, else the
+  machine default, else the built-in default (human approves, agent review off); on a hosted
+  instance the project's override unless the instance default is enforced, else the instance
+  default, else the built-in default. Read on every call, so a change made in the CLI, the dev page
+  or the instance's admin holds for a running agent session at once.
 subsystem: sdd_core
 fields:
   - name: approver
@@ -25,8 +26,20 @@ fields:
     type: ApprovalSettingsLevel
     description: The level `agentReview` was taken from
     optional: false
+  - name: approverRoot
+    type: string
+    description: >-
+      The root of the project whose override supplied `approver`, when it came from the project or
+      family level (local only), so a message or a page names where to change it
+    optional: true
+  - name: agentReviewRoot
+    type: string
+    description: >-
+      The root of the project whose override supplied `agentReview`, when it came from the project
+      or family level (local only)
+    optional: true
 methods: []
 sourcePath: src/core/approval-settings.ts
 symbol: ApprovalSettings
 createdAt: '2026-12-03T16:52:04.736Z'
-updatedAt: '2026-12-03T20:14:57.559Z'
+updatedAt: '2026-12-04T08:24:54.303Z'
