@@ -69,9 +69,27 @@ export function put(root: string, entry: ValidationMemoEntry): void {
 // validation_result_file — one JSON file per project root in the user cache.
 // ---------------------------------------------------------------------------
 
-/** What the file holds per entry: the memo entry with the release that wrote it. */
+/** What the file holds per entry: the memo entry with the build key of the build that wrote it. */
 interface ResultFileEntry extends ValidationMemoEntry {
   release: string;
+}
+
+let buildKeyHeld: string | undefined;
+
+/**
+ * The key of the build running this code: the release plus the modification time
+ * and size of the module file it was loaded from, computed once per process.
+ * A file that cannot be stat'd leaves the release alone.
+ */
+function buildKey(): string {
+  if (buildKeyHeld !== undefined) return buildKeyHeld;
+  try {
+    const s = files.stat(__filename);
+    buildKeyHeld = `${WAIRON_VERSION}|${s.mtimeMs}|${s.size}`;
+  } catch {
+    buildKeyHeld = WAIRON_VERSION;
+  }
+  return buildKeyHeld;
 }
 
 /** The result file of one project root, named by the sha256 of the resolved root. */
@@ -97,23 +115,23 @@ function readResultFile(root: string): ResultFileEntry[] {
   }
 }
 
-/** The entry on disk for this root, options and fingerprints written by this wairon release, or none. */
+/** The entry on disk for this root, options and fingerprints written by this wairon build, or none. */
 export function fileGet(root: string, optionsKey: string, treeFingerprint: string, codeFingerprint: string): ValidationMemoEntry | undefined {
   const found = readResultFile(root).find((e) =>
-    e.release === WAIRON_VERSION && e.optionsKey === optionsKey
+    e.release === buildKey() && e.optionsKey === optionsKey
     && e.treeFingerprint === treeFingerprint && e.codeFingerprint === codeFingerprint);
   return found && { optionsKey, treeFingerprint, codeFingerprint, result: found.result };
 }
 
-/** Hold this entry on disk for the root under this release, newest first, keeping eight. Any failure is ignored. */
+/** Hold this entry on disk for the root under this build, newest first, keeping eight. Any failure is ignored. */
 export function filePut(root: string, entry: ValidationMemoEntry): void {
   try {
     const kept = readResultFile(root).filter((e) =>
-      e.release === WAIRON_VERSION
+      e.release === buildKey()
       && !(e.optionsKey === entry.optionsKey && e.treeFingerprint === entry.treeFingerprint && e.codeFingerprint === entry.codeFingerprint));
     const file = resultFilePath(root);
     files.ensureDir(path.dirname(file));
-    files.writeText(file, JSON.stringify([{ ...entry, release: WAIRON_VERSION }, ...kept].slice(0, MEMO_ENTRIES)));
+    files.writeText(file, JSON.stringify([{ ...entry, release: buildKey() }, ...kept].slice(0, MEMO_ENTRIES)));
   } catch { /* the next process validates */ }
 }
 

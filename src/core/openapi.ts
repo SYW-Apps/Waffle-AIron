@@ -476,8 +476,12 @@ function typeComponent(t: SurfaceTypeDef, scope: SchemaScope, key: string): Reco
   if (t.kind === 'signature') return signatureComponent(t, scope);
   const kinds = kindsOf(t, scope, key);
   if (kinds.length) {
+    // The discriminator's enum is a component of its own (reached here), named by an extension so a wairon reader types the field by it again.
+    const discField = t.fields.find(f => f.name === t.discriminator);
+    const enumKey = discField ? scope.componentOf(discField.type.replace(/\?$/, '')) : undefined;
     return {
       title: t.name,
+      ...(enumKey !== undefined ? { [DISCRIMINATOR_ENUM_EXTENSION]: enumKey } : {}),
       oneOf: kinds.map(k => ({ $ref: `#/components/schemas/${k.key}` })),
       discriminator: {
         propertyName: t.discriminator,
@@ -515,6 +519,9 @@ function kindComponent(t: SurfaceTypeDef, kind: string, scope: SchemaScope): Rec
     required: carried.filter(f => f.name === t.discriminator || (!f.optional && !admitsNoValue(f.type))).map(f => f.name),
   };
 }
+
+/** The extension a kinded value-object's oneOf carries: the component key of the enum its discriminator is typed by. */
+const DISCRIMINATOR_ENUM_EXTENSION = 'x-wairon-discriminator-enum';
 
 /** The extension a signature type's component carries: its params and returns, for a wairon reader. */
 const SIGNATURE_EXTENSION = 'x-wairon-signature';
@@ -974,7 +981,10 @@ function kindedFromComponent(id: string, schema: Record<string, unknown>, schema
   const requiredOf = (k: { schema: Record<string, unknown> }) => new Set((k.schema.required as string[] | undefined) ?? []);
   const order: string[] = [prop];
   for (const k of kinds) for (const name of Object.keys(k.schema.properties as object)) if (!order.includes(name)) order.push(name);
-  const reused = existingEnum(kinds.map(k => k.kind));
+  // The enum component the document names for the discriminator wins; else one with exactly these kinds; else a new one.
+  const named = typeof schema['x-wairon-discriminator-enum'] === 'string' ? schema['x-wairon-discriminator-enum'] : undefined;
+  const namedSchema = named !== undefined ? schemas[named] : undefined;
+  const reused = namedSchema && namedSchema.type === 'string' && Array.isArray(namedSchema.enum) ? named : existingEnum(kinds.map(k => k.kind));
   const enumId = reused ?? `${id}_${prop}`;
   const title = typeof schema.title === 'string' ? schema.title : id;
   const fields = order.map(name => {
