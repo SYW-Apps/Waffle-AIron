@@ -1035,8 +1035,8 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .desc { color:var(--dim); margin:8px 0 2px; }
 #panel .openbtn { margin:6px 0 0; }
 #panel [hidden] { display:none !important; }
-#panel .ptabs { display:flex; gap:2px; padding:0 18px; border-bottom:1px solid var(--line); }
-#panel .ptab { flex:1; border:none; border-bottom:2px solid transparent; background:transparent; color:var(--dim); font:inherit; font-size:12px; font-weight:700; padding:9px 4px; cursor:pointer; }
+#panel .ptabs { display:flex; gap:12px; padding:0 18px; border-bottom:1px solid var(--line); }
+#panel .ptab { flex:0 0 auto; border:none; border-bottom:2px solid transparent; background:transparent; color:var(--dim); font:inherit; font-size:11px; font-weight:700; line-height:1.2; padding:4px 2px 3px; margin-bottom:-1px; cursor:pointer; }
 #panel .ptab:hover { color:var(--ink); background:var(--hover-bg); }
 #panel .ptab.on { color:var(--ink); border-bottom-color:var(--accent); }
 #panel .actions .openbtn { margin:0 0 8px; }
