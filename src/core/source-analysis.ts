@@ -88,6 +88,8 @@ interface LanguagePatterns {
   exportMarkers: RegExp[];
   /** Its string and character literal forms (STRING_FORMS), read past by the comment scan. */
   strings?: StringForm[];
+  /** Block comments open inside block comments (Rust): a comment ends where its own opener is closed. */
+  nestedBlockComments?: boolean;
 }
 
 const C_FAMILY_COMMENTS = { lineComments: ['//'], blockComments: [['/*', '*/']] as [string, string][] };
@@ -132,6 +134,7 @@ const LANGUAGE_PATTERNS: Record<string, LanguagePatterns> = {
   },
   rust: {
     ...C_FAMILY_COMMENTS,
+    nestedBlockComments: true,
     // An optional raw-identifier escape (`fn r#move`) is part of the captured name;
     // spellingsOf records it under the bare name (and the escaped one, so a `symbol` written either way is found).
     declarations: [/\b(?:fn|struct|enum|trait|mod|const|static|type)\s+((?:r#)?[A-Za-z_]\w*)/g],
@@ -296,6 +299,18 @@ function literalEnd(text: string, i: number, forms: StringForm[]): number {
   return -1;
 }
 
+/** The index just past the block comment opened at `from`, counting nested openers; the text's end when it never closes. */
+function nestedBlockEnd(text: string, from: number, [open, close]: [string, string]): number {
+  let depth = 1;
+  let j = from + open.length;
+  while (j < text.length) {
+    if (text.startsWith(open, j)) { depth += 1; j += open.length; }
+    else if (text.startsWith(close, j)) { depth -= 1; j += close.length; if (depth === 0) return j; }
+    else j += 1;
+  }
+  return text.length;
+}
+
 /**
  * The source with its comments removed and its literals kept, read left to
  * right as the compiler reads it: whichever of a line comment, a block comment
@@ -312,8 +327,10 @@ function stripComments(text: string, patterns: LanguagePatterns): string {
     const block = blocks.find(([open]) => text.startsWith(open, i));
     if (block) {
       out += text.slice(start, i) + ' ';
-      const end = text.indexOf(block[1], i + block[0].length);
-      i = end < 0 ? text.length : end + block[1].length;
+      const end = patterns.nestedBlockComments
+        ? nestedBlockEnd(text, i, block)
+        : (() => { const e = text.indexOf(block[1], i + block[0].length); return e < 0 ? text.length : e + block[1].length; })();
+      i = end;
       start = i;
       continue;
     }
@@ -372,6 +389,29 @@ function collectStrings(text: string): Set<string> {
   return anchors;
 }
 
+/**
+ * The string literals of comment-stripped source, read as the compiler reads
+ * it: only a span a literal form opens counts, so a Rust lifetime ('a) or a
+ * stray apostrophe never starts a string. A language with no literal forms
+ * falls back to the quote pattern over the whole text.
+ */
+function collectLiterals(stripped: string, patterns: LanguagePatterns): Set<string> {
+  const forms = patterns.strings ?? [];
+  if (forms.length === 0) return collectStrings(stripped);
+  const anchors = new Set<string>();
+  let i = 0;
+  while (i < stripped.length) {
+    const end = literalEnd(stripped, i, forms);
+    if (end > i) {
+      for (const a of collectStrings(stripped.slice(i, end))) anchors.add(a);
+      i = end;
+    } else {
+      i += 1;
+    }
+  }
+  return anchors;
+}
+
 // ---------------------------------------------------------------------------
 // Pattern + generic analyzers
 // ---------------------------------------------------------------------------
@@ -415,7 +455,7 @@ function analyzeWithPatterns(text: string, patterns: LanguagePatterns): Omit<Sou
   // Weak anchors: string literals plus bare identifier occurrences — the
   // pattern grade cannot prove a declaration, so mentions count at the
   // anchored tier (grade honesty covers the leniency).
-  const anchors = collectStrings(text);
+  const anchors = collectLiterals(stripped, patterns);
   for (const m of stripped.matchAll(IDENTIFIER_RE)) anchors.add(m[0]);
   for (const name of declared) if (name.startsWith('r#')) anchors.add(name);
 

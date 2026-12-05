@@ -98,6 +98,11 @@ describe('buildGraphModel — level-of-detail project graph', () => {
       fields: [{ name: 'total', type: 'number', optional: false }],
       methods: [], createdAt: now, updatedAt: now,
     } as any);
+    saveTypeSpec({
+      kind: 'enum', id: 'invoice_state', name: 'InvoiceState', description: 'states',
+      fields: [], values: [{ name: 'open' }, { name: 'paid' }],
+      methods: [], createdAt: now, updatedAt: now,
+    } as any);
 
     invalidateSpecCache();
   }
@@ -166,7 +171,9 @@ describe('buildGraphModel — level-of-detail project graph', () => {
     const iface = model.nodes.find(n => n.kind === 'interface');
     expect(iface).toMatchObject({ id: 'ibilling-portal', level: 3, parentId: 'billing-portal' });
     const type = model.nodes.find(n => n.kind === 'type');
-    expect(type).toMatchObject({ id: 'invoice', level: 3 });
+    expect(type).toMatchObject({ id: 'invoice', level: 3, typeKind: 'entity' });
+    expect(model.nodes.find(n => n.id === 'invoice_state')).toMatchObject({ kind: 'type', typeKind: 'enum' });
+    expect(model.nodes.filter(n => n.kind !== 'type').every(n => n.typeKind === undefined)).toBe(true);
 
     expect(model.edges).toContainEqual({ from: 'billing-portal', to: 'ibilling-portal', edgeKind: 'owns' });
     // The full edge set still stands (containment + dependency + ownership).

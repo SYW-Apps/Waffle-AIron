@@ -20,6 +20,7 @@ You must read, respect, and update `.wai/phased_design.md` (specifically Stage 5
 ## Workflow Rules
 1. **Identify Intent**:
    - Ask the user for the high-level intent, signature, and contract of the method.
+   - **Cite the code, never a comment**: when the method already exists, a doc comment is an index to where to look, not evidence of what it does. Read the function before you write what it does into a step.
 2. **Choose the detail level FIRST** (the narrative detail dial):
    - `full` — a step-by-step narrative, with flow structure where the logic branches. Default for Orchestrators, Supervisors, Actors, and patterns.
    - `calls-only` — only the cross-component `call` choreography. Default for Portals, Observers, and Adapters (boundary pass-throughs: real logic belongs in the Orchestrator they forward to — if a Portal method needs branching, that is a smell).

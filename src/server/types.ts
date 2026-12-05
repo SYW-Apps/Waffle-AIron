@@ -1,7 +1,7 @@
 import type { LockRecord } from '../core/lockfile.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { FindingsState } from '../core/canvas.js';
-import type { NamedOpenApiSpec } from '../models/index.js';
+import type { NamedOpenApiSpec, TypeKind } from '../models/index.js';
 import type { PackDoctrine, PackImpact } from '../models/pack-impact.js';
 import type { ProfileFamily } from '../core/extensions.js';
 import type { GitPublish } from '../git/types.js';
@@ -1325,6 +1325,8 @@ export interface WebGraphNode {
   id: string;
   label: string;
   kind: WebGraphNodeKind;
+  /** A type node's kind (entity, value-object, signature or enum); absent on every other node. */
+  typeKind?: TypeKind;
   /** Detail level: lower = higher-level (landscape/subsystem), deeper = L2/L3/L4
    *  (0 unit/project, 1 subsystem, 2 component, 3 interface/type, 4 implementation). */
   level: number;
