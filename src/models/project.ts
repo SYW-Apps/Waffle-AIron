@@ -214,11 +214,16 @@ export type ComplexityRuleConfig = z.infer<typeof ComplexityRuleConfigSchema>;
  *                 fixes one of them. Debt, and whose it is is known.
  *  - `undecided`  the finding is right and the fix waits on a modelling
  *                 decision nobody has taken. Debt, but a decision comes first.
+ *  - `owed`       the design is deliberately ahead of its code: the spec is
+ *                 approved and the code has yet to be written. Debt, and
+ *                 whose it is is known; the entry stops applying once the code
+ *                 realizes the design (UNREALIZED_METHOD,
+ *                 METHOD_SOURCE_PATH_MISSING).
  *  - `unreadable` the analysis cannot follow the shape the code is written in,
  *                 so it reports what it did not check. Nothing in this tree is
  *                 wrong: a limit, until the reader learns the shape.
  */
-export const CarriedDebtKindSchema = z.enum(['drift', 'undecided', 'unreadable']);
+export const CarriedDebtKindSchema = z.enum(['drift', 'undecided', 'owed', 'unreadable']);
 export type CarriedDebtKind = z.infer<typeof CarriedDebtKindSchema>;
 
 /**

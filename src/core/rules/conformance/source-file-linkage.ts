@@ -76,7 +76,7 @@ export const sourceFileLinkageRule: SddRule = {
     { code: 'CONFORMANCE_ANALYSIS_SKIPPED', defaultSeverity: 'warning', summary: 'A source file an implementation or one of its methods names could not be analyzed (binary/unreadable) — realization of the methods in it was not checked' },
     { code: 'CONFORMANCE_DEGRADED', defaultSeverity: 'warning', summary: 'TypeScript/JavaScript files were analyzed below exact grade (no usable compiler could be loaded, or it could not read them) — dependency conformance skips them' },
     { code: 'SOURCE_FILE_PLANNED', defaultSeverity: 'notice', summary: 'Source files an implementation or its methods name are not on disk — planned, not written yet, whether or not another file it names exists; one notice per implementation naming every planned file, and method-realization judges the methods in each once it exists. An error under rules.conformance.requireCode' },
-    { code: 'METHOD_SOURCE_PATH_MISSING', defaultSeverity: 'warning', summary: 'An implementation whose realization has begun leaves contract methods without a source file — structural conformance cannot link them to code' },
+    { code: 'METHOD_SOURCE_PATH_MISSING', defaultSeverity: 'warning', summary: 'An implementation whose realization has begun leaves contract methods without a source file — structural conformance cannot link them to code; a design deliberately ahead of its code may carry it under kind owed', carryable: true },
   ],
 
   check(ctx: RuleContext): void {
@@ -136,9 +136,12 @@ export const sourceFileLinkageRule: SddRule = {
             ctx.addIssue(
               'warning',
               'METHOD_SOURCE_PATH_MISSING',
-              `Implementation "${impl.id}" declares no sourcePath, and ${methods} — structural conformance cannot link ${one ? 'it' : 'them'} to code.`,
+              `Implementation "${impl.id}" declares no sourcePath, and ${methods} — structural conformance cannot link ${one ? 'it' : 'them'} to code. A design deliberately ahead of its code may carry this finding under kind owed (sdd_carry_findings; at "${impl.contract}", covering ${quoteList(unlinked)}).`,
               impl.id,
               draft,
+              undefined,
+              // One finding over the contract's unlinked methods: the entry lists them all or carries nothing.
+              { at: impl.contract, covers: unlinked },
             );
           } else {
             // Not begun: designed, not linked to code yet — nothing is wrong.

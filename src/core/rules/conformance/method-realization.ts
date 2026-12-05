@@ -94,7 +94,7 @@ export const methodRealizationRule: SddRule = {
   description:
     "Code↔spec Level 1: every L3 contract method must be realized in its own source file (the method's sourcePath, else the implementation's) at its conformance tier — declared | anchored | off; Portals default to anchored, everything else to declared, and a per-method `symbol` maps an intent-language name onto the code name. The anchored default is for a Portal written as a route table; a Portal whose file declares its own class (ingest_portal as IngestPortal) holds its verbs as that class's members, so there a verb found only as a word (a call of it, a route entry still naming it) is unrealized, unless anchored is set on purpose on the method or the implementation. A method realized by a DECLARATION owes a function BODY as well: at exact grade one must be reachable under the symbol, here or through the imports and republications this file forwards it by, so a signature, an ambient or interface declaration or a plain value binding stops reading as an implementation (METHOD_BODY_NOT_FOUND) — except on an abstraction, whose methods are the interface, trait or Protocol members its file declares and which is never asked for a body. Findings carry the analysis grade (exact AST | pattern table | generic scan) so weaker analysis is visible. A dial turned off is said once per implementation as a notice (REALIZATION_UNCHECKED) naming the methods it covers: the dial is code linkage, outside the approval, so without it one line in an implementation spec would switch the realization checks off — method, parameters, async, whether narrated calls are found — with no surface saying so; the doctrine checks still run. Methods whose file escapes the root, is missing or could not be analyzed are left to source-file-linkage, and implementations under chained subsystems (projectPath) validate standalone in their own project run.",
   codes: [
-    { code: 'UNREALIZED_METHOD', defaultSeverity: 'warning', summary: 'An L3 contract method has no anchor in its own source file (the method\'s sourcePath, else the implementation\'s) at the required conformance tier' },
+    { code: 'UNREALIZED_METHOD', defaultSeverity: 'warning', summary: 'An L3 contract method has no anchor in its own source file (the method\'s sourcePath, else the implementation\'s) at the required conformance tier; a design deliberately ahead of its code may carry it under kind owed', carryable: true },
     { code: 'METHOD_BODY_NOT_FOUND', defaultSeverity: 'warning', summary: 'The method symbol IS declared in its own source file, but the file holds no function-like body under it — a signature, an ambient or interface declaration, a value binding, an imported or re-exported name', carryable: true },
     { code: 'REALIZATION_UNCHECKED', defaultSeverity: 'notice', summary: "An implementation's conformance dial is off, on itself or on some of its methods, so whether those methods are realized in its code — present, taking the contract's parameters, async as declared, making the calls their narratives claim — is not checked" },
   ],
@@ -196,9 +196,11 @@ export const methodRealizationRule: SddRule = {
         ctx.addIssue(
           'warning',
           'UNREALIZED_METHOD',
-          `Method ${label} of contract "${impl.contract}" is not realized in "${file}" at the "${tier}" tier (analysis grade: ${facts.analysisGrade}).${weakHint}`,
+          `Method ${label} of contract "${impl.contract}" is not realized in "${file}" at the "${tier}" tier (analysis grade: ${facts.analysisGrade}).${weakHint} A design deliberately ahead of its code may carry this finding under kind owed (sdd_carry_findings).`,
           impl.id,
           draft,
+          undefined,
+          { at: method.name },
         );
       }
     }

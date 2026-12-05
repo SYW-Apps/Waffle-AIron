@@ -310,12 +310,20 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       const result = validateFamily({ rules: cfg.rules, projectType: cfg.projectType });
       const counts = severityCounts(result.issues);
       const { errs, warns, notes } = counts;
+      // The lock's conformance bucket counts the bound project only, so a parent names its total as the family's.
+      const members = new Set<string>();
+      for (const issue of result.issues) if (issue.project) members.add(issue.project);
+      const memberCount = Object.keys((cfg as { members?: Record<string, unknown> }).members ?? {}).length;
+      const familySize = Math.max(memberCount, members.size);
+      const label = familySize > 0
+        ? `Conformance (family: this project + ${familySize} member${familySize === 1 ? '' : 's'})`
+        : 'Conformance';
       // Notices are counted and named, but alone they leave the check passing.
       const noted = notes > 0 ? `, ${notes} notice(s)` : '';
-      if (errs > 0) line(tally, 'error', `Conformance: ${errs} error(s), ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else if (warns > 0) line(tally, 'warn', `Conformance: ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else if (notes > 0) line(tally, 'ok', `Conformance: 0 errors, 0 warnings, ${notes} notice(s) — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
-      else line(tally, 'ok', 'Conformance: 0 errors, 0 warnings');
+      if (errs > 0) line(tally, 'error', `${label}: ${errs} error(s), ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else if (warns > 0) line(tally, 'warn', `${label}: ${warns} warning(s)${noted} — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else if (notes > 0) line(tally, 'ok', `${label}: 0 errors, 0 warnings, ${notes} notice(s) — see \`wairon validate\` (you: \`sdd_validate_tree\`)`);
+      else line(tally, 'ok', `${label}: 0 errors, 0 warnings`);
       // One line per project of the family with findings, the bound project's own counts included.
       const byProject = new Map<string, typeof result.issues>();
       for (const issue of result.issues) {

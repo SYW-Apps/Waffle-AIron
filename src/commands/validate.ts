@@ -186,8 +186,8 @@ export function carriedDebtSummary(
   return {
     line:
       `Conformance debt register: ${findings.length} finding(s) over ${units} unit(s) carried — `
-      + `${perKind('drift')} drift, ${perKind('undecided')} undecided, ${perKind('unreadable')} unreadable `
-      + '(`rules.conformance.carried`). Drift and undecided are owed; unreadable is what the analysis cannot follow.'
+      + `${perKind('drift')} drift, ${perKind('undecided')} undecided, ${perKind('owed')} owed, ${perKind('unreadable')} unreadable `
+      + '(`rules.conformance.carried`). Drift, undecided and owed are owed; unreadable is what the analysis cannot follow.'
       + (unsettled > 0
         ? ` ${unsettled} finding(s) in ${provisional.length} group(s) are marked for re-evaluation — the classification is provisional, not the debt.`
         : ''),

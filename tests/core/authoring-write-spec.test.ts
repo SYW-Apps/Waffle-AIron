@@ -200,7 +200,7 @@ describe('writeSpec — the L0', () => {
   it('initializes a system and answers with a receipt carrying no status', () => {
     project({ system: false });
     const receipt = writeSpec({ kind: 'system', spec: { name: 'New', vision: 'v', boundaries: [], globalRequirements: [] } as unknown as SystemSpec, fields: SYSTEM_FIELDS });
-    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], respellings: [], testsToRevisit: [] });
+    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], respellings: [], testsToRevisit: [], findingsChecked: false });
     invalidateSpecCache();
     expect(loadSystemSpec()?.databases).toEqual([]);
   });

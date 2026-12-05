@@ -212,6 +212,42 @@ describe('the abstractions rule over a chain', () => {
     it('is silent within one subsystem', () => {
       expect(only(chain(), 'ABSTRACTION_UNPUBLISHED')).toEqual([]);
     });
+
+    it('still reports a single implementer when the abstraction is only published at L1 with role implement', () => {
+      const tree = two([{ component: 'channel-sender', details: 'The channel contract.', role: 'implement' }]);
+      tree.components = tree.components!.filter((c) => c.id !== 'sms-sender');
+      tree.interfaces = tree.interfaces!.filter((i) => i.id !== 'isms_sender');
+      tree.implementations = tree.implementations!.filter((i) => i.id !== 'sms_sender_impl');
+      expect(only(tree, 'ABSTRACTION_SINGLE_IMPLEMENTER').map((i) => i.specId)).toContain('channel-sender');
+      expect(only(tree, 'ABSTRACTION_UNPUBLISHED')).toEqual([]);
+    });
+
+    it('reports no single implementer when the abstraction is exported at L0 with role implement', () => {
+      const tree = two([{ component: 'channel-sender', details: 'The channel contract.', role: 'implement' }]);
+      tree.system = { ...SYSTEM, publicInterfaces: [{ from: SUB.id, component: 'channel-sender', as: 'channel-sender', audience: 'external', role: 'implement', details: 'The channel contract other projects implement.' }] };
+      tree.components = tree.components!.filter((c) => c.id !== 'sms-sender');
+      tree.interfaces = tree.interfaces!.filter((i) => i.id !== 'isms_sender');
+      tree.implementations = tree.implementations!.filter((i) => i.id !== 'sms_sender_impl');
+      expect(only(tree, 'ABSTRACTION_SINGLE_IMPLEMENTER').map((i) => i.specId)).not.toContain('channel-sender');
+    });
+  });
+
+  describe('the stereotype mismatch message', () => {
+    const mismatch = (abstractType: string, implType: string): string => {
+      const tree = chain({ type: abstractType, concrete: ['email', 'sms'] });
+      for (const c of tree.components!) if (c.id === 'email-sender') c.componentType = implType;
+      return only(tree, 'ABSTRACTION_STEREOTYPE_MISMATCH')[0]?.message ?? '';
+    };
+
+    it('says the Adapter abstraction is the likelier side to change when an implementer is not an Adapter', () => {
+      expect(mismatch('Adapter', 'Registry')).toMatch(/likelier side to change/);
+    });
+
+    it('does not say so for an abstraction that is not an Adapter', () => {
+      const message = mismatch('Registry', 'Adapter');
+      expect(message).not.toBe('');
+      expect(message).not.toMatch(/likelier side/);
+    });
   });
 });
 

@@ -207,7 +207,23 @@ export function lastCommitOf(directory: string, pathspec: string, until?: Date):
 }
 
 /**
- * igit_source_adapter.commitTime — the committer time of a commit in the work
+ * igit_source_adapter.fileAt — the content of the file at `pathspec` (relative
+ * to the directory) as `commit` of the work tree holding the directory has it,
+ * or null when the commit does not hold it, the directory is in no work tree or
+ * git is not installed. No network, no credential prompt.
+ */
+export function fileAt(directory: string, commit: string, pathspec: string): string | null {
+  try {
+    const prefix = git(['rev-parse', '--show-prefix'], directory).trim();
+    const joined = `${prefix}${pathspec}`.split('\\').join('/');
+    return git(['show', `${commit}:${joined}`], directory);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * igit_source_adapter.commitTime —the committer time of a commit in the work
  * tree holding a directory, or null when the commit is unknown there, the
  * directory is in no work tree or git is not installed. No network.
  */

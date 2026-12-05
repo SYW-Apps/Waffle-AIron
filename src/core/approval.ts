@@ -3,6 +3,7 @@ import * as path from 'path';
 import { getProjectRoot } from '../utils/fs.js';
 import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange } from './specs.js';
 import { ApprovedViewStore } from './approved-views.js';
+import { lastCommitOf, fileAt } from './adapters/git-source.js';
 import { ReviewStore } from './review-store.js';
 import { readLockRecordAt } from './lockfile.js';
 import { approvalStamp, describeApprovalParts, upgradeLine, type ProjectApproval } from '../models/lock.js';
@@ -202,7 +203,7 @@ export function currentSpecDigests(root: string = getProjectRoot()): Record<stri
 }
 
 /** The bound project's own spec files (its parts' included, a member project's never): key, kind and content. */
-function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | undefined; content: string }> {
+function ownSpecFiles(root: string): Array<{ key: string; abs: string; kind: LinkedKind | undefined; content: string }> {
   // Every member the scan read, in either declaration form (stage 3: a member is
   // a project of its own, never a subsystem of this one).
   const nodes = graph().nodes;
@@ -224,11 +225,11 @@ function ownSpecFiles(root: string): Array<{ key: string; kind: LinkedKind | und
   const parts = nodes.find((n) => n.namespace === '')?.parts ?? [];
 
   const kinds = linkedKindsByFile();
-  const out: Array<{ key: string; kind: LinkedKind | undefined; content: string }> = [];
+  const out: Array<{ key: string; abs: string; kind: LinkedKind | undefined; content: string }> = [];
   for (const [abs, content] of snapshotSpecFiles()) {
     const normalized = path.resolve(abs).split(path.sep).join('/');
     if (othersFile(normalized)) continue;
-    out.push({ key: approvalKeyIn(abs, root, parts), kind: kinds.get(path.resolve(abs)), content });
+    out.push({ key: approvalKeyIn(abs, root, parts), abs, kind: kinds.get(path.resolve(abs)), content });
   }
   return out;
 }
@@ -270,6 +271,24 @@ function baselineDigests(root: string): string[] {
 }
 
 /**
+ * The approved view of a spec read from the lock commit's copy of its file, kept
+ * in the store when that copy is the approved one (it parses and its design
+ * digest equals the approved digest); null otherwise.
+ */
+function viewFromCommit(
+  root: string, commit: string, file: { abs: string; kind: LinkedKind | undefined }, approvedDigest: string, store: ApprovedViewStore,
+): Record<string, unknown> | null {
+  const rel = path.relative(root, file.abs).split(path.sep).join('/');
+  const content = fileAt(root, commit, rel);
+  if (content === null) return null;
+  const view = designViewIn(file.kind, content);
+  if (!view || designDigest(file.kind, content) !== approvedDigest) return null;
+  const kept = keptForm(view);
+  store.keep({ [approvedDigest]: kept });
+  return kept;
+}
+
+/**
  * Which fields of each changed spec moved since the approved digests: for each
  * spec whose design digest now differs and whose approved view is kept, the
  * field changes from the approved view to the one now. Added and removed specs,
@@ -278,10 +297,13 @@ function baselineDigests(root: string): string[] {
 export function fieldChanges(approved: Record<string, string>, root: string = getProjectRoot()): Record<string, SpecChange[]> {
   const store = new ApprovedViewStore();
   const out: Record<string, SpecChange[]> = {};
+  // The commit that last changed the lock record: what the approval was committed with.
+  const lockCommit = lastCommitOf(root, '.wai/lock.json');
   for (const file of ownSpecFiles(root)) {
     const before = approved[file.key];
     if (before === undefined || before === designDigest(file.kind, file.content)) continue;
-    const approvedView = store.view(before);
+    let approvedView = store.view(before);
+    if (!approvedView && lockCommit) approvedView = viewFromCommit(root, lockCommit, file, before, store);
     const now = designViewIn(file.kind, file.content);
     if (!approvedView || !now) continue;
     const changes = specChanges(approvedView, keptForm(now));

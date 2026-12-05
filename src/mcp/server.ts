@@ -752,7 +752,7 @@ function renderChangeReport(report: SpecChangeReport, searched?: boolean): strin
     }
   }
   lines.push(...renderCallersToReview(report.callersToReview));
-  lines.push(...renderAbstractionFindings(report.findings, report.dryRun));
+  lines.push(...renderAbstractionFindings(report.findings, report.dryRun, report.findingsChecked));
   lines.push(...renderTestsToRevisit(report.testsToRevisit));
   return lines.join('\n');
 }
@@ -1001,8 +1001,16 @@ const abstractionFindingsOutput = z.array(z.string()).optional().describe(
   'The design findings a write touching an abstraction brings, read off a rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message` (an IMPLEMENTS_MISMATCH on an implementer, say). Information only: such a write is never refused for them. Absent when the write touches no abstraction.',
 );
 
+/** Whether the findings of a write were checked. */
+const findingsCheckedOutput = z.boolean().optional().describe(
+  'True when a rehearsal ran and `findings` (possibly empty) is its answer; false when the findings this write brings were not checked (a real write rehearses only when it touches an abstraction, or the rehearsal failed): run sdd_validate_tree.',
+);
+
 /** The findings a write touching an abstraction brings: information, never a refusal. */
-function renderAbstractionFindings(findings: string[] | undefined, dryRun: boolean): string[] {
+function renderAbstractionFindings(findings: string[] | undefined, dryRun: boolean, checked?: boolean): string[] {
+  if (checked === false) {
+    return ['', `FINDINGS not checked: the findings this write ${dryRun ? 'would bring' : 'brings'} in the tree were not checked (a real write rehearses only when it touches an abstraction); run sdd_validate_tree to see them.`];
+  }
   if (!findings?.length) return [];
   return ['', `FINDINGS this write ${dryRun ? 'would bring' : 'brought'} in the tree (information, not a refusal: an abstraction and its implementers mismatch until each is restated, and validate reports them until then):`, ...findings.map((f) => `- ${f}`)];
 }
@@ -1058,6 +1066,7 @@ const specWriteReceiptOutput = {
   ),
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
+  findingsChecked: findingsCheckedOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecWriteReceipt | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -1070,7 +1079,7 @@ const specWriteReceiptOutput = {
 function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResult {
   const noticeBlock = receipt.notices.length ? `\n\nNOTICE:\n- ${receipt.notices.join('\n- ')}` : '';
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
-  const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true)].join('\n');
+  const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
   return structured(`${sentence}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
 }
@@ -1155,6 +1164,7 @@ const specChangeReportOutput = {
   ),
   callersToReview: callersToReviewOutput,
   findings: abstractionFindingsOutput,
+  findingsChecked: findingsCheckedOutput,
   ...staleServerOutput,
 } satisfies Record<keyof SpecChangeReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
 
@@ -4625,14 +4635,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ action: 'add' | 'extend' | 'revise' | 'remove'; group?: number; kind?: 'drift' | 'undecided' | 'unreadable'; why?: string; revisit?: string | null; findings?: { code: string; spec: string; at: string; covers?: string[] }[]; dryRun?: boolean }>(server,
+  reg<{ action: 'add' | 'extend' | 'revise' | 'remove'; group?: number; kind?: 'drift' | 'undecided' | 'owed' | 'unreadable'; why?: string; revisit?: string | null; findings?: { code: string; spec: string; at: string; covers?: string[] }[]; dryRun?: boolean }>(server,
     'sdd_carry_findings',
     {
-      description: 'Change the conformance debt register (`rules.conformance.carried`) in .wai/project.yaml — `add` a reason group (kind: drift | undecided | unreadable, why, optional revisit) with its findings ({code, spec, at, covers?}), `extend` a group with findings, `revise` a group\'s kind, why or revisit, or `remove` findings from a group (the whole group when none are named). Groups are addressed by position; dryRun shows which group that is. Only a code a rule declares carryable may be carried. An entry is the claim that a finding is right and unpaid, never that it is wrong — for that, fix the spec or the code. Run sdd_validate_tree after it: it names a unit a carried finding reports that the entry does not list, and an entry that stopped applying. Use it instead of editing .wai/project.yaml by hand. Answers the register before and after. A tree-scoped write.',
+      description: 'Change the conformance debt register (`rules.conformance.carried`) in .wai/project.yaml — `add` a reason group (kind: drift | undecided | owed | unreadable, why, optional revisit; owed is a design deliberately ahead of its code, for UNREALIZED_METHOD and METHOD_SOURCE_PATH_MISSING) with its findings ({code, spec, at, covers?}), `extend` a group with findings, `revise` a group\'s kind, why or revisit, or `remove` findings from a group (the whole group when none are named). Groups are addressed by position; dryRun shows which group that is. Only a code a rule declares carryable may be carried. An entry is the claim that a finding is right and unpaid, never that it is wrong — for that, fix the spec or the code. Run sdd_validate_tree after it: it names a unit a carried finding reports that the entry does not list, and an entry that stopped applying. Use it instead of editing .wai/project.yaml by hand. Answers the register before and after. A tree-scoped write.',
       inputSchema: {
         action: z.enum(['add', 'extend', 'revise', 'remove']).describe('What the change does'),
         group: z.number().int().min(0).optional().describe('The reason group\'s position (0-based); required for extend, revise and remove'),
-        kind: z.enum(['drift', 'undecided', 'unreadable']).optional().describe('The group\'s kind: required for add, optional for revise'),
+        kind: z.enum(['drift', 'undecided', 'owed', 'unreadable']).optional().describe('The group\'s kind: required for add, optional for revise'),
         why: z.string().optional().describe('The group\'s reason: required for add, optional for revise'),
         revisit: z.string().nullable().optional().describe('What would settle a provisional classification; null on revise removes it'),
         findings: z.array(z.object({

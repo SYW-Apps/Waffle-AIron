@@ -2331,9 +2331,11 @@ export interface SpecChangeReport {
   /**
    * The design findings a write touching an abstraction brings, read off a
    * rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message`.
-   * Information only: never refusing. Absent when the write touches no abstraction.
+   * Information only: never refusing. Absent when no rehearsal ran.
    */
   findings?: string[];
+  /** True when a rehearsal ran and succeeded (findings, possibly empty, is its answer); false when the findings this write brings were not checked. */
+  findingsChecked: boolean;
 }
 
 /**
@@ -2795,12 +2797,12 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
     const changes: SpecChange[] = [];
     for (const item of before) {
       const match = after.find(a => keyOf(a) === keyOf(item));
-      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: summarizeValue(item) });
+      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: itemExcerpt(field, item) });
       else changes.push(...specChanges(item, match, at(keyOf(item))));
     }
     for (const item of after) {
       if (!before.some(b => keyOf(b) === keyOf(item))) {
-        changes.push({ path: at(keyOf(item)), change: 'added', after: summarizeValue(item) });
+        changes.push({ path: at(keyOf(item)), change: 'added', after: itemExcerpt(field, item) });
       }
     }
     // Matched by identity, a moved element is not a rewrite — but the move
@@ -2830,6 +2832,28 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
     return [{ path: prefix, change: 'set', before: summarizeValue(b), after: summarizeValue(a) }];
   }
   return [{ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) }];
+}
+
+/**
+ * A whole element a change report adds or removes, shown compactly. A narrative
+ * step keeps its number, type, label and every jump field ahead of its prose, so
+ * a cut excerpt never hides where a branch goes; any other element is summarized as is.
+ */
+function itemExcerpt(field: string, item: unknown): string {
+  if (field !== 'narrative' || item === null || typeof item !== 'object' || Array.isArray(item)) return summarizeValue(item);
+  const step = item as Record<string, unknown>;
+  if (typeof step.stepNumber !== 'number') return summarizeValue(item);
+  const head: Record<string, unknown> = {};
+  for (const key of ['stepNumber', 'type', 'label']) if (step[key] !== undefined) head[key] = step[key];
+  for (const [key, value] of Object.entries(step)) {
+    if (/Step$/.test(key) && typeof value === 'number') head[key] = value;
+  }
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(step)) {
+    if (key in head) continue;
+    rest[key] = key === 'description' && typeof value === 'string' && value.length > 40 ? `${value.slice(0, 37)}...` : value;
+  }
+  return summarizeValue({ ...head, ...rest });
 }
 
 /** The identity a change report compares a plain-value list by: the value as text, a requirement object by its description. */
@@ -3021,10 +3045,10 @@ function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChan
   const pairedNew = new Set(pairs.map(([, n]) => n));
 
   const removed: SpecChange[] = before.flatMap((step, o) => (pairedOld.has(o) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: summarizeValue(step),
+    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: itemExcerpt('narrative', step),
   }]));
   const added: SpecChange[] = after.flatMap((step, n) => (pairedNew.has(n) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: summarizeValue(step),
+    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: itemExcerpt('narrative', step),
   }]));
 
   const edited: SpecChange[] = [];
@@ -7661,6 +7685,7 @@ export class SpecWorkspace {
     if (changes.length === 0) {
       return {
         kind,
+        findingsChecked: false,
         id,
         written: false,
         dryRun,
@@ -7701,6 +7726,7 @@ export class SpecWorkspace {
     if (dryRun) {
       return {
         kind,
+        findingsChecked: false,
         id,
         written: false,
         dryRun: true,
@@ -7731,6 +7757,7 @@ export class SpecWorkspace {
 
     return {
       kind,
+      findingsChecked: false,
       id,
       written: true,
       dryRun: false,
@@ -8541,6 +8568,7 @@ function moveChangeReports(edits: MoveEdit[], dryRun: boolean): SpecChangeReport
       notices: [] as string[],
       respellings: [] as TypeRespelling[],
       testsToRevisit: [] as TestsToRevisit[],
+      findingsChecked: false,
       summary: edit.before === null
         ? `${dryRun ? 'Would create' : 'Created'} ${edit.kind} "${edit.id}" to receive the moved methods.`
         : `${dryRun ? 'Would move' : 'Moved'} into ${edit.kind} "${edit.id}": `

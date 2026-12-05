@@ -434,7 +434,7 @@ describe('structural conformance — method realization (exact TS analysis)', ()
     proj.contract('orch-a', ['sharedThing']);
     proj.contract('orch-b', ['oddOne']);
     proj.impl('orch-a', `sourcePath: src/shared.ts\nmethods:\n${INTENT('sharedThing')}`);
-    proj.impl('orch-b', `sourcePath: src/shared.ts\nlint:\n  allow:\n    - code: UNREALIZED_METHOD\n      reason: realized dynamically via metaprogramming — documented exception\nmethods:\n${INTENT('oddOne')}`);
+    proj.impl('orch-b', `sourcePath: src/shared.ts\nlint:\n  allow:\n    - code: UNREALIZED_METHOD\n      at: oddOne\n      reason: realized dynamically via metaprogramming — documented exception\nmethods:\n${INTENT('oddOne')}`);
     proj.source('src/shared.ts', 'export function sharedThing(): void {}\n');
     proj.activate();
     try {

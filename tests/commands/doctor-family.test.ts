@@ -63,6 +63,7 @@ describe('doctor at a family top', () => {
     await runDoctor({});
     const out = printed();
     expect(out).not.toContain('Conformance: 0 errors, 0 warnings');
+    expect(out).toMatch(/Conformance \(family: this project \+ \d+ members?\)/);
     expect(out).toMatch(/member app: \d+ error\(s\), \d+ warning\(s\)/);
     expect(out).toMatch(/member app: .*2 type position\(s\) to respell.*`wairon doctor --fix` here cascades into it/);
   });

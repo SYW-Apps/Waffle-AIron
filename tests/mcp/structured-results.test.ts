@@ -141,6 +141,8 @@ describe('the tools answer with data, and still with the same sentence', () => {
       respellings: [],
       // A new spec changed no stored method, so it invalidated no test.
       testsToRevisit: [],
+      // A real write touching no abstraction is not rehearsed: its findings were not checked.
+      findingsChecked: false,
     });
   }, 60_000);
 
@@ -180,7 +182,7 @@ describe('the tools answer with data, and still with the same sentence', () => {
       subsystem: 'shop', componentType: 'Orchestrator', dependencyClass: 'pure',
     });
     // Pinned, not described: this is what a client with no structured support reads.
-    expect(textOf(result)).toBe('Successfully added L2 Component Spec "Pricing" (pricing, Orchestrator).');
+    expect(textOf(result)).toMatch(/^Successfully added L2 Component Spec "Pricing" \(pricing, Orchestrator\)\.\n\nFINDINGS not checked: .*sdd_validate_tree/);
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
   }, 60_000);
@@ -193,9 +195,11 @@ describe('the tools answer with data, and still with the same sentence', () => {
     const notices = result.structuredContent.notices as string[];
     // The prose block is composed FROM the same list the structure carries, so
     // the two can never disagree about what the write reported.
-    expect(textOf(result)).toBe(
+    const text = textOf(result);
+    expect(text.startsWith(
       `Successfully re-authored L2 Component Spec "Pricing" (pricing, Orchestrator).\n\nNOTICE:\n- ${notices.join('\n- ')}`,
-    );
+    )).toBe(true);
+    expect(text).toContain('FINDINGS not checked');
   }, 60_000);
 
   // -------------------------------------------------------------------------

@@ -11,7 +11,7 @@
  *    ABSTRACTION_MULTIPLE, ABSTRACTION_CYCLE, ABSTRACTION_UNPUBLISHED
  *  - ABSTRACTION_BYPASSED
  *  - IMPLEMENTS_MISMATCH (a local abstraction, and a Portal's omits),
- *    IMPLEMENTS_NOT_ABSTRACT, IMPLEMENTS_EFFECT_WIDER
+ *    IMPLEMENTS_PARAMS_UNCOMPARED, IMPLEMENTS_NOT_ABSTRACT, IMPLEMENTS_EFFECT_WIDER
  *  - IMPLEMENTS_CONFLICT, OMISSION_NOT_ALLOWED
  *
  * The scenario: a notification service. Callers send a notification through
@@ -27,6 +27,7 @@ type Intfs = NonNullable<FixtureTree['interfaces']>;
 type Impls = NonNullable<FixtureTree['implementations']>;
 
 const SEND = { name: 'sendNotice', description: 'Send one notice to a recipient.', params: [{ name: 'recipient', type: 'string' }], returns: 'void' };
+const PROSE_SEND = { name: 'sendNotice', description: 'Send one notice to a recipient.', signature: 'sendNotice(recipient: string): void', returns: 'void' };
 const sub = (components: Comps): Comps => components.map((c) => ({ subsystem: SUB.id, ...c }));
 
 /** The abstraction, its two implementers and a caller, each with its contract. */
@@ -293,6 +294,19 @@ export default [
     code: 'IMPLEMENTS_MISMATCH', expectFire: false,
     reason: 'Both contracts declare sendNotice with the abstraction\'s signature.',
     scenario: 'Both sender contracts declare sendNotice as the abstraction does.',
+    tree: senders(),
+  }),
+
+  // ---- IMPLEMENTS_PARAMS_UNCOMPARED ----------------------------------------
+  defineRuleFixture({
+    code: 'IMPLEMENTS_PARAMS_UNCOMPARED', severity: 'notice', anchoredTo: 'isms_sender', expectFire: true,
+    scenario: 'The SMS contract declares sendNotice with only a prose signature, so its params cannot be compared with the notice sender\'s structured ones.',
+    tree: senders({ smsContract: { methods: [PROSE_SEND] } }),
+  }),
+  defineRuleFixture({
+    code: 'IMPLEMENTS_PARAMS_UNCOMPARED', expectFire: false,
+    reason: 'Both sides state structured params, so they are compared and nothing is left uncompared.',
+    scenario: 'Both sender contracts declare sendNotice with structured params like the abstraction.',
     tree: senders(),
   }),
 
