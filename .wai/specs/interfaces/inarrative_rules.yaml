@@ -323,6 +323,31 @@ methods:
         summary: >-
           Method explicitly dialed below the full narrative floor of its logic stereotype, with no
           narrative
+  - name: catchErrors
+    description: >-
+      Rule catch-errors. The error a catch names is checked against what the guarded calls can
+      raise, where that is a closed list. The guarded calls are a call step's own call, or the call
+      steps of a try body. Each such call whose target is a contract method of this project
+      returning result<T, E> raises E; an E that is an enum raises its values, and a kinded
+      value-object (one naming a discriminator) raises its kinds. A catch may name E itself, one of
+      those values or kinds, `panic` or `any`; any other name is CATCH_ERROR_UNDECLARED. Judged only
+      where every guarded call's error is such a closed list: a guarded call that declares no result
+      error, targets another project, or whose E is an open value-object leaves the label as prose
+      and nothing is reported, so a descriptive label ("audit append failure") on code that throws
+      is never asked to change.
+    signature: 'catchErrors(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: CATCH_ERROR_UNDECLARED
+        severity: warning
+        summary: >-
+          A catch names an error none of the guarded calls can raise: each guarded call declares a
+          closed result error (an enum, or a kinded value-object), and the label is none of them,
+          nor panic or any
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-05T15:36:37.679Z'
+updatedAt: '2026-12-05T16:54:00.367Z'

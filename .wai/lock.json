@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "14260bdc0b6ec03ade5e83cf649bddf7615280092593d190ac6efdfa8d28461a"
+    "digest": "af63a638910f626744ce8a14224471bf675b49ead5e57394b89b00afb9116f3a"
   },
-  "lockedAt": "2026-12-05T16:01:04.117Z",
+  "lockedAt": "2026-12-05T17:04:32.011Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.27",
+  "validatorVersion": "7.0.0-dev.29",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -526,7 +526,7 @@
     ".wai/specs/implementations/instance_identity_store_impl.yaml": "7caa6bf399ffe082ded2c26bf5c662806b3f99c11b08b309e412a1940fe9228d",
     ".wai/specs/implementations/instance_upgrade_impl.yaml": "17b9fbb3239d4f0dfe88fd1697fee14c3d6a6ddfea1a0f0c426fa53a620e066f",
     ".wai/specs/implementations/instance_version_store_impl.yaml": "6828e781cd93738981e4c9aaf74ab7fac9b805952668d1777cd34333581242c6",
-    ".wai/specs/implementations/integrity_rules_impl.yaml": "02caca7a6b3f92f9cbd5b13ff06f0550253e16d92eacba12768763a8fd9ea99d",
+    ".wai/specs/implementations/integrity_rules_impl.yaml": "171c1844d98aa7a4f0dd2037db2630001a04d6e23a5025a672b1c6741ec4ea5b",
     ".wai/specs/implementations/intrinsic_rules_impl.yaml": "c1ee5dc8e30fa361fd31bd97a3a9855e8544cf01351a266d38705e955b879a68",
     ".wai/specs/implementations/landscape_graph_impl.yaml": "da1ca9ee3401b3cc27941a9534e66f0d585e575c4db2e3b43bd80443b575477e",
     ".wai/specs/implementations/landscape_orchestrator_impl.yaml": "3b6f8f639efc4bab2aad73ae953c0eae69c3729f8167d5369bb4f22e1e576935",
@@ -563,7 +563,7 @@
     ".wai/specs/implementations/migration_validator_adapter_impl.yaml": "ebeb89de0a0c6ed5f3d8f0f32384ba5d64ac3309c234dcb69aba00c284796c96",
     ".wai/specs/implementations/miro_adapter_impl.yaml": "c1a7001855e53cb9834fdea606980023a39c709ed8add57d7e1c058574735709",
     ".wai/specs/implementations/narrative_graph_projector_impl.yaml": "9afff58fd884c6c1f4d525969afa6656fe4cd0c628f4131e4d257f67a5610111",
-    ".wai/specs/implementations/narrative_rules_impl.yaml": "b8a88b90462c3260956b0de65c67d82628e6b1b383c8afde431c5b6dfe6d5297",
+    ".wai/specs/implementations/narrative_rules_impl.yaml": "d9b17f9954b8cb338b82296a35cc1aed3381bf9dacf44a51a340242816ba0400",
     ".wai/specs/implementations/network_arbiter_impl.yaml": "47f5bbeaba39e8aaf1bdf5df523a206cef757103758351805f630d33543133e5",
     ".wai/specs/implementations/network_codec_impl.yaml": "0cb7a831c4add6fdcf6036498cd0e6e4d2b76db367e847a1172fe28615ada052",
     ".wai/specs/implementations/network_diagram_projector_impl.yaml": "6a731b502cde63aa1ac70ed1684f00b66469deb494baae5c8d487101e0f99304",
@@ -572,7 +572,7 @@
     ".wai/specs/implementations/network_portal_impl.yaml": "833c7d7d420c79ebda325a5cfd8137d2cf1d4764b9c11d74c4688cb458342f02",
     ".wai/specs/implementations/network_validator_adapter_impl.yaml": "bcb9eee1df0e35edfbcfacf0a140d3fe20a4271f27fa70bf4980c6c9abbfe0e2",
     ".wai/specs/implementations/notion_adapter_impl.yaml": "21c2b98c3cd34b70b20a41cf93b5676209f17fd470d64741d3edb1b7ae467e63",
-    ".wai/specs/implementations/openapi_codec_impl.yaml": "23aa98985e5e9ffa66870101d2b2af569b5f41f572728927b175fffa48932107",
+    ".wai/specs/implementations/openapi_codec_impl.yaml": "4598f3dbe0b9910ea7ce978798a4da7f81e241965f1fc05423098a729fe52245",
     ".wai/specs/implementations/operations_orchestrator_impl.yaml": "3c0a75c9f1dc631660afd9b81748cfea9a58e0222883edf45e92a91b42dea243",
     ".wai/specs/implementations/operations_portal_impl.yaml": "a493c990f5395af33e6d7cf62af0f6ca5e05dbd75c2d521ba495f3bf84319f21",
     ".wai/specs/implementations/organization_index_impl.yaml": "5ad8c4e1e0b06d6205c528ec1c6d6a50e97b55fe4f6c45dac7a270af6765c6a0",
@@ -645,7 +645,7 @@
     ".wai/specs/implementations/role_repository_impl.yaml": "f760147ece530b6f895555c1af1a053f2e94002c791144522916c6a317f83d4f",
     ".wai/specs/implementations/role_store_impl.yaml": "f56757d819a351d90873e68fc4af7f8af7fc6c0a9bea6ebea2242af024554d9c",
     ".wai/specs/implementations/rule_index_impl.yaml": "e87865adcdf7e094a6fde30238e6407bb84f5cb827b1f9d9a1e403b8e92e34a5",
-    ".wai/specs/implementations/rule_registry_impl.yaml": "ae080d0420ad63a5448c216f7af376b2bc779650acafe0132110fe707c9b0275",
+    ".wai/specs/implementations/rule_registry_impl.yaml": "7cfde301a0c27d3e1e7471b57aaf29c29d95ed36a697dc5840a330a248962d52",
     ".wai/specs/implementations/rule_repository_impl.yaml": "7d6d5be004604916f37ba9df4cefd8795198a7e53730df26f3f93ad1dc3047dc",
     ".wai/specs/implementations/rule_store_impl.yaml": "9f29b82986fa7c4f382fea9645665b1f9ad5aab53498aeb50a1f5279a68368cf",
     ".wai/specs/implementations/sdk_orchestrator_impl.yaml": "3c5186e9c3062091400ac7cb6583efc7b53c362232539b2a914af3e058faeb41",
@@ -926,7 +926,7 @@
     ".wai/specs/interfaces/imigration_validator_adapter.yaml": "daa906aff535d8fe33e16413823b669042a327ba7909353b90da5d243a00e0fe",
     ".wai/specs/interfaces/imiro_adapter.yaml": "60b40f2e609a4581840ab3bbaa72304b460d162882582ff3dd23ed3aa2ce4df7",
     ".wai/specs/interfaces/inarrative_graph_projector.yaml": "27fa56f9c92cd29bdff431baa6aac475da595da96752f803423fd2d82df0b784",
-    ".wai/specs/interfaces/inarrative_rules.yaml": "280575ea9f63bf32e4c41fe36e550e9b903fd493348f5fbcb9a7844512648c26",
+    ".wai/specs/interfaces/inarrative_rules.yaml": "d9b2cf8d442093264e89c12d9ffaa1f7e1d60c25cc08533adb02ec019377ffbd",
     ".wai/specs/interfaces/inetwork_arbiter.yaml": "e05a3213ea6be446823aed392b144392f2fdf509da2aa92a510bb4437a9208bd",
     ".wai/specs/interfaces/inetwork_codec.yaml": "e8e516b39b65df031c0d170ec6189e2a9a6ec309bc3ec5799229aa960686d676",
     ".wai/specs/interfaces/inetwork_diagram_projector.yaml": "6edb1c2ee6b3fd3f3f154dd208902526d3bddc4fe993ad3cba61b5f563562fbc",
@@ -1523,7 +1523,7 @@
     ".wai/specs/types/narrative_detail.yaml": "9eecdd7c661c36d777573dbb4174785b4ce69ff390b5b3547a73036a00a2f2d7",
     ".wai/specs/types/narrative_edge.yaml": "361bfffb23484c850157300a63c592b2d73486fc6b94e59304c8f75f024cd088",
     ".wai/specs/types/narrative_reach.yaml": "f37675ce95f9c8a6d2feb0b702194a73ce9ce46ed2f951ecbf1fd206475e90f0",
-    ".wai/specs/types/narrative_step.yaml": "a65b2c99bdac783edb97f820547581f6a88b50d8f4ec34d4d3e57e04d192c5b9",
+    ".wai/specs/types/narrative_step.yaml": "5c2f085d9e004fe52d331b640e9db380a094f2bfd195a8175e21c53759480813",
     ".wai/specs/types/narrative_step_type.yaml": "ee808b0a27d65e233cebd87b1f9df838c8fcc8d396f9d6da3be365bd5a60ad2a",
     ".wai/specs/types/network_bindings.yaml": "16856765126bf3e4b6883cfe7b30af932e64e1e9df57156de0931927ec4a4041",
     ".wai/specs/types/network_boundary.yaml": "bfe0ab704a2fca98950e123800ffac8dcba36ece8f2509f29e0a069f983122c1",
@@ -1915,18 +1915,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "f5076174de6abb4003660edbff13652a19cde0c48f517ae60834669c68bd9a7f",
+    "design": "5a7f0688490df00492d75febd9df3eb040655196bc6ad42479e081b96c4e8e3e",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.27",
+      "validatorVersion": "7.0.0-dev.29",
       "doctrineDigest": "37e7794828b0e8918fc7d4f6b37712da3fde5b75df68094d24adabff818b0bc4",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 4,
+    "warnings": 0,
     "notices": 101
   }
 }

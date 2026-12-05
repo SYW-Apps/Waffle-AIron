@@ -92,7 +92,10 @@ fields:
       when the called method fails with the named error, flow continues at the handler step;
       otherwise it continues after the call. A whole method is guarded by catching its call where it
       is called, so a guard never covers part of a body: steps that must be guarded together are a
-      method of their own, called from one call step that catches.
+      method of their own, called from one call step that catches. The error a catch names is
+      checked against the guarded calls' declared result errors where those are closed (an enum, or
+      a kinded value-object), with panic and any always allowed (CATCH_ERROR_UNDECLARED); elsewhere
+      it is prose.
     optional: true
   - name: finallyStep
     type: int
@@ -129,4 +132,4 @@ methods:
     symbol: narrativeStepForeignFields
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:53:32.013Z'
-updatedAt: '2026-12-05T15:35:37.248Z'
+updatedAt: '2026-12-05T16:54:09.289Z'

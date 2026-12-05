@@ -132,6 +132,11 @@ interface Validation { errors: any[]; warnings: any[]; notices: any[] }
 
 // ── Graph (picker source) ──────────────────────────────────────────────────────
 
+/** A field type that names one type (not a primitive, a collection, an optional or a union): the only kind an enum discriminator can have. The graph carries no type kinds, so enum-ness itself is the validator's call (KINDED_TYPE_INVALID). */
+function isBareTypeName(type: unknown): boolean {
+  return typeof type === 'string' && /^[A-Za-z_][\w.:-]*$/.test(type) && !PRIMITIVES.includes(type);
+}
+
 interface GraphNode {
   id: string;
   label: string;
@@ -1092,7 +1097,7 @@ function SpecForm(props: {
           )}
           {draft.kind === 'value-object' && !draft.holds && (draft.fields ?? []).length > 0 && (
             <Field label="Discriminator" fieldKey="discriminator" highlight={flagFor('discriminator')} hint="A kinded value-object: the enum field whose value says the kind. Fields with a `when` are carried by those kinds only.">
-              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
+              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.filter((f: any) => isBareTypeName(f.type) || f.name === draft.discriminator).map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
             </Field>
           )}
           {draft.kind === 'enum' && (draft.values ?? []).length > 0 && (

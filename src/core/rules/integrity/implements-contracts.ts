@@ -50,12 +50,13 @@ export const implementsContractsRule: SddRule = {
           const own = intf.methods.find((m) => m.name === expected.name);
           // Steps 7-8: a side that states only a prose signature has no params to compare. Its
           // params are left uncompared and reported once as a notice, the returns still compared.
-          const proseSide = own ? proseOnlySides(expected, own) : [];
+          const abstractionId = (ctx.interfacesByComponent.get(entry) ?? []).find((i) => i.methods.some((m) => m.name === expected.name))?.id ?? entry;
+          const proseSide = own ? proseOnlySides(expected, own, abstractionId, intf.id) : [];
           if (own && proseSide.length > 0) {
             ctx.addIssue(
               'notice',
               'IMPLEMENTS_PARAMS_UNCOMPARED',
-              `Interface "${intf.id}" implements "${entry}", whose method "${expected.name}" could not be compared on params: ${proseSide.join(' and ')} states only a prose signature, with no structured params. Derive them (sdd_derive_params) so the implementation's params are checked against the abstraction's.`,
+              `Interface "${intf.id}" implements "${entry}", whose method "${expected.name}" could not be compared on params: ${proseSide.length === 1 ? `only "${proseSide[0]}" states a prose signature` : `both "${proseSide[0]}" and "${proseSide[1]}" state prose signatures`}, with no structured params. Derive them (sdd_derive_params) so the implementation's params are checked against the abstraction's.`,
               intf.id,
               draft,
               undefined,
@@ -122,13 +123,15 @@ function respelled(text: string, rename: (name: string) => string): string {
   return text.replace(/[A-Za-z_][A-Za-z0-9_-]*(?:(?:::|\.)[A-Za-z_][A-Za-z0-9_-]*)*/g, keep);
 }
 
-/** Which sides of a method pair state only a prose signature (no structured params, no signatureFrom): the extension point's, the implementer's, or both. */
+/** Which sides of a method pair state only a prose signature (no structured params, no signatureFrom), each named by its contract id: the abstraction's (or the extension point's reference), the implementer's, or both. */
 function proseOnlySides(
   expected: Pick<MethodSignature, 'params'> & { signature?: string; signatureFrom?: string },
   own: Pick<MethodSignature, 'params'> & { signature?: string; signatureFrom?: string },
+  expectedId: string,
+  ownId: string,
 ): string[] {
   const prose = (m: typeof expected): boolean => m.params === undefined && m.signatureFrom === undefined && typeof m.signature === 'string' && m.signature.trim() !== '';
-  return [...(prose(expected) ? ['the abstraction or extension point'] : []), ...(prose(own) ? ['the implementing contract'] : [])];
+  return [...(prose(expected) ? [expectedId] : []), ...(prose(own) ? [ownId] : [])];
 }
 
 /** How an implementer's method differs from the extension point's; undefined when it does not. Types compare semantically. */
