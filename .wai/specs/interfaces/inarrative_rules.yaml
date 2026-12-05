@@ -129,10 +129,11 @@ methods:
     description: >-
       Rule narrative-step-config. The step configuration of L5 narratives: every flow step (branch,
       switch, loop, try, parallel, jump) carries the config its type requires and no simple step
-      carries flow config, "detach" (fire-and-forget) is legal on call/dispatch steps only, no step
-      carries a field foreign to its type, a parallel body is covered by contiguous, ordered arms
-      (>= 2), no two steps share a step number or a label, and every jump field targets an existing
-      step number in the same narrative.
+      carries flow config — except catches on a call step, the catch edges of that one call —
+      "detach" (fire-and-forget) is legal on call/dispatch steps only, no step carries a field
+      foreign to its type, a parallel body is covered by contiguous, ordered arms (>= 2), no two
+      steps share a step number or a label, and every jump field targets an existing step number in
+      the same narrative.
     signature: 'narrativeStepConfig(ctx: RuleContext): void'
     returns: void
     params:
@@ -142,7 +143,9 @@ methods:
     findings:
       - code: MALFORMED_FLOW_STEP
         severity: error
-        summary: Flow step missing required config (or flow config on a local/call step)
+        summary: >-
+          Flow step missing required config (or flow config on a local/call step other than a call's
+          catches)
       - code: INVALID_STEP_JUMP
         severity: error
         summary: Jump field targets a step number that does not exist in the narrative
@@ -175,12 +178,14 @@ methods:
   - name: narrativeJumpEdges
     description: >-
       Rule narrative-jump-edges. Where an L5 narrative's jump edges land: a loop/try/parallel region
-      is entered through its header, never into the middle of its body; a backward jump is only
-      idiomatic as a continue to an enclosing loop header, and otherwise models repetition that
-      belongs in a loop step; and a try body must not fall through into its own catch/finally region
-      on the success path — the region after the body, or a catch or finally step lying inside the
-      body itself, which the success path reaches in step order. Judged only for a narrative whose
-      step configuration is sound (narrative-step-config reports the rest).
+      is entered through its header, never into the middle of its body; a backward jump, a call's
+      catch edge included, is only idiomatic as a continue to an enclosing loop header, and
+      otherwise models repetition that belongs in a loop step; and a success path must not fall
+      through into its own handler — a try body into its catch/finally region (the region after the
+      body, or a catch or finally step lying inside the body itself, which the success path reaches
+      in step order), and a call that catches into its own handler step placed right after it.
+      Judged only for a narrative whose step configuration is sound (narrative-step-config reports
+      the rest).
     signature: 'narrativeJumpEdges(ctx: RuleContext): void'
     returns: void
     params:
@@ -201,8 +206,9 @@ methods:
       - code: FALLTHROUGH_INTO_HANDLER
         severity: warning
         summary: >-
-          try body falls through into its own catch/finally region on the success path — the region
-          after the body, or a handler step inside the body itself
+          A success path falls through into its own handler — a try body into its catch/finally
+          region (the region after the body, or a handler step inside the body itself), or a call
+          that catches into its handler step placed right after it
   - name: meaninglessBranches
     description: >-
       Rule meaningless-branches. A branch or switch whose arms all target the same step decides
@@ -319,4 +325,4 @@ methods:
           narrative
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-11-22T22:50:16.841Z'
+updatedAt: '2026-12-05T15:36:37.679Z'

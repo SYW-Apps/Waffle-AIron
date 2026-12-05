@@ -60,7 +60,9 @@ fields:
     description: >-
       Data fields declared by this type; none on a signature (SIGNATURE_TYPE_MEMBERS). A field
       renamed by the rename-field tool carries its rename trace (previousNames, oldest first), which
-      the design export shows as `formerly`
+      the design export shows as `formerly`. On a kinded value-object (one naming a discriminator) a
+      field may carry `when`: the values of the discriminator's enum whose kinds carry it; a field
+      without `when` is carried by every kind (KINDED_TYPE_INVALID)
     optional: false
   - name: methods
     type: list<TypeMethod>
@@ -161,6 +163,16 @@ fields:
       export shows it as `formerly`. Another type of the same owner may not take an id listed here
       (id-retired at write, RENAME_TRACE_CONFLICT on a hand edit); unsetting it releases those ids.
     optional: true
+  - name: discriminator
+    type: string
+    description: >-
+      Makes a value-object kinded: names one of its own fields, whose type is an enum, as its kind.
+      The enum stays plain (its values carry no data); the data each kind carries is the fields that
+      name that value in `when`, beside the fields every kind carries. It realizes as one enum with
+      data in Rust (a variant per kind), a union discriminated by that field in TypeScript, and a
+      class per kind in Python or Java. Only on a value-object, never beside holds, and the
+      discriminator field itself carries no `when` (KINDED_TYPE_INVALID)
+    optional: true
 methods:
   - name: qualifiedId
     signature: 'qualifiedId(): string'
@@ -242,4 +254,4 @@ methods:
     symbol: typeDesignView
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-10-23T22:18:45.960Z'
+updatedAt: '2026-12-05T15:36:49.775Z'

@@ -2013,7 +2013,10 @@ methods:
           interface of carrying undeclared state. A field the spec gives a function type that the
           code writes as a method is one fact in two spellings, not a disagreement. A shape the
           Python reader read names its fields in snake_case, so each is compared with the spec's by
-          nameKey
+          nameKey. On a kinded type (one naming a discriminator) a field with `when` is carried by
+          some kinds only: it is absent-able on the spec's side, and a shape that does not carry it
+          is no finding, since a realization may hold it in a variant or a class per kind this
+          reading does not join — only the fields every kind carries are asked of the shape
         type: local
       - stepNumber: 5
         description: Decide whether this shape's whole membership is in front of us
@@ -2648,8 +2651,9 @@ methods:
         description: >-
           For each implementation method whose conformance dial (its own, else its implementation's,
           else the component's default) is not off, take its call claims that come from narrative
-          call steps, each with whether the step is marked detach and whether it lies inside the
-          body of a try step that catches (method_implementation.callClaims)
+          call steps, each with whether the step is marked detach and whether it is caught — the
+          step names catches of its own, or lies inside the body of a try step that catches
+          (method_implementation.callClaims)
         type: local
       - stepNumber: 2
         description: For each claim
@@ -2668,14 +2672,17 @@ methods:
         type: branch
         condition: >-
           the claim is marked detach or caught, its target lies in this project, and either its
-          target plans no code yet or call-conformance matched it only to sites outside the method's
-          own function (in a helper the function calls)
+          target plans no code yet, or call-conformance matched it only to sites outside the
+          method's own function (in a helper the function calls), or the method's own file is read
+          without manner (a language whose analysis records no awaited or guarded calls, Rust among
+          them)
         onFalseStep: 6
       - stepNumber: 5
         description: >-
           Report the notice CALL_MANNER_UNJUDGED naming the step, the target, the manner the
-          narrative states and why it was not judged (reached through a helper, or the target plans
-          no code yet), so the pass is not read as a judged one
+          narrative states and why it was not judged (reached through a helper, the target plans no
+          code yet, or the file's language is read without manner), so the pass is not read as a
+          judged one
         type: local
       - stepNumber: 6
         description: Decide whether the claim can be judged
@@ -2712,4 +2719,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-05T13:51:26.500Z'
+updatedAt: '2026-12-05T15:37:25.339Z'

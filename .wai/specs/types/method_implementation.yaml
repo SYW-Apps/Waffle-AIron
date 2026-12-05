@@ -99,9 +99,9 @@ methods:
     description: >-
       The cognitive weight of this method's narrative, counting how much nesting and branching a
       reader must hold. A branch, switch, loop or parallel step counts one plus its nesting depth;
-      each catch clause of a try counts the same; each jump counts one, flat. Nesting depth comes
-      from the regions that carry an endStep (loop, try, parallel), so a flat sequence of calls
-      scores zero however long it is.
+      each catch clause of a try or of a call counts the same; each jump counts one, flat. Nesting
+      depth comes from the regions that carry an endStep (loop, try, parallel), so a flat sequence
+      of calls scores zero however long it is.
   - name: complexityLevel
     signature: 'complexityLevel(): string'
     returns: string
@@ -115,9 +115,10 @@ methods:
     description: >-
       The step-config problems of this method's narrative and whether its control flow is sound. The
       schema keeps every flow field optional, so this derivation is what holds each step type to the
-      config it needs, each label and each step number to one step, and every jump field to a step
-      number the narrative actually has. Reachability, region nesting and jump-edge judgement all
-      read the step graph, so each of them runs behind the soundness it reports.
+      config it needs — catches on a try or a call, never on another simple step — each label and
+      each step number to one step, and every jump field to a step number the narrative actually
+      has. Reachability, region nesting and jump-edge judgement all read the step graph, so each of
+      them runs behind the soundness it reports.
     sourcePath: src/models/step-config.ts
   - name: parseCall
     signature: 'parseCall(reference: string): DeclaredCall | null'
@@ -143,10 +144,10 @@ methods:
     returns: list<CallClaim>
     description: >-
       Everything this method states it calls: its narrative call steps, then its declared calls. A
-      step's claim also carries how the narrative says the call runs: marked detach, and inside the
-      body of a try step that catches. A dispatch step names a capability routed through a runtime
-      table, not a method, so it is no claim; a declared reference that is not
-      "<component>.<method>" names no target.
+      step's claim also carries how the narrative says the call runs: marked detach, and caught —
+      the step names catches of its own, or lies inside the body of a try step that catches. A
+      dispatch step names a capability routed through a runtime table, not a method, so it is no
+      claim; a declared reference that is not "<component>.<method>" names no target.
   - name: claimSite
     signature: 'claimSite(claim: CallClaim): string'
     params:
@@ -172,4 +173,4 @@ methods:
       open, never assumed.
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:59:08.774Z'
-updatedAt: '2026-10-30T11:59:54.699Z'
+updatedAt: '2026-12-05T15:35:45.344Z'

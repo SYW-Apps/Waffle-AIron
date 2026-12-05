@@ -11,7 +11,9 @@ values:
   - name: local
     description: In-component work
   - name: call
-    description: A cross-component call (targetComponent, targetMethod)
+    description: >-
+      A cross-component call (targetComponent, targetMethod), optionally with catches: an error of
+      the called method continues at its handler step
   - name: dispatch
     description: A capability routed through a generic Portal's dispatch table
   - name: register
@@ -23,7 +25,10 @@ values:
   - name: loop
     description: Loop header; the body runs to endStep and loopKind picks the form
   - name: try
-    description: Guarded region with catches and an optional finallyStep
+    description: >-
+      Guarded region with catches and an optional finallyStep. A language whose errors are values
+      (Rust) realizes the region as a method of its own whose result the caller handles, which is
+      why a narrative guards one call with that call's own catches
   - name: parallel
     description: 'Concurrent fan-out and join: flow continues after endStep once every arm completes'
   - name: jump
@@ -33,4 +38,4 @@ values:
   - name: throw
     description: 'Error terminator: this path raises'
 createdAt: '2026-10-04T23:12:07.082Z'
-updatedAt: '2026-10-04T23:12:07.507Z'
+updatedAt: '2026-12-05T15:35:38.846Z'
