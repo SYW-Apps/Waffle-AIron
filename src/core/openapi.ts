@@ -68,6 +68,8 @@ interface SchemaScope {
   componentOf(name: string): string | undefined;
   /** Whether a type position names one data type with fields (an object a JSON body can be): not a scalar, collection, enum, named scalar or signature. */
   isObject(typeRef: string): boolean;
+  /** The values of the enum a type position names, without recording it as reached; undefined when it names no enum. */
+  enumValuesOf(typeRef: string): string[] | undefined;
   /** The scope inside one external's closure. */
   within(alias: string): SchemaScope;
 }
@@ -147,6 +149,20 @@ function schemaScope(ownDefs: readonly SurfaceTypeDef[], externals: ReadonlyMap<
         ? pinned.types.find(t => t.id === externalId(pinned, local))
         : ownDefs.find(t => t.id === (ownIds.includes(name) ? name : idHit(name, ownIds)));
       return !!def && def.kind !== 'enum' && def.kind !== 'signature' && def.holds === undefined;
+    },
+    enumValuesOf(typeRef: string): string[] | undefined {
+      const read = expressionOf(typeRef);
+      const expr = read?.form === 'optional' ? read.args[0] : read;
+      if (!expr || expr.form !== 'named') return undefined;
+      const name = expr.name ?? '';
+      const sep = name.indexOf('::');
+      const from = sep > 0 && externals.has(name.slice(0, sep)) ? name.slice(0, sep) : alias;
+      const pinned = from !== undefined ? externals.get(from) : undefined;
+      const local = sep > 0 && from !== alias ? name.slice(sep + 2) : name;
+      const def = pinned
+        ? pinned.types.find(t => t.id === externalId(pinned, local))
+        : ownDefs.find(t => t.id === (ownIds.includes(name) ? name : idHit(name, ownIds)));
+      return def?.kind === 'enum' ? (def.values ?? []).map(v => v.name) : undefined;
     },
     within(next: string): SchemaScope {
       return schemaScope(ownDefs, externals, registry, next);
@@ -449,7 +465,7 @@ function operationFor(method: MethodSignature, scope: SchemaScope, entry?: Surfa
 }
 
 /** One closure type as a component: an enum's values, a named scalar's primitive, a signature, or an object of its fields. */
-function typeComponent(t: SurfaceTypeDef, scope: SchemaScope): Record<string, unknown> {
+function typeComponent(t: SurfaceTypeDef, scope: SchemaScope, key: string): Record<string, unknown> {
   if (t.kind === 'enum') {
     // An enum is a value domain: a string component with its values as `enum`.
     const values = t.values ?? [];
@@ -458,12 +474,45 @@ function typeComponent(t: SurfaceTypeDef, scope: SchemaScope): Record<string, un
   // A named scalar is its primitive's schema under the type's name.
   if (t.holds !== undefined) return { ...schemaFor(t.holds, scope), title: t.name };
   if (t.kind === 'signature') return signatureComponent(t, scope);
+  const kinds = kindsOf(t, scope, key);
+  if (kinds.length) {
+    return {
+      title: t.name,
+      oneOf: kinds.map(k => ({ $ref: `#/components/schemas/${k.key}` })),
+      discriminator: {
+        propertyName: t.discriminator,
+        mapping: Object.fromEntries(kinds.map(k => [k.kind, `#/components/schemas/${k.key}`])),
+      },
+    };
+  }
   return {
     type: 'object',
     title: t.name,
     // A field's description travels on its property; a `T?` field may be left out, like an optional one.
     properties: Object.fromEntries(t.fields.map(f => [f.name, described(schemaFor(f.type, scope), f.description)])),
     required: t.fields.filter(f => !f.optional && !admitsNoValue(f.type)).map(f => f.name),
+  };
+}
+
+/** The kinds of a kinded value-object (one naming a discriminator whose field is an enum), each with the component key its schema takes: `<type key>.<kind>`. Empty for any other type. */
+function kindsOf(t: SurfaceTypeDef, scope: SchemaScope, key: string): { kind: string; key: string }[] {
+  if (t.kind !== 'value-object' || t.discriminator === undefined) return [];
+  const field = t.fields.find(f => f.name === t.discriminator);
+  const values = field ? scope.enumValuesOf(field.type) : undefined;
+  return (values ?? []).map(kind => ({ kind, key: componentKey(`${key}.${kind}`) }));
+}
+
+/** One kind of a kinded value-object: the fields every kind carries plus those whose when names it, the discriminator property fixed to the kind. */
+function kindComponent(t: SurfaceTypeDef, kind: string, scope: SchemaScope): Record<string, unknown> {
+  const carried = t.fields.filter(f => f.name === t.discriminator || f.when === undefined || f.when.includes(kind));
+  return {
+    type: 'object',
+    title: `${t.name}.${kind}`,
+    properties: Object.fromEntries(carried.map(f => [
+      f.name,
+      f.name === t.discriminator ? { type: 'string', const: kind } : described(schemaFor(f.type, scope), f.description),
+    ])),
+    required: carried.filter(f => f.name === t.discriminator || (!f.optional && !admitsNoValue(f.type))).map(f => f.name),
   };
 }
 
@@ -660,7 +709,10 @@ function renderDoc(
     for (const [key, { alias, def }] of [...registry.reached]) {
       if (key in schemas) continue;
       more = true;
-      schemas[key] = typeComponent(def, alias !== undefined ? scope.within(alias) : scope);
+      const inScope = alias !== undefined ? scope.within(alias) : scope;
+      schemas[key] = typeComponent(def, inScope, key);
+      // A kinded value-object's kinds are components of their own, which its oneOf and discriminator mapping name.
+      for (const { kind, key: kindKey } of kindsOf(def, inScope, key)) schemas[kindKey] = kindComponent(def, kind, inScope);
     }
   }
 

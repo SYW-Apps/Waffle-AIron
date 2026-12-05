@@ -42,6 +42,7 @@ import { guaranteeTokensRule } from './narrative/guarantee-tokens.js';
 import { narrativeStepConfigRule } from './narrative/narrative-step-config.js';
 import { narrativeReachabilityRule } from './narrative/narrative-reachability.js';
 import { narrativeJumpEdgesRule } from './narrative/narrative-jump-edges.js';
+import { catchErrorsRule } from './narrative/catch-errors.js';
 import { meaninglessBranchesRule } from './narrative/meaningless-branches.js';
 import { inescapableCyclesRule } from './narrative/inescapable-cycles.js';
 import { unconditionalCallCyclesRule } from './narrative/unconditional-call-cycles.js';
@@ -204,6 +205,7 @@ export const SDD_RULES: SddRule[] = [
   narrativeStepConfigRule,
   narrativeReachabilityRule,
   narrativeJumpEdgesRule,
+  catchErrorsRule,
   // Antipatterns right after flow soundness: they read the same step graphs
   // and only make sense once the graphs are structurally valid. Three things
   // structure alone can prove, in widening scope: a decision that decides

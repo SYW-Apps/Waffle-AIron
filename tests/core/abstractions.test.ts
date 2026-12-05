@@ -448,14 +448,14 @@ describe('prose-only methods under implements', () => {
     const issues = codesOf(withSms(prose()));
     const notice = issues.find((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED');
     expect(notice?.specId).toBe('isms_sender');
-    expect(notice?.message).toMatch(/implementing contract/);
+    expect(notice?.message).toMatch(/only "isms_sender" states a prose signature/);
     expect(notice?.message).toMatch(/sdd_derive_params/);
     expect(issues.some((i) => i.code === 'IMPLEMENTS_MISMATCH')).toBe(false);
   });
 
   it('names the abstraction side when it is the prose-only one', () => {
     const notice = codesOf(withSms(SEND, prose())).find((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED');
-    expect(notice?.message).toMatch(/the abstraction or extension point/);
+    expect(notice?.message).toMatch(/only "inotice_sender" states a prose signature/);
   });
 
   it('still compares returns: a returns mismatch is an IMPLEMENTS_MISMATCH', () => {
