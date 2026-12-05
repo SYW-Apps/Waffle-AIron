@@ -159,6 +159,16 @@ describe('Rust manner', () => {
     expect(manner('self.s.go();').awaited).toBeUndefined();
     expect(manner('let _ = self.s.go();').awaited).toBeUndefined();
   });
+  it('is awaited when the call is the direct argument of a call that .await follows', () => {
+    expect(manner('caught(self.s.go(x)).await;').awaited).toBe('all');
+    expect(manner('timeout(d, self.s.go(x)).await;').awaited).toBe('all');
+  });
+  it('is not awaited when the call is nested deeper, in a closure, or the wrapper is not awaited', () => {
+    expect(manner('g(h(self.s.go(x))).await;').awaited).toBeUndefined();
+    expect(manner('g(|| self.s.go(x)).await;').awaited).toBeUndefined();
+    expect(manner('g((1, self.s.go(x))).await;').awaited).toBeUndefined();
+    expect(manner('caught(self.s.go(x));').awaited).toBeUndefined();
+  });
   it('leaves a future bound to a name and awaited later neither awaited nor missed', () => {
     expect(manner('let fut = self.s.go(); other(); fut.await;').awaited).toBe('some');
   });
@@ -282,7 +292,7 @@ describe('Rust forward calls (by absence)', () => {
     const codes = found(rustTree(['tokio::join!(self.store.record(parcel_id, &route_id), self.store.lookup(parcel_id));'], DETACH, { sameFile: true, stated: true }));
     expect(codes).toEqual([]);
   });
-  it('does not read an unnarrated call as an accusation (the converse is Python only)', () => {
+  it('does not read a call whose receiver resolves to no file as unnarrated (no crate here, so no use path resolves; see rust-modules.test.ts)', () => {
     expect(found(rustTree(['self.store.record(parcel_id, &route_id).await;', 'self.store.lookup(parcel_id);'], PLAIN))).toEqual([]);
   });
 });

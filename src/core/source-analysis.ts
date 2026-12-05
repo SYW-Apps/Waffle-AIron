@@ -2,6 +2,7 @@ import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
 import { createRequire } from 'module';
 import { readRust } from './rust-reader.js';
+import { resolveRustBindings } from './rust-modules.js';
 import {
   implementationSourceFiles,
   routerLinkage,
@@ -5110,6 +5111,8 @@ export function buildCodeModel(
     files.push({ path: sourcePath, status: 'analyzed', language, ...analyzed });
   }
   foldPythonRoutes(files, pythonRouting);
+  // Each Rust file's `use` bindings, resolved to the files they land in (rustModules).
+  if (files.some(f => f.path.endsWith('.rs'))) resolveRustBindings(projectRoot, files);
 
   // Every call of every exact-grade file, resolved by the type checker. A
   // program that cannot be built leaves the facts without resolved calls, and
