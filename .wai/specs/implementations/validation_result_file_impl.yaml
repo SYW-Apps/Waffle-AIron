@@ -2,8 +2,10 @@ id: validation_result_file_impl
 name: Validation Result File Implementation
 description: >-
   src/core/validation-memo.ts: one JSON file per project root (named by the sha256 of the resolved
-  root) in the user's cache folder, holding up to eight entries, newest first, each with the release
-  that wrote it.
+  root) in the user's cache folder, holding up to eight entries, newest first, each with the build
+  that wrote it: the wairon release and the modification time and size of the module file the
+  running build loaded this code from, so two local builds that report one release never answer each
+  other's runs.
 contract: ivalidation_result_file
 sourcePath: src/core/validation-memo.ts
 simPath: tests/core/validation-memo.test.ts
@@ -12,9 +14,9 @@ methods:
     narrative: []
     detail: intent
     intent: >-
-      Read the root's file and answer the entry whose release is this wairon's and whose options key
-      and both fingerprints equal the ones asked for; a missing, unreadable or malformed file, or no
-      such entry, answers none.
+      Read the root's file and answer the entry whose build (release and module stamp) is this
+      wairon's and whose options key and both fingerprints equal the ones asked for; a missing,
+      unreadable or malformed file, or no such entry, answers none.
     calls:
       - files_adapter.readText
     symbol: fileGet
@@ -22,9 +24,9 @@ methods:
     narrative: []
     detail: intent
     intent: >-
-      Read the root's file (none is an empty list), drop entries of another release and any entry
-      with the same options key and fingerprints, put the new entry first, keep eight, and write the
-      file (its folder created). Any failure is ignored: the next process validates.
+      Read the root's file (none is an empty list), drop entries of another build and any entry with
+      the same options key and fingerprints, put the new entry first, keep eight, and write the file
+      (its folder created). Any failure is ignored: the next process validates.
     calls:
       - files_adapter.readText
       - files_adapter.ensureDir
@@ -32,4 +34,4 @@ methods:
     symbol: filePut
 status: complete
 createdAt: '2026-11-10T19:03:38.593Z'
-updatedAt: '2026-11-10T22:29:54.903Z'
+updatedAt: '2026-12-05T20:10:45.333Z'

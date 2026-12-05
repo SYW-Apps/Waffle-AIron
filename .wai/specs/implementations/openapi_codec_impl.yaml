@@ -42,11 +42,12 @@ methods:
           string, integer, number or boolean type with no properties) into a named scalar holding
           that primitive, a component that is a oneOf of object schemas under a discriminator into a
           kinded value-object (the discriminator property becomes its discriminator field, typed by
-          an enum of the kinds the mapping names — the enum named after the component and that
-          property; a field every kind carries stays plain, a field only some kinds carry takes
-          `when` naming them; the per-kind component schemas the mapping points at are folded into
-          it, never kept as types of their own), any other into a data type whose field types are
-          read back canonical
+          the enum component x-wairon-discriminator-enum names when it carries one, else an enum
+          component of the document whose values are exactly the kinds, else a new enum of the kinds
+          the mapping names, named after the component and that property; a field every kind carries
+          stays plain, a field only some kinds carry takes `when` naming them; the per-kind
+          component schemas the mapping points at are folded into it, never kept as types of their
+          own), any other into a data type whose field types are read back canonical
         type: local
       - stepNumber: 6
         description: >-
@@ -129,14 +130,15 @@ methods:
           a discriminator) rendered as oneOf with one object schema per kind of its enum — the
           fields every kind carries plus the fields whose when names that kind, the discriminator
           property fixed to that kind — under an OpenAPI discriminator on that property mapping each
-          kind to its schema, resolving the names a producer's type uses inside that producer's own
-          closure, until none is left unrendered; derive components.securitySchemes from the
-          entries' projected auth (deduplicating identical schemes, attaching each requirement —
-          with oauth2 scopes — to its operations; a custom scheme an apiKey only where auth.name
-          names its header or parameter, else an http scheme `custom`); name the basePath once as
-          x-wairon-base-path and declare no servers; and set the info block from the portal's name,
-          the context's declared version (else the snapshot's, else 0.0.0), the StateId and
-          generatedAt.
+          kind to its schema, its discriminator's enum reached as a component of its own and named
+          on the oneOf under x-wairon-discriminator-enum so a reader types the field by it again,
+          resolving the names a producer's type uses inside that producer's own closure, until none
+          is left unrendered; derive components.securitySchemes from the entries' projected auth
+          (deduplicating identical schemes, attaching each requirement — with oauth2 scopes — to its
+          operations; a custom scheme an apiKey only where auth.name names its header or parameter,
+          else an http scheme `custom`); name the basePath once as x-wairon-base-path and declare no
+          servers; and set the info block from the portal's name, the context's declared version
+          (else the snapshot's, else 0.0.0), the StateId and generatedAt.
         type: local
       - stepNumber: 7
         description: >-
@@ -205,4 +207,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-05T18:11:44.120Z'
+updatedAt: '2026-12-05T20:11:03.503Z'
