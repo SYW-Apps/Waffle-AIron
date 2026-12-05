@@ -521,7 +521,8 @@ methods:
           sourcePath may be declared now (it is not part of the approval). Once it has begun, report
           METHOD_SOURCE_PATH_MISSING (warning; spec impl.id; draft context from draft) naming the
           contract methods of impl.contract that name no source file of their own while the
-          implementation declares no sourcePath
+          implementation declares no sourcePath. That code is carryable, under kind owed, like
+          UNREALIZED_METHOD
         type: local
       - stepNumber: 11
         label: fileLoop
@@ -1271,7 +1272,9 @@ methods:
           Report UNREALIZED_METHOD (warning; spec impl.id; draft context from draft) naming the
           method (with its symbol when one is mapped), impl.contract, file, tier and
           facts.analysisGrade; adds the weak-anchor hint when the tier is declared and only
-          code.anchorsAt(file) holds symbol
+          code.anchorsAt(file) holds symbol. The code is carryable: a design that runs ahead of its
+          code on purpose records the method in the debt register under kind owed, with its reason,
+          and the entry stops applying once the code realizes it
         type: local
       - stepNumber: 12
         description: 'An unrealized method is reported once: continue with the next method'
@@ -2709,4 +2712,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-02T17:38:07.095Z'
+updatedAt: '2026-12-05T13:51:26.500Z'

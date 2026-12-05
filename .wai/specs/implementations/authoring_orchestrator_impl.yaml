@@ -115,13 +115,17 @@ methods:
           notices
         type: local
       - stepNumber: 13
-        label: abstraction-touched
+        label: rehearse
         description: >-
-          Decide whether the write touches an abstraction, whose findings land on specs the write
-          does not name: a contract that implements one or belongs to an abstract component, as
-          stored or as the delta leaves it, or a component the delta makes or unmakes abstract
+          Decide whether to rehearse the delta: every dry run does, since a dry run answers what the
+          write would bring and a tree-level finding (an entry on a non-Portal, a dangling reach)
+          lands where no spec-scoped judgement looks; a real write does when it touches an
+          abstraction, whose findings land on specs the write does not name: a contract that
+          implements one or belongs to an abstract component, as stored or as the delta leaves it,
+          or a component the delta makes or unmakes abstract. Any other real write leaves its
+          findings unchecked, said so in the report
         type: branch
-        condition: the spec is such a contract or component
+        condition: the caller asked for a dry run, or the spec is such a contract or component
         onFalseStep: 21
       - stepNumber: 14
         description: >-
@@ -164,8 +168,9 @@ methods:
           The findings the write brings: each error and warning the copy reports after the delta
           that it did not report before, counted by code and spec (a message naming the copy's
           folder read as the project's) — an IMPLEMENTS_MISMATCH on an implementer, an abstraction
-          left unimplemented. Reported, never refusing: an abstraction edit leaves its implementers
-          mismatched until each is restated. A rehearsal that throws names nothing
+          left unimplemented, an entry declared on a non-Portal — with findingsChecked set.
+          Reported, never refusing: an abstraction edit leaves its implementers mismatched until
+          each is restated. A rehearsal that throws names nothing and leaves findingsChecked false
         type: local
       - stepNumber: 21
         description: >-
@@ -258,11 +263,12 @@ methods:
           Return the change report: what changed, which of the delta's paths changed nothing, or
           that nothing did and nothing was written — the respellings applied, the implementation
           entries cascaded, the public names a removed method was published under, the callers to
-          review of a changed signature and the implementers that must restate it, the findings a
-          write touching an abstraction brings, and the tests to revisit. A write that changed code
-          linkage (a sourcePath, symbol, exportedVia, injectedParams, router, bindings or simPath)
-          carries one notice that the code findings it may bring are not judged here, naming
-          sdd_validate_tree, which judges them: no rehearsal holds the code
+          review of a changed signature and the implementers that must restate it, the findings the
+          write brings with whether they were checked (a write not rehearsed says its findings were
+          not checked, naming sdd_validate_tree), and the tests to revisit. A write that changed
+          code linkage (a sourcePath, symbol, exportedVia, injectedParams, router, bindings or
+          simPath) carries one notice that the code findings it may bring are not judged here,
+          naming sdd_validate_tree, which judges them: no rehearsal holds the code
         type: return
         outcome: reported
   - name: moveMethods
@@ -716,13 +722,15 @@ methods:
         type: throw
         error: rule violation or method-referenced
       - stepNumber: 18
-        label: abstraction-touched
+        label: rehearse
         description: >-
-          Decide whether the write touches an abstraction, whose findings land on specs the write
-          does not name: a contract candidate that implements one or belongs to an abstract
-          component, or a component candidate that is abstract or was
+          Decide whether to rehearse the write: every dry run does, since it answers what the write
+          would bring; a real write does when it touches an abstraction, whose findings land on
+          specs the write does not name: a contract candidate that implements one or belongs to an
+          abstract component, or a component candidate that is abstract or was. Any other real write
+          leaves its findings unchecked, said so in the receipt
         type: branch
-        condition: the candidate is such a contract or component
+        condition: the restatement is a dry run, or the candidate is such a contract or component
         onFalseStep: 26
       - stepNumber: 19
         description: >-
@@ -765,7 +773,9 @@ methods:
           The findings the write brings: each error and warning the copy reports after the write
           that it did not report before, counted by code and spec (a message naming the copy's
           folder read as the project's) — an IMPLEMENTS_MISMATCH on an implementer, an abstraction
-          left unimplemented. Reported, never refusing. A rehearsal that throws names nothing
+          left unimplemented, an entry declared on a non-Portal — with findingsChecked set.
+          Reported, never refusing. A rehearsal that throws names nothing and leaves findingsChecked
+          false
         type: local
       - stepNumber: 26
         description: >-
@@ -805,8 +815,7 @@ methods:
       - stepNumber: 30
         description: >-
           Answer the receipt the write would give, marked dryRun — the implementation entries it
-          would cascade and the findings a write touching an abstraction would bring among it — with
-          nothing written
+          would cascade and the findings it would bring, checked — with nothing written
         type: return
         outcome: dry run
       - stepNumber: 31
@@ -830,8 +839,9 @@ methods:
           Return the write receipt: the kind, id and name written, whether a spec already held the
           id, the status written, the notices — the gate's warnings, the application's re-authoring
           notices and the store's placement notices — the respellings applied, the entries cascaded,
-          the callers to review of a changed signature, the findings a write touching an abstraction
-          brings, and the tests to revisit
+          the callers to review of a changed signature, the findings the write brings with whether
+          they were checked (a write not rehearsed says its findings were not checked, naming
+          sdd_validate_tree), and the tests to revisit
         type: return
         outcome: written
   - name: deleteSpec
@@ -1070,4 +1080,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-02T17:45:18.421Z'
+updatedAt: '2026-12-05T13:49:54.920Z'

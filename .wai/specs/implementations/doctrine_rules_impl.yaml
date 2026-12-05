@@ -1736,9 +1736,12 @@ methods:
           each abstraction's direct implementers are the components of those interfaces; an abstract
           component's own contract may name abstractions too, so the chain is read through
           ctx.implementersOf and ctx.abstractionsOf, never rebuilt here. exposed = the component ids
-          that an entry with role implement of ctx.exportTables resolves to: an abstraction
-          published as an extension point for other projects to implement. ownership =
-          ctx.ownershipIndex()
+          that an entry with role implement of a PROJECT-level table of ctx.exportTables (an L0
+          export table) resolves to: an abstraction published as an extension point for other
+          projects to implement. A subsystem (L1) table's role implement entry is left out: it is
+          the publication ABSTRACTION_UNPUBLISHED requires of any abstraction implemented from
+          another subsystem of the same project, so counting it would silence both findings below
+          for exactly that shape. ownership = ctx.ownershipIndex()
         type: local
       - stepNumber: 2
         label: comp
@@ -1811,7 +1814,12 @@ methods:
         description: >-
           Report ABSTRACTION_STEREOTYPE_MISMATCH (error, on implComp.id; draft context
           ctx.isComponentDraft(implComp.id)) naming both stereotypes: callers substitute
-          implementers for the abstraction, so each is the same kind of block
+          implementers for the abstraction, so each is the same kind of block. When the abstraction
+          is an Adapter and the implementer is not, the message says the abstraction is the likelier
+          side to change: an Adapter stands for a party outside the design, and a trait whose
+          implementers are modelled components (a port back into this system) is an abstraction of
+          their stereotype, so make the abstraction that stereotype rather than the implementer an
+          Adapter
         type: local
       - stepNumber: 12
         label: containment
@@ -1986,4 +1994,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-02T17:43:25.646Z'
+updatedAt: '2026-12-05T13:54:02.304Z'

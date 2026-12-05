@@ -25,6 +25,7 @@ dependsOn:
   - lock_store
   - approved_view_store
   - review_store
+  - git_source_adapter
 status: complete
 createdAt: '2026-09-20T15:18:48.313Z'
-updatedAt: '2026-12-04T00:26:47.436Z'
+updatedAt: '2026-12-05T13:52:00.924Z'

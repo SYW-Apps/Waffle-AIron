@@ -75,13 +75,22 @@ fields:
   - name: findings
     type: list<string>
     description: >-
-      The design findings a write touching an abstraction brings, read off a rehearsal on a copy of
-      the tree: each error and warning the result reports that the tree does not report now (an
-      IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented), as `<severity>
-      <CODE> [spec] message`. Information only: such a write is never refused for them. Absent when
-      the write touches no abstraction; empty when it brings none or the rehearsal could not run
+      The design findings the write brings, read off a rehearsal on a copy of the tree with the full
+      design rule set: each error and warning the result reports that the tree does not report now
+      (an IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
+      declared on a non-Portal), as `<severity> <CODE> [spec] message`. Information only: such a
+      write is never refused for them. Rehearsed on every dry run and on every write that touches an
+      abstraction; absent when findingsChecked is false; empty when the rehearsal found none
     optional: true
+  - name: findingsChecked
+    type: bool
+    description: >-
+      Whether this receipt judged the findings the write brings. True when a rehearsal ran (every
+      dry run, and a write touching an abstraction) and `findings` is the complete delta. False when
+      none ran or the rehearsal failed: the receipt then says the findings were not checked and
+      names sdd_validate_tree, never an empty list that reads as none
+    optional: false
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-19T07:48:15.465Z'
-updatedAt: '2026-11-24T19:15:27.777Z'
+updatedAt: '2026-12-05T13:49:42.522Z'

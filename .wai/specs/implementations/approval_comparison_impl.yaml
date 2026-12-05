@@ -209,33 +209,69 @@ methods:
           exactly as captureApprovedSpecs does
         type: local
       - stepNumber: 2
+        label: lockCommit
+        description: >-
+          Find the commit that last wrote the approval: the last commit of the work tree holding the
+          root that changed .wai/lock.json. None when the root is in no work tree, git is missing or
+          the lock was never committed: then only kept views answer
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
+      - stepNumber: 3
         description: For each spec whose digest now differs from the approved one
         type: loop
         loopKind: forEach
         over: the changed specs
-        endStep: 5
-      - stepNumber: 3
+        endStep: 9
+      - stepNumber: 4
         description: Read the approved design view kept under the approved digest
         type: call
         targetComponent: approved_view_store
         targetMethod: view
-      - stepNumber: 4
-        description: 'None kept: leave the spec out, so it shows at spec level only'
-        type: branch
-        condition: no view is kept under the approved digest
-        onTrueStep: 2
-        onFalseStep: 5
       - stepNumber: 5
+        description: >-
+          A view kept under the approved digest is compared at once; none kept is looked up in the
+          lock commit
+        type: branch
+        condition: a view is kept under the approved digest
+        onTrueStep: 9
+        onFalseStep: 6
+      - stepNumber: 6
+        description: >-
+          When a lock commit was found, read the spec's file as that commit holds it, at the path
+          the spec's file has now: the approved views are kept per checkout, so a reviewer in
+          another clone has none, and the commit that wrote the approval holds the specs it approved
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fileAt
+      - stepNumber: 7
+        label: committedView
+        description: >-
+          Accept the committed file only when it is the approved spec: it parses, and its design
+          digest equals the approved digest. A spec moved, renamed or changed after that commit was
+          locked again is none: leave it out, so it shows at spec level only
+        type: branch
+        condition: the committed file parses and its design digest equals the approved digest
+        onTrueStep: 8
+        onFalseStep: 3
+      - stepNumber: 8
+        description: >-
+          Keep the committed view under its digest, so the next comparison in this checkout reads it
+          from the store
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: keep
+      - stepNumber: 9
         description: >-
           Compare the approved view with the view now, field by field, as a write's changes are
           reported
         type: call
         targetComponent: spec_loader
         targetMethod: specChanges
-      - stepNumber: 6
+      - stepNumber: 10
         description: Answer with the field changes by spec key
         type: return
         outcome: the field changes
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-04T00:50:19.279Z'
+updatedAt: '2026-12-05T13:52:29.180Z'
