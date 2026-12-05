@@ -1686,10 +1686,16 @@ methods:
           method at intent or with no narrative and no declared calls — is OPEN_ROUTE_CALL (notice;
           same site and units): a route the design leaves open, said, never failed. A call inside a
           helper, to a component the design does not list as a dependency, or taken as a value is
-          neither finding's. In a file read without a checker but with its calls read (Python), the
-          body's call sites, closed over its file's helpers and stopping at another modelled method,
-          land through what the code declares — an import binding, a namespace binding, a field's or
-          a name's annotated class — and are judged the same way
+          neither finding's. In a file read without a checker but with its calls read (Python,
+          Rust), the forward direction is judged by absence: a claim on a component of this project
+          whose code has begun, in the caller's language, that no call of the function — closed over
+          the helpers of its file — makes under a name the target is realized by is
+          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. In Python
+          the converse is judged too: the body's call sites, closed over its file's helpers and
+          stopping at another modelled method, land through what the code declares — an import
+          binding, a namespace binding, a field's or a name's annotated class — and are judged the
+          same way. In Rust the converse is not judged yet: its receivers are not resolved to files,
+          so no call there is read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -2674,15 +2680,16 @@ methods:
           the claim is marked detach or caught, its target lies in this project, and either its
           target plans no code yet, or call-conformance matched it only to sites outside the
           method's own function (in a helper the function calls), or the method's own file is read
-          without manner (a language whose analysis records no awaited or guarded calls, Rust among
-          them)
+          without manner, or the function calls the target's name but no site of it lands on the
+          target's code (a receiver the reading does not resolve to a file, as a Rust `use` path is
+          not)
         onFalseStep: 6
       - stepNumber: 5
         description: >-
           Report the notice CALL_MANNER_UNJUDGED naming the step, the target, the manner the
           narrative states and why it was not judged (reached through a helper, the target plans no
-          code yet, or the file's language is read without manner), so the pass is not read as a
-          judged one
+          code yet, the file's language is read without manner, or the call's receiver is not
+          resolved to the target's file), so the pass is not read as a judged one
         type: local
       - stepNumber: 6
         description: Decide whether the claim can be judged
@@ -2719,4 +2726,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-05T15:37:25.339Z'
+updatedAt: '2026-12-05T19:27:36.280Z'

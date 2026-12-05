@@ -877,23 +877,25 @@ export const callConformanceRule: SddRule = {
       );
     };
     /**
-     * The converse direction for a file a reader read without a type checker:
+     * The judgement of a file a reader read without a type checker (Python,
+     * Rust): the forward direction by absence, and in Python alone the
+     * converse direction:
      * every call site of the method's body — closed over the helpers of its
      * own file, stopping at another modelled method — that lands, through a
      * receiver the code declares, on a contract method of ANOTHER component
      * no claim of the method names.
      */
-    const judgePythonCalls = (entry: (typeof methods)[number], facts: SourceFileFacts, off: boolean): void => {
+    const judgeReadCalls = (entry: (typeof methods)[number], facts: SourceFileFacts, off: boolean): void => {
       const { implementation: impl, method: implMethod, component, sourceFile } = entry;
       if (!sourceFile) return;
       const here = pathKey(sourceFile);
       const fnSymbol = implMethod.symbol ?? implMethod.name;
+      const callerLanguage = languageOfSourcePath(sourceFile);
       // Forward, by ABSENCE only. This grade cannot prove where a call lands,
       // so a claim is realized by ANY call of the function (closed over
       // everything it reaches) under a name the target is realized by, and
       // only a claim no such name answers is reported.
       if (!off) {
-        const callerLanguage = languageOfSourcePath(sourceFile);
         const forwardSites = closedCallSites(code, here, fnSymbol, undefined, implMethod.exportedVia);
         const absent: MissedClaim[] = [];
         const foreignClaims: MissedClaim[] = [];
@@ -933,6 +935,9 @@ export const callConformanceRule: SddRule = {
           );
         }
       }
+      // The converse needs where a call lands, which only Python's declared receivers settle;
+      // Rust's receivers are not resolved to files, so no call there is read as unnarrated.
+      if (callerLanguage !== 'python') return;
       const declared = new Set<string>();
       for (const step of implMethod.narrative) {
         if (step.targetComponent && step.targetMethod) declared.add(`${step.targetComponent}.${step.targetMethod}`);
@@ -1024,11 +1029,11 @@ export const callConformanceRule: SddRule = {
       if (!file) continue;
       const facts = code.factsAt(file);
       // A reader that read this language's calls without a type checker (the
-      // Python reader): the converse direction, through the receivers the
-      // code declares (judgePythonCalls). The rest of this rule reads exact
+      // Python and Rust readers): the forward direction by absence, and in
+      // Python the converse, through the receivers the code declares (judgeReadCalls). The rest of this rule reads exact
       // grade only.
       if (facts && facts.status === 'analyzed' && facts.analysisGrade !== 'exact' && facts.reads?.includes('calls')) {
-        judgePythonCalls(entry, facts, off);
+        judgeReadCalls(entry, facts, off);
         continue;
       }
       if (!facts || facts.status !== 'analyzed' || facts.analysisGrade !== 'exact') continue;
