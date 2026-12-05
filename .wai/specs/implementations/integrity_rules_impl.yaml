@@ -1751,7 +1751,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the in-scope interfaces of ctx.interfaces that declare implements
-        endStep: 12
+        endStep: 13
       - stepNumber: 2
         description: >-
           entries = the interface's implements as a list (a single string is a one-element list);
@@ -1763,7 +1763,7 @@ methods:
         type: loop
         loopKind: forEach
         over: entries
-        endStep: 11
+        endStep: 12
       - stepNumber: 4
         description: >-
           Resolve the entry to the methods it asks for. An `alias::name` entry goes to its contract
@@ -1779,25 +1779,36 @@ methods:
         condition: >-
           an `alias::name` entry resolved to an entry exported with role implement, or a local entry
           names an abstract component
-        onFalseStep: 11
+        onFalseStep: 12
       - stepNumber: 6
         label: methods
         description: For each method of the abstraction or extension point
         type: loop
         loopKind: forEach
         over: the entry's methods
-        endStep: 10
+        endStep: 11
       - stepNumber: 7
+        label: prose
+        description: >-
+          prose = the interface declares the method and it, or the entry's method, carries a prose
+          signature and no params: such a side has no param list to compare, and reading it as zero
+          params would report a mismatch that is not there, or miss one that is. When prose holds,
+          report IMPLEMENTS_PARAMS_UNCOMPARED (notice, on intf.id, sited at the method; draft
+          context as below) naming the side that is prose-only and the way out: sdd_derive_params
+          gives it structured params. The returns are still compared below
+        type: local
+      - stepNumber: 8
         description: Does the interface declare it with the same params and returns?
         type: branch
         condition: >-
-          the interface lacks the method, or declares it with other params or returns. Types are
-          compared semantically, not by spelling: every type expression in canonical form, the
-          extension point's named types read as the public names its producer exports them by, and
-          the implementer's `alias::name` and the bare name its `use` imports from that alias both
-          read as `name` — so `geo::coordinate` and the producer's own `coordinate` are one type
-        onFalseStep: 10
-      - stepNumber: 8
+          the interface lacks the method, or declares it with other returns, or — both sides stating
+          structured params — other params. Types are compared semantically, not by spelling: every
+          type expression in canonical form, the extension point's named types read as the public
+          names its producer exports them by, and the implementer's `alias::name` and the bare name
+          its `use` imports from that alias both read as `name` — so `geo::coordinate` and the
+          producer's own `coordinate` are one type
+        onFalseStep: 11
+      - stepNumber: 9
         description: >-
           Is it a verb this transport deliberately does not serve? A Portal parity abstraction lets
           an implementer leave out a verb with a stated reason
@@ -1805,9 +1816,9 @@ methods:
         condition: >-
           the interface lacks the method and lists it in omits, the implementer and the abstraction
           both being Portals
-        onTrueStep: 10
-        onFalseStep: 9
-      - stepNumber: 9
+        onTrueStep: 11
+        onFalseStep: 10
+      - stepNumber: 10
         description: >-
           Report IMPLEMENTS_MISMATCH (error, on intf.id, sited at the method; draft context when
           intf.status is draft or design) naming the extension point or abstraction, the method and
@@ -1816,15 +1827,15 @@ methods:
           it; for a Portal implementer lacking the verb, that it is to be served or listed in omits
           with a reason
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: methodsEnd
         description: Continue with the next method
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         label: entryEnd
         description: Continue with the next entry
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: contractEnd
         description: Continue with the next contract
         type: local
@@ -2133,4 +2144,4 @@ methods:
     exportedVia: externalReachesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-02T17:36:24.933Z'
+updatedAt: '2026-12-05T13:53:55.220Z'

@@ -2,8 +2,8 @@ kind: enum
 id: carried_debt_kind
 name: CarriedDebtKind
 description: >-
-  Why a reason group of the conformance debt register carries its findings. drift and undecided are
-  owed; unreadable is a limit to live with.
+  Why a reason group of the conformance debt register carries its findings. drift, undecided and
+  owed are owed; unreadable is a limit to live with.
 fields: []
 methods: []
 sourcePath: src/models/project.ts
@@ -14,5 +14,10 @@ values:
     description: The finding is right and the fix waits on a modelling decision nobody has taken
   - name: unreadable
     description: The analysis cannot follow the shape the code is written in, so nothing in the tree is wrong
+  - name: owed
+    description: >-
+      The design runs ahead of its code on purpose: an approved method or file the code does not
+      realize yet (UNREALIZED_METHOD, METHOD_SOURCE_PATH_MISSING). Stays listed as owed until the
+      code exists, when the entry stops applying and validate names it for removal
 createdAt: '2026-10-04T23:11:23.528Z'
-updatedAt: '2026-10-04T23:11:23.963Z'
+updatedAt: '2026-12-05T13:51:10.203Z'

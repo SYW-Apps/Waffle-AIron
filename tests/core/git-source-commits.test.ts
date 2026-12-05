@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { lastCommitOf, commitTime } from '../../src/core/adapters/git-source.js';
+import { lastCommitOf, commitTime, fileAt } from '../../src/core/adapters/git-source.js';
 
 // ---------------------------------------------------------------------------
 // git_source_adapter.lastCommitOf(until) and commitTime: how a member's own
@@ -40,6 +40,20 @@ describe('git_source_adapter.lastCommitOf / commitTime', () => {
 
     expect(commitTime(dir, second)?.toISOString()).toBe('2026-11-10T10:00:00.000Z');
     expect(commitTime(dir, 'deadbeef')).toBeNull();
+  });
+
+  it('fileAt reads a file as a commit held it, through a subfolder, and answers none when it cannot', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-gitsrc-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    fs.mkdirSync(path.join(dir, 'sub'));
+    const first = commit('sub/a.txt', 'one', '2026-11-01T10:00:00Z');
+    const second = commit('sub/a.txt', 'two', '2026-11-10T10:00:00Z');
+    expect(fileAt(dir, first, 'sub/a.txt')).toBe('one');
+    expect(fileAt(dir, second, 'sub/a.txt')).toBe('two');
+    // From a folder inside the work tree, the pathspec is relative to that folder.
+    expect(fileAt(path.join(dir, 'sub'), first, 'a.txt')).toBe('one');
+    expect(fileAt(dir, first, 'absent.txt')).toBeNull();
+    expect(fileAt(dir, 'deadbeef', 'sub/a.txt')).toBeNull();
   });
 
   it('answers none outside a work tree', () => {

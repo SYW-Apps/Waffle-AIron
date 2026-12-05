@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import {
   saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache,
@@ -139,6 +140,45 @@ describe('approved views and field changes', () => {
     invalidateSpecCache();
     fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
     expect(fieldChanges(approved)).toEqual({});
+  });
+
+  /** Init a git repo in the root and commit everything (the lock record included) as the approval. */
+  const commitApproval = (): void => {
+    const git = (...args: string[]): void => {
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'ignore' });
+    };
+    git('init', '-q');
+    fs.writeFileSync(path.join(root, '.wai', 'lock.json'), '{}');
+    git('add', '-A', '-f');
+    git('commit', '-q', '-m', 'approve');
+  };
+
+  it('a spec with no kept view is read from the lock commit when the committed copy is the approved one', () => {
+    root = project();
+    const approved = captureApprovedSpecs();
+    commitApproval();
+    updateSpec('component', 'worker', { description: 'a better worker' });
+    invalidateSpecCache();
+    fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
+    const fields = fieldChanges(approved);
+    expect(Object.keys(fields)).toHaveLength(1);
+    expect(Object.values(fields)[0]).toEqual([
+      expect.objectContaining({ path: 'description', change: 'set', before: expect.stringContaining('a worker component'), after: expect.stringContaining('a better worker') }),
+    ]);
+    // The view is kept now: the next read needs no git.
+    expect(keptFiles().length).toBeGreaterThan(0);
+  });
+
+  it('a committed copy that is not the approved one leaves the spec absent', () => {
+    root = project();
+    const approved = captureApprovedSpecs();
+    commitApproval();
+    // The committed file is not what the (different) approved digest names.
+    const key = Object.keys(approved).find((p) => p.includes('worker') && !p.includes('impl') && !p.includes('interface'))!;
+    updateSpec('component', 'worker', { description: 'changed after' });
+    invalidateSpecCache();
+    fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
+    expect(fieldChanges({ ...approved, [key]: '1'.repeat(64) })).toEqual({});
   });
 
   it('fieldLines cuts a long list after twelve and names a spec with no view as changed as a whole', () => {

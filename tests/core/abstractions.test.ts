@@ -431,3 +431,40 @@ describe('the design export', () => {
     expect(exported.interfaces.find((i) => i.key === 'inotice_sender')?.implements).toBeUndefined();
   });
 });
+
+describe('prose-only methods under implements', () => {
+  // Named from SEND, which an earlier test renames in place.
+  const prose = (returns = 'void'): Record<string, unknown> => ({ name: SEND.name, description: 'Send one notice.', signature: `${SEND.name}(recipient: string): ${returns}`, returns });
+  const withSms = (method: Record<string, unknown>, abstractMethod?: Record<string, unknown>): FixtureTree => {
+    const tree = senders();
+    for (const i of tree.interfaces!) {
+      if (i.id === 'isms_sender') i.methods = [method];
+      if (i.id === 'inotice_sender' && abstractMethod) i.methods = [abstractMethod];
+    }
+    return tree;
+  };
+
+  it('reports the notice, not a mismatch, when the implementer states only prose params', () => {
+    const issues = codesOf(withSms(prose()));
+    const notice = issues.find((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED');
+    expect(notice?.specId).toBe('isms_sender');
+    expect(notice?.message).toMatch(/implementing contract/);
+    expect(notice?.message).toMatch(/sdd_derive_params/);
+    expect(issues.some((i) => i.code === 'IMPLEMENTS_MISMATCH')).toBe(false);
+  });
+
+  it('names the abstraction side when it is the prose-only one', () => {
+    const notice = codesOf(withSms(SEND, prose())).find((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED');
+    expect(notice?.message).toMatch(/the abstraction or extension point/);
+  });
+
+  it('still compares returns: a returns mismatch is an IMPLEMENTS_MISMATCH', () => {
+    const issues = codesOf(withSms(prose('number')));
+    expect(issues.some((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED')).toBe(true);
+    expect(issues.some((i) => i.code === 'IMPLEMENTS_MISMATCH' && /returns/.test(i.message))).toBe(true);
+  });
+
+  it('reports nothing when both sides state structured params', () => {
+    expect(codesOf(senders()).some((i) => i.code === 'IMPLEMENTS_PARAMS_UNCOMPARED')).toBe(false);
+  });
+});

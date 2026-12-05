@@ -1178,7 +1178,7 @@ function carriedFindings(findings: CarriedFinding[] | undefined, carryable: stri
 /** A debt kind the schema knows, or the refusal naming it. */
 function debtKind(kind: unknown, root: string): CarriedDebt['kind'] {
   const checked = CarriedDebtKindSchema.safeParse(kind);
-  if (!checked.success) throw new WaironError(`Refusing the kind ${JSON.stringify(kind)} at ${root}: a reason group is drift, undecided or unreadable.`);
+  if (!checked.success) throw new WaironError(`Refusing the kind ${JSON.stringify(kind)} at ${root}: a reason group is drift, undecided, owed or unreadable.`);
   return checked.data;
 }
 

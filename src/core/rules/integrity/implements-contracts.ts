@@ -18,9 +18,10 @@ export const implementsContractsRule: SddRule = {
   name: 'implements-contracts',
   judges: 'design',
   description:
-    "A contract's `implements` lists what it realizes, each entry either a local abstract component or another project's extension point (`alias::name`). A local entry resolves to that abstract component's contract; an `alias::name` entry resolves to the export it names (a contained member's live table, or a declared external's pin). The contract must declare every method of each with the same params and returns, types compared semantically, never by spelling: the producer's own bare name and the consumer's `alias::name` (or the bare name its `use` imports) are one type. This holds at every level of a chain of abstractions: an abstraction's own contract that implements abstractions is exploded, declaring every method of each of them itself, so each abstraction is one complete contract and nothing inherits, and a manual edit that renames a method on an abstraction and not on what implements it is the mismatch reported here. A Portal that implements a Portal abstraction may leave a verb out by listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an `alias::name` reference resolves and names an entry exported with role implement is project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it resolves. Extra methods are the implementer's own and are not reported. Effects and dependency class are implements-compatibility's; conflicts between entries and where omits may stand are implements-consistency's.",
+    "A contract's `implements` lists what it realizes, each entry either a local abstract component or another project's extension point (`alias::name`). A local entry resolves to that abstract component's contract; an `alias::name` entry resolves to the export it names (a contained member's live table, or a declared external's pin). The contract must declare every method of each with the same params and returns, types compared semantically, never by spelling: the producer's own bare name and the consumer's `alias::name` (or the bare name its `use` imports) are one type. This holds at every level of a chain of abstractions: an abstraction's own contract that implements abstractions is exploded, declaring every method of each of them itself, so each abstraction is one complete contract and nothing inherits, and a manual edit that renames a method on an abstraction and not on what implements it is the mismatch reported here. A Portal that implements a Portal abstraction may leave a verb out by listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an `alias::name` reference resolves and names an entry exported with role implement is project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it resolves. A method whose abstraction side or implementer side states only a prose signature (no structured params) has no params to compare: its params are left uncompared and reported as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests sdd_derive_params, while its returns are still compared and a returns mismatch is still IMPLEMENTS_MISMATCH. Extra methods are the implementer's own and are not reported. Effects and dependency class are implements-compatibility's; conflicts between entries and where omits may stand are implements-consistency's.",
   codes: [
     { code: 'IMPLEMENTS_MISMATCH', defaultSeverity: 'error', summary: 'An interface implementing an abstraction or extension point lacks one of its methods (and does not list it in omits, where a Portal may), or declares one with different params or returns' },
+    { code: 'IMPLEMENTS_PARAMS_UNCOMPARED', defaultSeverity: 'notice', summary: "An implemented method whose params could not be compared because the abstraction's or the implementer's side states only a prose signature; derive params with sdd_derive_params (returns are still compared)" },
   ],
   check(ctx) {
     // Step 1: each in-scope contract that implements an abstraction or extension point.
@@ -47,7 +48,21 @@ export const implementsContractsRule: SddRule = {
         // Steps 6-10: each method of the abstraction or extension point, declared alike.
         for (const expected of contract) {
           const own = intf.methods.find((m) => m.name === expected.name);
-          const differs = own ? difference(expected, own, expectedType, ownType) : 'is not declared';
+          // Steps 7-8: a side that states only a prose signature has no params to compare. Its
+          // params are left uncompared and reported once as a notice, the returns still compared.
+          const proseSide = own ? proseOnlySides(expected, own) : [];
+          if (own && proseSide.length > 0) {
+            ctx.addIssue(
+              'notice',
+              'IMPLEMENTS_PARAMS_UNCOMPARED',
+              `Interface "${intf.id}" implements "${entry}", whose method "${expected.name}" could not be compared on params: ${proseSide.join(' and ')} states only a prose signature, with no structured params. Derive them (sdd_derive_params) so the implementation's params are checked against the abstraction's.`,
+              intf.id,
+              draft,
+              undefined,
+              { at: expected.name },
+            );
+          }
+          const differs = own ? difference(expected, own, expectedType, ownType, proseSide.length > 0) : 'is not declared';
           if (!differs) continue;
           // Step 8: a verb this transport deliberately does not serve, between two Portals.
           const betweenPortals = point.abstraction?.componentType === 'Portal' && implementer?.componentType === 'Portal';
@@ -107,16 +122,26 @@ function respelled(text: string, rename: (name: string) => string): string {
   return text.replace(/[A-Za-z_][A-Za-z0-9_-]*(?:(?:::|\.)[A-Za-z_][A-Za-z0-9_-]*)*/g, keep);
 }
 
+/** Which sides of a method pair state only a prose signature (no structured params, no signatureFrom): the extension point's, the implementer's, or both. */
+function proseOnlySides(
+  expected: Pick<MethodSignature, 'params'> & { signature?: string; signatureFrom?: string },
+  own: Pick<MethodSignature, 'params'> & { signature?: string; signatureFrom?: string },
+): string[] {
+  const prose = (m: typeof expected): boolean => m.params === undefined && m.signatureFrom === undefined && typeof m.signature === 'string' && m.signature.trim() !== '';
+  return [...(prose(expected) ? ['the abstraction or extension point'] : []), ...(prose(own) ? ['the implementing contract'] : [])];
+}
+
 /** How an implementer's method differs from the extension point's; undefined when it does not. Types compare semantically. */
 function difference(
   expected: Pick<MethodSignature, 'params' | 'returns'>,
   own: Pick<MethodSignature, 'params' | 'returns'>,
   expectedType: (t: string) => string,
   ownType: (t: string) => string,
+  skipParams = false,
 ): string | undefined {
   const shape = (m: Pick<MethodSignature, 'params'>, as: (t: string) => string): string => (m.params ?? []).map((p) => `${as(p.type)}${p.optional ? '?' : ''}`).join(', ');
   const written = (m: Pick<MethodSignature, 'params'>): string => (m.params ?? []).map((p) => `${p.type}${p.optional ? '?' : ''}`).join(', ');
-  if (shape(expected, expectedType) !== shape(own, ownType)) return `params (${written(own)}) instead of (${written(expected)})`;
+  if (!skipParams && shape(expected, expectedType) !== shape(own, ownType)) return `params (${written(own)}) instead of (${written(expected)})`;
   if (expectedType(expected.returns) !== ownType(own.returns)) return `returns ${own.returns} instead of ${expected.returns}`;
   return undefined;
 }
@@ -124,7 +149,7 @@ function difference(
 /** What an `implements` entry asks for: its methods, and how its producer's own type names read as its public names. */
 export interface ExtensionPoint {
   /** Each method with the former names the producer's rename trace records for it. */
-  methods: (Pick<MethodSignature, 'name' | 'params' | 'returns'> & { effect?: string; formerly?: string[] })[];
+  methods: (Pick<MethodSignature, 'name' | 'params' | 'returns'> & { effect?: string; formerly?: string[]; signature?: string; signatureFrom?: string })[];
   /** The producer's type name (last segment) → the public name it exports it by, where they differ. */
   publicNames: Map<string, string>;
   /** The local abstract component a local entry names; absent for another project's extension point. */

@@ -61,7 +61,15 @@ methods:
       Run `git show -s --format=%cI <commit>` in the directory, never prompting for credentials, and
       answer the parsed committer time, or none when the commit is unknown or git fails (no work
       tree, no git).
+  - name: fileAt
+    narrative: []
+    detail: intent
+    intent: >-
+      Run `git show <commit>:<path>` in the directory, the path being the pathspec relative to the
+      repository root (`git rev-parse --show-prefix` joined with it, forward slashes), never
+      prompting for credentials, and answer its stdout, or none when git fails (the commit does not
+      hold the path, no work tree, no git).
 detail: intent
 status: complete
 createdAt: '2026-10-02T20:19:38.761Z'
-updatedAt: '2026-12-02T22:21:22.661Z'
+updatedAt: '2026-12-05T13:51:56.793Z'

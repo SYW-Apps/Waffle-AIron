@@ -135,10 +135,14 @@ describe('a write touching an abstraction reports the findings it brings', () =>
     expect(mismatched).toContain('[isms_sender]');
   });
 
-  it('a write touching no abstraction carries no findings field', () => {
+  it('a dry run touching no abstraction is rehearsed all the same; a real write is not checked', () => {
     project(true);
-    const report = updateSpecGated('interface', 'iorder_notifier', { description: 'Tells the customer, precisely.' }, true);
-    expect(report.findings).toBeUndefined();
+    const dry = updateSpecGated('interface', 'iorder_notifier', { description: 'Tells the customer, precisely.' }, true);
+    expect(dry.findingsChecked).toBe(true);
+    expect(dry.findings).toEqual([]);
+    const real = updateSpecGated('interface', 'iorder_notifier', { description: 'Tells the customer, precisely.' });
+    expect(real.findingsChecked).toBe(false);
+    expect(real.findings).toBeUndefined();
   });
 
   it('sdd_define_interface restating an implementer renders the findings it brings', async () => {

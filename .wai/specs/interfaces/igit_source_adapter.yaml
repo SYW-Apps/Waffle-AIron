@@ -108,6 +108,22 @@ methods:
         type: string
         description: The full commit
     effect: io
+  - name: fileAt
+    description: >-
+      The content of the file at the pathspec (relative to the directory) as a commit of the work
+      tree holding the directory committed it, or none when the commit does not hold that file, the
+      directory is in no work tree or git is not installed. No network.
+    signature: 'fileAt(directory: string, commit: string, pathspec: string): string?'
+    returns: string?
+    params:
+      - name: directory
+        type: string
+      - name: commit
+        type: string
+        description: The full commit
+      - name: pathspec
+        type: string
+    effect: io
 status: complete
 createdAt: '2026-10-02T20:19:32.127Z'
-updatedAt: '2026-11-20T00:07:38.980Z'
+updatedAt: '2026-12-05T13:51:51.467Z'

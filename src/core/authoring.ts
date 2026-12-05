@@ -223,9 +223,11 @@ export interface SpecWriteReceipt {
   /**
    * The design findings a write touching an abstraction brings, read off a
    * rehearsal on a copy of the tree, as `<severity> <CODE> [spec] message`.
-   * Information only: never refusing. Absent when the write touches no abstraction.
+   * Information only: never refusing. Absent when no rehearsal ran.
    */
   findings?: string[];
+  /** True when a rehearsal ran and succeeded (findings, possibly empty, is its answer); false when the findings this write brings were not checked. */
+  findingsChecked: boolean;
 }
 
 /**
@@ -1082,9 +1084,12 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   }
   // Steps 18-25: a write touching an abstraction lands findings on specs it does
   // not name; rehearsed on a copy, they are reported, never refusing.
-  const findingsField = touchesAbstraction(restatement.kind, existing, application.spec)
-    ? { findings: rehearseWrite(['error', 'warning'], () => persistCandidate(restatement.kind, application.spec)).added.map((f) => f.text) }
-    : {};
+  const rehearsal = restatement.dryRun || touchesAbstraction(restatement.kind, existing, application.spec)
+    ? rehearseWrite(['error', 'warning'], () => persistCandidate(restatement.kind, application.spec))
+    : undefined;
+  const findingsField = rehearsal?.ran
+    ? { findings: rehearsal.added.map((f) => f.text), findingsChecked: true }
+    : { findingsChecked: false };
   // Step 26: the callers of a contract method whose signature the restatement changes.
   const callers = restatement.kind === 'interface' && existing
     ? callersToReviewOf(existing as InterfaceSpec, application.spec as InterfaceSpec)
@@ -1587,13 +1592,15 @@ export function updateSpecGated(
   const gate: SpecWriteHooks = { ...judged, gate: (k, m) => { merged = m as Spec; return judged.gate?.(k, m); } };
   // Steps 13-20: a write touching an abstraction lands findings on specs it does
   // not name; rehearsed on a copy, they are reported, never refusing.
-  const findings = touchesAbstraction(kind, stored, delta)
-    ? rehearseWrite(['error', 'warning'], () => updateSpec(kind, id, delta, { ...judged }, false)).added.map((f) => f.text)
+  const rehearsal = dryRun === true || touchesAbstraction(kind, stored, delta)
+    ? rehearseWrite(['error', 'warning'], () => updateSpec(kind, id, delta, { ...judged }, false))
     : undefined;
+  const findings = rehearsal?.ran ? rehearsal.added.map((f) => f.text) : undefined;
   // Step 21: apply the delta with the hook injected, so the judgement runs on
   // the merged spec at the last point before anything reaches disk.
   const report = updateSpec(kind, id, delta, gate, dryRun);
   if (findings !== undefined) report.findings = findings;
+  report.findingsChecked = findings !== undefined;
 
   // Steps 14-15: the removed methods' implementation entries go in the same
   // write — a dry run says which would.
@@ -1656,8 +1663,12 @@ function changesLinkage(change: { path: string; after?: string; before?: string 
   const segments = change.path.split(/[.\[\]]+/).filter((s) => s.length > 0);
   if (CODE_LINKAGE_FIELDS.some((f) => segments.includes(f))) return true;
   // A whole method added or removed carries its linkage inside the summarized value.
-  const text = `${change.after ?? ''} ${change.before ?? ''}`;
-  return segments.includes('methods') && CODE_LINKAGE_FIELDS.some((f) => new RegExp(`["']?\\b${f}["']?\\s*[:=]`).test(text));
+  // Only a whole element (a JSON object) is read, by a JSON key: prose that merely
+  // names a field, in a re-wrapped description, is not a linkage change.
+  const whole = (change as { change?: string }).change;
+  if (whole !== 'added' && whole !== 'removed') return false;
+  const text = `${change.after ?? ''} ${change.before ?? ''}`.trim();
+  return segments.includes('methods') && text.startsWith('{') && CODE_LINKAGE_FIELDS.some((f) => text.includes(`"${f}":`));
 }
 
 /** Cap on the callers one changed method lists; the total says how many there were. */
@@ -2032,7 +2043,7 @@ interface RehearsedFinding { severity: string; key: string; text: string }
  * and answer what `act` returned with the findings it brings, counted by code
  * and spec. A rehearsal that throws names nothing: `result` is undefined.
  */
-function rehearseWrite<T>(severities: string[], act: () => T): { result: T | undefined; added: RehearsedFinding[] } {
+function rehearseWrite<T>(severities: string[], act: () => T): { result: T | undefined; added: RehearsedFinding[]; ran: boolean } {
   const root = getProjectRoot();
   const copy = rehearsalCopy();
   try {
@@ -2055,10 +2066,10 @@ function rehearseWrite<T>(severities: string[], act: () => T): { result: T | und
         if (left > 0) seen.set(f.key, left - 1);
         else added.push(f);
       }
-      return { result: result as T | undefined, added };
+      return { result: result as T | undefined, added, ran: true };
     });
   } catch {
-    return { result: undefined, added: [] };
+    return { result: undefined, added: [], ran: false };
   } finally {
     discardRehearsal(copy);
   }

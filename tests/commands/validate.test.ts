@@ -53,9 +53,15 @@ describe('carriedDebtSummary (the register said out loud)', () => {
   it('counts findings, units and kinds, and stays silent about re-evaluation when nothing is marked', () => {
     const summary = carriedDebtSummary([group('drift', 2), group('unreadable', 1)]);
     expect(summary?.line).toContain('3 finding(s) over 6 unit(s) carried');
-    expect(summary?.line).toContain('2 drift, 0 undecided, 1 unreadable');
+    expect(summary?.line).toContain('2 drift, 0 undecided, 0 owed, 1 unreadable');
     expect(summary?.line).not.toContain('re-evaluation');
     expect(summary?.revisits).toEqual([]);
+  });
+
+  it('counts owed groups as owed debt, beside drift and undecided and never as a limit', () => {
+    const summary = carriedDebtSummary([group('owed', 2), group('unreadable', 1)]);
+    expect(summary?.line).toContain('0 drift, 0 undecided, 2 owed, 1 unreadable');
+    expect(summary?.line).toContain('Drift, undecided and owed are owed');
   });
 
   it('counts the findings of every group marked provisional, and prints what would settle each', () => {

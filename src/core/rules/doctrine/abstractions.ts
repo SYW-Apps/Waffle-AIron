@@ -35,7 +35,12 @@ export const abstractionsRule: SddRule = {
       }
     }
     const exposed = new Set<string>();
+    // Only the bound project's own L0 table counts: a subsystem's role-implement entry is what
+    // ABSTRACTION_UNPUBLISHED asks for any cross-subsystem abstraction, so it says nothing of other
+    // projects, and a member project's table names that member's components, not this tree's.
     for (const table of ctx.exportTables ?? []) {
+      if (table.level !== 'project') continue;
+      if ((ctx.projectFamily?.nodes ?? []).some((n) => n.namespace !== '' && n.namespace === table.owner)) continue;
       for (const e of table.entries) if (e.kind === 'component' && e.role === 'implement' && e.component) exposed.add(e.component);
     }
     const ownership = ctx.ownershipIndex();
@@ -77,10 +82,13 @@ export const abstractionsRule: SddRule = {
         if (!implComp) continue;
         const implDraft = ctx.isComponentDraft(implComp.id);
         if (implComp.componentType !== comp.componentType) {
+          const likelier = comp.componentType === 'Adapter'
+            ? ` An Adapter stands for a party outside the design; a trait implemented by modelled components is an abstraction of their own stereotype, so "${comp.id}" is the likelier side to change.`
+            : '';
           ctx.addIssue(
             'error',
             'ABSTRACTION_STEREOTYPE_MISMATCH',
-            `"${implComp.id}" implements the abstraction "${comp.id}" but is ${aOrAn(implComp.componentType)} ${implComp.componentType}, not ${aOrAn(comp.componentType)} ${comp.componentType}. Callers substitute implementers for the abstraction, so each is the same kind of block.`,
+            `"${implComp.id}" implements the abstraction "${comp.id}" but is ${aOrAn(implComp.componentType)} ${implComp.componentType}, not ${aOrAn(comp.componentType)} ${comp.componentType}. Callers substitute implementers for the abstraction, so each is the same kind of block.${likelier}`,
             implComp.id,
             implDraft,
           );

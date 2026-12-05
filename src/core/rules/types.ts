@@ -125,7 +125,7 @@ export interface FindingParts {
  * saw of it — which is how the audit tells a live entry from a stale one.
  */
 export interface CarriedFindingEntry {
-  /** The kind its reason group declared: drift, undecided or unreadable. */
+  /** The kind its reason group declared: drift, undecided, owed or unreadable. */
   kind: CarriedDebtKind;
   /** That group's reason, carried onto the entry so a finding about it can quote it. */
   why: string;

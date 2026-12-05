@@ -66,7 +66,8 @@ methods:
         severity: warning
         summary: >-
           An implementation whose realization has begun leaves contract methods without a source
-          file — structural conformance cannot link them to code
+          file — structural conformance cannot link them to code; a design deliberately ahead of its
+          code may carry it under kind owed
   - name: methodRealization
     description: >-
       Rule method-realization. Code↔spec Level 1: every L3 contract method must be realized in its
@@ -101,7 +102,8 @@ methods:
         severity: warning
         summary: >-
           An L3 contract method has no anchor in its own source file (the method's sourcePath, else
-          the implementation's) at the required conformance tier
+          the implementation's) at the required conformance tier; a design deliberately ahead of its
+          code may carry it under kind owed
       - code: METHOD_BODY_NOT_FOUND
         severity: warning
         summary: >-
@@ -1534,4 +1536,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-02T17:37:56.946Z'
+updatedAt: '2026-12-05T14:34:14.039Z'
