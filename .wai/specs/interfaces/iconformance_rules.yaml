@@ -1478,28 +1478,28 @@ methods:
       before the next step, so where the call is proven to complete later the code must wait for it;
       and a step that names catches of its own, or lies inside the body of a try step that catches,
       says its error is caught, so the code must catch it. Read for the call sites call-conformance
-      matched to the claim, at exact grade (or where a Python file's reading records manner), and
-      only for sites written directly in the method's own function: a call reached through a helper
-      the method calls is not judged, nor is a site whose landing is not settled, a target that
-      plans no code or lives in another project, a dispatch step (which names no call site), or a
-      method whose conformance dial is off (its own, else its implementation's). A step whose manner
-      the narrative states — marked detach, or caught — whose call is reached only through a helper
-      the method calls, whose target plans no code yet, or whose method's file is read without
-      manner (a language whose analysis records no awaited or guarded calls, Rust among them), is
-      not judged either, and that is said rather than left silent: the notice CALL_MANNER_UNJUDGED
-      names the step and why, so a pass is never read as a judged one (a call into another project
-      is CALL_TARGET_UNJUDGED's to say, and a call the code does not make at all is
-      call-conformance's CALL_STEP_UNREALIZED). Where a claim has several realizing sites, or one
-      shape is written several times, only what every writing agrees on is reported. A detach step
-      whose call every writing waits for is DETACHED_CALL_AWAITED; a caught step whose call no
-      writing catches is CALL_NOT_CAUGHT. A step not marked detach whose target's realizing function
-      completes later (source_file_facts.asyncFunctions) and whose call no writing waits for is
-      CALL_NOT_AWAITED when the method states its detail (full or calls-only, its own or its
-      implementation's: the narrative is then the whole flow), and the notice OPEN_CALL_NOT_AWAITED
-      when it does not — the design then leaves open whether the method waits, and the notice says
-      so without failing the gate. A try the code adds around a call the narrative does not catch,
-      and a call the code waits for that the narrative does not mark, are open routes and never
-      reported.
+      matched to the claim, at exact grade (or where a Python or Rust file's reading records
+      manner), and only for sites written directly in the method's own function: a call reached
+      through a helper the method calls is not judged, nor is a site whose landing is not settled, a
+      target that plans no code or lives in another project, a dispatch step (which names no call
+      site), or a method whose conformance dial is off (its own, else its implementation's). A step
+      whose manner the narrative states — marked detach, or caught — whose call is reached only
+      through a helper the method calls, whose target plans no code yet, whose method's file is read
+      without manner, or whose call by the target's name lands on no file the reading resolves (a
+      Rust `use` path is not resolved to a file), is not judged either, and that is said rather than
+      left silent: the notice CALL_MANNER_UNJUDGED names the step and why, so a pass is never read
+      as a judged one (a call into another project is CALL_TARGET_UNJUDGED's to say, and a call the
+      code does not make at all is call-conformance's CALL_STEP_UNREALIZED). Where a claim has
+      several realizing sites, or one shape is written several times, only what every writing agrees
+      on is reported. A detach step whose call every writing waits for is DETACHED_CALL_AWAITED; a
+      caught step whose call no writing catches is CALL_NOT_CAUGHT. A step not marked detach whose
+      target's realizing function completes later (source_file_facts.asyncFunctions) and whose call
+      no writing waits for is CALL_NOT_AWAITED when the method states its detail (full or
+      calls-only, its own or its implementation's: the narrative is then the whole flow), and the
+      notice OPEN_CALL_NOT_AWAITED when it does not — the design then leaves open whether the method
+      waits, and the notice says so without failing the gate. A try the code adds around a call the
+      narrative does not catch, and a call the code waits for that the narrative does not mark, are
+      open routes and never reported.
     signature: 'callMannerConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -1538,4 +1538,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-05T15:36:18.419Z'
+updatedAt: '2026-12-05T19:29:26.981Z'
