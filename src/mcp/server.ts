@@ -3653,7 +3653,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     over: z.string().optional().describe('loop forEach/for: iteration source'),
     endStep: stepNo().optional().describe('loop/try: last step of the body region (required, or endLabel)'),
     endLabel: labelRef().optional().describe('loop/try: symbolic alternative to endStep'),
-    catches: z.array(z.object({ error: z.string(), step: stepNo().optional(), label: labelRef().optional() }).strict()).optional().describe('try: handler regions, each targeted by step number or label'),
+    catches: z.array(z.object({ error: z.string(), step: stepNo().optional(), label: labelRef().optional() }).strict()).optional().describe('try: handler regions, each targeted by step number or label; call: the catch edges of that one call (an error it raises continues at the step)'),
     finallyStep: stepNo().optional().describe('try: first step of the always-runs region'),
     finallyLabel: labelRef().optional().describe('try: symbolic alternative to finallyStep'),
     branches: z.array(z.object({ step: stepNo().optional(), label: labelRef().optional(), name: z.string().optional() }).strict()).optional().describe('parallel: >= 2 arm entries (step number or label), ascending, first = the step after the header; arms are contiguous sub-regions of body next..endStep, joining after endStep once ALL complete'),
@@ -3763,6 +3763,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           optional: z.boolean().optional(),
           key: z.enum(['primary', 'unique', 'foreign']).optional().describe('Identity marker (PK/unique/FK) for ERD and database schema derivation'),
           references: z.string().optional().describe('For foreign keys, the referenced type/table id and optional field, e.g. "invoice.id"'),
+          when: z.array(z.string()).optional().describe('On a kinded value-object (one naming a discriminator): the values of the discriminator\'s enum whose kinds carry this field; omit it on a field every kind carries. KINDED_TYPE_INVALID when the type names no discriminator, or a value is not one of the enum\'s'),
         }).strict()).optional().describe('Data fields (type is a primitive or a qualified type id, e.g. "billing.Invoice")'),
         methods: z.array(z.object({
           name: z.string(),
@@ -3790,6 +3791,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           description: z.string().optional().describe('What the value means'),
         }).strict()).optional().describe('kind enum only, and required there: the values in declared order — the order is part of the design (a narrowest-first track list means something). Unique by name ignoring case and separators; no ordinals and no separate wire value'),
         holds: z.string().optional().describe('kind value-object only: makes it a NAMED SCALAR — one primitive under a name (string, int, float, bool, bytes, date, datetime or duration), a newtype or type alias in every language (`type PackPath = string`), declared in place of fields. Not a union, not a named type, not any; fields beside it, or holds on another kind, is NAMED_SCALAR_MEMBERS. Aliases are respelled (boolean → bool) and number is refused ("int or float?")'),
+        discriminator: z.string().optional().describe('kind value-object only: makes it a KINDED value-object — names one of its own fields, whose type is an enum type, as its kind. Fields that carry `when: [<enum values>]` are carried by those kinds only; a field without `when` is carried by every kind. Maps to a Rust enum with data, a TypeScript discriminated union, a class per kind. Never beside holds; the discriminator field carries no `when` (KINDED_TYPE_INVALID)'),
   };
   const typeInputFields = Object.keys(typeInput);
 
@@ -3797,14 +3799,14 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   const groupInputFields = ['id', 'name', 'description', 'parent', 'subsystem'];
 
   type ParamInput = { name: string; type: string; description?: string; optional?: boolean };
-  reg<{ kind: 'entity' | 'value-object' | 'signature' | 'enum'; id: string; name: string; description?: string; subsystem?: string; group?: string; fields?: { name: string; type: string; description?: string; optional?: boolean; key?: 'primary' | 'unique' | 'foreign'; references?: string }[]; methods?: { name: string; signature?: string; params?: ParamInput[]; returns: string; description?: string; sourcePath?: string; symbol?: string }[]; componentClass?: string; invariants?: { id: string; description: string }[]; database?: string; table?: string; linkedEntity?: string; sourcePath?: string; symbol?: string; params?: ParamInput[]; returns?: string; values?: { name: string; description?: string }[]; holds?: string; dryRun?: boolean }>(server,
+  reg<{ kind: 'entity' | 'value-object' | 'signature' | 'enum'; id: string; name: string; description?: string; subsystem?: string; group?: string; fields?: { name: string; type: string; description?: string; optional?: boolean; key?: 'primary' | 'unique' | 'foreign'; references?: string; when?: string[] }[]; methods?: { name: string; signature?: string; params?: ParamInput[]; returns: string; description?: string; sourcePath?: string; symbol?: string }[]; componentClass?: string; invariants?: { id: string; description: string }[]; database?: string; table?: string; linkedEntity?: string; sourcePath?: string; symbol?: string; params?: ParamInput[]; returns?: string; values?: { name: string; description?: string }[]; holds?: string; discriminator?: string; dryRun?: boolean }>(server,
     'sdd_add_type',
     {
       description: 'Define a type: an entity or value-object (the data components operate on), a signature — a named function type — or an enum: a closed, ordered set of named `values` ({name, description?}, unique by name ignoring case and separators; the name is also the value as data carries it), with optional pure methods and nothing else (no fields, params or returns). A value-object may instead be a NAMED SCALAR: it `holds` one primitive in place of fields (a newtype or type alias in every language). Every type position (a field\'s type, a method\'s params and returns, a signature\'s params and returns, a named scalar\'s holds) is written in the neutral type grammar; aliases are respelled and listed in the receipt. Entities are owned by a subsystem; shared value objects and signatures omit subsystem (system-level). Fields are data; methods are PURE intrinsic behaviour only — anything needing a collaborator belongs on a component, taking the entity as an argument — and a type method may carry structured params, which then derive its signature text as a contract method\'s do. A signature carries top-level params and returns and nothing else (no fields, methods or invariants — SIGNATURE_TYPE_MEMBERS); a contract method takes it by naming it as its signatureFrom, and a param may be typed by one (a callback). A type may also CLAIM code: sourcePath names the file holding its declaration (and each method may name its own), symbol binds the code-level name when it differs — the file must then resolve and the declaration must be anchored in it. An owning subsystem the tree does not have is refused, writing nothing, exactly as a component under an unknown subsystem is. Re-defining an existing id REPLACES fields/methods/invariants and restates sourcePath/symbol (an omitted list or path is CLEARED, and a dropped member is reported); lint/ext are carried forward. The answer carries a write receipt as structured content beside the sentence — whether a spec already held the id, and the notices a restatement raised, each as its own entry. A type carries no lifecycle status, so the receipt states none.',
       inputSchema: { ...typeInput, dryRun: z.boolean().optional().describe('Answer the receipt the write would give — every judgement run, a refusal exactly as the write would give it — and write nothing') },
       outputSchema: specWriteReceiptOutput,
     },
-    ({ kind, id, name, description, subsystem, group, fields, methods, componentClass, invariants, database, table, linkedEntity, sourcePath, symbol, params, returns, values, holds, dryRun }) => {
+    ({ kind, id, name, description, subsystem, group, fields, methods, componentClass, invariants, database, table, linkedEntity, sourcePath, symbol, params, returns, values, holds, discriminator, dryRun }) => {
       try {
         // mcp_orchestrator.addType step 1: the restatement, each field's
         // optional flag defaulted to false.
@@ -3822,6 +3824,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
             optional: f.optional ?? false,
             ...(f.key ? { key: f.key } : {}),
             ...(f.references ? { references: f.references } : {}),
+            ...(f.when?.length ? { when: f.when } : {}),
           })),
           methods: methods ?? [],
           ...(componentClass ? { componentClass } : {}),
@@ -3835,6 +3838,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           ...(returns ? { returns } : {}),
           ...(values ? { values } : {}),
           ...(holds ? { holds } : {}),
+          ...(discriminator ? { discriminator } : {}),
         } as unknown as TypeSpec;
         // Step 2: through the seam, which names every field or method the
         // restatement removed. Step 3: the receipt — `kind` here is the type's

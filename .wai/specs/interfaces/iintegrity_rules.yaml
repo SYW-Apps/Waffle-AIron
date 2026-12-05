@@ -1034,6 +1034,31 @@ methods:
       - code: EXTERNAL_SYSTEM_IS_OWN_CODE
         severity: warning
         summary: A reached catalogue entry names the project's own subsystem, member or external
+  - name: kindedTypes
+    description: >-
+      Rule kinded-types. A kinded value-object names one of its own fields as its discriminator,
+      whose type is an enum, and gives the fields only some kinds carry a `when` listing those
+      kinds: the enum stays plain and the data rides beside it, which maps one to one onto a Rust
+      enum with data, a TypeScript discriminated union and a class per kind. Reported: a
+      discriminator on a type that is not a value-object, or beside holds; a discriminator naming no
+      field of the type, or a field whose type is not an enum type the tree declares; a `when` on
+      the discriminator field itself; a `when` on a type that names no discriminator; and a `when`
+      value that is not a value of the discriminator's enum. A kind no field names carries only the
+      shared fields, which is legal (a unit variant). Mirrors named-scalar-types: judged at validate
+      time, on the type's own fields.
+    signature: 'kindedTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: KINDED_TYPE_INVALID
+        severity: error
+        summary: >-
+          A kinded value-object's discriminator or a field's `when` cannot stand: the discriminator
+          is not an enum field of a value-object, sits beside holds or carries `when` itself, or a
+          `when` names no kind of it or stands on a type with no discriminator
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-05T14:34:08.788Z'
+updatedAt: '2026-12-05T15:36:57.761Z'

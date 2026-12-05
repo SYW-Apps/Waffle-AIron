@@ -2945,7 +2945,8 @@ methods:
       - stepNumber: 13
         description: >-
           Save the type with the field renamed and its old name appended to the field's
-          previousNames
+          previousNames; when the field is the type's discriminator, its discriminator names the new
+          name too
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
@@ -4344,4 +4345,4 @@ methods:
         outcome: ParamDerivationReport
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:08:56.767Z'
+updatedAt: '2026-12-05T15:37:52.753Z'

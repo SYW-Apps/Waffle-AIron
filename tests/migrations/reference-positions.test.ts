@@ -155,6 +155,7 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'type.database': 'a database id of its own L0', 'type.table': 'a table name', 'type.linkedEntity': 'an ERD hint, never bound by the loader',
   'type.params.name': 'a parameter name', 'type.params.description': 'prose', 'type.params.previousNames': 'a parameter rename trace, carried verbatim', 'type.values.name': 'an enum value', 'type.values.description': 'prose',
   'type.holds': 'a primitive',
+  'type.discriminator': 'a field name of the type itself', 'type.fields.when': 'enum value names of the discriminator\'s enum',
 };
 
 const SCHEMAS: Record<Kind, unknown> = {

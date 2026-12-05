@@ -698,6 +698,12 @@ export function generateSequenceDiagram(
           break;
         }
       }
+      // A call that catches names where its error goes, like a try's catch note.
+      if (step.type === 'call') {
+        for (const c of step.catches ?? []) {
+          lines.push(`  Note over ${selfId}: ${escapeLabel(truncate(`⚠ on ${c.error} → step ${c.step}`, 70))}`);
+        }
+      }
       closeRegionsAfter(step.stepNumber);
     }
     // Force-close any region whose endStep pointed past the last step.
@@ -993,7 +999,8 @@ function typeClassDiagram(
     }
     if (t.kind === 'signature') lines.push(`  <<signature>> ${id}`);
     if (t.holds !== undefined) lines.push(`  ${id} : holds ${classText(t.holds)}`);
-    for (const f of t.fields) lines.push(`  ${id} : +${classText(f.type)}${f.optional ? '?' : ''} ${classText(f.name)}`);
+    if (t.discriminator !== undefined) lines.push(`  ${id} : kinded by ${classText(t.discriminator)}`);
+    for (const f of t.fields) lines.push(`  ${id} : +${classText(f.type)}${f.optional ? '?' : ''} ${classText(f.name)}${f.when?.length ? ` when ${classText(f.when.join(' '))}` : ''}`);
     if (t.kind === 'signature') {
       const params = (t.params ?? []).map((p) => `${classText(p.type)} ${classText(p.name)}`).join(', ');
       lines.push(`  ${id} : +(${params}) ${classText(t.returns ?? 'void')}`);

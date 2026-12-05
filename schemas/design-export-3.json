@@ -1207,6 +1207,12 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "when": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -1464,6 +1470,9 @@
                 }
               },
               "holds": {
+                "type": "string"
+              },
+              "discriminator": {
                 "type": "string"
               },
               "invariants": {

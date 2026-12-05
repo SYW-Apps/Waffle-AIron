@@ -5565,7 +5565,8 @@ export function renameField(typeId: string, field: string, newName: string, dryR
       ? { ...f, ...self, name: newName, previousNames: [...(f.previousNames ?? []), field] }
       : { ...f, ...self };
   });
-  saveSpec('type', { ...stored, fields: renamed } as TypeSpec);
+  // A kinded type's discriminator names a field: renaming that field renames it too.
+  saveSpec('type', { ...stored, fields: renamed, ...(stored.discriminator === field ? { discriminator: newName } : {}) } as TypeSpec);
   invalidateSpecCache();
   // The debt register, keyed by the move.
   projectConfigRepository.rekeyCarried(rename);

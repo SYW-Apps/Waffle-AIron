@@ -132,7 +132,14 @@ function typeShape(snapshot: SurfaceSnapshot, def: SurfaceTypeDef): unknown {
     id: def.id,
     kind: def.kind,
     fields: sortedBy(def.fields, (f) => f.name)
-      .map((f) => ({ name: f.name, type: canonicalTypeRef(snapshot, f.type), optional: f.optional === true })),
+      .map((f) => ({
+        name: f.name,
+        type: canonicalTypeRef(snapshot, f.type),
+        optional: f.optional === true,
+        // On a kinded type, the kinds that carry the field (a set: order never moves the digest).
+        ...(f.when && f.when.length > 0 ? { when: [...f.when].sort() } : {}),
+      })),
+    ...(def.discriminator !== undefined ? { discriminator: def.discriminator } : {}),
     // A signature's shape: its params' types and optionality in order (never their names, as a method's), and its returns.
     ...(def.kind === 'signature'
       ? {

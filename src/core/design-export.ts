@@ -503,6 +503,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
       // The field's rename trace, only when it was renamed: an export of a
       // never-renamed field reads exactly as before.
       ...(f.previousNames && f.previousNames.length > 0 ? { formerly: [...f.previousNames] } : {}),
+      ...(f.when && f.when.length > 0 ? { when: [...f.when] } : {}),
     })),
     methods: t.methods.map((m) => ({
       key: `${key}.${m.name}`,
@@ -518,6 +519,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
     ...(t.kind === 'signature' && t.returns !== undefined ? { returns: typeRef(t.returns, 'signature-returns', keys, owner) } : {}),
     values: (t.values ?? []).map((v) => ({ ...v })),
     ...(t.holds !== undefined ? { holds: t.holds } : {}),
+    ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
     invariants: (t.invariants ?? []).map((i) => ({ ...i })),
     ...(t.componentClass !== undefined ? { componentClass: keys.componentRef(t.componentClass) } : {}),
     ...(t.database !== undefined ? { database: t.database } : {}),

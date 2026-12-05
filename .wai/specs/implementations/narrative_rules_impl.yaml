@@ -202,8 +202,9 @@ methods:
         description: Is the edge an unstructured backward jump?
         type: branch
         condition: >-
-          the edge leaves a branch, switch or jump step for an earlier step, and it is not a
-          continue: no loop region has its header at the target with the source in its body
+          the edge leaves a branch, switch or jump step, or is the catch edge of a call step, for an
+          earlier step, and it is not a continue: no loop region has its header at the target with
+          the source in its body
         onFalseStep: 7
       - stepNumber: 9
         label: reportBackward
@@ -213,25 +214,30 @@ methods:
         type: local
       - stepNumber: 10
         label: tryBodies
-        description: Check that no try body falls through into its handlers
+        description: >-
+          Check that no success path falls through into a handler: each try body, and each call step
+          that catches
         type: loop
-        over: each try step with an endStep
+        over: each try step with an endStep, and each call step with catches
         endStep: 12
       - stepNumber: 11
         description: Does the body's success path run into a handler?
         type: branch
         condition: >-
-          the body's last step (the narrative's step numbered endStep) is a local, call, register or
-          dispatch step and the step number following endStep is one of the try's catch steps or its
-          finallyStep; or a catch step or the finallyStep lies inside the body itself (after the try
-          step, at or before endStep), so the success path reaches it in step order
+          for a try: the body's last step (the narrative's step numbered endStep) is a local, call,
+          register or dispatch step and the step number following endStep is one of the try's catch
+          steps or its finallyStep; or a catch step or the finallyStep lies inside the body itself
+          (after the try step, at or before endStep), so the success path reaches it in step order.
+          For a call that catches: the step following the call is one of its own catch steps, so the
+          call's success runs straight into its handler
         onFalseStep: 10
       - stepNumber: 12
         label: reportFallthrough
         description: >-
           Report FALLTHROUGH_INTO_HANDLER (warning; draft context isDraftCtx) naming the body's last
-          step, or the handler step inside the body, and the handler the success path runs into: end
-          the body with a jump, return or throw, and place the handler after the body
+          step, the handler step inside the body, or the catching call, and the handler the success
+          path runs into: end the body with a jump, return or throw, or let the call's success
+          continue elsewhere, and place the handler after it
         type: local
     symbol: check
     exportedVia: narrativeJumpEdgesRule
@@ -1060,4 +1066,4 @@ methods:
     exportedVia: detailSufficiencyRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-11-22T22:50:14.449Z'
+updatedAt: '2026-12-05T15:35:56.955Z'

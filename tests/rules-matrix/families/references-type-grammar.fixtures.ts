@@ -18,6 +18,8 @@
  *  - NAMED_SCALAR_MEMBERS (error, named-scalar-types.ts): a named scalar — a
  *    value-object holding one primitive — carrying fields or a member it
  *    cannot carry; or holds on a type of another kind.
+ *  - KINDED_TYPE_INVALID (error, kinded-types.ts): a kinded value-object whose
+ *    discriminator or a field's `when` cannot stand.
  *
  * Every tree is written raw, the way a hand edit or a tree from before the
  * grammar lands on disk: the loader reads each position once and these rules
@@ -67,6 +69,33 @@ function statusTree(type: Record<string, unknown>): FixtureTree {
       description: 'Where an outbound shipment stands, earliest first.',
       ...type,
     }],
+  };
+}
+
+/** A shipment event whose kind is an enum, a field carried by one kind only. */
+function shipmentEventTree(event: Record<string, unknown>): FixtureTree {
+  return {
+    subsystems: [SHIPPING_SUB],
+    types: [
+      {
+        id: 'event-kind',
+        kind: 'enum',
+        subsystem: 'parcel-shipping',
+        description: 'What happened to an outbound shipment.',
+        values: [{ name: 'picked' }, { name: 'delivered' }, { name: 'returned' }],
+      },
+      {
+        id: 'shipment-event',
+        kind: 'value-object',
+        subsystem: 'parcel-shipping',
+        description: 'One thing that happened to an outbound shipment.',
+        discriminator: 'kind',
+        fields: [
+          { name: 'kind', type: 'event-kind', description: 'Which event this is.' },
+          { name: 'signedBy', type: 'string', description: 'Who signed for it.', ...(event.when ? { when: event.when } : { when: ['delivered'] }) },
+        ],
+      },
+    ],
   };
 }
 
@@ -237,6 +266,25 @@ export default [
     reason: 'The type is named delivery-commitment, which is not type vocabulary, so a bare reference can name it.',
     scenario: 'The shipping subsystem names its delivery commitment type delivery-commitment.',
     tree: statusTree({ id: 'delivery-commitment', kind: 'value-object', holds: 'string' }),
+  }),
+
+  // -------------------------------------------------------------------------
+  // KINDED_TYPE_INVALID
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'KINDED_TYPE_INVALID',
+    severity: 'error',
+    anchoredTo: 'shipment-event',
+    expectFire: true,
+    scenario: 'The shipment event says its signature is carried by the "lost" kind, which the event kind enum does not have.',
+    tree: shipmentEventTree({ when: ['lost'] }),
+  }),
+  defineRuleFixture({
+    code: 'KINDED_TYPE_INVALID',
+    expectFire: false,
+    reason: 'The signature is carried by the delivered kind, a value of the event kind enum the discriminator names.',
+    scenario: 'The shipment event says its signature is carried by the delivered kind only.',
+    tree: shipmentEventTree({}),
   }),
 ];
 

@@ -1394,7 +1394,7 @@ export const NarrativeStepSchema = z.object({
   loopKind: LoopKindSchema.optional(),     // loop (default: forEach when `over`, else while)
   over: z.string().optional(),             // loop (forEach/for): iteration source
   endStep: z.number().int().positive().optional(),      // loop/try/parallel: last step of the body region
-  catches: z.array(CatchClauseSchema).optional(),        // try
+  catches: z.array(CatchClauseSchema).optional(),        // try; also a call's own catch edges
   finallyStep: z.number().int().positive().optional(),   // try: first step of the always-runs region
   branches: z.array(ParallelBranchSchema).optional(),    // parallel (required, >= 2 arms)
   toStep: z.number().int().positive().optional(),        // jump (required)
@@ -1544,9 +1544,10 @@ export interface CallClaim {
   /** A step marked detach: the method goes on without waiting for the call. Absent on a declared call. */
   detach?: boolean;
   /**
-   * A step inside the body of a try step that names a catch — any enclosing one —
-   * so the design says an error the call raises is caught there. The try's catch
-   * and finally regions are not its body. Absent on a declared call.
+   * A call step that names catches of its own, or one inside the body of a try
+   * step that names a catch — any enclosing one — so the design says an error the
+   * call raises is caught there. The try's catch and finally regions are not its
+   * body. Absent on a declared call.
    */
   caught?: boolean;
 }
@@ -1579,7 +1580,7 @@ export function callClaims(method: Pick<MethodImplementation, 'narrative' | 'cal
   const bodies = catchingBodies(method.narrative ?? []);
   for (const step of method.narrative ?? []) {
     if (step.type !== 'call' || !step.targetComponent || !step.targetMethod) continue;
-    const caught = bodies.some(b => step.stepNumber >= b.from && step.stepNumber <= b.to);
+    const caught = !!step.catches?.length || bodies.some(b => step.stepNumber >= b.from && step.stepNumber <= b.to);
     claims.push({
       step: step.stepNumber, component: step.targetComponent, method: step.targetMethod,
       ...(step.detach ? { detach: true } : {}),
@@ -1777,6 +1778,7 @@ export function cognitiveScore(method: Pick<MethodImplementation, 'narrative'>):
         score += 1 + nestingDepthAt(s.stepNumber);
         break;
       case 'try':
+      case 'call':
         for (const c of s.catches ?? []) score += 1 + nestingDepthAt(c.step);
         break;
       case 'jump':
@@ -1859,6 +1861,12 @@ export const TypeFieldSchema = z.object({
    * shows it as `formerly`, so a consumer holding the old name can follow it.
    */
   previousNames: PreviousNamesSchema.optional(),
+  /**
+   * On a kinded value-object: the values of the discriminator's enum whose
+   * kinds carry this field; absent when every kind carries it
+   * (KINDED_TYPE_INVALID).
+   */
+  when: z.array(z.string()).optional(),
 });
 export type TypeField = z.infer<typeof TypeFieldSchema>;
 
@@ -2014,6 +2022,12 @@ export const TypeSpecSchema = z.object({
    * fields (NAMED_SCALAR_MEMBERS).
    */
   holds: z.string().optional(),
+  /**
+   * Makes a value-object kinded: names one of its own fields, whose type is an
+   * enum, as its kind; the fields that name a value in `when` are carried by
+   * that kind only. Never beside holds (KINDED_TYPE_INVALID).
+   */
+  discriminator: z.string().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -2091,7 +2105,7 @@ export const DESIGN_VIEW_FIELDS = {
     readiness: [],
     design: [
       'kind', 'id', 'name', 'description', 'subsystem', 'group', 'fields', 'methods', 'componentClass', 'invariants',
-      'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds',
+      'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds', 'discriminator',
     ],
   },
   typeMethod: {
@@ -2394,6 +2408,8 @@ export const SurfaceTypeDefSchema = z.object({
      * anonymous shape change. Provenance: it enters no digest.
      */
     formerly: z.array(z.string()).optional(),
+    /** On a kinded type: the kinds that carry this field; absent when every kind does. Digested. */
+    when: z.array(z.string()).optional(),
   })).default([]),
   /** A signature's parameters (name, type, optional, description, rename trace) in declared order; only on kind signature. */
   params: z.array(z.object({
@@ -2409,6 +2425,8 @@ export const SurfaceTypeDefSchema = z.object({
   values: z.array(EnumValueSchema).optional(),
   /** A named scalar's one primitive, in place of fields; only on a value-object that declares it. */
   holds: z.string().optional(),
+  /** A kinded value-object's discriminator field. */
+  discriminator: z.string().optional(),
   /**
    * The type's own methods (its checked constructors, its pure operations),
    * each with its signature, params and returns, so a binding written against

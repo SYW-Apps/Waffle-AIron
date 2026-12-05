@@ -82,8 +82,10 @@ methods:
     description: >-
       The write table as lines an implementer brief carries (`list<T> → T[]`, `T? → T | null`,
       `async T → Promise<T>`, `result<T, E> → T, throwing E`, an enum → a string-literal union
-      alias, a named scalar → a type alias of its primitive, ...), so an implementer maps a
-      contract's types by rule rather than by guess.
+      alias, a named scalar → a type alias of its primitive, a kinded value-object → a union
+      discriminated by its discriminator field (Rust: an enum with data, a variant per kind; Python:
+      a class per kind), ...), so an implementer maps a contract's types by rule rather than by
+      guess.
   - name: mappingFor
     signature: 'mappingFor(language: string): list<string>?'
     params:
@@ -103,4 +105,4 @@ methods:
     symbol: typeMappingFor
 sourcePath: src/models/type-dialects.ts
 createdAt: '2026-10-03T22:03:39.838Z'
-updatedAt: '2026-12-02T17:44:04.158Z'
+updatedAt: '2026-12-05T15:37:42.039Z'

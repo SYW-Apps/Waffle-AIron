@@ -740,3 +740,91 @@ methods:
     } finally { proj.cleanup(); }
   });
 });
+
+describe('a call step that catches', () => {
+  /** An orchestrator whose `run` narrative is the given steps, calling a store it depends on. */
+  function withNarrative(steps: string[]) {
+    const proj = createTempProject();
+    proj.component('store-c', 'Store');
+    proj.component('orch-c', 'Orchestrator', 'dependsOn: [store-c]');
+    proj.writeSpec('interface', 'istore-c', `schemaVersion: 1.0.0
+id: istore-c
+name: IStoreC
+description: d
+component: store-c
+methods:
+  - name: save
+    description: Saves the record.
+    signature: "save(): void"
+    returns: "void"`);
+    proj.writeSpec('interface', 'iorch-c', `schemaVersion: 1.0.0
+id: iorch-c
+name: IOrchC
+description: d
+component: orch-c
+methods:
+  - name: run
+    description: Saves, guarding the save with the call's own catch.
+    signature: "run(): void"
+    returns: "void"`);
+    proj.writeSpec('implementation', 'impl-orch-c', `schemaVersion: 1.0.0
+id: impl-orch-c
+name: ImplOrchC
+description: d
+contract: iorch-c
+methods:
+  - name: run
+    narrative:
+${steps.map(s => `      - ${s}`).join('\n')}`);
+    proj.activate();
+    return proj;
+  }
+  const save = (extra: string) => `{ stepNumber: 1, description: save the record, type: call, targetComponent: store-c, targetMethod: save${extra} }`;
+
+  it('is legal: catches on a call raise no MALFORMED_FLOW_STEP, FOREIGN_STEP_FIELD or fall-through', () => {
+    const proj = withNarrative([
+      save(', catches: [{ error: SaveFailure, step: 3 }]'),
+      '{ stepNumber: 2, description: done, type: return, outcome: saved }',
+      '{ stepNumber: 3, description: report the failure, type: throw, error: SaveFailure }',
+    ]);
+    try {
+      const cs = codes(validateProject());
+      for (const c of ['MALFORMED_FLOW_STEP', 'FOREIGN_STEP_FIELD', 'INVALID_STEP_JUMP', 'FALLTHROUGH_INTO_HANDLER', 'BACKWARD_JUMP']) expect(cs).not.toContain(c);
+    } finally { proj.cleanup(); }
+  });
+
+  it('is still refused on a local step', () => {
+    const proj = withNarrative([
+      '{ stepNumber: 1, description: just work, type: local, catches: [{ error: Boom, step: 2 }] }',
+      '{ stepNumber: 2, description: done, type: return, outcome: ok }',
+    ]);
+    try {
+      expect(codes(validateProject())).toContain('MALFORMED_FLOW_STEP');
+    } finally { proj.cleanup(); }
+  });
+
+  it('warns FALLTHROUGH_INTO_HANDLER when its own handler is the step right after it', () => {
+    const proj = withNarrative([
+      save(', catches: [{ error: SaveFailure, step: 2 }]'),
+      '{ stepNumber: 2, description: report the failure, type: throw, error: SaveFailure }',
+    ]);
+    try {
+      const hits = validateProject().issues.filter(i => i.code === 'FALLTHROUGH_INTO_HANDLER');
+      expect(hits).toHaveLength(1);
+      expect(hits[0].message).toContain('step 1');
+    } finally { proj.cleanup(); }
+  });
+
+  it('warns BACKWARD_JUMP when its catch edge lands on an earlier step', () => {
+    const proj = withNarrative([
+      '{ stepNumber: 1, description: prepare, type: local }',
+      '{ stepNumber: 2, description: save the record, type: call, targetComponent: store-c, targetMethod: save, catches: [{ error: SaveFailure, step: 1 }] }',
+      '{ stepNumber: 3, description: done, type: return, outcome: saved }',
+    ]);
+    try {
+      const hits = validateProject().issues.filter(i => i.code === 'BACKWARD_JUMP');
+      expect(hits).toHaveLength(1);
+      expect(hits[0].message).toContain('catches[0].step');
+    } finally { proj.cleanup(); }
+  });
+});

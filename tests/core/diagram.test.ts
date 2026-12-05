@@ -245,6 +245,31 @@ describe('diagram generation from the spec tree', () => {
     expect(ls.findIndex(l => l.includes('⚠ on StoreError → step 5'))).toBeGreaterThan(lastEnd);
   });
 
+  it("notes a call step's own catch edge like a try's", () => {
+    buildFixture();
+    saveImplementationSpec({
+      id: 'billing-orchestrator-impl',
+      name: 'Orchestrator Impl',
+      description: 'impl',
+      contract: 'ibilling-orchestrator',
+      methods: [{
+        name: 'process',
+        narrative: [
+          { stepNumber: 1, description: 'persist it', type: 'call', targetComponent: 'billing-repo', targetMethod: 'save', catches: [{ error: 'StoreError', step: 3 }] },
+          { stepNumber: 2, description: 'done', type: 'return', outcome: 'ok' },
+          { stepNumber: 3, description: 'persistence failed', type: 'throw', error: 'StoreError' },
+        ],
+      }],
+      createdAt: now,
+      updatedAt: now,
+    } as any);
+    invalidateSpecCache();
+
+    const mmd = generateSequenceDiagram('billing-orchestrator', 'process');
+    expect(mmd).toMatch(/billing_orchestrator->>billing_repo: save()/);
+    expect(mmd).toContain('⚠ on StoreError → step 3');
+  });
+
   it('renders parallel regions as par/and fragments and detached calls as async arrows with no return', () => {
     buildFixture();
     // An expandable detached target: the notifier has its own narrative, so

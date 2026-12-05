@@ -2142,6 +2142,36 @@ methods:
         type: local
     symbol: check
     exportedVia: externalReachesRule
+  - name: kindedTypes
+    sourcePath: src/core/rules/integrity/kinded-types.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 4
+      - stepNumber: 2
+        description: Is it kinded, or does one of its fields say which kinds carry it?
+        type: branch
+        condition: the type names a discriminator, or a field of it carries when
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Report KINDED_TYPE_INVALID (error, on the type, sited at the discriminator or at the
+          field) for each of: a field carrying when on a type that names no discriminator (a when
+          says which kinds carry a field, so the type names its discriminator first); a
+          discriminator on a type that is not a value-object, or beside holds; a discriminator
+          naming no field of the type; its field's type not an enum type the tree declares
+          (ctx.typeMap); the discriminator field carrying when; a when value that is not a value of
+          that enum, naming the enum's values
+        type: local
+      - stepNumber: 4
+        description: Continue with the next type
+        type: local
+    detail: full
+    symbol: check
+    exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-05T13:53:55.220Z'
+updatedAt: '2026-12-05T15:37:15.172Z'

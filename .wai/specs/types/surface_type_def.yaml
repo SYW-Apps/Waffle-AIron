@@ -24,10 +24,11 @@ fields:
   - name: fields
     type: list<any>
     description: >-
-      Data fields (name, type, optional, description, and `formerly`: the field's rename trace as
-      the producer recorded it, so a consumer pinned to a former field name reads a rename) — types
-      reference each other within the closure. Empty on a signature. The trace is provenance and
-      enters no digest.
+      Data fields (name, type, optional, description, `when` on a kinded type: the kinds that carry
+      the field, and `formerly`: the field's rename trace as the producer recorded it, so a consumer
+      pinned to a former field name reads a rename) — types reference each other within the closure.
+      Empty on a signature. The trace is provenance and enters no digest; `when` is shape and enters
+      it.
     optional: false
   - name: params
     type: list<any>
@@ -62,7 +63,13 @@ fields:
       digested: a pin taken before they were carried lacks them and reads as stale (a carried fact),
       never as incompatible.
     optional: true
+  - name: discriminator
+    type: string
+    description: >-
+      A kinded value-object's discriminator field, so a consumer reads which field says the kind and
+      which fields each kind carries
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:32.022Z'
-updatedAt: '2026-10-07T22:00:36.572Z'
+updatedAt: '2026-12-05T15:37:37.875Z'

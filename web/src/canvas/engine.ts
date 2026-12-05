@@ -1361,7 +1361,10 @@ export function mountCanvas(host, model, opts = {}) {
     }
     function rowText(t, f) {
       var m = markerOf(t, f);
-      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type;
+      // A kinded type marks its discriminator field and, on a field only some kinds carry, the kinds.
+      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type
+        + (t.discriminator === f.name ? ' (kind)' : '')
+        + (f.when && f.when.length ? ' \u00B7 when ' + f.when.join(', ') : '');
     }
 
     var groups = {}, groupIds = [];
@@ -4530,6 +4533,8 @@ export function mountCanvas(host, model, opts = {}) {
           // Fall-through — except a loop body end (flows back to its header)
           // and an arm end (flows into the join bar, never the neighbor arm).
           if (loopEnd[n] === undefined) E(n, fallNext(n), armEndJoin[n] !== undefined ? 'join' : 'seq');
+          // A call's own catch edges, drawn like a try's.
+          if (s.kind === 'call') (s.catches || []).forEach(function (cc) { E(n, cc.step, 'error', cc.error); });
       }
     });
     // Join bars continue at the step after the region (or the outer join);
@@ -4577,6 +4582,7 @@ export function mountCanvas(host, model, opts = {}) {
       case 'parallel': return s.n + '. \u2225 ' + s.text;
       case 'jump': return s.n + '. \u21B7 ' + s.text;
       case 'register': return s.n + '. \u27F2 register \u2014 ' + s.text;
+      case 'call': return s.n + '. ' + s.text + (s.catches || []).map(function (c) { return ' \u2014 on ' + c.error + ' \u2192 ' + c.step; }).join('');
       case 'return': return s.n + '. \u23CE return' + (s.outcome ? ' \u2014 ' + s.outcome : '');
       case 'throw': return s.n + '. \u26A1 throw' + (s.err ? ' ' + s.err : '');
       default: return s.n + '. ' + s.text;
@@ -4751,6 +4757,7 @@ export function mountCanvas(host, model, opts = {}) {
       case 'jump': return '\u21B7 \u2192 step ' + s.to + (s.text ? ' \u2014 ' + s.text : '');
       case 'return': return '\u23CE return' + (s.outcome ? ' \u2014 ' + s.outcome : '') + (s.text ? ' (' + s.text + ')' : '');
       case 'throw': return '\u26A1 throw' + (s.err ? ' ' + s.err : '') + (s.text ? ' \u2014 ' + s.text : '');
+      case 'call': return s.text + (s.catches || []).map(function (c) { return ' \u2014 on ' + c.error + ' \u2192 ' + c.step; }).join('');
       default: return s.text;
     }
   }
@@ -5298,6 +5305,8 @@ export function mountCanvas(host, model, opts = {}) {
               return '<div class="method"><div class="mname">' + esc(f.name)
                 + (keyLabel ? ' <span class="chip">' + keyLabel + '</span>' : '')
                 + (f.optional ? ' <span class="chip" style="opacity:.7">optional</span>' : '')
+                + (ty.discriminator === f.name ? ' <span class="chip">discriminator</span>' : '')
+                + (f.when && f.when.length ? ' <span class="chip" style="opacity:.7">when ' + esc(f.when.join(', ')) + '</span>' : '')
                 + '</div><code>' + esc(f.type) + '</code>'
                 + refHtml
                 + '</div>';
