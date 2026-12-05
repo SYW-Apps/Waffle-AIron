@@ -160,10 +160,11 @@ header input[type="search"]::placeholder { color:var(--dim); }
 #panel .desc { color:var(--dim); margin:8px 0 2px; }
 #panel .openbtn { margin:6px 0 0; }
 #panel [hidden] { display:none !important; }
-#panel .ptabs { display:flex; gap:12px; padding:0 18px; border-bottom:1px solid var(--line); }
-#panel .ptab { flex:0 0 auto; border:none; border-bottom:2px solid transparent; background:transparent; color:var(--dim); font:inherit; font-size:11px; font-weight:700; line-height:1.2; padding:4px 2px 3px; margin-bottom:-1px; cursor:pointer; }
+#panel .ptabs { display:flex; gap:2px; margin:6px 18px 8px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--input-bg); }
+#panel .ptab { flex:1; border:none; border-radius:6px; background:transparent; color:var(--dim); font:inherit; font-size:12px; font-weight:700; line-height:1.2; padding:5px 8px; cursor:pointer; transition:background .12s, color .12s; }
 #panel .ptab:hover { color:var(--ink); background:var(--hover-bg); }
-#panel .ptab.on { color:var(--ink); border-bottom-color:var(--accent); }
+#panel .ptab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#panel .ptab.on { color:var(--ink); background:var(--chrome); box-shadow:0 0 0 1px var(--accent) inset, 0 1px 2px rgba(0,0,0,.18); }
 #panel .actions .openbtn { margin:0 0 8px; }
 #panel .actions .tbtn { display:block; width:100%; text-align:left; white-space:normal; word-break:break-all; padding:8px 12px; }
 #panel .actions .tbtn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
