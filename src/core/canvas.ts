@@ -1034,6 +1034,19 @@ body:not(.panel-closed) #panelToggle { background:var(--accent); color:#fff; bor
 #panel .chip[data-kind]:hover { border-color:var(--accent); background:var(--hover-bg); }
 #panel .desc { color:var(--dim); margin:8px 0 2px; }
 #panel .openbtn { margin:6px 0 0; }
+#panel [hidden] { display:none !important; }
+#panel .ptabs { display:flex; gap:2px; margin:6px 18px 8px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--input-bg); }
+#panel .ptab { flex:1; border:none; border-radius:6px; background:transparent; color:var(--dim); font:inherit; font-size:12px; font-weight:700; line-height:1.2; padding:5px 8px; cursor:pointer; transition:background .12s, color .12s; }
+#panel .ptab:hover { color:var(--ink); background:var(--hover-bg); }
+#panel .ptab:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#panel .ptab.on { color:var(--ink); background:var(--chrome); box-shadow:0 0 0 1px var(--accent) inset, 0 1px 2px rgba(0,0,0,.18); }
+#panel .actions .openbtn { margin:0 0 8px; }
+#panel .actions .tbtn { display:block; width:100%; text-align:left; white-space:normal; word-break:break-all; padding:8px 12px; }
+#panel .actions .tbtn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+#panel .actions .actlabel { margin:14px 0 6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); }
+#panel .actions .actlabel:first-child { margin-top:0; }
+#panel .actions .actnote { margin:-4px 0 8px 2px; font-size:11px; color:var(--dim); }
+#panel .actions .pstatus { margin:0 0 10px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:12px; color:var(--dim); }
 #panel details { border:1px solid var(--line); border-radius:10px; margin:10px 0; background:var(--card); overflow:hidden; }
 #panel summary { cursor:pointer; padding:9px 12px; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); user-select:none; display:flex; align-items:center; gap:8px; }
 #panel summary:hover { color:var(--ink); background:var(--hover-bg); }
@@ -1780,6 +1793,7 @@ var MODEL = __MODEL_JSON__;
   // app): never in a standalone file or on a shared page, which have none.
   function openProjectButton(s) {
     if (!s.recordId || typeof opts === 'undefined' || !opts || typeof opts.onOpenProject !== 'function') return '';
+    if (opts.currentProjectId && opts.currentProjectId === s.recordId) return '';
     return '<div class="openbtn"><button class="tbtn" data-openproject-id="' + esc(s.recordId) + '">Open project \\u2197</button></div>';
   }
 
@@ -6133,6 +6147,7 @@ var MODEL = __MODEL_JSON__;
     return tid ? chip(ref, 'type', tid) : esc(ref);
   }
   function section(title, count, inner, open) {
+    if (count === 0) return '';
     return '<details' + (open ? ' open' : '') + '><summary>' + esc(title)
       + (count !== null ? '<span class="count">' + count + '</span>' : '') + '</summary><div class="inner">' + inner + '</div></details>';
   }
@@ -6293,6 +6308,22 @@ var MODEL = __MODEL_JSON__;
   // tag = the component's L0 gateway entry id (its section in the combined spec),
   // so a portal deep-links straight to its own operations; a subsystem/project
   // passes '' and opens the whole combined document.
+  // Host-provided project actions (the dev page's approval cockpit): opts.projectActions(ref) answers
+  // null or { status, actions: [{ id, label, primary }] } for the system root or a member project.
+  function projectActionsHtml(ref) {
+    if (typeof opts === 'undefined' || !opts || typeof opts.projectActions !== 'function') return '';
+    var pa = null;
+    try { pa = opts.projectActions(ref); } catch (e) { pa = null; }
+    if (!pa) return '';
+    var h = '<div class="actlabel">Project</div>' + (pa.status ? '<div class="pstatus">' + esc(pa.status) + '</div>' : '');
+    (pa.actions || []).forEach(function (a) {
+      h += '<div class="openbtn"><button class="tbtn' + (a.primary ? ' primary' : '') + '" data-projaction-id="' + esc(a.id) + '" data-projaction-kind="' + esc(ref.kind) + '"'
+        + (ref.alias ? ' data-projaction-alias="' + esc(ref.alias) + '"' : '') + '>' + esc(a.label) + '</button></div>';
+    });
+    return h;
+  }
+  // The chosen tab survives selections (not reloads).
+  var panelTab = 'details';
   function openApiButton(exposes, tag) {
     if (!exposes || !openApiAllowed()) return '';
     return '<div class="openbtn"><button class="tbtn" data-openapi-tag="' + esc(tag || '') + '">\\u25A4 View OpenAPI \\u2197</button></div>';
@@ -6307,7 +6338,7 @@ var MODEL = __MODEL_JSON__;
   }
 
   function renderPanel() {
-    var head = '', body = '', rootPanel = false;
+    var head = '', body = '', acts = '', projRef = null, rootPanel = false;
     // With nothing selected, describe the CURRENT VIEW SCOPE rather than the
     // root system — so drilling into a subsystem/component shows that scope's
     // details, and the breadcrumb still walks back up to the parent.
@@ -6325,21 +6356,17 @@ var MODEL = __MODEL_JSON__;
         + (c.public ? staticChip('published') : '')
         + (c.status ? staticChip(c.status) : '')
         + (scopeFocus ? staticChip('current view') : '')
-        + chip(c.subsystem, 'subsystem', c.subsystem)
-        + (scopeFocus ? '' : openViewButton('component', c.id, c.owns.length > 0))
+        + chip(c.subsystem, 'subsystem', c.subsystem);
+      acts += (scopeFocus ? '' : openViewButton('component', c.id, c.owns.length > 0))
         + openApiButton(componentExposesApi(c), c.id)
         + openSpecButton('component', c.id);
-      
+
       var linkedTypes = MODEL.types.filter(function (t) { return t.componentClass === c.id; });
-      if (linkedTypes.length) {
-        head += '<div style="margin-top:6px"><b style="font-size:11px">Linked System Entity:</b> '
-          + linkedTypes.map(function (t) { return chip(t.id, 'type', t.id); }).join(' ')
-          + '</div>';
-      }
       body += '<p class="desc">' + esc(c.description) + '</p>';
 
+      var extHtml = '';
       if (c.externalLinks && c.externalLinks.length) {
-        body += section('External links', c.externalLinks.length, c.externalLinks.map(function (l) {
+        extHtml = section('External links', c.externalLinks.length, c.externalLinks.map(function (l) {
           var label = l.label || l.url;
           var tag = l.type === 'implementation' ? staticChip('source') : '';
           var lu = String(l.url).toLowerCase();
@@ -6353,12 +6380,10 @@ var MODEL = __MODEL_JSON__;
 
       // Source files: only where a host can open them (opts.onOpenSource, the dev page); never on a shared page, a downloaded file or hosted.
       if (c.sources && c.sources.length && typeof opts !== 'undefined' && opts && typeof opts.onOpenSource === 'function') {
-        body += section('Source files', c.sources.length, c.sources.map(function (s) {
-          return '<div class="method"><div class="mname"><code style="display:inline;word-break:break-all">' + esc(s.file) + '</code><span class="grow"></span>'
-            + '<button class="flowbtn" data-opensource-file="' + esc(s.file) + '">Open in editor</button></div>'
-            + ((s.methods && s.methods.length) ? '<div class="mdesc">' + s.methods.map(esc).join(', ') + '</div>' : '')
-            + '</div>';
-        }).join(''), true);
+        acts += '<div class="actlabel">Source files</div>' + c.sources.map(function (s) {
+          return '<div class="openbtn"><button class="tbtn" data-opensource-file="' + esc(s.file) + '" title="Open in editor">\\u270E ' + esc(s.file) + '</button></div>'
+            + ((s.methods && s.methods.length) ? '<div class="actnote">' + s.methods.map(esc).join(', ') + '</div>' : '');
+        }).join('');
       }
 
       var depInner = (c.dependsOn.length ? c.dependsOn.map(function (d) { return chip(d, 'component', d); }).join('') : '<span class="desc">none</span>')
@@ -6407,6 +6432,8 @@ var MODEL = __MODEL_JSON__;
         }).join('');
       }
       if (c.interfaces.length || orphanNarrs.length) body += section('Methods', methodCount + orphanNarrs.length, intfInner, true);
+      body += section('Linked types', linkedTypes.length, linkedTypes.map(function (t) { return chip(t.id, 'type', t.id); }).join(' '), true);
+      body += extHtml;
 
       var iss = issuesBySpec[c.id];
       if (iss) body += section('Validation issues', iss.length, issueHtml(iss), true);
@@ -6441,8 +6468,8 @@ var MODEL = __MODEL_JSON__;
       MODEL.types.forEach(function (t2) { if (t2.id === focusId) ty = t2; });
       if (ty) {
         head = '<h2>' + esc(ty.name) + '</h2>' + staticChip('\\u00AB' + ty.kind + '\\u00BB')
-          + (ty.subsystem ? chip(ty.subsystem, 'subsystem', ty.subsystem) : staticChip('system-level shared'))
-          + openSpecButton('type', ty.id);
+          + (ty.subsystem ? chip(ty.subsystem, 'subsystem', ty.subsystem) : staticChip('system-level shared'));
+        acts += openSpecButton('type', ty.id);
         
         if (ty.componentClass) {
           head += '<div style="margin-top:6px"><b style="font-size:11px">Class Component:</b> ' + chip(ty.componentClass, 'component', ty.componentClass) + '</div>';
@@ -6532,40 +6559,71 @@ var MODEL = __MODEL_JSON__;
         + (s.targetLanguage ? staticChip(s.targetLanguage) : '')
         + (s.status ? staticChip(s.status) : '')
         + (scopeFocus ? staticChip('current view') : '')
-        + (scopeFocus ? '' : openViewButton('subsystem', s.id, subKids > 0))
-        + openApiButton(subsystemExposesApi(s.id), '')
-        + openSpecButton('subsystem', s.id)
         + (s.project ? staticChip(s.external ? 'external project' : 'project') : '')
-        + (s.storage ? staticChip(s.storage) : '')
+        + (s.storage ? staticChip(s.storage) : '');
+      // A member project's portals are not in THIS project's OpenAPI document: no button for it.
+      acts += (scopeFocus ? '' : openViewButton('subsystem', s.id, subKids > 0))
+        + openApiButton(!s.project && subsystemExposesApi(s.id), '')
+        + openSpecButton('subsystem', s.id)
         + openProjectButton(s);
+      if (s.project) projRef = { kind: 'member', alias: s.name };
       body += '<p class="desc">' + esc(s.description) + '</p>';
       var nodeRels = relationsTouching(s.id);
       if (nodeRels.length) body += section('Relations', nodeRels.length, nodeRels.map(relationHtml).join(''), true);
       else if (s.project && HAS_CONSUMPTION && !HAS_RELATIONS) body += section('Relations', null, '<span class="desc">relation health was not checked</span>', true);
-      if (s.trustedLinks.length) {
-        body += section('Trusted links (fast lanes)', s.trustedLinks.length, s.trustedLinks.map(function (t2) {
-          return '<div class="method">' + chip(t2.subsystem, 'subsystem', t2.subsystem) + '<div class="mdesc">' + esc(t2.reason) + '</div></div>';
-        }).join(''), true);
-      }
       var subs2 = childSubsOf(s.id);
-      if (subs2.length) body += section('Nested subsystems', subs2.length, subs2.map(function (s2) { return chip(s2.id, 'subsystem', s2.id); }).join(''), true);
+      body += section('Nested subsystems', subs2.length, subs2.map(function (s2) { return chip(s2.id, 'subsystem', s2.id); }).join(''), true);
       var comps = childCompsOf(s.id);
       body += section('Components', comps.length, comps.map(function (c2) { return chip(c2.id, 'component', c2.id); }).join(''), true);
+      body += section('Trusted links (fast lanes)', s.trustedLinks.length, s.trustedLinks.map(function (t2) {
+        return '<div class="method">' + chip(t2.subsystem, 'subsystem', t2.subsystem) + '<div class="mdesc">' + esc(t2.reason) + '</div></div>';
+      }).join(''), true);
       var iss2 = issuesBySpec[s.id];
       if (iss2) body += section('Validation issues', iss2.length, issueHtml(iss2), true);
     } else {
       head = '<h2>' + esc(MODEL.system.name) + '</h2>'
         + (MODEL.system.targetLanguage ? staticChip(MODEL.system.targetLanguage) : '')
         + staticChip(MODEL.subsystems.length + ' subsystems')
-        + staticChip(MODEL.components.length + ' components')
-        + (MODEL.types.length ? '<div class="openbtn"><button class="tbtn" id="openTypesBtn">\\u25B8 Types (ERD) \\u2014 ' + MODEL.types.length + '</button></div>' : '')
+        + staticChip(MODEL.components.length + ' components');
+      acts += (MODEL.types.length ? '<div class="openbtn"><button class="tbtn" id="openTypesBtn">\\u25B8 Types (ERD) \\u2014 ' + MODEL.types.length + '</button></div>' : '')
         + openApiButton(projectExposesApi(), '');
+      projRef = { kind: 'system' };
       if (MODEL.system.vision) body += '<p class="desc">' + esc(MODEL.system.vision) + '</p>';
       body += '<p class="desc">Each view shows one scope\\u2019s direct children \\u2014 double-click a box (or use \\u201COpen as view\\u201D) to drill in, and the breadcrumb to come back. Derived from <code style="display:inline">.wai/specs/</code>.</p>';
       rootPanel = true;
     }
     if (MODEL.issues.length) body += section('Findings', MODEL.issues.length, findingsHtml(), rootPanel);
-    panel.innerHTML = '<div class="head">' + head + '</div><div class="body">' + body + '</div>';
+    var actHtml = acts + (projRef ? projectActionsHtml(projRef) : '');
+    var hasActs = actHtml !== '';
+    var tab = hasActs && panelTab === 'actions' ? 'actions' : 'details';
+    panel.innerHTML = '<div class="head">' + head + '</div>'
+      + (hasActs ? '<div class="ptabs" role="tablist"><button class="ptab' + (tab === 'details' ? ' on' : '') + '" data-ptab="details">Details</button>'
+        + '<button class="ptab' + (tab === 'actions' ? ' on' : '') + '" data-ptab="actions">Actions</button></div>' : '')
+      + '<div class="body" data-pane="details"' + (tab === 'details' ? '' : ' hidden') + '>' + body + '</div>'
+      + (hasActs ? '<div class="body actions" data-pane="actions"' + (tab === 'actions' ? '' : ' hidden') + '>' + actHtml + '</div>' : '');
+
+    var ptabs = panel.querySelectorAll('[data-ptab]');
+    for (var pti = 0; pti < ptabs.length; pti++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          panelTab = b.getAttribute('data-ptab') === 'actions' ? 'actions' : 'details';
+          var allTabs = panel.querySelectorAll('[data-ptab]');
+          for (var a1 = 0; a1 < allTabs.length; a1++) allTabs[a1].className = 'ptab' + (allTabs[a1].getAttribute('data-ptab') === panelTab ? ' on' : '');
+          var panes = panel.querySelectorAll('[data-pane]');
+          for (var a2 = 0; a2 < panes.length; a2++) panes[a2].hidden = panes[a2].getAttribute('data-pane') !== panelTab;
+        });
+      })(ptabs[pti]);
+    }
+    var pacts = panel.querySelectorAll('[data-projaction-id]');
+    for (var pai = 0; pai < pacts.length; pai++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          if (typeof opts === 'undefined' || !opts || typeof opts.onProjectAction !== 'function') return;
+          var alias = b.getAttribute('data-projaction-alias');
+          opts.onProjectAction(b.getAttribute('data-projaction-kind') === 'member' ? { kind: 'member', alias: alias } : { kind: 'system' }, b.getAttribute('data-projaction-id'));
+        });
+      })(pacts[pai]);
+    }
 
     var navs = panel.querySelectorAll('[data-kind]');
     for (var i = 0; i < navs.length; i++) {

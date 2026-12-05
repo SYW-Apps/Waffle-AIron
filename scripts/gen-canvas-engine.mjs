@@ -103,6 +103,8 @@ export interface CanvasHandle {
   openRoute(route: string): void;
   /** Mark the components the changes under review touch (the dev page's review); replaces the previous set. */
   setChanged(ids: string[]): void;
+  /** Redraw the details sidebar (the host's project actions changed). */
+  refreshPanel(): void;
 }
 
 /** Mount the classic canvas into \`host\`. shadow (default true) isolates its CSS
@@ -227,6 +229,10 @@ ${eng}
     // The components the changes under review touch, drawn with a quiet halo (opts.changedComponents seeds it).
     setChanged(ids) {
       try { if (typeof setChangedComponents === 'function') setChangedComponents(ids); } catch (e) { /* ignore */ }
+    },
+    // The host's project actions changed (the approval cockpit): draw the sidebar again.
+    refreshPanel() {
+      try { if (typeof renderPanel === 'function') renderPanel(); } catch (e) { /* ignore */ }
     },
   };
 }

@@ -3,7 +3,7 @@ import {
   agentReviewLine, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
   approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
-  type DevApprovalData, type ScopeNode,
+  projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
 import type { DevReviewState } from '../../web/src/types.js';
 
@@ -244,5 +244,30 @@ describe('dev cockpit changes and member projects', () => {
     expect(specRoute('component', 'x::y z')).toBe('/specs/component/x/y%20z');
     expect(movedKind({ folder: 'interfaces' })).toBe('interface');
     expect(lockBody('svc')).toEqual({ command: 'lock', member: 'svc' });
+  });
+});
+
+describe('dev cockpit project actions (the canvas sidebar)', () => {
+  const withMembers: DevApprovalData = {
+    ...clean,
+    members: [
+      { key: 'services/core', alias: 'waffler_core', state: 'drifted' },
+      { key: 'services/ok', alias: 'ok', state: 'approved' },
+      { key: 'services/new', alias: 'fresh', state: 'never' },
+    ],
+  };
+  it('says nothing without approval data', () => {
+    expect(projectActionsFor(undefined, undefined, { kind: 'system' })).toBeNull();
+  });
+  it('gives the system its status line and a Review action', () => {
+    const r = projectActionsFor(clean, undefined, { kind: 'system' });
+    expect(r?.status).toContain('approved');
+    expect(r?.actions.map((a) => a.id)).toEqual(['review']);
+  });
+  it('words a member project in the cockpit own terms, found by alias or key', () => {
+    expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'waffler_core' })?.status).toBe('Member project waffler_core changed since its approval.');
+    expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'services/new' })?.status).toBe('Member project fresh is not approved.');
+    expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'ok' })?.actions[0].primary).toBe(false);
+    expect(projectActionsFor(withMembers, undefined, { kind: 'member', alias: 'nobody' })).toBeNull();
   });
 });

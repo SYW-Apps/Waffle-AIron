@@ -461,3 +461,36 @@ export function approveBody(member?: string): { member?: string } {
 export function reviewableMembers(approval: Pick<DevApprovalData, 'members'> | undefined): string[] {
   return (approval?.members ?? []).filter((m) => m.approvable !== false).map(memberName);
 }
+
+// Project actions: the canvas sidebar's Actions tab on the dev page.
+
+/** What the canvas asks actions for: the served system (its root panel) or a member project node (its alias). */
+export type ProjectActionRef = { kind: 'system' } | { kind: 'member'; alias: string };
+
+/** What the sidebar shows for one project: a status line and the buttons. */
+export interface ProjectActions {
+  status: string;
+  actions: { id: string; label: string; primary?: boolean }[];
+}
+
+/** The approval status line and actions of the served system or a member project; null when the cockpit knows nothing of it. */
+export function projectActionsFor(approval: DevApprovalData | undefined, review: DevReviewState | undefined, ref: ProjectActionRef): ProjectActions | null {
+  if (!approval) return null;
+  if (ref.kind === 'system') {
+    const bar = barState(approval, review);
+    const status = approvalStatusLine(approval) ?? '';
+    const actions: ProjectActions['actions'] = [{ id: 'review', label: 'Review', primary: bar.action === 'review' }];
+    if (bar.action === 'lock' || bar.action === 'ratify') {
+      actions.push({ id: 'lock', label: bar.action === 'ratify' ? 'Lock to ratify' : 'Lock', primary: true });
+    }
+    return { status, actions };
+  }
+  const m = (approval.members ?? []).find((x) => x.alias === ref.alias || x.key === ref.alias);
+  if (!m) return null;
+  const name = memberName(m);
+  const status =
+    m.state === 'approved'
+      ? `Member project ${name} is approved.`
+      : `Member project ${name} ${m.state === 'never' ? 'is not approved' : 'changed since its approval'}.`;
+  return { status, actions: m.approvable === false ? [] : [{ id: 'review', label: 'Review', primary: m.state !== 'approved' }] };
+}

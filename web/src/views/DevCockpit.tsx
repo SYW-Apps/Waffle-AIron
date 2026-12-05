@@ -30,6 +30,7 @@ import {
   movedKind,
   offersLockInPlace,
   parseMoved,
+  projectActionsFor,
   refComponent,
   reviewMoved,
   reviewQuery,
@@ -39,6 +40,8 @@ import {
   toggled,
   type DevApprovalData,
   type MovedSpec,
+  type ProjectActionRef,
+  type ProjectActions,
   type ScopeNode,
 } from './devCockpitLogic';
 
@@ -485,6 +488,35 @@ export function LockInPlaceButton() {
 /** The dev approval state, for views that show it as a line (the floating bar carries the Lock). */
 export function useApproval(): DevApprovalData | undefined {
   return useCockpit().approval;
+}
+
+/**
+ * The canvas sidebar's project actions (its Actions tab): the approval status of the served system and of each
+ * member project, with Review (and Lock) opening the cockpit's own screens. `key` changes when the answers do.
+ */
+export function useProjectActions(): {
+  projectActions: (ref: ProjectActionRef) => ProjectActions | null;
+  onProjectAction: (ref: ProjectActionRef, actionId: string) => void;
+  projectActionsKey: string;
+} {
+  const { approval, review, openReview, openLock } = useCockpit();
+  return {
+    projectActions: (ref) => projectActionsFor(approval, review, ref),
+    onProjectAction: (ref, actionId) => {
+      if (actionId === 'lock') {
+        openLock(undefined);
+        return;
+      }
+      if (actionId !== 'review') return;
+      if (ref.kind === 'system') {
+        openReview(undefined);
+        return;
+      }
+      const m = (approval?.members ?? []).find((x) => x.alias === ref.alias || x.key === ref.alias);
+      openReview(m ? memberName(m) : ref.alias);
+    },
+    projectActionsKey: JSON.stringify([approval?.approved, approval?.verdict.drifted, approval?.ratified, approval?.members, review?.readiness.ready, review?.readiness.missing]),
+  };
 }
 
 /** The review state (the components that changed since the baseline, the readiness), for marking them. */

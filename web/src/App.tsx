@@ -30,7 +30,7 @@ import { SpecsTab } from './views/SpecsEditor';
 import { FamilyPanel } from './views/FamilyPanel';
 import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
-import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useReviewState } from './views/DevCockpit';
+import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useProjectActions, useReviewState } from './views/DevCockpit';
 import { markedSpecs, parseMoved } from './views/devCockpitLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
@@ -134,6 +134,7 @@ function DevCanvas() {
   const nav = useNavigate();
   const changedComponents = useReviewState()?.changedComponents;
   const copyRef = useCopyRef();
+  const projectActions = useProjectActions();
   // The network view is the app's own, beside the engine, as on the hosted canvas.
   if (route === 'network') {
     return (
@@ -147,7 +148,15 @@ function DevCanvas() {
       <div className="lock-inplace">
         <LockInPlaceButton />
       </div>
-      <CanvasView projectId={DEV_PROJECT_ID} route={route} changedComponents={changedComponents} onCopyRef={(t) => void copyRef(t)} />
+      <CanvasView
+        projectId={DEV_PROJECT_ID}
+        route={route}
+        changedComponents={changedComponents}
+        onCopyRef={(t) => void copyRef(t)}
+        projectActions={projectActions.projectActions}
+        onProjectAction={projectActions.onProjectAction}
+        projectActionsKey={projectActions.projectActionsKey}
+      />
     </div>
   );
 }
