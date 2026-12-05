@@ -78,12 +78,42 @@ describe('toOpenApiSet — a kinded value-object', () => {
     expect(event.discriminator).toBe('kind');
     const kindField = event.fields.find((f) => f.name === 'kind')!;
     const kinds = back.types.find((t) => t.id === kindField.type)!;
+    // The discriminator keeps its original enum (same id as exported), and no second enum is minted.
+    expect(kindField.type).toBe('event_kind');
+    expect(back.types.filter((t) => t.kind === 'enum')).toHaveLength(1);
     expect(kinds.kind).toBe('enum');
     expect(kinds.values?.map((v) => v.name)).toEqual(['picked', 'delivered']);
     expect(event.fields.find((f) => f.name === 'at')).toMatchObject({ type: 'datetime' });
     expect(event.fields.find((f) => f.name === 'at')?.when).toBeUndefined();
     expect(event.fields.find((f) => f.name === 'signedBy')).toMatchObject({ type: 'string', when: ['delivered'] });
     expect(back.types.some((t) => t.id.startsWith('shipment_event.'))).toBe(false);
+  });
+
+  it('exports the discriminator enum as a component and names it on the oneOf', () => {
+    const schemas = documentOf(kindedSnapshot()).components.schemas;
+    expect(schemas.shipment_event['x-wairon-discriminator-enum']).toBe('event_kind');
+    expect(schemas.event_kind).toMatchObject({ type: 'string', enum: ['picked', 'delivered'] });
+  });
+
+  it('types the discriminator by the enum the extension names, even when another enum has the kinds', () => {
+    const doc = JSON.stringify({
+      openapi: '3.1.0', info: { title: 't', version: '1' }, paths: {},
+      components: { schemas: {
+        Other: { type: 'string', enum: ['cat', 'dog'] },
+        PetKind: { type: 'string', enum: ['cat', 'dog', 'bird'] },
+        Pet: {
+          'x-wairon-discriminator-enum': 'PetKind',
+          oneOf: [
+            { type: 'object', properties: { kind: { const: 'cat' } }, required: ['kind'] },
+            { type: 'object', properties: { kind: { const: 'dog' } }, required: ['kind'] },
+          ],
+          discriminator: { propertyName: 'kind' },
+        },
+      } },
+    });
+    const types = fromOpenApi(doc, 'p').types;
+    expect(types.find((t) => t.id === 'Pet')!.fields.find((f) => f.name === 'kind')!.type).toBe('PetKind');
+    expect(types.filter((t) => t.kind === 'enum')).toHaveLength(2);
   });
 
   it('reads a discriminated oneOf with inline members and no mapping', () => {
