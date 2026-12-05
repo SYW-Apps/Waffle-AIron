@@ -245,6 +245,7 @@ rules:
       - web/src/providerNames.ts
       - web/src/signin.ts
       - src/core/rust-reader.ts
+      - src/core/rust-modules.ts
     # The conformance debt register: the code-vs-spec findings this tree carries
     # as DECLARED debt, grouped by the reason that explains them. `unclaimed`'s
     # one-way shape, for findings about code a spec does name.

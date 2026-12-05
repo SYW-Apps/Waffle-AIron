@@ -143,8 +143,10 @@ methods:
           so a claim on it is not missing — and never with a manner, since a macro may reorder,
           await or discard what it is handed. Each other site says how it runs
           (call_site_fact.awaited and guarded, the `manner` reading): awaited when `.await` follows
-          the call directly; guarded when its result is handled where it is called — the scrutinee
-          of a `match`, `if let`, `while let` or `let … else`, followed by `.ok()`, `.is_ok()`,
+          the call directly, or when the call is the direct argument of a call that `.await` follows
+          — a wrapper such as `caught(x.f()).await` or `timeout(d, x.f()).await` awaits the future
+          it is handed; guarded when its result is handled where it is called — the scrutinee of a
+          `match`, `if let`, `while let` or `let … else`, followed by `.ok()`, `.is_ok()`,
           `.is_err()`, an `.unwrap_or*`, `.map_err`, `.or_else` or `.ok_or*`, or wrapped by
           `catch_unwind` (`AssertUnwindSafe(…).catch_unwind()`, `std::panic::catch_unwind(…)`);
           never guarded when `?` propagates it, `.unwrap()` or `.expect()` panics on it, or `let _
@@ -567,4 +569,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-05T20:40:32.563Z'
+updatedAt: '2026-12-05T20:58:27.030Z'

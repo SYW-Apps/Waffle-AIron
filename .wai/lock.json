@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "9c67be1dc454178cec015f69ce32cbf8f31a5b0ddf2815a5ef0c2a4c95749b4f"
+    "digest": "938f08b6f448d56709f943199c58829a7c651d9571e246ced4187c43312f19ea"
   },
-  "lockedAt": "2026-12-05T20:42:02.528Z",
+  "lockedAt": "2026-12-05T21:05:42.297Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -679,7 +679,7 @@
     ".wai/specs/implementations/skills_orchestrator_impl.yaml": "36b252ed68f6e89bf17e36fab5cf035e2859909f8f202fd9145027ea45ed23ef",
     ".wai/specs/implementations/skills_portal_impl.yaml": "e737000f0da04b078bcd52345fa8cfb56ad7448f69d04ffa113c266fba320969",
     ".wai/specs/implementations/skills_resource_orchestrator_impl.yaml": "2e3448572567042b4448b0cae1eec6355dec12bb17ec2081c06b0dd768afdb1a",
-    ".wai/specs/implementations/source_analysis_adapter_impl.yaml": "190bf104dda552cf7927b81a39b64c7a4fd0362c93f29ae6ae012a45e5f67d36",
+    ".wai/specs/implementations/source_analysis_adapter_impl.yaml": "eade2fa99158bd7159727a5ce192d25d734110ff5275d1debd8eca71872b2ca9",
     ".wai/specs/implementations/spec_canvas_impl.yaml": "3438f3d9f70be6662c7fce150b666371c45fd853cc6a9b29ddbdca3e91489ab9",
     ".wai/specs/implementations/spec_doc_pages_impl.yaml": "58c8a02e802698b6108a1b81ccb6049f743b66e57620f04f05e2acda265236bf",
     ".wai/specs/implementations/spec_file_store_impl.yaml": "6c7fd59924f1ce8d8d1f9448f339389138bc81a556d4c8aa3d7c7e6b678eaa2d",
@@ -1915,14 +1915,14 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "9b6cb426c073b1734ced1f81fa87cd6333eb8a1b0cd59b09a7e8cfff4afeb219",
+    "design": "1ce0b77eae3377394a02a090aa08c2d54053fb7c71dfc6d0712e92bcf82faf5d",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
       "validatorVersion": "7.0.0-dev.33",
-      "doctrineDigest": "5f47af9b1675505dd0c4229ae3e144397e24ab19df2316878dd3a2f9b8c1b715",
+      "doctrineDigest": "c8bfccca040b5c5191e7258a919b9d694d3854de72c11db9d63d490585aa85e0",
       "grade": "exact"
     },
     "errors": 0,
