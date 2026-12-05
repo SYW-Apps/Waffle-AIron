@@ -132,7 +132,7 @@ interface Validation { errors: any[]; warnings: any[]; notices: any[] }
 
 // ── Graph (picker source) ──────────────────────────────────────────────────────
 
-/** A field type that names one type (not a primitive, a collection, an optional or a union): the only kind an enum discriminator can have. The graph carries no type kinds, so enum-ness itself is the validator's call (KINDED_TYPE_INVALID). */
+/** A field type that names one type (not a primitive, a collection, an optional or a union): the only kind an enum discriminator can have. The select further narrows to enum types by the graph's typeKind. */
 function isBareTypeName(type: unknown): boolean {
   return typeof type === 'string' && /^[A-Za-z_][\w.:-]*$/.test(type) && !PRIMITIVES.includes(type);
 }
@@ -141,6 +141,8 @@ interface GraphNode {
   id: string;
   label: string;
   kind: string; // 'project' | 'subsystem' | 'component' | 'interface' | 'implementation' | 'type'
+  /** A type node's kind (entity | value-object | signature | enum). */
+  typeKind?: string;
   level: number;
   parentId?: string;
 }
@@ -728,6 +730,8 @@ function SpecForm(props: {
   sel: Selected;
   spec: any;
   typeSuggestions: string[];
+  /** Ids of the enum types (graph nodes carrying typeKind 'enum'): the only types a discriminator field may name. */
+  enumTypes?: string[];
   profiles: AvailableProfile[];
   onSaved: () => void;
   /** When present (implementation tab), each method offers a "view flow" deep-link. */
@@ -740,6 +744,7 @@ function SpecForm(props: {
   scrollRequest?: { field: string; nonce: number } | null;
 }) {
   const { projectId, sel, spec, typeSuggestions } = props;
+  const enumTypes = props.enumTypes ?? [];
   const toast = useToast();
   const [draft, setDraftState] = useState<any>(() => clone(spec));
   // The static demo shows a spec as recorded: the form takes no edits.
@@ -1097,7 +1102,7 @@ function SpecForm(props: {
           )}
           {draft.kind === 'value-object' && !draft.holds && (draft.fields ?? []).length > 0 && (
             <Field label="Discriminator" fieldKey="discriminator" highlight={flagFor('discriminator')} hint="A kinded value-object: the enum field whose value says the kind. Fields with a `when` are carried by those kinds only.">
-              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.filter((f: any) => isBareTypeName(f.type) || f.name === draft.discriminator).map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
+              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.filter((f: any) => (isBareTypeName(f.type) && enumTypes.includes(f.type)) || f.name === draft.discriminator).map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
             </Field>
           )}
           {draft.kind === 'enum' && (draft.values ?? []).length > 0 && (
@@ -1147,6 +1152,7 @@ function SpecEditor(props: {
   projectId: string;
   sel: Selected;
   typeSuggestions: string[];
+  enumTypes?: string[];
   profiles: AvailableProfile[];
   onGraphChange: () => void;
   onViewFlow?: (method: string) => void;
@@ -1164,6 +1170,7 @@ function SpecEditor(props: {
           sel={sel}
           spec={data}
           typeSuggestions={props.typeSuggestions}
+          enumTypes={props.enumTypes}
           profiles={props.profiles}
           onViewFlow={props.onViewFlow}
           fieldFlags={props.fieldFlags}
@@ -1394,6 +1401,7 @@ function ComponentUnitEditor(props: {
           projectId={props.projectId}
           sel={selection}
           typeSuggestions={props.typeSuggestions}
+          enumTypes={props.nodes.filter((n) => n.kind === 'type' && n.typeKind === 'enum').map((n) => n.id)}
           profiles={props.profiles}
           onViewFlow={(method) => navigate(`${canvasBase}#flow=${componentId}~${method}`)}
           onGraphChange={props.onGraphChange}
@@ -1520,6 +1528,10 @@ export function SpecsTab({
 
   const typeSuggestions = useMemo(
     () => (graph.data?.nodes ?? []).filter((n) => n.kind === 'type').map((n) => n.id),
+    [graph.data],
+  );
+  const enumTypes = useMemo(
+    () => (graph.data?.nodes ?? []).filter((n) => n.kind === 'type' && n.typeKind === 'enum').map((n) => n.id),
     [graph.data],
   );
 
@@ -1660,6 +1672,7 @@ export function SpecsTab({
                     projectId={projectId}
                     sel={selected}
                     typeSuggestions={typeSuggestions}
+                    enumTypes={enumTypes}
                     profiles={profiles.data ?? []}
                     onGraphChange={() => {
                       graph.reload();

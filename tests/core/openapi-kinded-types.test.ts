@@ -70,9 +70,82 @@ describe('toOpenApiSet — a kinded value-object', () => {
     for (const key of Object.keys(documentOf(kindedSnapshot()).components.schemas)) expect(key).toMatch(/^[a-zA-Z0-9._-]+$/);
   });
 
-  it('is read back without failing (a kinded type is not restored as kinded)', () => {
+  it('is read back as the kinded value-object, its kinds folded in', () => {
     const doc = toOpenApiSet(kindedSnapshot())[0].document;
     const back = fromOpenApi(doc, 'shop');
-    expect(back.types.some((t) => t.id === 'shipment_event')).toBe(true);
+    const event = back.types.find((t) => t.id === 'shipment_event')!;
+    expect(event.kind).toBe('value-object');
+    expect(event.discriminator).toBe('kind');
+    const kindField = event.fields.find((f) => f.name === 'kind')!;
+    const kinds = back.types.find((t) => t.id === kindField.type)!;
+    expect(kinds.kind).toBe('enum');
+    expect(kinds.values?.map((v) => v.name)).toEqual(['picked', 'delivered']);
+    expect(event.fields.find((f) => f.name === 'at')).toMatchObject({ type: 'datetime' });
+    expect(event.fields.find((f) => f.name === 'at')?.when).toBeUndefined();
+    expect(event.fields.find((f) => f.name === 'signedBy')).toMatchObject({ type: 'string', when: ['delivered'] });
+    expect(back.types.some((t) => t.id.startsWith('shipment_event.'))).toBe(false);
+  });
+
+  it('reads a discriminated oneOf with inline members and no mapping', () => {
+    const doc = JSON.stringify({
+      openapi: '3.1.0', info: { title: 't', version: '1' }, paths: {},
+      components: { schemas: { Pet: {
+        oneOf: [
+          { type: 'object', properties: { kind: { const: 'cat' }, lives: { type: 'integer' } }, required: ['kind'] },
+          { type: 'object', properties: { kind: { enum: ['dog'] }, bark: { type: 'string' } }, required: ['kind', 'bark'] },
+        ],
+        discriminator: { propertyName: 'kind' },
+      } } },
+    });
+    const pet = fromOpenApi(doc, 'p').types.find((t) => t.id === 'Pet')!;
+    expect(pet.discriminator).toBe('kind');
+    expect(pet.fields.find((f) => f.name === 'lives')).toMatchObject({ when: ['cat'], optional: true });
+    expect(pet.fields.find((f) => f.name === 'bark')).toMatchObject({ when: ['dog'] });
+  });
+
+  it('reuses an enum component the document holds with exactly the kinds, and mints none then', () => {
+    const make = (values: string[]) => JSON.stringify({
+      openapi: '3.1.0', info: { title: 't', version: '1' }, paths: {},
+      components: { schemas: {
+        PetKind: { type: 'string', enum: values },
+        Pet: {
+          oneOf: [
+            { type: 'object', properties: { kind: { const: 'cat' } }, required: ['kind'] },
+            { type: 'object', properties: { kind: { const: 'dog' } }, required: ['kind'] },
+          ],
+          discriminator: { propertyName: 'kind' },
+        },
+      } },
+    });
+    const reused = fromOpenApi(make(['dog', 'cat']), 'p').types;
+    expect(reused.find((t) => t.id === 'Pet')!.fields.find((f) => f.name === 'kind')!.type).toBe('PetKind');
+    expect(reused.filter((t) => t.kind === 'enum')).toHaveLength(1);
+    const minted = fromOpenApi(make(['dog', 'cat', 'bird']), 'p').types;
+    expect(minted.find((t) => t.id === 'Pet')!.fields.find((f) => f.name === 'kind')!.type).toBe('Pet_kind');
+    expect(minted.filter((t) => t.kind === 'enum')).toHaveLength(2);
+  });
+
+  it('keeps a kind component something else references, and reads a oneOf without a discriminator as before', () => {
+    const doc = JSON.stringify({
+      openapi: '3.1.0', info: { title: 't', version: '1' }, paths: {},
+      components: { schemas: {
+        A: { type: 'object', properties: { k: { const: 'a' } }, required: ['k'] },
+        B: { type: 'object', properties: { k: { const: 'b' } }, required: ['k'] },
+        U: { oneOf: [{ $ref: '#/components/schemas/A' }, { $ref: '#/components/schemas/B' }], discriminator: { propertyName: 'k' } },
+        Holder: { type: 'object', properties: { a: { $ref: '#/components/schemas/A' } } },
+      } },
+    });
+    const ids = fromOpenApi(doc, 'p').types.map((t) => t.id);
+    expect(ids).toContain('A');
+    expect(ids).not.toContain('B');
+    const plainDoc = JSON.stringify({
+      openapi: '3.1.0', info: { title: 't', version: '1' }, paths: {},
+      components: { schemas: {
+        A: { type: 'object', properties: { k: { const: 'a' } } },
+        Plain: { oneOf: [{ $ref: '#/components/schemas/A' }] },
+      } },
+    });
+    const plain = fromOpenApi(plainDoc, 'p').types.find((t) => t.id === 'Plain')!;
+    expect(plain.discriminator).toBeUndefined();
   });
 });

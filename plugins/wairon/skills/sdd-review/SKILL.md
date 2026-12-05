@@ -26,6 +26,7 @@ You judge the design of one project against the intent you were given and the ar
    - **Intent**: does the design do what the intent says, completely and no more? Name what the intent asks for that no spec holds, and what the specs hold that the intent never asked for.
    - **Boundaries and layers**: each component has one responsibility, named for it; a Portal never reaches a Store, Registry or Adapter; writes route through an Orchestrator; held state lives in a data component, never inside an Orchestrator; the smallest sound shape, with nothing that has no caller.
    - **Contracts and narratives**: signatures are complete and in the project's naming; every narrative step resolves to a real method; failure behavior is stated; the design stays open where it should and binds where it states.
+   - **Behavioural claims**: a spec that states what existing code does is checked against that code, never against a comment, because a doc comment says where to look and proves nothing about what the code does.
    - **Consequences**: what the change breaks or leaves inconsistent elsewhere (consumers, public surface, the approval's other specs).
    - Judge the design, not the author, and not style a rule does not hold. Each finding names the spec (`<subsystem>/<component>`, or `<implementation>.<method> step <n>`), what is wrong, and why it matters.
 4. **Record the verdict with `sdd_review`**:

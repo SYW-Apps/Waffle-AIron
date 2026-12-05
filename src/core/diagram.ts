@@ -23,6 +23,7 @@ import {
   signatureTypeRefs,
   typeMatchesRef,
   type GroupSpec,
+  type TypeKind,
   type TypeSpec,
   type ProjectRelations,
 } from '../models/index.js';
@@ -148,6 +149,7 @@ export function buildGraphModel(level: number): WebGraphModel {
       id: t.id,
       label: t.name,
       kind: 'type',
+      typeKind: t.kind as TypeKind,
       level: 3,
       ...(t.subsystem ? { parentId: t.subsystem } : {}),
     });

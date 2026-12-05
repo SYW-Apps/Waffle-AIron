@@ -915,6 +915,100 @@ function authFromSecurityScheme(scheme: Record<string, unknown>): PortalAuth | u
   return undefined;
 }
 
+/** The component key a `$ref` names (its last path segment). */
+function refKey(ref: unknown): string | undefined {
+  return typeof ref === 'string' ? ref.split('/').pop() : undefined;
+}
+
+/** The one value a discriminator property is fixed to in an object schema (`const`, or a single-value `enum`). */
+function fixedValue(property: unknown): string | undefined {
+  if (!property || typeof property !== 'object') return undefined;
+  const p = property as Record<string, unknown>;
+  if (typeof p.const === 'string') return p.const;
+  return Array.isArray(p.enum) && p.enum.length === 1 && typeof p.enum[0] === 'string' ? p.enum[0] : undefined;
+}
+
+type ReadKinded = { type: SurfaceTypeDef; enumType?: SurfaceTypeDef; folded: string[] };
+
+/**
+ * A component that is a oneOf of object schemas (inline or $ref) under a
+ * discriminator, read as a kinded value-object with the enum of its kinds. The
+ * kinds come from the mapping's keys, else from each member's fixed
+ * discriminator value. Undefined for any other shape (so it is read as before).
+ */
+function kindedFromComponent(id: string, schema: Record<string, unknown>, schemas: Record<string, Record<string, unknown>>): ReadKinded | undefined {
+  // An enum component the document already holds with exactly these kinds is reused, never minted twice.
+  const existingEnum = (kindNames: string[]): string | undefined => {
+    const wanted = [...kindNames].sort().join(' ');
+    return Object.entries(schemas).find(([, s]) => s.type === 'string' && Array.isArray(s.enum)
+      && s.enum.filter((v): v is string => typeof v === 'string').sort().join(' ') === wanted && s.enum.length === kindNames.length)?.[0];
+  };
+  const disc = schema.discriminator as Record<string, unknown> | undefined;
+  if (!Array.isArray(schema.oneOf) || schema.oneOf.length === 0 || !disc || typeof disc.propertyName !== 'string') return undefined;
+  const prop = disc.propertyName;
+  const mapping = disc.mapping && typeof disc.mapping === 'object' ? disc.mapping as Record<string, unknown> : undefined;
+  const resolve = (member: unknown): { schema: Record<string, unknown>; key?: string } | undefined => {
+    if (!member || typeof member !== 'object') return undefined;
+    const key = refKey((member as Record<string, unknown>).$ref);
+    const target = key !== undefined ? schemas[key] : member as Record<string, unknown>;
+    return target && typeof target === 'object' && target.properties && typeof target.properties === 'object' ? { schema: target, key } : undefined;
+  };
+  const kinds: { kind: string; schema: Record<string, unknown>; key?: string }[] = [];
+  if (mapping && Object.keys(mapping).length > 0) {
+    for (const [kind, ref] of Object.entries(mapping)) {
+      const key = refKey(ref);
+      const target = key !== undefined ? resolve({ $ref: `#/components/schemas/${key}` }) : undefined;
+      if (!target) return undefined;
+      kinds.push({ kind, schema: target.schema, key });
+    }
+  } else {
+    for (const member of schema.oneOf) {
+      const target = resolve(member);
+      const kind = target ? fixedValue((target.schema.properties as Record<string, unknown>)[prop]) : undefined;
+      if (!target || kind === undefined) return undefined;
+      kinds.push({ kind, schema: target.schema, key: target.key });
+    }
+  }
+  if (new Set(kinds.map(k => k.kind)).size !== kinds.length) return undefined;
+
+  const requiredOf = (k: { schema: Record<string, unknown> }) => new Set((k.schema.required as string[] | undefined) ?? []);
+  const order: string[] = [prop];
+  for (const k of kinds) for (const name of Object.keys(k.schema.properties as object)) if (!order.includes(name)) order.push(name);
+  const reused = existingEnum(kinds.map(k => k.kind));
+  const enumId = reused ?? `${id}_${prop}`;
+  const title = typeof schema.title === 'string' ? schema.title : id;
+  const fields = order.map(name => {
+    if (name === prop) return { name, type: enumId };
+    const carrying = kinds.filter(k => name in (k.schema.properties as object));
+    const first = (carrying[0].schema.properties as Record<string, Record<string, unknown>>)[name];
+    const type = typeRefFromSchema(first);
+    const optionalSomewhere = carrying.some(k => !requiredOf(k).has(name) && !type.endsWith('?'));
+    return {
+      name,
+      type,
+      ...(optionalSomewhere ? { optional: true as const } : {}),
+      ...(carrying.length < kinds.length ? { when: carrying.map(k => k.kind) } : {}),
+      ...(typeof first?.description === 'string' ? { description: first.description } : {}),
+    };
+  });
+  return {
+    type: { id, name: title, kind: 'value-object', discriminator: prop, fields } as SurfaceTypeDef,
+    enumType: reused ? undefined : { id: enumId, name: `${title}${prop.charAt(0).toUpperCase()}${prop.slice(1)}`, kind: 'enum', fields: [], values: kinds.map(k => ({ name: k.kind })) } as SurfaceTypeDef,
+    folded: kinds.flatMap(k => (k.key !== undefined ? [k.key] : [])),
+  };
+}
+
+/** Every component key a $ref names anywhere in the document except inside a kinded component's own oneOf. */
+function referencedKeys(node: unknown, skipOneOf: Set<unknown>, into: Set<string>): void {
+  if (Array.isArray(node)) { for (const n of node) referencedKeys(n, skipOneOf, into); return; }
+  if (!node || typeof node !== 'object') return;
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === '$ref') { const key = refKey(v); if (key) into.add(key); continue; }
+    if (k === 'oneOf' && skipOneOf.has(v)) continue;
+    referencedKeys(v, skipOneOf, into);
+  }
+}
+
 export function fromOpenApi(document: string, projectName: string): SurfaceSnapshot {
   let parsed: Record<string, unknown>;
   try {
@@ -1030,7 +1124,24 @@ export function fromOpenApi(document: string, projectName: string): SurfaceSnaps
 
   const types: SurfaceTypeDef[] = [];
   const schemas = ((parsed.components as Record<string, unknown>)?.schemas ?? {}) as Record<string, Record<string, unknown>>;
+  const kindedReads = new Map<string, ReadKinded>();
   for (const [id, schema] of Object.entries(schemas)) {
+    const read = kindedFromComponent(id, schema, schemas);
+    if (read) kindedReads.set(id, read);
+  }
+  // A kind's own component is folded into its kinded parent unless something else names it.
+  const referenced = new Set<string>();
+  referencedKeys(parsed, new Set([...kindedReads.keys()].map(id => schemas[id].oneOf)), referenced);
+  const foldedAway = new Set<string>();
+  for (const read of kindedReads.values()) for (const key of read.folded) if (!referenced.has(key) && !kindedReads.has(key)) foldedAway.add(key);
+  for (const [id, schema] of Object.entries(schemas)) {
+    if (foldedAway.has(id)) continue;
+    const kinded = kindedReads.get(id);
+    if (kinded) {
+      types.push(kinded.type);
+      if (kinded.enumType) types.push(kinded.enumType);
+      continue;
+    }
     const signature = signatureFromComponent(id, schema);
     if (signature) {
       types.push(signature);
