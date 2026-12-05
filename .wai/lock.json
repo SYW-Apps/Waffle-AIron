@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "af63a638910f626744ce8a14224471bf675b49ead5e57394b89b00afb9116f3a"
+    "digest": "2889672c97a97d221291ef80824e868d9c973a12b931d31c5961b8d96013f484"
   },
-  "lockedAt": "2026-12-05T17:04:32.011Z",
+  "lockedAt": "2026-12-05T18:33:49.792Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.29",
+  "validatorVersion": "7.0.0-dev.30",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -572,7 +572,7 @@
     ".wai/specs/implementations/network_portal_impl.yaml": "833c7d7d420c79ebda325a5cfd8137d2cf1d4764b9c11d74c4688cb458342f02",
     ".wai/specs/implementations/network_validator_adapter_impl.yaml": "bcb9eee1df0e35edfbcfacf0a140d3fe20a4271f27fa70bf4980c6c9abbfe0e2",
     ".wai/specs/implementations/notion_adapter_impl.yaml": "21c2b98c3cd34b70b20a41cf93b5676209f17fd470d64741d3edb1b7ae467e63",
-    ".wai/specs/implementations/openapi_codec_impl.yaml": "4598f3dbe0b9910ea7ce978798a4da7f81e241965f1fc05423098a729fe52245",
+    ".wai/specs/implementations/openapi_codec_impl.yaml": "aaea935b058eb6efb4869249c3a319e87832500a683a9b926245d52c486bf17d",
     ".wai/specs/implementations/operations_orchestrator_impl.yaml": "3c0a75c9f1dc631660afd9b81748cfea9a58e0222883edf45e92a91b42dea243",
     ".wai/specs/implementations/operations_portal_impl.yaml": "a493c990f5395af33e6d7cf62af0f6ca5e05dbd75c2d521ba495f3bf84319f21",
     ".wai/specs/implementations/organization_index_impl.yaml": "5ad8c4e1e0b06d6205c528ec1c6d6a50e97b55fe4f6c45dac7a270af6765c6a0",
@@ -1900,7 +1900,7 @@
     ".wai/specs/types/walk_seed.yaml": "8679bc4f6a906334931c8d75a19d36498338fb5c3043dc290343cae001115517",
     ".wai/specs/types/web_context.yaml": "ef48c548cf6bcbb6759a4d726b1fec1bed83cda3b83edd346b567c2cac3a9594",
     ".wai/specs/types/web_graph_model.yaml": "b9f5e836e64d29e65e4a016924dc9f6c44c2258bb8ecaef6c02ffbbaccbc7671",
-    ".wai/specs/types/web_graph_node.yaml": "40e82e4befb6bf574ceacf8a9e8ab79032d6b868eca5da5fe00cce07be470df6",
+    ".wai/specs/types/web_graph_node.yaml": "02f975e965077ee4aee73ea7572213c64fba58f5cdbb488d3f613e89cb35b09f",
     ".wai/specs/types/web_graph_node_kind.yaml": "237076e0461150abea3113a4d8bbf85a97fd8a7c7ed6864ec46be9ae0d17369e",
     ".wai/specs/types/web_login_options.yaml": "dd9e8b7bc9ae6a0a3c8d21f031b7a92ad8afaf184cc425eb6c37e689229ce415",
     ".wai/specs/types/web_session.yaml": "503d6758b8cecbf06bf52fe8cb16cb6df8e29f0a7962eceb8d9c4b37a8760d2c",
@@ -1915,18 +1915,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "5a7f0688490df00492d75febd9df3eb040655196bc6ad42479e081b96c4e8e3e",
+    "design": "70e79167f2dd6ecbe7412f7380b80ba9a94904dfdbb9a88930c5c63399c4aa4f",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.29",
+      "validatorVersion": "7.0.0-dev.30",
       "doctrineDigest": "37e7794828b0e8918fc7d4f6b37712da3fde5b75df68094d24adabff818b0bc4",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 0,
-    "notices": 101
+    "warnings": 1,
+    "notices": 100
   }
 }
