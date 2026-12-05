@@ -691,9 +691,13 @@ methods:
       listing it in `omits` with a reason; any other missing verb is the mismatch. Whether an
       `alias::name` reference resolves and names an entry exported with role implement is
       project-boundaries' finding (EXTERNAL_NOT_EXPORTED); this rule judges the shape once it
-      resolves. Extra methods are the implementer's own and are not reported. Effects and dependency
-      class are implements-compatibility's; conflicts between entries and where omits may stand are
-      implements-consistency's.
+      resolves. A method whose abstraction side or implementer side states only a prose signature
+      (no structured params) has no params to compare: its params are left uncompared and reported
+      as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests
+      sdd_derive_params, while its returns are still compared and a returns mismatch is still
+      IMPLEMENTS_MISMATCH. Extra methods are the implementer's own and are not reported. Effects and
+      dependency class are implements-compatibility's; conflicts between entries and where omits may
+      stand are implements-consistency's.
     signature: 'implementsContracts(ctx: RuleContext): void'
     returns: void
     params:
@@ -707,6 +711,12 @@ methods:
           An interface implementing an abstraction or extension point lacks one of its methods (and
           does not list it in omits, where a Portal may), or declares one with different params or
           returns
+      - code: IMPLEMENTS_PARAMS_UNCOMPARED
+        severity: notice
+        summary: >-
+          An implemented method whose params could not be compared because the abstraction's or the
+          implementer's side states only a prose signature; derive params with sdd_derive_params
+          (returns are still compared)
   - name: memberNames
     description: >-
       Rule member-names. The names inside a spec — a contract's methods and each method's
@@ -1026,4 +1036,4 @@ methods:
         summary: A reached catalogue entry names the project's own subsystem, member or external
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-02T17:36:11.931Z'
+updatedAt: '2026-12-05T14:34:08.788Z'
