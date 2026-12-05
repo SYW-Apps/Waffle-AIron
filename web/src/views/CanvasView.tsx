@@ -7,7 +7,7 @@ import { useSession } from '../session';
 import { engineTheme, engineVars } from '../theme/canvasBridge';
 import { mountCanvas, type CanvasHandle } from '../canvas/engine';
 import { DEMO } from '../demo/flag';
-import { canvasRefs } from './devCockpitLogic';
+import { canvasRefs, type ProjectActionRef, type ProjectActions } from './devCockpitLogic';
 
 /**
  * The architecture canvas, mounted directly in React (no iframe) from the shared
@@ -21,6 +21,9 @@ export function CanvasView({
   unitPrefix = '',
   changedComponents,
   onCopyRef,
+  projectActions,
+  onProjectAction,
+  projectActionsKey,
 }: {
   projectId: string;
   route?: string;
@@ -34,6 +37,11 @@ export function CanvasView({
   changedComponents?: string[];
   /** The dev page's review: copies a reference (a component, a dependsOn line, a method, a step); the canvas offers copy buttons only when given. */
   onCopyRef?: (text: string) => void;
+  /** The dev page's project actions (approval status + Review) for the system root and member projects; the sidebar's Actions tab shows them. */
+  projectActions?: (ref: ProjectActionRef) => ProjectActions | null;
+  onProjectAction?: (ref: ProjectActionRef, actionId: string) => void;
+  /** Changes whenever what projectActions answers changes: the sidebar is drawn again without a remount. */
+  projectActionsKey?: string;
 }) {
   const state = useAsync<unknown>(
     () => get('/web/canvas-model?projectId=' + encodeURIComponent(projectId)),
@@ -61,6 +69,11 @@ export function CanvasView({
   const copyRef = useRef(onCopyRef);
   copyRef.current = onCopyRef;
   const hasCopy = !!onCopyRef;
+  const projectActionsRef = useRef(projectActions);
+  projectActionsRef.current = projectActions;
+  const onProjectActionRef = useRef(onProjectAction);
+  onProjectActionRef.current = onProjectAction;
+  const hasProjectActions = !!projectActions;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<CanvasHandle | null>(null);
   // A refetch that answers the same model keeps the mounted graph (and the reader's
@@ -130,6 +143,9 @@ export function CanvasView({
       changedComponents: changedRef.current,
       refs: hasCopy ? canvasRefs : undefined,
       onCopyRef: hasCopy ? (text: string) => copyRef.current?.(text) : undefined,
+      projectActions: hasProjectActions ? (ref: ProjectActionRef) => projectActionsRef.current?.(ref) ?? null : undefined,
+      onProjectAction: hasProjectActions ? (ref: ProjectActionRef, id: string) => onProjectActionRef.current?.(ref, id) : undefined,
+      currentProjectId: projectId,
       // The issues overlay's first-visit default: on for the local development server (a reader's own
       // toggle is remembered and wins), off in the hosted app.
       showIssues: isLocal,
@@ -176,7 +192,8 @@ export function CanvasView({
       // record the caller may read) opens that project's own page. The server
       // stamps recordId only on records the caller may read, so a node without
       // one never offers the link.
-      onOpenProject: DEMO ? undefined : (recordId: string) => navigate('/projects/' + encodeURIComponent(recordId)),
+      // The local dev page shows the one project it serves: its own page would be this same canvas, so no hook.
+      onOpenProject: DEMO || isLocal ? undefined : (recordId: string) => navigate('/projects/' + encodeURIComponent(recordId)),
       // "Open in editor" on a component's source files: the local dev server only (it opens the file in the
       // developer's editor); a hosted app, shared page or downloaded file gets no hook, so no button.
       onOpenSource:
@@ -218,6 +235,11 @@ export function CanvasView({
   useEffect(() => {
     handleRef.current?.setChanged(changedRef.current);
   }, [changedKey]);
+
+  // The dev page's project actions changed (the approval moved): draw the sidebar again.
+  useEffect(() => {
+    handleRef.current?.refreshPanel();
+  }, [projectActionsKey]);
 
   // Follow the app theme (palette + appearance) without remounting the graph.
   useEffect(() => {
