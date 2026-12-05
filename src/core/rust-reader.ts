@@ -235,6 +235,8 @@ export function readRust(text: string): RustFacts {
   const fieldTypes = new Map<string, Set<string>>();
   const localTypes = new Map<string, Set<string>>();
   const imports = new Set<string>();
+  /** How many inline `mod x { … }` blocks the walk is inside: their `self::` and `super::` paths are not the file's. */
+  let inlineModules = 0;
 
   const spell = (from: number, to: number): string => text.slice(tokens[from].from, tokens[to - 1].to).replace(/\s+/g, ' ').trim();
   const addType = (into: Map<string, Set<string>>, name: string, type: string | undefined): void => {
@@ -282,6 +284,7 @@ export function readRust(text: string): RustFacts {
   const readUse = (from: number, to: number): void => {
     const bind = (path: string[], local: string | undefined): void => {
       const whole = path[path.length - 1] === 'self' ? path.slice(0, -1) : path;
+      if (inlineModules > 0 && (whole[0] === 'self' || whole[0] === 'super')) return;
       const imported = whole[whole.length - 1];
       if (imported === undefined) return;
       const name = local ?? imported;
@@ -473,7 +476,7 @@ export function readRust(text: string): RustFacts {
         case 'mod': {
           if (tokens[i + 1]?.k === 'id' && isP(i + 2, '{')) {
             const close = closeOf(i + 2);
-            if (!skipCfgTest) walkItems(i + 3, close, undefined);
+            if (!skipCfgTest) { inlineModules++; walkItems(i + 3, close, undefined); inlineModules--; }
             skipCfgTest = false;
             i = close + 1;
             continue;
@@ -556,6 +559,19 @@ export function readRust(text: string): RustFacts {
       }
       // A macro's arguments are read for presence only: the calls are recorded, never with a manner.
       if (isP(i + 1, '!') && (isP(i + 2, '(') || isP(i + 2, '[') || isP(i + 2, '{'))) { macros.push([i + 2, closeOf(i + 2)]); continue; }
+      // `let [mut] name: Type`: the declared type of a local, read as a parameter's is.
+      if (tok.t === 'let' && !tok.raw) {
+        const n = isId(i + 1, 'mut') ? i + 2 : i + 1;
+        if (tokens[n]?.k === 'id' && isP(n + 1, ':')) {
+          let e = n + 2;
+          while (e < close && !isP(e, '=') && !isP(e, ';')) {
+            if (isP(e, '<')) { e = endOfAngles(e, close); continue; }
+            if (tokens[e].k === 'p' && (tokens[e].t === '(' || tokens[e].t === '[') && match[e] > e) e = match[e];
+            e++;
+          }
+          addType(localTypes, tokens[n].t, typeHead(n + 2, e));
+        }
+      }
       if (NOT_A_CALL.has(tok.t) && !tok.raw) continue;
       // The open paren of the call: directly after the name, or after a turbofish.
       let p = i + 1;
@@ -619,6 +635,7 @@ export function readRust(text: string): RustFacts {
       let end = after;
       let awaited = false;
       if (isP(end + 1, '.') && isId(end + 2, 'await')) { awaited = true; end += 2; }
+      else if (isDirectArgumentOfAwaited(start, after, open)) awaited = true;
       let guarded = caught.some(([a, b]) => i > a && i < b);
       let neutral = false;
       if (!guarded) {
@@ -680,6 +697,30 @@ export function readRust(text: string): RustFacts {
     if (isId(head, 'else')) head++;
     if ((isId(head, 'if') || isId(head, 'while')) && isId(head + 1, 'let')) return isP(next, '{');
     if (isId(head, 'let')) return isId(next, 'else') && isP(next + 1, '{');
+    return false;
+  }
+
+  /**
+   * Whether the call written from `start` to its closing paren `after` is a DIRECT
+   * argument of a call that `.await` follows — `caught(x.f()).await`,
+   * `timeout(d, x.f()).await`: the future is handed to a wrapper that is waited for.
+   * Only the argument itself counts: not one nested deeper, not a closure body.
+   */
+  function isDirectArgumentOfAwaited(start: number, after: number, bodyOpen: number): boolean {
+    if (!(isP(start - 1, '(') || isP(start - 1, ','))) return false;
+    if (!(isP(after + 1, ',') || isP(after + 1, ')'))) return false;
+    for (let j = start - 1; j > bodyOpen; j--) {
+      if (tokens[j].k === 'p' && (tokens[j].t === ')' || tokens[j].t === ']' || tokens[j].t === '}')) {
+        if (match[j] < 0) return false;
+        j = match[j];
+        continue;
+      }
+      if (isP(j, '(')) {
+        const named = tokens[j - 1]?.k === 'id' && !NOT_A_CALL.has(tokens[j - 1].t);
+        return named && isP(match[j] + 1, '.') && isId(match[j] + 2, 'await');
+      }
+      if (isP(j, '[') || isP(j, '{') || isP(j, ';')) return false;
+    }
     return false;
   }
 

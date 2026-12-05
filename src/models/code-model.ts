@@ -1278,6 +1278,8 @@ export function resolveImport(
   packages?: Readonly<Record<string, string>>,
 ): string | undefined {
   if (/\.pyi?$/.test(fromFile)) return resolvePythonImport(fromFile, specifier, knownPaths);
+  // A Rust binding the module resolver settled is the file it lands in, already; one it did not stays a path no file is.
+  if (/\.rs$/.test(fromFile)) return knownPaths.has(specifier) ? specifier : undefined;
   if (!specifier.startsWith('.')) {
     const mapped = ownEntry(packages, specifier);
     return mapped !== undefined && knownPaths.has(mapped) ? mapped : undefined;

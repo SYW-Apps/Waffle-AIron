@@ -498,6 +498,11 @@ export function declaredLandings(
   if (site.via) {
     const binding = importBindingOf(facts, site.via);
     if (binding?.namespace) return resolve(binding.from);
+    // Rust `Type::f()`: the file the binding of the type, or the file declaring it, lands in.
+    if (/^[A-Z]/.test(site.via) && languageOfSourcePath(file) === 'rust') {
+      if (binding) return resolve(binding.from);
+      return code.declarationsAt(file).has(site.via) ? [file] : [];
+    }
     return localTypesOf(facts, site.via).flatMap(throughType);
   }
   return [];
@@ -512,9 +517,11 @@ export function declaredLandings(
  * `new` in Python).
  */
 export function describeSite(site: CallSiteFact, file?: string): string {
-  const python = file !== undefined && languageOfSourcePath(file) === 'python';
-  const self = python ? 'self' : 'this';
+  const language = file !== undefined ? languageOfSourcePath(file) : undefined;
+  const python = language === 'python';
+  const self = python || language === 'rust' ? 'self' : 'this';
   if (!site.member) return `${site.name}(…)`;
+  if (site.via && language === 'rust' && /^[A-Z]/.test(site.via)) return `${site.via}::${site.name}(…)`;
   if (site.via) return `${site.via}.${site.name}(…)`;
   if (site.field) return `${self}.${site.field}.${site.name}(…)`;
   if (site.constructed) return `${python ? '' : 'new '}${site.constructed}(…).${site.name}(…)`;
@@ -935,9 +942,9 @@ export const callConformanceRule: SddRule = {
           );
         }
       }
-      // The converse needs where a call lands, which only Python's declared receivers settle;
-      // Rust's receivers are not resolved to files, so no call there is read as unnarrated.
-      if (callerLanguage !== 'python') return;
+      // The converse needs where a call lands, which the declared receivers settle (Python's, and Rust's
+      // through its resolved `use` bindings); a call whose receiver resolves to no file is never read as unnarrated.
+      if (callerLanguage !== 'python' && callerLanguage !== 'rust') return;
       const declared = new Set<string>();
       for (const step of implMethod.narrative) {
         if (step.targetComponent && step.targetMethod) declared.add(`${step.targetComponent}.${step.targetMethod}`);
