@@ -1686,10 +1686,16 @@ methods:
           method at intent or with no narrative and no declared calls — is OPEN_ROUTE_CALL (notice;
           same site and units): a route the design leaves open, said, never failed. A call inside a
           helper, to a component the design does not list as a dependency, or taken as a value is
-          neither finding's. In a file read without a checker but with its calls read (Python), the
-          body's call sites, closed over its file's helpers and stopping at another modelled method,
-          land through what the code declares — an import binding, a namespace binding, a field's or
-          a name's annotated class — and are judged the same way
+          neither finding's. In a file read without a checker but with its calls read (Python,
+          Rust), the forward direction is judged by absence: a claim on a component of this project
+          whose code has begun, in the caller's language, that no call of the function — closed over
+          the helpers of its file — makes under a name the target is realized by is
+          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. In Python
+          the converse is judged too: the body's call sites, closed over its file's helpers and
+          stopping at another modelled method, land through what the code declares — an import
+          binding, a namespace binding, a field's or a name's annotated class — and are judged the
+          same way. In Rust the converse is not judged yet: its receivers are not resolved to files,
+          so no call there is read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -2719,4 +2725,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-05T15:37:25.339Z'
+updatedAt: '2026-12-05T19:05:52.920Z'
