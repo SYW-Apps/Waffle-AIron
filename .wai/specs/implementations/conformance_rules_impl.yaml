@@ -1690,12 +1690,12 @@ methods:
           Rust), the forward direction is judged by absence: a claim on a component of this project
           whose code has begun, in the caller's language, that no call of the function — closed over
           the helpers of its file — makes under a name the target is realized by is
-          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. In Python
-          the converse is judged too: the body's call sites, closed over its file's helpers and
+          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
+          converse is judged in both: the body's call sites, closed over its file's helpers and
           stopping at another modelled method, land through what the code declares — an import
-          binding, a namespace binding, a field's or a name's annotated class — and are judged the
-          same way. In Rust the converse is not judged yet: its receivers are not resolved to files,
-          so no call there is read as unnarrated
+          binding (a Rust `use` resolved to its file), a namespace binding, a field's or a name's
+          declared type — and are judged the same way; a call whose receiver resolves to no file is
+          never read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -2726,4 +2726,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-05T19:27:36.280Z'
+updatedAt: '2026-12-05T20:40:39.485Z'

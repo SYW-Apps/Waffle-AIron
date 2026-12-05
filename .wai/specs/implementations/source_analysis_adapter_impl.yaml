@@ -153,6 +153,28 @@ methods:
           pattern grade, the checks it read recorded in source_file_facts.reads (calls, manner)
         type: local
       - stepNumber: 7
+        label: rustModules
+        description: >-
+          Resolve each Rust file's `use` bindings to the files that declare what they name, the way
+          rustc resolves them: a path from `crate::` starts at its crate's root module (the nearest
+          folder holding a Cargo.toml, its src/lib.rs, else src/main.rs), `self::` at the file's own
+          module and `super::` at its parent; each segment is the module file `<seg>.rs` or
+          `<seg>/mod.rs` beside the current module (a `#[path]` attribute honoured where it names a
+          literal); a first segment naming another crate of the same Cargo workspace by its package
+          name (`-` read as `_`) starts at that crate's root; the last segment, when no module of
+          that name exists, is an item of the module reached so far, followed through that module's
+          `pub use` re-exports with a visited set. Record each binding's landing file
+          (source_file_facts.importBindings, as the Python reader does), and with it the landings of
+          the receivers the reader recorded: a `self.<field>` call through the declared type of that
+          struct field, a `name.<m>()` call through the declared type of that parameter or let
+          binding, a `Type::f()` call and a bare `f()` through the binding of `Type` or `f`, each
+          type through its binding to the module file declaring it (a `dyn Trait`, `impl Trait`,
+          `Arc<…>`, `Box<…>`, `&` and `Option<…>` read through to the named type or trait). A path
+          through a crate outside the workspace, an inline `mod x { … }`, a glob `use a::*` whose
+          item is not found, or a macro resolves to nothing, and its calls stay unresolved, never
+          guessed
+        type: local
+      - stepNumber: 8
         label: decoratorMetadata
         description: >-
           For each exact-grade ts/js file, decide whether decorator metadata applies BEFORE its
@@ -171,7 +193,7 @@ methods:
           decorator matching of source_file_facts.typePositionOnlyBindings applies. The switch is
           analyzer input, not a fact of the file, and moves no approval.
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Extract per-file facts: declaration-tier names (named declarations at any nesting depth,
           destructuring bindings, object-literal keys, import bindings, export specifiers), weak
@@ -208,7 +230,7 @@ methods:
           one file stay apart, and, before any republication is folded in, whether the file declared
           nothing of its own and only re-exported, which is what makes it a pure re-export barrel
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         label: readSignaturesAndRoutes
         description: >-
           Beside those facts, read at exact grade the parameters each named function-like with a
@@ -265,7 +287,7 @@ methods:
           tested by instanceof, passed or returned as a value, an export clause aside
           (source_file_facts.classReferences)
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: readMemberSignatures
         description: >-
           Beside the shape's member names, read at exact grade the SIGNATURE of each method-style
@@ -293,7 +315,7 @@ methods:
           member signatures from records nothing, and a check then compares nothing: no signature is
           guessed from a name
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         label: chaseReexports
         description: >-
           Chase the re-export barrels through their relative specifiers, and their package
@@ -310,7 +332,7 @@ methods:
           than guessed. A carried site keeps the file it was READ in, so its bare names and
           receivers resolve in the real module's scope and never in the barrel's
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: resolveCalls
         description: >-
           Resolve every call with the type checker: build one program over every exact-grade ts/js
@@ -375,7 +397,7 @@ methods:
           (no declaration file, nothing under node_modules) is kept as that file's canonical key,
           and a bare one that does not (never a relative path or a node: builtin) as a package
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: checkerReadings
         description: >-
           With the same program, three readings more. The RECEIVER is read the way the code means
@@ -415,7 +437,7 @@ methods:
           that resolves under each name it binds (`*` for a namespace import, none for a side-effect
           import), marked resolved, with the module it lands in relative to that project's root
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: pythonRouteIncludes
         description: >-
           Fold each Python router's includes across modules: an included router bound by an import
@@ -430,12 +452,12 @@ methods:
           module, or on an unread one, makes the including router unread
           (source_file_facts.unreadRouters), its routes removed
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Degrade any file whose exact analysis throws to the generic scan, recording the grade per
           file — a single file never aborts the run
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -545,4 +567,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-05T19:27:46.764Z'
+updatedAt: '2026-12-05T20:40:32.563Z'
