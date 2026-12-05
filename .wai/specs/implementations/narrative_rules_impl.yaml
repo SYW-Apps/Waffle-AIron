@@ -1064,6 +1064,46 @@ methods:
         type: local
     symbol: check
     exportedVia: detailSufficiencyRule
+  - name: catchErrors
+    sourcePath: src/core/rules/narrative/catch-errors.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          For each catch: a catch of a call step, guarding that call; a catch of a try step,
+          guarding the call steps of its body (the steps after the header up to its first handler or
+          its endStep). The draft context is ctx.isImplementationDraft of the implementation
+        type: loop
+        loopKind: forEach
+        over: >-
+          every catch clause of every call or try step of every implementation method in
+          ctx.implementations, in scope
+        endStep: 5
+      - stepNumber: 2
+        description: >-
+          errors = for each guarded call, the error its target raises: the E of its contract
+          method's returns result<T, E>, with the values of E when E is an enum, and its kinds when
+          E names a discriminator; none when the target is another project's, declares no result
+          error, or E is a value-object without a discriminator
+        type: local
+      - stepNumber: 3
+        description: Is the label checkable, and outside the list?
+        type: branch
+        condition: >-
+          the body guards at least one call, every guarded call has a closed error list, and the
+          label is none of those names, values or kinds, nor panic or any
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Report CATCH_ERROR_UNDECLARED (warning, on the implementation, sited at the method; draft
+          context as above) naming the step, the label and the errors the guarded calls can raise:
+          name one of them, `panic` or `any`
+        type: local
+      - stepNumber: 5
+        description: Continue with the next catch
+        type: local
+    detail: full
+    symbol: check
+    exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-05T15:35:56.955Z'
+updatedAt: '2026-12-05T16:54:03.667Z'

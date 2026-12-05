@@ -1794,8 +1794,10 @@ methods:
           signature and no params: such a side has no param list to compare, and reading it as zero
           params would report a mismatch that is not there, or miss one that is. When prose holds,
           report IMPLEMENTS_PARAMS_UNCOMPARED (notice, on intf.id, sited at the method; draft
-          context as below) naming the side that is prose-only and the way out: sdd_derive_params
-          gives it structured params. The returns are still compared below
+          context as below) naming each prose-only side by its contract id, worded so one side reads
+          apart from both ("only <id> states a prose signature", "both <id> and <id> state"), and
+          the way out: sdd_derive_params gives it structured params. The returns are still compared
+          below
         type: local
       - stepNumber: 8
         description: Does the interface declare it with the same params and returns?
@@ -2174,4 +2176,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-05T15:37:15.172Z'
+updatedAt: '2026-12-05T16:54:46.406Z'
