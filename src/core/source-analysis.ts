@@ -1,6 +1,7 @@
 import { files as ioFiles } from '../io/index.js';
 import * as path from 'path';
 import { createRequire } from 'module';
+import { readRust } from './rust-reader.js';
 import {
   implementationSourceFiles,
   routerLinkage,
@@ -5084,6 +5085,17 @@ export function buildCodeModel(
         const { routing, ...read } = readPython(text);
         analyzed = { ...base, ...read, imports: [...new Set([...base.imports, ...read.imports])] };
         if (routing.size > 0) pythonRouting.set(sourcePath, routing);
+      } catch {
+        analyzed = base;
+      }
+    } else if (language === 'rust' && text.length <= PATTERN_ANALYSIS_MAX_BYTES) {
+      // Rust: the pattern tables for declared names, and the call reader
+      // (rust-reader.ts) for each fn's call sites and how they run — still
+      // pattern grade, with what it read said in `reads`.
+      const base = analyzeWithPatterns(text, LANGUAGE_PATTERNS.rust);
+      try {
+        const read = readRust(text);
+        analyzed = { ...base, ...read, imports: [...new Set([...base.imports, ...read.imports])] };
       } catch {
         analyzed = base;
       }
