@@ -168,11 +168,13 @@ function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], 
   return [...included.entries()].map(([qualified, t]) => {
     const id = usedIds.has(t.id) ? qualified : t.id;
     usedIds.add(id);
-    const describe = <V extends { name: string; type: string; description?: string; optional?: boolean; previousNames?: string[] }>(v: V) => ({
+    const describe = <V extends { name: string; type: string; description?: string; optional?: boolean; previousNames?: string[]; when?: string[] }>(v: V) => ({
       name: v.name,
       type: v.type,
       ...(v.description ? { description: v.description } : {}),
       ...(v.optional ? { optional: true } : {}),
+      // A kinded type's field travels with the kinds that carry it — part of the shape, digested.
+      ...(v.when && v.when.length > 0 ? { when: [...v.when] } : {}),
       // A renamed field (or signature param) travels with its rename trace —
       // provenance, outside every digest — so a consumer reads the rename.
       ...formerlyOf(v.previousNames, v.name),
@@ -192,6 +194,8 @@ function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], 
         : {}),
       // A named scalar travels with the primitive it holds.
       ...(t.holds !== undefined ? { holds: t.holds } : {}),
+      // A kinded value-object travels with its discriminator field.
+      ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
       // Its own methods (checked constructors, pure operations) travel with it — carried, never digested.
       ...(t.methods && t.methods.length
         ? { methods: t.methods.map((m) => ({ name: m.name, signature: m.signature, ...(m.params ? { params: m.params.map(describe) } : {}), returns: m.returns, ...(m.description ? { description: m.description } : {}) })) }

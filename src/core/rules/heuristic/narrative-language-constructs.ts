@@ -11,7 +11,7 @@ import type { ImplementationSpec, MethodImplementation, NarrativeStep } from '..
  */
 const UNSUPPORTED_FLOW: Record<string, Record<string, string>> = {
   rust: {
-    try: 'Rust models errors as values (Result + ?) — specify the guarded logic as explicit error branches, or note the Result mapping in the step description',
+    try: 'Rust models errors as values (Result + ?) — specify the guarded logic as explicit error branches, move it into a method of its own that the caller calls with a call step that catches, or note the Result mapping in the step description',
     throw: 'Rust has no exceptions — model the failure as a return step whose outcome names the Err variant',
     doWhile: 'Rust has no do-while — prefer loopKind: while, or state the emulation (loop + break) in the description',
   },

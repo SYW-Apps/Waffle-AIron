@@ -1090,6 +1090,11 @@ function SpecForm(props: {
               <EnumSelect value={draft.holds} onChange={(v) => set('holds', v || undefined)} options={HOLDABLE_PRIMITIVES} allowNone noneLabel="(not a named scalar)" />
             </Field>
           )}
+          {draft.kind === 'value-object' && !draft.holds && (draft.fields ?? []).length > 0 && (
+            <Field label="Discriminator" fieldKey="discriminator" highlight={flagFor('discriminator')} hint="A kinded value-object: the enum field whose value says the kind. Fields with a `when` are carried by those kinds only.">
+              <EnumSelect value={draft.discriminator} onChange={(v) => set('discriminator', v || undefined)} options={draft.fields.map((f: any) => f.name)} allowNone noneLabel="(not kinded)" />
+            </Field>
+          )}
           {draft.kind === 'enum' && (draft.values ?? []).length > 0 && (
             <div className="stack-lg">
               <span className="syw-field__label">Values (in declared order)</span>
@@ -1117,6 +1122,9 @@ function SpecForm(props: {
                   <div className="row-form">
                     <Field label="Description"><TextInput value={f.description ?? ''} onChange={(v) => setArrItem('fields', i, { description: v })} /></Field>
                     <Field label="References (FK)"><Combobox value={f.references} onChange={(v) => setArrItem('fields', i, { references: v })} suggestions={typeSuggestions} placeholder="e.g. billing.Invoice.id" /></Field>
+                    {draft.discriminator && f.name !== draft.discriminator && (
+                      <Field label="When (kinds)"><TextInput value={(f.when ?? []).join(', ')} onChange={(v) => setArrItem('fields', i, { when: v === '' ? [] : v.split(',').map((s: string) => s.trim()) })} placeholder="enum values, comma separated; empty = every kind" /></Field>
+                    )}
                   </div>
                 </div>
               ))}

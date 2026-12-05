@@ -174,7 +174,9 @@ export interface CanvasModel {
     name: string;
     kind: string;
     subsystem?: string;
-    fields: { name: string; type: string; optional?: boolean; key?: string; references?: string }[];
+    fields: { name: string; type: string; optional?: boolean; key?: string; references?: string; when?: string[] }[];
+    /** A kinded value-object's discriminator field — marked in its field rows. */
+    discriminator?: string;
     methods: { name: string; signature: string; returns: string; description?: string }[];
     /** A signature type's derived text, `(a: T, b?: U): R` — drawn in place of a field list. */
     signature?: string;
@@ -699,7 +701,9 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       ...(f.optional ? { optional: true } : {}),
       ...(f.key ? { key: f.key } : {}),
       ...(f.references ? { references: f.references } : {}),
+      ...(f.when && f.when.length > 0 ? { when: [...f.when] } : {}),
     })),
+    ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
     methods: t.methods.map(m => ({ name: m.name, signature: m.signature, returns: m.returns, ...(m.description ? { description: m.description } : {}) })),
     ...(t.kind === 'signature' ? { signature: deriveTypeSignature(t) } : {}),
     ...(t.kind === 'enum'
@@ -2574,7 +2578,10 @@ var MODEL = __MODEL_JSON__;
     }
     function rowText(t, f) {
       var m = markerOf(t, f);
-      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type;
+      // A kinded type marks its discriminator field and, on a field only some kinds carry, the kinds.
+      return (m ? '[' + m + '] ' : '') + f.name + (f.optional ? '?' : '') + ': ' + f.type
+        + (t.discriminator === f.name ? ' (kind)' : '')
+        + (f.when && f.when.length ? ' \\u00B7 when ' + f.when.join(', ') : '');
     }
 
     var groups = {}, groupIds = [];
@@ -5743,6 +5750,8 @@ var MODEL = __MODEL_JSON__;
           // Fall-through — except a loop body end (flows back to its header)
           // and an arm end (flows into the join bar, never the neighbor arm).
           if (loopEnd[n] === undefined) E(n, fallNext(n), armEndJoin[n] !== undefined ? 'join' : 'seq');
+          // A call's own catch edges, drawn like a try's.
+          if (s.kind === 'call') (s.catches || []).forEach(function (cc) { E(n, cc.step, 'error', cc.error); });
       }
     });
     // Join bars continue at the step after the region (or the outer join);
@@ -5790,6 +5799,7 @@ var MODEL = __MODEL_JSON__;
       case 'parallel': return s.n + '. \\u2225 ' + s.text;
       case 'jump': return s.n + '. \\u21B7 ' + s.text;
       case 'register': return s.n + '. \\u27F2 register \\u2014 ' + s.text;
+      case 'call': return s.n + '. ' + s.text + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
       case 'return': return s.n + '. \\u23CE return' + (s.outcome ? ' \\u2014 ' + s.outcome : '');
       case 'throw': return s.n + '. \\u26A1 throw' + (s.err ? ' ' + s.err : '');
       default: return s.n + '. ' + s.text;
@@ -5964,6 +5974,7 @@ var MODEL = __MODEL_JSON__;
       case 'jump': return '\\u21B7 \\u2192 step ' + s.to + (s.text ? ' \\u2014 ' + s.text : '');
       case 'return': return '\\u23CE return' + (s.outcome ? ' \\u2014 ' + s.outcome : '') + (s.text ? ' (' + s.text + ')' : '');
       case 'throw': return '\\u26A1 throw' + (s.err ? ' ' + s.err : '') + (s.text ? ' \\u2014 ' + s.text : '');
+      case 'call': return s.text + (s.catches || []).map(function (c) { return ' \\u2014 on ' + c.error + ' \\u2192 ' + c.step; }).join('');
       default: return s.text;
     }
   }
@@ -6511,6 +6522,8 @@ var MODEL = __MODEL_JSON__;
               return '<div class="method"><div class="mname">' + esc(f.name)
                 + (keyLabel ? ' <span class="chip">' + keyLabel + '</span>' : '')
                 + (f.optional ? ' <span class="chip" style="opacity:.7">optional</span>' : '')
+                + (ty.discriminator === f.name ? ' <span class="chip">discriminator</span>' : '')
+                + (f.when && f.when.length ? ' <span class="chip" style="opacity:.7">when ' + esc(f.when.join(', ')) + '</span>' : '')
                 + '</div><code>' + esc(f.type) + '</code>'
                 + refHtml
                 + '</div>';

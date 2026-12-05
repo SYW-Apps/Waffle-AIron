@@ -3,6 +3,7 @@ import {
   ComponentSpecSchema,
   ComponentTypeSchema,
   RETIRED_STEREOTYPES,
+  callClaims,
   cognitiveScore,
   complexityLevel,
   conceptNoun,
@@ -298,5 +299,39 @@ describe('method_implementation.complexityLevel', () => {
     const twentyBranches = Array.from({ length: 20 }, (_, i) =>
       step(i + 1, 'branch', { condition: 'c', onTrueStep: i + 2 > 20 ? 21 : i + 2, onFalseStep: i + 2 > 20 ? 21 : i + 2 }));
     expect(complexityLevel(impl([...twentyBranches, step(21, 'return')]))).toBe('severe');
+  });
+});
+
+describe('a call step that catches', () => {
+  const catching = [
+    step(1, 'call', { targetComponent: 'x', targetMethod: 'y', catches: [{ error: 'E', step: 3 }, { error: 'F', step: 3 }] }),
+    step(2, 'return'),
+    step(3, 'throw'),
+  ];
+
+  it('scores each catch of a call as one plus its nesting depth', () => {
+    expect(cognitiveScore(impl(catching))).toBe(2);
+    expect(cognitiveScore(impl([
+      step(1, 'loop', { loopKind: 'forEach', over: 'items', endStep: 3 }),
+      step(2, 'call', { targetComponent: 'x', targetMethod: 'y', catches: [{ error: 'E', step: 3 }] }),
+      step(3, 'local'),
+    ]))).toBe(1 + (1 + 1));
+  });
+
+  it('marks its own claim caught, and a call inside a catching try body, but not one in the handler', () => {
+    const claims = callClaims({
+      narrative: [
+        ...catching,
+        step(4, 'try', { endStep: 7, catches: [{ error: 'E', step: 7 }] }),
+        step(5, 'call', { targetComponent: 'a', targetMethod: 'b' }),
+        step(6, 'return'),
+        step(7, 'call', { targetComponent: 'c', targetMethod: 'd' }),
+      ],
+      calls: [],
+    });
+    const caught = (n: number) => claims.find(c => c.step === n)?.caught === true;
+    expect(caught(1)).toBe(true);
+    expect(caught(5)).toBe(true);
+    expect(caught(7)).toBe(false);
   });
 });

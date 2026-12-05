@@ -216,6 +216,8 @@ function typeFieldsDelta(orig: any, draft: any): any[] {
     if (!!df.optional !== !!of.optional) ch.optional = !!df.optional;
     if ((df.key ?? '') !== (of.key ?? '') && df.key) ch.key = df.key; // cannot unset
     if ((df.references ?? '') !== (of.references ?? '')) ch.references = df.references ?? '';
+    const dw = (df.when ?? []).filter(Boolean);
+    if (dw.join(',') !== (of.when ?? []).join(',')) ch.when = dw;
     if (Object.keys(ch).length) out.push({ name: df.name, ...ch });
   }
   return out;
@@ -298,6 +300,11 @@ export function buildDelta(kind: SpecKind, orig: any, draft: any): Record<string
     if ((draft.holds ?? '') !== (orig.holds ?? '')) {
       if (draft.holds) delta.holds = draft.holds;
       else delta.unset = ['holds'];
+    }
+    // A kinded value-object's discriminator: set, changed, or cleared.
+    if ((draft.discriminator ?? '') !== (orig.discriminator ?? '')) {
+      if (draft.discriminator) delta.discriminator = draft.discriminator;
+      else delta.unset = [...((delta.unset as string[] | undefined) ?? []), 'discriminator'];
     }
     const fd = typeFieldsDelta(orig, draft);
     if (fd.length) delta.fields = fd;

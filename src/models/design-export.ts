@@ -106,6 +106,8 @@ export const DesignFieldSchema = z.object({
   references: z.string().optional(),
   /** The field's rename trace, oldest first — present only when it was renamed. */
   formerly: z.array(z.string()).optional(),
+  /** On a kinded type: the kinds (values of the discriminator's enum) that carry this field; absent when every kind does. */
+  when: z.array(z.string()).optional(),
 }).passthrough();
 export type DesignField = z.infer<typeof DesignFieldSchema>;
 
@@ -302,6 +304,8 @@ export const DesignTypeSchema = z.object({
   returns: DesignTypeRefSchema.optional(),
   values: z.array(EnumValueSchema.passthrough()),
   holds: z.string().optional(),
+  /** A kinded value-object's discriminator field: the enum field whose value says which kind a value is. */
+  discriminator: z.string().optional(),
   invariants: z.array(InvariantSchema.passthrough()),
   componentClass: z.string().optional(),
   database: z.string().optional(),

@@ -199,8 +199,11 @@ export const typeShapeRule: SddRule = {
       const codeMethodNames = new Set(shape.methods.map(key));
 
       // ---- 4 / 5. presence, spec → code (never for a shape that extends) ----
+      // On a kinded type a field with `when` is carried by some kinds only: absent-able on the spec side, and a
+      // shape that does not carry it (a variant without it) is no finding — only the shared fields are required.
+      const kindOnly = (field: { when?: string[] }): boolean => type.discriminator !== undefined && !!field.when?.length;
       const unrealized = shape.inherited ? [] : specFields
-        .filter(field => !codeFields.has(key(field.name)) && !codeMethodNames.has(key(field.name)))
+        .filter(field => !kindOnly(field) && !codeFields.has(key(field.name)) && !codeMethodNames.has(key(field.name)))
         .map(field => field.name);
       if (unrealized.length > 0) {
         ctx.addIssue(
@@ -241,11 +244,11 @@ export const typeShapeRule: SddRule = {
       // A member this file lists is a member this file answers for.
       const disagreed = specFields.filter(field => {
         const absentable = codeAbsence(field.name);
-        return absentable !== undefined && absentable !== !!field.optional;
+        return absentable !== undefined && absentable !== (!!field.optional || kindOnly(field));
       });
       if (disagreed.length > 0) {
         const told = disagreed.map(field =>
-          `"${field.name}" (the spec says it ${absence(!!field.optional)}, the code says it `
+          `"${field.name}" (the spec says it ${absence(!!field.optional || kindOnly(field))}, the code says it `
           + `${absence(!!codeAbsence(field.name))})`).join('; ');
         ctx.addIssue(
           'warning',

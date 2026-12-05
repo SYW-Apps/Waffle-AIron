@@ -89,6 +89,29 @@ describe('TypeScript: a detach step', () => {
   });
 });
 
+/** The same call narrated as a call step that names its own catch edge (handler step 3, after the return). */
+const CALL_CATCHES: MannerStep[] = [
+  recordStep(1, { catches: [{ error: 'any', step: 3 }] }),
+  returnStep(2),
+  localStep(3, 'Log the failed booking and go on.'),
+];
+
+describe('TypeScript: a call step that catches', () => {
+  it('fires CALL_NOT_CAUGHT when no try/catch encloses the call', () => {
+    expect(ts({ body: tsBody('await this.store.record(parcelId, routeId);'), steps: CALL_CATCHES, stated: true })).toEqual(['CALL_NOT_CAUGHT']);
+  });
+  it('is quiet when a try/catch encloses it', () => {
+    expect(ts({ body: tsBody('try {', '  await this.store.record(parcelId, routeId);', '} catch {', '  // go on', '}'), steps: CALL_CATCHES, stated: true })).toEqual([]);
+  });
+  it('is quiet when a .catch is chained on', () => {
+    expect(ts({ body: tsBody('await this.store.record(parcelId, routeId).catch(() => undefined);'), steps: CALL_CATCHES, stated: true })).toEqual([]);
+  });
+  it('says CALL_MANNER_UNJUDGED when the call is made in a helper the method calls', () => {
+    const tree = mannerTree(false, { members: [...tsBody('await this.persist(parcelId, routeId);'), '', ...TS_PERSIST_HELPER], steps: CALL_CATCHES, stated: true });
+    expect(found(tree)).toEqual(['CALL_MANNER_UNJUDGED']);
+  });
+});
+
 describe('TypeScript: a step in a catching try', () => {
   it('fires when nothing catches the call', () => {
     expect(ts({ body: tsBody('await this.store.record(parcelId, routeId);'), steps: TRY_STEPS, stated: true })).toEqual(['CALL_NOT_CAUGHT']);
