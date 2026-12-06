@@ -118,7 +118,35 @@ fields:
       with a second argument). A call inside a callback written within the try body counts as
       caught. Absent when no writing is caught; read only where the file's reading records manner
     optional: true
+  - name: modulePath
+    type: list<string>
+    description: >-
+      Rust: the module path a lowercase-first path call was written with (`util::helpers::run()`
+      gives ["util", "helpers"]), resolved by the module resolution to the module file declaring the
+      function, into lands
+    optional: true
+  - name: receiverType
+    type: list<string>
+    description: >-
+      Rust: the full type path the receiver is — declared (a parameter, a let, the field of the
+      struct the method is implemented for) or settled by an initializer — with wrappers read
+      through (`Arc<dyn crate::ports::Store>` gives ["crate", "ports", "Store"]); a `Type::f()` call
+      written with a module path carries it too
+    optional: true
+  - name: inferredBy
+    type: receiver_inference
+    description: >-
+      Rust: set when the receiver's type was settled by a `Type::f(…)` initializer, kept only where
+      the module resolution finds f declared in Type's own impl to return it
+    optional: true
+  - name: lands
+    type: list<string>
+    description: >-
+      Rust: the project-relative files this site lands in, resolved from its receiver type, its
+      module path or a function-local use; empty where the code states a route and nothing resolves.
+      Absent when nothing was resolved here, and the file-level reading stands
+    optional: true
 methods: []
 sourcePath: src/models/code-model.ts
 createdAt: '2026-09-19T15:29:49.702Z'
-updatedAt: '2026-10-30T11:59:42.768Z'
+updatedAt: '2026-12-06T10:59:41.351Z'

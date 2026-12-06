@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "878a8bea80a9f1e87c74af76cc123aa41abe1ca43e595ecfb977839cfda1accc"
+    "digest": "0eb677a9a80a9b81150df17ad1ce98fd45743d5774eaec75e3b864c28f3d917b"
   },
-  "lockedAt": "2026-12-06T10:48:52.110Z",
+  "lockedAt": "2026-12-06T11:03:38.681Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -1175,7 +1175,7 @@
     ".wai/specs/types/cached_code_model.yaml": "37d2781a2712cca0e137378d50d66d23ae2a1a309c9da33c63556739bd2c92f3",
     ".wai/specs/types/cached_view.yaml": "61d132ba995227e66083fc3b8042ff282a05c7882d6622befe88f7788170fabb",
     ".wai/specs/types/call_claim.yaml": "27726bb215b815b02f893663aae1550732e07e73594ed74eb9622d1ab6e31bf4",
-    ".wai/specs/types/call_site_fact.yaml": "b92dee68b74a0f68267de34941bfd6bf593e222cd75da8c40fc1a68ba4bbccaf",
+    ".wai/specs/types/call_site_fact.yaml": "b01a8f0e5cb7613ba080b6f7ad9f905c0c5c27ec68be699b434d5a9cbdef8ccc",
     ".wai/specs/types/call_target_fact.yaml": "1bf82a3d524dbcc3686ee45f1de6b56f6ca4ba5430b25d5d9709fbfe82da09d4",
     ".wai/specs/types/callers_to_review.yaml": "daf04ff433a1131926990ae25fbbe329a2c02d2f64b5d2f5ee6375e287760005",
     ".wai/specs/types/candidate_options.yaml": "96da1cb028318be31f93fc669fb8590245c92af9137b326cd4594825205d73c2",
@@ -1370,7 +1370,7 @@
     ".wai/specs/types/flow_party.yaml": "b8295634eac41c094a0f251b7c0ebe12579c4fbf72dc84573e366c7c163a3173",
     ".wai/specs/types/foreign_field_repair.yaml": "19423ef045900148c8f64d868c37350102fc3442f0cc28de9f08c375fffec179",
     ".wai/specs/types/forwarded_name.yaml": "02499761a9271759d6ee6190ca3343620c09c634453676e523b30593e3b97359",
-    ".wai/specs/types/function_body_fact.yaml": "f0eab9dfc351bc14adbea766c38b65989dfa6c0ba9f9273ccd7b9d3d91d9da7d",
+    ".wai/specs/types/function_body_fact.yaml": "55a2a370eb5731d2768e16c18caec55722b8a838c73f0fc804508cfe7cd687e0",
     ".wai/specs/types/gate_config.yaml": "46df50b5c6d1ff16d39fb9c0869b13bcbbcf28c19db0c3fe5871811ec7b21ed4",
     ".wai/specs/types/generate_options.yaml": "adba5179139e38a32691e7ec52af3c10dc667c0bb9c14358801e37d1e44baf9b",
     ".wai/specs/types/generate_summary.yaml": "ce3fde2a5f2b1fef157e39518e75624419aa867e083511d1e7d700fd7f0d38ec",
@@ -1665,6 +1665,7 @@
     ".wai/specs/types/reachable_project_ref.yaml": "393c706100a4d2eaae8418ffb8e90c0bb020cf4bb6ed9a492878263f1abf9ac9",
     ".wai/specs/types/realization_index.yaml": "c3ba317d33765e075bb8911a823fe37a317d661de8b965a84d6f443db712797b",
     ".wai/specs/types/reasoning_depth.yaml": "ccc1cd04ed266f18f07434b351b3babc5b28aa0db4cbfdb0cf8ba7be71ac510a",
+    ".wai/specs/types/receiver_inference.yaml": "aaeb436a5ef3592cd89d1ad4eeda049a2bf5e3b330b7220ab86259561d754d65",
     ".wai/specs/types/recovered_transaction.yaml": "0e08170e9bcce5313d2582d94cadb1d8ed37346425b8ced4ca7213d57d5b331b",
     ".wai/specs/types/recovery_action.yaml": "c67ee7dbb4087fa2de015b79cb54525762d865bc1d91555343c6328cbe02c2b2",
     ".wai/specs/types/reexport_binding_fact.yaml": "8423bf0d9b507578ada1e1fca50755e63d9218bc312afbf7240c8d011de7352d",
@@ -1728,6 +1729,7 @@
     ".wai/specs/types/scope_kind.yaml": "7f565e8cb9f321c47aeeaba4e373ad04a9658d782d8ea95220d4f1f87aad6840",
     ".wai/specs/types/score_mark.yaml": "347e89762cad1117c6a843fe3000492f744b0a5d53885f486c38fdd527a3e903",
     ".wai/specs/types/sdd_rule.yaml": "a8d20c431806fa9bae28894bc23bce062255b171f1a9a8b554e9365f74fce8ac",
+    ".wai/specs/types/self_return.yaml": "5c1e5dd662e33dddff01051f3722f12621ddbd89298e31572ef75e6811a2736f",
     ".wai/specs/types/sequence_diagram_options.yaml": "f83f722fa9f992a782e77b0b3046e3edde8b5fec75c7d058fd10f722d42b01c3",
     ".wai/specs/types/session_renewal.yaml": "d2effe1af32ae4140e024577ad69264715930f615061486e3398d86ebf236320",
     ".wai/specs/types/shape_member_fact.yaml": "1232d14d463cc86d43047eec53b56aa331548ff7a3c65efa11b3a34c2e5e8935",
@@ -1915,7 +1917,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "aacfad4c6ee6ee85188f94040e271247ba9d9cd765b29896ca52a23c08a64db9",
+    "design": "264b7d7fe923848fb4c3eb7bb0bde652cefa165e94864b9f60baaee38aa878b8",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
@@ -1926,7 +1928,7 @@
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 2,
+    "warnings": 0,
     "notices": 100
   }
 }
