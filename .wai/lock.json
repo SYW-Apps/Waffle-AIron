@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "572a73f9e98baa03a8ca3b4ac13c94581c1980b1aceba7094a6137a66ad9a130"
+    "digest": "1c578b98ef9369dac220d55e222e1fe02a27a737d4120e73b46a127120e4e929"
   },
-  "lockedAt": "2026-12-06T19:05:35.448Z",
+  "lockedAt": "2026-12-06T19:25:36.989Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -25,7 +25,7 @@
     ".wai/specs/components/agent_context_portal.yaml": "ca28cdd16bd0c9e61b50a25f11241b8190ee0001b87eb79a83dbab05794640ab",
     ".wai/specs/components/agent_file_generator.yaml": "3b285c635f21785495339564b58406aafe0a9d92e97a6442820e461f0810aabd",
     ".wai/specs/components/agent_plugin_adapter.yaml": "a0c0957626fdfa3566b61ae16d171b2256a70d1f3facd5b81294e69c60bd2b86",
-    ".wai/specs/components/agent_resolver.yaml": "04848c7b5281acf69aa6cbe9fc74168ae7454cb715aa139d1cd7a4a8884eb45e",
+    ".wai/specs/components/agent_resolver.yaml": "646ea9119ec16b2bf84938156bcc5c76f0206544141f03a5c4c3f2e1e6ed64bd",
     ".wai/specs/components/ai_tool_guide.yaml": "7375a270fe787b121dce4490eb105b0905b004bbd9b0fe621771c1e5f43e75a9",
     ".wai/specs/components/approval_comparison.yaml": "17a4893000666af18a377ce2a06c28d6a974538180b2fb5a7477b7e3afbc331b",
     ".wai/specs/components/approval_identity.yaml": "cdc6971ff27b3efaef0318279c1710ecb4a82f5a0465362a945582f58ef510bb",
@@ -387,7 +387,7 @@
     ".wai/specs/implementations/agent_context_portal_impl.yaml": "397c8a96743eab080c02aa2da2269deaf3bdaf300d3dbec5a68177a55bb9316f",
     ".wai/specs/implementations/agent_file_generator_impl.yaml": "ae080cb95e674f911b1fe180e6c9b18d371ee1946c943fef62c6ed928b6307bf",
     ".wai/specs/implementations/agent_plugin_adapter_impl.yaml": "f1f933d96b711e82802de9c5c9ec813350884a3cf0a8526c8799f7da48214dc9",
-    ".wai/specs/implementations/agent_resolver_impl.yaml": "04f4394ddfffba5f40bdd1558454226f807e2c7d22274a767b485231c9669627",
+    ".wai/specs/implementations/agent_resolver_impl.yaml": "bdf034db93d36c4e04ad283a325fa31c784b5f2e005c91db1be17ba7dbbc4fb8",
     ".wai/specs/implementations/ai_tool_guide_impl.yaml": "ae75d69e8939fd2e4182efe2b0cf49658c4406ce90d5928f0b02c03027a8ba5e",
     ".wai/specs/implementations/approval_comparison_impl.yaml": "3cd1de8048f7b7eb29142c78f753e2f2920467c8a0dbe47da1e840fc14086568",
     ".wai/specs/implementations/approval_identity_impl.yaml": "98ab8b56c5d4797a30659ba1f1d2d88b218f843d8667c6660b2ac0736271c4cb",
@@ -711,7 +711,7 @@
     ".wai/specs/implementations/tree_codec_impl.yaml": "29bed4246a384d42c536c99736b68a29f6ef74a23831f182c6423c08f04f09b6",
     ".wai/specs/implementations/tree_transfer_orchestrator_impl.yaml": "dafb8bc10d01b1c28c2379617675dee8c97708bf4079f2f48930daab11f0a7c2",
     ".wai/specs/implementations/upgrade_chain_impl.yaml": "4169a9ee6a20801498dd58cdf33b0f52f139b4eb3af2c6835196c1364153070b",
-    ".wai/specs/implementations/upgrade_core_adapter_impl.yaml": "4fb7c412688e4333c3b04b25bfc97d80b02664f8667bf88307f9c121c9ce6226",
+    ".wai/specs/implementations/upgrade_core_adapter_impl.yaml": "b611c364f43a7006d1bf69cfbfbdc8b73d1a7a0e1dd972b3d4c44e75801713f3",
     ".wai/specs/implementations/upgrade_migration_adapter_impl.yaml": "85565a22380f582d8cbacd457f58e9903272b6c5c3fabd8a62b88e3971cdca60",
     ".wai/specs/implementations/upgrade_orchestrator_impl.yaml": "f819c51bc4a3a35a810b8729a375ab0beed97e9fb5c5cbe14e3212213443be47",
     ".wai/specs/implementations/upgrade_portal_impl.yaml": "9e4c3a2126c4b160519587e4076b938829b5dd80845f4c36002f80c99d30d9e6",
@@ -721,7 +721,7 @@
     ".wai/specs/implementations/user_repository_impl.yaml": "4fc5bb3b79326090e5114449f7293dc1b9282c92e56425e2a49edab8792a05fb",
     ".wai/specs/implementations/user_store_impl.yaml": "c4922e271a49a31d32df6388f2efe481342e5c0d6c8027532cf8145dd1612b26",
     ".wai/specs/implementations/v6_lock_file_adapter_impl.yaml": "a18d7ab60ef4459515a68fe28fb9cadd114de42fbb34d56c5e702d33298db22e",
-    ".wai/specs/implementations/v6_to_v7_tree_step_impl.yaml": "64d6d4cb129128109e981018f7c5e0be08b423824d7a3fa55f3158350084ed83",
+    ".wai/specs/implementations/v6_to_v7_tree_step_impl.yaml": "f86638a23a9bea57fc5fbcf036ced4aa917268c0cefd451d602924d4cf579a4d",
     ".wai/specs/implementations/validation_memo_cache_impl.yaml": "510ff6869b32b0b57b9356eaa1256d2cffd92b6bb62efb6514340f9472295d45",
     ".wai/specs/implementations/validation_memo_impl.yaml": "87d4281403fbdec06ca3243485abf82283c8b032947fa4772e33c8a70aab18e1",
     ".wai/specs/implementations/validation_result_file_impl.yaml": "1f7d3cafc7d41d120e7367a09e783fec9cca50a45d9e1ef47ba4fc8ed41a7120",
@@ -1074,7 +1074,7 @@
     ".wai/specs/interfaces/itree_codec.yaml": "730269c16b43a916bdfa6f735f863224d987f83a91bc514a3c1e085f405fbc4f",
     ".wai/specs/interfaces/itree_transfer_orchestrator.yaml": "20fd5c3636c840965fd8f7f7ea07f1c5c0d895c543af515d547f50162bbfc115",
     ".wai/specs/interfaces/iupgrade_chain.yaml": "1d2336771669beaf2b22983a8f974b4b0cbaa7dae2a5934c6eb0380ba0483423",
-    ".wai/specs/interfaces/iupgrade_core_adapter.yaml": "2561027744246230f11d1205264f2cfa19503c0431445dfaa8ffea03d50e0114",
+    ".wai/specs/interfaces/iupgrade_core_adapter.yaml": "cd21108edddbd5342a67ff8ca64837979bad2835a0023c9dc33e8b5bd9e2e9c5",
     ".wai/specs/interfaces/iupgrade_migration_adapter.yaml": "63817030a41c4f4ca480c94b009f8d346c83655034e7922efddf56ccb02889c1",
     ".wai/specs/interfaces/iupgrade_orchestrator.yaml": "5320683d26a6a42ffe028c7103218f84b0a47908ccb743d5668ff29ea87956cc",
     ".wai/specs/interfaces/iupgrade_portal.yaml": "5c9c071963cc411b5019bf7f0184e8014a59e8a83ac5a0aab497ff19089c4755",
@@ -1926,7 +1926,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "af6392cdc696a217c6c71b52eed41c5a1afd3ab7a4aff63cc6b20523bba9cb6c",
+    "design": "0f2376c36bac6df4b7baa6cfa027d00738d57f9ba6dbeaa6de3dea7c6af89cd5",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
@@ -1937,7 +1937,7 @@
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 8,
-    "notices": 101
+    "warnings": 0,
+    "notices": 100
   }
 }

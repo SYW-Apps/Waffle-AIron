@@ -199,12 +199,14 @@ methods:
         error: UnknownAgentError
       - stepNumber: 8
         description: >-
-          Read the project configuration through the project config repository: the global templates
-          directory the template lookup consults, and the execution settings the brief's budget is
-          resolved from.
+          Read the project configuration through the core orchestrator, so the practice entries the
+          project's family passes down (practices.family) reach the brief like the project's own:
+          the global templates directory the template lookup consults, the execution settings the
+          brief's budget is resolved from, and the practice selection the brief's practices and slot
+          texts resolve from.
         type: call
-        targetComponent: project_config_repository
-        targetMethod: load
+        targetComponent: core_orchestrator
+        targetMethod: loadProjectConfig
       - stepNumber: 9
         description: Load the record's instruction template through the template source adapter
         type: call
@@ -394,4 +396,4 @@ methods:
     symbol: loadRegistry
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T13:13:39.672Z'
+updatedAt: '2026-12-06T19:22:24.163Z'

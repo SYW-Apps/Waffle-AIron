@@ -119,6 +119,13 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: reviseProject
+  - name: findChainingParent
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: findChainingParent
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-06T13:16:00.802Z'
+updatedAt: '2026-12-06T19:22:15.765Z'
