@@ -30,8 +30,6 @@ export interface RustFacts {
   functionBodies: Record<string, FunctionBodyFact[]>;
   functionCallSites: Record<string, CallSiteFact[]>;
   importBindings: Record<string, ImportBindingFact>;
-  fieldTypes: Record<string, string[]>;
-  localTypes: Record<string, string[]>;
   imports: string[];
   reads: CodeReading[];
 }
@@ -199,6 +197,27 @@ function mergeShares(a: WritingShare | undefined, b: WritingShare | undefined): 
   return a === 'all' && b === 'all' ? 'all' : 'some';
 }
 
+/** Each name's bodies' sites as one list per name, with the manner shares merged: the shape `functionCallSites` has. */
+export function unionCallSites(bodiesByName: Record<string, FunctionBodyFact[]>): Record<string, CallSiteFact[]> {
+  const functionCallSites: Record<string, CallSiteFact[]> = {};
+  for (const [name, bodies] of Object.entries(bodiesByName)) {
+    const seen = new Map<string, CallSiteFact>();
+    for (const body of bodies) {
+      for (const site of body.sites) {
+        const key = JSON.stringify({ ...site, awaited: undefined, guarded: undefined });
+        const prior = seen.get(key);
+        if (!prior) { seen.set(key, { ...site }); continue; }
+        const awaited = mergeShares(prior.awaited, site.awaited);
+        const guarded = mergeShares(prior.guarded, site.guarded);
+        const { awaited: _a, guarded: _g, ...rest } = prior;
+        seen.set(key, { ...rest, ...(awaited ? { awaited } : {}), ...(guarded ? { guarded } : {}) });
+      }
+    }
+    functionCallSites[name] = [...seen.values()];
+  }
+  return functionCallSites;
+}
+
 /** Read a Rust file's functions, field types, imports and call sites. Never throws on odd input: what does not parse is left unread. */
 export function readRust(text: string): RustFacts {
   const tokens = tokenizeRust(text);
@@ -232,18 +251,24 @@ export function readRust(text: string): RustFacts {
   const asyncFunctions: string[] = [];
   const functionBodies = new Map<string, FunctionBodyFact[]>();
   const importBindings = new Map<string, ImportBindingFact>();
-  const fieldTypes = new Map<string, Set<string>>();
-  const localTypes = new Map<string, Set<string>>();
+  /** The declared type of each field, per struct: null where two declarations of one struct name disagree. */
+  const structFields = new Map<string, Map<string, string[] | null>>();
+  /** `self.field.f()` sites, typed once every struct of the file has been read. */
+  const deferredFields: Array<{ site: CallSiteFact; container: string; field: string }> = [];
   const imports = new Set<string>();
   /** How many inline `mod x { … }` blocks the walk is inside: their `self::` and `super::` paths are not the file's. */
   let inlineModules = 0;
 
   const spell = (from: number, to: number): string => text.slice(tokens[from].from, tokens[to - 1].to).replace(/\s+/g, ' ').trim();
-  const addType = (into: Map<string, Set<string>>, name: string, type: string | undefined): void => {
-    if (!type) return;
-    const set = into.get(name) ?? new Set<string>();
-    set.add(type);
-    into.set(name, set);
+  /** A type path as the resolver may read it: a module path written inside an inline `mod` is not the file's. */
+  const fixType = (path: string[] | undefined): string[] | undefined => (path && !(inlineModules > 0 && path.length > 1) ? path : undefined);
+  const addField = (struct: string, field: string, type: string[] | undefined): void => {
+    const fields = structFields.get(struct) ?? new Map<string, string[] | null>();
+    structFields.set(struct, fields);
+    const t = fixType(type) ?? null;
+    if (!fields.has(field)) { fields.set(field, t); return; }
+    const prior = fields.get(field);
+    if (!(prior && t && prior.join('::') === t.join('::'))) fields.set(field, null);
   };
 
   /** The index just past the `>` closing the `<` at `open`. */
@@ -258,30 +283,36 @@ export function readRust(text: string): RustFacts {
     return open + 1;
   };
 
-  /** The class a type names, read as a field's declared type is: wrappers and references taken through. */
-  const typeHead = (from: number, to: number): string | undefined => {
+  /** The path of the class a type names, read as a field's declared type is: wrappers and references taken through, a module path kept. */
+  const typePath = (from: number, to: number): string[] | undefined => {
     let i = from;
     while (i < to && (isP(i, '&') || isP(i, '*') || tokens[i].k === 'life' || isId(i, 'mut') || isId(i, 'const'))) i++;
     if (isId(i, 'dyn') || isId(i, 'impl')) i++;
     if (i >= to || tokens[i].k !== 'id') return undefined;
-    let name = tokens[i].t;
+    const path = [tokens[i].t];
     let j = i + 1;
-    // A path: the last segment before any generics.
-    while (isP(j, '::') && j + 1 < to && tokens[j + 1].k === 'id') { name = tokens[j + 1].t; j += 2; }
+    // A path: every segment before any generics.
+    while (isP(j, '::') && j + 1 < to && tokens[j + 1].k === 'id') { path.push(tokens[j + 1].t); j += 2; }
+    const name = path[path.length - 1];
     if (isP(j, '<')) {
       if (TYPE_WRAPPERS.has(name)) {
         const end = endOfAngles(j, to);
-        return typeHead(j + 1, Math.min(end - 1, to));
+        return typePath(j + 1, Math.min(end - 1, to));
       }
     } else if (j < to && !isP(j, ',') && !isP(j, '+')) {
       // Anything else after the head (an array, a tuple, a function) is no single class.
       if (!(tokens[j].k === 'p' && (tokens[j].t === ')' || tokens[j].t === '>' || tokens[j].t === ';'))) return undefined;
     }
-    return /^[A-Za-z_]\w*$/.test(name) ? name : undefined;
+    return path.every(s => /^[A-Za-z_]\w*$/.test(s)) ? path : undefined;
+  };
+  /** The class a type names: the last segment of its path. */
+  const typeHead = (from: number, to: number): string | undefined => {
+    const path = typePath(from, to);
+    return path?.[path.length - 1];
   };
 
   /** `use` declarations: each local name with the module it came from. */
-  const readUse = (from: number, to: number): void => {
+  const readUse = (from: number, to: number, into: Map<string, ImportBindingFact> = importBindings): void => {
     const bind = (path: string[], local: string | undefined): void => {
       const whole = path[path.length - 1] === 'self' ? path.slice(0, -1) : path;
       if (inlineModules > 0 && (whole[0] === 'self' || whole[0] === 'super')) return;
@@ -294,7 +325,7 @@ export function readRust(text: string): RustFacts {
         ? { from: whole.join('::'), namespace: true }
         : { from: modulePath.join('::') || imported };
       if (name !== imported) fact.imported = imported;
-      importBindings.set(name, fact);
+      into.set(name, fact);
       imports.add(whole.join('::'));
     };
     const tree = (a: number, b: number, prefix: string[]): void => {
@@ -321,7 +352,7 @@ export function readRust(text: string): RustFacts {
   };
 
   /** The parameters of a signature `( … )`, `self` set aside. */
-  const readParams = (open: number, close: number): ParameterFact[] => {
+  const readParams = (open: number, close: number, scope: Map<string, string[]>): ParameterFact[] => {
     const out: ParameterFact[] = [];
     let start = open + 1;
     for (let k = open + 1; k <= close; k++) {
@@ -344,7 +375,8 @@ export function readRust(text: string): RustFacts {
             const name = plain ? words[words.length - 1] : undefined;
             const type = colon >= 0 ? spell(colon + 1, k) : undefined;
             out.push({ ...(name ? { name } : {}), ...(type ? { type } : {}), optional: false });
-            if (name && colon >= 0) addType(localTypes, name, typeHead(colon + 1, k));
+            const declared = name && colon >= 0 ? fixType(typePath(colon + 1, k)) : undefined;
+            if (name && declared) scope.set(name, declared);
           }
         }
         start = k + 1;
@@ -371,8 +403,10 @@ export function readRust(text: string): RustFacts {
     if (isP(i, '<')) i = endOfAngles(i, N);
     if (!isP(i, '(')) return at + 2;
     const paramsClose = closeOf(i);
-    const params = readParams(i, paramsClose);
+    const scope = new Map<string, string[]>();
+    const params = readParams(i, paramsClose, scope);
     i = paramsClose + 1;
+    const returnsFrom = i;
     // The return type and where clause, up to the body or the end of a bodyless declaration.
     while (i < N && !isP(i, '{') && !isP(i, ';')) {
       if (tokens[i].k === 'p' && (tokens[i].t === '(' || tokens[i].t === '[') && match[i] > i) i = match[i];
@@ -381,6 +415,8 @@ export function readRust(text: string): RustFacts {
     if (i >= N || isP(i, ';')) return i + 1;
     const bodyClose = closeOf(i);
     const body: FunctionBodyFact = { sites: [], ...(container !== undefined ? { container } : nested ? { nested: true } : {}) };
+    const returns = returnKind(returnsFrom, i, container);
+    if (returns) body.returnsSelf = returns;
     const list = functionBodies.get(name) ?? [];
     list.push(body);
     functionBodies.set(name, list);
@@ -388,8 +424,33 @@ export function readRust(text: string): RustFacts {
     sigs.push(params);
     functionParams.set(name, sigs);
     if (isAsyncFn(at)) asyncFunctions.push(name);
-    readBody(i, bodyClose, body, container);
+    readBody(i, bodyClose, body, container, scope);
     return bodyClose + 1;
+  };
+
+  /** How a fn in an impl for `container` returns its own type: `-> Self`, `Result<Self, _>`, `Option<Self>`. */
+  const returnKind = (from: number, to: number, container: string | undefined): FunctionBodyFact['returnsSelf'] => {
+    if (container === undefined) return undefined;
+    let a = -1;
+    for (let k = from; k < to; k++) if (isP(k, '->')) { a = k + 1; break; }
+    if (a < 0) return undefined;
+    let end = to;
+    for (let k = a; k < to; k++) if (isId(k, 'where')) { end = k; break; }
+    const isSelf = (x: number, y: number): boolean => y === x + 1 && tokens[x].k === 'id' && (tokens[x].t === 'Self' || tokens[x].t === container);
+    if (isSelf(a, end)) return 'plain';
+    let k = a;
+    while (k < end && (tokens[k].k === 'id' || isP(k, '::'))) k++;
+    if (k === a || !isP(k, '<')) return undefined;
+    const wrapper = tokens[k - 1].t;
+    if (wrapper !== 'Result' && wrapper !== 'Option') return undefined;
+    const close = endOfAngles(k, end);
+    if (close !== end) return undefined;
+    let e = k + 1;
+    for (; e < close - 1; e++) {
+      if (isP(e, '<')) { e = endOfAngles(e, close) - 1; continue; }
+      if (isP(e, ',')) break;
+    }
+    return isSelf(k + 1, e) ? (wrapper === 'Result' ? 'result' : 'option') : undefined;
   };
 
   /** The type an `impl` header is for: `impl<T> Trait for Type<T> where …` and `impl Type`. */
@@ -434,7 +495,7 @@ export function readRust(text: string): RustFacts {
         let s = start;
         while (isP(s, '#') && isP(s + 1, '[')) s = closeOf(s + 1) + 1;
         if (isId(s, 'pub')) { s++; if (isP(s, '(')) s = closeOf(s) + 1; }
-        if (tokens[s]?.k === 'id' && isP(s + 1, ':') && k > s + 2) addType(fieldTypes, tokens[s].t, typeHead(s + 2, k));
+        if (tokens[s]?.k === 'id' && isP(s + 1, ':') && k > s + 2) addField(tokens[at + 1].t, tokens[s].t, typePath(s + 2, k));
         start = k + 1;
       }
     }
@@ -516,7 +577,67 @@ export function readRust(text: string): RustFacts {
   };
 
   /** The call sites of one function body, with how each writing of a site runs. */
-  const readBody = (open: number, close: number, body: FunctionBodyFact, container: string | undefined): void => {
+  const readBody = (open: number, close: number, body: FunctionBodyFact, container: string | undefined, params: Map<string, string[]>): void => {
+    /** What each local name is, from where its statement ends: a later `let` shadows an earlier one, an unknown type clears it. */
+    type Typed = { from: number; type: string[] | undefined; inferredBy?: { fn: string; unwrap: boolean }; fromField?: string };
+    const scope = new Map<string, Typed[]>();
+    for (const [name, type] of params) scope.set(name, [{ from: open, type }]);
+    const localUses = new Map<string, ImportBindingFact>();
+    const typeOfLocal = (name: string, at: number): Typed | undefined => {
+      const list = scope.get(name);
+      if (!list) return undefined;
+      for (let k = list.length - 1; k >= 0; k--) if (list[k].from <= at) return list[k];
+      return undefined;
+    };
+    /** The index of the `;` ending the statement that continues at `from`. */
+    const endOfStatement = (from: number): number => {
+      for (let m = from; m < close; m++) {
+        if (tokens[m].k === 'p' && (tokens[m].t === '(' || tokens[m].t === '[' || tokens[m].t === '{') && match[m] > m) { m = match[m]; continue; }
+        if (isP(m, ';')) return m;
+      }
+      return close;
+    };
+    /** The type a `let` initializer settles: `Type { … }`, `Type::new(…)`, `Type::default()`, `Type::f(…)` — and nothing else. */
+    const inferred = (a: number, end: number): Omit<Typed, 'from'> | undefined => {
+      // `self.field.clone()`, `Arc::clone(&self.field)`, `Rc::clone(&self.field)`: the field's type, read once the structs are.
+      if (container !== undefined) {
+        if (isId(a, 'self') && isP(a + 1, '.') && tokens[a + 2]?.k === 'id' && isP(a + 3, '.') && isId(a + 4, 'clone') && isP(a + 5, '(') && isP(a + 6, ')') && a + 7 === end) {
+          return { type: undefined, fromField: tokens[a + 2].t };
+        }
+        if ((isId(a, 'Arc') || isId(a, 'Rc')) && isP(a + 1, '::') && isId(a + 2, 'clone') && isP(a + 3, '(') && isP(a + 4, '&') && isId(a + 5, 'self') && isP(a + 6, '.')
+          && tokens[a + 7]?.k === 'id' && isP(a + 8, ')') && a + 9 === end) {
+          return { type: undefined, fromField: tokens[a + 7].t };
+        }
+      }
+      const path: string[] = [];
+      let k = a;
+      while (k < end && tokens[k].k === 'id') {
+        path.push(tokens[k].t);
+        if (isP(k + 1, '::') && tokens[k + 2]?.k === 'id') k += 2; else { k++; break; }
+      }
+      if (path.length === 0) return undefined;
+      const selfFixed = (p: string[]): string[] | undefined => fixType(p[0] === 'Self' ? (container !== undefined ? [container, ...p.slice(1)] : undefined) : p);
+      if (isP(k, '{')) {
+        if (!/^[A-Z]/.test(path[path.length - 1]) || closeOf(k) + 1 !== end) return undefined;
+        const type = selfFixed(path);
+        return type ? { type } : undefined;
+      }
+      if (isP(k, '(') && path.length >= 2) {
+        const fn = path[path.length - 1];
+        const named = path.slice(0, -1);
+        if (!/^[a-z_]/.test(fn) || !/^[A-Z]/.test(named[named.length - 1])) return undefined;
+        let e = closeOf(k) + 1;
+        let unwrap = false;
+        if (isP(e, '.') && isId(e + 1, 'await')) e += 2;
+        if (isP(e, '?')) { unwrap = true; e++; }
+        if (e !== end) return undefined;
+        const type = selfFixed(named);
+        if (!type) return undefined;
+        return fn === 'new' || fn === 'default' ? { type } : { type, inferredBy: { fn, unwrap } };
+      }
+      return undefined;
+    };
+
     const writings = new Map<CallSiteFact, { awaited: boolean; neutral: boolean; guarded: boolean; macro?: boolean }[]>();
     const byKey = new Map<string, CallSiteFact>();
 
@@ -562,15 +683,34 @@ export function readRust(text: string): RustFacts {
       // `let [mut] name: Type`: the declared type of a local, read as a parameter's is.
       if (tok.t === 'let' && !tok.raw) {
         const n = isId(i + 1, 'mut') ? i + 2 : i + 1;
-        if (tokens[n]?.k === 'id' && isP(n + 1, ':')) {
-          let e = n + 2;
-          while (e < close && !isP(e, '=') && !isP(e, ';')) {
-            if (isP(e, '<')) { e = endOfAngles(e, close); continue; }
-            if (tokens[e].k === 'p' && (tokens[e].t === '(' || tokens[e].t === '[') && match[e] > e) e = match[e];
-            e++;
+        if (tokens[n]?.k === 'id' && (isP(n + 1, ':') || isP(n + 1, '=') || isP(n + 1, ';'))) {
+          const stmtEnd = endOfStatement(n + 1);
+          let entry: Omit<Typed, 'from'> = { type: undefined };
+          if (isP(n + 1, ':')) {
+            let e = n + 2;
+            while (e < stmtEnd && !isP(e, '=')) {
+              if (isP(e, '<')) { e = endOfAngles(e, close); continue; }
+              if (tokens[e].k === 'p' && (tokens[e].t === '(' || tokens[e].t === '[') && match[e] > e) e = match[e];
+              e++;
+            }
+            const declared = fixType(typePath(n + 2, e));
+            const selfFixed = declared?.[0] === 'Self' ? (container !== undefined ? [container, ...declared.slice(1)] : undefined) : declared;
+            entry = { type: selfFixed };
+          } else if (isP(n + 1, '=')) {
+            entry = inferred(n + 2, stmtEnd) ?? { type: undefined };
           }
-          addType(localTypes, tokens[n].t, typeHead(n + 2, e));
+          const list = scope.get(tokens[n].t) ?? [];
+          list.push({ from: stmtEnd, ...entry });
+          scope.set(tokens[n].t, list);
         }
+      }
+      // A `use` written in the body binds within this function only.
+      if (tok.t === 'use' && !tok.raw && (i === open + 1 || isP(i - 1, ';') || isP(i - 1, '{') || isP(i - 1, '}') || isP(i - 1, ']'))) {
+        let end = i + 1;
+        while (end < close && !isP(end, ';')) { if (isP(end, '{')) end = closeOf(end); end++; }
+        readUse(i + 1, end, localUses);
+        i = end;
+        continue;
       }
       if (NOT_A_CALL.has(tok.t) && !tok.raw) continue;
       // The open paren of the call: directly after the name, or after a turbofish.
@@ -597,8 +737,15 @@ export function readRust(text: string): RustFacts {
           site = chain.length === 1 ? { name, member: true, enclosingClass: container }
             : chain.length === 2 ? { name, member: true, field: chain[1] }
               : { name, member: true, receiverPath: ['this', ...chain.slice(1)] };
+          if (chain.length === 2) deferredFields.push({ site, container, field: chain[1] });
         } else if (chain.length === 1) {
           site = { name, member: true, via: chain[0] };
+          const typed = typeOfLocal(chain[0], i);
+          if (typed?.fromField && container !== undefined) deferredFields.push({ site, container, field: typed.fromField });
+          if (typed?.type) {
+            site.receiverType = typed.type;
+            if (typed.inferredBy) site.inferredBy = typed.inferredBy;
+          }
         } else {
           site = { name, member: true, receiverPath: chain };
         }
@@ -622,8 +769,15 @@ export function readRust(text: string): RustFacts {
         const head = path[path.length - 1];
         if (unresolved || head === undefined) site = { name, member: false };
         else if (head === 'Self' && container !== undefined) site = { name, member: true, enclosingClass: container };
-        else if (/^[A-Z]/.test(head)) site = { name, member: true, via: head };
-        else site = { name, member: false };
+        else if (/^[A-Z]/.test(head)) {
+          site = { name, member: true, via: head };
+          const written = path.length > 1 && path[0] !== 'Self' ? fixType(path) : undefined;
+          if (written) site.receiverType = written;
+        } else {
+          site = { name, member: false };
+          const written = inlineModules === 0 ? path : undefined;
+          if (written) site.modulePath = written;
+        }
       } else {
         site = { name, member: false };
       }
@@ -658,6 +812,7 @@ export function readRust(text: string): RustFacts {
       record(site, { awaited, neutral, guarded });
     }
 
+    if (localUses.size > 0) body.importBindings = Object.fromEntries(localUses);
     for (const [site, list] of writings) {
       const have = list.filter(w => w.awaited).length;
       const neutrals = list.filter(w => w.neutral).length;
@@ -726,32 +881,19 @@ export function readRust(text: string): RustFacts {
 
   walkItems(0, N, undefined);
 
-  // Each name's bodies, with the sites of each, and the union per name with the manner shares merged.
-  const functionCallSites: Record<string, CallSiteFact[]> = {};
-  for (const [name, bodies] of functionBodies) {
-    const seen = new Map<string, CallSiteFact>();
-    for (const body of bodies) {
-      for (const site of body.sites) {
-        const key = JSON.stringify({ ...site, awaited: undefined, guarded: undefined });
-        const prior = seen.get(key);
-        if (!prior) { seen.set(key, { ...site }); continue; }
-        const awaited = mergeShares(prior.awaited, site.awaited);
-        const guarded = mergeShares(prior.guarded, site.guarded);
-        const { awaited: _a, guarded: _g, ...rest } = prior;
-        seen.set(key, { ...rest, ...(awaited ? { awaited } : {}), ...(guarded ? { guarded } : {}) });
-      }
-    }
-    functionCallSites[name] = [...seen.values()];
+  // `self.field.f()`: the type the field has in the struct the method is implemented for, and in no other.
+  for (const { site, container, field } of deferredFields) {
+    const declared = structFields.get(container)?.get(field);
+    if (declared) site.receiverType = declared;
   }
 
+  const bodiesByName = Object.fromEntries(functionBodies);
   return {
     functionParams: Object.fromEntries(functionParams),
     asyncFunctions,
-    functionBodies: Object.fromEntries(functionBodies),
-    functionCallSites,
+    functionBodies: bodiesByName,
+    functionCallSites: unionCallSites(bodiesByName),
     importBindings: Object.fromEntries(importBindings),
-    fieldTypes: Object.fromEntries([...fieldTypes].map(([k, v]) => [k, [...v]])),
-    localTypes: Object.fromEntries([...localTypes].map(([k, v]) => [k, [...v]])),
     imports: [...imports],
     reads: RUST_READS,
   };

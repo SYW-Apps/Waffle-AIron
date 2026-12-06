@@ -492,6 +492,8 @@ export function declaredLandings(
     if (binding) return resolve(binding.from);
     return code.declarationsAt(file).has(typeName) ? [file] : [];
   };
+  // Rust: a site the module resolver settled — a module path, a receiver's full type path, a function-local `use` — lands where it says.
+  if (site.lands !== undefined) return site.lands;
   if (!site.member) return resolve(importBindingOf(facts, site.name)?.from);
   if (site.enclosingClass) return [file];
   if (site.field) return fieldTypesOf(facts, site.field).flatMap(throughType);
@@ -980,8 +982,9 @@ export const callConformanceRule: SddRule = {
           if (importBindingOf(facts, site.name) || parameterNames.has(site.name) || localTypesOf(facts, site.name).length > 0) return undefined;
           return bodies[0].container === undefined && !bodies[0].nested ? own : undefined;
         }
-        const typed = site.field ? fieldTypesOf(facts, site.field)
-          : site.via && !importBindingOf(facts, site.via)?.namespace ? localTypesOf(facts, site.via) : [];
+        const typed = site.receiverType ? [site.receiverType[site.receiverType.length - 1]]
+          : site.field ? fieldTypesOf(facts, site.field)
+            : site.via && !importBindingOf(facts, site.via)?.namespace ? localTypesOf(facts, site.via) : [];
         return typed.some(name => !importBindingOf(facts, name) && code.declarationsAt(here).has(name) && bodies[0].container === name) ? own : undefined;
       };
       for (const site of sites) {

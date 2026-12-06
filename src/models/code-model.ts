@@ -145,6 +145,34 @@ export interface CallSiteFact {
    */
   receiverPath?: string[];
   /**
+   * Rust: the module path a lowercase-first path call was written with —
+   * `util::helpers::run()` → ["util", "helpers"]. Resolved to the module file
+   * declaring the function, by the module resolver, into `lands`.
+   */
+  modulePath?: string[];
+  /**
+   * Rust: the full type path the receiver is — declared (a parameter, a let, the
+   * field of the struct the method is implemented for) or settled by a
+   * constructor initializer — with wrappers read through
+   * (`Arc<dyn crate::ports::Store>` → ["crate", "ports", "Store"]). A
+   * `Type::f()` call written with a module path carries it too.
+   */
+  receiverType?: string[];
+  /**
+   * Rust: the receiver's type was settled by `Type::fn(…)` rather than by a
+   * constructor the language names (`new`, `default`, a struct literal): kept
+   * only where `fn` is declared in Type's own impl to return it — `unwrap` when
+   * the call is followed by `?`, so a `Result`/`Option` of it.
+   */
+  inferredBy?: { fn: string; unwrap: boolean };
+  /**
+   * Rust: the files (project-relative) this site lands in, resolved from its
+   * receiver type, its module path or a function-local `use`, where the file
+   * says so; empty where it says and nothing resolves. Absent: nothing was
+   * resolved here, and the file-level reading stands.
+   */
+  lands?: string[];
+  /**
    * The file this site was READ in, set only when it is not the file these
    * facts describe — a pure re-export barrel carries the sites of the function
    * it publishes. A carried site's bare names and receivers resolve in that
@@ -199,6 +227,10 @@ export interface FunctionBodyFact {
   nested?: boolean;
   /** The call sites written inside this body alone. */
   sites: CallSiteFact[];
+  /** Rust: how a fn in an impl returns its own type — `-> Self`/`-> Type` ('plain'), `Result<Self, _>` or `Option<Self>`. */
+  returnsSelf?: 'plain' | 'result' | 'option';
+  /** Rust: `use` items written inside this body, binding within it only. */
+  importBindings?: Record<string, ImportBindingFact>;
 }
 
 /**

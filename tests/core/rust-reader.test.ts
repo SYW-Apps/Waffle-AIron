@@ -69,7 +69,13 @@ describe('Rust fns and their keys', () => {
   });
   it('reads parameters with self set aside, and struct field types through wrappers', () => {
     expect(facts.functionParams.run).toEqual([[{ name: 'id', type: '&str', optional: false }]]);
-    expect(facts.fieldTypes).toEqual({ store: ['Store'], n: ['u32'] });
+    // field types are kept per struct and read at each `self.field` call, never as a file-wide name
+    expect(facts.fieldTypes).toBeUndefined();
+    const via = readRust('struct Svc { store: Arc<Store>, n: u32 }\nimpl Svc { fn f(&self) { self.store.go(); self.n.go(); } }');
+    expect(via.functionBodies.f[0].sites).toEqual([
+      { name: 'go', member: true, field: 'store', receiverType: ['Store'] },
+      { name: 'go', member: true, field: 'n', receiverType: ['u32'] },
+    ]);
   });
   it('binds each use with its local name', () => {
     const uses = readRust('use a::b::{C, D as E, f::g};\nuse x::y as z;\nuse m::n::{self, O};');
@@ -92,7 +98,7 @@ describe('Rust call sites by receiver shape', () => {
   it('reads bare, path and type-associated calls', () => {
     expect(sitesOf('free(); a::b::path(); Store::new(); Self::own(); Vec::<u8>::with_capacity(1);')).toEqual([
       { name: 'free', member: false },
-      { name: 'path', member: false },
+      { name: 'path', member: false, modulePath: ['a', 'b'] },
       { name: 'new', member: true, via: 'Store' },
       { name: 'own', member: true, enclosingClass: 'Svc' },
       { name: 'with_capacity', member: true, via: 'Vec' },
@@ -330,5 +336,108 @@ describe('Rust manner', () => {
       '        route_id\n    }\n\n    async fn persist(&self, p: &str, r: &str) {\n        self.store.record(p, r).await;\n    }\n}',
     );
     expect(found(tree)).toEqual(['CALL_MANNER_UNJUDGED']);
+  });
+});
+
+describe('Rust reader: scoped types, inferred lets, module paths, local uses', () => {
+  const body = (text: string, fn = 'f'): { sites: Array<Record<string, unknown>>; body: ReturnType<typeof readRust>['functionBodies'][string][number] } => {
+    const b = readRust(text).functionBodies[fn][0];
+    return { sites: b.sites.map(({ awaited: _a, guarded: _g, ...s }) => s), body: b };
+  };
+
+  it('records the module path of a lowercase-first path call', () => {
+    expect(body('fn f() { util::run(); crate::a::b::go(); self::helper(); std::mem::swap(a, b); }').sites).toEqual([
+      { name: 'run', member: false, modulePath: ['util'] },
+      { name: 'go', member: false, modulePath: ['crate', 'a', 'b'] },
+      { name: 'helper', member: false, modulePath: ['self'] },
+      { name: 'swap', member: false, modulePath: ['std', 'mem'] },
+    ]);
+  });
+  it('records the full path of a type written with a module path, wrappers read through', () => {
+    const read = body('fn f(a: Arc<dyn crate::ports::Store>, b: Box<self::x::Y>, c: &super::Z, d: Option<Rc<Plain>>) { a.p(); b.q(); c.r(); d.s(); }').sites;
+    expect(read.map(s => s.receiverType)).toEqual([['crate', 'ports', 'Store'], ['self', 'x', 'Y'], ['super', 'Z'], ['Plain']]);
+    expect(body('fn f() { crate::m::Type::build(); }').sites[0]).toEqual({ name: 'build', member: true, via: 'Type', receiverType: ['crate', 'm', 'Type'] });
+  });
+  it('infers a let from a constructor of a named type, and only from those', () => {
+    const read = body([
+      'fn f() {',
+      '  let a = Type::new(1); a.m();',
+      '  let b = Type::default(); b.m();',
+      '  let c = Type { x: 1 }; c.m();',
+      '  let d = Type::open(2)?; d.m();',
+      '  let e = Type::open(2).await?; e.m();',
+      '  let g = other(); g.m();',
+      '  let h = Type::new(1).build(); h.m();',
+      '  let i = Type::open(1); i.m();',
+      '}',
+    ].join('\n')).sites.filter(s => s.name === 'm');
+    expect(read.map(s => [s.via, s.receiverType, s.inferredBy])).toEqual([
+      ['a', ['Type'], undefined],
+      ['b', ['Type'], undefined],
+      ['c', ['Type'], undefined],
+      ['d', ['Type'], { fn: 'open', unwrap: true }],
+      ['e', ['Type'], { fn: 'open', unwrap: true }],
+      ['g', undefined, undefined],
+      ['h', undefined, undefined],
+      ['i', ['Type'], { fn: 'open', unwrap: false }],
+    ]);
+  });
+  it('types a let from a clone of a field of the struct the method is implemented for', () => {
+    const read = readRust([
+      'struct Svc { host: Arc<dyn crate::ports::Host>, other: Rc<Other> }',
+      'struct Elsewhere { host: Arc<Wrong> }',
+      'impl Svc { fn f(&self) {',
+      '  let a = self.host.clone(); a.m();',
+      '  let b = Arc::clone(&self.host); b.m();',
+      '  let c = Rc::clone(&self.other); c.m();',
+      '  let d = self.host.clone().build(); d.m();',
+      '  let e = self.nope.clone(); e.m();',
+      '} }',
+    ].join('\n')).functionBodies.f[0].sites.filter(s => s.name === 'm');
+    expect(read.map(s => [s.via, s.receiverType])).toEqual([
+      ['a', ['crate', 'ports', 'Host']],
+      ['b', ['crate', 'ports', 'Host']],
+      ['c', ['Other']],
+      ['d', undefined],
+      ['e', undefined],
+    ]);
+  });
+  it('reads how an impl fn returns its own type', () => {
+    const f = readRust([
+      'impl Type {',
+      '  fn a() -> Self {} fn b() -> Type {} fn c() -> Result<Self, E> {} fn d() -> anyhow::Result<Type> {} fn e() -> Option<Self> {}',
+      '  fn n() -> u32 {} fn o() -> Result<u32, Self> {} fn p() -> Vec<Self> {}',
+      '}',
+    ].join('\n')).functionBodies;
+    const kind = (n: string): unknown => f[n][0].returnsSelf;
+    expect(['a', 'b', 'c', 'd', 'e', 'n', 'o', 'p'].map(kind)).toEqual(['plain', 'plain', 'result', 'result', 'option', undefined, undefined, undefined]);
+  });
+  it('keeps field types per struct and parameter and let types per function', () => {
+    const read = readRust([
+      'struct A { store: Arc<StoreA> }',
+      'struct B { store: Arc<StoreB> }',
+      'impl A { fn a(&self) { self.store.put(); } }',
+      'impl B { fn b(&self) { self.store.put(); } }',
+      'fn one(x: One) { x.go(); }',
+      'fn two(x: Two) { x.go(); let y: Three = make(); y.go(); }',
+      'fn shadow(x: One) { let x = other(); x.go(); }',
+    ].join('\n'));
+    const types = (fn: string): unknown[] => read.functionBodies[fn][0].sites.filter(s => s.name !== 'make' && s.name !== 'other').map(s => s.receiverType);
+    expect(types('a')).toEqual([['StoreA']]);
+    expect(types('b')).toEqual([['StoreB']]);
+    expect(types('one')).toEqual([['One']]);
+    expect(types('two')).toEqual([['Two'], ['Three']]);
+    expect(types('shadow')).toEqual([undefined]);
+    expect(read.fieldTypes).toBeUndefined();
+    expect(read.localTypes).toBeUndefined();
+  });
+  it('binds a use written in a fn body within that fn only', () => {
+    const read = readRust('use a::top;\nfn f() { use crate::util::{run, other as o}; run(); }\nfn g() { run(); }');
+    expect(read.functionBodies.f[0].importBindings).toEqual({
+      run: { from: 'crate::util::run', namespace: true },
+      o: { from: 'crate::util::other', namespace: true, imported: 'other' },
+    });
+    expect(read.functionBodies.g[0].importBindings).toBeUndefined();
+    expect(Object.keys(read.importBindings)).toEqual(['top']);
   });
 });

@@ -246,3 +246,147 @@ describe('Rust manner is judged where the landing settles', () => {
     expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await?;']), CAUGHT, { detail: 'full', crate: false }))).toEqual(['CALL_MANNER_UNJUDGED']);
   });
 });
+
+// ---- site landings: module paths, inferred lets, typed paths, scoping, #[path], local uses ----
+
+/** A throwaway crate: its files are written under the project root, and each Rust file read and resolved as the analysis does. */
+function crateOf(name: string, files: Record<string, string>): Record<string, SourceFileFacts> {
+  const all: Record<string, string> = { 'Cargo.toml': `[package]\nname = "${name}"\nversion = "0.1.0"\n`, ...files };
+  const facts: Record<string, SourceFileFacts> = {};
+  for (const [file, text] of Object.entries(all)) {
+    const abs = path.join(root, name, file);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text);
+    if (!file.endsWith('.rs')) continue;
+    const names = [...text.matchAll(/\b(?:struct|fn|trait|enum)\s+(\w+)/g)].map(m => m[1]);
+    facts[file] = { path: `${name}/${file}`, status: 'analyzed', declaredNames: names, exportedNames: [], ...readRust(text) } as unknown as SourceFileFacts;
+  }
+  resolveRustBindings(root, Object.values(facts));
+  return facts;
+}
+
+/** Where each call of the fn lands, by "receiver.name" — the files with the crate folder taken off. */
+function landsOf(facts: SourceFileFacts, fn: string, crate: string): Record<string, string[] | undefined> {
+  const out: Record<string, string[] | undefined> = {};
+  for (const site of facts.functionBodies![fn][0].sites) {
+    const key = `${site.via ?? site.field ?? (site.modulePath ? site.modulePath.join('::') : '')}.${site.name}`;
+    out[key] = site.lands?.map(l => l.slice(crate.length + 1));
+  }
+  return out;
+}
+
+describe('Rust call sites land through what the code writes', () => {
+  it('lands module::f() on the module file declaring f: declared with mod, bound with use, or crate/self/super', () => {
+    const c = crateOf('land_mod', {
+      'src/lib.rs': 'mod util;\nmod engine;\nmod helpers { }\n',
+      'src/util.rs': 'pub fn run() {}\npub fn other() {}\n',
+      'src/engine.rs': 'use crate::util as u;\nfn f() { u::run(); crate::util::other(); self::g(); super::util::run(); nothere::run(); std::mem::swap(a, b); }\nfn g() {}\n',
+    });
+    expect(landsOf(c['src/engine.rs'], 'f', 'land_mod')).toEqual({
+      'u.run': ['src/util.rs'],
+      'crate::util.other': ['src/util.rs'],
+      'self.g': ['src/engine.rs'],
+      'super::util.run': ['src/util.rs'],
+      'nothere.run': [],
+      'std::mem.swap': [],
+    });
+  });
+
+  it('infers a let from Type::new, Type::default, a Type literal, or Type::f declared in its impl to return it', () => {
+    const c = crateOf('land_let', {
+      'src/lib.rs': 'mod store;\nmod svc;\n',
+      'src/store.rs': [
+        'pub struct Store;',
+        'impl Store {',
+        '  pub fn new() -> Self { Store }',
+        '  pub fn open() -> Result<Self, E> { Ok(Store) }',
+        '  pub fn find() -> Option<Self> { None }',
+        '  pub fn make() -> Store { Store }',
+        '  pub fn count() -> u32 { 0 }',
+        '}',
+        'impl Default for Store { fn default() -> Self { Store } }',
+      ].join('\n'),
+      'src/svc.rs': [
+        'use crate::store::Store;',
+        'fn f() {',
+        '  let a = Store::new(); a.p1();',
+        '  let b = Store::default(); b.p2();',
+        '  let c = Store { }; c.p3();',
+        '  let d = Store::open()?; d.p4();',
+        '  let e = Store::find()?; e.p5();',
+        '  let g = Store::make(); g.p6();',
+        '  let h = Store::count(); h.p7();',
+        '  let i = Store::open(); i.p8();',
+        '  let j = Store::make()?; j.p9();',
+        '}',
+      ].join('\n'),
+    });
+    const landed = landsOf(c['src/svc.rs'], 'f', 'land_let');
+    const store = ['src/store.rs'];
+    expect(['a.p1', 'b.p2', 'c.p3', 'd.p4', 'e.p5', 'g.p6'].map(k => landed[k])).toEqual(Array(6).fill(store));
+    // count() is no constructor, a Result without `?` is no Store, and `?` on a plain Self is no unwrap: nothing is guessed
+    expect(['h.p7', 'i.p8', 'j.p9'].map(k => landed[k])).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('resolves a module path written inside a type: Arc<dyn crate::ports::Store>, Box<self::x::Y>, super::Z', () => {
+    const c = crateOf('land_ty', {
+      'src/lib.rs': 'mod ports;\nmod svc;\npub struct Z;\n',
+      'src/ports.rs': 'pub trait Store { fn put(&self); }\n',
+      'src/svc.rs': 'mod x;\nfn f(a: Arc<dyn crate::ports::Store>, b: Box<self::x::Y>, c: &super::Z, d: Nowhere::Thing) { a.put(); b.go(); c.use_it(); d.nope(); }\n',
+      'src/svc/x.rs': 'pub struct Y;\n',
+    });
+    expect(landsOf(c['src/svc.rs'], 'f', 'land_ty')).toEqual({
+      'a.put': ['src/ports.rs'],
+      'b.go': ['src/svc/x.rs'],
+      'c.use_it': ['src/lib.rs'],
+      'd.nope': [],
+    });
+  });
+
+  it('lands each method on its own struct field and each fn on its own parameter, with no file-wide name', () => {
+    const c = crateOf('land_scope', {
+      'src/lib.rs': 'mod a_store;\nmod b_store;\nmod svc;\n',
+      'src/a_store.rs': 'pub struct StoreA;\n',
+      'src/b_store.rs': 'pub struct StoreB;\n',
+      'src/svc.rs': [
+        'use crate::a_store::StoreA;',
+        'use crate::b_store::StoreB;',
+        'struct A { store: Arc<StoreA> }',
+        'struct B { store: Arc<StoreB> }',
+        'impl A { fn a(&self) { self.store.put(); } }',
+        'impl B { fn b(&self) { self.store.put(); } }',
+        'fn one(x: StoreA) { x.go(); }',
+        'fn two(x: StoreB) { x.go(); }',
+      ].join('\n'),
+    });
+    const svc = c['src/svc.rs'];
+    expect(landsOf(svc, 'a', 'land_scope')).toEqual({ 'store.put': ['src/a_store.rs'] });
+    expect(landsOf(svc, 'b', 'land_scope')).toEqual({ 'store.put': ['src/b_store.rs'] });
+    expect(landsOf(svc, 'one', 'land_scope')).toEqual({ 'x.go': ['src/a_store.rs'] });
+    expect(landsOf(svc, 'two', 'land_scope')).toEqual({ 'x.go': ['src/b_store.rs'] });
+  });
+
+  it('gives self:: and super:: from a #[path] file the module position the attribute places it at', () => {
+    const c = crateOf('land_path', {
+      'src/lib.rs': '#[path = "elsewhere/real.rs"]\nmod placed;\nmod sibling;\n',
+      'src/sibling.rs': 'pub struct Thing;\npub fn assist() {}\n',
+      'src/elsewhere/real.rs': 'mod kid;\nuse super::sibling::Thing;\nuse self::kid::Kid;\nfn f() { super::sibling::assist(); self::kid::own(); }\n',
+      'src/elsewhere/kid.rs': 'pub struct Kid;\npub fn own() {}\n',
+    });
+    const real = c['src/elsewhere/real.rs'];
+    expect(real.importBindings!.Thing.from).toBe('land_path/src/sibling.rs');
+    expect(real.importBindings!.Kid.from).toBe('land_path/src/elsewhere/kid.rs');
+    expect(landsOf(real, 'f', 'land_path')).toEqual({ 'super::sibling.assist': ['src/sibling.rs'], 'self::kid.own': ['src/elsewhere/kid.rs'] });
+  });
+
+  it('binds a use written in a fn body within that fn only', () => {
+    const c = crateOf('land_use', {
+      'src/lib.rs': 'mod util;\nmod svc;\n',
+      'src/util.rs': 'pub fn run() {}\npub struct Tool;\n',
+      'src/svc.rs': 'fn f() { use crate::util::{run, Tool}; run(); Tool::make(); }\nfn g() { run(); Tool::make(); }\n',
+    });
+    expect(landsOf(c['src/svc.rs'], 'f', 'land_use')).toEqual({ '.run': ['src/util.rs'], 'Tool.make': ['src/util.rs'] });
+    expect(landsOf(c['src/svc.rs'], 'g', 'land_use')).toEqual({ '.run': undefined, 'Tool.make': undefined });
+    expect(c['src/svc.rs'].importBindings).toEqual({});
+  });
+});

@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { files as ioFiles } from '../io/index.js';
-import { pathKey, type SourceFileFacts } from '../models/index.js';
-import { tokenizeRust } from './rust-reader.js';
+import { pathKey, type CallSiteFact, type FunctionBodyFact, type ImportBindingFact, type SourceFileFacts } from '../models/index.js';
+import { tokenizeRust, unionCallSites } from './rust-reader.js';
 
 // ---------------------------------------------------------------------------
 // Rust module resolution — part of the source analysis adapter (buildCodeModel
@@ -57,6 +57,8 @@ export class RustModules {
   private readonly tomls = new Map<string, string | null>();
   private readonly crateAtDir = new Map<string, CrateInfo | null>();
   private readonly workspaceAtDir = new Map<string, Map<string, string> | null>();
+  /** Per crate root: each module file the `mod` declarations reach, with the module that declares it and whether a `#[path]` placed it. */
+  private readonly trees = new Map<string, Map<string, { parent: string; viaPath: boolean }>>();
 
   constructor(private readonly projectRoot: string) {}
 
@@ -239,10 +241,32 @@ export class RustModules {
     return scan;
   }
 
+  /** The module tree of a crate target as its `mod` declarations build it, so a file a `#[path]` attribute places takes the module the attribute gives it. */
+  private treeOf(root: string): Map<string, { parent: string; viaPath: boolean }> {
+    const held = this.trees.get(root);
+    if (held) return held;
+    const tree = new Map<string, { parent: string; viaPath: boolean }>();
+    this.trees.set(root, tree);
+    const walk = (file: string): void => {
+      const scan = this.scan(file);
+      if (!scan) return;
+      for (const [name, declared] of scan.mods) {
+        const child = this.childModule(file, root, name);
+        if (!child || child === root || tree.has(child)) continue;
+        tree.set(child, { parent: file, viaPath: declared.path !== undefined });
+        walk(child);
+      }
+    };
+    walk(root);
+    return tree;
+  }
+
   /** The folder a module's child modules live in. */
   private childDir(moduleFile: string, root: string): string {
     const base = path.posix.basename(moduleFile);
     const dir = path.posix.dirname(moduleFile);
+    // A file a `#[path]` attribute places is read as a mod.rs: its children are beside it.
+    if (this.treeOf(root).get(moduleFile)?.viaPath) return dir;
     if (moduleFile === root || base === 'mod.rs' || base === 'lib.rs' || base === 'main.rs') return dir;
     return path.posix.join(dir, base.replace(/\.rs$/, ''));
   }
@@ -260,6 +284,8 @@ export class RustModules {
 
   private parentModule(moduleFile: string, root: string): string | undefined {
     if (moduleFile === root) return undefined;
+    const placed = this.treeOf(root).get(moduleFile);
+    if (placed) return placed.parent;
     const dir = path.posix.dirname(moduleFile);
     const parentDir = path.posix.basename(moduleFile) === 'mod.rs' ? path.posix.dirname(dir) : dir;
     if (parentDir === path.posix.dirname(root)) return root;
@@ -294,7 +320,19 @@ export class RustModules {
       at = 1;
     } else if (this.childModule(file, root, first)) { current = file; }
     else return undefined;
-    const crateRoot = walkRoot;
+    return this.walk(current, walkRoot, segments, at, visited);
+  }
+
+  /** The file a path lands in from a module file: `segments` read as modules of that module, the last an item where no module has its name. */
+  resolveIn(moduleFile: string, segments: string[], visited: Set<string> = new Set()): string | undefined {
+    const crate = this.crateOf(moduleFile);
+    if (!crate || segments.length === 0) return undefined;
+    return this.walk(moduleFile, crate.root, segments, 0, visited);
+  }
+
+  private walk(start: string, crateRoot: string, segments: string[], from: number, visited: Set<string>): string | undefined {
+    let current = start;
+    let at = from;
     while (at < segments.length) {
       const segment = segments[at];
       if (segment === 'self' && at === segments.length - 1) break;
@@ -426,20 +464,83 @@ function scanModule(text: string): ModuleScan {
  * Rewrite each Rust file's import bindings whose path resolves to a file of
  * the repository so their `from` IS that file (project-relative), the way the
  * Python resolver's specifiers resolve to one; a binding that resolves to
- * nothing keeps the path as written, which no file is.
+ * nothing keeps the path as written, which no file is. The `use` items a
+ * function body writes are resolved the same way and bind within it only.
+ *
+ * Then each call site that names a path or a type is settled into the files it
+ * lands in (`lands`): `module::f()` through the module path as written, a
+ * receiver through the full path of its type, a call through a function-local
+ * `use`. A type inferred from `Type::f(…)` is kept only where f is declared in
+ * Type's own impl to return it.
  */
 export function resolveRustBindings(projectRoot: string, files: SourceFileFacts[]): void {
   const modules = new RustModules(projectRoot);
-  for (const facts of files) {
-    if (facts.status !== 'analyzed' || !/\.rs$/.test(facts.path) || !facts.importBindings) continue;
-    const file = pathKey(facts.path);
-    for (const [local, binding] of Object.entries(facts.importBindings)) {
+  const rust = files.filter(f => f.status === 'analyzed' && /.rs$/.test(f.path));
+  const byPath = new Map<string, SourceFileFacts>(rust.map(f => [pathKey(f.path), f]));
+
+  const resolveBindings = (file: string, bindings: Record<string, ImportBindingFact> | undefined): void => {
+    if (!bindings) return;
+    for (const [local, binding] of Object.entries(bindings)) {
       const item = binding.imported ?? local;
       const from = binding.from.split('::').filter(Boolean);
       const segments = binding.namespace || (from.length === 1 && from[0] === item) ? from : [...from, item];
       let landed: string | undefined;
       try { landed = modules.resolve(file, segments); } catch { landed = undefined; }
-      if (landed) facts.importBindings[local] = { ...binding, from: landed };
+      if (landed) bindings[local] = { ...binding, from: landed };
     }
+  };
+  for (const facts of rust) {
+    const file = pathKey(facts.path);
+    resolveBindings(file, facts.importBindings);
+    for (const bodies of Object.values(facts.functionBodies ?? {})) for (const body of bodies) resolveBindings(file, body.importBindings);
+  }
+
+  const settle = (facts: SourceFileFacts, file: string, body: FunctionBodyFact, site: CallSiteFact): void => {
+    const bound = (name: string): ImportBindingFact | undefined => body.importBindings?.[name] ?? facts.importBindings?.[name];
+    const landed = (binding: ImportBindingFact | undefined): string | undefined => (binding && byPath.has(binding.from) ? binding.from : undefined);
+    /** The file a path whose last segment is an item (or a module) lands in. */
+    const landPath = (segments: string[]): string | undefined => {
+      try {
+        const through = segments.length > 1 ? bound(segments[0]) : undefined;
+        const module = through?.namespace ? landed(through) : undefined;
+        return module ? modules.resolveIn(module, segments.slice(1)) : modules.resolve(file, segments);
+      } catch { return undefined; }
+    };
+    const declared = (name: string): boolean => facts.declaredNames.includes(name) || facts.exportedNames.includes(name);
+    const landType = (type: string[]): string[] => {
+      if (type.length === 1) {
+        const binding = bound(type[0]);
+        const through = landed(binding);
+        if (through) return [through];
+        return !binding && declared(type[0]) ? [file] : [];
+      }
+      const through = landPath(type);
+      return through ? [through] : [];
+    };
+    if (site.modulePath) {
+      const through = landPath([...site.modulePath, site.name]);
+      site.lands = through ? [through] : [];
+    } else if (site.receiverType) {
+      const type = site.receiverType;
+      const through = landType(type);
+      if (site.inferredBy) {
+        const { fn, unwrap } = site.inferredBy;
+        const name = type[type.length - 1];
+        const settled = through.some(at => (byPath.get(at)?.functionBodies?.[fn] ?? []).some(b => b.container === name
+          && (unwrap ? b.returnsSelf === 'result' || b.returnsSelf === 'option' : b.returnsSelf === 'plain')));
+        if (!settled) { delete site.receiverType; delete site.inferredBy; return; }
+      }
+      site.lands = through;
+    } else if (!site.member || (site.via !== undefined && /^[A-Z]/.test(site.via))) {
+      const binding = body.importBindings?.[site.member ? site.via! : site.name];
+      if (binding) { const through = landed(binding); site.lands = through ? [through] : []; }
+    }
+  };
+
+  for (const facts of rust) {
+    if (!facts.functionBodies) continue;
+    const file = pathKey(facts.path);
+    for (const bodies of Object.values(facts.functionBodies)) for (const body of bodies) for (const site of body.sites) settle(facts, file, body, site);
+    facts.functionCallSites = unionCallSites(facts.functionBodies);
   }
 }
