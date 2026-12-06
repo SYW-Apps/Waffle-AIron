@@ -164,7 +164,7 @@ export interface CallSiteFact {
    * only where `fn` is declared in Type's own impl to return it — `unwrap` when
    * the call is followed by `?`, so a `Result`/`Option` of it.
    */
-  inferredBy?: { fn: string; unwrap: boolean };
+  inferredBy?: ReceiverInference;
   /**
    * Rust: the files (project-relative) this site lands in, resolved from its
    * receiver type, its module path or a function-local `use`, where the file
@@ -228,7 +228,7 @@ export interface FunctionBodyFact {
   /** The call sites written inside this body alone. */
   sites: CallSiteFact[];
   /** Rust: how a fn in an impl returns its own type — `-> Self`/`-> Type` ('plain'), `Result<Self, _>` or `Option<Self>`. */
-  returnsSelf?: 'plain' | 'result' | 'option';
+  returnsSelf?: SelfReturn;
   /** Rust: `use` items written inside this body, binding within it only. */
   importBindings?: Record<string, ImportBindingFact>;
 }
@@ -1358,3 +1358,16 @@ function resolvePythonImport(fromFile: string, specifier: string, knownPaths: Se
     dir = parent;
   }
 }
+
+/**
+ * How a Rust receiver's type was settled by a `Type::f(…)` initializer rather
+ * than by a constructor the language names; kept only where f is declared in
+ * Type's own impl to return Self or Type. `unwrap`: the call is followed by `?`.
+ */
+export interface ReceiverInference {
+  fn: string;
+  unwrap: boolean;
+}
+
+/** How a Rust fn in an impl returns the impl's own type. */
+export type SelfReturn = 'plain' | 'result' | 'option';

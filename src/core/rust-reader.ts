@@ -4,6 +4,7 @@ import type {
   FunctionBodyFact,
   ImportBindingFact,
   ParameterFact,
+  ReceiverInference,
   WritingShare,
 } from '../models/index.js';
 
@@ -579,7 +580,7 @@ export function readRust(text: string): RustFacts {
   /** The call sites of one function body, with how each writing of a site runs. */
   const readBody = (open: number, close: number, body: FunctionBodyFact, container: string | undefined, params: Map<string, string[]>): void => {
     /** What each local name is, from where its statement ends: a later `let` shadows an earlier one, an unknown type clears it. */
-    type Typed = { from: number; type: string[] | undefined; inferredBy?: { fn: string; unwrap: boolean }; fromField?: string };
+    type Typed = { from: number; type: string[] | undefined; inferredBy?: ReceiverInference; fromField?: string };
     const scope = new Map<string, Typed[]>();
     for (const [name, type] of params) scope.set(name, [{ from: open, type }]);
     const localUses = new Map<string, ImportBindingFact>();
