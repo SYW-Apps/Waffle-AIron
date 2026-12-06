@@ -1604,7 +1604,18 @@ export function updateSpecGated(
   // Steps 13-20: a write touching an abstraction lands findings on specs it does
   // not name; rehearsed on a copy, they are reported, never refusing.
   const rehearsal = dryRun === true || touchesAbstraction(kind, stored, delta)
-    ? rehearseWrite(['error', 'warning'], () => updateSpec(kind, id, delta, { ...judged }, false))
+    ? rehearseWrite(['error', 'warning'], () => {
+      // Step 17: the copy takes the write as the real one does, the removed
+      // methods' implementation entries included, so the findings judge the
+      // tree the write leaves.
+      const rehearsed = updateSpec(kind, id, delta, { ...judged }, false);
+      if (rehearsed.changes.length > 0) {
+        for (const [implementation, methods] of groupCascade(cascade)) {
+          updateSpec('implementation', implementation, { methods: methods.map((m) => ({ name: m, action: 'delete' })) }, undefined, false);
+        }
+      }
+      return rehearsed;
+    })
     : undefined;
   const findings = rehearsal?.ran ? rehearsal.added.map((f) => f.text) : undefined;
   // Step 21: apply the delta with the hook injected, so the judgement runs on
