@@ -554,6 +554,8 @@ export interface LockReadiness {
   approval: DesignReview | null;
   /** The latest agent review of this design, approving or not, when there is one. */
   agentReview: DesignReview | null;
+  /** The latest agent review of any version of the design (an earlier one when the design changed since), when there is one. */
+  lastAgentReview?: DesignReview | null;
   missing: string[];
 }
 

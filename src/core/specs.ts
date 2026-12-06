@@ -2273,8 +2273,10 @@ export interface SpecChangeReport {
    * stripped — a key silently dropped is how a typo reads as a completed edit.
    */
   ineffective: string[];
-  /** Store placement notices, gate warnings and delta notices. */
+  /** Store placement notices, the gate's notice-severity findings, step references a renumbering left behind, and delta notices. */
   notices: string[];
+  /** The gate's warning-severity findings, each `<CODE>: <message>`. */
+  warnings: string[];
   /**
    * Each type position of the merged spec the write normalised (or, on a dry
    * run, would): what the delta or the stored file wrote against the canonical
@@ -2647,10 +2649,10 @@ export function rewriteSpecRefs(
 }
 
 /** A value as a change report shows it: compact, and never a wall of YAML. */
-function summarizeValue(value: unknown): string {
+function summarizeValue(value: unknown, whole = false): string {
   if (value === undefined) return '';
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value);
-  return text.length > 120 ? `${text.slice(0, 117)}...` : text;
+  return !whole && text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
 /**
@@ -2751,20 +2753,20 @@ function reportIdentityOf(field: string, item: unknown): string | null {
  * it, so a reordered list is not reported as a rewrite; everything else is
  * compared as a value.
  */
-export function specChanges(before: unknown, after: unknown, prefix = ''): SpecChange[] {
+export function specChanges(before: unknown, after: unknown, prefix = '', whole = false): SpecChange[] {
   const at = (key: string): string => (prefix ? `${prefix}.${key}` : key);
   const isPlain = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v);
 
   if (Array.isArray(before) && Array.isArray(after)) {
     if (after.length === 0 && before.length > 0) {
-      return [{ path: prefix, change: 'cleared', before: summarizeValue(before) }];
+      return [{ path: prefix, change: 'cleared', before: summarizeValue(before, whole) }];
     }
     // A narrative is compared by step identity, never by position: an insert
     // renumbers every later step, which is not a rewrite of every later step.
     if ((prefix.split('.').pop() ?? prefix) === 'narrative'
       && [...before, ...after].every(i => i !== null && typeof i === 'object' && !Array.isArray(i))) {
-      return narrativeChanges(before as Rec[], after as Rec[], prefix);
+      return narrativeChanges(before as Rec[], after as Rec[], prefix, whole);
     }
     const field = prefix.split('.').pop() ?? prefix;
     // A list of plain values (a requirement written as text or as its
@@ -2777,37 +2779,37 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
       if (JSON.stringify(before) === JSON.stringify(after)) return [];
       const changes: SpecChange[] = [];
       before.forEach((item, i) => {
-        if (!afterPlain.includes(beforePlain[i])) changes.push({ path: prefix, change: 'removed', before: summarizeValue(item) });
+        if (!afterPlain.includes(beforePlain[i])) changes.push({ path: prefix, change: 'removed', before: summarizeValue(item, whole) });
       });
       after.forEach((item, i) => {
-        if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item) });
+        if (!beforePlain.includes(afterPlain[i])) changes.push({ path: prefix, change: 'added', after: summarizeValue(item, whole) });
       });
-      changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[]));
+      changes.push(...reorderOf(prefix, beforePlain as string[], afterPlain as string[], whole));
       // The same values in the same order, written in another form (text and { description }).
-      if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) });
+      if (changes.length === 0) changes.push({ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) });
       return changes;
     }
     const identified = [...before, ...after].every(i => reportIdentityOf(field, i) !== null);
     if (!identified) {
       return JSON.stringify(before) === JSON.stringify(after)
         ? []
-        : [{ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) }];
+        : [{ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) }];
     }
     const keyOf = (i: unknown): string => String(reportIdentityOf(field, i));
     const changes: SpecChange[] = [];
     for (const item of before) {
       const match = after.find(a => keyOf(a) === keyOf(item));
-      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: itemExcerpt(field, item) });
-      else changes.push(...specChanges(item, match, at(keyOf(item))));
+      if (match === undefined) changes.push({ path: at(keyOf(item)), change: 'removed', before: itemExcerpt(field, item, whole) });
+      else changes.push(...specChanges(item, match, at(keyOf(item)), whole));
     }
     for (const item of after) {
       if (!before.some(b => keyOf(b) === keyOf(item))) {
-        changes.push({ path: at(keyOf(item)), change: 'added', after: itemExcerpt(field, item) });
+        changes.push({ path: at(keyOf(item)), change: 'added', after: itemExcerpt(field, item, whole) });
       }
     }
     // Matched by identity, a moved element is not a rewrite — but the move
     // itself is an edit, and is said once for the list.
-    if (field !== 'narrative') changes.push(...reorderOf(prefix, before.map(keyOf), after.map(keyOf)));
+    if (field !== 'narrative') changes.push(...reorderOf(prefix, before.map(keyOf), after.map(keyOf), whole));
     return changes;
   }
 
@@ -2816,9 +2818,9 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const b = before[key];
       const a = after[key];
-      if (b === undefined && a !== undefined) changes.push({ path: at(key), change: 'added', after: summarizeValue(a) });
-      else if (b !== undefined && a === undefined) changes.push({ path: at(key), change: 'removed', before: summarizeValue(b) });
-      else changes.push(...specChanges(b, a, at(key)));
+      if (b === undefined && a !== undefined) changes.push({ path: at(key), change: 'added', after: summarizeValue(a, whole) });
+      else if (b !== undefined && a === undefined) changes.push({ path: at(key), change: 'removed', before: summarizeValue(b, whole) });
+      else changes.push(...specChanges(b, a, at(key), whole));
     }
     return changes;
   }
@@ -2828,10 +2830,10 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
   // same 120 characters from the start, an edit late in a description read as
   // two identical summaries.
   if (typeof before === 'string' && typeof after === 'string') {
-    const [b, a] = differingWindow(before, after);
-    return [{ path: prefix, change: 'set', before: summarizeValue(b), after: summarizeValue(a) }];
+    const [b, a] = whole ? [before, after] : differingWindow(before, after);
+    return [{ path: prefix, change: 'set', before: summarizeValue(b, whole), after: summarizeValue(a, whole) }];
   }
-  return [{ path: prefix, change: 'set', before: summarizeValue(before), after: summarizeValue(after) }];
+  return [{ path: prefix, change: 'set', before: summarizeValue(before, whole), after: summarizeValue(after, whole) }];
 }
 
 /**
@@ -2839,10 +2841,10 @@ export function specChanges(before: unknown, after: unknown, prefix = ''): SpecC
  * step keeps its number, type, label and every jump field ahead of its prose, so
  * a cut excerpt never hides where a branch goes; any other element is summarized as is.
  */
-function itemExcerpt(field: string, item: unknown): string {
-  if (field !== 'narrative' || item === null || typeof item !== 'object' || Array.isArray(item)) return summarizeValue(item);
+function itemExcerpt(field: string, item: unknown, whole = false): string {
+  if (field !== 'narrative' || item === null || typeof item !== 'object' || Array.isArray(item)) return summarizeValue(item, whole);
   const step = item as Record<string, unknown>;
-  if (typeof step.stepNumber !== 'number') return summarizeValue(item);
+  if (typeof step.stepNumber !== 'number') return summarizeValue(item, whole);
   const head: Record<string, unknown> = {};
   for (const key of ['stepNumber', 'type', 'label']) if (step[key] !== undefined) head[key] = step[key];
   for (const [key, value] of Object.entries(step)) {
@@ -2851,9 +2853,9 @@ function itemExcerpt(field: string, item: unknown): string {
   const rest: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(step)) {
     if (key in head) continue;
-    rest[key] = key === 'description' && typeof value === 'string' && value.length > 40 ? `${value.slice(0, 37)}...` : value;
+    rest[key] = !whole && key === 'description' && typeof value === 'string' && value.length > 40 ? `${value.slice(0, 37)}...` : value;
   }
-  return summarizeValue({ ...head, ...rest });
+  return summarizeValue({ ...head, ...rest }, whole);
 }
 
 /** The identity a change report compares a plain-value list by: the value as text, a requirement object by its description. */
@@ -2867,11 +2869,11 @@ function plainReportKey(field: string, value: unknown): string | null {
 }
 
 /** A `reordered` change when the elements both lists hold appear in another order; none otherwise. */
-function reorderOf(path: string, before: string[], after: string[]): SpecChange[] {
+function reorderOf(path: string, before: string[], after: string[], whole = false): SpecChange[] {
   const kept = before.filter((k) => after.includes(k));
   const keptAfter = after.filter((k) => before.includes(k));
   if (kept.length < 2 || kept.every((k, i) => k === keptAfter[i])) return [];
-  return [{ path, change: 'reordered', before: summarizeValue(kept), after: summarizeValue(keptAfter) }];
+  return [{ path, change: 'reordered', before: summarizeValue(kept, whole), after: summarizeValue(keptAfter, whole) }];
 }
 
 /** Two texts from shortly before their first difference, each marked as cut when it is. */
@@ -3031,13 +3033,80 @@ function renumberedRuns(moves: [number, number][]): { from: string; to: string }
   return runs;
 }
 
+/** The prose fields of a step that may name another step by number. */
+const STEP_PROSE_FIELDS = ['description', 'condition', 'outcome', 'over'] as const;
+
+/**
+ * The step numbers a prose names in digits: `step 6`, `steps 7 and 8`, `steps 7-9`
+ * (each number written, a range by its two ends).
+ */
+function stepNumbersNamed(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/\bsteps?\s+(\d+(?:\s*(?:,|and|-|\u2013|to)\s*\d+)*)/gi)) {
+    for (const n of m[1].matchAll(/\d+/g)) out.push(Number(n[0]));
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * The step references a renumbering left pointing at a moved or removed step:
+ * for each method whose steps an insert or delete moved, the prose it still
+ * carries as stored (a text the write itself rewrote names the final numbering)
+ * that writes a step number whose step now has another number or is gone. One
+ * notice per reference; the text is never rewritten.
+ */
+export function stepReferenceNotices(before: unknown, after: unknown): string[] {
+  const methodsOf = (spec: unknown): Rec[] => {
+    const list = (spec as { methods?: unknown } | null)?.methods;
+    return Array.isArray(list) ? list.filter((m): m is Rec => m !== null && typeof m === 'object') : [];
+  };
+  const out: string[] = [];
+  const stored = methodsOf(before);
+  for (const method of methodsOf(after)) {
+    const was = stored.find((m) => m.name === method.name);
+    const oldSteps = was?.narrative;
+    const newSteps = method.narrative;
+    if (!Array.isArray(oldSteps) || !Array.isArray(newSteps)) continue;
+    const pairs = pairSteps(oldSteps as Rec[], newSteps as Rec[]);
+    const oldToNew = new Map<number, number>();
+    for (const [o, n] of pairs) oldToNew.set(numberOf((oldSteps as Rec[])[o], o), numberOf((newSteps as Rec[])[n], n));
+    const moved = pairs.length < oldSteps.length || pairs.length < newSteps.length || [...oldToNew].some(([o, n]) => o !== n);
+    if (!moved) continue;
+    const oldNumbers = new Set((oldSteps as Rec[]).map((s, i) => numberOf(s, i)));
+    for (const [o, n] of pairs) {
+      const was0 = (oldSteps as Rec[])[o];
+      const now = (newSteps as Rec[])[n];
+      const at = numberOf(now, n);
+      for (const field of STEP_PROSE_FIELDS) {
+        const text = now[field];
+        if (typeof text !== 'string' || was0[field] !== text) continue;
+        for (const named of stepNumbersNamed(text)) {
+          if (!oldNumbers.has(named)) continue;
+          const landed = oldToNew.get(named);
+          if (landed === named) continue;
+          out.push(`${String(method.name)} step ${at} ${field} names step ${named}, which ${landed === undefined ? 'was removed' : `is now step ${landed}`} \u2014 a reference to check.`);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The warnings among a hook's lines (`<CODE>: <message>`), apart from the notices (`<CODE> (notice): ...` and free text). */
+export function splitGateLines(lines: readonly string[]): { warnings: string[]; notices: string[] } {
+  const warnings: string[] = [];
+  const notices: string[] = [];
+  for (const line of lines) (/^[A-Z][A-Z0-9_]*: /.test(line) ? warnings : notices).push(line);
+  return { warnings, notices };
+}
+
 /**
  * Every change between two versions of one narrative, by step identity: steps
  * added and removed, each run of unchanged steps an insert or delete shifted
  * (`renumbered`), each jump that merely followed its target (`relocated`), and
  * the field changes of a step that was really edited.
  */
-function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChange[] {
+function narrativeChanges(before: Rec[], after: Rec[], prefix: string, whole = false): SpecChange[] {
   const pairs = pairSteps(before, after);
   const oldToNew = new Map<number, number>();
   for (const [o, n] of pairs) oldToNew.set(numberOf(before[o], o), numberOf(after[n], n));
@@ -3045,10 +3114,10 @@ function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChan
   const pairedNew = new Set(pairs.map(([, n]) => n));
 
   const removed: SpecChange[] = before.flatMap((step, o) => (pairedOld.has(o) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: itemExcerpt('narrative', step),
+    path: `${prefix}.step ${numberOf(step, o)}`, change: 'removed' as const, before: itemExcerpt('narrative', step, whole),
   }]));
   const added: SpecChange[] = after.flatMap((step, n) => (pairedNew.has(n) ? [] : [{
-    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: itemExcerpt('narrative', step),
+    path: `${prefix}.step ${numberOf(step, n)}`, change: 'added' as const, after: itemExcerpt('narrative', step, whole),
   }]));
 
   const edited: SpecChange[] = [];
@@ -3058,7 +3127,7 @@ function narrativeChanges(before: Rec[], after: Rec[], prefix: string): SpecChan
     const oldNumber = numberOf(before[o], o);
     const newNumber = numberOf(after[n], n);
     const at = oldNumber === newNumber ? `${prefix}.step ${newNumber}` : `${prefix}.step ${newNumber} (was ${oldNumber})`;
-    edited.push(...specChanges(withoutNumbers(before[o]), withoutNumbers(after[n]), at));
+    edited.push(...specChanges(withoutNumbers(before[o]), withoutNumbers(after[n]), at, whole));
     const oldJumps = jumpsOf(before[o]);
     const newJumps = jumpsOf(after[n]);
     for (const field of new Set([...oldJumps.keys(), ...newJumps.keys()])) {
@@ -7692,6 +7761,7 @@ export class SpecWorkspace {
         changes,
         ineffective,
         notices: [...notices, ...omittedListNotices(kind, storedBefore, mergeableDelta)],
+        warnings: [],
         respellings: [],
         testsToRevisit: [],
         summary: `No change to ${kind} "${id}" — the delta matches what is stored, so nothing ${dryRun ? 'would be' : 'was'} written.`,
@@ -7701,6 +7771,8 @@ export class SpecWorkspace {
     // What the write leaves behind that the author should hear of: a respelling
     // that dropped a width, and an allow whose topic the delta removed.
     notices.push(...widthNotices(respellings), ...orphanedTopicAllowNotices(kind, id, storedBefore, mergedResult));
+    // Step 15: the step references the renumbering left behind.
+    notices.push(...stepReferenceNotices(canonicalStored, canonicalMerged));
 
     // Write-boundary gate, on the MERGED result — the only point where the spec
     // the caller will actually get exists as one object, and still the last
@@ -7719,7 +7791,12 @@ export class SpecWorkspace {
     // parse above already dropped them, and the save below re-serializes
     // through the schema, so without this they would vanish unannounced.
     const stripped = this.strippedKeysOf(kind, id);
-    if (gateNotices?.length) notices.push(...gateNotices);
+    const warnings: string[] = [];
+    if (gateNotices?.length) {
+      const split = splitGateLines(gateNotices);
+      warnings.push(...split.warnings);
+      notices.push(...split.notices);
+    }
 
     // The account, and nothing else. Stamping happens below, so a dry run
     // leaves the stored file byte for byte as it was.
@@ -7733,6 +7810,7 @@ export class SpecWorkspace {
         changes,
         ineffective,
         notices,
+        warnings,
         respellings,
         testsToRevisit: [],
         ...(stripped.length ? { strippedKeys: stripped } : {}),
@@ -7764,6 +7842,7 @@ export class SpecWorkspace {
       changes,
       ineffective,
       notices,
+      warnings,
       respellings,
       // The store never searches for tests: it holds the tree and knows
       // nothing about the rule engine that reads code. The GATED write above
@@ -8566,6 +8645,7 @@ function moveChangeReports(edits: MoveEdit[], dryRun: boolean): SpecChangeReport
       changes,
       ineffective: [],
       notices: [] as string[],
+      warnings: [] as string[],
       respellings: [] as TypeRespelling[],
       testsToRevisit: [] as TestsToRevisit[],
       findingsChecked: false,
@@ -9097,6 +9177,35 @@ export function familyMembers(): FamilyMember[] {
 // config Repository, the only way into .wai/project.yaml. The core portal
 // routes every published configuration write through here.
 // ---------------------------------------------------------------------------
+
+/**
+ * icore_orchestrator.loadProjectConfig — the bound project's configuration as
+ * the rest of wairon reads it: its own project.yaml, with practices.family
+ * filled from the projects above it (each one's practices.use, outermost
+ * first) when it is a member of a family. Null when it has no configuration.
+ * Reads only; practices.family never reaches the project's file.
+ */
+export function loadProjectConfig(): ProjectConfig | null {
+  const own = projectConfigRepository.load();
+  if (!own) return null;
+  let inherited: string[] = [];
+  let found = false;
+  let root = getProjectRoot();
+  for (let hops = 0; hops < 32; hops++) {
+    const parent = findChainingParent(root);
+    if (!parent) break;
+    found = true;
+    let held: ProjectConfig | null = null;
+    try {
+      held = projectConfigRepositoryAt(parent.parentRoot).load();
+    } catch {
+      held = null; // a parent whose configuration cannot be read passes nothing down
+    }
+    inherited = [...(held?.practices?.use ?? []), ...inherited];
+    root = parent.parentRoot;
+  }
+  return found ? { ...own, practices: { ...own.practices, family: inherited } } : own;
+}
 
 /** Write a fresh configuration for a project that has none; refuses when one exists. */
 export function createProjectConfig(config: ProjectConfig): void {

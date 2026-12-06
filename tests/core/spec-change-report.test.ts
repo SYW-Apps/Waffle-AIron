@@ -6,7 +6,7 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 import {
   saveSystemSpec, saveSpec, saveComponentSpec,
   saveInterfaceSpec, saveImplementationSpec, updateSpec,
-  loadComponentSpec, loadImplementationSpec, loadInterfaceSpec, invalidateSpecCache,
+  loadComponentSpec, loadImplementationSpec, loadInterfaceSpec, invalidateSpecCache, splitGateLines,
 } from '../../src/core/specs.js';
 import type { SubsystemSpec, ComponentSpec, InterfaceSpec, ImplementationSpec } from '../../src/models/index.js';
 
@@ -212,5 +212,86 @@ describe('A2 — unset and [] are verbs at every level', () => {
 
     expect(report.written).toBe(false);
     expect(report.summary).toContain('nothing was written');
+  });
+});
+
+describe('step references a renumbering leaves behind are named as notices', () => {
+  let root: string;
+  afterEach(() => {
+    setProjectRoot(null);
+    invalidateSpecCache();
+    try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* win locks */ }
+  });
+
+  const seed = (): void => {
+    updateSpec('implementation', 'worker-impl', {
+      methods: [{
+        name: 'runJourney',
+        narrative: [
+          { stepNumber: 1, description: 'first', type: 'local', label: 'entry' },
+          { stepNumber: 2, description: 'second, as step 4 does', type: 'local' },
+          { stepNumber: 3, description: 'third; steps 2 and 3 are the setup', type: 'local' },
+          { stepNumber: 4, description: 'fourth', type: 'local' },
+        ],
+      }],
+    });
+    invalidateSpecCache();
+  };
+
+  it('names a digit reference whose step now carries another number, never rewriting the text', () => {
+    root = project();
+    seed();
+    const report = updateSpec('implementation', 'worker-impl', {
+      methods: [{ name: 'runJourney', narrative: [{ stepNumber: 2, action: 'insert', description: 'inserted', type: 'local' }] }],
+    });
+    expect(report.written).toBe(true);
+    expect(report.notices).toContain('runJourney step 3 description names step 4, which is now step 5 — a reference to check.');
+    expect(report.notices.some((n) => n.startsWith('runJourney step 4 description names step 2'))).toBe(true);
+    expect(report.warnings).toEqual([]);
+    invalidateSpecCache();
+    const steps = (loadImplementationSpec('worker-impl')!.methods[0] as Record<string, any>).narrative as Array<Record<string, any>>;
+    expect(steps[2].description).toBe('second, as step 4 does');
+  });
+
+  it('says a referenced step was removed, in a dry run too', () => {
+    root = project();
+    seed();
+    const dry = updateSpec('implementation', 'worker-impl', {
+      methods: [{ name: 'runJourney', narrative: [{ stepNumber: 4, action: 'delete' }] }],
+    }, undefined, true);
+    expect(dry.dryRun).toBe(true);
+    expect(dry.notices).toContain('runJourney step 2 description names step 4, which was removed — a reference to check.');
+  });
+
+  it('adds none when no step moved', () => {
+    root = project();
+    seed();
+    const report = updateSpec('implementation', 'worker-impl', {
+      methods: [{ name: 'runJourney', narrative: [{ stepNumber: 4, description: 'fourth, revised' }] }],
+    });
+    expect(report.notices.filter((n) => n.includes('a reference to check'))).toEqual([]);
+  });
+});
+
+describe('the receipt split: warnings apart from notices', () => {
+  let root: string;
+  afterEach(() => {
+    setProjectRoot(null);
+    invalidateSpecCache();
+    try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* win locks */ }
+  });
+
+  it('a change report always carries a warnings list', () => {
+    root = project();
+    const changed = updateSpec('component', 'worker', { description: 'another' });
+    expect(changed.warnings).toEqual([]);
+    const same = updateSpec('component', 'worker', { description: 'another' });
+    expect(same.warnings).toEqual([]);
+  });
+
+  it('splitGateLines keeps warnings (CODE: message) apart from notices', () => {
+    const split = splitGateLines(['MISSING_DURABILITY: a store needs one', 'X_Y (notice): fyi', 'Carried forward: something']);
+    expect(split.warnings).toEqual(['MISSING_DURABILITY: a store needs one']);
+    expect(split.notices).toEqual(['X_Y (notice): fyi', 'Carried forward: something']);
   });
 });

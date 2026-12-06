@@ -203,7 +203,7 @@ describe('the write gate refuses a cross-subsystem edge into a non-Portal (tinke
     twoSubsystems();
     const report = updateSpecGated('component', 'links_flow', { dependsOn: ['stats_portal'] });
     expect(report.written).toBe(true);
-    expect(report.notices.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
+    expect(report.warnings.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
   });
 });
 

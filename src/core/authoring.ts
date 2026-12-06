@@ -203,8 +203,10 @@ export interface SpecWriteReceipt {
   replacedExisting: boolean;
   /** The lifecycle status written; absent for the L0 and a type, which carry none. */
   status?: SpecStatus;
-  /** Carried, removed and cleared fields, gate warnings and placement notices — one per entry. */
+  /** Carried, removed and cleared fields, placement notices and the gate's notice-severity findings — one per entry. */
   notices: string[];
+  /** The gate's warning-severity findings, each `<CODE>: <message>`. */
+  warnings: string[];
   /**
    * Each type position the write normalised: what the input wrote against the
    * canonical spelling stored. Aliases are accepted, never refused; this list
@@ -248,11 +250,16 @@ function candidateOptions(): { rules?: RulesConfig; projectType?: string } {
  * already return. A notice-severity finding says so, so it is never read as a
  * warning.
  */
-function noticesFrom(verdict: CandidateVerdict): string[] {
-  return [
-    ...verdict.warnings.map(w => `${w.code}: ${w.message}`),
-    ...verdict.notices.map(n => `${n.code} (notice): ${n.message}`),
-  ];
+function noticesFrom(verdict: CandidateVerdict): { warnings: string[]; notices: string[] } {
+  return {
+    warnings: verdict.warnings.map(w => `${w.code}: ${w.message}`),
+    notices: verdict.notices.map(n => `${n.code} (notice): ${n.message}`),
+  };
+}
+
+/** Both lists as the one list a write hook returns (the store splits it again by shape). */
+function flatFindings(found: { warnings: string[]; notices: string[] }): string[] {
+  return [...found.warnings, ...found.notices];
 }
 
 /**
@@ -288,10 +295,10 @@ export function componentCandidateGate(
       if (kind === 'component') {
         const verdict = validateComponentCandidate(merged as ComponentSpec, options);
         if (verdict.errors.length) throw new Error(formatCandidateRefusal(verdict));
-        notices.push(...noticesFrom(verdict));
+        notices.push(...flatFindings(noticesFrom(verdict)));
       }
       // The doctrine edges and route collisions the merged spec introduces in its tree.
-      return [...notices, ...judgeInTree(kind, merged as ComponentSpec | InterfaceSpec, options)];
+      return [...notices, ...flatFindings(judgeInTree(kind, merged as ComponentSpec | InterfaceSpec, options))];
     },
   };
 }
@@ -1068,9 +1075,11 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   // A group's parent, home and loop, judged against the groups of the tree.
   refuseGroupPlacement(restatement.kind, application.spec);
   // Steps 13-14: the intrinsic judgement, for the one kind judged at the boundary.
-  const gateNotices = restatement.kind === 'component' ? judgeComponent(application.spec as ComponentSpec, bound) : [];
+  const intrinsic = restatement.kind === 'component' ? judgeComponent(application.spec as ComponentSpec, bound) : { warnings: [], notices: [] };
   // Step 14: the doctrine edges, boundary edges and route collisions it introduces in its tree.
-  gateNotices.push(...judgeInTree(restatement.kind, application.spec as ComponentSpec | InterfaceSpec, bound));
+  const inTree = judgeInTree(restatement.kind, application.spec as ComponentSpec | InterfaceSpec, bound);
+  const gateWarnings = [...intrinsic.warnings, ...inTree.warnings];
+  const gateNotices = [...intrinsic.notices, ...inTree.notices];
   // Steps 15-17: a re-authored contract dropping methods takes their
   // implementation entries with it, and is refused while others name one.
   let cascade: MethodCascade[] = [];
@@ -1105,6 +1114,7 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
     return {
       kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
       notices: [...gateNotices, ...application.notices, ...cascadeNotices(cascade, true)],
+      warnings: gateWarnings,
       respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField, dryRun: true,
     };
   }
@@ -1118,6 +1128,7 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   return {
     kind: restatement.kind, id, name, replacedExisting: application.replacedExisting, ...status,
     notices: [...gateNotices, ...persisted.notices, ...application.notices, ...cascadeNotices(cascade, false)],
+    warnings: gateWarnings,
     respellings: application.respellings, testsToRevisit, ...(cascaded.length > 0 ? { cascaded } : {}), ...callersField, ...findingsField,
   };
 }
@@ -1224,7 +1235,7 @@ function cascadeNotices(cascade: MethodCascade[], dryRun: boolean): string[] {
  * instead of letting it vanish unseen. Throws the formatted refusal on an error;
  * answers the warnings as notices.
  */
-function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig; projectType?: string }): string[] {
+function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig; projectType?: string }): { warnings: string[]; notices: string[] } {
   const verdict = validateComponentCandidate(candidate, options);
   if (verdict.errors.length) throw new Error(formatCandidateRefusal(verdict));
   return noticesFrom(verdict);
@@ -1237,7 +1248,7 @@ function judgeComponent(candidate: ComponentSpec, options: { rules?: RulesConfig
  * reaches disk, exactly as an intrinsic error is refused — and a code the
  * project tuned down comes back as notices. Any other kind is not judged.
  */
-function judgeInTree(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, options: { rules?: RulesConfig; projectType?: string }): string[] {
+function judgeInTree(kind: WritableSpecKind, candidate: ComponentSpec | InterfaceSpec, options: { rules?: RulesConfig; projectType?: string }): { warnings: string[]; notices: string[] } {
   const verdict = introducedFindings(kind, candidate, options);
   if (verdict.errors.length) {
     throw new Error(
@@ -1857,7 +1868,7 @@ export function methodMoveGate(source: string): SpecWriteHooks {
     gate: (kind, merged) => {
       if (kind !== 'component') return;
       const { codes, verdict, ceiling } = judgeMoveHome(merged as ComponentSpec, source, bound);
-      if (codes.length === 0) return noticesFrom(verdict);
+      if (codes.length === 0) return flatFindings(noticesFrom(verdict));
       throw new Error(
         `${codes.join(', ')} refuses "${(merged as ComponentSpec).id}" as the home for these methods. `
         + (verdict.errors.length
@@ -2014,7 +2025,7 @@ export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string,
     );
   }
   // Step 11: a curable boundary finding rides along.
-  const notices = noticesFrom(verdict);
+  const notices = flatFindings(noticesFrom(verdict));
   // Steps 13-25: rehearsed, then (unless a dry run) written, with the gate's notices.
   return rehearsedMove(kind, id, owners, subsystem, dryRun === true, notices, parent);
 }

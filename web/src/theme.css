@@ -947,6 +947,15 @@ button.change-item:hover { background: var(--hover); }
 .lock-inplace { position: absolute; top: 10px; right: 12px; z-index: 20; }
 .lock-inplace:empty { display: none; }
 
+/* Review screen: word diffs, collapsible change groups, agent-approves box. */
+.diff-del, .diff-add { border-radius: 2px; padding: 0 1px; text-decoration: none; }
+.diff-del { text-decoration: line-through; color: var(--bad, #d6455d); background: color-mix(in srgb, var(--bad, #d6455d) 14%, transparent); }
+.diff-add { color: var(--ok, #2e9e5b); background: color-mix(in srgb, var(--ok, #2e9e5b) 14%, transparent); }
+.field-diff > summary { cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.field-diff pre, .field-value pre { white-space: pre-wrap; }
+details.change-group > summary.change-group-head { cursor: pointer; padding: 2px 0; }
+.agent-approves { padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); background: var(--panel-soft); }
+
 /* Theme builder library list (views/ThemeBuilder.tsx). */
 .theme-list { display: flex; flex-direction: column; gap: 4px; }
 .theme-opt {

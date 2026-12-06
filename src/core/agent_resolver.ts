@@ -32,6 +32,8 @@ import {
   // The members this layer declares (stage 3: a member is not a subsystem), each
   // collapsing to one delegating owner.
   graph,
+  // The configuration with the practice entries the project's family passes down.
+  loadProjectConfig,
 } from './specs.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
@@ -653,8 +655,9 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   }
 
   // The project configuration, read once: the global templates directory the template
-  // lookup consults, and the execution settings the budget is resolved from.
-  const config = projectConfigRepository.load();
+  // lookup consults, the execution settings the budget is resolved from, and the
+  // practice selection with the entries the project's family passes down.
+  const config = loadProjectConfig();
   if (!config) throw new ProjectNotInitializedError();
   const template = loadTemplate(record.template, config.globalTemplatesDir);
   // The same variable map the generate-time exporter feeds templates (see

@@ -61,6 +61,8 @@ export interface LockReadiness {
   approval: DesignReview | null;
   /** The latest agent review of this identity, approving or not, when there is one. */
   agentReview: DesignReview | null;
+  /** The latest agent review whatever identity it names, when one was ever recorded; it never counts toward ready. */
+  lastAgentReview?: DesignReview;
   /** One sentence per missing piece, naming how to supply it; empty when ready. */
   missing: string[];
 }
@@ -277,7 +279,7 @@ export class ReviewOrchestrator {
     const missing: string[] = [];
     if (inForce.approver === 'human' && !approval) missing.push(this.humanMissing(human));
     if (inForce.agentReview) {
-      const sentence = this.agentMissing(agentReview, bySession);
+      const sentence = this.agentMissing(agentReview, bySession, agent ?? undefined);
       if (sentence) missing.push(sentence);
     }
     return {
@@ -286,6 +288,7 @@ export class ReviewOrchestrator {
       settings: inForce,
       approval: approval ?? null,
       agentReview: agentReview ?? null,
+      ...(agent ? { lastAgentReview: agent } : {}),
       missing,
     };
   }
@@ -343,9 +346,13 @@ export class ReviewOrchestrator {
   }
 
   /** The sentence for a missing or non-approving agent review; none when it approves. */
-  private agentMissing(review: DesignReview | undefined, bySession: boolean): string | undefined {
+  private agentMissing(review: DesignReview | undefined, bySession: boolean, latest?: DesignReview): string | undefined {
+    const handOff = 'hand the sdd-review skill to a subagent, or to a fresh session in this project, to record an approving review through sdd_review.';
+    if (!review && latest) {
+      return `The latest agent review, by ${latest.reviewer.id} at ${latest.at} (${latest.verdict === 'approved' ? 'approved' : 'asked for changes'}), is of an earlier design: the design changed since, so a new review is owed: ${handOff}`;
+    }
     if (!review) {
-      return 'No agent has reviewed this design: hand the sdd-review skill to a subagent, or to a fresh session in this project, to record an approving review through sdd_review.';
+      return `No agent has reviewed this design: ${handOff}`;
     }
     if (review.verdict === 'approved') return undefined;
     const findings = review.findings && review.findings.length > 0 ? ` Its findings: ${review.findings.join(' ')}` : '';

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  agentReviewLine, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
+  agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
   approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
@@ -50,7 +50,7 @@ describe('dev cockpit action bar', () => {
   });
   it('says what is missing under approver agent even when a human approved: Review, never Lock', () => {
     const agentSettings = { ...settings, approver: 'agent' as const, agentReview: true };
-    const r = reviewState({ settings: agentSettings, approval: approvedReview, missing: ['An agent review is missing.', 'x'] });
+    const r = reviewState({ settings: { ...settings, approver: "agent" as const }, approval: approvedReview, missing: ['An agent review is missing.', 'x'] });
     expect(designApproved(r)).toBe(false);
     expect(offersApprove(r)).toBe(false);
     const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), r);
@@ -85,12 +85,47 @@ describe('dev cockpit action bar', () => {
     const r = reviewState({}, { baseline: 'approval', since: null, diff: null, fields });
     const [a] = parseMoved(['~ .wai/specs/components/a_comp.yaml']);
     const rows = fieldChangesOf(r, a)!.map(fieldChangeRow);
-    expect(rows[0]).toMatchObject({ path: 'description', change: 'set', before: { text: '"old"' }, after: { text: '"new"' }, long: false });
+    expect(rows[0]).toMatchObject({ path: 'description', change: 'set', before: { text: 'old' }, after: { text: 'new' }, long: false });
+    expect(rows[0].diff).toBeUndefined();
     expect(rows[1]).toMatchObject({ before: null, after: { text: '["x"]' } });
     expect(rows[2]).toMatchObject({ before: { long: true }, after: null, long: true });
     expect(fieldChangesOf(reviewState(), a)).toBeUndefined();
     const byId = reviewState({}, { baseline: 'approval', since: null, diff: null, fields: { a_comp: fields['.wai/specs/components/a_comp.yaml'] } });
     expect(fieldChangesOf(byId, a)).toHaveLength(3);
+  });
+  it('shows strings as plain text and diffs a changed long text by word', () => {
+    expect(formatValue('a "b"\nc')).toEqual({ text: 'a "b"\nc', long: true });
+    const row = fieldChangeRow({ path: 'description', change: 'set', before: 'one two three\nfour', after: 'one 2 three\nfour' });
+    expect(row.diff).toEqual([
+      { op: 'same', text: 'one ' },
+      { op: 'del', text: 'two' },
+      { op: 'add', text: '2' },
+      { op: 'same', text: ' three\nfour' },
+    ]);
+  });
+  it('diffWords keeps unchanged words, marks removed and added ones, and handles empty and identical text', () => {
+    expect(diffWords('a b c', 'a c d')).toEqual([
+      { op: 'same', text: 'a ' }, { op: 'del', text: 'b ' }, { op: 'same', text: 'c' }, { op: 'add', text: ' d' },
+    ]);
+    expect(diffWords('', 'x')).toEqual([{ op: 'add', text: 'x' }]);
+    expect(diffWords('same text', 'same text')).toEqual([{ op: 'same', text: 'same text' }]);
+    const t = diffWords('x y z', 'x q z');
+    expect(t.filter((x) => x.op !== 'add').map((x) => x.text).join('')).toBe('x y z');
+    expect(t.filter((x) => x.op !== 'del').map((x) => x.text).join('')).toBe('x q z');
+  });
+  it('diffSummary keeps only the changed words and a little context', () => {
+    const words = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`).join(' ');
+    const before = `${words(20, 'a')} old ${words(20, 'b')}`;
+    const after = `${words(20, 'a')} new ${words(20, 'b')}`;
+    const s = diffSummary(diffWords(before, after));
+    expect(s.map((t) => t.text).join('')).toBe('... a17 a18 a19 oldnew b0 b1 b2 ...');
+    expect(s.filter((t) => t.op === 'del')).toEqual([{ op: 'del', text: 'old' }]);
+    expect(diffSummary(diffWords('a b', 'a c'))).toEqual(diffWords('a b', 'a c'));
+  });
+  it('builds the review prompt and knows when an agent approves', () => {
+    expect(reviewPrompt('proj', ' fix it ')).toBe('Use the sdd-review skill to review the design of project proj. Intent of this change: fix it');
+    expect(agentApproves(reviewState({ ready: false, settings: { ...settings, approver: 'agent' as const } }))).toBe(true);
+    expect(agentApproves(reviewState({ ready: true, settings: { ...settings, approver: 'agent' as const } }))).toBe(false);
   });
   it('says the agent locks an approved design and still offers Lock', () => {
     const s = barState(drifted(['~ .wai/specs/components/a_comp.yaml']), reviewState({ approval: approvedReview, ready: true, missing: [] }));

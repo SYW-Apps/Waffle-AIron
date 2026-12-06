@@ -274,12 +274,17 @@ const PRACTICE_CHANGE = `select the built-in ${DEFAULT_PRACTICE} practice for th
 
 /**
  * The planned change selecting the built-in default practice for the whole project, unless the
- * selection already names it at the project scope or drops it there. Process, never a design
+ * selection already names it at the project scope or drops it there, and only at the top of its family. Process, never a design
  * change: it moves no approval.
  */
 function practiceChanges(changes: UpgradeChange[]): void {
   const config = core.loadProjectConfig();
   if (!config) return;
+  // Only the top project of the family being upgraded (the first root familyRoots answers) or a standalone
+  // project: a member below it inherits the family's selection, so selecting it there too would turn the
+  // inherited default into an override the family root can no longer change. The rehearsal lays the family
+  // out as it stands, so a root some project of it declares as a member is not the top.
+  if (core.findChainingParent(getProjectRoot()) !== null) return;
   const use = config.practices?.use ?? [];
   if (use.includes(DEFAULT_PRACTICE) || use.includes(`!${DEFAULT_PRACTICE}`)) return;
   changes.push({ description: PRACTICE_CHANGE, design: false });

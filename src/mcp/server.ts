@@ -734,6 +734,7 @@ function renderChangeReport(report: SpecChangeReport, searched?: boolean): strin
   if (report.ineffective.length) {
     lines.push('', 'NO EFFECT:', ...report.ineffective.map(i => `- ${i}`));
   }
+  if (report.warnings.length) lines.push('', 'WARNING:', ...report.warnings.map(n => `- ${n}`));
   if (report.notices.length) lines.push('', 'NOTICE:', ...report.notices.map(n => `- ${n}`));
   // Keys the stored file carried that the schema does not know: the write
   // re-serializes through the schema, so they are named rather than lost.
@@ -1054,7 +1055,12 @@ const specWriteReceiptOutput = {
   ),
   notices: z.array(z.string()).describe(
     'The notice lines the text answer lists, one per entry: what was carried forward, what a restatement '
-    + 'removed, what an omission cleared, and every gate warning the write raised. Empty for a clean create.',
+    + 'removed, what an omission cleared, and every notice-severity gate finding (`<CODE> (notice): <message>`). '
+    + 'Gate warnings are in `warnings`, never here. Empty for a clean create.',
+  ),
+  warnings: z.array(z.string()).describe(
+    'The gate\'s warning-severity findings the write raised, one per entry as `<CODE>: <message>`. '
+    + 'Empty when the gate raised none.',
   ),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised: what the input wrote against the canonical spelling stored. '
@@ -1079,11 +1085,12 @@ const specWriteReceiptOutput = {
  * report a notice the data omits.
  */
 function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResult {
+  const warningBlock = receipt.warnings.length ? `\n\nWARNING:\n- ${receipt.warnings.join('\n- ')}` : '';
   const noticeBlock = receipt.notices.length ? `\n\nNOTICE:\n- ${receipt.notices.join('\n- ')}` : '';
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1140,7 +1147,8 @@ const specChangeReportOutput = {
     'Every path the delta named that the write did not act on, each with why. Read it: a nested typo the '
     + 'permissive delta cannot refuse shows up here and nowhere else.',
   ),
-  notices: z.array(z.string()).describe('Store placement notices, gate warnings and delta notices.'),
+  notices: z.array(z.string()).describe('Store placement notices, the gate\'s notice-severity findings, step references a renumbering left pointing at a moved or removed step (a reference to check; the text is never rewritten) and delta notices.'),
+  warnings: z.array(z.string()).describe('The gate\'s warning-severity findings, one per entry as `<CODE>: <message>`. Empty when the gate raised none.'),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised (or, on a dry run, would): what the delta or the stored file wrote '
     + 'against the canonical spelling stored. Aliases are accepted and respelled, never refused — this is how the '

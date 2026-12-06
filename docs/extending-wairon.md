@@ -512,10 +512,23 @@ practices:
     reviewer: [security-review]       # a built-in agent role
 ```
 
-Scopes apply in the order project, subsystem, component, role, then the
+Scopes apply in the order family, project, subsystem, component, role, then the
 session. Each one adds to what it inherits, and `!<id>` drops a practice. A role
 is a built-in agent template: `architect`, `domain-owner`, `guardian`,
 `implementer`, `reviewer` or `tester`.
+
+The family scope is inherited, never written. A member project takes the
+project-level `use` entries of every project above it, outermost first, so a
+practice selected once at the family root holds in every member, at any depth.
+Inheritance follows contained members (a path inside the declaring project,
+with or without a leading `./`); a member reached by `../` or by git inherits
+nothing and selects its own. A member's own `use` adds to what it inherits.
+
+A `!<id>` turns the practice off for the project that writes it **and** for
+every member below it. To exclude one member only, write the `!` entry in that
+member's own `project.yaml`, not in its parent's. When the family names a
+practice from a pack a member does not load, that member reports
+`INHERITED_PRACTICE_UNAVAILABLE` as a notice: it never fails the member's gate.
 
 Where the guidance arrives:
 

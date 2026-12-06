@@ -17,12 +17,13 @@ export interface PracticeScope {
 
 /**
  * practice_selection.resolve — the practice ids in force for a scope: start
- * empty, then apply the entries of `use`, the subsystem's, the component's, the
+ * empty, then apply the entries of `family` (inherited from the projects above), `use`, the subsystem's, the component's, the
  * role's and the session's, in that order. An id adds itself once (its first
  * position kept); `!<id>` removes it. Pure.
  */
 export function resolvePractices(selection: PracticeSelection | undefined, scope: PracticeScope = {}): string[] {
   const layers: (readonly string[] | undefined)[] = [
+    selection?.family,
     selection?.use,
     scope.subsystem ? selection?.subsystems?.[scope.subsystem] : undefined,
     scope.component ? selection?.components?.[scope.component] : undefined,

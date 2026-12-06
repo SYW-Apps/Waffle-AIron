@@ -5,7 +5,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import {
-  saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache,
+  saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpecCache, specChanges,
 } from '../../src/core/specs.js';
 import { captureApprovedSpecs, fieldChanges } from '../../src/core/approval.js';
 import { ApprovedViewStore } from '../../src/core/approved-views.js';
@@ -117,6 +117,30 @@ describe('approved views and field changes', () => {
     expect(fields[key[0]]).toEqual([
       expect.objectContaining({ path: 'description', change: 'set', before: expect.stringContaining('a worker component'), after: expect.stringContaining('a better worker') }),
     ]);
+  });
+
+  it('a long description carries its whole old and new text in a field change', () => {
+    root = project();
+    const long = `${'x'.repeat(200)} the middle ${'y'.repeat(200)}`;
+    updateSpec('component', 'worker', { description: long });
+    invalidateSpecCache();
+    const approved = captureApprovedSpecs();
+    const revised = long.replace('the middle', 'the revised middle');
+    updateSpec('component', 'worker', { description: revised });
+    invalidateSpecCache();
+    const [change] = Object.values(fieldChanges(approved)).flat();
+    expect(change.before).toBe(long);
+    expect(change.after).toBe(revised);
+  });
+
+  it('specChanges summarizes by default and carries whole values when asked', () => {
+    const before = { description: `${'a'.repeat(300)} one ${'b'.repeat(100)}` };
+    const after = { description: `${'a'.repeat(300)} two ${'b'.repeat(100)}` };
+    const cut = specChanges(before, after)[0];
+    expect(cut.before!.length).toBeLessThan(before.description.length);
+    const whole = specChanges(before, after, '', true)[0];
+    expect(whole.before).toBe(before.description);
+    expect(whole.after).toBe(after.description);
   });
 
   it('an inserted narrative step shows its step paths', () => {

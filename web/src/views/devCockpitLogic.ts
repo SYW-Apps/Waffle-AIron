@@ -225,16 +225,96 @@ export function fieldChangesOf(review: DevReviewState | undefined, m: Pick<Moved
   return f[m.path] ?? f[m.id];
 }
 
-/** A value as one short line (JSON, strings quoted); `long` when it deserves a collapsible. */
+/** A value as text: a string as it is (no quotes or escapes), anything else as JSON; `long` when it deserves a collapsible. */
 export function formatValue(v: unknown): { text: string; long: boolean } {
   if (v === undefined) return { text: '(none)', long: false };
   let text: string;
-  try {
-    text = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? String(v);
-  } catch {
-    text = String(v);
+  if (typeof v === 'string') text = v;
+  else {
+    try {
+      text = JSON.stringify(v) ?? String(v);
+    } catch {
+      text = String(v);
+    }
   }
   return { text, long: text.length > 80 || text.includes('\n') };
+}
+
+/** One run of a word diff: kept, removed from the before text, or added in the after text. */
+export interface DiffToken {
+  op: 'same' | 'del' | 'add';
+  text: string;
+}
+
+const DIFF_CELL_LIMIT = 4_000_000;
+
+/** A word-level diff (longest common subsequence over word and whitespace tokens); adjacent runs of one op are merged. */
+export function diffWords(before: string, after: string): DiffToken[] {
+  const a = before.match(/\s+|\S+/g) ?? [];
+  const b = after.match(/\s+|\S+/g) ?? [];
+  const out: DiffToken[] = [];
+  const push = (op: DiffToken['op'], text: string) => {
+    const last = out[out.length - 1];
+    if (last && last.op === op) last.text += text;
+    else out.push({ op, text });
+  };
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const am = a.slice(head, a.length - tail);
+  const bm = b.slice(head, b.length - tail);
+  for (const t of a.slice(0, head)) push('same', t);
+  if (am.length * bm.length > DIFF_CELL_LIMIT) {
+    if (am.length) push('del', am.join(''));
+    if (bm.length) push('add', bm.join(''));
+  } else {
+    const w = bm.length + 1;
+    const lcs = new Uint32Array((am.length + 1) * w);
+    for (let i = am.length - 1; i >= 0; i--) {
+      for (let j = bm.length - 1; j >= 0; j--) {
+        lcs[i * w + j] = am[i] === bm[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < am.length && j < bm.length) {
+      if (am[i] === bm[j]) {
+        push('same', am[i]);
+        i++;
+        j++;
+      } else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) push('del', am[i++]);
+      else push('add', bm[j++]);
+    }
+    while (i < am.length) push('del', am[i++]);
+    while (j < bm.length) push('add', bm[j++]);
+  }
+  for (const t of a.slice(a.length - tail)) push('same', t);
+  return out;
+}
+
+/** A diff reduced to its changed words with `context` words of unchanged text around them; the rest becomes an ellipsis. */
+export function diffSummary(tokens: DiffToken[], context = 3): DiffToken[] {
+  const out: DiffToken[] = [];
+  tokens.forEach((t, n) => {
+    if (t.op !== 'same') {
+      out.push(t);
+      return;
+    }
+    const words = t.text.split(/(\s+)/).filter((x) => x !== '');
+    const hasPrev = n > 0;
+    const hasNext = n < tokens.length - 1;
+    // Words alternate with whitespace entries, so 2 * context entries is `context` words.
+    const keep = context * 2;
+    if ((!hasPrev && !hasNext) || words.length <= keep * (hasPrev && hasNext ? 2 : 1) + 1) {
+      out.push(t);
+      return;
+    }
+    const lead = hasPrev ? words.slice(0, keep).join('').trimEnd() + ' ' : '';
+    const trail = hasNext ? ' ' + words.slice(words.length - keep).join('').trimStart() : '';
+    out.push({ op: 'same', text: `${lead}...${trail}` });
+  });
+  return out;
 }
 
 export interface FieldChangeRow {
@@ -244,6 +324,8 @@ export interface FieldChangeRow {
   after: { text: string; long: boolean } | null;
   /** The whole row would be long: render it collapsed. */
   long: boolean;
+  /** A word diff, when a text was changed to another text. */
+  diff?: DiffToken[];
 }
 
 /** One change as the row the review screen renders: path, kind, and before -> after where the kind has them. */
@@ -252,7 +334,9 @@ export function fieldChangeRow(c: SpecChange): FieldChangeRow {
   const hasAfter = c.change === 'set' || c.change === 'added' || c.change === 'relocated' || c.change === 'renumbered' || c.change === 'reordered';
   const before = hasBefore && c.before !== undefined ? formatValue(c.before) : null;
   const after = hasAfter && c.after !== undefined ? formatValue(c.after) : null;
-  return { path: c.path, change: c.change, before, after, long: !!(before?.long || after?.long) };
+  const row: FieldChangeRow = { path: c.path, change: c.change, before, after, long: !!(before?.long || after?.long) };
+  if (c.change === 'set' && typeof c.before === 'string' && typeof c.after === 'string' && row.long) row.diff = diffWords(c.before, c.after);
+  return row;
 }
 
 // Changed specs: the specs page banner, tree markers and the changes panel.
@@ -396,6 +480,16 @@ export function agentReviewLine(review: DevReviewState | undefined): string {
   const r = review?.readiness.agentReview;
   if (!r) return review?.readiness.settings.agentReview ? 'No agent review of this design yet.' : 'Agent review is off.';
   return r.verdict === 'approved' ? 'The agent review approved this design.' : 'The agent review asked for changes.';
+}
+
+/** The prompt a human pastes into a fresh session so an agent reviews the design. */
+export function reviewPrompt(projectId: string, intent: string): string {
+  return `Use the sdd-review skill to review the design of project ${projectId}. Intent of this change: ${intent.trim() || '(state the intent of this change)'}`;
+}
+
+/** Whether the review screen explains that an agent, not the human, approves: the setting says agent and nothing approves yet. */
+export function agentApproves(review: DevReviewState | undefined): boolean {
+  return !!review && !review.readiness.ready && review.readiness.settings.approver === 'agent';
 }
 
 const LEVEL_LABEL: Record<ApprovalSettingsLevel, string> = { project: 'this project', family: 'the family root', instance: 'the instance default', machine: 'this machine', default: 'the default' };

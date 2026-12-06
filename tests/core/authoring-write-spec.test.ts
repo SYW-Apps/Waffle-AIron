@@ -200,7 +200,7 @@ describe('writeSpec — the L0', () => {
   it('initializes a system and answers with a receipt carrying no status', () => {
     project({ system: false });
     const receipt = writeSpec({ kind: 'system', spec: { name: 'New', vision: 'v', boundaries: [], globalRequirements: [] } as unknown as SystemSpec, fields: SYSTEM_FIELDS });
-    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], respellings: [], testsToRevisit: [], findingsChecked: false });
+    expect(receipt).toEqual({ kind: 'system', id: 'system', name: 'New', replacedExisting: false, notices: [], warnings: [], respellings: [], testsToRevisit: [], findingsChecked: false });
     invalidateSpecCache();
     expect(loadSystemSpec()?.databases).toEqual([]);
   });
@@ -275,7 +275,7 @@ describe('writeSpec — a component', () => {
   it('answers the gate warnings as notices', () => {
     project();
     const receipt = writeSpec(component({ componentType: 'Store' }));
-    expect(receipt.notices.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
+    expect(receipt.warnings.some(n => n.startsWith('MISSING_DURABILITY'))).toBe(true);
   });
 
   it('keeps the stored status when none is stated, and says so on the receipt', () => {

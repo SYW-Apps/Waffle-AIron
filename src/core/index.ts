@@ -132,6 +132,7 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
+import { loadProjectConfig as coreLoadProjectConfig } from './specs.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -471,7 +472,7 @@ export { localApprover } from './approver.js';
 
 /** The bound project's configuration, or null when it has none. */
 export function loadProjectConfig(): ProjectConfig | null {
-  return projectConfigRepository.load();
+  return coreLoadProjectConfig();
 }
 
 /** Whether the bound project has a configuration file. */

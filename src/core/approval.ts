@@ -306,7 +306,7 @@ export function fieldChanges(approved: Record<string, string>, root: string = ge
     if (!approvedView && lockCommit) approvedView = viewFromCommit(root, lockCommit, file, before, store);
     const now = designViewIn(file.kind, file.content);
     if (!approvedView || !now) continue;
-    const changes = specChanges(approvedView, keptForm(now));
+    const changes = specChanges(approvedView, keptForm(now), '', true);
     if (changes.length > 0) out[file.key] = changes;
   }
   return out;
