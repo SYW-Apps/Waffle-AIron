@@ -23,7 +23,12 @@ practices:
         mode: append
         text: >-
           Design every capability the intent asks for and nothing it does not: no endpoint, option,
-          fallback or configuration nobody asked for. Name what you left out in one line.
+          fallback or configuration nobody asked for. Name what you left out in one line. Before you
+          add a part, take the first option that fits: a component or type the tree already has
+          (find it with sdd_search_specs), a shared Adapter or an external system already in the
+          catalogue, and only then a new component. Never leave out of the design: validation where
+          input crosses a trust boundary, the failure behavior that prevents data loss, security,
+          and anything the intent asked for.
       - skill: sdd-implement
         slot: code-economy
         mode: append
@@ -32,14 +37,22 @@ practices:
           those steps. Where it has only a description, write the smallest code that does what the
           description says. Then take the first option that works: what this codebase already has,
           the standard library or platform, an installed dependency, the minimum new code. No
-          option, wrapper, configuration or 'for later' code the design does not name. Be minimal
-          about the solution, never about the change: finish every caller, test and fixture the
-          change reaches. Where the design is unclear, stop and ask; never guess. When done, list
-          what you built that the design does not name: the list must be empty, or each entry goes
-          back to the design.
+          option, wrapper, configuration or 'for later' code the design does not name. Between
+          options of equal size, take the one that is correct on edge cases. Be minimal about the
+          solution, never about the change: before you edit, list every caller, test and fixture
+          the change reaches, and finish each one. Never cut validation at a trust boundary, error
+          handling that prevents data loss, or security; code you move or merge keeps its checks.
+          A bug fix goes to the root cause, once, in the shared code; a fix that changes behavior
+          the design states goes back to the design first. Where the design is unclear, stop and
+          ask; never guess. When done, list what you built that the design does not name (the list
+          must be empty, or each entry goes back to the design), and what you skipped or did not
+          check.
       - skill: sdd-review
         slot: finding-bar
         mode: append
         text: >-
           Every finding carries a concrete case: this input or situation leads to this wrong
-          result. No case, no finding.
+          result. No case, no finding. Before you report it, re-read the spec or the code and
+          confirm the case: the caller exists, the value can really be empty, the part really has
+          no caller. Propose the smallest fix that keeps the design's seams; prefer a fix that
+          removes something. No style taste, no "consider", no vague worries.
