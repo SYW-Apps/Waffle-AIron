@@ -9,7 +9,7 @@ import { SkillTemplate, fillSlots, builtinSkillsDir, BUILTIN_SKILL_NAMES, type R
 import { buildServerInstructions as composeServerInstructions } from './instructions.js';
 // skills_core_adapter: the one seam this subsystem crosses into sdd_core
 // through, in a module of its own — the composer below imports it too.
-import { loadProjectExtensions, loadProjectConfig } from './adapters/skills-core.js';
+import { loadProjectExtensions, loadProjectConfig, practiceSelection } from './adapters/skills-core.js';
 
 // ---------------------------------------------------------------------------
 // SDD skills export
@@ -54,7 +54,7 @@ function packNamespace(pack: string): string {
 function projectSlotTexts(): ResolvedSlot[] {
   const practices = loadProjectExtensions().practices;
   if (practices.length === 0) return [];
-  return fillSlots(loadProjectConfig()?.practices, {}, practices).slots;
+  return fillSlots(practiceSelection() ?? undefined, {}, practices).slots;
 }
 
 /**

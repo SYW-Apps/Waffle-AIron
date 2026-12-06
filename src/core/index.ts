@@ -1,5 +1,5 @@
 import { projectConfigRepository } from '../config/project-config.js';
-import type { ProjectConfig } from '../models/project.js';
+import type { ProjectConfig, PracticeSelection } from '../models/project.js';
 import type { Domain } from '../models/domain.js';
 import * as projector from './domain_projector.js';
 import * as curator from './domain_curator.js';
@@ -132,7 +132,7 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
-import { loadProjectConfig as coreLoadProjectConfig } from './specs.js';
+import { practiceSelection as corePracticeSelection } from './specs.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -472,7 +472,16 @@ export { localApprover } from './approver.js';
 
 /** The bound project's configuration, or null when it has none. */
 export function loadProjectConfig(): ProjectConfig | null {
-  return coreLoadProjectConfig();
+  return projectConfigRepository.load();
+}
+
+/**
+ * The bound project's practice selection with the entries its family passes
+ * down (practices.family), for the composers of practice guidance. Null when
+ * the project has no configuration.
+ */
+export function practiceSelection(): PracticeSelection | null {
+  return corePracticeSelection();
 }
 
 /** Whether the bound project has a configuration file. */

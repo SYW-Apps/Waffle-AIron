@@ -72,6 +72,7 @@ import {
   removeExternalSystem,
   readCatalogue,
   loadProjectConfig,
+  practiceSelection,
   loadProjectExtensions,
   recordAgentReview,
   lockReadiness,
@@ -1253,17 +1254,23 @@ function catalogueSection(): string {
 function practicesSection(sessionEntries: readonly string[]): string {
   try {
     const config = loadProjectConfig();
+    // The selection with the entries the project's family passes down.
+    const selection = practiceSelection() ?? undefined;
     const practices = loadProjectExtensions().practices ?? [];
-    if (practices.length === 0) return '';
+    // An inherited practice no pack here declares: the gate never sees the
+    // family, so this section is where it shows.
+    const declaredIds = new Set(practices.map((p) => p.id));
+    const unavailable = [...new Set((selection?.family ?? []).map((e) => e.replace(/^!/, '')))].filter((id) => !declaredIds.has(id));
+    const unavailableLines = unavailable.map((id) => `- practice "${id}" comes from the family, but no pack this project loads declares it: it contributes nothing here`);
     const templates = shippedSkillTemplates();
-    const withSession = fillSlots(config?.practices, { session: sessionEntries }, practices);
+    const withSession = fillSlots(selection, { session: sessionEntries }, practices);
     const viaPlugin = !!config && pluginTargetTypes(config).length > 0;
-    const listed = viaPlugin
+    const listed = practices.length === 0 ? [] : viaPlugin
       ? slotsFilled(templates, withSession)
-      : slotsDiffering(templates, withSession, fillSlots(config?.practices, {}, practices));
-    if (listed.length === 0) return '';
+      : slotsDiffering(templates, withSession, fillSlots(selection, {}, practices));
+    if (listed.length === 0 && unavailableLines.length === 0) return '';
     const lines = listed.map((s) => `- slot "${s.slot}" of ${s.skill} (${s.replaces ? 'replaces what the skill holds there' : 'adds to what the skill holds there'}):\n${s.text.split('\n').map((l) => `  ${l}`).join('\n')}`);
-    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${lines.join('\n')}\n`;
+    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${[...lines, ...unavailableLines].join('\n')}\n`;
   } catch {
     return '';
   }
@@ -4798,7 +4805,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       try {
         // Steps 1-2: the declared practices and the project's selection.
         const declared = loadProjectExtensions().practices ?? [];
-        const selection = loadProjectConfig()?.practices;
+        const selection = practiceSelection() ?? undefined;
         // Steps 3-4: refuse an id no loaded pack declares, changing nothing.
         const ids = new Set(declared.map((p) => p.id));
         const unknown = [...(add ?? []), ...(drop ?? [])].filter((id) => !ids.has(id));

@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import * as portal from '../../src/core/index.js';
-import { setProjectRoot } from '../../src/utils/fs.js';
+import { setProjectRoot, runWithProjectBinding } from '../../src/utils/fs.js';
 import { parse as parseYaml } from 'yaml';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import { loadProjectExtensions } from '../../src/core/extensions.js';
@@ -367,13 +367,18 @@ describe('practices.family: inherited at load, never written', () => {
   const loadAt = (dir: string) => {
     invalidateSpecCache();
     setProjectRoot(dir);
+    return portal.practiceSelection();
+  };
+  const configAt = (dir: string) => {
+    invalidateSpecCache();
+    setProjectRoot(dir);
     return portal.loadProjectConfig();
   };
 
   it('a standalone project reads exactly as its file says: no family list', () => {
     const root = familyRoot();
     writeProject(root, ['lean-scope']);
-    expect(loadAt(root)?.practices).toEqual({ use: ['lean-scope'] });
+    expect(loadAt(root)).toEqual({ use: ['lean-scope'] });
   });
 
   it.each([['./packages/auth/builtin'], ['packages/auth/builtin']])('a member declared as %s inherits the parent practices.use', (declared) => {
@@ -381,18 +386,20 @@ describe('practices.family: inherited at load, never written', () => {
     writeProject(root, ['lean-scope', 'test-first'], { builtin: declared });
     const member = path.join(root, 'packages', 'auth', 'builtin');
     writeProject(member, ['security-review']);
-    const config = loadAt(member);
-    expect(config?.practices?.family).toEqual(['lean-scope', 'test-first']);
-    expect(config?.practices?.use).toEqual(['security-review']);
+    const selection = loadAt(member);
+    expect(selection?.family).toEqual(['lean-scope', 'test-first']);
+    expect(selection?.use).toEqual(['security-review']);
     // Resolved: the family's entries first, then the member's own.
-    expect(resolvePractices(config?.practices)).toEqual(['lean-scope', 'test-first', 'security-review']);
+    expect(resolvePractices(selection ?? undefined)).toEqual(['lean-scope', 'test-first', 'security-review']);
+    // The plain configuration read (what the owner's gate reads) carries no family.
+    expect(configAt(member)?.practices).toEqual({ use: ['security-review'] });
   });
 
   it('a member with no practices of its own still inherits', () => {
     const root = familyRoot();
     writeProject(root, ['lean-scope'], { core: './core' });
     writeProject(path.join(root, 'core'), undefined);
-    expect(loadAt(path.join(root, 'core'))?.practices).toEqual({ family: ['lean-scope'] });
+    expect(loadAt(path.join(root, 'core'))).toEqual({ family: ['lean-scope'] });
   });
 
   it('a two-level chain collects each project\'s entries outermost first, and a drop in the middle removes one below', () => {
@@ -402,11 +409,11 @@ describe('practices.family: inherited at load, never written', () => {
     writeProject(core, ['!x', 'z'], { transpiler: './transpiler' });
     const transpiler = path.join(core, 'transpiler');
     writeProject(transpiler, ['w']);
-    const config = loadAt(transpiler);
-    expect(config?.practices?.family).toEqual(['x', 'y', '!x', 'z']);
-    expect(resolvePractices(config?.practices)).toEqual(['y', 'z', 'w']);
+    const selection = loadAt(transpiler);
+    expect(selection?.family).toEqual(['x', 'y', '!x', 'z']);
+    expect(resolvePractices(selection ?? undefined)).toEqual(['y', 'z', 'w']);
     // The middle project sees only the root above it.
-    expect(loadAt(core)?.practices?.family).toEqual(['x', 'y']);
+    expect(loadAt(core)?.family).toEqual(['x', 'y']);
   });
 
   it('the store never writes practices.family to the member\'s own project.yaml', () => {
@@ -414,13 +421,25 @@ describe('practices.family: inherited at load, never written', () => {
     writeProject(root, ['lean-scope'], { core: './core' });
     const core = path.join(root, 'core');
     writeProject(core, ['test-first']);
-    const config = loadAt(core)!;
-    expect(config.practices?.family).toEqual(['lean-scope']);
+    const selection = loadAt(core)!;
+    expect(selection.family).toEqual(['lean-scope']);
+    const config = { ...configAt(core)!, practices: selection };
     // A write of the loaded configuration (family included) drops the inherited list.
     const fresh = familyRoot();
     projectConfigRepositoryAt(fresh).create(config);
     const stored = parseYaml(fs.readFileSync(path.join(fresh, '.wai', 'project.yaml'), 'utf8')) as { practices?: Record<string, unknown> };
     expect(stored.practices).toEqual({ use: ['test-first'] });
+  });
+
+  it('a request whose binding denies parent reach inherits nothing, and one bounded at the member reads nothing above it', () => {
+    const root = familyRoot();
+    writeProject(root, ['lean-scope'], { core: './core' });
+    const core = path.join(root, 'core');
+    writeProject(core, ['test-first']);
+    invalidateSpecCache();
+    expect(runWithProjectBinding(core, { topRoot: root, parentReach: false }, () => portal.practiceSelection())).toEqual({ use: ['test-first'] });
+    expect(runWithProjectBinding(core, { topRoot: core, parentReach: true }, () => portal.practiceSelection())).toEqual({ use: ['test-first'] });
+    expect(runWithProjectBinding(core, { topRoot: root, parentReach: true }, () => portal.practiceSelection())).toEqual({ use: ['test-first'], family: ['lean-scope'] });
   });
 
   it('a family key written in project.yaml is never read', () => {
@@ -429,6 +448,6 @@ describe('practices.family: inherited at load, never written', () => {
     const file = path.join(root, '.wai', 'project.yaml');
     const written = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
     fs.writeFileSync(file, JSON.stringify({ ...written, practices: { use: ['a'], family: ['b'] } }));
-    expect(loadAt(root)?.practices).toEqual({ use: ['a'] });
+    expect(loadAt(root)).toEqual({ use: ['a'] });
   });
 });

@@ -9,7 +9,7 @@ import { fillSlots } from '../../skill-slots.js';
  * exists: a subsystem or component of this tree, or a built-in agent role
  * (UNKNOWN_PRACTICE_SCOPE). Every fill of a selected practice names a built-in
  * skill and a slot it marks, and replaces only a replaceable slot
- * (PRACTICE_FILL_INVALID). A family entry no loaded pack declares is a notice (INHERITED_PRACTICE_UNAVAILABLE). At each scope the selection writes, no two practices
+ * (PRACTICE_FILL_INVALID). At each scope the selection writes, no two practices
  * replace one slot from that same scope (PRACTICE_SLOT_CONFLICT). A selection or
  * a fill naming nothing real would otherwise do nothing, silently, and a tie
  * would be settled by load order without anyone deciding it.
@@ -24,7 +24,6 @@ export const practiceReferencesRule: SddRule = {
     { code: 'UNKNOWN_PRACTICE_SCOPE', defaultSeverity: 'warning', summary: 'The practice selection names a subsystem, component or role that does not exist' },
     { code: 'PRACTICE_FILL_INVALID', defaultSeverity: 'warning', summary: 'A selected practice fills a slot no built-in skill marks, or replaces a slot that is only appendable' },
     { code: 'PRACTICE_SLOT_CONFLICT', defaultSeverity: 'warning', summary: 'Two selected practices replace the same slot from the same scope' },
-    { code: 'INHERITED_PRACTICE_UNAVAILABLE', defaultSeverity: 'notice', summary: 'A practice the family passes down is declared by no pack this project loads, so it contributes nothing here' },
   ],
   check(ctx) {
     // Steps 1-2: nothing selected, nothing to check.
@@ -73,21 +72,7 @@ export const practiceReferencesRule: SddRule = {
       }
     }
 
-    // Step 9: each family entry no loaded pack declares is reported once per id, as a notice: the family's
-    // choice never fails a member's gate, and an inherited entry is otherwise checked where it is written.
-    const unavailable = new Set<string>();
-    for (const entry of selection.family ?? []) {
-      const id = practiceIdOf(entry);
-      if (declared.includes(id) || unavailable.has(id)) continue;
-      unavailable.add(id);
-      ctx.addIssue(
-        'notice',
-        'INHERITED_PRACTICE_UNAVAILABLE',
-        `The practice "${id}" comes from the family (a project above this one selects it), but no extension pack this project loads declares it, so it contributes nothing here. ${offered}`,
-      );
-    }
-
-    // Step 10: each fill of a selected practice names a built-in skill, a slot it marks, and
+    // Step 9: each fill of a selected practice names a built-in skill, a slot it marks, and
     // replaces only a replaceable one.
     const selected = new Set<string>();
     for (const entries of [selection.use, ...Object.values(selection.subsystems ?? {}), ...Object.values(selection.components ?? {}), ...Object.values(selection.roles ?? {})]) {
@@ -113,7 +98,7 @@ export const practiceReferencesRule: SddRule = {
       }
     }
 
-    // Step 11: at each scope the selection writes, no two practices replace one slot from that scope.
+    // Step 10: at each scope the selection writes, no two practices replace one slot from that scope.
     const conflictScopes: { label: string; scope: Parameters<typeof fillSlots>[1] }[] = [
       { label: 'project', scope: {} },
       ...Object.keys(selection.subsystems ?? {}).map((key) => ({ label: `subsystem:${key}`, scope: { subsystem: key } })),

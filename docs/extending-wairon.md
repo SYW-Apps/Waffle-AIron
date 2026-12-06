@@ -527,8 +527,11 @@ nothing and selects its own. A member's own `use` adds to what it inherits.
 A `!<id>` turns the practice off for the project that writes it **and** for
 every member below it. To exclude one member only, write the `!` entry in that
 member's own `project.yaml`, not in its parent's. When the family names a
-practice from a pack a member does not load, that member reports
-`INHERITED_PRACTICE_UNAVAILABLE` as a notice: it never fails the member's gate.
+practice from a pack a member does not load, the member's `sdd_get_status` names
+it under *Practices in force* as contributing nothing there. Validation never
+reads the family: a member's gate judges its own files only, so the family's
+choice never fails it. On a hosted server the walk up stays within what the
+request may reach, so a credential narrowed to a member inherits nothing.
 
 Where the guidance arrives:
 

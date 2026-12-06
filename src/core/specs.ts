@@ -12,6 +12,7 @@ import {
   type MemberStorage,
   type PartOf,
   type ProjectConfig,
+  type PracticeSelection,
   type PackSelection,
   type ProjectProfileSelection,
   type ExternalDeclaration,
@@ -9179,20 +9180,25 @@ export function familyMembers(): FamilyMember[] {
 // ---------------------------------------------------------------------------
 
 /**
- * icore_orchestrator.loadProjectConfig — the bound project's configuration as
- * the rest of wairon reads it: its own project.yaml, with practices.family
- * filled from the projects above it (each one's practices.use, outermost
- * first) when it is a member of a family. Null when it has no configuration.
- * Reads only; practices.family never reaches the project's file.
+ * icore_orchestrator.practiceSelection — the bound project's practice selection
+ * with practices.family filled from the projects above it (each one's
+ * practices.use, outermost first) when it is a member of a family. The walk
+ * stays within the request's reach: a binding that denies parent reach walks
+ * nothing, and the walk never climbs above the request's top root. Only the
+ * composers of practice guidance read it; the owner's gate reads the
+ * project's own file. Null when the project has no configuration.
  */
-export function loadProjectConfig(): ProjectConfig | null {
+export function practiceSelection(): PracticeSelection | null {
   const own = projectConfigRepository.load();
   if (!own) return null;
+  const selection: PracticeSelection = own.practices ?? {};
+  const reach = getRequestParentReach();
+  if (reach && !reach.parentReach) return selection;
   let inherited: string[] = [];
   let found = false;
   let root = getProjectRoot();
   for (let hops = 0; hops < 32; hops++) {
-    const parent = findChainingParent(root);
+    const parent = findChainingParent(root, reach?.topRoot);
     if (!parent) break;
     found = true;
     let held: ProjectConfig | null = null;
@@ -9204,7 +9210,7 @@ export function loadProjectConfig(): ProjectConfig | null {
     inherited = [...(held?.practices?.use ?? []), ...inherited];
     root = parent.parentRoot;
   }
-  return found ? { ...own, practices: { ...own.practices, family: inherited } } : own;
+  return found ? { ...selection, family: inherited } : selection;
 }
 
 /** Write a fresh configuration for a project that has none; refuses when one exists. */

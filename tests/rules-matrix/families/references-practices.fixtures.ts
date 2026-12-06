@@ -11,7 +11,6 @@
  * These run with the ledger-platform fixture pack loaded, which declares the
  * practice `double-entry-review`.
  */
-import * as yaml from 'js-yaml';
 import { defineRuleFixture, FIXTURE_PACK_DIR } from '../harness.js';
 
 const ledgerTree = (practices: Record<string, unknown>) => ({
@@ -28,7 +27,7 @@ const ledgerTree = (practices: Record<string, unknown>) => ({
   practices,
 });
 
-const baseFixtures = [
+export default [
   // -------------------------------------------------------------------------
   // UNKNOWN_PRACTICE
   // -------------------------------------------------------------------------
@@ -112,60 +111,3 @@ const baseFixtures = [
     tree: ledgerTree({ use: ['ledger-terse'], components: { 'posting-store': ['ledger-explicit'] } }),
   }),
 ];
-
-// ---------------------------------------------------------------------------
-// INHERITED_PRACTICE_UNAVAILABLE: the family's selection, read at the member.
-// The top project (materialized at the temp root, its project.yaml written
-// through `files`) selects a practice and declares `packages/ledger` as its
-// member; the validated root is the member, which loads the ledger-platform
-// fixture pack.
-// ---------------------------------------------------------------------------
-const familyTree = (familyUse: string[]) => {
-  const stamp = '2026-01-01T00:00:00.000Z';
-  const doc = (spec: Record<string, unknown>): string => yaml.dump({ schemaVersion: '1.0.0', createdAt: stamp, updatedAt: stamp, ...spec }, { noRefs: true, lineWidth: 200 });
-  const member = 'packages/ledger/.wai';
-  return {
-    subsystems: [{ id: 'billing', description: 'Invoices and payments of the top project.' }],
-    packs: [FIXTURE_PACK_DIR],
-    validateFromSubdir: 'packages/ledger',
-    files: {
-      '.wai/project.yaml': doc({
-        name: 'billing-top', targets: [{ type: 'claude', outputDir: '.claude/agents', enabled: true }], rules: {},
-        extensions: { packs: [FIXTURE_PACK_DIR], useGlobalPacks: false },
-        members: { ledger: './packages/ledger' },
-        practices: { use: familyUse },
-      }),
-      [`${member}/project.yaml`]: doc({
-        name: 'ledger-member', targets: [{ type: 'claude', outputDir: '.claude/agents', enabled: true }], rules: {},
-        extensions: { packs: [FIXTURE_PACK_DIR], useGlobalPacks: false },
-      }),
-      [`${member}/specs/.index.yaml`]: doc({ name: 'LedgerMember', vision: 'The ledger member of a billing family.' }),
-      [`${member}/specs/subsystems/ledger.yaml`]: doc({ id: 'ledger', name: 'Ledger', description: 'Double-entry postings and balances.', parentSystem: 'LedgerMember' }),
-      [`${member}/specs/components/posting-store.yaml`]: doc({
-        id: 'posting-store', name: 'Posting Store', description: 'Holds the ledger postings, keyed by posting id.',
-        subsystem: 'ledger', componentType: 'Store', owns: [], dependsOn: [],
-      }),
-    },
-  };
-};
-
-const inheritedPracticeFixtures = [
-  defineRuleFixture({
-    code: 'INHERITED_PRACTICE_UNAVAILABLE',
-    severity: 'notice',
-    expectFire: true,
-    scenario:
-      'The billing family selects a triple-entry-review practice at its top project; its ledger member loads the ledger-platform pack, which does not declare it.',
-    tree: familyTree(['triple-entry-review']),
-  }),
-  defineRuleFixture({
-    code: 'INHERITED_PRACTICE_UNAVAILABLE',
-    expectFire: false,
-    reason: 'The practice the family passes down is declared by the pack the member loads.',
-    scenario:
-      'The billing family selects double-entry-review at its top project; its ledger member loads the pack that declares it.',
-    tree: familyTree(['double-entry-review']),
-  }),
-];
-
-export default [...baseFixtures, ...inheritedPracticeFixtures];

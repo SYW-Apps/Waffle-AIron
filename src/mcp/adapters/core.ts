@@ -33,6 +33,7 @@ export {
   removeExternalSystem,
   readCatalogue,
   loadProjectConfig,
+  practiceSelection,
   loadProjectExtensions,
   setNetwork,
   reviseRules,

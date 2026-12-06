@@ -32,8 +32,8 @@ import {
   // The members this layer declares (stage 3: a member is not a subsystem), each
   // collapsing to one delegating owner.
   graph,
-  // The configuration with the practice entries the project's family passes down.
-  loadProjectConfig,
+  // The practice selection with the entries the project's family passes down.
+  practiceSelection,
 } from './specs.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
@@ -655,9 +655,9 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   }
 
   // The project configuration, read once: the global templates directory the template
-  // lookup consults, the execution settings the budget is resolved from, and the
-  // practice selection with the entries the project's family passes down.
-  const config = loadProjectConfig();
+  // lookup consults, and the execution settings the budget is resolved from. The
+  // practice selection is read apart, with the entries the family passes down.
+  const config = projectConfigRepository.load();
   if (!config) throw new ProjectNotInitializedError();
   const template = loadTemplate(record.template, config.globalTemplatesDir);
   // The same variable map the generate-time exporter feeds templates (see
@@ -711,7 +711,7 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
 
   // Steps 11-12: the governing packs' guidance for briefs, under the profile
   // governing this agent, ahead of the project guidance (the last word).
-  const packGuidance = packBriefSections(record, config.projectType ?? null, config.practices, sessionPractices ?? []);
+  const packGuidance = packBriefSections(record, config.projectType ?? null, practiceSelection() ?? undefined, sessionPractices ?? []);
   if (packGuidance) instructions = `${instructions.trimEnd()}\n\n${packGuidance}\n`;
 
   // Step abstractionBrief: what the abstractions this record's components take
