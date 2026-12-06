@@ -185,8 +185,12 @@ warnings as errors (notices are printed and counted, never fatal).
   depends on, or any such call from a method at `intent` or with no narrative,
   is a route the design allows without saying the method takes it. That is the
   `OPEN_ROUTE_CALL` notice, which names each one and never fails `--ci`. A
-  design can stay loose and still see every route its code takes; state the
-  detail where the narrative should be complete. Calls inside helpers are what a
+  design can stay loose and still see every route its code takes to a modelled
+  collaborator; state the detail where the narrative should be complete. Both
+  findings see calls into contract methods only: a call into code no contract
+  declares (a function in a file no spec names, such as a publisher nothing
+  models) is not seen, so their counts are a lower bound, and unmodelled
+  behaviour is the reviewer's to find. Calls inside helpers are what a
   step summarizes, and a collaborator the design does not list at all is
   `UNDECLARED_DEPENDENCY`. Python is read by its signature reader: parameter
   names (in snake_case, so the contract's `documentId` is `document_id`),

@@ -2060,10 +2060,41 @@ function touchesAbstraction(kind: string, stored: unknown, written: unknown): bo
 interface RehearsedFinding { severity: string; key: string; text: string }
 
 /**
+ * The findings `after` reports that `before` did not. Each is matched first by
+ * its whole message, and only the rest by count of code and spec: counting
+ * alone would name an older finding of the same code on the same spec in place
+ * of a new one, and leave the new one out.
+ */
+function findingsAdded(before: RehearsedFinding[], after: RehearsedFinding[]): RehearsedFinding[] {
+  const textsLeft = new Map<string, { key: string; count: number }>();
+  for (const f of before) {
+    const held = textsLeft.get(f.text);
+    if (held) held.count++;
+    else textsLeft.set(f.text, { key: f.key, count: 1 });
+  }
+  const unmatched: RehearsedFinding[] = [];
+  for (const f of after) {
+    const held = textsLeft.get(f.text);
+    if (held && held.count > 0) held.count--;
+    else unmatched.push(f);
+  }
+  // A finding whose message changed with the write (a count, a moved path) is still the older one.
+  const keysLeft = new Map<string, number>();
+  for (const { key, count } of textsLeft.values()) if (count > 0) keysLeft.set(key, (keysLeft.get(key) ?? 0) + count);
+  const added: RehearsedFinding[] = [];
+  for (const f of unmatched) {
+    const left = keysLeft.get(f.key) ?? 0;
+    if (left > 0) keysLeft.set(f.key, left - 1);
+    else added.push(f);
+  }
+  return added;
+}
+
+/**
  * Rehearse a write in a private copy of the bound tree: judge the copy before
  * and after `act` (code-judging findings set aside, the given severities kept)
- * and answer what `act` returned with the findings it brings, counted by code
- * and spec. A rehearsal that throws names nothing: `result` is undefined.
+ * and answer what `act` returned with the findings it brings (findingsAdded).
+ * A rehearsal that throws names nothing: `result` is undefined.
  */
 function rehearseWrite<T>(severities: string[], act: () => T): { result: T | undefined; added: RehearsedFinding[]; ran: boolean } {
   const root = getProjectRoot();
@@ -2080,15 +2111,7 @@ function rehearseWrite<T>(severities: string[], act: () => T): { result: T | und
         }));
       const before = judged();
       const result = act();
-      const seen = new Map<string, number>();
-      for (const f of before) seen.set(f.key, (seen.get(f.key) ?? 0) + 1);
-      const added: RehearsedFinding[] = [];
-      for (const f of judged()) {
-        const left = seen.get(f.key) ?? 0;
-        if (left > 0) seen.set(f.key, left - 1);
-        else added.push(f);
-      }
-      return { result: result as T | undefined, added, ran: true };
+      return { result: result as T | undefined, added: findingsAdded(before, judged()), ran: true };
     });
   } catch {
     return { result: undefined, added: [], ran: false };
@@ -2125,16 +2148,8 @@ function rehearsedMove(kind: WritableSpecKind, id: string, ids: string[], subsys
       const before = judged();
       const written = ids.map((sid) => coreMoveSpec(kind, sid, subsystem, false, parent));
       const after = judged();
-      // Step 19: what the result reports that the tree does not, counted by code and spec.
-      const seen = new Map<string, number>();
-      for (const f of before) seen.set(f.key, (seen.get(f.key) ?? 0) + 1);
-      const fresh: RehearsedFinding[] = [];
-      for (const f of after) {
-        const left = seen.get(f.key) ?? 0;
-        if (left > 0) seen.set(f.key, left - 1);
-        else fresh.push(f);
-      }
-      return { reports: written, added: fresh };
+      // Step 19: what the result reports that the tree does not.
+      return { reports: written, added: findingsAdded(before, after) };
     }));
   } finally {
     // Step 18.
