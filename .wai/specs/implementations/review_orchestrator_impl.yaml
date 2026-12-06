@@ -217,14 +217,18 @@ methods:
           Name what is missing: under approver human, a human approval of this identity (a human
           approval of an earlier identity says the design moved since it and asks for a new one,
           through `wairon review approve` or the dev page, its URL named when one runs); with agent
-          review on, an approving agent review of this identity (none: hand the sdd-review skill to
-          a subagent, or to a fresh session in this project; one asking for changes: quoting its
-          findings, fix them and ask for a new review)
+          review on, an approving agent review of this identity. None of this identity: when the
+          latest agent review is of an earlier identity, say so, naming its reviewer, its time and
+          its verdict, and that the design changed since, so a new review is owed; only when no
+          agent review was ever recorded say that no agent has reviewed it; either way, hand the
+          sdd-review skill to a subagent, or to a fresh session in this project. One of this
+          identity asking for changes: quoting its findings, fix them and ask for a new review
         type: local
       - stepNumber: 8
         description: >-
-          Return ready when nothing is missing, with the settings, the reviews kept and the missing
-          sentences
+          Return ready when nothing is missing, with the settings, the reviews kept, the latest
+          agent review whatever identity it names (so a reader sees the last verdict even after the
+          design moved), and the missing sentences
         type: return
         outcome: the readiness
   - name: changedSinceReview
@@ -286,4 +290,4 @@ methods:
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-04T08:25:39.450Z'
+updatedAt: '2026-12-06T19:00:53.541Z'

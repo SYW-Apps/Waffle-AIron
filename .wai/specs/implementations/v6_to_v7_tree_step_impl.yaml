@@ -176,8 +176,12 @@ methods:
         description: >-
           Plan selecting the built-in yagni-by-phase practice for the whole project (practices.use),
           from the configuration read above, unless the selection already names it at the project
-          scope or drops it there (`!yagni-by-phase`); process, never a design change, so it moves
-          no approval. Named in the plan, so the default arrives as visible configuration
+          scope or drops it there (`!yagni-by-phase`), and only for the top project of the family
+          being upgraded (the first root familyRoots answers) or a standalone project: a member
+          project below it inherits the family's selection, so writing it there too would turn the
+          inherited default into an override the family root can no longer change. Process, never a
+          design change, so it moves no approval. Named in the plan, so the default arrives as
+          visible configuration
         type: local
       - stepNumber: 22
         description: 'Answer the plan: its changes in order, and what is reported for an author'
@@ -357,4 +361,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-06T13:16:11.739Z'
+updatedAt: '2026-12-06T19:03:00.638Z'

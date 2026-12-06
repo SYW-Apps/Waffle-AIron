@@ -754,6 +754,16 @@ methods:
         description: Next entry.
         type: local
       - stepNumber: 9
+        label: family
+        description: >-
+          For each entry of the selection's family list (inherited from the projects above this one,
+          never written here) whose id, a leading `!` stripped, no loaded pack declares, report
+          INHERITED_PRACTICE_UNAVAILABLE (notice) once per id, naming the practice and that it comes
+          from the family: it contributes nothing in this project, which does not load the pack
+          declaring it. A notice, not a warning: the family's choice never fails a member's gate. An
+          inherited entry is otherwise checked where it is written, in the project above
+        type: local
+      - stepNumber: 10
         label: fills
         description: >-
           For each practice a non-`!` entry of the selection names and a loaded pack declares, check
@@ -762,7 +772,7 @@ methods:
           appendable slot reports PRACTICE_FILL_INVALID (warning) once per fill, naming the
           practice, its pack, the fill, and the skill's slots with their modes.
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Resolve the slots for each scope the selection writes — the project
           (practice_selection.fillSlots with no subsystem, component, role or session), each
@@ -771,11 +781,11 @@ methods:
           (warning), naming the skill, the slot, the scope and the competing practices, the first
           being the one applied, and saying the selection settles it by dropping the others there.
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Every entry checked.
         type: return
         outcome: findings reported
     symbol: check
 status: complete
 createdAt: '2026-09-14T23:15:33.948Z'
-updatedAt: '2026-12-06T13:17:34.604Z'
+updatedAt: '2026-12-06T19:02:43.412Z'

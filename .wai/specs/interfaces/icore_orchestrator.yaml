@@ -1875,6 +1875,17 @@ methods:
         type: list<string>
         description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
         optional: true
+  - name: loadProjectConfig
+    description: >-
+      The bound project's configuration as the rest of wairon reads it: the project's own
+      project.yaml, with practices.family filled from the projects above it when it is a member of a
+      family (each one's project-level practice entries, outermost first), the way the approval
+      settings walk the family. Null when the project has no configuration. Reads only: nothing is
+      written, and practices.family never reaches the project's file.
+    signature: 'loadProjectConfig(): ProjectConfig?'
+    returns: ProjectConfig?
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:08:56.096Z'
+updatedAt: '2026-12-06T19:02:01.387Z'
