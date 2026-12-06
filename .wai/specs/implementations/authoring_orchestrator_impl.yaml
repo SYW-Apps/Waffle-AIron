@@ -149,7 +149,10 @@ methods:
       - stepNumber: 17
         description: >-
           Apply the delta on the copy through the core client adapter with the hook injected,
-          exactly as the real write applies it
+          exactly as the real write applies it: when the delta removes contract methods that
+          implementation entries realize (step 8's cascade), remove those entries on the copy too,
+          so the findings judge the tree the write leaves and never report an entry the write would
+          remove
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
@@ -1080,4 +1083,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-05T13:49:54.920Z'
+updatedAt: '2026-12-06T21:56:48.607Z'
