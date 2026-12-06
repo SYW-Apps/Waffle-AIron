@@ -614,10 +614,10 @@ describe('the pack wairon ships', () => {
     const practice = ext.practices.find((p) => p.id === 'yagni-by-phase');
     expect(practice).toMatchObject({ pack: 'wairon' });
     expect((practice?.fills ?? []).map((f) => `${f.skill}/${f.slot}/${f.mode}`)).toEqual([
-      'sdd-architect/generality/replace',
-      'sdd-architect/scope/replace',
-      'sdd-implement/code-economy/replace',
-      'sdd-review/finding-bar/replace',
+      'sdd-architect/generality/append',
+      'sdd-architect/scope/append',
+      'sdd-implement/code-economy/append',
+      'sdd-review/finding-bar/append',
     ]);
     expect(ext.errors).toEqual([]);
   });
