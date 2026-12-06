@@ -6,7 +6,8 @@ methods:
   - name: loadProjectConfig
     description: >-
       Published read: the bound project's configuration, or null when it has none — straight through
-      the project config Repository.
+      the project config Repository, the project's own file and nothing above it (practices.family
+      is never set here: the owner's gate reads nothing above the project it judges).
     signature: 'loadProjectConfig(): ProjectConfig?'
     returns: ProjectConfig?
     params: []
@@ -353,6 +354,15 @@ methods:
       implementation reaches it — forward to external_catalogue.removeExternalSystem.
     signatureFrom: external_catalogue.removeExternalSystem
     effect: write
+  - name: practiceSelection
+    description: >-
+      Published read: the bound project's practice selection with the entries its family passes down
+      (practices.family), for the composers of practice guidance. Null when the project has no
+      configuration.
+    signature: 'practiceSelection(): PracticeSelection?'
+    returns: PracticeSelection?
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-09-25T17:33:06.947Z'
-updatedAt: '2026-12-02T17:48:06.153Z'
+updatedAt: '2026-12-06T19:38:36.421Z'

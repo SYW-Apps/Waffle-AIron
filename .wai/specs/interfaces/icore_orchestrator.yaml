@@ -1875,17 +1875,21 @@ methods:
         type: list<string>
         description: 'Subsystem or component ids whose contracts are read; omitted: the whole bound project'
         optional: true
-  - name: loadProjectConfig
+  - name: practiceSelection
     description: >-
-      The bound project's configuration as the rest of wairon reads it: the project's own
-      project.yaml, with practices.family filled from the projects above it when it is a member of a
-      family (each one's project-level practice entries, outermost first), the way the approval
-      settings walk the family. Null when the project has no configuration. Reads only: nothing is
-      written, and practices.family never reaches the project's file.
-    signature: 'loadProjectConfig(): ProjectConfig?'
-    returns: ProjectConfig?
+      The bound project's practice selection (practices of its project.yaml) with practices.family
+      filled from the projects above it, each one's project-level practice entries, outermost first.
+      The walk up is bounded by the request's reach, as resolveChainingParent bounds it: a request
+      whose binding denies parent reach inherits nothing, and the walk never climbs above the
+      request's top root. Only the composers of practice guidance read it (skills, the guide, server
+      instructions, briefs, sdd_get_status); the owner's gate never does, so validating a project
+      reads nothing above it. Null when the project has no configuration. Reads only.
+    signature: 'practiceSelection(): PracticeSelection?'
+    returns: PracticeSelection?
     params: []
     effect: read
+    previousNames:
+      - icore_orchestrator.loadProjectConfig
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:02:01.387Z'
+updatedAt: '2026-12-06T19:37:59.118Z'

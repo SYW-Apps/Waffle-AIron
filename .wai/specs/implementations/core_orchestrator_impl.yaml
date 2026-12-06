@@ -4357,7 +4357,7 @@ methods:
           keys no position named
         type: return
         outcome: ParamDerivationReport
-  - name: loadProjectConfig
+  - name: practiceSelection
     narrative:
       - stepNumber: 1
         description: Read the bound project's own configuration through the Repository
@@ -4377,13 +4377,17 @@ methods:
         label: walk
         description: >-
           Walk up the family from the bound root, the way the approval settings do, collecting each
-          enclosing project's project-level practice entries
+          enclosing project's project-level practice entries. The walk stays within the request's
+          reach: a request whose binding denies parent reach walks nothing, and the walk never
+          climbs above the request's top root (no binding: the whole family on disk)
         type: loop
         condition: an enclosing project may hold the current root
         loopKind: while
         endStep: 7
       - stepNumber: 5
-        description: Find the project that declares the current root as its member
+        description: >-
+          Find the project that declares the current root as its member, with the request's top root
+          as the ceiling
         type: call
         targetComponent: spec_loader
         targetMethod: findChainingParent
@@ -4403,11 +4407,11 @@ methods:
       - stepNumber: 8
         label: answer
         description: >-
-          Answer the configuration with practices.family set to the collected entries when any
-          enclosing project was found, and left absent when none was, so a standalone project reads
-          exactly as its file says
+          Answer the project's practice selection with family set to the collected entries when any
+          enclosing project was found, and left absent when none was, so a standalone project's
+          selection reads exactly as its file says
         type: return
-        outcome: the configuration
+        outcome: the practice selection
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:02:35.966Z'
+updatedAt: '2026-12-06T19:38:33.125Z'

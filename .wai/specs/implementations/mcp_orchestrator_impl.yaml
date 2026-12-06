@@ -797,18 +797,28 @@ methods:
         targetMethod: entries
       - stepNumber: 13
         description: >-
+          Read the practice selection with the entries the project's family passes down
+          (practices.family)
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: practiceSelection
+      - stepNumber: 14
+        description: >-
           Compose the Practices in force section: the slot texts an agent of this session must
           follow that the skill text it reads does not carry. Resolve the slots for the project and
-          this session (practice_selection.fillSlots with no subsystem, component or role and the
-          session's entries). When the project's skills reach some enabled target through the wairon
-          plugin (project_config.pluginTargetTypes) — whose skills are the templates with their
-          defaults — list every resolved slot; otherwise list only the slots whose resolution
-          differs from the project-level one the installed skills carry (fillSlots with no session
-          entries). Each listed slot is named by skill and slot, with the text in force (the
-          replacement or the default, then the appended texts, each attributed) and whether it
-          replaces what the skill holds there. No slot to list: no section
+          this session (practice_selection.fillSlots of the selection read above, the family's
+          entries first, with no subsystem, component or role and the session's entries). When the
+          project's skills reach some enabled target through the wairon plugin
+          (project_config.pluginTargetTypes) — whose skills are the templates with their defaults —
+          list every resolved slot; otherwise list only the slots whose resolution differs from the
+          project-level one the installed skills carry (fillSlots with no session entries). Each
+          listed slot is named by skill and slot, with the text in force (the replacement or the
+          default, then the appended texts, each attributed) and whether it replaces what the skill
+          holds there. Also name each practice the family passes down that no pack this project
+          loads declares, saying it contributes nothing here (the owner's gate reads nothing above
+          the project, so this section is where that shows). Nothing to list: no section
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
@@ -819,7 +829,7 @@ methods:
           report that failed to load is the explanation and is never cut. The whole report stays the
           CLI's: only this answer is cut
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
@@ -1172,10 +1182,10 @@ methods:
         targetComponent: mcp_core_adapter
         targetMethod: loadProjectExtensions
       - stepNumber: 2
-        description: Read the project's configuration for its practice selection
+        description: Read the project's practice selection, with the entries its family passes down
         type: call
         targetComponent: mcp_core_adapter
-        targetMethod: loadProjectConfig
+        targetMethod: practiceSelection
       - stepNumber: 3
         description: Does add or drop name a practice no loaded pack declares?
         type: branch
@@ -1378,4 +1388,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-06T13:13:59.113Z'
+updatedAt: '2026-12-06T19:40:36.505Z'

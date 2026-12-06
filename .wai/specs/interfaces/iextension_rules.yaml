@@ -252,11 +252,6 @@ methods:
       - code: PRACTICE_SLOT_CONFLICT
         severity: warning
         summary: Two selected practices replace the same slot from the same scope
-      - code: INHERITED_PRACTICE_UNAVAILABLE
-        severity: notice
-        summary: >-
-          A practice the family passes down is declared by no pack this project loads, so it
-          contributes nothing here
 status: complete
 createdAt: '2026-09-14T06:07:43.654Z'
-updatedAt: '2026-12-06T19:02:49.852Z'
+updatedAt: '2026-12-06T19:40:42.329Z'

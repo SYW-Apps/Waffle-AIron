@@ -33,10 +33,12 @@ fields:
   - name: family
     type: list<string>
     description: >-
-      The entries inherited from the family, filled when the configuration is loaded, never read
-      from or written to this project's own project.yaml (the configuration writer drops it): the
-      `use` entries of each project above this one, outermost first, each project's own family
-      entries before its own. Absent for a project that is no family's member.
+      The entries inherited from the family, filled by core_orchestrator.practiceSelection for the
+      composers of practice guidance (skills, briefs, sdd_get_status), never by the plain
+      configuration load the gate reads, and never read from or written to this project's own
+      project.yaml (the configuration writer drops it): the `use` entries of each project above this
+      one within the request's reach, outermost first. Absent for a project that is no family's
+      member.
     optional: true
 methods:
   - name: resolve
@@ -97,4 +99,4 @@ methods:
     symbol: fillSlots
 sourcePath: src/models/project.ts
 createdAt: '2026-11-06T21:43:43.261Z'
-updatedAt: '2026-12-06T19:01:48.401Z'
+updatedAt: '2026-12-06T19:40:47.944Z'
