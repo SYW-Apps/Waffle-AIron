@@ -112,26 +112,18 @@ export type LanguagePackDef = z.infer<typeof LanguagePackDefSchema>;
  * to the pack directory and installed (namespaced `<pack-id>-<skill-id>`) into
  * supported client targets and the MCP resource mirror. Not an MCP tool.
  */
-export const PackSkillSchema = z.object({
-  /** A NEW skill, installed namespaced as `<pack-id>-<id>`. Mutually exclusive with `extends`. */
-  id: z.string().min(1).optional(),
-  /**
-   * EXTEND a builtin skill (`sdd-architect` | `sdd-narrative` | `sdd-auditor` |
-   * `sdd-implement`) instead of standing beside it.
-   *
-   * Without this, a platform delta could only exist as a PARALLEL skill
-   * (`appenser-make-implementer` next to `sdd-implement`), leaving the agent to
-   * notice both and reconcile them — and tempting every wrapper to fork the
-   * builtin wholesale, which is worse for everyone. The pack's section is
-   * appended under `## Platform: <pack>`; the builtin stays wairon's, so an
-   * upgrade still updates it.
-   */
-  extends: z.string().min(1).optional(),
+export const PackSkillSchema = z.preprocess((value, ctx) => {
+  // `extends` is retired: a pack never edits a built-in skill, it fills its slots through a practice.
+  if (typeof value === 'object' && value !== null && 'extends' in value) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['extends'], message: "a pack skill can no longer `extends` a built-in skill: declare a practice whose `fills` fill the skill's slots instead, and keep a skill only as a new one of the pack's own, with an `id`" });
+  }
+  return value;
+}, z.object({
+  /** A new skill of the pack's own, installed namespaced as `<pack-id>-<id>`. */
+  id: z.string().min(1),
   source: z.string().min(1),
   targets: z.array(z.string()).default([]),
-}).refine((s) => (s.id === undefined) !== (s.extends === undefined), {
-  message: 'a pack skill declares either `id` (a new skill) or `extends` (a section appended to a builtin), not both and not neither',
-});
+}));
 export type PackSkill = z.infer<typeof PackSkillSchema>;
 
 /**
@@ -192,15 +184,34 @@ export const PatternDefSchema = z.object({
 export type PatternDef = z.infer<typeof PatternDefSchema>;
 
 /**
+ * slot_fill — one slot of a built-in skill that a practice fills: appended to
+ * the slot's default, or (a replaceable slot only) replacing it. The skill and
+ * slot are checked against the shipped templates by the practice-references
+ * rule (PRACTICE_FILL_INVALID), not here.
+ */
+export const SlotFillSchema = z.object({
+  skill: z.string().min(1),
+  slot: z.string().min(1),
+  mode: z.enum(['append', 'replace']),
+  text: z.string().min(1),
+});
+export type SlotFill = z.infer<typeof SlotFillSchema>;
+
+/**
  * practice_def — a practice a pack declares: a way of working or a priority a
  * project selects per scope in its project.yaml `practices` section. Process,
- * never architecture doctrine: it carries only guidance, delivered to the
- * agents working where it is selected. Declaring one applies it nowhere.
+ * never architecture doctrine: it adjusts the built-in skills by filling their
+ * slots (`fills`) and may carry general guidance besides, delivered to the
+ * agents working where it is selected. Declaring one applies it nowhere. A
+ * practice declares fills, guidance or both.
  */
 export const PracticeDefSchema = z.object({
   id: z.string().min(1),
   description: z.string().min(1),
-  guidance: z.string().min(1),
+  guidance: z.string().min(1).optional(),
+  fills: z.array(SlotFillSchema).optional(),
+}).refine((p) => p.guidance !== undefined || (p.fills?.length ?? 0) > 0, {
+  message: 'a practice declares fills, guidance or both',
 });
 export type PracticeDef = z.infer<typeof PracticeDefSchema>;
 
@@ -341,19 +352,6 @@ export type ExtensionPack = DeclarativePack & { rules: SddRule[] };
 /** A pack skill tagged with the pack that ships it (provenance for install + `skills list`) and the absolute path to its SKILL.md. */
 export type LoadedPackSkill = PackSkill & { pack: string; packVersion?: string; sourcePath: string };
 
-/** The builtin skills a pack may extend. Kept here so the pack loader can reject an unknown target without importing the skills subsystem. */
-const EXTENDABLE_BUILTIN_SKILLS = ['sdd-architect', 'sdd-narrative', 'sdd-auditor', 'sdd-implement', 'sdd-delegate', 'sdd-review'];
-
-/**
- * Load errors for pack skills that extend a builtin which does not exist.
- * Surfaced as EXTENSION_LOAD_ERROR rather than dropped, so a pack written against
- * a newer wairon fails visibly instead of losing its platform section in silence.
- */
-export function skillExtendErrors(skills: LoadedPackSkill[]): string[] {
-  return skills
-    .filter((s) => s.extends !== undefined && !EXTENDABLE_BUILTIN_SKILLS.includes(s.extends))
-    .map((s) => `Extension pack "${s.pack}" declares a skill extending "${s.extends}", which is not a builtin skill (extendable: ${EXTENDABLE_BUILTIN_SKILLS.join(', ')}).`);
-}
 /** loaded_practice — a pack practice tagged with the pack that declares it. */
 export type LoadedPractice = PracticeDef & { pack: string };
 /** A pack pattern definition tagged with the pack that declares it. */
@@ -428,15 +426,21 @@ export interface PackSelectionFailure {
 /** Where a pack came from — global installs load before (and lose to) project packs. */
 export type PackScope = 'global' | 'project';
 
+/** A loaded pack's origin: the packs wairon ships (builtin, loaded first), or an installed one. */
+export type LoadedPackScope = PackScope | 'builtin';
+
+/** The name reserved for the packs wairon ships; no project or global pack may take it. */
+export const BUILTIN_PACK_NAME = 'wairon';
+
 export interface PackRef {
   ref: string;
-  scope: PackScope;
+  scope: LoadedPackScope;
 }
 
 export interface LoadedExtensions {
   packNames: string[];
   /** Per-pack provenance (name, resolved ref, scope). */
-  packs: { name: string; ref: string; scope: PackScope; version?: string }[];
+  packs: { name: string; ref: string; scope: LoadedPackScope; version?: string }[];
   /** Programmatic rules, run after the built-in registry. */
   rules: SddRule[];
   /** Pack-registered profiles, keyed by profile id. */
@@ -499,6 +503,18 @@ export function emptyExtensions(): LoadedExtensions {
 // ---------------------------------------------------------------------------
 // Global packs — machine-wide installs, auto-loaded for every project.
 // ---------------------------------------------------------------------------
+
+/**
+ * pack_source_adapter.builtinPacksDir — the directory holding the packs wairon
+ * ships: dist/packs beside the running build when it exists, otherwise packs/ at
+ * the package root (a source checkout), the way the built-in skill templates are
+ * found. Pure path resolution that never fails.
+ */
+export function builtinPacksDir(): string {
+  const packaged = path.resolve(__dirname, '..', 'packs');
+  if (files.exists(packaged)) return packaged;
+  return path.resolve(__dirname, '..', '..', 'packs');
+}
 
 /**
  * The global packs directory: WAIRON_PACKS_DIR or ~/.wairon/packs (same
@@ -636,7 +652,11 @@ function isRuleShaped(r: unknown): r is SddRule {
   return typeof c.name === 'string' && Array.isArray(c.codes) && typeof c.check === 'function';
 }
 
-function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: PackScope, packDir: string): void {
+function mergePack(out: LoadedExtensions, pack: DeclarativePack, ref: string, scope: LoadedPackScope, packDir: string): void {
+  // The built-in pack's name is reserved: a project or global pack never takes it.
+  if (scope !== 'builtin' && pack.name === BUILTIN_PACK_NAME) {
+    throw new Error(`the pack name "${BUILTIN_PACK_NAME}" is reserved for the packs wairon ships; rename this pack`);
+  }
   out.packNames.push(pack.name);
   out.packs.push({ name: pack.name, ref, scope, version: pack.version });
   // Later packs win on collision — pack order in project.yaml is precedence.
@@ -837,7 +857,11 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
     const unresolved: PackSelectionFailure[] = [];
     const supplied = candidate?.manifest && !candidate.remove ? candidate.manifest : undefined;
 
-    // Steps 2-3: machine-wide packs first — off by default, a project's doctrine is what it declares.
+    // Steps 3-5: the packs wairon ships come first, for every project; they apply nowhere
+    // until a project's practices selection names one of their practices.
+    for (const ref of discoverPacks(builtinPacksDir())) refs.push({ ref, scope: 'builtin' });
+
+    // Machine-wide packs next — off by default, a project's doctrine is what it declares.
     if (globalPacksEnabled(config)) {
       for (const ref of discoverPacks(globalPacksDir())) refs.push({ ref, scope: 'global' });
     }
@@ -860,14 +884,9 @@ export function loadFor(config: ProjectConfig, candidate?: PackCandidate): Loade
       if (resolution.failure) unresolved.push(resolution.failure);
     }
 
-    if (refs.length === 0 && unresolved.length === 0) return emptyExtensions();
     // Steps 4-5: each ref resolved, read, parsed and merged.
     const loaded = emptyExtensions();
     for (const item of refs) loadRefInto(loaded, item, projectRoot);
-    // A pack extending a builtin skill that does not exist is a LOUD failure, not
-    // a silently-dropped section: an older wairon must never quietly not-apply a
-    // newer pack's doctrine (the same rule the assertion kinds follow).
-    for (const problem of skillExtendErrors(loaded.skills)) loaded.errors.push(problem);
     // A declared-but-unresolvable pack is reported under its OWN code (absent /
     // wrong version / wrong content) rather than as a generic load error, because
     // the remedies differ. Never a silent skip: validation must not appear clean

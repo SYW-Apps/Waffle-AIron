@@ -1622,6 +1622,8 @@ export function resolvedPacks(): Record<string, LockedPack> {
   // Step 4: one LockedPack per selection that loaded.
   const out: Record<string, LockedPack> = {};
   for (const pack of extensions.packs) {
+    // The packs wairon ships are its own content, never a project's input.
+    if (pack.scope === 'builtin') continue;
     const digest = digests[pack.name];
     if (digest === undefined) continue;
     const selection = selected.find((s) => s?.name === pack.name);

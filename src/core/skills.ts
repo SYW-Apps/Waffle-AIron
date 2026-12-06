@@ -5,6 +5,7 @@ import { WAIRON_VERSION } from '../config/defaults.js';
 import { activeTargetTypes as configActiveTargetTypes, pluginTargetTypes } from '../models/project.js';
 import type { ProjectConfig } from '../models/project.js';
 import type { LoadedPackSkill } from './extensions.js';
+import { SkillTemplate, fillSlots, builtinSkillsDir, BUILTIN_SKILL_NAMES, type ResolvedSlot } from './skill-slots.js';
 import { buildServerInstructions as composeServerInstructions } from './instructions.js';
 // skills_core_adapter: the one seam this subsystem crosses into sdd_core
 // through, in a module of its own — the composer below imports it too.
@@ -19,7 +20,7 @@ import { loadProjectExtensions, loadProjectConfig } from './adapters/skills-core
 // session — it does not orchestrate sessions itself.
 // ---------------------------------------------------------------------------
 
-const SKILL_NAMES = ['sdd-architect', 'sdd-narrative', 'sdd-auditor', 'sdd-implement', 'sdd-delegate', 'sdd-review'];
+const SKILL_NAMES = [...BUILTIN_SKILL_NAMES];
 
 /**
  * The install/resource id for a pack skill: namespaced by pack id so it never
@@ -39,44 +40,32 @@ function packNamespace(pack: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Skill composition — a pack EXTENDING a builtin (FR 7.3)
+// Skill composition — the built-in skills' slots, filled by practices
 //
-// A pack skill may `extends: sdd-implement` instead of standing beside it. Its
-// section is appended to the builtin under `## Platform: <pack>`, in pack load
-// order, so an implementing agent reads ONE coherent instruction with the
-// platform part clearly attributed — rather than noticing two skills and
-// reconciling them, or (worse) every wrapper forking the builtin wholesale.
-//
-// The builtin stays wairon's: an upgrade still updates the base text, and only
-// the appended sections come from packs.
+// A built-in skill's template marks named slots (core/skill-slots.ts). The
+// practices a project selects fill them; the text an agent reads is the template
+// composed with the project-level slot texts, the same in all four places it
+// reaches an agent: the installed file, the freshness check, the MCP resource
+// and the MCP prompts. The builtin stays wairon's: an upgrade still updates the
+// base text, and only the slots take text from practices.
 // ---------------------------------------------------------------------------
 
-/** The pack sections extending one builtin skill, in pack load order. */
-function extensionsFor(builtin: string, packSkills: LoadedPackSkill[]): LoadedPackSkill[] {
-  return packSkills.filter((s) => s.extends === builtin && files.exists(s.sourcePath));
+/** The project-level slot texts: what the project's practices selection puts in each skill's slots. */
+function projectSlotTexts(): ResolvedSlot[] {
+  const practices = loadProjectExtensions().practices;
+  if (practices.length === 0) return [];
+  return fillSlots(loadProjectConfig()?.practices, {}, practices).slots;
 }
 
 /**
- * A builtin skill's content with every extending pack's section appended. Returns
- * the builtin verbatim when no pack extends it, so an unextended skill is
- * byte-identical to the template it ships as.
+ * A builtin skill's content with the slot texts in force composed in. A skill no
+ * practice fills is returned verbatim, byte-identical to the template it ships as.
  */
-function composeBuiltinSkill(name: string, packSkills: LoadedPackSkill[]): string {
+function composeBuiltinSkill(name: string, filled: readonly ResolvedSlot[]): string {
   const srcPath = skillTemplatePath(name);
   const base = files.exists(srcPath) ? files.readText(srcPath) : '';
-  const sections = extensionsFor(name, packSkills);
-  if (sections.length === 0) return base;
-
-  const parts = [base.trimEnd()];
-  for (const section of sections) {
-    // Strip the extending file's own frontmatter: the composed skill keeps the
-    // BUILTIN's frontmatter, so its name/description stay wairon's.
-    const body = files.readText(section.sourcePath).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-    parts.push(`## Platform: ${section.pack}`, body.trim());
-  }
-  return `${parts.join('\n\n')}\n`;
+  return new SkillTemplate(name, base).compose(filled);
 }
-
 
 /** Parse a SKILL.md's YAML frontmatter (name + description) from its raw content. */
 function readFrontmatter(raw: string, fallbackName: string): { name: string; description: string } {
@@ -87,18 +76,6 @@ function readFrontmatter(raw: string, fallbackName: string): { name: string; des
     return m ? m[1].trim() : '';
   };
   return { name: field('name') || fallbackName, description: field('description') };
-}
-
-/**
- * The built-in skills' source: `plugins/wairon/skills/<name>/SKILL.md`, the same
- * folder the agent-tool plugins ship. The build copies it to
- * `dist/templates/skills/`; running from source (tests, tsx) reads the plugin
- * folder itself.
- */
-function builtinSkillsDir(): string {
-  const packaged = path.resolve(__dirname, '..', 'templates', 'skills');
-  if (files.exists(packaged)) return packaged;
-  return path.resolve(__dirname, '..', '..', 'plugins', 'wairon', 'skills');
 }
 
 /** Built-in source for a skill: `<name>/SKILL.md`, the plugin layout. */
@@ -190,6 +167,7 @@ export function exportSddSkills(targetTypes?: string[]): SkillsExportResult {
   // Pack-provided skills discovered from the loaded extension packs (empty when
   // no packs declare any — so projects without pack skills see no change).
   const packSkills = loadProjectExtensions().skills;
+  const slotTexts = projectSlotTexts();
 
   for (const type of types) {
     const destDir = skillsDirForTarget(type);
@@ -216,10 +194,10 @@ export function exportSddSkills(targetTypes?: string[]): SkillsExportResult {
         continue;
       }
       if (!files.exists(skillTemplatePath(name))) continue;
-      // The builtin, plus any pack sections extending it. Otherwise copied
+      // The builtin with the project's slot texts composed in. Otherwise copied
       // verbatim — skills are agent-facing and reference MCP tools, not the
       // `wairon` CLI, so there is no dev-path command to substitute.
-      const content = composeBuiltinSkill(name, packSkills.filter((s) => s.targets.includes(type)));
+      const content = composeBuiltinSkill(name, slotTexts);
       ensureDir(path.dirname(destPath));
       // Through the shared helper: the installed file keeps its line endings
       // (CRLF stays CRLF) and an unchanged one is not rewritten.
@@ -227,11 +205,8 @@ export function exportSddSkills(targetTypes?: string[]): SkillsExportResult {
       fileCount++;
     }
 
-    // NEW pack skills targeting this client: installed namespaced
-    // <pack-id>-<skill-id>. An `extends` skill is not installed on its own — it
-    // composed into its builtin above.
+    // Pack skills targeting this client: installed namespaced <pack-id>-<skill-id>.
     for (const skill of packSkills) {
-      if (skill.extends !== undefined) continue;
       if (!skill.targets.includes(type)) continue;
       if (!files.exists(skill.sourcePath)) continue;
       const id = packSkillId(skill);
@@ -280,15 +255,15 @@ export function checkSkillFreshness(type: string): SkillFreshness {
   }
 
   // Compare against what exportSddSkills WOULD write, not against the raw
-  // template: a builtin extended by a pack legitimately differs from its
-  // template, and comparing to the template would report every extended skill as
+  // template: a builtin with filled slots legitimately differs from its
+  // template, and comparing to the template would report every filled skill as
   // permanently stale — telling users to run `generate` forever.
-  const packSkills = loadProjectExtensions().skills.filter((s) => s.targets.includes(type));
+  const slotTexts = projectSlotTexts();
 
   for (const name of SKILL_NAMES) {
     const destPath = skillDestPath(type, dir, name);
     if (!files.exists(destPath)) { result.missing.push(name); continue; }
-    const want = composeBuiltinSkill(name, packSkills);
+    const want = composeBuiltinSkill(name, slotTexts);
     const have = files.readText(destPath);
     // Line endings are the checkout's, not content: compare them normalised.
     if (have.replace(/\r\n/g, '\n') === want.replace(/\r\n/g, '\n')) result.ok.push(name);
@@ -375,10 +350,9 @@ export function listSkillResources(): SkillResourceDescriptor[] {
     };
   });
   // Pack-provided skills (namespaced by pack id), published alongside the
-  // built-ins. An `extends` skill gets no resource of its own — it composed into
-  // its builtin's content above, which is the point: one coherent instruction.
+  // built-ins.
   const pack: SkillResourceDescriptor[] = loadProjectExtensions().skills
-    .filter((s) => s.extends === undefined && files.exists(s.sourcePath))
+    .filter((s) => files.exists(s.sourcePath))
     .map((skill) => {
       const id = packSkillId(skill);
       const fm = readFrontmatter(files.readText(skill.sourcePath), id);
@@ -395,15 +369,15 @@ export function listSkillResources(): SkillResourceDescriptor[] {
 }
 
 /**
- * Read one skill's markdown content. A builtin is returned COMPOSED with any pack
- * sections extending it (the same text `exportSddSkills` writes to disk), so a
+ * Read one skill's markdown content. A builtin is returned COMPOSED with the
+ * project-level slot texts (the same text `exportSddSkills` writes to disk), so a
  * cloud-only agent reading over MCP and a local session reading from disk get the
  * identical instruction.
  */
 export function readSkillResource(resourceId: string): string {
   const packSkills = loadProjectExtensions().skills;
-  if (SKILL_NAMES.includes(resourceId)) return composeBuiltinSkill(resourceId, packSkills);
-  const packSkill = packSkills.find((s) => s.extends === undefined && packSkillId(s) === resourceId);
+  if (SKILL_NAMES.includes(resourceId)) return composeBuiltinSkill(resourceId, projectSlotTexts());
+  const packSkill = packSkills.find((s) => packSkillId(s) === resourceId);
   if (packSkill) return files.readText(packSkill.sourcePath);
   return files.readText(skillTemplatePath(resourceId));
 }

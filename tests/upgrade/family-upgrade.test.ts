@@ -159,9 +159,11 @@ describe('wairon upgrade — a tree holding no v6 lock form', () => {
     const plan = upgrade.plan(root);
     expect(plan.refusal).toBeUndefined();
     expect(plan.steps).toHaveLength(1);
-    expect(plan.steps[0].changes).toEqual([]);
+    // The only change is the default practice, selected as visible configuration.
+    expect(plan.steps[0].changes.map((c) => c.description)).toEqual([expect.stringContaining('yagni-by-phase')]);
+    expect(plan.steps[0].changes.map((c) => c.design)).toEqual([false]);
     expect(plan.steps[0].reported).toEqual([]);
-    // The one file change is the project.yaml, which carries the stamp.
+    // The one file change is the project.yaml, which carries the stamp and the practice.
     expect(plan.changes.map((c) => c.path)).toEqual(['.wai/project.yaml']);
     const report = upgrade.apply(plan);
     expect(report.committed).toBe(true);

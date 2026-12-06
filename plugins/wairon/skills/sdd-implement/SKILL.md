@@ -5,6 +5,8 @@ description: Generate concrete source code implementing a specified L2 component
 
 # Skill: sdd-implement
 
+Practices in force may fill or replace the marked parts of this skill; where this text does not carry them, `sdd_get_status` lists them under *Practices in force*.
+
 ## Trigger
 - `/sdd implement [component]`
 - "Implement component [componentName]"
@@ -59,11 +61,15 @@ You are the **Spec-to-Code Compiler**. Your job is to generate concrete source c
 3. **Write Tests First (TDD)**:
    - Create or update the companion test file (e.g. `<component>.test.ts` or similar).
    - Mock all direct L2 dependencies using the signatures defined in their respective L3 `.interface.yaml` files.
+   <!-- slot: tests replaceable -->
    - Write test cases for every method covering success scenarios, boundary values, and simulated error returns.
+   <!-- /slot -->
    - Run the test suite and verify that the tests fail.
 4. **Compile Code**:
    - Generate/update the implementation file.
-   - **Narrative Coding Rule**: Write method bodies strictly as a sequence of the L5 Narrative steps. Put comments indicating the narrative step numbers (e.g. `// Step 1: Read database record`). Keep functions short (~25 lines max), use one level of abstraction per function, and extract helper methods instead of writing inline comments.
+   <!-- slot: code-economy replaceable -->
+   - Write clear code that does what the design says. **Narrative Coding Rule**: Write method bodies strictly as a sequence of the L5 Narrative steps. Put comments indicating the narrative step numbers (e.g. `// Step 1: Read database record`). Keep functions short (~25 lines max), use one level of abstraction per function, and extract helper methods instead of writing inline comments.
+   <!-- /slot -->
    - If dependencies are needed, import them using the component interface signatures.
 5. **Validation Gate**:
    - Run the test suite and verify that all tests pass successfully.

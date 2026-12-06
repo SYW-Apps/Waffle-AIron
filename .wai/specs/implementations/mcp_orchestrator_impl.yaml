@@ -785,21 +785,47 @@ methods:
         targetMethod: lockReadiness
       - stepNumber: 11
         description: >-
+          Load the governing packs through the core adapter, for the practices they declare; a load
+          that fails leaves the answer without a Practices section rather than failing it
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: loadProjectExtensions
+      - stepNumber: 12
+        description: Read the practice entries this session picked (sdd_use_practices)
+        type: call
+        targetComponent: session_practice_store
+        targetMethod: entries
+      - stepNumber: 13
+        description: >-
+          Compose the Practices in force section: the slot texts an agent of this session must
+          follow that the skill text it reads does not carry. Resolve the slots for the project and
+          this session (practice_selection.fillSlots with no subsystem, component or role and the
+          session's entries). When the project's skills reach some enabled target through the wairon
+          plugin (project_config.pluginTargetTypes) — whose skills are the templates with their
+          defaults — list every resolved slot; otherwise list only the slots whose resolution
+          differs from the project-level one the installed skills carry (fillSlots with no session
+          entries). Each listed slot is named by skill and slot, with the text in force (the
+          replacement or the default, then the appended texts, each attributed) and whether it
+          replaces what the skill holds there. No slot to list: no section
+        type: local
+      - stepNumber: 14
+        description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
           subsystem (members as projects), any finding line the report itself carries counted by
-          code, the Externals section when present, and one line naming detail full,
-          sdd_search_specs and sdd_validate_tree (status does not validate, so the findings are
-          validate's to list). A report that failed to load is the explanation and is never cut. The
-          whole report stays the CLI's: only this answer is cut
+          code, the Externals section when present, the Practices in force section whole (an agent
+          that misses it misses instructions), and one line naming detail full, sdd_search_specs and
+          sdd_validate_tree (status does not validate, so the findings are validate's to list). A
+          report that failed to load is the explanation and is never cut. The whole report stays the
+          CLI's: only this answer is cut
         type: local
-      - stepNumber: 12
+      - stepNumber: 15
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
           live, drifted or could not be compared (what moved, who uses it, the fix; the pin still
-          gates), and the Catalogue section when the catalogue holds an entry or a file that did not
-          read (in the summary too)
+          gates), the Catalogue section when the catalogue holds an entry or a file that did not
+          read (in the summary too), and the Practices in force section when it has a slot to list
         type: return
         outcome: status
     symbol: sdd_get_status
@@ -1352,4 +1378,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-04T00:28:09.093Z'
+updatedAt: '2026-12-06T13:13:59.113Z'

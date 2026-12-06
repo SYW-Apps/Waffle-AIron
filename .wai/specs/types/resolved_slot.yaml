@@ -1,0 +1,28 @@
+kind: value-object
+id: resolved_slot
+name: ResolvedSlot
+description: >-
+  What the practices in force put into one slot of one skill: at most one replacement of its
+  default, and the texts appended after it, in resolved order.
+subsystem: sdd_core
+fields:
+  - name: skill
+    type: string
+    description: The built-in skill
+    optional: false
+  - name: slot
+    type: string
+    description: The slot's name
+    optional: false
+  - name: replacement
+    type: attributed_fill
+    description: The fill that takes the place of the slot's default; absent when the default stands
+    optional: true
+  - name: appended
+    type: list<attributed_fill>
+    description: The fills added after the default or its replacement, in resolved order
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:18.795Z'
+updatedAt: '2026-12-06T13:12:19.561Z'

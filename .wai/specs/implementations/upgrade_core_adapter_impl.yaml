@@ -112,6 +112,13 @@ methods:
         type: call
         targetComponent: spec_maintenance_portal
         targetMethod: retireTechnologies
+  - name: reviseProject
+    narrative:
+      - stepNumber: 1
+        description: Forward to the project configuration portal
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: reviseProject
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-02T17:42:25.585Z'
+updatedAt: '2026-12-06T13:16:00.802Z'

@@ -5,6 +5,8 @@ description: Review a project's design with fresh context against the stated int
 
 # Skill: sdd-review
 
+Practices in force may fill or replace the marked parts of this skill; where this text does not carry them, `sdd_get_status` lists them under *Practices in force*.
+
 ## Trigger
 - "Use the sdd-review skill to review the design of project `<id>`. Intent of this change: `<...>`."
 - `/sdd review`
@@ -19,18 +21,24 @@ You judge the design of one project against the intent you were given and the ar
    - The project id and the intent of the change come from the prompt that handed you this skill. If the intent is missing, say so in your findings: a design cannot be judged against an intent nobody stated.
    - Call `sdd_get_status`. Its **Review** section names the project, the identity under review (`stateId`), the approval settings, the baseline with the specs added, changed and removed since it (your work list), any earlier agent review with its findings, and what the lock still needs. If the project id differs from the one you were handed, you are in the wrong project: stop and say so.
 2. **Read what changed, in context**:
+   <!-- slot: depth appendable -->
    - Read each changed spec with `sdd_get_spec`, and the neighbours it touches (the component's interface, implementation and the types it names). A baseline of none means the whole design is new: read the L0 and each subsystem first.
    - Use `sdd_find_references` for who uses a method, type or component a change touches, and `sdd_search_specs` to find where something is designed.
+   <!-- /slot -->
    - Run `sdd_validate_tree`. A design with errors is refused by `sdd_review`; report the errors as findings instead. Code-conformance findings (a spec's code not written yet) are not design findings.
 3. **Judge the design**, against the intent and the architecture doctrine:
    - **Intent**: does the design do what the intent says, completely and no more? Name what the intent asks for that no spec holds, and what the specs hold that the intent never asked for.
-   - **Boundaries and layers**: each component has one responsibility, named for it; a Portal never reaches a Store, Registry or Adapter; writes route through an Orchestrator; held state lives in a data component, never inside an Orchestrator; the smallest sound shape, with nothing that has no caller.
+   - **Boundaries and layers**: each component has one responsibility, named for it; a Portal never reaches a Store, Registry or Adapter; writes route through an Orchestrator; held state lives in a data component, never inside an Orchestrator; YAGNI bounds unrequested scope (an endpoint, option, fallback or configuration nobody asked for), never requested generality (a separate concern, a seam, an extension point).
    - **Contracts and narratives**: signatures are complete and in the project's naming; every narrative step resolves to a real method; failure behavior is stated; the design stays open where it should and binds where it states.
    - **Behavioural claims**: a spec that states what existing code does is checked against that code, never against a comment, because a doc comment says where to look and proves nothing about what the code does.
    - **Consequences**: what the change breaks or leaves inconsistent elsewhere (consumers, public surface, the approval's other specs).
-   - Judge the design, not the author, and not style a rule does not hold. Each finding names the spec (`<subsystem>/<component>`, or `<implementation>.<method> step <n>`), what is wrong, and why it matters.
+   - Judge the design, not the author, and not style a rule does not hold.
+   <!-- slot: finding-bar replaceable -->
+   - Each finding names the spec (`<subsystem>/<component>`, or `<implementation>.<method> step <n>`), what is wrong, and why it matters.
+   <!-- /slot -->
 4. **Record the verdict with `sdd_review`**:
    - `approved` when you would let this design be locked as it stands. Findings you attach to an approval are notes, not conditions.
    - `changes` when something must change first. One sentence per finding, each with its reference, the most important first.
    - The review counts for the design exactly as it stands; if the author changes it afterwards, a new review is owed. `sdd_review` is refused while the approval settings ask for no agent review: report that to whoever handed you the review instead of working around it.
-5. **Finish**: answer the author with the verdict and the findings, and stop. Do not fix, do not lock, and do not call `sdd_await_review`.
+5. **When your verdict is disputed**: the agent defends the best design, and the human decides. Hold a finding the rules support and argue it with concrete reasons from the rules and from this project; consider the author's answer seriously and drop or change the finding when the answer is right. Do not give in at the first pushback, and argue only with real reasons, never to win. When the human has heard the case and still decides otherwise, the decision stands: record it.
+6. **Finish**: answer the author with the verdict and the findings, and stop. Do not fix, do not lock, and do not call `sdd_await_review`.

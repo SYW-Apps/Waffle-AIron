@@ -1,0 +1,25 @@
+kind: value-object
+id: skill_slot
+name: SkillSlot
+description: >-
+  One named place in a built-in skill where wairon deliberately stays open: marked in the skill's
+  template as `<!-- slot: <name> <mode> -->default text<!-- /slot -->`. The text outside every slot
+  is the skill's invariant part, which no practice changes.
+subsystem: sdd_core
+fields:
+  - name: name
+    type: string
+    description: The slot's name, unique within its skill (lower-kebab-case, e.g. code-economy)
+    optional: false
+  - name: mode
+    type: slot_mode
+    description: Whether a practice may only append to the slot or may also replace its default
+    optional: false
+  - name: defaultText
+    type: string
+    description: The text the slot holds when no practice replaces it, as written between the markers
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:07.038Z'
+updatedAt: '2026-12-06T13:12:07.782Z'

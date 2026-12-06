@@ -989,6 +989,11 @@ export interface ProjectChange {
   targets?: TargetConfig[];
   /** The composition policy, replacing the stored one. */
   composition?: CompositionConfig;
+  /**
+   * Practice entries to add to practices.use (the whole project), each written once and
+   * appended after the entries already there; one already present is kept where it is.
+   */
+  usePractices?: string[];
 }
 
 /** What a ProjectChange did, or with dryRun would do. */

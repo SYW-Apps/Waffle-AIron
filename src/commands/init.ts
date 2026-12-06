@@ -695,6 +695,9 @@ function buildProjectConfig(
     paths: {
       specsDir: '.wai/specs',
     },
+    // The built-in practice every project starts with, written out so the default is
+    // visible configuration: remove it, or drop it per scope with `!yagni-by-phase`.
+    practices: { use: ['yagni-by-phase'] },
     createdAt: now,
     updatedAt: now,
   };

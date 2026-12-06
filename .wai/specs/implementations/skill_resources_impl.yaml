@@ -54,7 +54,10 @@ methods:
           rejecting an unknown id.
         type: local
       - stepNumber: 3
-        description: Read the resolved skill's markdown content.
+        description: >-
+          Read the resolved skill's markdown content; a built-in skill's template is composed with
+          the project-level slot texts exactly as exportSddSkills writes it (skill_template.compose
+          over practice_selection.fillSlots), so the resource and the installed file never differ.
         type: call
         targetComponent: files_adapter
         targetMethod: readText
@@ -65,4 +68,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-07-10T12:20:56.185Z'
-updatedAt: '2026-12-03T20:01:38.305Z'
+updatedAt: '2026-12-06T13:13:18.451Z'

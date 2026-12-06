@@ -150,7 +150,8 @@ describe('the lock record, v6 to v7', () => {
     const root = project();
     const plan = upgrade.plan(root);
     expect(plan.refusal).toBeUndefined();
-    expect(plan.steps[0].changes).toEqual([]);
+    // Only the default practice is selected: process, never a design change.
+    expect(plan.steps[0].changes.map((c) => [c.description.includes('yagni-by-phase'), c.design])).toEqual([[true, false]]);
     expect(upgrade.apply(plan).committed).toBe(true);
     expect(exists(root, '.wai/lock.json')).toBe(false);
     expect(exists(root, '.wai/inputs.lock.yaml')).toBe(false);
@@ -279,5 +280,44 @@ describe('an unfinished upgrade and a wairon 5 tree', () => {
     expect(plan.refusal).toContain('written by wairon 5');
     expect(upgrade.apply(plan)).toMatchObject({ committed: false });
     expect(read(root)).toBeNull();
+  });
+});
+
+describe('the default practice, v6 to v7', () => {
+  const practices = (root: string): unknown => (parseYaml(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as { practices?: unknown }).practices;
+
+  it('selects yagni-by-phase for the whole project, as visible configuration that moves no approval', () => {
+    const root = project();
+    expect(practices(root)).toBeUndefined();
+    const plan = upgrade.plan(root);
+    try {
+      const change = plan.steps[0].changes.find((c) => c.description.includes('yagni-by-phase'));
+      expect(change).toMatchObject({ design: false });
+    } finally {
+      upgrade.discard(plan);
+    }
+    const report = upgraded(root);
+    expect(report.relock).toEqual([]);
+    expect(practices(root)).toEqual({ use: ['yagni-by-phase'] });
+  });
+
+  it('keeps the entries already there and adds the default after them', () => {
+    const root = project({ practices: { use: ['test-first'], components: { 'shop-orch': ['lean'] } } });
+    upgraded(root);
+    expect(practices(root)).toEqual({ use: ['test-first', 'yagni-by-phase'], components: { 'shop-orch': ['lean'] } });
+  });
+
+  it('plans nothing when the project already selects it or drops it', () => {
+    for (const use of [['yagni-by-phase'], ['!yagni-by-phase']]) {
+      const root = project({ practices: { use } });
+      const plan = upgrade.plan(root);
+      try {
+        expect(plan.steps[0].changes.some((c) => c.description.includes('yagni-by-phase'))).toBe(false);
+      } finally {
+        upgrade.discard(plan);
+      }
+      upgraded(root);
+      expect(practices(root)).toEqual({ use });
+    }
   });
 });
