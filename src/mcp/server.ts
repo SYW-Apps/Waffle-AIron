@@ -1260,7 +1260,7 @@ function practicesSection(sessionEntries: readonly string[]): string {
     // An inherited practice no pack here declares: the gate never sees the
     // family, so this section is where it shows.
     const declaredIds = new Set(practices.map((p) => p.id));
-    const unavailable = [...new Set((selection?.family ?? []).map((e) => e.replace(/^!/, '')))].filter((id) => !declaredIds.has(id));
+    const unavailable = [...new Set((selection?.family ?? []).map((entry: string) => (entry.startsWith('!') ? entry.slice(1) : entry)))].filter((id) => !declaredIds.has(id));
     const unavailableLines = unavailable.map((id) => `- practice "${id}" comes from the family, but no pack this project loads declares it: it contributes nothing here`);
     const templates = shippedSkillTemplates();
     const withSession = fillSlots(selection, { session: sessionEntries }, practices);
