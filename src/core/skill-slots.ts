@@ -254,7 +254,7 @@ export interface FillScope {
 }
 
 /** Scopes from narrowest to widest: the order replacements compete in. */
-const NARROW_TO_WIDE = ['session', 'role', 'component', 'subsystem', 'project'];
+const NARROW_TO_WIDE = ['session', 'role', 'component', 'subsystem', 'project', 'family'];
 
 function scopeKind(scope: string): string {
   const colon = scope.indexOf(':');
@@ -277,6 +277,7 @@ export function fillSlots(
   practices: readonly LoadedPractice[],
 ): SlotResolution {
   const layers: [string, readonly string[] | undefined][] = [
+    ['family', selection?.family],
     ['project', selection?.use],
     [`subsystem:${scope.subsystem}`, scope.subsystem ? selection?.subsystems?.[scope.subsystem] : undefined],
     [`component:${scope.component}`, scope.component ? selection?.components?.[scope.component] : undefined],

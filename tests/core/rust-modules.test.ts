@@ -218,6 +218,11 @@ describe('Rust receivers land on the file their declared type came from', () => 
   it('at intent the call is an open route, said as a notice', () => {
     expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { detail: 'intent' }))).toEqual(['OPEN_ROUTE_CALL']);
   });
+  it('with unstated detail the open-route notice counts the narrative steps, so an open-by-omission method stands out', () => {
+    const notices = found(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, {}));
+    expect(notices.map(f => f.code)).toEqual(['OPEN_ROUTE_CALL']);
+    expect(notices[0].message).toContain('its narrative has 2 step(s) yet names none of these collaborators');
+  });
   it('a receiver that resolves to no file is never read as unnarrated', () => {
     // no crate to resolve the use path in
     expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { detail: 'full', crate: false }))).toEqual([]);

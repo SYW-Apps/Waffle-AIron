@@ -95,6 +95,12 @@ methods:
       Forward to project_config_portal.reviseProject: apply one change to the bound (rehearsal)
       root's own settings.
     signatureFrom: project_config_portal.reviseProject
+  - name: findChainingParent
+    description: >-
+      Forward to spec_tree_portal.findChainingParent: the project that declares a root as its
+      member, so the step can tell a family's top project (none) from a member below it
+    signatureFrom: spec_tree_portal.findChainingParent
+    effect: read
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-06T13:15:57.610Z'
+updatedAt: '2026-12-06T19:22:13.684Z'

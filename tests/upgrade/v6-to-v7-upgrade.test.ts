@@ -321,3 +321,24 @@ describe('the default practice, v6 to v7', () => {
     }
   });
 });
+
+describe('the default practice in a family, v6 to v7', () => {
+  const practices = (root: string): unknown => (parseYaml(fs.readFileSync(path.join(root, '.wai', 'project.yaml'), 'utf8')) as { practices?: unknown }).practices;
+
+  it('is selected only at the top project: a member inherits it from the family', () => {
+    const root = project({ members: { kid: './kid' } });
+    const kid = path.join(root, 'kid');
+    writeProject(kid, 'kid');
+    const plan = upgrade.plan(root);
+    try {
+      const selecting = plan.steps.filter((s) => s.changes.some((c) => c.description.includes('yagni-by-phase'))).map((s) => s.project);
+      expect(selecting).toEqual([root]);
+      expect(plan.steps.map((s) => s.project).sort()).toEqual([kid, root].sort());
+    } finally {
+      upgrade.discard(plan);
+    }
+    upgraded(root);
+    expect(practices(root)).toEqual({ use: ['yagni-by-phase'] });
+    expect(practices(kid)).toBeUndefined();
+  });
+});

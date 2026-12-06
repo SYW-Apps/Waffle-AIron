@@ -140,6 +140,23 @@ describe('practice_selection.fillSlots', () => {
     expect(own.conflicts).toEqual([]);
   });
 
+  it('puts a family entry in force first, attributed to the family, and ranks it widest', () => {
+    const fam = practice('fam', [replace('Family.')]);
+    const own = practice('own', [replace('Own.')]);
+    const selection = { family: ['fam'], use: ['own'] };
+    const res = fillSlots(selection, {}, [fam, own]);
+    // The project's replacement is narrower than the family's.
+    expect(res.slots[0].replacement).toMatchObject({ practice: 'own', scope: 'project' });
+    expect(res.conflicts).toEqual([]);
+    // Alone, the family entry fills the slot and is attributed to the family scope.
+    expect(fillSlots({ family: ['fam'] }, {}, [fam, own]).slots[0].replacement).toMatchObject({ practice: 'fam', scope: 'family' });
+    // A project drop removes the inherited practice.
+    expect(fillSlots({ family: ['fam'], use: ['!fam'] }, {}, [fam]).slots).toEqual([]);
+    // Two practices replacing the slot from the family scope conflict there.
+    const conflict = fillSlots({ family: ['fam', 'own'] }, {}, [fam, own]);
+    expect(conflict.conflicts).toEqual([{ skill: 'sdd-demo', slot: 'economy', scope: 'family', practices: ['fam', 'own'] }]);
+  });
+
   it('ranks session over role over component over subsystem over project', () => {
     const a = practice('a', [replace('A')]);
     const b = practice('b', [replace('B')]);

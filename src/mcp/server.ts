@@ -72,6 +72,7 @@ import {
   removeExternalSystem,
   readCatalogue,
   loadProjectConfig,
+  practiceSelection,
   loadProjectExtensions,
   recordAgentReview,
   lockReadiness,
@@ -734,6 +735,7 @@ function renderChangeReport(report: SpecChangeReport, searched?: boolean): strin
   if (report.ineffective.length) {
     lines.push('', 'NO EFFECT:', ...report.ineffective.map(i => `- ${i}`));
   }
+  if (report.warnings.length) lines.push('', 'WARNING:', ...report.warnings.map(n => `- ${n}`));
   if (report.notices.length) lines.push('', 'NOTICE:', ...report.notices.map(n => `- ${n}`));
   // Keys the stored file carried that the schema does not know: the write
   // re-serializes through the schema, so they are named rather than lost.
@@ -1054,7 +1056,12 @@ const specWriteReceiptOutput = {
   ),
   notices: z.array(z.string()).describe(
     'The notice lines the text answer lists, one per entry: what was carried forward, what a restatement '
-    + 'removed, what an omission cleared, and every gate warning the write raised. Empty for a clean create.',
+    + 'removed, what an omission cleared, and every notice-severity gate finding (`<CODE> (notice): <message>`). '
+    + 'Gate warnings are in `warnings`, never here. Empty for a clean create.',
+  ),
+  warnings: z.array(z.string()).describe(
+    'The gate\'s warning-severity findings the write raised, one per entry as `<CODE>: <message>`. '
+    + 'Empty when the gate raised none.',
   ),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised: what the input wrote against the canonical spelling stored. '
@@ -1079,11 +1086,12 @@ const specWriteReceiptOutput = {
  * report a notice the data omits.
  */
 function writeReceipt(sentence: string, receipt: SpecWriteReceipt): CallToolResult {
+  const warningBlock = receipt.warnings.length ? `\n\nWARNING:\n- ${receipt.warnings.join('\n- ')}` : '';
   const noticeBlock = receipt.notices.length ? `\n\nNOTICE:\n- ${receipt.notices.join('\n- ')}` : '';
   const respelledBlock = renderRespellings(receipt.respellings).join('\n');
   const callersBlock = [...renderCallersToReview(receipt.callersToReview), ...renderAbstractionFindings(receipt.findings, receipt.dryRun === true, receipt.findingsChecked)].join('\n');
   const testsBlock = renderTestsToRevisit(receipt.testsToRevisit).join('\n');
-  return structured(`${sentence}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
+  return structured(`${sentence}${warningBlock}${noticeBlock}${respelledBlock ? `\n${respelledBlock}` : ''}${callersBlock ? `\n${callersBlock}` : ''}${testsBlock ? `\n${testsBlock}` : ''}`, receipt);
 }
 
 /** What sdd_delete_spec answers with as data. */
@@ -1140,7 +1148,8 @@ const specChangeReportOutput = {
     'Every path the delta named that the write did not act on, each with why. Read it: a nested typo the '
     + 'permissive delta cannot refuse shows up here and nowhere else.',
   ),
-  notices: z.array(z.string()).describe('Store placement notices, gate warnings and delta notices.'),
+  notices: z.array(z.string()).describe('Store placement notices, the gate\'s notice-severity findings, step references a renumbering left pointing at a moved or removed step (a reference to check; the text is never rewritten) and delta notices.'),
+  warnings: z.array(z.string()).describe('The gate\'s warning-severity findings, one per entry as `<CODE>: <message>`. Empty when the gate raised none.'),
   respellings: z.array(typeRespellingOutput).describe(
     'Each type position the write normalised (or, on a dry run, would): what the delta or the stored file wrote '
     + 'against the canonical spelling stored. Aliases are accepted and respelled, never refused — this is how the '
@@ -1245,17 +1254,23 @@ function catalogueSection(): string {
 function practicesSection(sessionEntries: readonly string[]): string {
   try {
     const config = loadProjectConfig();
+    // The selection with the entries the project's family passes down.
+    const selection = practiceSelection() ?? undefined;
     const practices = loadProjectExtensions().practices ?? [];
-    if (practices.length === 0) return '';
+    // An inherited practice no pack here declares: the gate never sees the
+    // family, so this section is where it shows.
+    const declaredIds = new Set(practices.map((p) => p.id));
+    const unavailable = [...new Set((selection?.family ?? []).map((entry: string) => (entry.startsWith('!') ? entry.slice(1) : entry)))].filter((id) => !declaredIds.has(id));
+    const unavailableLines = unavailable.map((id) => `- practice "${id}" comes from the family, but no pack this project loads declares it: it contributes nothing here`);
     const templates = shippedSkillTemplates();
-    const withSession = fillSlots(config?.practices, { session: sessionEntries }, practices);
+    const withSession = fillSlots(selection, { session: sessionEntries }, practices);
     const viaPlugin = !!config && pluginTargetTypes(config).length > 0;
-    const listed = viaPlugin
+    const listed = practices.length === 0 ? [] : viaPlugin
       ? slotsFilled(templates, withSession)
-      : slotsDiffering(templates, withSession, fillSlots(config?.practices, {}, practices));
-    if (listed.length === 0) return '';
+      : slotsDiffering(templates, withSession, fillSlots(selection, {}, practices));
+    if (listed.length === 0 && unavailableLines.length === 0) return '';
     const lines = listed.map((s) => `- slot "${s.slot}" of ${s.skill} (${s.replaces ? 'replaces what the skill holds there' : 'adds to what the skill holds there'}):\n${s.text.split('\n').map((l) => `  ${l}`).join('\n')}`);
-    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${lines.join('\n')}\n`;
+    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${[...lines, ...unavailableLines].join('\n')}\n`;
   } catch {
     return '';
   }
@@ -4790,7 +4805,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       try {
         // Steps 1-2: the declared practices and the project's selection.
         const declared = loadProjectExtensions().practices ?? [];
-        const selection = loadProjectConfig()?.practices;
+        const selection = practiceSelection() ?? undefined;
         // Steps 3-4: refuse an id no loaded pack declares, changing nothing.
         const ids = new Set(declared.map((p) => p.id));
         const unknown = [...(add ?? []), ...(drop ?? [])].filter((id) => !ids.has(id));

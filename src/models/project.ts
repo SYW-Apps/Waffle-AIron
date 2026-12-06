@@ -693,6 +693,8 @@ const NetworkFieldSchema = z.preprocess(
 
 const PracticeEntriesSchema = z.array(z.string().min(1));
 export const PracticeSelectionSchema = z.object({
+  /** Inherited from the family: filled when the configuration is loaded, never read from or written to project.yaml. */
+  family: PracticeEntriesSchema.optional(),
   use: PracticeEntriesSchema.optional(),
   subsystems: z.record(z.string(), PracticeEntriesSchema).optional(),
   components: z.record(z.string(), PracticeEntriesSchema).optional(),

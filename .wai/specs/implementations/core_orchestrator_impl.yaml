@@ -1574,11 +1574,23 @@ methods:
           as the removal it is
         type: local
       - stepNumber: 15
+        description: >-
+          Name the step references the renumbering left behind: for each narrative whose steps this
+          write moved (an insert or a delete shifted them), read the prose of that same method's
+          steps (each step's description, condition, outcome and loop source) for a step number
+          written in digits (`step 6`, `steps 7 and 8`, `steps 7-9`) whose step now carries another
+          number or was removed, and add one notice per such reference naming `<method> step <n>
+          <field>`, the number it names and the number that step carries now (or that it was
+          removed), as a reference to check. The text is never rewritten: a number in prose may name
+          a step of another method, and only the author knows which, so the write names the
+          reference and leaves the text as written. A write that moved no step adds none
+        type: local
+      - stepNumber: 16
         description: Decide whether there is anything to write
         type: branch
         condition: the merged spec matches what is stored
-        onFalseStep: 17
-      - stepNumber: 16
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Write nothing, leave the stored updatedAt untouched, and report that the delta matched
           what is stored, naming the paths it did not act on; when the delta restated a list of
@@ -1588,13 +1600,13 @@ methods:
           there is nothing it would do
         type: return
         outcome: unchanged
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Run the caller's injected judgement on the merged spec — the last point before anything
           could reach disk, and run for a caller asking only what the delta would do as well, so an
           answer that reports changes reports a write that would really be accepted
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         label: stage
         description: >-
           Stage the write exactly as the save will make it: the merged spec prepared for its level's
@@ -1602,31 +1614,33 @@ methods:
           for a dry run too, so a dry run is refused exactly when the write would be (an object in a
           list of plain values, an unset required field) and the disk is the only thing it skips
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: Decide whether the caller wanted the write or only the account of it
         type: branch
         condition: the caller asked only what the delta would do
-        onFalseStep: 21
-      - stepNumber: 20
+        onFalseStep: 22
+      - stepNumber: 21
         label: dry-run
         description: >-
-          Answer with the changes the write would make, the paths it would not act on and the stored
-          keys it would drop (strippedKeys), marked as an account rather than a write: nothing is
-          stamped and not one byte of the stored file moves
+          Answer with the changes the write would make, the paths it would not act on, the stored
+          keys it would drop (strippedKeys), the step references it would leave pointing at a moved
+          step, and the judgement's warnings and notices in their own lists, marked as an account
+          rather than a write: nothing is stamped and not one byte of the stored file moves
         type: return
         outcome: dry run
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Stamp updatedAt and persist the merged spec through the saver for its level, allowing a
           deliberate status demotion when the delta carried an explicit status
         type: call
         targetComponent: spec_loader
         targetMethod: saveComponentSpec
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           Report what was written: every change it made, every path of the delta it did not act on,
           the stored keys the write dropped (strippedKeys), the store's placement notices and the
-          judgement's warnings
+          step references the renumbering left pointing at a moved step as notices, and the
+          judgement's warnings and notices, each in its own list
         type: return
         outcome: written
   - name: repairForeignStepFields
@@ -4343,6 +4357,61 @@ methods:
           keys no position named
         type: return
         outcome: ParamDerivationReport
+  - name: practiceSelection
+    narrative:
+      - stepNumber: 1
+        description: Read the bound project's own configuration through the Repository
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: A project with no configuration has nothing to inherit into
+        type: branch
+        condition: the project has no configuration
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer that there is none
+        type: return
+        outcome: no configuration
+      - stepNumber: 4
+        label: walk
+        description: >-
+          Walk up the family from the bound root, the way the approval settings do, collecting each
+          enclosing project's project-level practice entries. The walk stays within the request's
+          reach: a request whose binding denies parent reach walks nothing, and the walk never
+          climbs above the request's top root (no binding: the whole family on disk)
+        type: loop
+        condition: an enclosing project may hold the current root
+        loopKind: while
+        endStep: 7
+      - stepNumber: 5
+        description: >-
+          Find the project that declares the current root as its member, with the request's top root
+          as the ceiling
+        type: call
+        targetComponent: spec_loader
+        targetMethod: findChainingParent
+      - stepNumber: 6
+        description: Was an enclosing project found?
+        type: branch
+        condition: a parent declares the current root as a member
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Read the parent's configuration through the Repository bound to the parent's root, put its
+          practices.use entries in front of those collected so far (outermost first), and make the
+          parent's root the current root
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 8
+        label: answer
+        description: >-
+          Answer the project's practice selection with family set to the collected entries when any
+          enclosing project was found, and left absent when none was, so a standalone project's
+          selection reads exactly as its file says
+        type: return
+        outcome: the practice selection
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-05T15:37:52.753Z'
+updatedAt: '2026-12-06T19:38:33.125Z'

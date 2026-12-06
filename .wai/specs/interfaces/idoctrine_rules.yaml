@@ -241,7 +241,7 @@ methods:
         severity: warning
         summary: >-
           Index depending on an Adapter: an Index is an in-memory lookup over its Store's entries
-          and does no IO — the read belongs on the Store
+          and does no IO — the read belongs on the Store, which may depend on the backend Adapter
   - name: entrypointDependencies
     description: >-
       Rule entrypoint-dependencies. Judges the edges at the system's entry points and its process
@@ -723,4 +723,4 @@ methods:
           code only an implementer declares is its own and is never reported
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-02T17:43:22.620Z'
+updatedAt: '2026-12-06T19:36:24.934Z'

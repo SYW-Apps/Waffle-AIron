@@ -10,7 +10,9 @@ methods:
   - name: loadProjectConfig
     narrative:
       - stepNumber: 1
-        description: Read straight through the project config Repository
+        description: >-
+          Read straight through the project config Repository: the project's own file, nothing above
+          it
         type: call
         targetComponent: project_config_repository
         targetMethod: load
@@ -210,6 +212,15 @@ methods:
         type: call
         targetComponent: external_catalogue
         targetMethod: removeExternalSystem
+  - name: practiceSelection
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward to the core orchestrator, which adds the practice entries the project's family
+          passes down
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: practiceSelection
 status: complete
 createdAt: '2026-09-25T17:33:08.848Z'
-updatedAt: '2026-12-02T17:40:26.417Z'
+updatedAt: '2026-12-06T19:38:41.559Z'

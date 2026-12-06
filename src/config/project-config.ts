@@ -201,15 +201,17 @@ function storeOver(adapter: ProjectConfigFsAdapter, root: string): ProjectConfig
       return parseConfig(adapter.readDocument(), root);
     },
     write(config) {
-      const checked = ProjectConfigSchema.safeParse(config);
+      // practices.family is inherited at load and never written.
+      const stored = withoutFamily(config);
+      const checked = ProjectConfigSchema.safeParse(stored);
       if (!checked.success) {
         throw new WaironError(`Refusing to write an invalid .wai/project.yaml at ${root}: ${checked.error.message}`);
       }
       // A part's configuration is its schema version and partOf alone (stage 8).
       const onDisk = currentDocument();
-      const document = config.partOf !== undefined
-        ? { schemaVersion: config.schemaVersion, partOf: config.partOf }
-        : withoutCarriedDefaults(config, onDisk);
+      const document = stored.partOf !== undefined
+        ? { schemaVersion: stored.schemaVersion, partOf: stored.partOf }
+        : withoutCarriedDefaults(stored, onDisk);
       adapter.writeDocument(overlayKnownFields(ProjectConfigSchema, document, onDisk));
     },
     exists() {
@@ -804,9 +806,17 @@ function withoutDefaultsAt(typed: Record<string, unknown>, stated: unknown, read
   return out;
 }
 
+/** The configuration without practices.family: inherited at load, never read from or written to a project's own file. */
+function withoutFamily(config: ProjectConfig): ProjectConfig {
+  if (config.practices?.family === undefined) return config;
+  const { family: _family, ...rest } = config.practices;
+  const { practices: _practices, ...others } = config;
+  return (Object.keys(rest).length > 0 ? { ...others, practices: rest } : others) as ProjectConfig;
+}
+
 function parseConfig(document: ProjectConfigDocument | null, root: string): ProjectConfig {
   try {
-    return ProjectConfigSchema.parse(asReadable(document));
+    return withoutFamily(ProjectConfigSchema.parse(asReadable(document)));
   } catch (e: unknown) {
     throw new WaironError(
       `Invalid .wai/project.yaml: ${e instanceof Error ? e.message : String(e)}\n(project root: ${root})`,

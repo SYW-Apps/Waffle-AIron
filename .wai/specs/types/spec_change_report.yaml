@@ -24,7 +24,10 @@ fields:
     optional: false
   - name: notices
     type: list<string>
-    description: Store placement notices, component gate warnings and delta notices.
+    description: >-
+      Store placement notices, delta notices, the step references a renumbering left pointing at a
+      moved step, and each notice-severity finding the component gate raised, as `<CODE> (notice):
+      <message>`. Never a warning: those are in `warnings`.
     optional: false
   - name: summary
     type: string
@@ -128,7 +131,14 @@ fields:
       none ran or the rehearsal failed: the report then says the findings were not checked and names
       sdd_validate_tree, never an empty list that reads as none
     optional: false
+  - name: warnings
+    type: list<string>
+    description: >-
+      Each warning-severity finding the component gate raised, one per entry, as `<CODE>:
+      <message>`. A warning fails `wairon validate --ci` and a notice never does, so the two are
+      separate lists rather than labelled lines in one. Empty when the gate raised none.
+    optional: false
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-18T21:11:43.565Z'
-updatedAt: '2026-12-05T13:49:40.006Z'
+updatedAt: '2026-12-06T18:59:52.418Z'

@@ -34,8 +34,16 @@ fields:
       or the dev page's Approve; an agent review through sdd_review; an agent review that asked for
       changes); empty when ready
     optional: false
+  - name: lastAgentReview
+    type: DesignReview?
+    description: >-
+      The latest agent review whatever identity it names, when one was ever recorded: when its
+      identity is not stateId, the design moved after it, and a reader still sees the last verdict
+      and its findings instead of reading that no agent ever reviewed. It never counts toward ready:
+      only agentReview, of this identity, does
+    optional: true
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-03T16:52:23.493Z'
+updatedAt: '2026-12-06T19:00:58.894Z'

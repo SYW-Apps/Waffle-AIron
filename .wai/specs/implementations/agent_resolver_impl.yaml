@@ -206,24 +206,32 @@ methods:
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 9
+        description: >-
+          Read the practice selection through the core orchestrator, with the entries the project's
+          family passes down (practices.family), so a practice selected at the family root reaches
+          this brief like the project's own
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: practiceSelection
+      - stepNumber: 10
         description: Load the record's instruction template through the template source adapter
         type: call
         targetComponent: template_source_adapter
         targetMethod: loadTemplate
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Build the variable map from the record (agentName, ownedPaths fence, domain context,
           rendered variantGuidance) and substitute the {{variable}} placeholders into the template
           body
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Load the governing packs' instruction blocks and practices; a load that fails leaves the
           brief without pack guidance and practices rather than failing the brief
         type: call
         targetComponent: extension_orchestrator
         targetMethod: loadProjectExtensions
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Resolve the profile governing this agent — its component's subsystem profile, else the
           project's projectType — and append each block that reaches the brief channel under it
@@ -241,20 +249,20 @@ methods:
           a slot that resolves the same adds nothing. All of it comes before the project guidance,
           which stays the last word
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Read the optional per-agent project guidance file (.wai/agents/<agentId>.md) — live, so a
           user edit applies on the next fetch
         type: call
         targetComponent: template_source_adapter
         targetMethod: loadAgentOverride
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           When guidance exists, append it to the rendered instructions under an attributed '##
           Project guidance' section — the user's delta stays legible AS a delta over the inferred
           brief
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Fold in the code write fence, the type mapping and the externals. The fence is EXACT
           FILES, never a folder glob: each file the specs name for this record's components alone —
@@ -336,7 +344,7 @@ methods:
           needs, and named in the report (OPEN_ROUTE_CALL). An agent that implements nothing gets
           none of these
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: abstractionBrief
         description: >-
           Fold in the abstractions the record's components take part in, in a '## Abstractions'
@@ -371,7 +379,7 @@ methods:
           branching on which implementer raised it, so it keeps working when an implementer is
           added. An agent that touches no abstraction gets no such section
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -394,4 +402,4 @@ methods:
     symbol: loadRegistry
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T13:13:39.672Z'
+updatedAt: '2026-12-06T19:38:48.000Z'

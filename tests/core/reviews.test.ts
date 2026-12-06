@@ -245,6 +245,26 @@ describe('approval settings and reviews', () => {
       expect(ready.approval).toBeNull();
     });
 
+    it('names the latest agent review of an earlier design instead of saying none was recorded', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const before = identity();
+      expect(portal.lockReadiness(before).lastAgentReview).toBeUndefined();
+      portal.recordAgentReview(before, 'reviewer-bot', 'reviewer-session', 'approved');
+      updateSpec('component', 'worker', { description: 'the design moved' });
+      invalidateSpecCache();
+      const now2 = portal.lockReadiness(identity());
+      expect(now2.ready).toBe(false);
+      expect(now2.agentReview).toBeNull();
+      expect(now2.lastAgentReview?.reviewer.id).toBe('reviewer-bot');
+      expect(now2.missing[0]).toContain('reviewer-bot');
+      expect(now2.missing[0]).toContain('approved');
+      expect(now2.missing[0]).toContain('the design changed since');
+      expect(now2.missing[0]).toContain('a new review is owed');
+      expect(now2.missing[0]).toContain('sdd-review skill');
+      expect(now2.missing[0]).not.toMatch(/No agent has reviewed/);
+    });
+
     it('counts an agent review recorded by the session that asks to lock (a subagent review), keeping its session', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });

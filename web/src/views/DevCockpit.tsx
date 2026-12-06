@@ -7,7 +7,11 @@ import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
 import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus } from '../types';
 import {
+  agentApproves,
   agentReviewLine,
+  diffSummary,
+  reviewPrompt,
+  type DiffToken,
   approveBody,
   barState,
   baselineLine,
@@ -258,11 +262,31 @@ const MARK_TITLE: Record<MovedSpec['mark'], string> = {
 function FieldValue(props: { v: { text: string; long: boolean } }) {
   return props.v.long ? (
     <details className="field-value">
-      <summary className="dim">{props.v.text.slice(0, 60)}...</summary>
+      <summary className="dim">{firstLine(props.v.text).slice(0, 120)}{props.v.text.length > 120 || props.v.text.includes('\n') ? ' ...' : ''}</summary>
       <pre className="cmd-output">{props.v.text}</pre>
     </details>
   ) : (
     <code className="field-value">{props.v.text}</code>
+  );
+}
+
+function DiffTokens(props: { tokens: DiffToken[] }) {
+  return (
+    <>
+      {props.tokens.map((t, n) =>
+        t.op === 'same' ? <span key={n}>{t.text}</span> : t.op === 'del' ? <del key={n} className="diff-del">{t.text}</del> : <ins key={n} className="diff-add">{t.text}</ins>,
+      )}
+    </>
+  );
+}
+
+/** A changed text: the summary line holds the changed words with a little context, the opened body the whole text, marked. */
+function DiffValue(props: { tokens: DiffToken[] }) {
+  return (
+    <details className="field-value field-diff">
+      <summary><DiffTokens tokens={diffSummary(props.tokens)} /></summary>
+      <pre className="cmd-output"><DiffTokens tokens={props.tokens} /></pre>
+    </details>
   );
 }
 
@@ -282,14 +306,16 @@ export function FieldChanges(props: { review?: DevReviewState; spec: MovedSpec }
         return (
           <li key={`${c.path}:${n}`} className="field-change">
             <code className="field-path">{c.path}</code> <span className="dim">{r.change}</span>
-            {r.before && (
+            {r.diff ? (
+              <DiffValue tokens={r.diff} />
+            ) : r.before && (
               <>
                 {' '}
                 <FieldValue v={r.before} />
               </>
             )}
-            {r.before && r.after && <span className="dim"> -&gt; </span>}
-            {r.after && (
+            {!r.diff && r.before && r.after && <span className="dim"> -&gt; </span>}
+            {!r.diff && r.after && (
               <>
                 {' '}
                 <FieldValue v={r.after} />
@@ -303,14 +329,42 @@ export function FieldChanges(props: { review?: DevReviewState; spec: MovedSpec }
 }
 
 /** Moved specs grouped by subsystem; a spec opens on the Specs page, a removed one is struck through, a component copies its reference. */
-function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void; review?: DevReviewState }) {
+function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (kind: string, id: string) => void; review?: DevReviewState; collapsible?: boolean }) {
   const groups = groupMoved(props.moved, props.nodes);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const allOpen = groups.length > 0 && groups.every((g) => open[g.subsystem]);
+  const wrap = (g: { subsystem: string; items: MovedSpec[] }, children: ReactNode) =>
+    props.collapsible ? (
+      <details
+        key={g.subsystem || "(other)"}
+        className="change-group"
+        open={!!open[g.subsystem]}
+        onToggle={(e) => {
+          const o = (e.currentTarget as HTMLDetailsElement).open;
+          setOpen((cur) => (!!cur[g.subsystem] === o ? cur : { ...cur, [g.subsystem]: o }));
+        }}
+      >
+        <summary className="change-group-head">
+          {g.subsystem || 'Other'} <span className="dim">({g.items.length} spec{g.items.length === 1 ? '' : 's'} changed)</span>
+        </summary>
+        {children}
+      </details>
+    ) : (
+      <div key={g.subsystem || "(other)"} className="change-group">
+        <span className="change-group-head">{g.subsystem || 'Other'}</span>
+        {children}
+      </div>
+    );
   return (
     <div className="change-list">
-      {groups.map((g) => (
-        <div key={g.subsystem || '(other)'} className="change-group">
-          <span className="change-group-head">{g.subsystem || 'Other'}</span>
-          {g.items.map((m) => {
+      {props.collapsible && groups.length > 0 && (
+        <div>
+          <Button size="sm" onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.subsystem, !allOpen])))}>
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </Button>
+        </div>
+      )}
+      {groups.map((g) => wrap(g, g.items.map((m) => {
             const kind = movedKind(m);
             const label = (
               <>
@@ -335,9 +389,7 @@ function ChangeList(props: { moved: MovedSpec[]; nodes: ScopeNode[]; onOpen: (ki
                 {props.review && <FieldChanges review={props.review} spec={m} />}
               </div>
             );
-          })}
-        </div>
-      ))}
+          })))}
     </div>
   );
 }
@@ -793,22 +845,67 @@ export function ApprovalToggles() {
 
 // ── Review screen ────────────────────────────────────────────────────────────
 
-function AgentReviewSection(props: { review: DevReviewState }) {
-  const r: DesignReview | null = props.review.readiness.agentReview;
+function ReviewFindings(props: { r: DesignReview }) {
   return (
-    <section className="stack-sm">
-      <h4>Agent review</h4>
-      <p className="hint">
-        {agentReviewLine(props.review)}
-        {r ? ` ${r.reviewer.name || r.reviewer.id}, ${new Date(r.at).toLocaleString()}${r.session ? `, session ${r.session}` : ''}.` : ''}
-      </p>
-      {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
-      {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
-      {(r?.findings ?? []).map((f, n) => (
+    <>
+      {(props.r.findings ?? []).map((f, n) => (
         <div key={n} className="review-finding">
           <div className="finding-msg">{f}</div>
         </div>
       ))}
+    </>
+  );
+}
+
+function AgentReviewSection(props: { review: DevReviewState }) {
+  const { agentReview: r, lastAgentReview: last } = props.review.readiness;
+  const who = (x: DesignReview) => `${x.reviewer.name || x.reviewer.id}, ${new Date(x.at).toLocaleString()}`;
+  return (
+    <section className="stack-sm">
+      <h4>Agent review</h4>
+      {r ? (
+        <>
+          <p className="hint">
+            {agentReviewLine(props.review)} {who(r)}{r.session ? `, session ${r.session}` : ''}.
+          </p>
+          {r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
+          {r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
+          <ReviewFindings r={r} />
+        </>
+      ) : last ? (
+        <>
+          <p className="hint">
+            Last agent review: {who(last)}, {last.verdict === 'approved' ? 'approved' : 'changes requested'} - of an earlier version of the design; the
+            design changed since, so a new review is owed.
+          </p>
+          <Badge tone={last.verdict === 'approved' ? 'ok' : 'warn'}>{last.verdict === 'approved' ? 'approved (earlier version)' : 'changes requested (earlier version)'}</Badge>
+          <ReviewFindings r={last} />
+        </>
+      ) : (
+        <p className="hint">{agentReviewLine(props.review)}</p>
+      )}
+    </section>
+  );
+}
+
+/** Shown when an agent approves: what the human does instead of Approve, with the prompt to hand to a reviewer session. */
+function AgentApprovesBox(props: { projectId: string }) {
+  const [intent, setIntent] = useState('');
+  const prompt = reviewPrompt(props.projectId, intent);
+  return (
+    <section className="stack-sm agent-approves">
+      <p>
+        <strong>Under these settings an agent approves, not you.</strong> Ask the author agent to hand the design to a reviewer, or paste this prompt into a
+        fresh session in this project:
+      </p>
+      <label className="stack-sm">
+        <span className="hint">Intent of this change</span>
+        <input className="syw-input" type="text" value={intent} placeholder="One or two sentences" onChange={(e) => setIntent(e.target.value)} />
+      </label>
+      <pre className="cmd-output">{prompt}</pre>
+      <div>
+        <CopyRef text={prompt} label="Copy prompt" />
+      </div>
     </section>
   );
 }
@@ -889,6 +986,8 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
             <p className="hint">The review state is not available.</p>
           ) : (
             <>
+              <AgentReviewSection review={review} />
+              {agentApproves(review) && <AgentApprovesBox projectId={member ?? approval?.projectName ?? 'this project'} />}
               <section className="stack-sm">
                 <h4>Changed since the last approval</h4>
                 <p className="hint">{baselineLine(review)}</p>
@@ -899,6 +998,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
                     moved={moved}
                     nodes={nodes}
                     review={review}
+                    collapsible
                     onOpen={(kind, id) => {
                       props.onClose();
                       nav(specRoute(kind, id));
@@ -908,14 +1008,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
                 {review.readiness.missing.length > 0 && (
                   <p className="hint">Before the agent can lock: {review.readiness.missing.join(' ')}</p>
                 )}
-                {review.readiness.settings.approver === 'agent' && !approved && (
-                  <p className="hint">
-                    The agent approves under these settings, not you: ask it to hand the design to a review and lock it. A human approval is not
-                    what the lock needs here. You can still lock it yourself.
-                  </p>
-                )}
               </section>
-              <AgentReviewSection review={review} />
               <section className="stack-sm">
                 <h4>Approval settings</h4>
                 <p className="hint">

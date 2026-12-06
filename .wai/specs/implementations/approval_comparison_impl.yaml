@@ -264,7 +264,8 @@ methods:
       - stepNumber: 9
         description: >-
           Compare the approved view with the view now, field by field, as a write's changes are
-          reported
+          reported, but with each value whole: a reviewer reads the complete old and new text, never
+          a cut summary
         type: call
         targetComponent: spec_loader
         targetMethod: specChanges
@@ -274,4 +275,4 @@ methods:
         outcome: the field changes
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-05T13:52:29.180Z'
+updatedAt: '2026-12-06T19:01:21.249Z'

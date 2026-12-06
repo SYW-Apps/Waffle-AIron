@@ -203,7 +203,7 @@ describe('the write gate refuses a cross-subsystem edge into a non-Portal (tinke
     twoSubsystems();
     const report = updateSpecGated('component', 'links_flow', { dependsOn: ['stats_portal'] });
     expect(report.written).toBe(true);
-    expect(report.notices.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
+    expect(report.warnings.some((n) => n.startsWith('CROSS_SUBSYSTEM_NON_ADAPTER'))).toBe(true);
   });
 });
 
@@ -264,6 +264,16 @@ describe('removing a contract method takes its implementation entry with it (sol
     expect(real.cascaded).toEqual(['links_portal_http.clearReminder']);
     invalidateSpecCache();
     expect((loadSpec('implementation', 'links_portal_http') as { methods: { name: string }[] }).methods.map((m) => m.name)).toEqual(['shorten']);
+  });
+
+  it('the dry run judges the tree the cascade leaves: no finding on an entry it removes', () => {
+    contractTree();
+    const dry = updateSpecGated('interface', 'ilinks_flow', { methods: [{ name: 'idle', action: 'delete' }] }, true);
+    expect(dry.cascaded).toEqual(['links_flow_impl.idle']);
+    expect(dry.findingsChecked).toBe(true);
+    expect((dry.findings ?? []).filter((f) => f.includes('UNEXPECTED_IMPLEMENTATION_METHOD'))).toEqual([]);
+    invalidateSpecCache();
+    expect((loadSpec('implementation', 'links_flow_impl') as { methods: { name: string }[] }).methods.map((m) => m.name)).toEqual(['run', 'idle']);
   });
 
   it('is refused while another spec still calls the method, naming the step', () => {

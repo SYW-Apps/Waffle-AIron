@@ -339,7 +339,7 @@ describe('the gate reports the design errors a write introduces', () => {
     invalidateSpecCache();
     const tuned = updateSpecGated('component', 'stats_portal', { dependsOn: ['hit_store'] });
     expect(tuned.written).toBe(true);
-    expect(tuned.notices.some((n) => n.startsWith('ARCHITECTURE_VIOLATION_PORTAL_FORBIDDEN_DEP'))).toBe(true);
+    expect(tuned.warnings.some((n) => n.startsWith('ARCHITECTURE_VIOLATION_PORTAL_FORBIDDEN_DEP'))).toBe(true);
   });
 });
 

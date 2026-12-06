@@ -342,10 +342,12 @@ methods:
     description: >-
       Every difference between two versions of a spec, as addressed paths with their change: lists
       whose elements carry an identity are matched by it (a narrative by step), so a reordered list
-      is not reported as a rewrite; everything else is compared as a value, summarized. The same
-      report a write's changes are answered with, so a reviewer reads a diff since an approval in
-      the words sdd_update_spec uses.
-    signature: 'specChanges(before: any, after: any, prefix?: string): list<SpecChange>'
+      is not reported as a rewrite; everything else is compared as a value. The same report a
+      write's changes are answered with, so a reviewer reads a diff since an approval in the words
+      sdd_update_spec uses. A write's report summarizes each value (a long text cut to the part
+      around its first difference); a reviewer's comparison asks for each value whole, so the reader
+      sees the complete old and new text.
+    signature: 'specChanges(before: any, after: any, prefix?: string, whole?: bool): list<SpecChange>'
     returns: list<SpecChange>
     params:
       - name: before
@@ -358,7 +360,13 @@ methods:
         type: string
         description: A path to address the changes under (a nested spec part); none for a whole spec
         optional: true
+      - name: whole
+        type: bool
+        description: >-
+          Carry each before and after value whole, never summarized or cut; omitted or false
+          summarizes, as a write's report does
+        optional: true
     effect: none
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-04T00:52:47.858Z'
+updatedAt: '2026-12-06T19:01:11.169Z'

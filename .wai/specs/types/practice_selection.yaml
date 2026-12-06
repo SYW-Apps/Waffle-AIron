@@ -5,8 +5,11 @@ description: >-
   The `practices` section of .wai/project.yaml: which pack practices apply where. Process lives
   here, outside the spec tree, so selecting or dropping a practice never re-opens the design's
   approval. Every list adds to what the scope around it selected, and an entry written `!<id>` drops
-  an inherited practice; the scopes apply in the order project, subsystem, component, role, then the
-  session's own picks.
+  an inherited practice; the scopes apply in the order family, project, subsystem, component, role,
+  then the session's own picks. The family scope is inherited, never written: a project that is a
+  member of another takes the project-level entries of each project above it, so a practice selected
+  once at the family root holds in every member until a member drops it with `!<id>` or adds to it.
+  What a project leaves unwritten is inherited, else the default.
 subsystem: sdd_core
 fields:
   - name: use
@@ -26,6 +29,16 @@ fields:
     description: >-
       Practice entries per agent role — the built-in agent template a brief is composed from
       (architect, domain-owner, guardian, implementer, reviewer, tester).
+    optional: true
+  - name: family
+    type: list<string>
+    description: >-
+      The entries inherited from the family, filled by core_orchestrator.practiceSelection for the
+      composers of practice guidance (skills, briefs, sdd_get_status), never by the plain
+      configuration load the gate reads, and never read from or written to this project's own
+      project.yaml (the configuration writer drops it): the `use` entries of each project above this
+      one within the request's reach, outermost first. Absent for a project that is no family's
+      member.
     optional: true
 methods:
   - name: resolve
@@ -47,9 +60,9 @@ methods:
         description: The entries the current session picked, applied last
     returns: list<string>
     description: >-
-      The practice ids in force: start empty, then apply the entries of use, the subsystem's, the
-      component's, the role's and the session's, in that order — an id adds itself once (first
-      position kept), `!<id>` removes it. Pure
+      The practice ids in force: start empty, then apply the entries of family, use, the
+      subsystem's, the component's, the role's and the session's, in that order — an id adds itself
+      once (first position kept), `!<id>` removes it. Pure
     sourcePath: src/models/practices.ts
     symbol: resolvePractices
   - name: fillSlots
@@ -75,15 +88,15 @@ methods:
     returns: slot_resolution
     description: >-
       The slot texts in force for this scope of work. Resolve the practice ids in force as resolve
-      does, remembering for each the scope whose entry put it in force (project, subsystem:<id>,
-      component:<id>, role:<id> or session). Then, for each slot some fill of a practice in force
-      names (by skill and slot): every append fill is appended, in resolved order; of the replace
-      fills, those from the narrowest scope that has any (session narrowest, then role, component,
-      subsystem, project) compete, the first in resolved order is the replacement, and when more
-      than one competes they are reported as a slot_conflict naming that scope. An id no loaded
-      practice declares contributes nothing. Pure
+      does, remembering for each the scope whose entry put it in force (family, project,
+      subsystem:<id>, component:<id>, role:<id> or session). Then, for each slot some fill of a
+      practice in force names (by skill and slot): every append fill is appended, in resolved order;
+      of the replace fills, those from the narrowest scope that has any (session narrowest, then
+      role, component, subsystem, project, family) compete, the first in resolved order is the
+      replacement, and when more than one competes they are reported as a slot_conflict naming that
+      scope. An id no loaded practice declares contributes nothing. Pure
     sourcePath: src/core/skill-slots.ts
     symbol: fillSlots
 sourcePath: src/models/project.ts
 createdAt: '2026-11-06T21:43:43.261Z'
-updatedAt: '2026-12-06T13:12:43.328Z'
+updatedAt: '2026-12-06T19:40:47.944Z'

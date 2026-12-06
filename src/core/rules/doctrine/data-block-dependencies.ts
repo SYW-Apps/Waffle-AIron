@@ -55,7 +55,7 @@ export const dataBlockDepsRule: SddRule = {
     { code: 'ARCHITECTURE_VIOLATION_ADAPTER_DEP', defaultSeverity: 'error', summary: 'Adapter depending on a Store or on an Orchestrator that is not pure' },
     { code: 'ARCHITECTURE_VIOLATION_INDEX_DEP', defaultSeverity: 'error', summary: 'Index depending on anything but its Store, pure logic, an Adapter (reported apart as INDEX_DOES_IO) or another Index of its own Repository (never in a cycle)' },
     { code: 'ARCHITECTURE_VIOLATION_QUERY_DEP', defaultSeverity: 'error', summary: 'Query depending on anything but its Store, a backend Adapter or pure logic' },
-    { code: 'INDEX_DOES_IO', defaultSeverity: 'warning', summary: 'Index depending on an Adapter: an Index is an in-memory lookup over its Store\'s entries and does no IO — the read belongs on the Store' },
+    { code: 'INDEX_DOES_IO', defaultSeverity: 'warning', summary: 'Index depending on an Adapter: an Index is an in-memory lookup over its Store\'s entries and does no IO — the read belongs on the Store, which may depend on the backend Adapter' },
   ],
   check(ctx) {
     for (const edge of ctx.dependencyEdges().matrix) {

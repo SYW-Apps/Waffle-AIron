@@ -19,6 +19,13 @@ methods:
     params: []
     guarantees:
       - idempotent
+  - name: practiceSelection
+    description: >-
+      Forward to project_config_portal.practiceSelection: the project's practice selection with the
+      entries its family passes down, from which the skill texts and the server instructions resolve
+      the practices in force
+    signatureFrom: project_config_portal.practiceSelection
+    effect: read
 status: complete
 createdAt: '2026-07-14T20:14:02.590Z'
-updatedAt: '2026-10-04T10:19:33.400Z'
+updatedAt: '2026-12-06T19:39:08.015Z'

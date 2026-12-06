@@ -16,8 +16,10 @@ practices:
           Design for change: where variation is plausible, put a seam there (the part behind its
           own contract), so later parts attach as generic, modular pieces instead of being written
           into what exists. An abstraction with one implementer today is a deliberate extension
-          point: record why with a lint.allow on ABSTRACTION_SINGLE_IMPLEMENTER naming the
-          variation it expects.
+          point: record it with a lint.allow on ABSTRACTION_SINGLE_IMPLEMENTER whose reason names
+          the concrete second implementer you expect (for example "an S3 store beside the file
+          store"), never "future variation": a named expectation can be checked later and dropped
+          when it never comes.
       - skill: sdd-architect
         slot: scope
         mode: append

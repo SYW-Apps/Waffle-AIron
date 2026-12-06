@@ -35,7 +35,9 @@ fields:
     type: list<string>
     description: >-
       The notice lines the text answer lists, one per entry: what was carried forward, what a
-      restatement removed, what an omission cleared, and every gate warning the write raised.
+      restatement removed, what an omission cleared, and each notice-severity finding the write's
+      gate raised, as `<CODE> (notice): <message>`. Never a warning: those are in `warnings`, so a
+      reader never has to tell the two apart by reading the line.
     optional: false
   - name: testsToRevisit
     type: list<TestsToRevisit>
@@ -90,7 +92,14 @@ fields:
       none ran or the rehearsal failed: the receipt then says the findings were not checked and
       names sdd_validate_tree, never an empty list that reads as none
     optional: false
+  - name: warnings
+    type: list<string>
+    description: >-
+      Each warning-severity finding the write's gate raised, one per entry, as `<CODE>: <message>`.
+      A warning fails `wairon validate --ci` and a notice never does, so the two are separate lists
+      rather than labelled lines in one. Empty when the gate raised none.
+    optional: false
 methods: []
 sourcePath: src/core/authoring.ts
 createdAt: '2026-09-19T07:48:15.465Z'
-updatedAt: '2026-12-05T13:49:42.522Z'
+updatedAt: '2026-12-06T18:59:48.496Z'

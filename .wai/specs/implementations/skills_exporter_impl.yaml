@@ -36,24 +36,32 @@ methods:
         targetMethod: loadProjectExtensions
       - stepNumber: 5
         description: >-
+          Read the practice selection with the entries the project's family passes down
+          (practices.family), so a practice selected at the family root fills a member's installed
+          skills like the member's own
+        type: call
+        targetComponent: skills_core_adapter
+        targetMethod: practiceSelection
+      - stepNumber: 6
+        description: >-
           Write each built-in SDD skill into every active target's skills directory as
           <name>/SKILL.md, its text the template composed with the project-level slot texts
-          (skill_template.compose over practice_selection.fillSlots with no subsystem, component,
-          role or session picks, over the loaded practices), skipping targets that have no skills
-          directory and the targets the wairon plugin serves, which provide the built-in skills
-          themselves and are listed in the result as pluginServed; from a plugin-served target's
-          directory, remove each built-in skill an earlier export left there (only the reserved
-          sdd-* names), listing it as removed. The file keeps its line endings (the shared file
-          helper): an installed SKILL.md checked out with CRLF stays CRLF and one that is unchanged
-          is not rewritten, so a lock or generate that re-exports the skills never turns them into
-          whole-file diffs.
+          (skill_template.compose over practice_selection.fillSlots of the selection read above, the
+          family's entries first, with no subsystem, component, role or session picks, over the
+          loaded practices), skipping targets that have no skills directory and the targets the
+          wairon plugin serves, which provide the built-in skills themselves and are listed in the
+          result as pluginServed; from a plugin-served target's directory, remove each built-in
+          skill an earlier export left there (only the reserved sdd-* names), listing it as removed.
+          The file keeps its line endings (the shared file helper): an installed SKILL.md checked
+          out with CRLF stays CRLF and one that is unchanged is not rewritten, so a lock or generate
+          that re-exports the skills never turns them into whole-file diffs.
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Read each pack skill's SKILL.md source (skipping one whose file is absent)
         type: call
         targetComponent: files_adapter
         targetMethod: readText
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           For each pack skill whose targets include an active target, a plugin-served one included
           (the plugin cannot carry a project's pack skills), write its SKILL.md (resolved relative
@@ -61,7 +69,7 @@ methods:
           <pack-id>-<skill-id>, keeping the installed file's line endings the same way; the built-in
           sdd-* names are reserved so a pack cannot shadow them.
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Return the export result (destinations, file count, skipped targets, plugin-served
           targets, removed duplicates).
@@ -80,16 +88,18 @@ methods:
       Resolves the target's skills directory (none: every list empty). Reads the project
       configuration through the core adapter: for a target the wairon plugin serves no built-in
       skill is owed, so none is missing or stale, and each built-in skill still present in the
-      directory is listed as duplicate. Otherwise loads the project's packs through the core adapter
-      and, for each built-in skill, compares the installed file with the skill exportSddSkills would
-      write — its template composed with the project-level slot texts: absent is missing, different
-      is stale, identical is ok. Reads only; never writes a file.
+      directory is listed as duplicate. Otherwise loads the project's packs and its practice
+      selection with the family's entries through the core adapter and, for each built-in skill,
+      compares the installed file with the skill exportSddSkills would write — its template composed
+      with the project-level slot texts: absent is missing, different is stale, identical is ok.
+      Reads only; never writes a file.
     calls:
       - skills_core_adapter.loadProjectExtensions
       - files_adapter.exists
       - files_adapter.readText
       - skills_core_adapter.loadProjectConfig
+      - skills_core_adapter.practiceSelection
 detail: calls-only
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T13:13:14.760Z'
+updatedAt: '2026-12-06T19:40:02.263Z'
