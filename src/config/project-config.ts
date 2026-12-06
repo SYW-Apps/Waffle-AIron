@@ -1264,6 +1264,11 @@ function reviseProjectSettings(config: ProjectConfig, change: ProjectChange, roo
   if (change.useGlobalPacks !== undefined) next = { ...next, extensions: { ...next.extensions, packs: packsOf(next), useGlobalPacks: change.useGlobalPacks } };
   if (change.targets !== undefined) next.targets = change.targets;
   if (change.composition !== undefined) next.composition = change.composition;
+  if (change.usePractices !== undefined) {
+    const use = [...(next.practices?.use ?? [])];
+    for (const entry of change.usePractices) if (!use.includes(entry)) use.push(entry);
+    next.practices = { ...next.practices, use };
+  }
   const checked = ProjectConfigSchema.safeParse(next);
   if (!checked.success) {
     const issue = checked.error.issues[0];

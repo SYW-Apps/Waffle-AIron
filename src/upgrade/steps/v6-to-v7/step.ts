@@ -268,6 +268,23 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
   }
 }
 
+/** The built-in practice every project selects by default, and the plan entry that names its selection. */
+const DEFAULT_PRACTICE = 'yagni-by-phase';
+const PRACTICE_CHANGE = `select the built-in ${DEFAULT_PRACTICE} practice for the whole project (practices.use): design for change, build exactly the design`;
+
+/**
+ * The planned change selecting the built-in default practice for the whole project, unless the
+ * selection already names it at the project scope or drops it there. Process, never a design
+ * change: it moves no approval.
+ */
+function practiceChanges(changes: UpgradeChange[]): void {
+  const config = core.loadProjectConfig();
+  if (!config) return;
+  const use = config.practices?.use ?? [];
+  if (use.includes(DEFAULT_PRACTICE) || use.includes(`!${DEFAULT_PRACTICE}`)) return;
+  changes.push({ description: PRACTICE_CHANGE, design: false });
+}
+
 /** iv6_to_v7_tree_step.plan — what moving the project at the bound root from v6 to v7 rewrites, without writing anything. */
 export function plan(root: string): StepPlan {
   return runWithProjectRoot(root, () => {
@@ -285,7 +302,9 @@ export function plan(root: string): StepPlan {
     inputChanges(files.readExternalsLock(root), changes, reported);
     // Step 20: the technologies retirement, planned.
     technologyChanges(changes, reported);
-    // Step 21.
+    // Step 21: the default practice, selected as visible configuration.
+    practiceChanges(changes);
+    // Step 22.
     return { step: { ...STEP }, project: root, changes, reported };
   });
 }
@@ -323,13 +342,15 @@ function writeInputs(root: string): void {
 }
 
 /** iv6_to_v7_tree_step.write — write a step plan onto the bound root (a rehearsal copy, never a live tree). */
-export function write(_plan: StepPlan): void {
+export function write(plan: StepPlan): void {
   const root = getProjectRoot();
   writeRecord(root);
   writeInputs(root);
   // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
   core.retireTechnologies(true);
-  // Step 19.
+  // Step 19: the default practice, when plan selected it.
+  if (plan.changes.some((c) => c.description === PRACTICE_CHANGE)) core.reviseProject({ usePractices: [DEFAULT_PRACTICE] }, false);
+  // Step 20.
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */
@@ -344,6 +365,8 @@ export function whatChanged(): string[] {
     'An implementation\'s `technologies` become `reaches` naming entries of a catalogue of external systems (.wai/catalogue); a technology that is the project\'s own code, a language or a platform capability is dropped.',
     'A member\'s approval is its own lock: its parent never records it.',
     'A lock record whose approval could not be proven unchanged needs one `wairon lock`.',
+    `The built-in ${DEFAULT_PRACTICE} practice is selected for the whole project (design for change, build exactly the design): remove it from practices.use, or drop it per scope with !${DEFAULT_PRACTICE}.`,
+    "A pack skill that extended a built-in skill (`extends`) no longer loads: its pack moves that text into a practice that fills the skill's slots.",
   ];
 }
 

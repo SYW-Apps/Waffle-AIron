@@ -5,6 +5,8 @@ description: Draft the precise step-by-step execution narrative (L5) for a speci
 
 # Skill: sdd-narrative
 
+Practices in force may fill or replace the marked parts of this skill; where this text does not carry them, `sdd_get_status` lists them under *Practices in force*.
+
 ## Trigger
 - `/sdd narrative [component]`
 - "Let's design the [methodName] method"
@@ -22,9 +24,11 @@ You must read, respect, and update `.wai/phased_design.md` (specifically Stage 5
    - Ask the user for the high-level intent, signature, and contract of the method.
    - **Cite the code, never a comment**: when the method already exists, a doc comment is an index to where to look, not evidence of what it does. Read the function before you write what it does into a step.
 2. **Choose the detail level FIRST** (the narrative detail dial):
+   <!-- slot: detail replaceable -->
    - `full` — a step-by-step narrative, with flow structure where the logic branches. Default for Orchestrators, Supervisors, Actors, and patterns.
    - `calls-only` — only the cross-component `call` choreography. Default for Portals, Observers, and Adapters (boundary pass-throughs: real logic belongs in the Orchestrator they forward to — if a Portal method needs branching, that is a smell).
    - `intent` — no steps; instead write an `intent` paragraph stating what the method does and how it fails. Default for Stores, Indexes, Queries, and Registries. The validator enforces an intent floor: placeholder-thin prose is rejected.
+   <!-- /slot -->
    - **A method with no steps declares the calls it makes** (`calls`, one `<component>.<method>` per entry). The narrative graph walk takes exactly those edges and no others, so an `intent` method that reaches a collaborator MUST name it — the detail dial does not vouch for a component's `dependsOn`/`owns`, and an undeclared collaborator is reported `UNUSED_COMPONENT`/`UNUSED_METHOD`. Each entry is checked like a call step (the component resolves, this component declares it, the method is on its contract). Refused beside a non-empty narrative — write the call step there instead.
    - Omit `detail` when the stereotype default already matches; declare it (per method or spec-level) only to override. Levels are floors — extra detail is never penalized.
 3. **Draft Narrative Steps** (for `full` / `calls-only`):

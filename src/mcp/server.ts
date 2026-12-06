@@ -122,6 +122,8 @@ import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../
 import type { ExportUse } from '../models/exports.js';
 import { selectsFamily } from '../models/validation-options.js';
 import { practiceSections, resolvePractices } from '../models/practices.js';
+import { pluginTargetTypes } from '../models/project.js';
+import { fillSlots, shippedSkillTemplates, slotsDiffering, slotsFilled } from '../core/skill-slots.js';
 import { SessionPracticeStore, type PracticeReport } from './session-practices.js';
 // The pending-transaction banner sdd_get_status and sdd_validate_tree lead
 // with: unfinished family migrations under the bound root (mcp_migration_orchestrator).
@@ -1226,6 +1228,34 @@ function catalogueSection(): string {
     });
     for (const problem of read.problems) lines.push(`- [unreadable] ${problem.file}: ${problem.message}`);
     return `\nCatalogue (${read.folder}):\n${lines.join('\n')}\n`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * sdd_get_status' Practices in force section (mcp_orchestrator getStatus steps
+ * 11-13): the slot texts an agent of this session must follow that the skill text
+ * it reads does not carry. When the project's skills reach a target through the
+ * wairon plugin (whose skills are the templates with their defaults) every
+ * resolved slot is listed; otherwise only the slots whose resolution differs from
+ * the project-level one the installed skills carry. Nothing when there is none,
+ * or when the packs cannot be loaded.
+ */
+function practicesSection(sessionEntries: readonly string[]): string {
+  try {
+    const config = loadProjectConfig();
+    const practices = loadProjectExtensions().practices ?? [];
+    if (practices.length === 0) return '';
+    const templates = shippedSkillTemplates();
+    const withSession = fillSlots(config?.practices, { session: sessionEntries }, practices);
+    const viaPlugin = !!config && pluginTargetTypes(config).length > 0;
+    const listed = viaPlugin
+      ? slotsFilled(templates, withSession)
+      : slotsDiffering(templates, withSession, fillSlots(config?.practices, {}, practices));
+    if (listed.length === 0) return '';
+    const lines = listed.map((s) => `- slot "${s.slot}" of ${s.skill} (${s.replaces ? 'replaces what the skill holds there' : 'adds to what the skill holds there'}):\n${s.text.split('\n').map((l) => `  ${l}`).join('\n')}`);
+    return `\nPractices in force (slot texts your skills do not carry; follow them):\n${lines.join('\n')}\n`;
   } catch {
     return '';
   }
@@ -4315,7 +4345,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4677,10 +4707,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; dryRun?: boolean }>(server,
+  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; dryRun?: boolean }>(server,
     'sdd_configure_project',
     {
-      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets and composition; each only when stated. Members, externals, network, practices and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
+      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
       inputSchema: {
         name: z.string().optional().describe('The project\'s human-readable name'),
         description: z.string().optional().describe('The project\'s description'),
@@ -4691,6 +4721,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         useGlobalPacks: z.boolean().optional().describe('extensions.useGlobalPacks'),
         targets: z.array(TargetConfigSchema).optional().describe('The output targets, replacing the stored list'),
         composition: CompositionConfigSchema.optional().describe('The composition policy, replacing the stored one'),
+        usePractices: z.array(z.string().min(1)).optional().describe('Practice entries to add to practices.use (the whole project), each appended after the entries already there; one already present stays where it is; `!<id>` drops an inherited practice. A practice selection is process and moves nothing the lock approves'),
         dryRun: z.boolean().optional().describe('Answer what the change would do and write nothing'),
       },
     },

@@ -37,9 +37,12 @@ describe('cli_runner.runInit: written project config (real CLI)', () => {
     expect(fs.existsSync(configPath)).toBe(true);
     const config = yaml.load(fs.readFileSync(configPath, 'utf8')) as {
       rules: { generateComponentImplementers?: boolean; materializeAgentFiles: boolean };
+      practices?: { use?: string[] };
     };
     expect(config.rules.generateComponentImplementers).toBeUndefined();
     expect(config.rules.materializeAgentFiles).toBe(false);
+    // The built-in practice is selected for the whole project as visible configuration.
+    expect(config.practices).toEqual({ use: ['yagni-by-phase'] });
   }, 180_000);
 });
 

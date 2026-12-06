@@ -23,6 +23,8 @@ export interface StatusPieces {
   externals: string;
   /** The Catalogue section (empty when the catalogue is empty and reads clean). */
   catalogue?: string;
+  /** The Practices in force section: slot texts an agent must follow that its skill text does not carry (empty when none). */
+  practices?: string;
   /** The Review section: project id, identity under review, settings, changed specs, agent review, what the lock needs (empty when unreadable). */
   review?: string;
   /** The Network line (empty when nothing to say). */
@@ -35,7 +37,7 @@ export interface StatusPieces {
 
 /** The whole answer: what `detail: full` returns, and what the tool always answered before. */
 export function fullStatus(p: StatusPieces): string {
-  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.catalogue ?? ''}${p.review ?? ''}\nwairon ${p.version}\n`;
+  return `${p.banner}${p.family}${p.network}${p.report}${p.verdict}${p.externals}${p.catalogue ?? ''}${p.practices ?? ''}${p.review ?? ''}\nwairon ${p.version}\n`;
 }
 
 interface Tally {
@@ -127,6 +129,9 @@ export function summarizeStatus(p: StatusPieces): string {
   if (externals) body.push('', externals);
   const catalogue = (p.catalogue ?? '').trim();
   if (catalogue) body.push('', catalogue);
+  // Whole, never cut: an agent that misses it misses instructions.
+  const practices = (p.practices ?? '').trim();
+  if (practices) body.push('', practices);
   const review = (p.review ?? '').trim();
   if (review) body.push('', review);
   const network = p.network.trim();

@@ -23,6 +23,9 @@ import { loadProjectConfig } from '../../src/core/index.js';
 
 const created: string[] = [];
 
+/** The packs this test installed or declared: the pack wairon ships (always loaded, first) is not one of them. */
+const userPackNames = (ext: { packNames: string[] }): string[] => ext.packNames.filter((n) => n !== 'wairon');
+
 function packSource(name: string, version: string, extra = ''): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-selsrc-'));
   created.push(dir);
@@ -82,7 +85,7 @@ describe('a selection resolves against the store', () => {
 
     const ext = loadProjectExtensions();
     expect(ext.errors).toEqual([]);
-    expect(ext.packNames).toEqual(['demo']);
+    expect(userPackNames(ext)).toEqual(['demo']);
     expect(Object.keys(ext.profiles)).toContain('demo-profile');
   });
 
@@ -115,7 +118,7 @@ describe('a selection resolves against the store', () => {
 
     const ext = loadProjectExtensions();
     expect(ext.errors).toEqual([]);
-    expect(ext.packNames.sort()).toEqual(['demo', 'legacy']);
+    expect(userPackNames(ext).sort()).toEqual(['demo', 'legacy']);
   });
 });
 
@@ -130,7 +133,7 @@ describe('an unresolvable selection fails LOUDLY, under a code that names the re
     expect(ext.selectionFailures[0].name).toBe('missing-pack');
     expect(ext.selectionFailures[0].message).toContain('wairon pack install');
     // No doctrine silently applied in its place.
-    expect(ext.packNames).toEqual([]);
+    expect(userPackNames(ext)).toEqual([]);
   });
 
   it('names the recorded source in the fix instructions', () => {
@@ -151,7 +154,7 @@ describe('an unresolvable selection fails LOUDLY, under a code that names the re
     expect(ext.selectionFailures[0].message).toContain('demo@9.9.9');
     // The message names what IS installed, so the pin can be corrected.
     expect(ext.selectionFailures[0].message).toContain('1.2.0');
-    expect(ext.packNames).toEqual([]);
+    expect(userPackNames(ext)).toEqual([]);
   });
 
   it('PACK_INTEGRITY_MISMATCH when the content is not what was pinned', () => {
@@ -162,7 +165,7 @@ describe('an unresolvable selection fails LOUDLY, under a code that names the re
     const ext = loadProjectExtensions();
     expect(ext.selectionFailures).toHaveLength(1);
     expect(ext.selectionFailures[0].code).toBe('PACK_INTEGRITY_MISMATCH');
-    expect(ext.packNames).toEqual([]);
+    expect(userPackNames(ext)).toEqual([]);
   });
 
   it('one unresolvable selection never suppresses the packs that DID resolve', () => {
@@ -171,7 +174,7 @@ describe('an unresolvable selection fails LOUDLY, under a code that names the re
     project([{ name: 'good' }, { name: 'missing-pack' }]);
 
     const ext = loadProjectExtensions();
-    expect(ext.packNames).toEqual(['good']);        // the good pack still applies
+    expect(userPackNames(ext)).toEqual(['good']);        // the good pack still applies
     expect(ext.selectionFailures).toHaveLength(1);  // and the gap is still reported
   });
 
@@ -286,7 +289,7 @@ describe('the machine-wide default is OFF (A4) and the migration is loud (A7)', 
     }));
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
 
-    expect(loadProjectExtensions().packNames).toEqual([]);
+    expect(userPackNames(loadProjectExtensions())).toEqual([]);
   });
 
   it('doctor reports the unapplied pack as a migration risk — and nothing selects it into the project', () => {
@@ -310,7 +313,7 @@ describe('the machine-wide default is OFF (A4) and the migration is loud (A7)', 
     // installed packs as explicit selections — machine state written into an
     // approved repository. The diagnosis is a report only; the pack applies
     // to nobody until the project selects it.
-    expect(loadProjectExtensions().packNames).toEqual([]);
+    expect(userPackNames(loadProjectExtensions())).toEqual([]);
   });
 
   it('never invents selections for a project that DELIBERATELY applies nothing', () => {
@@ -319,7 +322,7 @@ describe('the machine-wide default is OFF (A4) and the migration is loud (A7)', 
     project([]); // writes useGlobalPacks: false explicitly
 
     expect(diagnoseProjectPacks().globalsUndeclared).toBe(false);
-    expect(loadProjectExtensions().packNames).toEqual([]);
+    expect(userPackNames(loadProjectExtensions())).toEqual([]);
   });
 
   it('still applies machine-wide packs when a project opts IN explicitly', () => {
@@ -337,7 +340,7 @@ describe('the machine-wide default is OFF (A4) and the migration is loud (A7)', 
     vi.spyOn(process, 'cwd').mockReturnValue(proj);
     void dir;
 
-    expect(loadProjectExtensions().packNames).toEqual(['org-doctrine']);
+    expect(userPackNames(loadProjectExtensions())).toEqual(['org-doctrine']);
     // Opting in is legal but the doctrine does not travel — doctor says so.
     expect(diagnoseProjectPacks().globalsApplied.map((p) => p.name)).toEqual(['org-doctrine']);
   });
@@ -519,7 +522,7 @@ describe('a pinned integrity digest holds on EVERY resolution path', () => {
     expect(ext.selectionFailures[0].severity).toBe('error');
     // The decisive assertion: the smuggled doctrine never applies.
     expect(ext.guarantees).not.toContain('smuggled-token');
-    expect(ext.packNames).toEqual([]);
+    expect(userPackNames(ext)).toEqual([]);
   });
 
   it('accepts a bundle whose content DOES match the pin', () => {
@@ -534,7 +537,7 @@ describe('a pinned integrity digest holds on EVERY resolution path', () => {
 
     const ext = loadProjectExtensions();
     expect(ext.selectionFailures).toEqual([]);
-    expect(ext.packNames).toEqual(['demo']);
+    expect(userPackNames(ext)).toEqual(['demo']);
   });
 
   it('recomputes the STORE copy from content, so an edited pack cannot satisfy a stale record', () => {
@@ -560,7 +563,7 @@ describe('a pinned integrity digest holds on EVERY resolution path', () => {
     project([{ name: 'demo' }]); // unpinned
     const ext = loadProjectExtensions();
     expect(ext.selectionFailures).toEqual([]);
-    expect(ext.packNames).toEqual(['demo']);
+    expect(userPackNames(ext)).toEqual(['demo']);
   });
 });
 
@@ -576,7 +579,7 @@ describe('bundle/store drift is reported without blocking', () => {
     expect(drift).toBeDefined();
     expect(drift?.severity).toBe('warning');
     // The bundle WINS and still applies — drift explains, it does not block.
-    expect(ext.packNames).toEqual(['demo']);
+    expect(userPackNames(ext)).toEqual(['demo']);
     expect(Object.keys(ext.profiles)).toContain('bundled-profile');
   });
 
@@ -599,6 +602,34 @@ describe('bundle/store drift is reported without blocking', () => {
 
     const ext = loadProjectExtensions();
     expect(ext.selectionFailures).toEqual([]);
-    expect(ext.packNames).toEqual(['demo']);
+    expect(userPackNames(ext)).toEqual(['demo']);
+  });
+});
+
+describe('the pack wairon ships', () => {
+  it('loads first, for every project, and declares the yagni-by-phase practice with its fills', () => {
+    project([]);
+    const ext = loadProjectExtensions();
+    expect(ext.packs[0]).toMatchObject({ name: 'wairon', scope: 'builtin' });
+    const practice = ext.practices.find((p) => p.id === 'yagni-by-phase');
+    expect(practice).toMatchObject({ pack: 'wairon' });
+    expect((practice?.fills ?? []).map((f) => `${f.skill}/${f.slot}/${f.mode}`)).toEqual([
+      'sdd-architect/generality/replace',
+      'sdd-architect/scope/replace',
+      'sdd-implement/code-economy/replace',
+      'sdd-review/finding-bar/replace',
+    ]);
+    expect(ext.errors).toEqual([]);
+  });
+
+  it('reserves its name: a project pack called wairon is a load error', () => {
+    const dir = project(['.wai/packs/imposter.yaml']);
+    fs.mkdirSync(path.join(dir, '.wai', 'packs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.wai', 'packs', 'imposter.yaml'), 'name: wairon\npractices:\n  - id: yagni-by-phase\n    description: d\n    guidance: g\n');
+    const ext = loadProjectExtensions();
+    expect(ext.errors).toHaveLength(1);
+    expect(ext.errors[0]).toMatch(/reserved/);
+    // The built-in pack's own declaration stands.
+    expect(ext.practices.find((p) => p.id === 'yagni-by-phase')?.guidance).toBeUndefined();
   });
 });

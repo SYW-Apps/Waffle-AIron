@@ -16,6 +16,8 @@ export {
   resolveExternals, removeExternal, declareExternal,
   // The retirement of wairon 6's technologies into reaches and catalogue entries (spec_maintenance_portal).
   retireTechnologies,
+  // One change to the bound (rehearsal) root's own settings: the practice the upgrade selects.
+  reviseProject,
 } from '../../core/index.js';
 export { computeApprovalId, resolvedPacks, validateProject, listRules } from '../../core/validation.js';
 

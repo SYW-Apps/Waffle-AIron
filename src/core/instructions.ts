@@ -44,9 +44,9 @@ function projectPractices(): string[] {
 /** The short practices section: the project's own, and the session tool. */
 function practicesSection(project: string[]): string {
   const own = project.length > 0
-    ? `This project works under the practices ${project.map((id) => `\`${id}\``).join(', ')}; their guidance is in the project guide and in every brief.`
+    ? `This project works under the practices ${project.map((id) => `\`${id}\``).join(', ')}; their slot texts are in the skills, and \`sdd_get_status\` lists what a skill does not carry.`
     : 'This project selects no practice for itself.';
-  return `## Practices\n\n${own} \`sdd_use_practices\` lists every practice the loaded packs declare and picks this session's own; the briefs this session fetches afterwards carry them.`;
+  return `## Practices\n\n${own} \`sdd_use_practices\` lists the declared practices and picks this session's own.`;
 }
 
 /** The governing projectType/profile of the bound project, or null when it cannot be read. */
@@ -113,7 +113,7 @@ design is legal.
 1. \`sdd_initialize_system\` (L0), then \`sdd_add_subsystem\` (L1).
 2. Then, **one subsystem at a time**: \`sdd_add_component\` (L2) → \`sdd_define_interface\`
    (L3) → \`sdd_set_endpoints\` for Portals → \`sdd_write_narrative\` (L4+L5).
-3. Run \`sdd_validate_tree\` early and per subsystem, not once at the end.
+3. Run \`sdd_validate_tree\` early and per subsystem.
    \`sdd_get_status\` reports completeness; \`sdd_get_spec\` reads any spec back as JSON.
 4. Edit granularly with \`sdd_update_spec\` (it renumbers steps and jump targets).
 
@@ -129,10 +129,9 @@ public surface: \`sdd_promote_member\` (\`sdd_demote_member\` back), \`dryRun\` 
 ## The tool schemas are the field reference
 
 Every \`sdd_*\` tool's input schema is self-describing and authoritative — read it
-rather than guessing field names, and prefer structured \`params\` over prose
-signatures. Specs are ${profile === null ? 'validated against the project\'s configured profile' : `governed by the **\`${profile}\`** profile`}, which decides which stereotypes are legal
+rather than guessing field names, and prefer structured \`params\`. Specs are ${profile === null ? 'validated against the project\'s configured profile' : `governed by the **\`${profile}\`** profile`}, which decides which stereotypes are legal
 here, which narrative flow constructs the target language supports, and which
-extra rules apply. A subsystem may override the profile for itself.
+extra rules apply.
 
 ## Loaded extension packs
 
@@ -160,9 +159,8 @@ Delegate component work from a LIVE agent brief, never a generated file: discove
 agents via \`listAgents\` (or the \`wairon-agent://\` resources), fetch the target's
 brief with \`sdd_get_agent_brief\`, and spawn a scoped subagent from it — its
 \`instructions\` as prompt, its \`codeFence\` (exact files) as the code it owns and
-its \`sharedPaths\` as the files it may touch only for its own needs. Briefs are composed
-from the current spec tree on every call, so a re-lock never requires a session
-restart — fetch fresh per delegation. \`wairon-skill://sdd-delegate\` carries the
+its \`sharedPaths\` as the files it may touch only for its own needs. Briefs are composed fresh
+from the spec tree on every call: fetch one per delegation, no restart needed. \`wairon-skill://sdd-delegate\` carries the
 full flow.
 
 ## Facts to state, not guess
@@ -199,7 +197,8 @@ export function buildServerInstructions(): string {
     skills = listSkillResources();
     const extensions = loadProjectExtensions();
     blocks = extensions.instructions;
-    packNames = extensions.packNames;
+    // The pack wairon ships declares practices, never doctrine: it is not listed among the loaded packs.
+    packNames = extensions.packs.filter((p) => p.scope !== 'builtin').map((p) => p.name);
     declaredPractices = (extensions.practices ?? []).map((p) => p.id);
   } catch {
     // Degrade to wairon's own briefing — see the contract above.

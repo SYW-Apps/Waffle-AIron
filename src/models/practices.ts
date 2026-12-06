@@ -52,15 +52,16 @@ export function practiceIdOf(entry: string): string {
  * The guidance of each practice in force that a loaded pack declares, each
  * under its attributed heading, in resolved order — or null when none applies.
  * An id no pack declares is skipped: validation reports it (UNKNOWN_PRACTICE).
+ * A practice with no general guidance (it only fills slots) contributes none.
  */
 export function practiceSections(
   ids: readonly string[],
-  practices: readonly { id: string; guidance: string; pack: string }[],
+  practices: readonly { id: string; guidance?: string; pack: string }[],
 ): string | null {
   const sections: string[] = [];
   for (const id of ids) {
     const practice = practices.find((p) => p.id === id);
-    if (practice) sections.push(`## Practice "${practice.id}" (pack "${practice.pack}")\n\n${practice.guidance.trim()}`);
+    if (practice?.guidance) sections.push(`## Practice "${practice.id}" (pack "${practice.pack}")\n\n${practice.guidance.trim()}`);
   }
   return sections.length > 0 ? sections.join('\n\n') : null;
 }
