@@ -160,18 +160,29 @@ methods:
           Resolve each Rust file's `use` bindings to the files that declare what they name, the way
           rustc resolves them: a path from `crate::` starts at its crate's root module (the nearest
           folder holding a Cargo.toml, its src/lib.rs, else src/main.rs), `self::` at the file's own
-          module and `super::` at its parent; each segment is the module file `<seg>.rs` or
-          `<seg>/mod.rs` beside the current module (a `#[path]` attribute honoured where it names a
-          literal); a first segment naming another crate of the same Cargo workspace by its package
-          name (`-` read as `_`) starts at that crate's root; the last segment, when no module of
-          that name exists, is an item of the module reached so far, followed through that module's
-          `pub use` re-exports with a visited set. Record each binding's landing file
-          (source_file_facts.importBindings, as the Python reader does), and with it the landings of
-          the receivers the reader recorded: a `self.<field>` call through the declared type of that
-          struct field, a `name.<m>()` call through the declared type of that parameter or let
-          binding, a `Type::f()` call and a bare `f()` through the binding of `Type` or `f`, each
-          type through its binding to the module file declaring it (a `dyn Trait`, `impl Trait`,
-          `Arc<…>`, `Box<…>`, `&` and `Option<…>` read through to the named type or trait). A path
+          module and `super::` at its parent — the module tree as its `mod` declarations build it,
+          so a file a `#[path]` attribute places takes the module the attribute places it at; each
+          segment is the module file `<seg>.rs` or `<seg>/mod.rs` beside the current module (a
+          `#[path]` attribute honoured where it names a literal); a first segment naming another
+          crate of the same Cargo workspace by its package name (`-` read as `_`) starts at that
+          crate's root; the last segment, when no module of that name exists, is an item of the
+          module reached so far, followed through that module's `pub use` re-exports with a visited
+          set. A `use` written inside a function body binds within that function only. Record each
+          binding's landing file (source_file_facts.importBindings, as the Python reader does), and
+          with it the landings of the receivers the reader recorded: a `self.<field>` call through
+          the declared type of that field of the struct the method is implemented for; a
+          `name.<m>()` call through the type of that parameter or let binding in the function it is
+          written in — declared, or settled by its initializer when that is a constructor of a named
+          type (`Type::new(…)`, `Type::default()`, `Type { … }`, or `Type::f(…)` where f is declared
+          in Type's own impl to return `Self` or `Type`) or a clone of a field whose type is known
+          (`self.<field>.clone()`, `Arc::clone(&self.<field>)`, `Rc::clone(&self.<field>)`), which
+          keeps that field's type; a `Type::f()` call and a bare `f()` through the binding of `Type`
+          or `f`; a `module::f()` call through the module path as written, its first segment a
+          module the file declares or binds; each type through its binding, or through the module
+          path written inside it (`Arc<dyn crate::ports::Store>`), to the module file declaring it
+          (a `dyn Trait`, `impl Trait`, `Arc<…>`, `Box<…>`, `&` and `Option<…>` read through to the
+          named type or trait). Field types are kept per struct and parameter and let types per
+          function, so a name two structs or two functions share is never read as one. A path
           through a crate outside the workspace, an inline `mod x { … }`, a glob `use a::*` whose
           item is not found, or a macro resolves to nothing, and its calls stay unresolved, never
           guessed
@@ -569,4 +580,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-05T20:58:27.030Z'
+updatedAt: '2026-12-05T23:27:09.989Z'
