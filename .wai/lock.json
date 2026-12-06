@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "2fda30f56ec1d4d9fa5a2794641c4cedc6517af4d48a031c2f9be35f08df213a"
+    "digest": "48226b8fbed87edb27759f0edc14c48e402579bf00f65db821f295763fb36751"
   },
-  "lockedAt": "2026-12-06T20:23:13.853Z",
+  "lockedAt": "2026-12-06T22:12:33.008Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -407,7 +407,7 @@
     ".wai/specs/implementations/audit_store_impl.yaml": "f2f626c07f6a1ae1fa8a4a5a84f48dcf6848332b9b57f888a56365881612f31a",
     ".wai/specs/implementations/authentication_impl.yaml": "3a67904c2301b36586c9cdfacc2d6657e9a82c5df143dcb718cbca807e6b3b8e",
     ".wai/specs/implementations/authoring_core_adapter_impl.yaml": "e89f72fe5623ab8cbfd1999591fa645de2f889155531d8007e1cbcc6faafb47a",
-    ".wai/specs/implementations/authoring_orchestrator_impl.yaml": "d46096dd7879c2595869be73212a6825910cfd321c4e7b449f15718fc02e164c",
+    ".wai/specs/implementations/authoring_orchestrator_impl.yaml": "9a53e3177151300d6e143d6b26b2d03c93a293cc4a80b1d765152d524e6500d4",
     ".wai/specs/implementations/authoring_portal_impl.yaml": "c01b25ec66135ef090b91ca1d85efdd19c6febe4f76245576ae6c1e644b51477",
     ".wai/specs/implementations/authoring_validator_adapter_impl.yaml": "b4e2eb5a6d5de6681ab01a4a3f1d5c2668d948e231779fef69c2543cecbb1201",
     ".wai/specs/implementations/authorization_impl.yaml": "2029b3dc0a6deab35344fa29a5585b2314636b251df4eb70da038d1a92ce42cd",
@@ -1926,7 +1926,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "3fe0b60364ed7a0014f578e45d04076e684c4d0f3986057a89b8d16ab2c06eff",
+    "design": "84482005fcab4c45106a9a59496b9d5c7101ca8d503598ef9eb5041db2f6a9f7",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
