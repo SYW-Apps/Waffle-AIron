@@ -13,21 +13,17 @@ import {
 import { invalidateSpecCache } from '../../src/core/specs.js';
 
 // ---------------------------------------------------------------------------
-// FR 7.3 — a pack skill EXTENDS a builtin instead of standing beside it.
-//
-// Before this, a platform delta could only exist as a PARALLEL skill
-// (appenser-make-implementer next to sdd-implement), leaving the agent to notice
-// both and reconcile them — and tempting every wrapper to fork the builtin
-// wholesale, which is worse for everyone. The pack's section is now appended
-// under `## Platform: <pack>`, so an implementing agent reads ONE coherent
-// instruction with the platform part clearly attributed, and the builtin stays
-// wairon's (an upgrade still updates the base text).
+// A pack adjusts a builtin skill by filling its slots, through a practice. The
+// builtin marks named slots; the practice's `fills` put text into them, and the
+// project's practices selection decides which practices are in force. The text an
+// agent reads is the same wherever it reaches it: the installed file, the freshness
+// check and the MCP resource. A pack skill that still names `extends` no longer loads.
 // ---------------------------------------------------------------------------
 
 const created: string[] = [];
 
 /** A project whose pack extends sdd-implement and also ships a standalone skill. */
-function projectWithPack(skillsYaml: string, files: Record<string, string> = {}) {
+function projectWithPack(skillsYaml: string, files: Record<string, string> = {}, practices?: Record<string, unknown>) {
   invalidateSpecCache();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-skillcomp-'));
   created.push(dir);
@@ -39,6 +35,7 @@ function projectWithPack(skillsYaml: string, files: Record<string, string> = {})
     targets: [{ type: 'claude', outputDir: '.claude/agents', enabled: true }],
     rules: {},
     extensions: { useGlobalPacks: false, packs: ['.wai/packs/appenser'] },
+    ...(practices ? { practices } : {}),
     createdAt: '2026-07-03T10:00:00Z',
     updatedAt: '2026-07-03T10:00:00Z',
   }));
@@ -56,14 +53,6 @@ function projectWithPack(skillsYaml: string, files: Record<string, string> = {})
   return dir;
 }
 
-const EXTENDING_SKILL = `---
-name: make-implementer
-description: Make.com implementation conventions.
----
-
-Dispatch private methods through the method selector; never inline a Router.
-`;
-
 afterEach(() => {
   invalidateSpecCache();
   vi.restoreAllMocks();
@@ -72,67 +61,70 @@ afterEach(() => {
   }
 });
 
-describe('a pack extends a builtin skill', () => {
-  const EXTENDS_YAML = `skills:
-  - extends: sdd-implement
-    source: skills/make-implementer/SKILL.md
-    targets: [claude]
+describe('a practice fills a builtin skill\'s slots', () => {
+  const FILLS_YAML = `practices:
+  - id: lean-code
+    description: Build only the design.
+    fills:
+      - skill: sdd-implement
+        slot: code-economy
+        mode: replace
+        text: Build exactly what the design says, and nothing else.
+      - skill: sdd-review
+        slot: depth
+        mode: append
+        text: Also read the tests a change touches.
 `;
+  const selected = { use: ['lean-code'] };
 
-  it('appends the pack section to the builtin under an attributed heading', () => {
-    projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
+  it('puts the practice text into the slot, attributed, keeping the markers and the rest of the skill', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
 
     const composed = readSkillResource('sdd-implement');
-    // wairon's own text is still there, first...
     expect(composed).toContain('Skill: sdd-implement');
-    // ...then the platform section, attributed to the pack.
-    expect(composed).toContain('## Platform: appenser');
-    expect(composed).toContain('method selector');
-    expect(composed.indexOf('Skill: sdd-implement')).toBeLessThan(composed.indexOf('## Platform: appenser'));
+    expect(composed).toContain('<!-- slot: code-economy replaceable -->');
+    expect(composed).toContain('*From practice "lean-code" (pack "appenser"):*');
+    expect(composed).toContain('Build exactly what the design says, and nothing else.');
+    expect(composed).not.toContain('Write clear code that does what the design says.');
+    const review = readSkillResource('sdd-review');
+    expect(review).toContain('Also read the tests a change touches.');
+    expect(review).toContain('Use `sdd_find_references`');
   });
 
   it('keeps the BUILTIN frontmatter, so the skill stays wairon\'s', () => {
-    projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
-    const composed = readSkillResource('sdd-implement');
-
-    // The extending file's own frontmatter is stripped — one skill, one identity.
-    expect(composed).toMatch(/^---\r?\nname: sdd-implement/);
-    expect(composed).not.toContain('name: make-implementer');
+    projectWithPack(FILLS_YAML, {}, selected);
+    expect(readSkillResource('sdd-implement')).toMatch(/^---\r?\nname: sdd-implement/);
   });
 
-  it('leaves the other builtins byte-identical to their templates', () => {
-    projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
+  it('leaves the skill byte-identical to its template when the practice is not selected', () => {
+    projectWithPack(FILLS_YAML);
     const templates = path.resolve(__dirname, '..', '..', 'plugins', 'wairon', 'skills');
-    for (const untouched of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-narrative']) {
+    for (const untouched of ['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-narrative', 'sdd-implement', 'sdd-review']) {
       expect(readSkillResource(untouched)).toBe(fs.readFileSync(path.join(templates, untouched, 'SKILL.md'), 'utf-8'));
     }
   });
 
-  it('publishes NO separate resource for an extending skill', () => {
-    projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
+  it('publishes no separate resource for a practice', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
     const ids = listSkillResources().map((d) => d.id);
-
-    // One coherent instruction is the point — not two skills to reconcile.
     expect(ids).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']);
-    expect(ids).not.toContain('appenser-make-implementer');
   });
 
-  it('installs the composed builtin to disk, and no separate file', () => {
-    const dir = projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
+  it('installs the composed builtin to disk', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
     exportSddSkills(['claude']);
 
     const skillsDir = skillsDirForTarget('claude')!;
     const installed = fs.readFileSync(path.join(skillsDir, 'sdd-implement', 'SKILL.md'), 'utf-8');
-    expect(installed).toContain('## Platform: appenser');
-    expect(fs.existsSync(path.join(skillsDir, 'appenser-make-implementer'))).toBe(false);
-    void dir;
+    expect(installed.replace(/\r\n/g, '\n')).toBe(readSkillResource('sdd-implement').replace(/\r\n/g, '\n'));
+    expect(installed).toContain('Build exactly what the design says, and nothing else.');
   });
 
-  it('does NOT report the extended skill as permanently stale', () => {
-    projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
+  it('does NOT report a filled skill as permanently stale', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
     exportSddSkills(['claude']);
 
-    // The trap: comparing an extended skill against the raw TEMPLATE would mark it
+    // The trap: comparing a filled skill against the raw TEMPLATE would mark it
     // stale forever, telling the user to run `generate` on a loop.
     const freshness = checkSkillFreshness('claude');
     expect(freshness.stale).toEqual([]);
@@ -140,24 +132,23 @@ describe('a pack extends a builtin skill', () => {
     expect(freshness.ok).toContain('sdd-implement');
   });
 
-  it('appends multiple packs in load order, each attributed', () => {
-    const dir = projectWithPack(EXTENDS_YAML, { 'skills/make-implementer/SKILL.md': EXTENDING_SKILL });
-    // A second pack extending the same builtin.
-    const second = path.join(dir, '.wai', 'packs', 'zeta');
-    fs.mkdirSync(path.join(second, 'skills', 's'), { recursive: true });
-    fs.writeFileSync(path.join(second, 'pack.yaml'),
-      'name: zeta\nskills:\n  - extends: sdd-implement\n    source: skills/s/SKILL.md\n    targets: [claude]\n');
-    fs.writeFileSync(path.join(second, 'skills', 's', 'SKILL.md'), '---\nname: z\ndescription: d\n---\n\nZeta platform rules.\n');
-    const cfg = path.join(dir, '.wai', 'project.yaml');
+  it('reports a skill whose slot text moved as stale', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
+    exportSddSkills(['claude']);
+    const cfg = path.join(process.cwd(), '.wai', 'project.yaml');
     const parsed = JSON.parse(fs.readFileSync(cfg, 'utf-8'));
-    parsed.extensions.packs = ['.wai/packs/appenser', '.wai/packs/zeta'];
+    parsed.practices = {};
     fs.writeFileSync(cfg, JSON.stringify(parsed));
+    expect(checkSkillFreshness('claude').stale).toContain('sdd-implement');
+  });
 
-    const composed = readSkillResource('sdd-implement');
-    expect(composed).toContain('## Platform: appenser');
-    expect(composed).toContain('## Platform: zeta');
-    // Load order is append order, so precedence is legible in the document.
-    expect(composed.indexOf('## Platform: appenser')).toBeLessThan(composed.indexOf('## Platform: zeta'));
+  it('fills nothing when the pack is not loaded for the project', () => {
+    projectWithPack(FILLS_YAML, {}, selected);
+    const cfg = path.join(process.cwd(), '.wai', 'project.yaml');
+    const parsed = JSON.parse(fs.readFileSync(cfg, 'utf-8'));
+    parsed.extensions.packs = [];
+    fs.writeFileSync(cfg, JSON.stringify(parsed));
+    expect(readSkillResource('sdd-implement')).not.toContain('lean-code');
   });
 });
 
@@ -176,33 +167,25 @@ describe('a NEW pack skill still stands on its own', () => {
   });
 });
 
-describe('an unknown extends target fails LOUDLY', () => {
-  it('reports a load error rather than dropping the section', () => {
+describe('a pack skill naming extends no longer loads', () => {
+  it('reports a load error naming practice fills as the replacement', () => {
     projectWithPack(`skills:
-  - extends: sdd-nonexistent
+  - extends: sdd-implement
     source: skills/x/SKILL.md
     targets: [claude]
 `, { 'skills/x/SKILL.md': '---\nname: x\ndescription: d\n---\n\nBody.\n' });
 
     const errors = loadProjectExtensions().errors;
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('sdd-nonexistent');
     expect(errors[0]).toContain('appenser');
-    // An older wairon must never silently not-apply a newer pack's doctrine.
-    expect(errors[0]).toMatch(/extendable/i);
+    expect(errors[0]).toMatch(/extends/);
+    expect(errors[0]).toMatch(/practice whose `fills`/);
   });
 
-  it('rejects a skill declaring both id and extends, and one declaring neither', () => {
-    projectWithPack(`skills:
-  - id: both
-    extends: sdd-implement
-    source: skills/x/SKILL.md
-`, { 'skills/x/SKILL.md': 'body' });
-    expect(loadProjectExtensions().errors[0]).toMatch(/either .*id.* or .*extends/i);
-
+  it('requires an id on every pack skill', () => {
     projectWithPack(`skills:
   - source: skills/x/SKILL.md
 `, { 'skills/x/SKILL.md': 'body' });
-    expect(loadProjectExtensions().errors[0]).toMatch(/either .*id.* or .*extends/i);
+    expect(loadProjectExtensions().errors[0]).toMatch(/id/);
   });
 });

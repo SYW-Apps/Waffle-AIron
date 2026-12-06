@@ -71,4 +71,43 @@ export default [
       roles: { reviewer: ['double-entry-review'] },
     }),
   }),
+
+  // -------------------------------------------------------------------------
+  // PRACTICE_FILL_INVALID
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'PRACTICE_FILL_INVALID',
+    severity: 'warning',
+    expectFire: true,
+    scenario:
+      'The ledger project selects ledger-misfills, whose fills name a slot no skill marks, a skill that is not built in, and replace the appendable discussion slot.',
+    tree: ledgerTree({ use: ['ledger-misfills'] }),
+  }),
+  defineRuleFixture({
+    code: 'PRACTICE_FILL_INVALID',
+    expectFire: false,
+    reason: 'ledger-voice replaces a replaceable slot and appends to an appendable one, both of a built-in skill.',
+    scenario: 'The ledger project selects ledger-voice, whose two fills are valid.',
+    tree: ledgerTree({ use: ['ledger-voice'] }),
+  }),
+
+  // -------------------------------------------------------------------------
+  // PRACTICE_SLOT_CONFLICT
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'PRACTICE_SLOT_CONFLICT',
+    severity: 'warning',
+    expectFire: true,
+    scenario:
+      'The ledger project selects ledger-terse and ledger-explicit for the whole project, and both replace the code-economy slot of sdd-implement.',
+    tree: ledgerTree({ use: ['ledger-terse', 'ledger-explicit'] }),
+  }),
+  defineRuleFixture({
+    code: 'PRACTICE_SLOT_CONFLICT',
+    expectFire: false,
+    reason: 'The posting store is a narrower scope than the project: its replacement wins, so no two replacements compete from one scope.',
+    scenario:
+      'The ledger project selects ledger-terse for the whole project and ledger-explicit for its posting store alone.',
+    tree: ledgerTree({ use: ['ledger-terse'], components: { 'posting-store': ['ledger-explicit'] } }),
+  }),
 ];

@@ -1,0 +1,45 @@
+# The pack wairon ships with itself. It loads for every project, first, through the
+# same loader as any pack; its practices act only where a project's `practices`
+# selection names them (`wairon init` selects yagni-by-phase for the whole project).
+# The name `wairon` is reserved: no project or global pack may take it.
+name: wairon
+description: The practices wairon ships with itself.
+
+practices:
+  - id: yagni-by-phase
+    description: Design for change, build exactly the design, and report only findings that carry a concrete case.
+    fills:
+      - skill: sdd-architect
+        slot: generality
+        mode: append
+        text: >-
+          Design for change: where variation is plausible, put a seam there (the part behind its
+          own contract), so later parts attach as generic, modular pieces instead of being written
+          into what exists. An abstraction with one implementer today is a deliberate extension
+          point: record why with a lint.allow on ABSTRACTION_SINGLE_IMPLEMENTER naming the
+          variation it expects.
+      - skill: sdd-architect
+        slot: scope
+        mode: append
+        text: >-
+          Design every capability the intent asks for and nothing it does not: no endpoint, option,
+          fallback or configuration nobody asked for. Name what you left out in one line.
+      - skill: sdd-implement
+        slot: code-economy
+        mode: append
+        text: >-
+          Build exactly what the design says. Where a method has full narrative steps, implement
+          those steps. Where it has only a description, write the smallest code that does what the
+          description says. Then take the first option that works: what this codebase already has,
+          the standard library or platform, an installed dependency, the minimum new code. No
+          option, wrapper, configuration or 'for later' code the design does not name. Be minimal
+          about the solution, never about the change: finish every caller, test and fixture the
+          change reaches. Where the design is unclear, stop and ask; never guess. When done, list
+          what you built that the design does not name: the list must be empty, or each entry goes
+          back to the design.
+      - skill: sdd-review
+        slot: finding-bar
+        mode: append
+        text: >-
+          Every finding carries a concrete case: this input or situation leads to this wrong
+          result. No case, no finding.

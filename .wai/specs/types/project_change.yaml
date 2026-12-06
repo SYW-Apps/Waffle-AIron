@@ -3,8 +3,9 @@ id: project_change
 name: ProjectChange
 description: >-
   One change to the bound project's own settings in .wai/project.yaml (sdd_configure_project): every
-  field it states is written, every field it leaves out is kept. Members, externals, network,
-  practices and rules have their own tools.
+  field it states is written, every field it leaves out is kept. Members, externals, network and
+  rules have their own tools; a practice is selected for the whole project here, and for a session
+  with sdd_use_practices.
 fields:
   - name: name
     type: string
@@ -42,7 +43,14 @@ fields:
     type: CompositionConfig
     description: The composition policy, replacing the stored one
     optional: true
+  - name: usePractices
+    type: list<string>
+    description: >-
+      Practice entries to add to practices.use (the whole project), each written once and appended
+      after the entries already there; an entry already present is kept where it is. A `!<id>` entry
+      drops an inherited practice as everywhere in the selection
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-11-14T16:08:59.781Z'
-updatedAt: '2026-11-14T16:13:07.898Z'
+updatedAt: '2026-12-06T13:15:49.822Z'

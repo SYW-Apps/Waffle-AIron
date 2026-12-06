@@ -359,10 +359,12 @@ methods:
       field the change states: name, description, projectType, execution.tier, each selected pack
       (dropping earlier selections naming it and appending it last, as upsertPackSelection does),
       each deselected pack (as removePackSelection does), extensions.useGlobalPacks, targets and
-      composition (both replacing the stored value); refuses a value the schema rejects, naming it.
-      Answers the configuration before and after, the approval parts it moves (`packs` when
-      selections or useGlobalPacks change, `composition`, and `rules` when projectType changes), and
-      whether it wrote; it writes through the store only when not dryRun and something changed,
+      composition (both replacing the stored value), and each usePractices entry not already in
+      practices.use appended to it (the practices section created when absent); refuses a value the
+      schema rejects, naming it. Answers the configuration before and after, the approval parts it
+      moves (`packs` when selections or useGlobalPacks change, `composition`, and `rules` when
+      projectType changes; a practice selection moves none, being process and outside the approval),
+      and whether it wrote; it writes through the store only when not dryRun and something changed,
       leaving every other field and key untouched.
     calls:
       - project_config_store.read
@@ -370,4 +372,4 @@ methods:
 detail: intent
 status: complete
 createdAt: '2026-09-13T11:19:22.659Z'
-updatedAt: '2026-11-14T16:09:45.229Z'
+updatedAt: '2026-12-06T13:15:52.629Z'

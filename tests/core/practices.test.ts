@@ -169,7 +169,7 @@ describe('practices delivery', () => {
     } finally { proj.cleanup(); }
   });
 
-  it('the server instructions name the project\'s practices and the session tool only when packs declare practices', () => {
+  it('the server instructions name the project\'s practices and the session tool', () => {
     const proj = createTempProject(selection);
     proj.activate();
     try {
@@ -181,7 +181,8 @@ describe('practices delivery', () => {
     const bare = createTempProject(undefined, []);
     bare.activate();
     try {
-      expect(buildServerInstructions()).not.toContain('## Practices');
+      // Only the practice wairon ships is declared, and this project selects none.
+      expect(buildServerInstructions()).toContain('This project selects no practice for itself.');
     } finally { bare.cleanup(); }
   });
 });
@@ -193,7 +194,7 @@ describe('sdd_use_practices', () => {
     try {
       const client = await connect();
       const listed = JSON.parse(textOf(await client.callTool({ name: 'sdd_use_practices', arguments: {} })));
-      expect(listed.available.map((p: { id: string }) => p.id)).toEqual(['test-first', 'lean-scope', 'security-review']);
+      expect(listed.available.map((p: { id: string }) => p.id)).toEqual(['yagni-by-phase', 'test-first', 'lean-scope', 'security-review']);
       expect(listed.project).toEqual(['lean-scope']);
       expect(listed.inForce).toEqual(['lean-scope']);
       expect(listed.remembered).toBe(true);
@@ -219,6 +220,114 @@ describe('sdd_use_practices', () => {
       expect(textOf(refused)).toContain('"pair-programming"');
       const after = JSON.parse(textOf(await client.callTool({ name: 'sdd_use_practices', arguments: {} })));
       expect(after.session).toEqual([]);
+    } finally { proj.cleanup(); }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Slots: the texts a practice puts into the built-in skills reach a brief where its
+// component resolves them differently from the project, and sdd_get_status where the
+// skill text an agent reads does not carry them.
+// ---------------------------------------------------------------------------
+
+const SLOT_PACK = `name: slotty
+practices:
+  - id: lean-code
+    description: Build only the design.
+    fills:
+      - skill: sdd-implement
+        slot: code-economy
+        mode: replace
+        text: Build exactly the design, nothing else.
+  - id: loud-talk
+    description: Discuss loudly.
+    fills:
+      - skill: sdd-architect
+        slot: discussion
+        mode: append
+        text: Raise your voice for every trade-off.
+`;
+
+const slotProject = (practices?: Record<string, unknown>) => {
+  const proj = createTempProject(practices, ['.wai/packs/craft.yaml', '.wai/packs/slotty.yaml']);
+  proj.writeFile('.wai/packs/slotty.yaml', SLOT_PACK);
+  return proj;
+};
+
+describe('slot overrides in a brief', () => {
+  it('adds nothing where the component resolves the slots as the project does', () => {
+    const proj = slotProject({ use: ['lean-code'] });
+    proj.activate();
+    try {
+      expect(composeAgentBrief('ledger').instructions).not.toContain('For this component');
+      expect(composeAgentBrief('checkout').instructions).not.toContain('For this component');
+    } finally { proj.cleanup(); }
+  });
+
+  it('carries the text a component resolves where it differs from the project level, headed as an override', () => {
+    const proj = slotProject({ components: { ledger: ['lean-code'] } });
+    proj.writeFile('.wai/agents/ledger.md', 'Ledger guidance.');
+    proj.activate();
+    try {
+      const ledger = composeAgentBrief('ledger').instructions;
+      const at = ledger.indexOf('## For this component: slot "code-economy" of sdd-implement');
+      expect(at).toBeGreaterThan(-1);
+      expect(ledger).toContain('takes the place of what the sdd-implement skill holds');
+      expect(ledger).toContain('Build exactly the design, nothing else.');
+      expect(at).toBeLessThan(ledger.indexOf('## Project guidance'));
+      expect(composeAgentBrief('checkout').instructions).not.toContain('For this component');
+    } finally { proj.cleanup(); }
+  });
+
+  it('carries the default where a component drops what the project selects', () => {
+    const proj = slotProject({ use: ['lean-code'], components: { ledger: ['!lean-code'] } });
+    proj.activate();
+    try {
+      const ledger = composeAgentBrief('ledger').instructions;
+      expect(ledger).toContain('## For this component: slot "code-economy" of sdd-implement');
+      expect(ledger).toContain('Write clear code that does what the design says.');
+      expect(ledger).not.toContain('Build exactly the design, nothing else.');
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('Practices in force in sdd_get_status', () => {
+  it('lists a session pick the installed skills do not carry, whole, in the summary', async () => {
+    const proj = slotProject({ use: ['lean-code'] });
+    proj.activate();
+    try {
+      const client = await connect();
+      // The project-level fill is in the installed skills: nothing to list.
+      expect(textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }))).not.toContain('Practices in force');
+
+      await client.callTool({ name: 'sdd_use_practices', arguments: { add: ['loud-talk'] } });
+      const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+      expect(status).toContain('Practices in force');
+      expect(status).toContain('slot "discussion" of sdd-architect');
+      expect(status).toContain('Raise your voice for every trade-off.');
+      expect(status).not.toContain('Build exactly the design, nothing else.');
+
+      await client.callTool({ name: 'sdd_use_practices', arguments: { drop: ['lean-code'] } });
+      const dropped = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+      expect(dropped).toContain('slot "code-economy" of sdd-implement');
+      expect(dropped).toContain('Write clear code that does what the design says.');
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('sdd_configure_project usePractices', () => {
+  it('appends each missing entry to practices.use, creating the section, and moves no approval part', async () => {
+    const proj = createTempProject(undefined, ['.wai/packs/craft.yaml']);
+    proj.activate();
+    try {
+      const client = await connect();
+      const dry = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['lean-scope'], dryRun: true } });
+      expect(textOf(dry)).toContain('Dry run');
+      const first = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['lean-scope', 'test-first'] } });
+      expect(textOf(first)).toContain('The change moves nothing the lock approves.');
+      const again = await client.callTool({ name: 'sdd_configure_project', arguments: { usePractices: ['test-first', 'security-review'] } });
+      const after = (again as { structuredContent?: { after?: { practices?: { use?: string[] } } } }).structuredContent?.after;
+      expect(after?.practices?.use).toEqual(['lean-scope', 'test-first', 'security-review']);
     } finally { proj.cleanup(); }
   });
 });

@@ -1,0 +1,30 @@
+kind: value-object
+id: attributed_fill
+name: AttributedFill
+description: >-
+  A slot text in force, with where it came from, so a composed skill attributes every line a
+  practice put there.
+subsystem: sdd_core
+fields:
+  - name: practice
+    type: string
+    description: The practice id that fills the slot
+    optional: false
+  - name: pack
+    type: string
+    description: The pack declaring that practice
+    optional: false
+  - name: scope
+    type: string
+    description: >-
+      The scope that put the practice in force: project, subsystem:<id>, component:<id>, role:<id>
+      or session
+    optional: false
+  - name: text
+    type: string
+    description: The text the practice puts in the slot
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:12.728Z'
+updatedAt: '2026-12-06T13:12:13.498Z'

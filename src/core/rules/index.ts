@@ -1,3 +1,4 @@
+import { shippedSkillTemplates } from '../skill-slots.js';
 import {
   SystemSpec,
   SubsystemSpec,
@@ -1132,6 +1133,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     ...(opts.network ? { network: opts.network } : {}),
     ...(opts.practiceSelection ? { practiceSelection: opts.practiceSelection } : {}),
     knownRoles: BUILTIN_AGENT_ROLES,
+    skillTemplates: shippedSkillTemplates(),
     // Each scanned project's L0 language, from the project graph's nodes.
     ...(family
       ? { projectLanguages: new Map(family.nodes.filter((n) => n.targetLanguage).map((n) => [n.namespace, normalizeLanguage(n.targetLanguage!)] as const)) }

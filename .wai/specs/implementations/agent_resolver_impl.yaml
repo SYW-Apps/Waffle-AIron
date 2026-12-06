@@ -232,8 +232,14 @@ methods:
           (practice_selection.resolve with its subsystem, its component, its role — the record's
           template — and the session's practices) and append each declared one's guidance under '##
           Practice "<id>" (pack "<name>")', in resolved order; an id no loaded pack declares is
-          skipped (validation reports it). All of it comes before the project guidance, which stays
-          the last word
+          skipped (validation reports it). Then compare the slot texts this agent's scope resolves
+          (practice_selection.fillSlots with the same subsystem, component, role and session) with
+          the project-level ones the installed skills carry (fillSlots with none of them): each slot
+          whose resolution differs is appended under '## For this component: slot "<slot>" of
+          <skill>' with the text in force there (the replacement or the default, then the appended
+          texts, each attributed), saying it takes the place of what the skill holds for that slot;
+          a slot that resolves the same adds nothing. All of it comes before the project guidance,
+          which stays the last word
         type: local
       - stepNumber: 13
         description: >-
@@ -388,4 +394,4 @@ methods:
     symbol: loadRegistry
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-02T17:44:00.988Z'
+updatedAt: '2026-12-06T13:13:39.672Z'

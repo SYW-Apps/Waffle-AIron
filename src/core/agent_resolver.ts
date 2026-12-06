@@ -43,6 +43,7 @@ import { loadProjectVariants, composeVariantGuidance, type VariantDef } from './
 import { loadProjectExtensions, type LoadedInstructionBlock } from './extensions.js';
 import { blockReaches } from '../models/pack-instructions.js';
 import { practiceSections, resolvePractices } from '../models/practices.js';
+import { fillSlots, shippedSkillTemplates, slotsDiffering } from './skill-slots.js';
 import type { PracticeSelection } from '../models/project.js';
 
 // Cache for project files relative to the system root
@@ -1016,6 +1017,21 @@ function packBriefSections(
   const inForce = resolvePractices(selection, { ...scope, role: record.template, session: sessionPractices });
   const practices = practiceSections(inForce, extensions.practices ?? []);
   if (practices) sections.push(practices);
+  // The slot texts this agent's scope resolves where they differ from the project-level
+  // ones the installed skills carry: an override for this component, saying it takes the
+  // place of what the skill holds for that slot. A slot that resolves the same adds nothing.
+  const declared = extensions.practices ?? [];
+  if (declared.some((p) => (p.fills?.length ?? 0) > 0)) {
+    const own = fillSlots(selection, { ...scope, role: record.template, session: sessionPractices }, declared);
+    const project = fillSlots(selection, {}, declared);
+    for (const slot of slotsDiffering(shippedSkillTemplates(), own, project)) {
+      sections.push(`## For this component: slot "${slot.slot}" of ${slot.skill}
+
+This takes the place of what the ${slot.skill} skill holds for this slot.
+
+${slot.text}`);
+    }
+  }
   return sections.length > 0 ? sections.join('\n\n') : null;
 }
 

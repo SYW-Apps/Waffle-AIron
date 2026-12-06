@@ -754,10 +754,28 @@ methods:
         description: Next entry.
         type: local
       - stepNumber: 9
+        label: fills
+        description: >-
+          For each practice a non-`!` entry of the selection names and a loaded pack declares, check
+          each of its fills against the slots of ctx.skillTemplates (skill_template.slots): a skill
+          that is not a built-in skill, a slot that skill does not mark, or a replace fill on an
+          appendable slot reports PRACTICE_FILL_INVALID (warning) once per fill, naming the
+          practice, its pack, the fill, and the skill's slots with their modes.
+        type: local
+      - stepNumber: 10
+        description: >-
+          Resolve the slots for each scope the selection writes — the project
+          (practice_selection.fillSlots with no subsystem, component, role or session), each
+          subsystems key, each components key (with that component's subsystem), each roles key —
+          and report each slot_conflict whose scope is that key once as PRACTICE_SLOT_CONFLICT
+          (warning), naming the skill, the slot, the scope and the competing practices, the first
+          being the one applied, and saying the selection settles it by dropping the others there.
+        type: local
+      - stepNumber: 11
         description: Every entry checked.
         type: return
         outcome: findings reported
     symbol: check
 status: complete
 createdAt: '2026-09-14T23:15:33.948Z'
-updatedAt: '2026-11-06T22:14:24.290Z'
+updatedAt: '2026-12-06T13:17:34.604Z'

@@ -22,6 +22,7 @@ import {
 } from '../../models/index.js';
 import type { ProfileDef, LanguagePackDef, LoadedPattern, LoadedAssertion } from '../extensions.js';
 import type { VariantDef } from '../variants.js';
+import type { SkillTemplate } from '../skill-slots.js';
 import type { CarriedDebtKind, DeclaredMember, NetworkDeclaration, PackRequirement, PackSelection, PracticeSelection, ProjectIdentity } from '../../models/project.js';
 import type { PackSelectionFailure } from '../extensions.js';
 import type { ValidationIssue } from '../validation.js';
@@ -567,6 +568,12 @@ export interface RuleContext {
   practiceSelection?: PracticeSelection;
   /** The agent roles a practice selection may name: the built-in agent templates. */
   knownRoles: readonly string[];
+  /**
+   * The built-in skill templates wairon ships, read by the validator, so
+   * practice-references judges a practice's fills against the slots each one
+   * marks (skill_template.slots) without I/O.
+   */
+  skillTemplates: readonly SkillTemplate[];
   /**
    * Each scanned project's L0 targetLanguage by project key ('' for the bound
    * root), normalized like targetLanguageFor: what library-calls judges a
