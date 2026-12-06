@@ -424,10 +424,11 @@ methods:
         description: >-
           Resolve the directory of the packs wairon ships with itself. Every pack there is loaded
           for every project, first and always — through the same refs, reads and merge as any other
-          pack, so built-in content follows the one proven path a third-party pack does. A built-in
-          pack applies nowhere by being loaded: its practices act only where a project's practices
-          selection names them. Its name (`wairon`) is reserved: a project or global pack of that
-          name is an EXTENSION_LOAD_ERROR
+          pack (scope builtin), so built-in content follows the one proven path a third-party pack
+          does. A built-in pack applies nowhere by being loaded: its practices act only where a
+          project's practices selection names them. It ships with the running wairon release, so it
+          is never a project input: the inputs lock records no built-in pack. Its name (`wairon`) is
+          reserved: a project or global pack of that name is an EXTENSION_LOAD_ERROR
         type: call
         targetComponent: pack_source_adapter
         targetMethod: builtinPacksDir
@@ -560,4 +561,4 @@ methods:
 detail: calls-only
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-12-06T13:14:18.844Z'
+updatedAt: '2026-12-06T14:24:11.567Z'

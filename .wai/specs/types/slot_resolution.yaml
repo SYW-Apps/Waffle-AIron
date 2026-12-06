@@ -8,7 +8,10 @@ subsystem: sdd_core
 fields:
   - name: slots
     type: list<resolved_slot>
-    description: One entry per filled slot, by skill and then in the order the slots appear in the skill
+    description: >-
+      One entry per filled slot, in the order its first fill appears among the practices in force
+      (resolved order, then each practice's fills in declared order); the composed text places each
+      by its marker, so this order only decides how a listing reads
     optional: false
   - name: conflicts
     type: list<slot_conflict>
@@ -17,4 +20,4 @@ fields:
 methods: []
 sourcePath: src/core/skill-slots.ts
 createdAt: '2026-12-06T13:12:24.015Z'
-updatedAt: '2026-12-06T13:12:24.808Z'
+updatedAt: '2026-12-06T14:24:09.918Z'
