@@ -1,7 +1,8 @@
 # Direction: the design depth ladder, and wairon for small projects
 
-Status: direction draft, for the human's decisions. The design of record is the spec tree: each part
-below is designed there and approved by the lock before it is built.
+Status: direction, agreed by the human on 2026-12-07 (decisions 1-6 as recommended; decision 7
+open). The design of record is the spec tree: each part below is designed there and approved by the
+lock before it is built.
 
 This follows [skill-slots-and-yagni.md](skill-slots-and-yagni.md). It answers two questions the human
 raised on 2026-12-06:
@@ -103,16 +104,31 @@ elsewhere, not a depth the design owes.
 
 ### Costs, stated
 
-- **Stricter Portals.** Today a Portal narrative with an unstated default binds only the collaborators
-  it names. After this change, every written Portal narrative is the whole list, so existing Portals
-  whose steps name only some calls will raise new `UNNARRATED_CALL` warnings. That is the intended
-  reading, but it is a new failure for `--ci` and must be said in the release notes. The fix per
-  method is one step per missing call, or removing the steps to make the method open.
+- **Every written narrative becomes binding.** Today a narrative at an unstated detail binds only the
+  collaborators it names; its other calls are `OPEN_ROUTE_CALL` notices. After this change those
+  notices become `UNNARRATED_CALL` warnings, which fail `--ci`. Measured on 7.0.0-dev.39 with a probe
+  build (2026-12-07):
+
+  | Tree | `UNNARRATED_CALL` before | after | `OPEN_ROUTE_CALL` before | after |
+  |---|---|---|---|---|
+  | wairon's own tree | 0 | 58 | 52 | 0 |
+  | A large Rust family | 79 | 178 | 59 | 0 |
+
+  The new warnings sit on Orchestrators, Adapters, Stores and Registries far more than on Portals: they
+  are narratives that were written without listing every call, hidden until now by the unstated
+  default. Each one is a narrative that misdescribes its method, which is the reading the ladder wants.
+  The fix per method is one step per missing call, or deleting the steps to make the method open on
+  purpose. It is a new `--ci` failure and must be said in the release notes, with the count a project
+  can expect: its current `OPEN_ROUTE_CALL` notices on methods that have steps.
 - **A deliberate open Orchestrator method is no longer marked as deliberate.** Today `detail: intent`
   says "chosen". After this change, an Orchestrator method without steps is simply open. If the reason
   matters, it belongs in the method's `intent`, where a reader looks for it.
 - **One re-lock** for every project that sets `detail` (here about 196 files), when the upgrade drops
   the field. A migration cost never keeps a weaker model.
+- **Two migration paths.** A v6 tree loses `detail` in the v6 to v7 upgrade step. A tree already
+  written by a v7 dev build is stamped 7, so `wairon upgrade` plans nothing for it; `wairon doctor --fix`
+  drops the field there (the doctor already repairs spellings a release moved), and the loader refuses
+  a `detail` it still finds, naming that command. No release reads both forms.
 - **The upgrade must report, not guess.** A method with `detail: intent` and written steps becomes
   binding. The upgrade lists those methods so the author can decide whether the steps are the whole
   list. It never deletes steps.
