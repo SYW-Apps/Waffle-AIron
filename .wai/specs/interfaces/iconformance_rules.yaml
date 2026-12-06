@@ -352,14 +352,18 @@ methods:
           or its implementation states, or declared calls — calls a contract method of another
           component that neither a narrative step nor a declared call names; or, at unstated
           call-level detail, leaves out a verb of a collaborator its narrative names — the narrative
-          a brief and a review read as the list of what the method calls is not
+          a brief and a review read as the list of what the method calls is not. A call into code no
+          contract declares (a function in a file no spec names, a helper no contract lists) is not
+          seen, so a count of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
           A method that does not state its calls (a narrative at unstated detail, at intent, or
           none) calls a contract method of a collaborator its component depends on that its
           narrative never names — a route the design allows but does not say the method takes, said
-          so every route is seen
+          so every route is seen. Only routes to modelled collaborators: a call into code no
+          contract declares (a function in a file no spec names, a helper no contract lists) is not
+          seen, so a count of this finding is a lower bound
       - code: CALL_TARGET_UNJUDGED
         severity: notice
         summary: >-
@@ -1538,4 +1542,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-05T19:29:26.981Z'
+updatedAt: '2026-12-06T22:59:24.285Z'

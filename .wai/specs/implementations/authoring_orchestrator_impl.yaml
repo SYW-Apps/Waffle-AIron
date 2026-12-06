@@ -169,11 +169,13 @@ methods:
       - stepNumber: 20
         description: >-
           The findings the write brings: each error and warning the copy reports after the delta
-          that it did not report before, counted by code and spec (a message naming the copy's
-          folder read as the project's) — an IMPLEMENTS_MISMATCH on an implementer, an abstraction
-          left unimplemented, an entry declared on a non-Portal — with findingsChecked set.
-          Reported, never refusing: an abstraction edit leaves its implementers mismatched until
-          each is restated. A rehearsal that throws names nothing and leaves findingsChecked false
+          that it did not report before, matched first by its whole message and then counted by code
+          and spec, so a finding named is a new one and never an older one of the same code on the
+          same spec (a message naming the copy's folder read as the project's) — an
+          IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
+          declared on a non-Portal — with findingsChecked set. Reported, never refusing: an
+          abstraction edit leaves its implementers mismatched until each is restated. A rehearsal
+          that throws names nothing and leaves findingsChecked false
         type: local
       - stepNumber: 21
         description: >-
@@ -347,9 +349,11 @@ methods:
       - stepNumber: 12
         description: >-
           The findings the move brings: each error and warning the copy reports after the move that
-          it did not report before, counted by code and spec (a message naming the copy's folder
-          read as the project's) — an undeclared dependency call, an implementation left without its
-          method, a leaked external system. A rehearsal that throws names nothing
+          it did not report before, matched first by its whole message and then counted by code and
+          spec, so a finding named is a new one and never an older one of the same code on the same
+          spec (a message naming the copy's folder read as the project's) — an undeclared dependency
+          call, an implementation left without its method, a leaked external system. A rehearsal
+          that throws names nothing
         type: local
       - stepNumber: 13
         description: Did a rule refuse the move on the copy?
@@ -533,8 +537,9 @@ methods:
       - stepNumber: 19
         description: >-
           The findings the move brings: each error and warning the copy reports after the move that
-          it did not report before, counted by code and spec (a message naming the copy's folder
-          read as the project's)
+          it did not report before, matched first by its whole message and then counted by code and
+          spec, so a finding named is a new one and never an older one of the same code on the same
+          spec (a message naming the copy's folder read as the project's)
         type: local
       - stepNumber: 20
         description: >-
@@ -774,11 +779,12 @@ methods:
       - stepNumber: 25
         description: >-
           The findings the write brings: each error and warning the copy reports after the write
-          that it did not report before, counted by code and spec (a message naming the copy's
-          folder read as the project's) — an IMPLEMENTS_MISMATCH on an implementer, an abstraction
-          left unimplemented, an entry declared on a non-Portal — with findingsChecked set.
-          Reported, never refusing. A rehearsal that throws names nothing and leaves findingsChecked
-          false
+          that it did not report before, matched first by its whole message and then counted by code
+          and spec, so a finding named is a new one and never an older one of the same code on the
+          same spec (a message naming the copy's folder read as the project's) — an
+          IMPLEMENTS_MISMATCH on an implementer, an abstraction left unimplemented, an entry
+          declared on a non-Portal — with findingsChecked set. Reported, never refusing. A rehearsal
+          that throws names nothing and leaves findingsChecked false
         type: local
       - stepNumber: 26
         description: >-
@@ -986,10 +992,11 @@ methods:
       - stepNumber: 22
         description: >-
           The findings the deletion brings: each error, warning and notice the copy reports after
-          the deletion that it did not report before, counted by code and spec (a message naming the
-          copy's folder read as the project's) — an abstraction left with one implementer
-          (ABSTRACTION_SINGLE_IMPLEMENTER), a caller left without its callee. A rehearsal that
-          throws names nothing
+          the deletion that it did not report before, matched first by its whole message and then
+          counted by code and spec, so a finding named is a new one and never an older one of the
+          same code on the same spec (a message naming the copy's folder read as the project's) — an
+          abstraction left with one implementer (ABSTRACTION_SINGLE_IMPLEMENTER), a caller left
+          without its callee. A rehearsal that throws names nothing
         type: local
       - stepNumber: 23
         label: plan
@@ -1083,4 +1090,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-06T21:56:48.607Z'
+updatedAt: '2026-12-06T22:55:48.519Z'
