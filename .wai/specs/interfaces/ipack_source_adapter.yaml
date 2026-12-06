@@ -61,6 +61,13 @@ methods:
       - name: scope
         type: pack_scope
         description: global for a machine-wide packs folder, project for a project's .wai/packs.
+  - name: builtinPacksDir
+    description: >-
+      Resolve the directory holding the packs wairon ships with itself (dist/packs in the installed
+      package, packs/ in a source checkout).
+    signature: 'builtinPacksDir(): string'
+    returns: string
+    params: []
 status: complete
 createdAt: '2026-07-14T18:59:04.313Z'
-updatedAt: '2026-11-03T15:01:24.188Z'
+updatedAt: '2026-12-06T13:14:12.898Z'

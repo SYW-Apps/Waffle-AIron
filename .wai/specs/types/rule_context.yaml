@@ -287,6 +287,12 @@ fields:
       audit: it reads each code's recode transitions (recodedFrom) and the codes that leave it
       unjudged at a site (unjudgedBy)
     optional: false
+  - name: skillTemplates
+    type: list<skill_template>
+    description: >-
+      The built-in skill templates wairon ships, read by the validator, so practice-references
+      judges a practice's fills against the slots each one marks (skill_template.slots) without I/O.
+    optional: false
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -614,4 +620,4 @@ methods:
       none when that catalogue holds no such entry. Pure over what was read.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-02T17:36:39.431Z'
+updatedAt: '2026-12-06T13:17:32.788Z'

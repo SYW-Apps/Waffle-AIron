@@ -85,7 +85,8 @@ First cut, to be settled in the design:
 - Two practices that replace one slot at the same scope is a finding (`PRACTICE_SLOT_CONFLICT`); the
   project's selection decides by dropping one. A replacement at a narrower scope wins over a wider one.
 - A pack disabled in a project fills nothing there.
-- A practice naming a slot the skill does not have is a finding (`UNKNOWN_PRACTICE_SLOT`).
+- A fill naming a slot the skill does not have, or replacing a slot that is only appendable, is a
+  finding (`PRACTICE_FILL_INVALID`).
 
 ### Retiring `extends`
 

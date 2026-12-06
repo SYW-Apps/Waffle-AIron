@@ -421,36 +421,50 @@ methods:
         targetComponent: pack_store_adapter
         targetMethod: computePackDigest
       - stepNumber: 3
+        description: >-
+          Resolve the directory of the packs wairon ships with itself. Every pack there is loaded
+          for every project, first and always — through the same refs, reads and merge as any other
+          pack, so built-in content follows the one proven path a third-party pack does. A built-in
+          pack applies nowhere by being loaded: its practices act only where a project's practices
+          selection names them. Its name (`wairon`) is reserved: a project or global pack of that
+          name is an EXTENSION_LOAD_ERROR
+        type: call
+        targetComponent: pack_source_adapter
+        targetMethod: builtinPacksDir
+      - stepNumber: 4
         description: Resolve the global packs directory.
         type: call
         targetComponent: pack_source_adapter
         targetMethod: globalPacksDir
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
-          Discover the global packs there when the configuration enables machine-wide packs
-          (globalPacksEnabled — off by default) to seed the global-scoped refs, then append the
-          configuration's declared packs as project-scoped refs, in declaration order.
+          Seed the refs with the built-in packs, then discover the global packs there when the
+          configuration enables machine-wide packs (globalPacksEnabled — off by default) and add
+          them as global-scoped refs, then append the configuration's declared packs as
+          project-scoped refs, in declaration order.
         type: call
         targetComponent: pack_source_adapter
         targetMethod: discoverPacks
-      - stepNumber: 5
-        description: Resolve each gathered ref (global then project) to a concrete load target.
+      - stepNumber: 6
+        description: Resolve each gathered ref (built-in, then global, then project) to a concrete load target.
         type: call
         targetComponent: pack_source_adapter
         targetMethod: resolvePackRef
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Read each target's raw manifest, then parse/validate it against the pack schema and merge
-          it (project packs win on collision) into the accumulated result; at the candidate entry's
-          position a supplied manifest is merged instead of a read one. A failed pack is recorded as
-          an EXTENSION_LOAD_ERROR.
+          it (project packs win on collision, except over a built-in pack's name, which is reserved)
+          into the accumulated result; at the candidate entry's position a supplied manifest is
+          merged instead of a read one. A failed pack is recorded as an EXTENSION_LOAD_ERROR, and so
+          is a manifest skill that still names `extends` (the error names practice `fills` as its
+          replacement).
         type: call
         targetComponent: pack_source_adapter
         targetMethod: readManifest
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
-          Return the merged LoadedExtensions — empty when the configuration declares no packs and
-          enables none machine-wide.
+          Return the merged LoadedExtensions — holding at least the built-in packs, even when the
+          configuration declares no packs and enables none machine-wide.
         type: return
         outcome: success
   - name: manifestOf
@@ -546,4 +560,4 @@ methods:
 detail: calls-only
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-11-03T15:01:29.907Z'
+updatedAt: '2026-12-06T13:14:18.844Z'

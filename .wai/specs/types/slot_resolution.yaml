@@ -1,0 +1,20 @@
+kind: value-object
+id: slot_resolution
+name: SlotResolution
+description: >-
+  The slot texts in force for one scope of work: every slot some practice in force fills, and the
+  replacements that tie.
+subsystem: sdd_core
+fields:
+  - name: slots
+    type: list<resolved_slot>
+    description: One entry per filled slot, by skill and then in the order the slots appear in the skill
+    optional: false
+  - name: conflicts
+    type: list<slot_conflict>
+    description: The replacements of one slot from one scope
+    optional: false
+methods: []
+sourcePath: src/core/skill-slots.ts
+createdAt: '2026-12-06T13:12:24.015Z'
+updatedAt: '2026-12-06T13:12:24.808Z'

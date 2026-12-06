@@ -43,6 +43,12 @@ methods:
       project's .wai/.gitignore already keeps out of git, so nothing extra is committed with
       .wai/packs. Every installer names its lock through this one function, so they all take the
       same lock.
+  - name: builtinPacksDir
+    narrative: []
+    intent: >-
+      Returns the directory of the packs wairon ships: dist/packs beside the running build when it
+      exists, otherwise packs/ at the package root (a source checkout), the same way the built-in
+      skill templates are found. Pure path resolution that never fails.
 detail: intent
 lint:
   allow:
@@ -53,4 +59,4 @@ lint:
         propagates to EXTENSION_LOAD_ERROR — a narrative would restate a parser, not add spec.
 status: complete
 createdAt: '2026-07-14T19:00:52.644Z'
-updatedAt: '2026-11-03T15:01:25.262Z'
+updatedAt: '2026-12-06T13:14:15.744Z'

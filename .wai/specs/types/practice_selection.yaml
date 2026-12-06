@@ -52,6 +52,38 @@ methods:
       position kept), `!<id>` removes it. Pure
     sourcePath: src/models/practices.ts
     symbol: resolvePractices
+  - name: fillSlots
+    signature: >-
+      fillSlots(subsystem: string?, component: string?, role: string?, session: list<string>,
+      practices: list<loaded_practice>): slot_resolution
+    params:
+      - name: subsystem
+        type: string?
+        description: The subsystem the work belongs to, or none
+      - name: component
+        type: string?
+        description: The component the work belongs to, or none
+      - name: role
+        type: string?
+        description: The agent role (template) doing the work, or none
+      - name: session
+        type: list<string>
+        description: The entries the current session picked, applied last
+      - name: practices
+        type: list<loaded_practice>
+        description: The practices the loaded packs declare
+    returns: slot_resolution
+    description: >-
+      The slot texts in force for this scope of work. Resolve the practice ids in force as resolve
+      does, remembering for each the scope whose entry put it in force (project, subsystem:<id>,
+      component:<id>, role:<id> or session). Then, for each slot some fill of a practice in force
+      names (by skill and slot): every append fill is appended, in resolved order; of the replace
+      fills, those from the narrowest scope that has any (session narrowest, then role, component,
+      subsystem, project) compete, the first in resolved order is the replacement, and when more
+      than one competes they are reported as a slot_conflict naming that scope. An id no loaded
+      practice declares contributes nothing. Pure
+    sourcePath: src/core/skill-slots.ts
+    symbol: fillSlots
 sourcePath: src/models/project.ts
 createdAt: '2026-11-06T21:43:43.261Z'
-updatedAt: '2026-11-06T22:00:48.269Z'
+updatedAt: '2026-12-06T13:12:43.328Z'
