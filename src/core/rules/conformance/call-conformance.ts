@@ -775,9 +775,17 @@ export const callConformanceRule: SddRule = {
         const routed = refs.find(ref => routeOpen(component, parseDeclaredCall(ref)?.compId ?? ''));
         found.set(routed ?? refs[0], written);
       }
+      // A call to a component the design does not route to at all (no dependsOn
+      // edge, not owned, not a member of a pattern it depends on) is
+      // UNDECLARED_DEPENDENCY's: no step could name it without that edge, so
+      // neither finding judges it.
       const stated = statesCalls(implMethod);
-      const unnarrated = new Map([...found].filter(() => stated));
-      const open = new Map([...found].filter(([ref]) => !stated && routeOpen(component, parseDeclaredCall(ref)?.compId ?? '')));
+      const routed = new Map([...found].filter(([ref]) => {
+        const callee = parseDeclaredCall(ref)?.compId ?? '';
+        return component.owns.includes(callee) || routeOpen(component, callee);
+      }));
+      const unnarrated = new Map([...routed].filter(() => stated));
+      const open = new Map([...routed].filter(() => !stated));
       if (open.size > 0) {
         ctx.addIssue(
           'notice',

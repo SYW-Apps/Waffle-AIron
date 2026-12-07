@@ -14,8 +14,8 @@ import { defineRuleFixture, runRuleFixture, type FixtureTree } from '../rules-ma
  * `charge` calls `quote` through that Portal module and records the charge
  * through a verb the narrative always names.
  */
-function shopTree(opts: { open: boolean; narratesQuote: boolean }): FixtureTree {
-  return {
+function shopTree(opts: { open: boolean; narratesQuote: boolean; callsAudit?: boolean }): FixtureTree {
+  const tree: FixtureTree = {
     subsystems: [
       { id: 'shop', description: 'Takes orders and charges customers for them.' },
       {
@@ -83,6 +83,15 @@ function shopTree(opts: { open: boolean; narratesQuote: boolean }): FixtureTree 
       'src/shop/billing-client.ts': 'import { quote, record } from \'../billing/portal.js\';\n\nexport function charge(orderId: string): number {\n  const amount = quote(orderId);\n  record(orderId, amount);\n  return amount;\n}\n',
     },
   };
+  if (opts.callsAudit) {
+    // An audit component the billing client does not depend on, which its code calls anyway.
+    tree.components.push({ id: 'audit', subsystem: 'shop', componentType: 'Orchestrator', dependencyClass: 'pure', description: 'Notes what happened to an order.' });
+    tree.interfaces.push({ id: 'iaudit', component: 'audit', methods: [{ name: 'note', description: 'Note an event for an order.', signature: 'note(orderId: string): void', returns: 'void', params: [{ name: 'orderId', type: 'string' }], effect: 'none' }] });
+    tree.implementations.push({ id: 'audit_impl', contract: 'iaudit', sourcePath: 'src/shop/audit.ts', methods: [{ name: 'note', narrative: [], intent: 'Notes the event for the order in memory; it never fails.' }] });
+    tree.files!['src/shop/audit.ts'] = 'export function note(orderId: string): void {\n  void orderId;\n}\n';
+    tree.files!['src/shop/billing-client.ts'] = 'import { quote, record } from \'../billing/portal.js\';\nimport { note } from \'./audit.js\';\n\nexport function charge(orderId: string): number {\n  const amount = quote(orderId);\n  record(orderId, amount);\n  note(orderId);\n  return amount;\n}\n';
+  }
+  return tree;
 }
 
 const run = (code: string, tree: FixtureTree) => runRuleFixture(defineRuleFixture({
@@ -115,5 +124,14 @@ describe('calls judged by what the method states', () => {
     expect(matching[0].severity).toBe('notice');
     expect(matching[0].message).toContain('billing-portal.quote');
     expect(matching[0].message).toContain('billing-portal.record');
+  });
+
+  it('a call to a component the design does not route to is neither finding\'s: no step could name it without the dependency', () => {
+    for (const open of [false, true]) {
+      const tree = shopTree({ open, narratesQuote: true, callsAudit: true });
+      for (const code of ['UNNARRATED_CALL', 'OPEN_ROUTE_CALL']) {
+        expect(run(code, tree).matching.filter((f) => f.message.includes('audit.note'))).toEqual([]);
+      }
+    }
   });
 });
