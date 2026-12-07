@@ -80,7 +80,6 @@ methods:
         targetComponent: web_session_index
         targetMethod: listDue
     symbol: listDueWebSessions
-detail: calls-only
 status: complete
 createdAt: '2026-07-11T11:35:06.198Z'
-updatedAt: '2026-11-29T23:36:14.645Z'
+updatedAt: '2026-12-07T18:29:24.125Z'

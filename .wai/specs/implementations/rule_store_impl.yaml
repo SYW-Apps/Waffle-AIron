@@ -23,7 +23,6 @@ methods:
     intent: >-
       Replace the held rule set with an empty one, so a repeated validation run in the same process
       never holds a rule twice; registration order restarts with the next add.
-detail: intent
 status: complete
 createdAt: '2026-07-14T19:17:41.361Z'
-updatedAt: '2026-09-17T20:35:33.455Z'
+updatedAt: '2026-12-07T18:28:37.179Z'

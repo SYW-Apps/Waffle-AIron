@@ -180,7 +180,6 @@ methods:
         description: Return the active rule set.
         type: return
         outcome: rule set
-    detail: calls-only
   - name: validateComponentCandidate
     sourcePath: src/core/rules/candidate.ts
     narrative:
@@ -914,7 +913,6 @@ methods:
         description: Answer the packs by name
         type: return
         outcome: map<string, LockedPack>
-    detail: full
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -931,4 +929,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T07:22:43.819Z'
+updatedAt: '2026-12-07T18:28:59.997Z'

@@ -11,7 +11,6 @@ methods:
       of them for the owner's access-log view.
     calls:
       - share_access_store.load
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:32.419Z'
-updatedAt: '2026-09-19T21:26:58.700Z'
+updatedAt: '2026-12-07T18:28:39.870Z'

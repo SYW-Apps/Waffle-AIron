@@ -254,7 +254,6 @@ methods:
         description: Return the authenticated principal
         type: return
         outcome: authenticated principal
-    detail: full
   - name: authenticateSession
     narrative:
       - stepNumber: 1
@@ -320,7 +319,6 @@ methods:
         description: Return the resolved Principal
         type: return
         outcome: authenticated principal
-    detail: full
   - name: authenticateCredential
     narrative:
       - stepNumber: 1
@@ -445,7 +443,6 @@ methods:
         description: Return the authenticated principal
         type: return
         outcome: authenticated principal
-    detail: full
   - name: isReservedSubject
     narrative:
       - stepNumber: 1
@@ -464,7 +461,6 @@ methods:
         description: Return true when the id is reserved (unclaimable by user records), false otherwise
         type: return
         outcome: whether the id is reserved
-    detail: full
   - name: localDevSubject
     narrative:
       - stepNumber: 1
@@ -490,14 +486,12 @@ methods:
           'local'
         type: return
         outcome: the local-developer subject
-    detail: full
   - name: isLegacyBuiltin
     narrative:
       - stepNumber: 1
         description: Answer whether the id is present and one of the legacy reserved literals
         type: return
         outcome: whether the id is a legacy built-in literal
-    detail: full
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-11-29T23:36:36.487Z'
+updatedAt: '2026-12-07T18:26:47.239Z'

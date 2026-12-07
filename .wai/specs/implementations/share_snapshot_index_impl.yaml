@@ -16,7 +16,6 @@ methods:
       its serialized payload, or null when the snapshot or that artifact is absent.
     calls:
       - share_snapshot_store.read
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:30.446Z'
-updatedAt: '2026-09-19T21:26:59.093Z'
+updatedAt: '2026-12-07T18:28:46.730Z'

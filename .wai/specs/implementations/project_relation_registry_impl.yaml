@@ -26,7 +26,6 @@ methods:
       the previous set intact.
     calls:
       - project_relation_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-09T22:08:03.277Z'
-updatedAt: '2026-10-23T22:20:32.972Z'
+updatedAt: '2026-12-07T18:28:19.466Z'

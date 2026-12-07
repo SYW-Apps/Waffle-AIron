@@ -18,7 +18,6 @@ methods:
     intent: >-
       Return the number of events the same filter semantics as query would match, ignoring offset
       and limit, so admin UIs can paginate without fetching pages. Never fails on lookups.
-detail: intent
 status: complete
 createdAt: '2026-07-09T17:31:00.564Z'
-updatedAt: '2026-07-09T17:43:52.901Z'
+updatedAt: '2026-12-07T18:26:43.713Z'

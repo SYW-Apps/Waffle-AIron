@@ -17,7 +17,6 @@ methods:
       record; return it. Fails by throwing on an unwritable data root; it never partially seeds.
     calls:
       - instance_identity_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-16T00:24:41.756Z'
-updatedAt: '2026-10-23T22:20:27.336Z'
+updatedAt: '2026-12-07T18:27:32.613Z'

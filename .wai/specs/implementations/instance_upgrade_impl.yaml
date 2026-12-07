@@ -269,7 +269,6 @@ methods:
         description: Leave it as it is
         type: return
         outcome: current
-    detail: full
   - name: behind
     narrative:
       - stepNumber: 1
@@ -311,4 +310,4 @@ previousIds:
   - data_dir_upgrade_impl
 status: draft
 createdAt: '2026-10-18T14:29:29.842Z'
-updatedAt: '2026-12-07T07:20:58.510Z'
+updatedAt: '2026-12-07T18:27:35.317Z'

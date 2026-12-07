@@ -8,7 +8,6 @@ sourcePath: src/core/externals.ts
 methods:
   - name: readLock
     narrative: []
-    detail: intent
     intent: >-
       Reads the lock through the file adapter on every call and returns it, or null when no lock
       file exists; a malformed lock propagates the adapter's error.
@@ -17,7 +16,6 @@ methods:
       - files_adapter.exists
   - name: writeLock
     narrative: []
-    detail: intent
     intent: Writes the lock through the file adapter; a write failure propagates.
     calls:
       - externals_file_adapter.writeLock
@@ -25,7 +23,6 @@ methods:
       - files_adapter.removeFile
   - name: readSnapshot
     narrative: []
-    detail: intent
     intent: >-
       Reads the alias's snapshot through the file adapter on every call, or null when none is
       stored.
@@ -34,19 +31,16 @@ methods:
       - files_adapter.exists
   - name: writeSnapshot
     narrative: []
-    detail: intent
     intent: Writes the alias's snapshot through the file adapter; a write failure propagates.
     calls:
       - externals_file_adapter.writeSnapshot
   - name: removeSnapshot
     narrative: []
-    detail: intent
     intent: Removes the alias's snapshot through the file adapter and reports whether one existed.
     calls:
       - externals_file_adapter.deleteSnapshot
   - name: readExcerpt
     narrative: []
-    detail: intent
     intent: >-
       Reads the part's parent excerpt through the file adapter on every call (read-through: no RAM
       copy); a missing or malformed file answers null.
@@ -55,10 +49,9 @@ methods:
       - files_adapter.exists
   - name: writeExcerpt
     narrative: []
-    detail: intent
     intent: Writes the part's parent excerpt through the file adapter; a write failure propagates.
     calls:
       - externals_file_adapter.writeExcerpt
 status: complete
 createdAt: '2026-09-26T17:47:54.596Z'
-updatedAt: '2026-10-31T23:34:57.434Z'
+updatedAt: '2026-12-07T18:28:05.538Z'

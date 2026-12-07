@@ -95,7 +95,6 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: buildProjectGraph
-    detail: calls-only
   - name: resolveChainingParent
     narrative:
       - stepNumber: 1
@@ -392,4 +391,4 @@ methods:
         targetMethod: familyMembers
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:08:06.832Z'
+updatedAt: '2026-12-07T18:28:59.064Z'

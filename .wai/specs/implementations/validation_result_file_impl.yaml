@@ -12,7 +12,6 @@ simPath: tests/core/validation-memo.test.ts
 methods:
   - name: get
     narrative: []
-    detail: intent
     intent: >-
       Read the root's file and answer the entry whose build (release and module stamp) is this
       wairon's and whose options key and both fingerprints equal the ones asked for; a missing,
@@ -22,7 +21,6 @@ methods:
     symbol: fileGet
   - name: put
     narrative: []
-    detail: intent
     intent: >-
       Read the root's file (none is an empty list), drop entries of another build and any entry with
       the same options key and fingerprints, put the new entry first, keep eight, and write the file
@@ -34,4 +32,4 @@ methods:
     symbol: filePut
 status: complete
 createdAt: '2026-11-10T19:03:38.593Z'
-updatedAt: '2026-12-05T20:10:45.333Z'
+updatedAt: '2026-12-07T18:29:13.274Z'

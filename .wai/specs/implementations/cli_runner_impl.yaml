@@ -2287,7 +2287,6 @@ methods:
         description: Print the summary, exiting non-zero when any check reported an error
         type: return
         outcome: reported
-    detail: calls-only
   - name: runLockCheck
     narrative:
       - stepNumber: 1
@@ -2887,7 +2886,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostSecret
     sourcePath: src/commands/host.ts
     narrative:
@@ -2929,7 +2927,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostPermission
     sourcePath: src/commands/host.ts
     narrative:
@@ -3015,7 +3012,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostPacks
     sourcePath: src/commands/host.ts
     narrative:
@@ -3173,7 +3169,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostGit
     sourcePath: src/commands/host.ts
     narrative:
@@ -3263,7 +3258,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runServe
     sourcePath: src/commands/host.ts
     narrative:
@@ -3307,7 +3301,6 @@ methods:
         description: Return on shutdown
         type: return
         outcome: stopped
-    detail: full
   - name: runDev
     sourcePath: src/commands/host.ts
     narrative:
@@ -3385,7 +3378,6 @@ methods:
         description: Return on shutdown
         type: return
         outcome: stopped
-    detail: full
   - name: runHostDemo
     sourcePath: src/commands/host.ts
     narrative:
@@ -3448,7 +3440,6 @@ methods:
           print it
         type: return
         outcome: seeded
-    detail: full
   - name: runHostKey
     sourcePath: src/commands/host.ts
     narrative:
@@ -3529,7 +3520,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runHostUnit
     sourcePath: src/commands/host.ts
     narrative:
@@ -3565,7 +3555,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runExternals
     sourcePath: src/commands/externals.ts
     narrative:
@@ -3709,7 +3698,6 @@ methods:
         description: 'Unknown externals action (supported: add, pin, status, list, remove, use, consumers)'
         type: throw
         error: UnknownExternalsActionError
-    detail: full
   - name: runMigration
     sourcePath: src/commands/subsystem.ts
     narrative:
@@ -4700,7 +4688,6 @@ methods:
         description: Refuse an unknown action
         type: throw
         error: WaironError
-    detail: full
   - name: runReview
     sourcePath: src/commands/approval.ts
     narrative:
@@ -4861,4 +4848,4 @@ lint:
         the adapter hops, and each new check adds a step, which is the point.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T07:21:05.223Z'
+updatedAt: '2026-12-07T18:26:54.881Z'

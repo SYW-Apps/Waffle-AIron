@@ -18,7 +18,6 @@ methods:
         description: Return the world with the new links and every other collection unchanged
         type: return
         outcome: PermissionWorld
-    detail: full
   - name: compare
     narrative:
       - stepNumber: 1
@@ -53,7 +52,6 @@ methods:
         description: Return every row
         type: return
         outcome: ReachComparison[]
-    detail: full
   - name: narrowing
     narrative:
       - stepNumber: 1
@@ -81,7 +79,6 @@ methods:
         description: Return the planned rewrite
         type: return
         outcome: PlannedNarrowing
-    detail: full
   - name: carryPlan
     narrative:
       - stepNumber: 1
@@ -108,7 +105,6 @@ methods:
         description: Return the rules
         type: return
         outcome: CarriedSubsystemRule[]
-    detail: full
 status: complete
 createdAt: '2026-10-01T16:56:34.586Z'
-updatedAt: '2026-10-23T22:13:23.772Z'
+updatedAt: '2026-12-07T18:27:42.798Z'

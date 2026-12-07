@@ -1390,15 +1390,13 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Only exact analysis grade fires (weaker grades never guess), and a method that CLAIMS no
-          call is this rule's subject in neither direction — nothing to prove forward, and nothing
-          it could have failed to declare, so what it leaves unsaid is UNUSED_*'s subject and not a
-          charge of hiding a colocated call. The stance stays written here, where the accusation is
-          read: otherwise continue with the next method
+          Only exact analysis grade fires (weaker grades never guess). A method that CLAIMS no call
+          — no narrative steps and no declared calls — is open: there is nothing to prove forward,
+          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21), never
+          charged with a colocated call or an unnarrated write it had no list to declare in. open =
+          the method claims no call. Otherwise continue with the next method
         type: branch
-        condition: >-
-          implMethod.narrative or implMethod.calls is non-empty, the entry names a sourceFile, and
-          facts exist with status analyzed at analysisGrade exact
+        condition: the entry names a sourceFile, and facts exist with status analyzed at analysisGrade exact
         onFalseStep: 3
       - stepNumber: 6
         description: >-
@@ -1604,7 +1602,9 @@ methods:
           it goes on to call belongs to its own narrative — and for the same reason crossings is
           EMPTY when the function itself forwards by identity (code.forwardsOf(file, fnSymbol,
           exportedVia)) to a modelled method written in ANOTHER file: the body read here is that
-          method's, carried across the forwarding, and its calls are its own narrative's subject
+          method's, carried across the forwarding, and its calls are its own narrative's subject.
+          For an open method crossings is empty: it claims nothing, so it has no list a colocated
+          call could be missing from
         type: local
       - stepNumber: 18
         description: >-
@@ -1651,7 +1651,8 @@ methods:
           a Portal reached over an out-of-process transport (the link the design models), and, as
           for crossings, every call of a function that forwards by identity to a modelled method
           written in another file. A same-file target is the colocated direction's subject and never
-          counted twice
+          counted twice. For an open method writes and unresolvedWrites are empty: it claims
+          nothing, and the converse reads only its routes
         type: local
       - stepNumber: 21
         label: writeReport
@@ -2505,7 +2506,6 @@ methods:
           declaration the file does not hold at all is typeRealization's finding
         type: return
         outcome: unjudged
-    detail: full
     symbol: check
     exportedVia: enumValuesRule
   - name: asyncConformance
@@ -2554,7 +2554,6 @@ methods:
           calls the function is methodRealization's finding
         type: return
         outcome: unjudged
-    detail: full
     symbol: check
     exportedVia: asyncConformanceRule
   - name: bindingModules
@@ -2643,7 +2642,6 @@ methods:
         description: 'Done: every binding module judged'
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: bindingModulesRule
   - name: callMannerConformance
@@ -2717,9 +2715,8 @@ methods:
         description: Done
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-07T07:15:17.964Z'
+updatedAt: '2026-12-07T18:43:44.647Z'

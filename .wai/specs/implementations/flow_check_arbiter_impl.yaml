@@ -69,7 +69,6 @@ methods:
         description: Answer the report
         type: return
         outcome: FlowCheckReport
-    detail: full
 status: complete
 createdAt: '2026-10-06T13:12:14.092Z'
-updatedAt: '2026-10-07T06:20:02.882Z'
+updatedAt: '2026-12-07T18:27:12.346Z'

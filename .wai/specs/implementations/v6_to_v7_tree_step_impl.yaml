@@ -27,7 +27,6 @@ methods:
           none is written for it
         type: return
         outcome: list<string>
-    detail: full
   - name: plan
     narrative:
       - stepNumber: 1
@@ -207,7 +206,6 @@ methods:
         description: 'Answer the plan: its changes in order, and what is reported for an author'
         type: return
         outcome: StepPlan
-    detail: full
   - name: write
     narrative:
       - stepNumber: 1
@@ -334,7 +332,6 @@ methods:
         description: Done
         type: return
         outcome: written
-    detail: full
   - name: whatChanged
     narrative:
       - stepNumber: 1
@@ -359,7 +356,6 @@ methods:
         description: Answer them
         type: return
         outcome: list<string>
-    detail: full
   - name: unfinished
     narrative:
       - stepNumber: 1
@@ -385,7 +381,6 @@ methods:
         description: Answer the kept roots
         type: return
         outcome: list<string>
-    detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-07T07:19:37.776Z'
+updatedAt: '2026-12-07T18:29:12.389Z'

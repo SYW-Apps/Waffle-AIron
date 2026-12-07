@@ -88,7 +88,6 @@ methods:
         description: Return once both sweeps have been attempted
         type: return
         outcome: swept
-detail: full
 status: complete
 createdAt: '2026-09-15T17:53:55.547Z'
-updatedAt: '2026-09-18T20:21:24.779Z'
+updatedAt: '2026-12-07T18:26:49.170Z'

@@ -76,7 +76,6 @@ methods:
         type: call
         targetComponent: user_store
         targetMethod: update
-    detail: full
     intent: >-
       In one store update: for every user record in the set read under the lock, rewrite its home
       unitId and each role binding's scopeId to the new id when the old matches a remap entry, and
@@ -84,7 +83,6 @@ methods:
       none of the ids are untouched.
     calls: []
     symbol: registryRemapUnitReferences
-detail: intent
 status: complete
 createdAt: '2026-07-09T17:30:03.044Z'
-updatedAt: '2026-10-23T22:20:17.790Z'
+updatedAt: '2026-12-07T18:29:08.860Z'

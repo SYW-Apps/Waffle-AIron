@@ -131,7 +131,6 @@ methods:
         description: Return the redacted health report scoped to the caller
         type: return
         outcome: redacted health report
-    detail: full
   - name: getUsage
     narrative:
       - stepNumber: 1
@@ -173,7 +172,6 @@ methods:
         description: Return the redacted usage snapshots scoped to the caller
         type: return
         outcome: redacted usage snapshots
-    detail: full
   - name: evaluateQuota
     narrative:
       - stepNumber: 1
@@ -228,9 +226,8 @@ methods:
         description: Return the advisory quota-annotated usage snapshots scoped to the caller
         type: return
         outcome: advisory quota-annotated usage snapshots
-    detail: full
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T11:27:00.178Z'
-updatedAt: '2026-10-03T19:31:46.004Z'
+updatedAt: '2026-12-07T18:27:50.132Z'

@@ -75,7 +75,6 @@ methods:
     calls:
       - project_config_fs_adapter.readText
       - project_config_fs_adapter.writeText
-detail: intent
 status: complete
 createdAt: '2026-09-13T11:19:15.916Z'
-updatedAt: '2026-10-21T21:19:55.454Z'
+updatedAt: '2026-12-07T18:28:12.509Z'

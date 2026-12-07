@@ -38,7 +38,6 @@ methods:
         description: Return the descriptor list.
         type: return
         outcome: skill resource descriptors
-    detail: full
   - name: readSkillResource
     narrative:
       - stepNumber: 1
@@ -72,7 +71,6 @@ methods:
         description: Return the skill content as text.
         type: return
         outcome: skill markdown content
-    detail: full
 status: complete
 createdAt: '2026-07-10T12:20:56.185Z'
-updatedAt: '2026-12-06T19:40:04.318Z'
+updatedAt: '2026-12-07T18:28:53.816Z'

@@ -24,7 +24,6 @@ methods:
         targetComponent: instance_identity_index
         targetMethod: get
     symbol: getInstanceIdentity
-detail: calls-only
 status: complete
 createdAt: '2026-07-16T00:24:47.202Z'
-updatedAt: '2026-10-03T16:42:38.342Z'
+updatedAt: '2026-12-07T18:27:33.506Z'

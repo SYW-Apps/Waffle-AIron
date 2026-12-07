@@ -357,7 +357,6 @@ methods:
         description: Return the new local-developer session id
         type: return
         outcome: new dev session id
-    detail: full
   - name: signInWithPassword
     narrative:
       - stepNumber: 1
@@ -476,7 +475,6 @@ methods:
         description: Return the session-principal context
         type: return
         outcome: web context
-    detail: full
   - name: renewDueSessions
     narrative:
       - stepNumber: 1
@@ -614,7 +612,6 @@ methods:
         description: The session ended
         type: return
         outcome: 'false'
-detail: full
 lint:
   allow:
     - code: UNREALIZED_DEPENDENCY
@@ -626,4 +623,4 @@ lint:
         impossible.)
 status: complete
 createdAt: '2026-07-11T11:36:44.225Z'
-updatedAt: '2026-11-29T23:41:20.480Z'
+updatedAt: '2026-12-07T18:29:22.197Z'

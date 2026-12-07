@@ -142,7 +142,6 @@ methods:
         description: Answer the carried rekeys, in register order
         type: return
         outcome: rekeyed
-    detail: full
   - name: setId
     narrative: []
     intent: >-
@@ -206,7 +205,6 @@ methods:
       - project_config_store.write
   - name: importNames
     narrative: []
-    detail: intent
     intent: >-
       Refuses a name that is neither `*` nor a public name of [a-z0-9-_]+ before reading anything.
       Reads the configuration through the store, refusing when the project has none, and refuses an
@@ -220,7 +218,6 @@ methods:
       - project_config_store.write
   - name: renameId
     narrative: []
-    detail: intent
     intent: >-
       Refuses a new id outside the project-id grammar before reading anything. Reads the
       configuration through the store, refusing when the project has none. When it already declares
@@ -235,7 +232,6 @@ methods:
       - project_config_store.write
   - name: renameAlias
     narrative: []
-    detail: intent
     intent: >-
       Refuses a new alias outside [a-z0-9-_]+ before reading anything. Reads the configuration
       through the store, refusing when the project has none. When neither `members` nor `externals`
@@ -250,7 +246,6 @@ methods:
       - project_config_store.write
   - name: repointExternal
     narrative: []
-    detail: intent
     intent: >-
       Refuses a producer id outside the project-id grammar before reading anything. Reads the
       configuration through the store, refusing when the project has none, and refuses an alias
@@ -264,7 +259,6 @@ methods:
       - project_config_store.write
   - name: removeExternal
     narrative: []
-    detail: intent
     intent: >-
       Reads the configuration through the store, refusing when the project has none. When
       `externals` does not declare the alias, returns false and writes nothing; otherwise removes
@@ -369,7 +363,6 @@ methods:
     calls:
       - project_config_store.read
       - project_config_store.write
-detail: intent
 status: complete
 createdAt: '2026-09-13T11:19:22.659Z'
-updatedAt: '2026-12-06T13:15:52.629Z'
+updatedAt: '2026-12-07T18:28:11.634Z'

@@ -17,7 +17,6 @@ methods:
       Return the redacted public interface summary from the project's snapshot whose id matches
       systemInterfaceId, or null when the project has no snapshot or no such interface. Read-only
       over the store's current references; absence is a null result, not an error.
-detail: intent
 status: complete
 createdAt: '2026-07-09T22:08:21.272Z'
-updatedAt: '2026-07-09T22:13:41.684Z'
+updatedAt: '2026-12-07T18:28:23.824Z'

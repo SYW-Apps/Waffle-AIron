@@ -275,6 +275,29 @@ lint:
         - mcp_core_adapter.lockReadiness
         - mcp_validator_adapter.computeApprovalId
         - mcp_core_adapter.practiceSelection
+        - authoring_orchestrator.writeSpec
+        - authoring_orchestrator.updateSpecGated
+        - mcp_migration_orchestrator.scaffold
+        - surface_portal.listConsumers
+        - authoring_orchestrator.moveMethods
+        - authoring_orchestrator.moveSpec
+        - authoring_orchestrator.deleteSpec
+        - session_practice_store.entries
+        - surface_portal.pinExternals
+        - surface_portal.getExternalsStatus
+        - surface_portal.declareExternal
+        - surface_portal.removeExternal
+        - surface_portal.updateExternal
+        - mcp_lookup_orchestrator.search
+        - mcp_lookup_orchestrator.references
+        - surface_portal.diffSurface
+        - mcp_network_orchestrator.flows
+        - mcp_network_orchestrator.explain
+        - mcp_network_orchestrator.declare
+        - mcp_configuration_orchestrator.reviseRules
+        - mcp_configuration_orchestrator.reviseDebt
+        - mcp_configuration_orchestrator.reviseProject
+        - mcp_configuration_orchestrator.reviseMember
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -297,4 +320,4 @@ lint:
         create makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T07:25:11.852Z'
+updatedAt: '2026-12-07T18:38:06.663Z'

@@ -60,7 +60,6 @@ methods:
     calls:
       - approval_store.update
     symbol: withdraw
-detail: intent
 status: complete
 createdAt: '2026-07-09T19:31:03.633Z'
-updatedAt: '2026-12-03T20:13:22.227Z'
+updatedAt: '2026-12-07T18:26:38.523Z'

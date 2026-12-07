@@ -68,7 +68,6 @@ methods:
       each file's forward-slash-normalized relative path and its bytes into one sha256 in sorted
       path order. Sorting and path normalization are what make the digest reproducible across
       platforms and independent of how the pack arrived.
-detail: intent
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -88,4 +87,4 @@ lint:
         of the hosted server.
 status: complete
 createdAt: '2026-07-29T17:42:12.283Z'
-updatedAt: '2026-11-06T23:39:46.621Z'
+updatedAt: '2026-12-07T18:27:56.606Z'

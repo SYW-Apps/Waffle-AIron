@@ -19,7 +19,6 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
-    detail: calls-only
     symbol: lockProject
   - name: destroy
     narrative:
@@ -30,7 +29,6 @@ methods:
         type: call
         targetComponent: admin_orchestrator
         targetMethod: destroyProject
-    detail: calls-only
     symbol: destroyProject
   - name: list
     narrative:
@@ -72,7 +70,6 @@ methods:
         description: Return the project records the caller may see
         type: return
         outcome: scoped hosted project records
-    detail: full
     symbol: listProjects
   - name: create
     narrative:
@@ -95,7 +92,6 @@ methods:
           which the web UI shows after creation (an unattended policy write states what it changed)
         type: return
         outcome: GovernedProjectCreation
-    detail: full
     symbol: createProject
   - name: devStatus
     narrative:
@@ -132,7 +128,6 @@ methods:
         description: Answer devMode true with the problems and the wairon version this server process runs
         type: return
         outcome: dev status
-    detail: full
   - name: review
     narrative:
       - stepNumber: 1
@@ -142,7 +137,6 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: reviewProject
-    detail: calls-only
   - name: approve
     narrative:
       - stepNumber: 1
@@ -152,7 +146,6 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: approveDesign
-    detail: calls-only
   - name: approvalSettings
     narrative:
       - stepNumber: 1
@@ -162,7 +155,6 @@ methods:
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: settingsFor
-    detail: calls-only
   - name: configureApprovalSettings
     narrative:
       - stepNumber: 1
@@ -172,8 +164,6 @@ methods:
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: configureProject
-    detail: calls-only
-detail: calls-only
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-12-03T20:12:08.300Z'
+updatedAt: '2026-12-07T18:29:20.353Z'

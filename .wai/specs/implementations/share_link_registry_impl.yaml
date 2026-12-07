@@ -29,7 +29,6 @@ methods:
       lock; an absent id is a silent no-op.
     calls:
       - share_link_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:18.391Z'
-updatedAt: '2026-10-23T22:20:40.975Z'
+updatedAt: '2026-12-07T18:28:44.183Z'

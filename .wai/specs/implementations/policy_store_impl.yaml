@@ -51,7 +51,6 @@ methods:
     calls:
       - file_write_lock.run
       - files_adapter.ensureDir
-detail: intent
 status: complete
 createdAt: '2026-07-09T20:47:39.801Z'
-updatedAt: '2026-10-31T23:35:08.473Z'
+updatedAt: '2026-12-07T18:28:09.045Z'

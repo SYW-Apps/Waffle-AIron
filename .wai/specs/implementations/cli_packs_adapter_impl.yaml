@@ -146,7 +146,6 @@ methods:
       - stepNumber: 24
         description: 'Print commit guidance: commit .wai/ so CI and every clone enforce the pack''s doctrine.'
         type: local
-    detail: intent
     intent: >-
       Install a pack. A .wpack/.zip source is inspected + safely extracted via the SDK portal into
       .wai/packs/<name>/ (or the global packs dir under --global); a plain file/dir source is
@@ -225,7 +224,6 @@ methods:
           Print each pack with its name, scope, version, and what it provides (profiles, languages,
           rules, skills, patterns), plus any load errors.
         type: local
-    detail: intent
     intent: >-
       Prints the global/store tier and the project tier — the latter only inside an initialized
       project (the core portal's projectConfigExists), read from the project configuration through
@@ -363,7 +361,6 @@ methods:
         description: Report and stop.
         type: return
         outcome: no matching project pack registered; error with exit code 1
-    detail: intent
     intent: >-
       Deregister the named legacy pack ref from the project configuration through the core portal —
       refusing outside an initialized project (projectConfigExists), reading the registered entries
@@ -381,7 +378,6 @@ methods:
       - stepNumber: 2
         description: Print the created file paths and next-step guidance.
         type: local
-    detail: intent
     intent: >-
       Scaffold a new pack project via the SDK portal (declarative or code variant, optional skill
       stub) into the target directory, then print the created files and next steps (cd, then `wairon
@@ -399,7 +395,6 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: writeBytes
-    detail: intent
     intent: >-
       Build a .wpack archive from a pack directory via the SDK portal and write it to
       <name>-<version>.wpack (or --out), reporting the path and size. The SDK seals integrity and
@@ -553,7 +548,6 @@ methods:
           Warn when the origin is a local path rather than a fetchable URL: a selection recorded
           from it cannot be resolved by CI or a fresh clone.
         type: local
-    detail: calls-only
   - name: uninstallStorePack
     narrative:
       - stepNumber: 1
@@ -583,7 +577,6 @@ methods:
           Report the removal and warn that any project still selecting the pack will now fail its
           gate with PACK_NOT_INSTALLED — a loud failure, not a silently weakened rule set.
         type: local
-    detail: intent
     intent: >-
       Splits the name@version spec and removes the pack from the store via the core surface — that
       version, or every version when none is named. Reports the removal, or errors naming the store
@@ -624,7 +617,6 @@ methods:
           (marked when it came from latest-by-default), path, content digest, and recorded origin;
           when nothing resolves, name the installed packs so a typo is obvious.
         type: local
-    detail: intent
     intent: >-
       Splits the name@version spec. Inside a project that selects the pack and commits a bundle of
       it, answers the bundled copy first — the copy validate, `pack list` and a fresh clone with an
@@ -750,7 +742,6 @@ methods:
           and no bundle was requested, and remind to commit .wai/project.yaml.
         type: return
         outcome: selected or re-selected
-    detail: calls-only
     intent: >-
       Refuses outside a wairon project (the core portal's projectConfigExists). Resolves the
       requested name (and optional version) against the store via the core surface, erroring with
@@ -848,7 +839,6 @@ methods:
           showing the impact and names `wairon pack impact <name>`.
         type: return
         outcome: deselected
-    detail: calls-only
     intent: >-
       Refuses outside a wairon project (the core portal's projectConfigExists). Unless the run is
       unattended (--yes, or no terminal) and when the project selects a pack of that name, it
@@ -948,7 +938,6 @@ methods:
           doctrine with no pack store and no network.
         type: return
         outcome: bundled
-    detail: calls-only
     intent: >-
       Refuses outside a wairon project (the core portal's projectConfigExists). Reads the project's
       selections through the core portal (loadProjectConfig) and picks the targets: the named
@@ -1095,7 +1084,6 @@ methods:
           whether the inputs lock's packs section changed
         type: return
         outcome: the synced count
-    detail: full
     intent: >-
       Refuses outside a wairon project (the core portal's projectConfigExists). Reads the project's
       selections through the core portal and keeps only those that resolve to nothing today — an
@@ -1173,7 +1161,6 @@ methods:
           and the introduced, resolved and regraded findings with both runs' totals
         type: return
         outcome: impact shown; nothing written
-    detail: calls-only
   - name: publishPack
     narrative:
       - stepNumber: 1
@@ -1229,8 +1216,6 @@ methods:
           and a rebuilt archive differs by its build time); refused, with the registry's reason and
           each finding, and a non-zero exit
         type: local
-    detail: calls-only
-detail: calls-only
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -1250,4 +1235,4 @@ lint:
         hosted server.
 status: complete
 createdAt: '2026-07-14T20:10:02.916Z'
-updatedAt: '2026-12-07T07:11:43.493Z'
+updatedAt: '2026-12-07T18:26:52.552Z'

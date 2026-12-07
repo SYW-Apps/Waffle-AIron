@@ -678,7 +678,6 @@ methods:
         description: Answer the pin outcomes and whether the packs section moved
         type: return
         outcome: InputsRefresh
-    detail: full
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -697,4 +696,4 @@ lint:
         would let drift.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-07T07:10:18.752Z'
+updatedAt: '2026-12-07T18:26:50.900Z'

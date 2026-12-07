@@ -37,7 +37,6 @@ methods:
     calls:
       - role_store.update
     symbol: registryDelete
-detail: intent
 status: complete
 createdAt: '2026-07-15T20:28:40.375Z'
-updatedAt: '2026-10-23T22:20:38.999Z'
+updatedAt: '2026-12-07T18:28:31.996Z'

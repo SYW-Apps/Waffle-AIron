@@ -9,7 +9,6 @@ sourcePath: src/migrations/family-files.ts
 methods:
   - name: mirror
     narrative: []
-    detail: intent
     intent: >-
       For each scoped owner, refuses one that does not lie within the coordinator root, then copies
       its areas (its .wai tree by default, skipping .wai/transactions/ and following no link; the
@@ -20,7 +19,6 @@ methods:
       file; the caller drops the half-made rehearsal.
   - name: compare
     narrative: []
-    detail: intent
     intent: >-
       Walks every .wai directory in the rehearsal tree (or, for a scope that names areas, every
       copied owner's areas) and every whole owner's image, pairs files by path relative to the
@@ -32,17 +30,14 @@ methods:
       re-saved identically adds nothing.
   - name: read
     narrative: []
-    detail: intent
     intent: Reads the file; null on ENOENT; any other error throws naming the file.
     calls:
       - files_adapter.readBytes
   - name: digest
     narrative: []
-    detail: intent
     intent: Hashes the file's bytes with sha256 and answers `sha256:<hex>`; null on ENOENT.
   - name: replace
     narrative: []
-    detail: intent
     intent: >-
       fs.renameSync(source, target) — on Windows a MoveFileEx with replace-existing, so readers see
       the old or the new file whole. On EPERM, EBUSY or EACCES retries with the bounded backoff; a
@@ -50,7 +45,6 @@ methods:
       named.
   - name: place
     narrative: []
-    detail: intent
     intent: >-
       Writes the bytes to `<path>.wairon-restore` in the same directory, fsyncs it, and renames it
       over the path with replace's retries; removes the temporary sibling when the rename fails.
@@ -63,11 +57,9 @@ methods:
       - files_adapter.removeFile
   - name: remove
     narrative: []
-    detail: intent
     intent: fs.unlinkSync with the bounded retries; ENOENT is success.
   - name: makeDirs
     narrative: []
-    detail: intent
     intent: >-
       Walks up from the directory to the first existing ancestor, then creates the missing ones
       downward, answering them shallowest first.
@@ -76,17 +68,14 @@ methods:
       - files_adapter.makeDir
   - name: prune
     narrative: []
-    detail: intent
     intent: >-
       From the directory upward, removes each directory that is empty, stopping at the first
       non-empty one or at stopAt, answering the removed ones deepest first.
   - name: sameVolume
     narrative: []
-    detail: intent
     intent: Compares fs.statSync(a).dev with fs.statSync(b).dev; a missing path answers false.
   - name: resolve
     narrative: []
-    detail: intent
     intent: >-
       Refuses (null) an empty path, an absolute one on either platform, and one that does not lie
       strictly within the root lexically. Then follows links: walks up from the resolved directory
@@ -97,13 +86,11 @@ methods:
       - files_adapter.realPath
   - name: holdsProject
     narrative: []
-    detail: intent
     intent: >-
       Answers whether <dir>/.wai/project.yaml exists; an absent directory answers false. Never
       throws.
   - name: move
     narrative: []
-    detail: intent
     intent: >-
       Walks every file under the source (following no link), refuses when the target already holds a
       file at any of their paths, then for each creates the missing parent directories under the
@@ -111,4 +98,4 @@ methods:
       directories below the source, the source included. Throws the first failure naming the file.
 status: complete
 createdAt: '2026-09-30T20:27:27.264Z'
-updatedAt: '2026-10-31T23:47:41.068Z'
+updatedAt: '2026-12-07T18:27:08.656Z'

@@ -155,7 +155,6 @@ methods:
         description: Reject an unsupported graph tier
         type: throw
         error: unsupported graph tier
-    detail: full
     symbol: getGraph
   - name: getProjectCanvas
     narrative:
@@ -212,7 +211,6 @@ methods:
         description: Return the self-contained canvas HTML
         type: return
         outcome: project canvas html
-    detail: full
   - name: getProjectCanvasModel
     narrative:
       - stepNumber: 1
@@ -456,7 +454,6 @@ methods:
         description: Return one status per external
         type: return
         outcome: ExternalStatus[]
-    detail: full
     symbol: getWebProjectExternals
   - name: getProjectNetwork
     narrative:
@@ -495,7 +492,6 @@ methods:
         description: Return the view model
         type: return
         outcome: NetworkViewModel
-    detail: full
     symbol: getWebProjectNetwork
   - name: getProjectMembers
     narrative:
@@ -529,7 +525,6 @@ methods:
         description: Return one row per member
         type: return
         outcome: FamilyMember[]
-    detail: full
     symbol: getWebProjectMembers
   - name: outdate
     narrative:
@@ -543,6 +538,17 @@ methods:
         type: return
         outcome: outdated
     symbol: outdateViews
+lint:
+  allow:
+    - code: CALL_NOT_AWAITED
+      at: getProjectCanvasModel
+      covers:
+        - 11:host_validator_adapter.validateProjectAsync
+      reason: >-
+        Step 11's promise is waited for in step 12 through findingsWithin, which races it against a
+        short timer (GATE_WAIT_MS) so a cold gate never holds up the read; the checker reads only
+        the call statement, which takes the promise as a value, not the await in the helper. Marking
+        the step detach would be untrue: the method does wait, for a bounded time.
 status: complete
 createdAt: '2026-07-11T11:36:12.720Z'
-updatedAt: '2026-11-13T20:07:07.745Z'
+updatedAt: '2026-12-07T18:47:15.244Z'

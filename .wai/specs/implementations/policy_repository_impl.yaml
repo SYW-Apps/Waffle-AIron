@@ -64,7 +64,6 @@ methods:
         targetComponent: policy_registry
         targetMethod: setExposurePolicy
     symbol: setExposurePolicyRecord
-detail: calls-only
 status: complete
 createdAt: '2026-07-09T20:47:51.139Z'
-updatedAt: '2026-10-31T23:37:17.493Z'
+updatedAt: '2026-12-07T18:28:08.142Z'

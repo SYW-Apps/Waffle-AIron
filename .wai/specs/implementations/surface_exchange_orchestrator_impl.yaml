@@ -338,7 +338,6 @@ methods:
         description: Return the native surface snapshot serialized as the downloadable artifact body
         type: return
         outcome: SurfaceArtifact (native snapshot)
-    detail: full
 status: complete
 createdAt: '2026-07-11T12:03:31.491Z'
-updatedAt: '2026-12-07T07:22:46.110Z'
+updatedAt: '2026-12-07T18:29:00.890Z'

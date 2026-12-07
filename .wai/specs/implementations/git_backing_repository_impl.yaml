@@ -39,7 +39,6 @@ methods:
         type: call
         targetComponent: git_backing_index
         targetMethod: getBinding
-detail: calls-only
 status: complete
 createdAt: '2026-07-16T15:40:06.127Z'
-updatedAt: '2026-07-16T15:48:49.537Z'
+updatedAt: '2026-12-07T18:27:16.839Z'

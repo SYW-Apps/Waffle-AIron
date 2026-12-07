@@ -10,7 +10,6 @@ sourcePath: src/io/git-head.ts
 methods:
   - name: head
     narrative: []
-    detail: intent
     intent: >-
       Resolve the git folder for the root (a `.git` folder, or a `.git` file's `gitdir:` path,
       relative paths read against the root), read its HEAD file, and answer: for `ref:
@@ -23,7 +22,6 @@ methods:
       - files_adapter.readText
   - name: headFile
     narrative: []
-    detail: intent
     intent: >-
       Resolve the git folder for the root as head does and answer the path of its HEAD file; none
       when the root is no git checkout.
@@ -32,4 +30,4 @@ methods:
       - files_adapter.readText
 status: complete
 createdAt: '2026-11-10T18:57:20.233Z'
-updatedAt: '2026-12-03T17:12:08.540Z'
+updatedAt: '2026-12-07T18:27:18.721Z'

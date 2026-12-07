@@ -1483,7 +1483,6 @@ methods:
         description: Every boundary is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: projectBoundariesRule
   - name: supervisorSharedData
@@ -1995,4 +1994,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-07T07:15:20.831Z'
+updatedAt: '2026-12-07T18:27:02.237Z'

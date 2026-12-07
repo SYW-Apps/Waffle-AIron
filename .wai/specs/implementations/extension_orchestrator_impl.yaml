@@ -74,7 +74,6 @@ methods:
           label never loads a pack, so it touches no filesystem.
         type: return
         outcome: name or name@version
-    detail: full
     intent: >-
       Returns a legacy path ref unchanged, and a by-name selection as name@version (or just name
       when unpinned). Pure string shaping for messages and listings — never used to load a pack, so
@@ -126,7 +125,6 @@ methods:
           caller decides whether that is an error it reports or an entry it skips.
         type: return
         outcome: the store path, or null
-    detail: full
     intent: >-
       Passes a legacy path/module ref straight through. For a selection, resolves it the same way
       loading does — the committed bundle under .wai/packs/<name>/[<version>/] first, then the pack
@@ -151,7 +149,6 @@ methods:
           and a config writer can never disagree about what an absent field means.
         type: return
         outcome: the default (false)
-    detail: full
     intent: >-
       Returns the project's extensions.useGlobalPacks when set, otherwise the shared
       GLOBAL_PACKS_DEFAULT constant (false). Trivial by design: the value lives in exactly one place
@@ -222,7 +219,6 @@ methods:
           health check must never itself break.
         type: return
         outcome: the diagnosis
-    detail: full
     intent: >-
       Reads the project configuration through the project config repository and, for every by-name
       selection, resolves it the way loading does — collecting the same message the gate would
@@ -267,7 +263,6 @@ methods:
           project must never fail because of a bad pack sitting in the store.
         type: return
         outcome: the default selections
-    detail: full
     intent: >-
       Enumerates the pack store, reads each installed pack's manifest through the pack source
       adapter, and keeps only those declaring applyByDefault. Each becomes a name+version selection
@@ -558,7 +553,6 @@ methods:
           under the folder.
         type: return
         outcome: the install entry of a pack already declaring the name, or null
-detail: calls-only
 status: complete
 createdAt: '2026-07-14T19:01:00.434Z'
-updatedAt: '2026-12-06T14:24:11.567Z'
+updatedAt: '2026-12-07T18:27:05.118Z'

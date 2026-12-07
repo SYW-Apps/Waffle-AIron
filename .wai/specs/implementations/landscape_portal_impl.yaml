@@ -74,7 +74,6 @@ methods:
         type: call
         targetComponent: surface_exchange_orchestrator
         targetMethod: exportProjectSurface
-detail: calls-only
 status: complete
 createdAt: '2026-07-09T22:08:59.746Z'
-updatedAt: '2026-10-06T18:55:16.403Z'
+updatedAt: '2026-12-07T18:27:40.012Z'

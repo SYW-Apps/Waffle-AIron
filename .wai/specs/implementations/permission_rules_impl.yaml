@@ -68,7 +68,6 @@ methods:
         description: The walk reached the root with nothing definitive
         type: return
         outcome: no (instance default)
-    detail: full
   - name: resolveVisibleScopes
     narrative:
       - stepNumber: 1
@@ -115,7 +114,6 @@ methods:
         description: Return the visibility view, deduplicated by scope with actionable winning over context
         type: return
         outcome: actionable scopes plus their context-only ancestor breadcrumb
-    detail: full
   - name: resolveSubsystemReach
     narrative:
       - stepNumber: 1
@@ -157,8 +155,6 @@ methods:
         description: Return the subsystem rungs; every subsystem not listed resolves exactly as the project
         type: return
         outcome: SubsystemReach[]
-    detail: full
-detail: full
 status: complete
 createdAt: '2026-07-15T20:30:34.619Z'
-updatedAt: '2026-10-03T13:36:34.545Z'
+updatedAt: '2026-12-07T18:28:03.727Z'

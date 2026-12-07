@@ -575,7 +575,6 @@ methods:
     symbol: compilerIdentity
   - name: sourceFiles
     narrative: []
-    detail: intent
     intent: >-
       The same file set buildCodeModel and fingerprintSources take (the implementations' paths,
       simPaths and router modules with their import chain, the types' paths, then the walked source
@@ -587,4 +586,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-07T07:22:41.487Z'
+updatedAt: '2026-12-07T18:28:54.696Z'

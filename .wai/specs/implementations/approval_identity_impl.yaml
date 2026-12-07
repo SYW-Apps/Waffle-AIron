@@ -112,9 +112,8 @@ methods:
         type: return
         outcome: map<string, string>
     symbol: packContents
-detail: full
 previousIds:
   - gate_identity_impl
 status: complete
 createdAt: '2026-09-15T17:55:53.605Z'
-updatedAt: '2026-12-02T21:08:34.279Z'
+updatedAt: '2026-12-07T18:26:35.164Z'

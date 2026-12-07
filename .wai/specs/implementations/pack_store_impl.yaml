@@ -15,7 +15,6 @@ injectedParams:
 methods:
   - name: installGlobalPack
     narrative: []
-    detail: intent
     intent: >-
       Rejects an unsafe pack name (anything outside [A-Za-z0-9._-], to prevent path traversal; nor
       starting with a dot). A name Windows reserves for a device (con, prn, aux, nul, com0-9,
@@ -42,7 +41,6 @@ methods:
     symbol: storeInstallGlobalPack
   - name: removeGlobalPack
     narrative: []
-    detail: intent
     intent: >-
       Resolves the named pack (by file stem or declared name) in the MUTABLE instance packs
       directory and deletes it; the immutable image-layer directory is never touched, so a pack that
@@ -53,7 +51,6 @@ methods:
     symbol: storeRemoveGlobalPack
   - name: listProjectPacks
     narrative: []
-    detail: intent
     intent: >-
       Probes each entry of the supplied configuration's extensions.packs against the bound project
       root: a by-name selection is resolved to its loadable ref through the core adapter (the
@@ -69,7 +66,6 @@ methods:
     symbol: storeListProjectPacks
   - name: installProjectPack
     narrative: []
-    detail: intent
     intent: >-
       Rejects an unsafe pack name as the global install does, then validates the content as a
       declarative pack exactly as the global install does. Holding the packs folder's install lock
@@ -95,7 +91,6 @@ methods:
     symbol: storeInstallProjectPack
   - name: removeProjectPack
     narrative: []
-    detail: intent
     intent: >-
       Deletes the vendored files of a registration the calling orchestrator has already matched and
       deregistered: the files at the given path reference, or — when no reference is given (a
@@ -133,7 +128,6 @@ methods:
       Writes nothing to .wai/project.yaml.
   - name: installGlobalPackArchive
     narrative: []
-    detail: intent
     intent: >-
       Install a declarative pack from a .wpack archive into the MUTABLE instance packs directory
       (the image tier is never written). Inspect the envelope via the host SDK adapter and reject a
@@ -177,7 +171,6 @@ methods:
     symbol: storeInstallGlobalPackArchive
   - name: installProjectPackArchive
     narrative: []
-    detail: intent
     intent: >-
       Bound-project counterpart of installGlobalPackArchive: reject code packs, stage and check the
       extraction under hosted-strict limits (SDK adapter) exactly as the global install does, and,
@@ -206,7 +199,6 @@ methods:
     symbol: storeInstallProjectPackArchive
   - name: executeApprovedResolveGlobalPacks
     narrative: []
-    detail: intent
     intent: >-
       Resolve a set of policy-supplied pack names against the server-global pack set, with no
       authentication (a pre-authorized internal entry) and no mutation of any tier. For each
@@ -225,7 +217,6 @@ methods:
       to any packs directory.
   - name: storeListAvailableProfiles
     narrative: []
-    detail: intent
     intent: >-
       Aggregate the selectable profiles with no authentication (a pre-authorized internal read).
       Read the built-in profile ids via the validator adapter and emit each as an AvailableProfile
@@ -241,7 +232,6 @@ methods:
       - host_core_adapter.loadExtensionPacks
   - name: executeApprovedListProjectProfiles
     narrative: []
-    detail: intent
     intent: >-
       Aggregates the profiles selectable for ONE project with no authentication (a pre-authorized
       internal read), binding that project's isolated root. Emits every built-in profile id via the
@@ -257,7 +247,6 @@ methods:
       contributes nothing. Reads no .wai/project.yaml and mutates no tier.
   - name: executeApprovedEnsureProfileInstalled
     narrative: []
-    detail: intent
     intent: >-
       Makes one profile id able to actually govern a project, with no authentication (a
       pre-authorized internal call). A known project kind or built-in profile id resolves
@@ -279,7 +268,6 @@ methods:
     calls:
       - host_validator_adapter.builtinProjectKinds
       - host_validator_adapter.builtinProfileIds
-detail: intent
 status: complete
 createdAt: '2026-07-04T18:42:57.340Z'
-updatedAt: '2026-11-04T00:17:59.072Z'
+updatedAt: '2026-12-07T18:27:57.517Z'

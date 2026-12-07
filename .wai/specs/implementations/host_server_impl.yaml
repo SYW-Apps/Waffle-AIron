@@ -169,7 +169,6 @@ methods:
         description: Return once the instance is initialized
         type: return
         outcome: initialized
-    detail: full
   - name: isReady
     narrative:
       - stepNumber: 1
@@ -183,4 +182,4 @@ methods:
         outcome: ready or not
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-07T07:28:17.256Z'
+updatedAt: '2026-12-07T18:27:23.278Z'

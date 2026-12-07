@@ -1076,7 +1076,6 @@ methods:
       - stepNumber: 6
         description: Move on to the next implementation
         type: local
-    detail: full
     symbol: check
     exportedVia: signatureSourceSuggestionsRule
   - name: removableForwarder
@@ -1153,4 +1152,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-02T17:35:30.999Z'
+updatedAt: '2026-12-07T18:27:20.577Z'

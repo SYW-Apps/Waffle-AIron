@@ -27,7 +27,6 @@ methods:
     symbol: listIdentityProviderRecords
   - name: getExposurePolicy
     narrative: []
-    detail: intent
     intent: >-
       Return the persisted instance exposure policy read through the store, or null when
       exposure-policy.json has never been written (callers substitute the safe default — web UI off,
@@ -35,9 +34,8 @@ methods:
     calls:
       - files_adapter.readText
     symbol: getExposurePolicyRecord
-detail: intent
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-09T20:47:47.802Z'
-updatedAt: '2026-10-31T23:38:28.167Z'
+updatedAt: '2026-12-07T18:28:06.407Z'

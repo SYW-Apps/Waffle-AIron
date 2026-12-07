@@ -18,7 +18,6 @@ methods:
       authorization are enforced by the orchestrator, not here.
     calls:
       - public_surface_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-09T22:08:17.769Z'
-updatedAt: '2026-10-23T22:20:37.690Z'
+updatedAt: '2026-12-07T18:28:24.678Z'

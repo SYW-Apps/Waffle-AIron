@@ -8,16 +8,14 @@ sourcePath: src/core/lookup/code-model-cache.ts
 methods:
   - name: get
     narrative: []
-    detail: intent
     intent: >-
       Answer the entry held under the root, or none when nothing is held for it. Reads only; never
       fails.
   - name: put
     narrative: []
-    detail: intent
     intent: >-
       Hold the entry under the root, replacing any earlier entry whole. Holding the same entry twice
       leaves one. Never fails; nothing is written to disk.
 status: complete
 createdAt: '2026-10-25T19:15:58.630Z'
-updatedAt: '2026-10-25T19:17:46.643Z'
+updatedAt: '2026-12-07T18:26:56.584Z'

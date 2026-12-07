@@ -721,7 +721,6 @@ methods:
         targetComponent: rule_store
         targetMethod: add
     symbol: registryRegisterPackRules
-detail: full
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -739,4 +738,4 @@ lint:
         is the point.
 status: complete
 createdAt: '2026-07-14T19:17:45.532Z'
-updatedAt: '2026-12-05T16:54:06.138Z'
+updatedAt: '2026-12-07T18:28:35.399Z'

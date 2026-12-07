@@ -997,9 +997,8 @@ methods:
       - stepNumber: 5
         description: Continue with the next catch
         type: local
-    detail: full
     symbol: check
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-07T07:07:33.185Z'
+updatedAt: '2026-12-07T18:27:44.653Z'

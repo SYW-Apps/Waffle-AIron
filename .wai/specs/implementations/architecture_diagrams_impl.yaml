@@ -153,7 +153,6 @@ methods:
         description: Return the project-tier web graph model
         type: return
         outcome: web graph model
-    detail: full
   - name: buildCanvasDataModel
     narrative:
       - stepNumber: 1
@@ -445,12 +444,17 @@ methods:
         targetComponent: spec_loader
         targetMethod: graph
       - stepNumber: 2
+        description: Read the project configuration for the description each member declaration carries
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 3
         description: >-
           From the root node: one row per part (its alias, storage badge and subsystems), then one
           per member project (its alias and storage badge), in declaration order, with each
           declaration's description
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         description: Return the rows
         type: return
         outcome: the members
@@ -462,12 +466,6 @@ lint:
         The canvas issue overlay invokes validateSddTree directly (diagramIssues); the proper shape
         is issues passed in by the caller, which removes this edge — cross-subsystem refactor
         candidate (architecture_diagrams is sdd_core, the validator is sdd_validator).
-    - code: UNDECLARED_DEPENDENCY
-      at: src/core/diagram.ts -> src/config/project-config.ts
-      reason: >-
-        The same overlay reads the project configuration (through project_config_repository) only to
-        hand that validateSddTree call its rules and projectType, so this edge goes with the one
-        above, in the same refactor.
 status: complete
 createdAt: '2026-07-04T15:59:34.318Z'
-updatedAt: '2026-12-07T07:09:20.141Z'
+updatedAt: '2026-12-07T18:41:05.840Z'

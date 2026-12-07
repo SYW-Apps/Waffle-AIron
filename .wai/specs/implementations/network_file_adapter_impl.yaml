@@ -9,14 +9,12 @@ reaches:
 methods:
   - name: readBindings
     narrative: []
-    detail: intent
     intent: >-
       Read the file and parse it as YAML into workloads (design name to selector, namespace and
       port) and the outside address blocks, validating the shape. A missing file, a YAML error or a
       field of the wrong type refuses with the path and the line; nothing is half-read.
   - name: readObservedFlows
     narrative: []
-    detail: intent
     intent: >-
       Read the file and parse it by extension: CSV with a header row naming source, destination and
       optionally transport, method, path and count; or a JSON list of objects with the same fields.
@@ -24,4 +22,4 @@ methods:
       number; nothing is half-read.
 status: complete
 createdAt: '2026-10-06T13:11:40.982Z'
-updatedAt: '2026-12-02T22:21:23.206Z'
+updatedAt: '2026-12-07T18:27:48.369Z'

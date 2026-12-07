@@ -55,7 +55,6 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: buildProjectGraph
-    detail: calls-only
   - name: globalPacksDir
     narrative:
       - stepNumber: 1
@@ -63,7 +62,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: globalPacksDir
-    detail: calls-only
   - name: discoverPacks
     narrative:
       - stepNumber: 1
@@ -71,7 +69,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: discoverPacks
-    detail: calls-only
   - name: loadExtensionPacks
     narrative:
       - stepNumber: 1
@@ -79,7 +76,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: loadExtensionPacks
-    detail: calls-only
   - name: checkDeclarativePack
     narrative:
       - stepNumber: 1
@@ -87,7 +83,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: checkDeclarativePack
-    detail: calls-only
   - name: resolveContainedProjectPath
     narrative:
       - stepNumber: 1
@@ -219,7 +214,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: parseDeclarativePack
-    detail: calls-only
   - name: describeProject
     narrative:
       - stepNumber: 1
@@ -234,7 +228,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: packInstallLockFile
-    detail: calls-only
   - name: findPackDeclaring
     narrative:
       - stepNumber: 1
@@ -242,7 +235,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: findPackDeclaring
-    detail: calls-only
   - name: approvalVerdict
     narrative:
       - stepNumber: 1
@@ -322,4 +314,4 @@ methods:
         targetMethod: recordAgentReview
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-03T20:11:50.259Z'
+updatedAt: '2026-12-07T18:27:22.393Z'

@@ -11,7 +11,6 @@ methods:
       stored entry. Append-only.
     calls:
       - share_access_store.append
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:23.945Z'
-updatedAt: '2026-09-19T21:26:58.607Z'
+updatedAt: '2026-12-07T18:28:40.753Z'

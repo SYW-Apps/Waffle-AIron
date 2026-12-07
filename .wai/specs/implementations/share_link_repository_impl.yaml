@@ -54,7 +54,6 @@ methods:
         targetComponent: share_link_index
         targetMethod: listByProject
     symbol: listProjectLinks
-detail: calls-only
 status: complete
 createdAt: '2026-07-18T09:26:48.951Z'
-updatedAt: '2026-09-23T21:20:05.946Z'
+updatedAt: '2026-12-07T18:28:45.093Z'

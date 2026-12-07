@@ -33,7 +33,6 @@ methods:
       that fails the schema still locates its specs.
     calls:
       - project_config_store.readField
-detail: intent
 status: complete
 createdAt: '2026-09-13T11:19:27.409Z'
-updatedAt: '2026-09-19T21:26:57.567Z'
+updatedAt: '2026-12-07T18:28:10.779Z'

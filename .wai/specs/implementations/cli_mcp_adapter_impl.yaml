@@ -72,7 +72,6 @@ methods:
         description: No wairon entry is registered anywhere.
         type: return
         outcome: none
-    detail: full
     intent: ''
   - name: installMcpServer
     narrative:
@@ -191,7 +190,6 @@ methods:
         label: backendEnd
         description: This backend is up to date.
         type: local
-    detail: full
     intent: ''
     symbol: runMcpInstall
   - name: reportMcpStatus
@@ -247,9 +245,8 @@ methods:
       home>/config/wairon-plugin.wairon-backup-<timestamp>` — out of the plugins directory, so it no
       longer loads and no longer collides with the MCP server — and answer that path; null when
       there is none, and a warning (never a throw) when the move fails. Nothing is deleted.
-detail: intent
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:43:49.494Z'
-updatedAt: '2026-11-15T02:14:01.643Z'
+updatedAt: '2026-12-07T18:26:51.694Z'

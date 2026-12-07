@@ -83,7 +83,6 @@ methods:
         targetMethod: write
   - name: dryRunSerializeSpecs
     narrative: []
-    detail: intent
     intent: >-
       Re-serializes every currently loaded spec — subsystems, components, interfaces,
       implementations, types, AND groups — in memory through the exact writer pipeline the save
@@ -210,7 +209,6 @@ methods:
         outcome: removed
   - name: normalizeReferences
     narrative: []
-    detail: intent
     intent: >-
       Loads the spec by its key as the scan bound it and runs the typed writer of its kind with the
       authored-text carry turned off, so every reference the loader binds is written in its
@@ -244,7 +242,6 @@ methods:
     symbol: writeCanonicalReferences
   - name: rewriteReferences
     narrative: []
-    detail: intent
     intent: >-
       Reads the stored document of the spec through the file store, as authored text (never the
       bound in-memory value, whose keys are the scan's). Walks the positions the loader parses — the
@@ -282,7 +279,6 @@ methods:
     symbol: registryLockSpecTree
   - name: renameGroup
     narrative: []
-    detail: intent
     intent: >-
       Scans the tree for the group's file, the types naming it and its child groups (refusing an id
       it does not hold), moves the group's folder to the new id beside it (refused when the target
@@ -295,7 +291,6 @@ methods:
       - spec_file_store.write
   - name: moveGroup
     narrative: []
-    detail: intent
     intent: >-
       Writes the group through its typed writer with updatedAt kept: a group given another parent or
       home takes its whole folder along (its types and child groups), refused when the target folder
@@ -315,4 +310,4 @@ lint:
         behavior contract.
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-11-22T02:28:04.829Z'
+updatedAt: '2026-12-07T18:28:58.212Z'

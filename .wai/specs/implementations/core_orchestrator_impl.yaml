@@ -658,7 +658,6 @@ methods:
         type: call
         targetComponent: architecture_diagrams
         targetMethod: buildGraphModel
-    detail: calls-only
   - name: resolveChainingParent
     narrative:
       - stepNumber: 1
@@ -2554,7 +2553,6 @@ methods:
         description: Answer the planned repairs, written or not
         type: return
         outcome: SignatureTextRepair[]
-    detail: full
   - name: repairTypeSpellings
     sourcePath: src/core/type-spelling-repair.ts
     narrative:
@@ -2645,7 +2643,6 @@ methods:
           positions needing an author
         type: return
         outcome: TypeSpellingRepair[]
-    detail: full
   - name: renameType
     sourcePath: src/core/provision.ts
     narrative:
@@ -4547,36 +4544,52 @@ methods:
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 9
+        description: >-
+          List the bound project's own subsystems: the ones the loader reads, plus each stored
+          subsystem file it refuses (a stored `narratives` depth is no longer a value it accepts),
+          found by listing the specs folder. A subsystem the loader still reads is re-saved from its
+          loaded spec below, one it refuses from its stored text
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 10
         label: subsystems
         description: Walk each subsystem of the bound project's own tree
         type: loop
         loopKind: forEach
         over: each subsystem id of this project
-        endStep: 13
-      - stepNumber: 10
+        endStep: 14
+      - stepNumber: 11
         description: Resolve the subsystem's stored file
         type: call
         targetComponent: spec_loader
         targetMethod: subsystemPath
-      - stepNumber: 11
+      - stepNumber: 12
         description: Read its raw text, since the loader no longer accepts a `narratives` depth
         type: call
         targetComponent: files_adapter
         targetMethod: readText
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           A subsystem whose stored designDepth is `narratives` is recorded as moved; only it is
           written, and only when the caller asked for the write
         type: branch
         condition: the stored designDepth is `narratives`, and apply
-        onFalseStep: 9
-      - stepNumber: 13
+        onFalseStep: 10
+      - stepNumber: 14
         label: saveSubsystem
         description: Re-save the subsystem with designDepth `implementations`
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 14
+      - stepNumber: 15
+        description: >-
+          When anything was written, drop the loader's cache, so the next read in this process sees
+          the rewritten files
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 16
         description: >-
           Answer the retirement: applied, the implementations rewritten, the methods now binding,
           the subsystems moved and whether the rules depth still says `narratives`
@@ -4584,4 +4597,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-07T07:26:41.892Z'
+updatedAt: '2026-12-07T18:43:12.736Z'

@@ -1000,7 +1000,6 @@ methods:
         description: Every declaration is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: externalDeclarationsRule
   - name: localIds
@@ -1063,7 +1062,6 @@ methods:
         description: Every id is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: localIdsRule
   - name: memberDeclarations
@@ -1102,7 +1100,6 @@ methods:
         description: Every member declaration is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: memberDeclarationsRule
   - name: signatureText
@@ -1119,7 +1116,6 @@ methods:
           Report SIGNATURE_TEXT_STALE at the method on its interface or type, quoting the stored
           text and the derived one, and naming doctor --fix as the repair
         type: local
-    detail: full
     symbol: check
     exportedVia: signatureTextRule
   - name: signatureTypes
@@ -1146,7 +1142,6 @@ methods:
           On an entity or value-object, report SIGNATURE_TYPE_MEMBERS when it carries params or
           returns
         type: local
-    detail: full
     symbol: check
     exportedVia: signatureTypesRule
   - name: signatureSources
@@ -1247,7 +1242,6 @@ methods:
         label: next
         description: Move on to the next fact
         type: local
-    detail: full
     symbol: check
     exportedVia: signatureSourcesRule
   - name: typeExpressions
@@ -1308,7 +1302,6 @@ methods:
         description: Nothing else to judge
         type: return
         outcome: void
-    detail: full
     symbol: check
     exportedVia: typeExpressionsRule
   - name: enumTypes
@@ -1334,7 +1327,6 @@ methods:
       - stepNumber: 4
         description: On a type of any other kind, report ENUM_MEMBERS when it carries values
         type: local
-    detail: full
     symbol: check
     exportedVia: enumTypesRule
   - name: namedScalarTypes
@@ -1361,7 +1353,6 @@ methods:
       - stepNumber: 4
         description: Nothing to judge on a type without holds
         type: local
-    detail: full
     symbol: check
     exportedVia: namedScalarTypesRule
   - name: renameTraces
@@ -1539,7 +1530,6 @@ methods:
           resolved reference without a shadow or a hidden import, and an unresolved one
           (UNDEFINED_TYPE_REFERENCE's to report), report nothing here
         type: local
-    detail: full
     symbol: check
     exportedVia: typeRefScopeRule
   - name: typeGroups
@@ -1590,7 +1580,6 @@ methods:
         description: Nothing more to judge
         type: return
         outcome: findings reported
-    detail: full
     symbol: check
     exportedVia: typeGroupsRule
   - name: publicSurfaceShared
@@ -2026,7 +2015,6 @@ methods:
         description: Every loop through the bound project is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: projectUseCyclesRule
   - name: externalLinks
@@ -2171,9 +2159,8 @@ methods:
       - stepNumber: 4
         description: Continue with the next type
         type: local
-    detail: full
     symbol: check
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-05T16:54:46.406Z'
+updatedAt: '2026-12-07T18:27:37.094Z'

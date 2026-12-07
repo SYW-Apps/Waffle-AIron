@@ -277,7 +277,6 @@ methods:
         description: Answer one outcome per external handled, in declaration order
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: getExternalsStatus
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -403,7 +402,6 @@ methods:
         description: Answer one status per declared external, in declaration order
         type: return
         outcome: ExternalStatus[]
-    detail: full
   - name: listExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -429,7 +427,6 @@ methods:
         description: 'Answer the rows: the declared in declaration order, then the orphaned pins'
         type: return
         outcome: ExternalListing[]
-    detail: full
   - name: listPinnedExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -589,7 +586,6 @@ methods:
         description: 'Not a part: answer null'
         type: return
         outcome: 'null'
-    detail: full
   - name: pinParent
     narrative:
       - stepNumber: 1
@@ -647,7 +643,6 @@ methods:
         description: 'Answer one outcome, the parent''s: pinned, unchanged or unreachable'
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: prune
     narrative:
       - stepNumber: 1
@@ -668,7 +663,6 @@ methods:
         description: Answer whether any entry was dropped
         type: return
         outcome: whether the lock changed
-    detail: full
   - name: exportDesign
     narrative:
       - stepNumber: 1
@@ -881,7 +875,6 @@ methods:
         description: Answer the approved surfaces by alias
         type: return
         outcome: map<string, SurfaceSnapshot>
-    detail: full
   - name: memberStatuses
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -919,7 +912,6 @@ methods:
         description: Answer one status per member compared, in declaration order
         type: return
         outcome: list<ExternalStatus>
-    detail: full
   - name: lockedPacks
     narrative:
       - stepNumber: 1
@@ -1079,9 +1071,8 @@ methods:
         description: Answer the refused outcome
         type: return
         outcome: ProducerPin
-    detail: full
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-07T07:25:03.231Z'
+updatedAt: '2026-12-07T18:29:02.655Z'

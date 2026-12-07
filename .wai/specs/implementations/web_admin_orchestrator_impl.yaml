@@ -74,7 +74,6 @@ methods:
         description: Return the minted token
         type: return
         outcome: plaintext single-project MCP token (shown once)
-    detail: calls-only
   - name: revokeProjectToken
     narrative:
       - stepNumber: 1
@@ -84,7 +83,6 @@ methods:
         type: call
         targetComponent: identity_orchestrator
         targetMethod: revokeSelfToken
-    detail: calls-only
   - name: listMyTokens
     narrative:
       - stepNumber: 1
@@ -92,7 +90,6 @@ methods:
         type: call
         targetComponent: identity_orchestrator
         targetMethod: listSelfTokens
-    detail: calls-only
   - name: listRoles
     narrative:
       - stepNumber: 1
@@ -100,7 +97,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: listRoles
-    detail: calls-only
   - name: createRole
     narrative:
       - stepNumber: 1
@@ -110,7 +106,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: createRole
-    detail: calls-only
   - name: updateRole
     narrative:
       - stepNumber: 1
@@ -118,7 +113,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: updateRole
-    detail: calls-only
   - name: deleteRole
     narrative:
       - stepNumber: 1
@@ -126,7 +120,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: deleteRole
-    detail: calls-only
   - name: listAssignments
     narrative:
       - stepNumber: 1
@@ -136,7 +129,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: listAssignments
-    detail: calls-only
   - name: setAssignment
     narrative:
       - stepNumber: 1
@@ -144,7 +136,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: setAssignment
-    detail: calls-only
   - name: removeAssignment
     narrative:
       - stepNumber: 1
@@ -152,7 +143,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: removeAssignment
-    detail: calls-only
   - name: bindRole
     narrative:
       - stepNumber: 1
@@ -162,7 +152,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: bindRole
-    detail: calls-only
   - name: unbindRole
     narrative:
       - stepNumber: 1
@@ -172,7 +161,6 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: unbindRole
-    detail: calls-only
   - name: explainPermission
     narrative:
       - stepNumber: 1
@@ -182,10 +170,8 @@ methods:
         type: call
         targetComponent: permission_admin_orchestrator
         targetMethod: explain
-    detail: calls-only
-detail: calls-only
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-13T18:28:58.935Z'
-updatedAt: '2026-10-03T13:37:44.471Z'
+updatedAt: '2026-12-07T18:29:16.825Z'

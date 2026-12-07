@@ -40,7 +40,6 @@ methods:
         description: Return the organization units
         type: return
         outcome: organization units
-    detail: full
   - name: placeProject
     narrative:
       - stepNumber: 1
@@ -125,7 +124,6 @@ methods:
         description: Return once the project has been placed
         type: return
         outcome: project placed
-    detail: full
   - name: listSecretRefs
     narrative:
       - stepNumber: 1
@@ -151,7 +149,6 @@ methods:
         description: Return the secret ref names
         type: return
         outcome: configured secret ref names
-    detail: full
   - name: upsertOrganizationUnit
     narrative:
       - stepNumber: 1
@@ -223,7 +220,6 @@ methods:
         description: Return the stored organization unit
         type: return
         outcome: stored organization unit
-    detail: full
   - name: removeUnit
     narrative:
       - stepNumber: 1
@@ -462,7 +458,6 @@ methods:
           asked for it
         type: throw
         error: 'A disposition kind is required: migrate, alternative, absorb or cascade'
-    detail: full
   - name: setSecret
     narrative:
       - stepNumber: 1
@@ -510,8 +505,6 @@ methods:
         description: Done
         type: return
         outcome: secret stored
-    detail: full
-detail: full
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -526,4 +519,4 @@ lint:
         the pretence this allow exists instead of.
 status: complete
 createdAt: '2026-09-18T16:57:28.238Z'
-updatedAt: '2026-11-26T14:34:05.722Z'
+updatedAt: '2026-12-07T18:29:18.558Z'

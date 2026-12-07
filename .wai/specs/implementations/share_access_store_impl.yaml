@@ -21,7 +21,6 @@ methods:
       appends in different processes both survive.
     calls:
       - file_write_lock.run
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:06.104Z'
-updatedAt: '2026-10-23T22:21:22.429Z'
+updatedAt: '2026-12-07T18:28:42.407Z'

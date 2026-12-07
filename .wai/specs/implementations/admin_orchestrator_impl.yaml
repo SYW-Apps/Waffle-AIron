@@ -392,7 +392,6 @@ methods:
         description: Return the created project record
         type: return
         outcome: created project record
-    detail: full
   - name: destroyProject
     narrative:
       - stepNumber: 1
@@ -424,7 +423,6 @@ methods:
         description: Return once destroyed
         type: return
         outcome: destroyed
-    detail: full
   - name: enableGit
     narrative:
       - stepNumber: 1
@@ -875,7 +873,6 @@ methods:
         description: Return the lock record of the HostedLockOutcome the lock answered
         type: return
         outcome: lock record
-    detail: full
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-07T07:05:46.757Z'
+updatedAt: '2026-12-07T18:26:32.482Z'

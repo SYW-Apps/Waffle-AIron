@@ -47,7 +47,6 @@ methods:
     symbol: registryRemoveIdentityProvider
   - name: setExposurePolicy
     narrative: []
-    detail: intent
     intent: >-
       In one store update of exposure-policy.json, persist the supplied instance exposure policy
       wholesale and return the stored policy. No stamping - the exposure posture is a plain settings
@@ -55,7 +54,6 @@ methods:
     calls:
       - policy_store.updateExposurePolicy
     symbol: registrySetExposurePolicy
-detail: intent
 status: complete
 createdAt: '2026-07-09T20:47:44.803Z'
-updatedAt: '2026-10-24T11:33:06.796Z'
+updatedAt: '2026-12-07T18:28:07.258Z'

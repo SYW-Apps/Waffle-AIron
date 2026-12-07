@@ -352,7 +352,6 @@ methods:
         description: Return once the sweep completes
         type: return
         outcome: sweep completed
-detail: full
 status: complete
 createdAt: '2026-07-16T15:40:54.973Z'
-updatedAt: '2026-10-17T16:24:49.349Z'
+updatedAt: '2026-12-07T18:27:15.094Z'

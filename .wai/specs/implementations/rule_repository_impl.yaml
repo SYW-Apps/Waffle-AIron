@@ -42,7 +42,6 @@ methods:
         type: call
         targetComponent: rule_index
         targetMethod: specScopedRules
-detail: calls-only
 status: complete
 createdAt: '2026-07-14T19:17:53.253Z'
-updatedAt: '2026-09-15T00:29:33.211Z'
+updatedAt: '2026-12-07T18:28:36.320Z'
