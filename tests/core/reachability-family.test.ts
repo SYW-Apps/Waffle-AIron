@@ -255,7 +255,7 @@ describe('family_validator.checkReach (the family run)', () => {
 
 describe('approval_identity.compute and the network declaration', () => {
   const design: StateId = { algorithm: 'sha256-design-2', digest: 'abc123' } as StateId;
-  const gate = { projectType: 'backend', rules: { designDepth: 'narratives' } as never, composition: null };
+  const gate = { projectType: 'backend', rules: { designDepth: 'implementations' } as never, composition: null };
 
   it('digests a project that declares no network the same whether the key is absent, undefined or null', () => {
     const before = computeApprovalIdentity(design, [], gate).digest;

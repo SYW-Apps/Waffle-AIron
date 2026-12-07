@@ -390,6 +390,8 @@ const UNKNOWN_KEY_HINTS: Readonly<Record<string, string>> = {
   'subsystem.exports': 'A subsystem publishes through `publicInterfaces`.',
   'component.type': 'A component\'s stereotype is `componentType`.',
   'implementation.technologies': 'wairon 7 retired `technologies`: an implementation declares `reaches`, catalogue entry ids, and each external system is described once in the catalogue (.wai/catalogue). Run `wairon doctor --fix` to rewrite it.',
+  'implementation.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
+  'implementation.methods.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
   'implementation.symbol': 'A symbol names the code realizing ONE contract method: set it on that method (`methods[].symbol`).',
 };
 
@@ -2056,6 +2058,23 @@ export interface SaveSpecOptions {
    * lines per spec where the status flip alone is one.
    */
   preserveUpdatedAt?: boolean;
+  /**
+   * Interface writes only: the methods whose wire endpoint the caller states
+   * the removal of (an update that unsets it). A restatement that never
+   * mentions an endpoint keeps the stored one; a removal the caller asked for
+   * is never carried forward again.
+   */
+  removedEndpoints?: ReadonlySet<string>;
+}
+
+/** The methods that held a wire endpoint in `before` and hold none in `after`: the removals an update stated. */
+function removedEndpointsOf(before: Record<string, any>, after: Record<string, any>): ReadonlySet<string> {
+  const kept = new Map<string, boolean>((after.methods ?? []).map((m: any) => [m.name as string, m.endpoint !== undefined && m.endpoint !== null]));
+  const removed = new Set<string>();
+  for (const m of before.methods ?? []) {
+    if (m.endpoint !== undefined && m.endpoint !== null && kept.get(m.name) === false) removed.add(m.name);
+  }
+  return removed;
 }
 
 /**
@@ -3988,7 +4007,7 @@ export class SpecWorkspace {
     const keys = unknown.map((entry) => entry.slice(0, entry.indexOf(':')))
       .filter((key) => !TOLERATED_KEYS.has(key));
     if (keys.length === 0) return;
-    const hint = keys.map((key) => UNKNOWN_KEY_HINTS[`${kind}.${key}`]).filter(Boolean);
+    const hint = [...new Set(keys.map((key) => UNKNOWN_KEY_HINTS[`${kind}.${key.replace(/\[\d+\]/g, '')}`]).filter(Boolean))];
     this.loaderIssues.push({
       severity: 'warning',
       code: 'UNKNOWN_SPEC_KEY',
@@ -5600,11 +5619,12 @@ export class SpecWorkspace {
       if (!opts?.allowStatusDemotion && existing.status && (!spec.status || spec.status === 'draft')) {
         specToWrite.status = existing.status;
       }
-      // Preserve endpoint bindings for matching methods that don't carry their own.
+      // Preserve endpoint bindings for matching methods that don't carry their own,
+      // unless the caller stated the endpoint's removal.
       for (const m of specToWrite.methods) {
         if (m.endpoint) continue;
         const existingMethod = existing.methods.find(x => x.name === m.name);
-        if (existingMethod && existingMethod.endpoint) {
+        if (existingMethod && existingMethod.endpoint && !opts?.removedEndpoints?.has(m.name)) {
           m.endpoint = existingMethod.endpoint;
         }
       }
@@ -7152,6 +7172,31 @@ export class SpecWorkspace {
       return out;
     };
 
+    /**
+     * An in-place step edit that changes the description keeps every other field
+     * the stored step held and the delta did not restate: a step delta merges
+     * into the step that holds its number, so a restatement that moves content
+     * between numbers would otherwise keep a field written for different
+     * content, silently. The kept fields are named so the author can check them.
+     */
+    const noteKeptFields = (stored: any, deltaStep: any, merged: any, methodName: string): void => {
+      if (typeof deltaStep.description !== 'string' || deltaStep.description === stored.description) return;
+      if (merged?.type !== stored?.type) return; // a retype names what it dropped
+      const unset = new Set(Array.isArray(deltaStep.unset) ? deltaStep.unset : []);
+      const kept = Object.keys(stored).filter((key) =>
+        !['stepNumber', 'type', 'label', 'description'].includes(key)
+        && Object.prototype.hasOwnProperty.call(merged, key)
+        && stored[key] !== undefined && stored[key] !== null
+        && !(Array.isArray(stored[key]) && stored[key].length === 0)
+        && deltaStep[key] === undefined && !unset.has(key));
+      if (kept.length === 0) return;
+      notices.push(
+        `Narrative step ${stored.stepNumber} of "${methodName}" was edited in place: its description changed, and it kept `
+        + `${kept.join(', ')} from the stored step because the delta did not restate ${kept.length === 1 ? 'it' : 'them'}. `
+        + 'A step delta merges into the step that holds its number — if the content moved, restate or unset what no longer fits.',
+      );
+    };
+
     const mergeNarrative = (methodName: string, existingSteps: any[], deltaSteps: any[]): any[] => {
       let steps = [...existingSteps];
       const sortedDeltas = [...deltaSteps].sort((a, b) => a.stepNumber - b.stepNumber);
@@ -7307,6 +7352,7 @@ export class SpecWorkspace {
             const merged = withUnset(retargetByLabel(mergeElement(stored, cleanStep), cleanStep), deltaStep);
             // A rebuild copies only the fields the new type carries, so the pins ride over explicitly.
             const rebuilt = rebuildOnRetype(stored, rawStep, merged, methodName);
+            noteKeptFields(stored, rawStep, rebuilt, methodName);
             rebuilt[DELTA_JUMP_PINS] = cleanStep[DELTA_JUMP_PINS];
             steps[idx] = rebuilt;
           } else {
@@ -7825,6 +7871,7 @@ export class SpecWorkspace {
     // (e.g. reopening a completed spec to 'draft' for revision).
     const opts: SaveSpecOptions = {
       allowStatusDemotion: Object.prototype.hasOwnProperty.call(delta, 'status'),
+      ...(kind === 'interface' ? { removedEndpoints: removedEndpointsOf(storedBefore, mergedResult) } : {}),
     };
 
     notices.push(...this.saveOfKind(kind, mergedResult, opts));

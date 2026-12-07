@@ -224,8 +224,8 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
     // which ones it makes, and the walk takes exactly those edges. They stand
     // in for the steps, so they count wherever a call step would — including
     // the boot-graph walk, where an explicit call is an invocation whatever
-    // its detail dial. There is no fallback behind them: a collaborator the
-    // method does not name is NOT reached, so a lower detail dial no longer
+    // its depth. There is no fallback behind them: a collaborator the
+    // method does not name is NOT reached, so a method with no steps no longer
     // vouches for everything its component declares.
     for (const ref of methodImpl.calls ?? []) {
       const parsed = parseDeclaredCall(ref);

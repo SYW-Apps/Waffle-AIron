@@ -17,10 +17,11 @@ function gatherKnownIssueCodes(extensions: LoadedExtensions = emptyExtensions())
 }
 
 // ---------------------------------------------------------------------------
-// designDepth — teams choose how deep they design (components | interfaces |
-// implementations | narratives). Expectation checks below the effective depth
-// are gated; SOUNDNESS of whatever is authored always applies. Default stays
-// narratives (full depth) — shallowness is a choice, never the default.
+// designDepth — where a scope's design is held to stop because it is designed
+// elsewhere on purpose (components | interfaces | implementations). Expectation
+// checks below the effective depth are gated; SOUNDNESS of whatever is
+// authored always applies. Default is implementations; how deep a method is
+// designed is read from what is written, never from this value.
 // ---------------------------------------------------------------------------
 
 function createTempProject(projectRules: Record<string, unknown> = {}) {
@@ -94,7 +95,7 @@ function interfacesOnlyTree(proj: ReturnType<typeof createTempProject>, sub = 's
 }
 
 describe('designDepth gates expectation checks', () => {
-  it('default (narratives): an interfaces-only tree trips deeper expectations', () => {
+  it('default (implementations): an interfaces-only tree trips deeper expectations', () => {
     const proj = createTempProject();
     interfacesOnlyTree(proj);
     proj.activate();
@@ -110,7 +111,7 @@ describe('designDepth gates expectation checks', () => {
     proj.activate();
     try {
       const found = codes(validateProject({ rules: RulesConfigSchema.parse({ designDepth: 'interfaces' }) }));
-      for (const gated of ['UNUSED_METHOD', 'UNUSED_COMPONENT', 'MISSING_NARRATIVE', 'MISSING_SOURCE_PATH', 'MISSING_IMPLEMENTATION_METHOD', 'INTENT_FLOOR']) {
+      for (const gated of ['UNUSED_METHOD', 'UNUSED_COMPONENT', 'MISSING_SOURCE_PATH', 'MISSING_IMPLEMENTATION_METHOD', 'INTENT_FLOOR']) {
         expect(found).not.toContain(gated);
       }
     } finally { proj.cleanup(); }
@@ -135,7 +136,7 @@ describe('designDepth gates expectation checks', () => {
   it('subsystem override beats the project default in both directions', () => {
     const proj = createTempProject();
     interfacesOnlyTree(proj, 'shallow');
-    interfacesOnlyTree(proj, 'deep', 'designDepth: narratives');
+    interfacesOnlyTree(proj, 'deep', 'designDepth: implementations');
     proj.activate();
     try {
       const issues = validateProject({ rules: RulesConfigSchema.parse({ designDepth: 'interfaces' }) })
@@ -189,8 +190,8 @@ describe('designDepth gates expectation checks', () => {
       knownIssueCodes: gatherKnownIssueCodes(ext),
       issues,
     });
-    // Pack-profile depth (interfaces) gates the narrative-level expectation…
-    ctx.addIssue('warning', 'MISSING_NARRATIVE', 'gated?', 'orch-a');
+    // Pack-profile depth (interfaces) gates the implementation-level expectation…
+    ctx.addIssue('warning', 'UNUSED_COMPONENT', 'gated?', 'orch-a');
     expect(issues).toHaveLength(0);
     // …while ungated codes still pass through.
     ctx.addIssue('warning', 'UNOWNED_STORE', 'not gated', 'orch-a');
@@ -205,14 +206,14 @@ describe('designDepth gates expectation checks', () => {
       interfaces: [],
       implementations: [],
       types: [],
-      rules: RulesConfigSchema.parse({ designDepth: 'narratives' }),
+      rules: RulesConfigSchema.parse({ designDepth: 'implementations' }),
       projectType: 'backend',
       extensions: ext,
       roundTripIssues: [],
       knownIssueCodes: gatherKnownIssueCodes(ext),
       issues: issues2,
     });
-    ctx2.addIssue('warning', 'MISSING_NARRATIVE', 'not gated at explicit narratives depth', 'orch-a');
+    ctx2.addIssue('warning', 'UNUSED_COMPONENT', 'not gated at explicit implementations depth', 'orch-a');
     expect(issues2).toHaveLength(1);
   });
 

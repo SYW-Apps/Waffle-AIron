@@ -19,7 +19,7 @@ import {
   DESIGN_FORMAT,
   DESIGN_FORMAT_VERSION,
   canonicalTypeText,
-  effectiveDetail,
+  statesCalls,
   effectiveProjectId,
   parseTypeExpression,
   qualifiedTypeId,
@@ -458,12 +458,10 @@ function implementationSection(
   keys: KeyTable,
 ): DesignImplementation {
   const methods: DesignMethodBody[] = impl.methods.map((m) => {
-    const resolved = effectiveDetail(m, impl, component);
     return {
       method: `${impl.contract}.${m.name}`,
-      detail: resolved.level,
-      // Stated detail is binding; unstated, the level is the component type's default and what the method calls beyond its narrative is open.
-      detailStated: resolved.explicit || (m.calls?.length ?? 0) > 0,
+      // Written steps or declared calls bind: they are the whole list. With neither the method is open.
+      binding: statesCalls(m),
       ...(m.intent !== undefined ? { intent: m.intent } : {}),
       calls: (m.calls ?? []).map((c) => callKey(c, keys)),
       narrative: m.narrative.map((s) => stepWithKeys(s, keys)),

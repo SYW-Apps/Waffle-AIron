@@ -4,7 +4,6 @@ import {
   defaultConformanceTier,
   languageOfSourcePath,
   pathKey,
-  statesCalls,
   type CallClaim,
 } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
@@ -34,8 +33,8 @@ import {
 //             must catch it (CALL_NOT_CAUGHT);
 //   awaited   a step not marked detach finishes before the next step, so a
 //             call that completes later must be waited for (CALL_NOT_AWAITED,
-//             or the notice OPEN_CALL_NOT_AWAITED where the method does not
-//             state its detail and the design leaves open whether it waits).
+//             a call step exists only in a written narrative, and a written
+//             narrative is the whole flow).
 //
 // It reads only the call sites WRITTEN in the method's own function and landing
 // on the claim's target — a call reached through a helper is not judged, nor a
@@ -54,7 +53,7 @@ export const callMannerConformanceRule: SddRule = {
   name: 'call-manner-conformance',
   judges: 'code',
   description:
-    "Code-to-narrative for HOW a call runs, where the narrative says it: a narrative call step and the call realizing it agree on whether the method waits for the call and whether an error the call raises is caught. A step marked detach is fire-and-forget, so the code must not wait for the call; a step the narrative does not mark detach finishes before the next step, so where the call is proven to complete later the code must wait for it; and a step that names catches of its own, or lies inside the body of a try step that catches, says its error is caught, so the code must catch it. Read for the call sites call-conformance matched to the claim, at exact grade (or where a Python or Rust file's reading records manner), and only for sites written directly in the method's own function: a call reached through a helper the method calls is not judged, nor is a site whose landing is not settled, a target that plans no code or lives in another project, a dispatch step (which names no call site), or a method whose conformance dial is off (its own, else its implementation's). A step whose manner the narrative states — marked detach, or caught — whose call is reached only through a helper the method calls, whose target plans no code yet, whose method's file is read without manner, or whose call by the target's name lands on no file the reading resolves (a Rust `use` path is not resolved to a file), is not judged either, and that is said rather than left silent: the notice CALL_MANNER_UNJUDGED names the step and why, so a pass is never read as a judged one (a call into another project is CALL_TARGET_UNJUDGED's to say, and a call the code does not make at all is call-conformance's CALL_STEP_UNREALIZED). Where a claim has several realizing sites, or one shape is written several times, only what every writing agrees on is reported. A detach step whose call every writing waits for is DETACHED_CALL_AWAITED; a caught step whose call no writing catches is CALL_NOT_CAUGHT. A step not marked detach whose target's realizing function completes later (source_file_facts.asyncFunctions) and whose call no writing waits for is CALL_NOT_AWAITED when the method states its detail (full or calls-only, its own or its implementation's: the narrative is then the whole flow), and the notice OPEN_CALL_NOT_AWAITED when it does not — the design then leaves open whether the method waits, and the notice says so without failing the gate. A try the code adds around a call the narrative does not catch, and a call the code waits for that the narrative does not mark, are open routes and never reported.",
+    "Code-to-narrative for HOW a call runs, where the narrative says it: a narrative call step and the call realizing it agree on whether the method waits for the call and whether an error the call raises is caught. A step marked detach is fire-and-forget, so the code must not wait for the call; a step the narrative does not mark detach finishes before the next step, so where the call is proven to complete later the code must wait for it; and a step that names catches of its own, or lies inside the body of a try step that catches, says its error is caught, so the code must catch it. Read for the call sites call-conformance matched to the claim, at exact grade (or where a Python or Rust file's reading records manner), and only for sites written directly in the method's own function: a call reached through a helper the method calls is not judged, nor is a site whose landing is not settled, a target that plans no code or lives in another project, a dispatch step (which names no call site), or a method whose conformance dial is off (its own, else its implementation's). A step whose manner the narrative states — marked detach, or caught — whose call is reached only through a helper the method calls, whose target plans no code yet, whose method's file is read without manner, or whose call by the target's name lands on no file the reading resolves (a Rust `use` path is not resolved to a file), is not judged either, and that is said rather than left silent: the notice CALL_MANNER_UNJUDGED names the step and why, so a pass is never read as a judged one (a call into another project is CALL_TARGET_UNJUDGED's to say, and a call the code does not make at all is call-conformance's CALL_STEP_UNREALIZED). Where a claim has several realizing sites, or one shape is written several times, only what every writing agrees on is reported. A detach step whose call every writing waits for is DETACHED_CALL_AWAITED; a caught step whose call no writing catches is CALL_NOT_CAUGHT. A step not marked detach whose target's realizing function completes later (source_file_facts.asyncFunctions) and whose call no writing waits for is CALL_NOT_AWAITED: a call step exists only in a written narrative, and a written narrative is the whole flow. A try the code adds around a call the narrative does not catch, and a call the code waits for that the narrative does not mark, are open routes and never reported.",
   codes: [
     {
       code: 'DETACHED_CALL_AWAITED',
@@ -71,13 +70,8 @@ export const callMannerConformanceRule: SddRule = {
     {
       code: 'CALL_NOT_AWAITED',
       defaultSeverity: 'warning',
-      summary: 'A call step not marked detach, in a method that states its detail, is realized by a call that completes later and that the code never waits for, so the next step can run before the call finishes',
+      summary: 'A call step not marked detach is realized by a call that completes later and that the code never waits for, so the next step can run before the call finishes',
       carryable: true,
-    },
-    {
-      code: 'OPEN_CALL_NOT_AWAITED',
-      defaultSeverity: 'notice',
-      summary: 'A call step not marked detach, in a method that leaves its detail open, is realized by a call that completes later and that the code never waits for: the design leaves open whether the method waits, and this says the code does not',
     },
     {
       code: 'CALL_MANNER_UNJUDGED',
@@ -120,7 +114,6 @@ export const callMannerConformanceRule: SddRule = {
       const own = noManner ? undefined : bodySitesOf(facts, fnSymbol, method.exportedVia);
       if (!noManner && !own) continue;
       const sites = own ? own.sites.filter(s => pathKey(s.from ?? here) === here) : [];
-      const stated = statesCalls(method, impl, component);
 
       // ---- 2. for each claim ----
       for (const claim of claims as (CallClaim & { step: number })[]) {
@@ -193,11 +186,7 @@ export const callMannerConformanceRule: SddRule = {
         }
         // ---- 7. awaited: the code must wait where the call completes later ----
         if (!claim.detach && matched.every(s => s.awaited === undefined) && completesLater(target)) {
-          if (stated) {
-            report('warning', 'CALL_NOT_AWAITED', 'the step is not marked detach, so the next step follows it, but the target completes later (async) and the code never waits for the call. Await it, or mark the step detach if the method goes on without it.');
-          } else {
-            report('notice', 'OPEN_CALL_NOT_AWAITED', 'the target completes later (async) and the code never waits for the call, while the method leaves its detail open, so the design does not say whether it waits. State the method\'s detail and mark the step detach, or await the call.');
-          }
+          report('warning', 'CALL_NOT_AWAITED', 'the step is not marked detach, so the next step follows it, but the target completes later (async) and the code never waits for the call. Await it, or mark the step detach if the method goes on without it.');
         }
       }
     }

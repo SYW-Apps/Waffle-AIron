@@ -7,8 +7,8 @@ import type { SddRule } from '../types.js';
 // a non-call step, or a call that leaves the pattern means the facade contains
 // logic, and logic belongs inside a member (Registry/Index/Query/Store). Scoped
 // to the Repository, the backend pattern whose facade semantics §7 defines;
-// methods without an authored narrative are the detail dial's business, not
-// this rule's.
+// methods without an authored narrative are not judged: where a design stops
+// above its steps is its author's choice.
 // ---------------------------------------------------------------------------
 
 export const facadeForwardingRule: SddRule = {

@@ -2528,7 +2528,7 @@ function unholdable(field: string, value: string): string | null {
     return registered ? null : `projectType ${value} not stamped on {ids}: not a subsystem profile (a project kind, or no built-in profile or loaded pack registers it)`;
   }
   if (field === 'designDepth' && !DesignDepthSchema.safeParse(value).success) {
-    return `designDepth ${value} not stamped on {ids}: not a design depth (components | interfaces | implementations | narratives)`;
+    return `designDepth ${value} not stamped on {ids}: not a design depth (components | interfaces | implementations)`;
   }
   return null;
 }

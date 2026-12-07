@@ -406,10 +406,9 @@ describe('briefs carry a code write fence, and every component has a brief witho
     ].join('\n'));
     proj.writeSpec('implementation', 'billing_impl', [
       'id: billing_impl', 'name: Billing', 'description: d', 'contract: ibilling', 'sourcePath: src/alpha/billing.ts', 'methods:',
-      '  - name: charge', '    detail: full', '    narrative:',
+      '  - name: charge', '    narrative:',
       '      - stepNumber: 1', '        type: call', '        description: Post the charge', '        targetComponent: ledger', '        targetMethod: post',
-      '  - name: refund', '    narrative:',
-      '      - stepNumber: 1', '        type: call', '        description: Reverse the charge', '        targetComponent: ledger', '        targetMethod: reverse',
+      '  - name: refund', '    intent: Reverses the charge on the ledger and records the refund, failing when the order was never charged.',
     ].join('\n'));
     for (const id of ['ledger', 'audit']) {
       proj.writeSpec('component', id, `id: ${id}\nname: ${id}\ndescription: d\nsubsystem: alpha\ncomponentType: Orchestrator`);
@@ -418,10 +417,10 @@ describe('briefs carry a code write fence, and every component has a brief witho
     try {
       const brief = composeAgentBrief('billing');
       expect(brief.instructions).toContain('## What the design fixes and what it leaves open');
-      // Stated detail: binding.
+      // Written steps: binding.
       expect(brief.instructions).toContain('- `billing.charge`: binding — make exactly the calls its narrative name (ledger).');
-      // Unstated: the narrative's collaborators, and every other one the component depends on, open.
-      expect(brief.instructions).toContain('- `billing.refund`: open — its narrative names ledger; it may also call audit');
+      // Neither steps nor declared calls: open, every collaborator the component depends on is a route.
+      expect(brief.instructions).toContain('- `billing.refund`: open — it has no steps and declares no calls; it may call ledger, audit');
     } finally { proj.cleanup(); }
   });
 

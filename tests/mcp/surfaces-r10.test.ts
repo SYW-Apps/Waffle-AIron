@@ -81,7 +81,7 @@ function dashboard(): FixtureTree {
     subsystems: [{ id: 'board', description: 'The board.' }],
     components: [{ id: 'stats_client', componentType: 'Adapter', description: 'Reads the stats over HTTP.', dependsOn: ['linkshort::stats_api'], invokedBy: { kind: 'runtime', caller: 'The board refresh timer the composition root registers' } }],
     interfaces: [{ id: 'istats_client', component: 'stats_client', methods: [{ name: 'refresh', description: 'Refresh one code.', params: [{ name: 'code', type: 'string' }], returns: 'int', effect: 'io' }] }],
-    implementations: [{ id: 'stats_client_impl', contract: 'istats_client', methods: [{ name: 'refresh', detail: 'intent', intent: 'Reads the stats of one code.', calls: ['linkshort::stats_api.getStats'] }] }],
+    implementations: [{ id: 'stats_client_impl', contract: 'istats_client', methods: [{ name: 'refresh', intent: 'Reads the stats of one code.', calls: ['linkshort::stats_api.getStats'] }] }],
   };
 }
 

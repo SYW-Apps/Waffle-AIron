@@ -922,11 +922,10 @@ function codeFenceOf(record: AgentRecord): string[] | null {
 
 /**
  * The brief's account of what the design fixes and what it leaves open, one
- * line per method this agent implements. Stated detail is binding: the code
- * makes exactly the calls the narrative or declared calls name. Unstated, the
- * narrative says what the design says, and every other collaborator the
- * component depends on is a route the design allows without saying the
- * method takes it: open, never assumed — used only as the method needs, and
+ * line per method this agent implements. A method with written steps or
+ * declared calls is binding: the code makes exactly the calls they name. One
+ * with neither is open: every collaborator the component depends on is a
+ * route the design allows without saying the method takes it, never assumed — used only as the method needs, and
  * named in the report. Null when the agent implements no method.
  */
 function detailSection(record: AgentRecord): string | null {
@@ -940,23 +939,22 @@ function detailSection(record: AgentRecord): string | null {
     for (const method of impl.methods) {
       const named = [...new Set(callClaims(method).map((c) => c.component))];
       const where = `\`${component.id}.${method.name}\``;
-      if (statesCalls(method, impl, component)) {
+      if (statesCalls(method)) {
         const list = method.narrative.length > 0 ? 'narrative' : 'declared calls';
         lines.push(`- ${where}: binding — make exactly the calls its ${list} name${named.length > 0 ? ` (${named.join(', ')})` : ''}.`);
         continue;
       }
-      const open = component.dependsOn.filter((dep) => !named.includes(dep));
-      const says = named.length > 0 ? `its narrative names ${named.join(', ')}` : 'its narrative names no collaborator';
+      const open = component.dependsOn;
       lines.push(open.length > 0
-        ? `- ${where}: open — ${says}; it may also call ${open.join(', ')}, which the design allows without saying this method does.`
-        : `- ${where}: open — ${says}, every collaborator its component depends on.`);
+        ? `- ${where}: open — it has no steps and declares no calls; it may call ${open.join(', ')}, which the design allows without saying this method does.`
+        : `- ${where}: open — it has no steps and declares no calls, and its component depends on no collaborator.`);
     }
   }
   if (lines.length === 0) return null;
   return [
     '## What the design fixes and what it leaves open',
     '',
-    'Where a method states its detail (or declares its calls) its calls are binding: the narrative is the whole list, and a call it leaves out fails `validate --ci` (UNNARRATED_CALL). Where it does not, the design is open: take an open route only as the method needs it, and name every one you use in your report — `validate` shows each as OPEN_ROUTE_CALL.',
+    'Where a method has written steps (or declares its calls) its calls are binding: they are the whole list, and a call they leave out fails `validate --ci` (UNNARRATED_CALL). Where it has neither, the method is open: take an open route only as the method needs it, and name every one you use in your report — `validate` shows each as OPEN_ROUTE_CALL.',
     '',
     ...lines,
     '',

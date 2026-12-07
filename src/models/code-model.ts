@@ -572,7 +572,7 @@ export interface SourceFileFacts {
    * Cyclomatic complexity per named function-like (function/method/accessor
    * declarations, and function/arrow initializers of named slots). EXACT grade
    * only — lower grades omit the map rather than guess. Same-named functions
-   * in one file record their maximum. Fuel for the detail-sufficiency lint.
+   * in one file record their maximum. Fuel for the open-complexity lint.
    */
   functionComplexity?: Record<string, number>;
   /**

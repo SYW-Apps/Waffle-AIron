@@ -407,9 +407,8 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
   let statedMethods = 0;
   let openMethods = 0;
   for (const impl of implementations) {
-    const component = components.find((c) => c.id === interfaces.find((i) => i.id === impl.contract)?.component);
     for (const method of impl.methods) {
-      if (statesCalls(method, impl, component)) statedMethods++;
+      if (statesCalls(method)) statedMethods++;
       else openMethods++;
     }
   }

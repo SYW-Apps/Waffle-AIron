@@ -23,15 +23,15 @@ You must read, respect, and update `.wai/phased_design.md` (specifically Stage 5
 1. **Identify Intent**:
    - Ask the user for the high-level intent, signature, and contract of the method.
    - **Cite the code, never a comment**: when the method already exists, a doc comment is an index to where to look, not evidence of what it does. Read the function before you write what it does into a step.
-2. **Choose the detail level FIRST** (the narrative detail dial):
-   <!-- slot: detail replaceable -->
-   - `full` — a step-by-step narrative, with flow structure where the logic branches. Default for Orchestrators, Supervisors, Actors, and patterns.
-   - `calls-only` — only the cross-component `call` choreography. Default for Portals, Observers, and Adapters (boundary pass-throughs: real logic belongs in the Orchestrator they forward to — if a Portal method needs branching, that is a smell).
-   - `intent` — no steps; instead write an `intent` paragraph stating what the method does and how it fails. Default for Stores, Indexes, Queries, and Registries. The validator enforces an intent floor: placeholder-thin prose is rejected.
+2. **Walk the design ladder** (how far down the design goes is read from what is written, never recorded):
+   <!-- slot: depth replaceable -->
+   - Design runs top-down, and each level states an intent before the next level works it out: the component's responsibility (L2), the contract methods that responsibility needs (L3), the method's `intent` where the contract leaves the how open (L4), then the steps (L5). Each step serves the method's intent.
+   - The default is the whole ladder: write steps for every method unless the human stops the design above them. Stopping is legal at any level below the contract, and it is not recorded: the tree shows where the design stopped.
    <!-- /slot -->
-   - **A method with no steps declares the calls it makes** (`calls`, one `<component>.<method>` per entry). The narrative graph walk takes exactly those edges and no others, so an `intent` method that reaches a collaborator MUST name it — the detail dial does not vouch for a component's `dependsOn`/`owns`, and an undeclared collaborator is reported `UNUSED_COMPONENT`/`UNUSED_METHOD`. Each entry is checked like a call step (the component resolves, this component declares it, the method is on its contract). Refused beside a non-empty narrative — write the call step there instead.
-   - Omit `detail` when the stereotype default already matches; declare it (per method or spec-level) only to override. Levels are floors — extra detail is never penalized.
-3. **Draft Narrative Steps** (for `full` / `calls-only`):
+   - **Written steps are binding.** A method with steps is designed by them: the steps are the whole list of what it calls, so a call its code makes into another component's contract that no step names is `UNNARRATED_CALL`. Write one step per call, Portals and Adapters included (a boundary method's narrative is usually short; real logic belongs in the Orchestrator it forwards to — a Portal method that needs branching is a smell).
+   - **A method with no steps may declare the calls it makes** (`calls`, one `<component>.<method>` per entry). Declared calls are binding too: they are the whole list. The narrative graph walk takes exactly those edges and no others, so a method without steps that reaches a collaborator MUST name it, or the collaborator is reported `UNUSED_COMPONENT`/`UNUSED_METHOD`. Each entry is checked like a call step (the component resolves, this component declares it, the method is on its contract). Refused beside a non-empty narrative — write the call step there instead.
+   - **A method with neither is open.** It states what it does and how it fails in its `intent` (or its L3 description): `INTENT_FLOOR` rejects placeholder-thin prose. Its calls to collaborators its component depends on are `OPEN_ROUTE_CALL` notices, so every route is seen, and complex code behind it is `UNNARRATED_COMPLEXITY`: the signal to go back and write its steps. If leaving a method open is a deliberate choice, say why in its `intent`.
+3. **Draft Narrative Steps**:
    - Narratives are a FLAT ordered list; the order mimics the code lines. Flow structure jumps by step number — blocks are just skipped regions.
    - Step types:
      - `local`: internal logic (calculations, state mapping).

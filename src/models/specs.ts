@@ -523,7 +523,7 @@ export const SubsystemSpecSchema = z.object({
    * Expectation checks below the depth are gated; soundness of authored
    * content never is.
    */
-  designDepth: z.enum(['components', 'interfaces', 'implementations', 'narratives']).optional(),
+  designDepth: z.enum(['components', 'interfaces', 'implementations']).optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
@@ -848,24 +848,6 @@ export type ComponentSpec = z.infer<typeof ComponentSpecSchema>;
  */
 export function defaultConformanceTier(component?: Pick<ComponentSpec, 'componentType'>): ConformanceTier {
   return component?.componentType === 'Portal' ? 'anchored' : 'declared';
-}
-
-/**
- * component_spec.defaultNarrativeDetail — the narrative detail the component's
- * methods get when neither the method nor its implementation sets one:
- * calls-only for Portals, Observers and Adapters (boundary pass-throughs);
- * intent for Stores, Indexes, Queries and Registries (a contract paragraph, not
- * choreography); full otherwise, and full when the component does not resolve.
- */
-export function defaultNarrativeDetail(component?: Pick<ComponentSpec, 'componentType'>): NarrativeDetail {
-  const componentType = component?.componentType;
-  if (componentType === 'Portal' || componentType === 'Observer' || componentType === 'Adapter') {
-    return 'calls-only';
-  }
-  if (componentType === 'Store' || componentType === 'Index' || componentType === 'Query' || componentType === 'Registry') {
-    return 'intent';
-  }
-  return 'full';
 }
 
 /**
@@ -1415,17 +1397,8 @@ export type NarrativeStep = z.infer<typeof NarrativeStepSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * The narrative detail dial — declared per method (or per spec as a default),
- * IN the implementation spec. Absent = the component stereotype's default
- * (Portal/Observer/Adapter → calls-only, Store/Index/Query/Registry → intent,
- * everything else → full). Levels are floors, not ceilings.
- */
-export const NarrativeDetailSchema = z.enum(['full', 'calls-only', 'intent']);
-export type NarrativeDetail = z.infer<typeof NarrativeDetailSchema>;
-
-/**
  * The conformance dial — declared per method (or per spec as a
- * default), mirroring the narrative detail dial. Absent = the component
+ * default). Absent = the component
  * stereotype's default (Portal → anchored, everything else → declared).
  * `declared` requires a declaration-tier anchor for each contract method in
  * the sourcePath file; `anchored` also accepts exact string-literal
@@ -1445,11 +1418,9 @@ export const MethodImplementationSchema = z.object({
    */
   sourcePath: z.string().optional(),
   narrative: z.array(NarrativeStepSchema).default([]), // Level 5 Narrative
-  /** Detail level for THIS method (overrides the spec-level default). */
-  detail: NarrativeDetailSchema.optional(),
   /**
-   * Behavioral specification as prose — the narrative substitute at
-   * detail: intent. Subject to the INTENT_FLOOR check: non-trivial, and
+   * Behavioral specification as prose — the narrative substitute of an
+   * open method (one with neither steps nor declared calls). Subject to the INTENT_FLOOR check: non-trivial, and
    * failure behavior stated here or in the contract's guarantees.
    */
   intent: z.string().optional(),
@@ -1461,7 +1432,7 @@ export const MethodImplementationSchema = z.object({
    * The mirror of the contract's `invokedBy`: that declares the caller
    * OUTSIDE the modeled graph, this declares the callees INSIDE it. It lives
    * here and not on the L3 method because what a method CALLS is a property
-   * of the realization — the detail dial that hides the steps is here, and two
+   * of the realization — the absence of steps it stands in for is here, and two
    * implementations of one contract may reach different collaborators —
    * whereas an external caller is a fact about the contract's role that must
    * hold for every realization.
@@ -1473,7 +1444,7 @@ export const MethodImplementationSchema = z.object({
    *
    * The narrative graph walk takes exactly these edges for a method with no
    * narrative, and NOTHING else: an undeclared collaborator is not reached,
-   * so a lower detail dial no longer vouches for everything the component
+   * so a method with no steps no longer vouches for everything the component
    * declares. Each entry gets the same target validation a `call` step gets
    * (the component resolves, the caller declares it, the method is on its
    * contract) AND the same code↔spec reading (call-conformance, both
@@ -1596,19 +1567,12 @@ export function callClaims(method: Pick<MethodImplementation, 'narrative' | 'cal
 
 /**
  * method_implementation.statesCalls — whether the method states what it calls:
- * declared calls, or a narrative whose detail, stated on the method or its
- * implementation, is call-level (full or calls-only). Stated, its claims are
- * binding — the whole list; unstated, every other route the component's
- * dependsOn allows is open, never assumed.
+ * written narrative steps, or declared calls. Stated, its claims are binding —
+ * the whole list; with neither, the method is open and every route the
+ * component's dependsOn allows is open, never assumed.
  */
-export function statesCalls(
-  method: Pick<MethodImplementation, 'detail' | 'narrative' | 'calls'>,
-  implementation: Pick<ImplementationSpec, 'detail'>,
-  component?: Pick<ComponentSpec, 'componentType'>,
-): boolean {
-  if ((method.calls?.length ?? 0) > 0) return true;
-  const detail = effectiveDetail(method, implementation, component);
-  return detail.explicit && detail.level !== 'intent' && (method.narrative ?? []).length > 0;
+export function statesCalls(method: Pick<MethodImplementation, 'narrative' | 'calls'>): boolean {
+  return (method.narrative ?? []).length > 0 || (method.calls?.length ?? 0) > 0;
 }
 
 /** How a finding points at a claim: its step, or the declared call. */
@@ -1694,8 +1658,6 @@ export const ImplementationSpecSchema = z.object({
       });
     });
   }),
-  /** Spec-level narrative detail default for all methods (each may override). */
-  detail: NarrativeDetailSchema.optional(),
   /** Spec-level conformance tier default (each method may override). */
   conformance: ConformanceTierSchema.optional(),
   /** The rename trace (see PreviousIdsSchema). */
@@ -1721,33 +1683,6 @@ export function methodSourceFile(
   implementationSourcePath?: string,
 ): string | undefined {
   return method.sourcePath || implementationSourcePath || undefined;
-}
-
-/**
- * The narrative detail a method is held to (resolved_detail), and whether the
- * method or its implementation set it rather than it defaulting from the
- * component's type.
- */
-export interface ResolvedDetail {
-  level: NarrativeDetail;
-  /** True when declared on the method or its implementation (as opposed to the component type's default). */
-  explicit: boolean;
-}
-
-/**
- * method_implementation.effectiveDetail — the narrative detail this method is
- * held to: its own detail, else the implementation's, else the component's
- * default (component_spec.defaultNarrativeDetail); explicit when either of the
- * first two set it.
- */
-export function effectiveDetail(
-  method: Pick<MethodImplementation, 'detail'>,
-  implementation: Pick<ImplementationSpec, 'detail'>,
-  component?: Pick<ComponentSpec, 'componentType'>,
-): ResolvedDetail {
-  if (method.detail) return { level: method.detail, explicit: true };
-  if (implementation.detail) return { level: implementation.detail, explicit: true };
-  return { level: defaultNarrativeDetail(component), explicit: false };
 }
 
 /**
@@ -2093,12 +2028,12 @@ export const DESIGN_VIEW_FIELDS = {
   implementation: {
     linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'conformance', 'createdAt', 'updatedAt'],
     readiness: ['status'],
-    design: ['id', 'name', 'description', 'contract', 'reaches', 'methods', 'detail', 'previousIds', 'lint', 'ext'],
+    design: ['id', 'name', 'description', 'contract', 'reaches', 'methods', 'previousIds', 'lint', 'ext'],
   },
   implementationMethod: {
     linkage: ['sourcePath', 'symbol', 'exportedVia', 'conformance'],
     readiness: [],
-    design: ['name', 'narrative', 'detail', 'intent', 'calls', 'ext'],
+    design: ['name', 'narrative', 'intent', 'calls', 'ext'],
   },
   type: {
     linkage: ['sourcePath', 'symbol', 'createdAt', 'updatedAt'],
@@ -2162,7 +2097,7 @@ function eachOf<T>(items: T, project: (item: unknown) => unknown): T {
  * its own sourcePath, simPath, injectedParams and conformance tier, each
  * method's sourcePath, symbol, exportedVia and conformance tier, and the
  * readiness (status) and the timestamps left out. Everything else — the
- * contract, reaches, the detail dial, each method's narrative, intent and
+ * contract, reaches, each method's narrative, intent and
  * calls, the rename trace, lint, ext — stays. Pure: a sourcePath added, moved
  * or removed, or a status promoted, never changes it. Reads a stored (raw)
  * spec as readily as a loaded one.

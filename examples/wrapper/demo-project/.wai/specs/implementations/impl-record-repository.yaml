@@ -5,7 +5,6 @@ contract: irecord-repository
 methods:
   - name: get
     narrative: []
-    detail: intent
     intent: >-
       Resolves the record through the store by id; returns an empty record marker when the id is
       unknown rather than failing.
@@ -13,7 +12,6 @@ methods:
       - record-store.readRow
   - name: save
     narrative: []
-    detail: intent
     intent: >-
       Writes the record through the store, overwriting an existing row with the same id; storage
       failures surface to the caller unchanged.

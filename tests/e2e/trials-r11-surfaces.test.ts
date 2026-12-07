@@ -74,7 +74,7 @@ function routePlanner(): FixtureTree {
     subsystems: [{ id: 'routing', description: 'Routing.' }],
     components: [{ id: 'stop_sequencer', componentType: 'Orchestrator', description: 'Orders stops by distance.', dependsOn: ['geo::distance'], invokedBy: { kind: 'runtime', caller: 'The planning job the composition root schedules' } }],
     interfaces: [{ id: 'istop_sequencer', component: 'stop_sequencer', methods: [{ name: 'sequence', description: 'Order the stops.', params: [{ name: 'stops', type: 'list<geo::coordinate>' }], returns: 'list<geo::coordinate>', effect: 'none' }] }],
-    implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', methods: [{ name: 'sequence', detail: 'intent', intent: 'Orders the stops nearest-first by their haversine distance from the depot; an empty list answers empty.', calls: ['geo::distance.haversine_distance'] }] }],
+    implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', methods: [{ name: 'sequence', intent: 'Orders the stops nearest-first by their haversine distance from the depot; an empty list answers empty.', calls: ['geo::distance.haversine_distance'] }] }],
   };
 }
 
@@ -205,7 +205,7 @@ function reminders(): FixtureTree {
     subsystems: [{ id: 'mail', description: 'Mail.' }],
     components: [{ id: 'email_adapter', componentType: 'Adapter', description: 'Sends reminders and records them upstream.', dependsOn: ['legacy::habit_portal'], invokedBy: { kind: 'runtime', caller: 'The reminder job the composition root schedules' } }],
     interfaces: [{ id: 'iemail_adapter', component: 'email_adapter', methods: [{ name: 'send', description: 'Send one reminder.', params: [{ name: 'habitId', type: 'string' }], returns: 'void', effect: 'io' }] }],
-    implementations: [{ id: 'email_adapter_impl', contract: 'iemail_adapter', methods: [{ name: 'send', detail: 'intent', intent: 'Sends the reminder through the provider.' }] }],
+    implementations: [{ id: 'email_adapter_impl', contract: 'iemail_adapter', methods: [{ name: 'send', intent: 'Sends the reminder through the provider.' }] }],
   };
 }
 

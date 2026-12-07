@@ -16,6 +16,8 @@ export {
   resolveExternals, removeExternal, declareExternal,
   // The retirement of wairon 6's technologies into reaches and catalogue entries (spec_maintenance_portal).
   retireTechnologies,
+  // The retirement of the narrative detail dial from the tree (spec_maintenance_portal).
+  retireNarrativeDetail,
   // One change to the bound (rehearsal) root's own settings: the practice the upgrade selects.
   reviseProject,
   // The walk up to the project that declares the bound root as its member: a root with none is its family's top.

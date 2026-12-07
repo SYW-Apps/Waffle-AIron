@@ -461,7 +461,7 @@ describe('MCP write-tool schema field coverage', () => {
   it('re-authoring an implementation carries lint/ext and NAMES the narratives it removed', async () => {
     await call('sdd_write_narrative', {
       id: 'cov_portal_impl', name: 'Cov Portal Impl', description: 'Impl', contract: 'icov-portal',
-      methods: [{ name: 'charge', detail: 'intent', intent: 'Charges the customer; throws on a declined card.' }],
+      methods: [{ name: 'charge', intent: 'Charges the customer; throws on a declined card.' }],
     });
     await call('sdd_update_spec', {
       kind: 'implementation', id: 'cov_portal_impl',
@@ -540,7 +540,7 @@ describe('MCP write-tool schema field coverage', () => {
       sourcePath: 'src/cov/runner.ts',
       methods: [{
         name: 'run', sourcePath: 'src/cov/commands/run.ts',
-        detail: 'intent', intent: 'Runs the coverage command; throws when the command fails.',
+        intent: 'Runs the coverage command; throws when the command fails.',
       }],
     });
 

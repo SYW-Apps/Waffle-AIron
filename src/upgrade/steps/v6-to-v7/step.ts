@@ -268,6 +268,29 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
   }
 }
 
+/**
+ * The planned changes for the narrative `detail` dial: each implementation
+ * declaring it is rewritten without it and each subsystem at designDepth
+ * `narratives` moves to `implementations`, both design changes; a
+ * rules.designDepth of `narratives` and the methods whose steps become binding
+ * are reported for their authors, never rewritten.
+ */
+function detailChanges(changes: UpgradeChange[], reported: string[]): void {
+  const retirement = core.retireNarrativeDetail(false);
+  for (const id of retirement.rewritten) {
+    changes.push({ spec: id, description: 'detail: the narrative detail dial is retired, so it is removed from this implementation and its methods', design: true });
+  }
+  for (const id of retirement.depthsMoved) {
+    changes.push({ spec: id, description: 'designDepth: narratives becomes implementations, which now means the same', design: true });
+  }
+  if (retirement.rulesDepthNarratives) {
+    reported.push('rules.designDepth: project.yaml still says `narratives`: set `implementations` with `sdd_update_rules` or by editing it, which this upgrade never writes.');
+  }
+  for (const method of retirement.nowBinding) {
+    reported.push(`${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
+  }
+}
+
 /** The built-in practice every project selects by default, and the plan entry that names its selection. */
 const DEFAULT_PRACTICE = 'yagni-by-phase';
 const PRACTICE_CHANGE = `select the built-in ${DEFAULT_PRACTICE} practice for the whole project (practices.use): design for change, build exactly the design`;
@@ -307,9 +330,11 @@ export function plan(root: string): StepPlan {
     inputChanges(files.readExternalsLock(root), changes, reported);
     // Step 20: the technologies retirement, planned.
     technologyChanges(changes, reported);
-    // Step 21: the default practice, selected as visible configuration.
+    // Step 21: the narrative detail retirement, planned.
+    detailChanges(changes, reported);
+    // Step 22: the default practice, selected as visible configuration.
     practiceChanges(changes);
-    // Step 22.
+    // Step 23.
     return { step: { ...STEP }, project: root, changes, reported };
   });
 }
@@ -353,9 +378,11 @@ export function write(plan: StepPlan): void {
   writeInputs(root);
   // Step 18: the technologies retired after the lock files, so the approval comparison read the tree as wairon 6 left it.
   core.retireTechnologies(true);
-  // Step 19: the default practice, when plan selected it.
+  // Step 19: the narrative detail dial retired after the lock files, for the same reason.
+  core.retireNarrativeDetail(true);
+  // Step 20: the default practice, when plan selected it.
   if (plan.changes.some((c) => c.description === PRACTICE_CHANGE)) core.reviseProject({ usePractices: [DEFAULT_PRACTICE] }, false);
-  // Step 20.
+  // Step 21.
 }
 
 /** iv6_to_v7_tree_step.whatChanged — the short, user-facing account of what moving to v7 changes for a project. */

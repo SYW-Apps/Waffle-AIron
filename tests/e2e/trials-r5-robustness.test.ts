@@ -295,7 +295,7 @@ describe('journey: inputs that were accepted without a word now refuse or report
     expect(contract.ok, contract.text).toBe(true);
     const entry = await callTool(client, 'sdd_set_external_system', { entry: { id: 'nats', name: 'NATS', kind: 'library' } });
     expect(entry.ok, entry.text).toBe(true);
-    const impl = await callTool(client, 'sdd_write_narrative', { id: 'nats_publisher_impl', name: 'NATS publisher', description: 'Publishes over NATS.', contract: 'inats_publisher', reaches: ['nats'], detail: 'intent', methods: [{ name: 'publish', intent: 'Publishes the event.' }] });
+    const impl = await callTool(client, 'sdd_write_narrative', { id: 'nats_publisher_impl', name: 'NATS publisher', description: 'Publishes over NATS.', contract: 'inats_publisher', reaches: ['nats'], methods: [{ name: 'publish', intent: 'Publishes the event.' }] });
     expect(impl.ok, impl.text).toBe(true);
     const r = await sb.run(['validate'], dir);
     expect(r.all, transcript(r)).not.toMatch(/\[route_events\] \[EXTERNAL_LEAKAGE\]/);

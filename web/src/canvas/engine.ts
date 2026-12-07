@@ -4341,7 +4341,7 @@ export function mountCanvas(host, model, opts = {}) {
     }
     return null;
   }
-  // Intent prose (the detail dial's alternative to a step narrative).
+  // Intent prose (an open method's alternative to written steps).
   function intentFor(compId, method) {
     var c = compById[compId];
     if (!c || !c.intents) return null;

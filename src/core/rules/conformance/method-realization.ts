@@ -14,8 +14,7 @@ import { CodeIndex, RuleContext, SddRule } from '../types.js';
 // method's sourcePath, else the implementation's — in the pure CodeModel the
 // source analysis adapter builds once per run.
 //
-// Realization is tiered per implementation (the conformance dial, mirroring
-// the narrative detail dial):
+// Realization is tiered per implementation (the conformance dial):
 //   declared — the method name (or its per-method `symbol` override) must be
 //              a declaration-tier anchor: a named declaration at any nesting
 //              depth, destructuring binding, object-literal key, import
@@ -44,7 +43,7 @@ import { CodeIndex, RuleContext, SddRule } from '../types.js';
 // overload signature, an ambient declaration, an interface or type member, a
 // plain value binding, a name this file only imports or re-exports. Every
 // deeper check reads a body (the callee set of Level 3, the measured
-// complexity of the detail dial), so without one they all go quiet and the
+// complexity of an open method), so without one they all go quiet and the
 // method reads as realized on the strength of its name alone. Only EXACT
 // grade measures bodies, so only exact grade asks; and only a DECLARED symbol
 // is asked about, because the anchored tier's string-literal registration
@@ -176,7 +175,7 @@ export const methodRealizationRule: SddRule = {
           ctx.addIssue(
             'warning',
             'METHOD_BODY_NOT_FOUND',
-            `Method ${bodyLabel} of contract "${impl.contract}" is declared in "${file}" but has no function body there — a signature, an ambient or interface declaration, a value binding, or a name this file only imports or re-exports. Every deeper check reads a body (the realized calls of Level 3, the measured complexity of the detail dial), so this method is judged on its name alone. Point the sourcePath at the file that implements it, map the code name via a per-method SYMBOL, or dial this method to "off". If nothing implements it yet, implement the method in that file (a body, not only a signature), or point the implementation's sourcePath/symbol at the file that does.`,
+            `Method ${bodyLabel} of contract "${impl.contract}" is declared in "${file}" but has no function body there — a signature, an ambient or interface declaration, a value binding, or a name this file only imports or re-exports. Every deeper check reads a body (the realized calls of Level 3, the measured complexity of an open method), so this method is judged on its name alone. Point the sourcePath at the file that implements it, map the code name via a per-method SYMBOL, or dial this method to "off". If nothing implements it yet, implement the method in that file (a body, not only a signature), or point the implementation's sourcePath/symbol at the file that does.`,
             impl.id,
             draft,
             undefined,

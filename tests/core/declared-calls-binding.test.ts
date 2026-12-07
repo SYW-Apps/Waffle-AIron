@@ -32,19 +32,17 @@ const firing = (family: RuleFixture[], code: string): RuleFixture => {
   return found;
 };
 
-describe('method_implementation.statesCalls: stated is binding, the type default is not a statement', () => {
+describe('method_implementation.statesCalls: what is written is binding', () => {
   const step = { stepNumber: 1, type: 'call' as const, description: 'Post it', targetComponent: 'ledger', targetMethod: 'post' };
-  const orchestrator = { componentType: 'Orchestrator' as const };
   it('declared calls state the calls', () => {
-    expect(statesCalls({ narrative: [], calls: ['ledger.post'] }, {}, orchestrator)).toBe(true);
+    expect(statesCalls({ narrative: [], calls: ['ledger.post'] })).toBe(true);
   });
-  it('a narrative whose call-level detail is stated, on the method or its implementation, states them', () => {
-    expect(statesCalls({ narrative: [step], detail: 'full' }, {}, orchestrator)).toBe(true);
-    expect(statesCalls({ narrative: [step] }, { detail: 'calls-only' }, orchestrator)).toBe(true);
+  it('written narrative steps state them, whatever the component type', () => {
+    expect(statesCalls({ narrative: [step] })).toBe(true);
   });
-  it('the component type\'s default detail, or a stated intent, leaves the calls open', () => {
-    expect(statesCalls({ narrative: [step] }, {}, orchestrator)).toBe(false);
-    expect(statesCalls({ narrative: [], detail: 'intent' }, {}, orchestrator)).toBe(false);
+  it('a method with neither is open, a stated intent notwithstanding', () => {
+    expect(statesCalls({ narrative: [] })).toBe(false);
+    expect(statesCalls({ narrative: [], calls: [] })).toBe(false);
   });
 });
 

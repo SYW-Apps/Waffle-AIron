@@ -52,6 +52,8 @@ export {
   repairTypeSpellings,
   // `wairon doctor` (spec_maintenance_portal retireTechnologies): wairon 6's technologies into reaches and catalogue entries.
   retireTechnologies,
+  // `wairon doctor` (spec_maintenance_portal retireNarrativeDetail): the narrative detail dial retired from the tree.
+  retireNarrativeDetail,
   // `wairon doctor --fix` (spec_maintenance_portal relocateAllows).
   relocateAllows,
   renderDiagram,

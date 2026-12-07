@@ -195,8 +195,9 @@ relaxes exactly those rules, and nothing on a guess.
 1. Remove `detail`, with written steps binding and no steps open? (Recommended: yes.)
 2. Retire `MISSING_NARRATIVE` and `DETAIL_BELOW_STEREOTYPE`; keep `INTENT_FLOOR` at one severity and
    `UNNARRATED_COMPLEXITY`? (Recommended: yes.)
-3. Accept the stricter Portal reading as a release-noted change? (Recommended: yes; the alternative
-   keeps the invisible middle state.)
+3. Accept that every written narrative becomes binding (its unnamed calls become `UNNARRATED_CALL`
+   warnings, which fail `--ci`) as a release-noted change? (Recommended: yes; the alternative keeps
+   the invisible middle state.)
 4. Small projects: three modes (practices only, small profile, full), chosen by the human, rather than
    named levels? (Recommended: yes.)
 5. Run the minimal-design measurement before designing the small profile? (Recommended: yes.)
@@ -211,6 +212,6 @@ relaxes exactly those rules, and nothing on a guess.
 1. Specs: drop `detail` from the model, the rules, the call conformance, the briefs, the export and the
    upgrade (a v7 step that drops the field and reports newly binding methods); the skills' ladder text.
    The human locks.
-2. Code, gates, release notes naming the stricter Portal reading.
+2. Code, gates, release notes naming the binding narratives.
 3. The minimal-design measurement, then the small profile's specs.
 4. Practices-only mode: init without a tree, the skill subset.

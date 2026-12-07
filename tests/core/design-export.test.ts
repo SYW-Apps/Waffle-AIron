@@ -159,7 +159,7 @@ function buildTree(root: string): void {
             { stepNumber: 2, description: 'Done', type: 'return', outcome: 'invoice' },
           ],
         },
-        { name: 'onChange', narrative: [], detail: 'intent', intent: 'Forwards every change notification to the orchestrator for a recompute.', calls: ['billing-orch.compute'] },
+        { name: 'onChange', narrative: [], intent: 'Forwards every change notification to the orchestrator for a recompute.', calls: ['billing-orch.compute'] },
         { name: 'relay', narrative: [] },
       ],
       status: 'complete', createdAt: now, updatedAt: now,
@@ -414,16 +414,17 @@ describe('the design export projector', () => {
       }
     });
 
-    it('projects bodies: detail after the stereotype default, calls and steps as keys, reaches as written, the catalogue as externalSystems', () => {
+    it('projects bodies: binding from what is written, calls and steps as keys, reaches as written, the catalogue as externalSystems', () => {
       const portal = design.implementations.find((i) => i.key === 'billing-portal-impl')!;
       expect(portal.component).toBe('billing-portal');
       const get = portal.methods.find((m) => m.method === 'ibilling-portal.getInvoice')!;
-      expect(get.detail).toBe('calls-only');
-      // The Portal default, not stated: binding is only what is stated, the rest is open.
-      expect(get.detailStated).toBe(false);
+      // Written steps bind: they are the whole list of the method's calls.
+      expect(get.binding).toBe(true);
       expect(get.narrative[0]).toMatchObject({ type: 'call', targetComponent: 'billing-orch', targetMethod: 'ibilling-orch.compute' });
       const onChange = portal.methods.find((m) => m.method === 'ibilling-portal.onChange')!;
-      expect(onChange).toMatchObject({ detail: 'intent', detailStated: true, calls: ['ibilling-orch.compute'], narrative: [] });
+      expect(onChange).toMatchObject({ binding: true, calls: ['ibilling-orch.compute'], narrative: [] });
+      // Neither steps nor calls: open.
+      expect(portal.methods.find((m) => m.method === 'ibilling-portal.relay')!.binding).toBe(false);
       expect(design.implementations.find((i) => i.key === 'billing-orch-impl')!.reaches).toEqual(['postgres', 'yaml@2']);
       expect(design.externalSystems.map((e) => e.id)).toEqual(['postgres', 'yaml']);
       expect(design.externalSystems[1]).toEqual({ id: 'yaml', name: 'yaml', kind: 'library', matches: ['yaml package'], versions: [{ id: '2', status: 'current' }] });

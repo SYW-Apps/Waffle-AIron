@@ -36,7 +36,6 @@ type MethodImpl = {
   calls?: string[];
   symbol?: string;
   sourcePath?: string;
-  detail?: string;
   intent?: string;
 };
 
@@ -151,14 +150,14 @@ function books(rules: Record<string, unknown> = {}): string {
   write('implementations/intake_impl.yaml', impl('intake_impl', 'iintake', [
     {
       name: 'post',
-      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts', detail: 'full',
+      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts',
       steps: [
         { type: 'call', targetComponent: 'vault', targetMethod: 'put' },
         { type: 'call', targetComponent: 'mailer', targetMethod: 'send' },
       ],
     },
     {
-      name: 'audit', detail: 'intent',
+      name: 'audit',
       intent: 'Walks the vault and reports every entry whose signature does not verify.',
       calls: ['vault.put'],
     },
@@ -221,7 +220,7 @@ function books(rules: Record<string, unknown> = {}): string {
       ],
     },
     // The narrative-less spelling of a call: `calls` names the same pair.
-    { name: 'tally', detail: 'intent', intent: 'Counts what intake has posted.', calls: ['intake.audit', 'mailer.send'] },
+    { name: 'tally', intent: 'Counts what intake has posted.', calls: ['intake.audit', 'mailer.send'] },
   ]));
 
   write('types/entry.yaml', {
@@ -263,18 +262,17 @@ describe('moveMethods', () => {
     expect(moved.endpoint).toEqual({ transport: 'gRPC', service: 'books.Intake', method: 'post' });
   });
 
-  it('moves the implementation entries, carrying narrative, symbol, sourcePath, detail, intent and calls', () => {
+  it('moves the implementation entries, carrying narrative, symbol, sourcePath, intent and calls', () => {
     root = books();
 
     moveMethods('intake', 'archive', ['post', 'audit'], permissive);
 
     expect(stored(root, 'implementation', 'intake_impl').methods.map((m: any) => m.name)).toEqual(['close']);
     expect(method(root, 'archive_impl', 'post')).toMatchObject({
-      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts', detail: 'full',
+      symbol: 'appendEntry', sourcePath: 'src/books/intake.ts',
     });
     expect(method(root, 'archive_impl', 'post').narrative.map((s: any) => s.targetComponent)).toEqual(['vault', 'mailer']);
     expect(method(root, 'archive_impl', 'audit')).toMatchObject({
-      detail: 'intent',
       intent: 'Walks the vault and reports every entry whose signature does not verify.',
       calls: ['vault.put'],
     });

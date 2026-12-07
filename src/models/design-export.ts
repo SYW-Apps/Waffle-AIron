@@ -38,8 +38,7 @@ export const DESIGN_FORMAT = 'wairon-design';
  * One major is emitted at a time, and a design change is never a format change.
  * 2.0 is the reachability model's: listener mounts and portalType removed,
  * transport, abi and the Portal-level invokedBy added, invokedBy kinds
- * narrowed to entry and runtime with a scope. 2.1 added detailStated to each
- * method body; 2.2 adds the type group tree (typeGroups) and each type's group; 2.3 adds
+ * narrowed to entry and runtime with a scope. 2.1 added a per-method-body depth flag (now `binding`); 2.2 adds the type group tree (typeGroups) and each type's group; 2.3 adds
  * abstractions: a component's `abstract` mark and a contract's `implements` and `omits`;
  * 2.4 adds typeVocabulary, the type grammar's reading table. 3.0 is the external systems
  * model's: an implementation's technologies are removed, its reaches and the document's
@@ -247,8 +246,8 @@ export type DesignInterface = z.infer<typeof DesignInterfaceSchema>;
 /** design_method_body — one method's body: a flat numbered step list, or an intent paragraph. */
 export const DesignMethodBodySchema = z.object({
   method: z.string(),
-  detail: z.string(),
-  detailStated: z.boolean(),
+  /** Derived: true when the method has written narrative steps or declared calls (its claims are the whole list); false is an open method. */
+  binding: z.boolean(),
   intent: z.string().optional(),
   calls: z.array(z.string()),
   narrative: z.array(NarrativeStepSchema.passthrough()),

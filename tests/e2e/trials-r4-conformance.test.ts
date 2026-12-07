@@ -20,7 +20,7 @@ import { createTrialSandbox, countCode, transcript, writeFile, type TrialSandbox
 // ---------------------------------------------------------------------------
 
 const INTENT = 'Performs its one thing against held state; failures surface as thrown errors.';
-const intent = (name: string): Record<string, unknown> => ({ name, detail: 'intent', intent: INTENT });
+const intent = (name: string): Record<string, unknown> => ({ name, intent: INTENT });
 const method = (name: string, effect?: string): Record<string, unknown> => ({
   name,
   description: `${name} does its one thing, carefully and observably`,

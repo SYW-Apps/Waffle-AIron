@@ -77,7 +77,7 @@ function habitSync(binding?: string): FixtureTree {
     implementations: [{
       id: 'habit_mirror_adapter_impl', contract: 'ihabit_mirror_adapter', sourcePath: 'src/habit-mirror.ts',
       ...(binding ? { bindings: ['src/legacy-binding.ts'] } : {}),
-      methods: [{ name: 'mirror', detail: 'intent', intent: 'Reads every legacy habit and counts them.', calls: ['legacy::habit_portal.listHabits'] }],
+      methods: [{ name: 'mirror', intent: 'Reads every legacy habit and counts them.', calls: ['legacy::habit_portal.listHabits'] }],
     }],
     files: binding ? { 'src/legacy-binding.ts': binding } : {},
   };

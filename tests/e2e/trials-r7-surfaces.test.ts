@@ -102,7 +102,7 @@ function linkShort(): FixtureTree {
       { id: 'istats_portal', component: 'stats_portal', methods: [{ name: 'statsFor', description: 'The hits of a link.', signatureFrom: 'hit_orchestrator.getStats', endpoint: { transport: 'HTTP', method: 'GET', path: '/stats/{code}' } }] },
     ],
     implementations: [
-      { id: 'hit_orchestrator_impl', contract: 'ihit_orchestrator', methods: [{ name: 'getStats', detail: 'intent', intent: 'Counts the hits recorded for the code; an unknown code answers zero.' }] },
+      { id: 'hit_orchestrator_impl', contract: 'ihit_orchestrator', methods: [{ name: 'getStats', intent: 'Counts the hits recorded for the code; an unknown code answers zero.' }] },
       { id: 'stats_portal_impl', contract: 'istats_portal', methods: [{ name: 'statsFor', narrative: [
         { stepNumber: 1, description: 'Ask the orchestrator', type: 'call', targetComponent: 'hit_orchestrator', targetMethod: 'getStats' },
         { stepNumber: 2, description: 'Answer the hits', type: 'return', outcome: 'success' },

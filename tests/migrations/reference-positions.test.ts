@@ -284,7 +284,7 @@ describe('every reference position is recorded by the scan and respelled by the 
             auth: { from: m('methods.narrative.auth.from', 'implementation') }, assertsInvariants: [m('methods.narrative.assertsInvariants', 'implementation')],
           }],
         },
-        { name: 'prose', detail: 'intent', intent: 'Does it', narrative: [], calls: [m('methods.calls', 'implementation')] },
+        { name: 'prose', intent: 'Does it', narrative: [], calls: [m('methods.calls', 'implementation')] },
       ],
     }));
     put(specs(root, 'types', 'zz-t.yaml'), TypeSpecSchema.parse({

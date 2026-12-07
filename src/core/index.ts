@@ -412,8 +412,8 @@ export type { SpecIdRename, SpecMove } from './provision.js';
 // spec_tree_portal crossProjectWriteRefusal: the project boundary every
 // authored write asks before it writes — a 1:1 forward to the core orchestrator.
 export { crossProjectWriteRefusal } from './specs.js';
-export { repairForeignStepFields } from './narrative-repair.js';
-export type { ForeignFieldRepair } from './narrative-repair.js';
+export { repairForeignStepFields, retireNarrativeDetail } from './narrative-repair.js';
+export type { ForeignFieldRepair, DetailRetirement } from './narrative-repair.js';
 // spec_maintenance_portal repairSignatures: the doctor's one-time regeneration
 // of stored signature texts into their stored form — a 1:1 forward to the core
 // orchestrator.

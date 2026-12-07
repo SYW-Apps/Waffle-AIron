@@ -64,9 +64,9 @@ export interface StepConfigVerdict {
  */
 export const STEP_TYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   local:    [],
-  call:     ['targetComponent', 'targetMethod', 'auth', 'detach', 'catches'],
+  call:     ['targetComponent', 'targetMethod', 'auth', 'detach', 'catches', 'assertsGuarantees'],
   register: ['targetComponent', 'targetMethod'],
-  dispatch: ['targetComponent', 'capability', 'auth', 'detach'],
+  dispatch: ['targetComponent', 'capability', 'auth', 'detach', 'assertsGuarantees'],
   branch:   ['condition', 'onTrueStep', 'onFalseStep'],
   switch:   ['on', 'cases', 'defaultStep'],
   loop:     ['loopKind', 'over', 'condition', 'endStep'],
@@ -84,7 +84,7 @@ export const STEP_TYPE_FIELDS: Readonly<Record<string, readonly string[]>> = {
  * anchor other steps address it by.
  */
 export const STEP_COMMON_FIELDS: readonly string[] = [
-  'stepNumber', 'label', 'description', 'type', 'assertsGuarantees', 'assertsInvariants',
+  'stepNumber', 'label', 'description', 'type', 'assertsInvariants',
 ];
 
 /** The transient `*Label` twin of each jump-by-number field, resolved and dropped at write time. */
