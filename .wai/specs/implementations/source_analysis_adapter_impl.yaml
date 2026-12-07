@@ -54,9 +54,16 @@ methods:
           unresolved exactly as a third-party package's do
         type: local
       - stepNumber: 4
-        description: Read each remaining file as text, classifying binary or unreadable content as unreadable
-        type: local
+        description: Stat each named path, to tell a file from a missing one or a folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
       - stepNumber: 5
+        description: Read each remaining file as text, classifying binary or unreadable content as unreadable
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readBytes
+      - stepNumber: 6
         description: >-
           Select the analyzer per file: exact AST for ts/js through the TypeScript compiler module —
           the analyzed project's own when it resolves from the project's package.json, loads,
@@ -128,7 +135,7 @@ methods:
           marks it inherited. What it cannot read it leaves unset, so a check never reads silence as
           a pass
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         label: rustCalls
         description: >-
           A Rust file is read through its pattern table and, beside it, the Rust call reader: a
@@ -154,7 +161,7 @@ methods:
           judged. The `use` declarations with the local name each binds are its imports. Still
           pattern grade, the checks it read recorded in source_file_facts.reads (calls, manner)
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: rustModules
         description: >-
           Resolve each Rust file's `use` bindings to the files that declare what they name, the way
@@ -187,7 +194,7 @@ methods:
           item is not found, or a macro resolves to nothing, and its calls stay unresolved, never
           guessed
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         label: decoratorMetadata
         description: >-
           For each exact-grade ts/js file, decide whether decorator metadata applies BEFORE its
@@ -206,7 +213,7 @@ methods:
           decorator matching of source_file_facts.typePositionOnlyBindings applies. The switch is
           analyzer input, not a fact of the file, and moves no approval.
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Extract per-file facts: declaration-tier names (named declarations at any nesting depth,
           destructuring bindings, object-literal keys, import bindings, export specifiers), weak
@@ -243,7 +250,7 @@ methods:
           one file stay apart, and, before any republication is folded in, whether the file declared
           nothing of its own and only re-exported, which is what makes it a pure re-export barrel
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: readSignaturesAndRoutes
         description: >-
           Beside those facts, read at exact grade the parameters each named function-like with a
@@ -300,7 +307,7 @@ methods:
           tested by instanceof, passed or returned as a value, an export clause aside
           (source_file_facts.classReferences)
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         label: readMemberSignatures
         description: >-
           Beside the shape's member names, read at exact grade the SIGNATURE of each method-style
@@ -328,7 +335,7 @@ methods:
           member signatures from records nothing, and a check then compares nothing: no signature is
           guessed from a name
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: chaseReexports
         description: >-
           Chase the re-export barrels through their relative specifiers, and their package
@@ -345,7 +352,7 @@ methods:
           than guessed. A carried site keeps the file it was READ in, so its bare names and
           receivers resolve in the real module's scope and never in the barrel's
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: resolveCalls
         description: >-
           Resolve every call with the type checker: build one program over every exact-grade ts/js
@@ -410,7 +417,7 @@ methods:
           (no declaration file, nothing under node_modules) is kept as that file's canonical key,
           and a bare one that does not (never a relative path or a node: builtin) as a package
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: checkerReadings
         description: >-
           With the same program, three readings more. The RECEIVER is read the way the code means
@@ -450,7 +457,7 @@ methods:
           that resolves under each name it binds (`*` for a namespace import, none for a side-effect
           import), marked resolved, with the module it lands in relative to that project's root
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         label: pythonRouteIncludes
         description: >-
           Fold each Python router's includes across modules: an included router bound by an import
@@ -465,12 +472,12 @@ methods:
           module, or on an unread one, makes the including router unread
           (source_file_facts.unreadRouters), its routes removed
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Degrade any file whose exact analysis throws to the generic scan, recording the grade per
           file — a single file never aborts the run
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -568,7 +575,6 @@ methods:
     symbol: compilerIdentity
   - name: sourceFiles
     narrative: []
-    detail: intent
     intent: >-
       The same file set buildCodeModel and fingerprintSources take (the implementations' paths,
       simPaths and router modules with their import chain, the types' paths, then the walked source
@@ -580,4 +586,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-05T23:27:09.989Z'
+updatedAt: '2026-12-07T18:28:54.696Z'

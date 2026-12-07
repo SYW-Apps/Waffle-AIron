@@ -58,7 +58,7 @@ describe('skill_template.slots', () => {
     expect(templates.map((t) => t.name).sort()).toEqual(['sdd-architect', 'sdd-auditor', 'sdd-delegate', 'sdd-implement', 'sdd-narrative', 'sdd-review']);
     const slots = Object.fromEntries(templates.map((t) => [t.name, t.slots().map((s) => `${s.name}:${s.mode}`)]));
     expect(slots['sdd-architect']).toEqual(['generality:replaceable', 'scope:replaceable', 'discussion:appendable']);
-    expect(slots['sdd-narrative']).toEqual(['detail:replaceable']);
+    expect(slots['sdd-narrative']).toEqual(['depth:replaceable']);
     expect(slots['sdd-implement']).toEqual(['tests:replaceable', 'code-economy:replaceable']);
     expect(slots['sdd-review']).toEqual(['depth:appendable', 'finding-bar:replaceable']);
   });

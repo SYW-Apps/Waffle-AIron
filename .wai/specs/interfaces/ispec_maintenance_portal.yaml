@@ -379,6 +379,13 @@ methods:
       write, the retirement of wairon 6's `technologies` into reaches and catalogue entries. Without
       apply nothing is written.
     signatureFrom: external_catalogue.retireTechnologies
+    effect: write
+  - name: retireNarrativeDetail
+    description: >-
+      Published write: forward to core_orchestrator.retireNarrativeDetail — plan, and with apply
+      write, the retirement of the narrative `detail` dial and of the `narratives` design depth.
+      Without apply nothing is written.
+    signatureFrom: core_orchestrator.retireNarrativeDetail
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-02T17:40:33.777Z'
+updatedAt: '2026-12-07T07:13:35.789Z'

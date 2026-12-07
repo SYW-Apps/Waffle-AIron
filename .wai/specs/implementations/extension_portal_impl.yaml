@@ -20,7 +20,6 @@ methods:
         description: Return the merged LoadedExtensions to the caller.
         type: return
         outcome: success
-    detail: calls-only
   - name: defaultPackSelections
     narrative:
       - stepNumber: 1
@@ -151,7 +150,6 @@ methods:
         description: Return the merged LoadedExtensions to the caller.
         type: return
         outcome: success
-    detail: calls-only
   - name: packManifest
     narrative:
       - stepNumber: 1
@@ -163,7 +161,6 @@ methods:
         description: Return the manifest, or null.
         type: return
         outcome: ExtensionPack | null
-    detail: calls-only
   - name: parseDeclarativePack
     narrative:
       - stepNumber: 1
@@ -187,4 +184,4 @@ methods:
         targetMethod: findPackDeclaring
 status: complete
 createdAt: '2026-09-25T17:33:11.897Z'
-updatedAt: '2026-11-03T14:59:24.149Z'
+updatedAt: '2026-12-07T18:27:06.065Z'

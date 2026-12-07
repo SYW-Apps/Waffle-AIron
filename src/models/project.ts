@@ -166,9 +166,9 @@ export const ComplexityRuleConfigSchema = z.object({
   maxSubsystemComponents: z.number().int().nonnegative().optional(),
   /**
    * Maximum cyclomatic complexity a realized function may measure (exact AST
-   * grade) while its method's narrative detail sits below `full` with no
-   * narrative — above it the detail-sufficiency lint fires
-   * (UNNARRATED_COMPLEXITY). Default 8 when unset.
+   * grade) while its method is open (no narrative steps, no declared calls) —
+   * above it the open-complexity lint fires (UNNARRATED_COMPLEXITY).
+   * Default 8 when unset.
    */
   maxUnnarratedComplexity: z.number().int().nonnegative().optional(),
   /**
@@ -371,17 +371,16 @@ export const ConformanceRuleConfigSchema = z.object({
 export type ConformanceRuleConfig = z.infer<typeof ConformanceRuleConfigSchema>;
 
 /**
- * How deep this project (or subsystem, or pack profile) commits to DESIGNING.
- * The validator gates EXPECTATION checks by depth — nothing below the declared
- * depth is demanded to exist (no missing-narrative/-implementation/-endpoint
- * findings, no reachability walk that would need narrative edges) — while
- * SOUNDNESS checks always apply to whatever IS authored (a malformed narrative
- * errors even at designDepth: interfaces). Default is `narratives` (full
- * depth): shallower depth is a per-team choice, never the tool's default.
+ * Where a scope's design is held to stop because it is designed elsewhere on
+ * purpose. The validator gates EXPECTATION checks by depth — nothing below the
+ * declared depth is demanded to exist (no missing-implementation/-endpoint
+ * findings) — while SOUNDNESS checks always apply to whatever IS authored. How
+ * deep a method is designed is read from what is written, not from this value.
+ * Default is `implementations`.
  * Resolution: subsystem.designDepth → project rules.designDepth → the
- * subsystem's pack-profile designDepth → narratives.
+ * subsystem's pack-profile designDepth → implementations.
  */
-export const DesignDepthSchema = z.enum(['components', 'interfaces', 'implementations', 'narratives']);
+export const DesignDepthSchema = z.enum(['components', 'interfaces', 'implementations']);
 export type DesignDepth = z.infer<typeof DesignDepthSchema>;
 
 export const RulesConfigSchema = z.object({

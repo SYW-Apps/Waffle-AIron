@@ -93,7 +93,6 @@ methods:
           the parent absent, another id, or a parent that does not declare this part
         type: throw
         error: PartContextUnavailable
-    detail: full
 status: complete
 createdAt: '2026-10-02T20:23:56.291Z'
-updatedAt: '2026-11-22T02:29:06.457Z'
+updatedAt: '2026-12-07T18:27:58.355Z'

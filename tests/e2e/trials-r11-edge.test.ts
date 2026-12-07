@@ -69,7 +69,7 @@ function routePlanner(): FixtureTree {
     subsystems: [{ id: 'routing', description: 'Routing.' }],
     components: [{ id: 'stop_sequencer', componentType: 'Orchestrator', description: 'Orders stops by distance.', dependsOn: ['geo::distance'], invokedBy: { kind: 'runtime', caller: 'The planning job the composition root schedules' } }],
     interfaces: [{ id: 'istop_sequencer', component: 'stop_sequencer', methods: [{ name: 'sequence', description: 'Order the stops.', params: [{ name: 'stops', type: 'list<geo::coordinate>' }], returns: 'list<geo::coordinate>', effect: 'none' }] }],
-    implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', sourcePath: 'src/routing/stop_sequencer.ts', methods: [{ name: 'sequence', detail: 'intent', intent: 'Orders the stops nearest-first by their haversine distance from the depot; an empty list answers empty. The lat of a stop is never read here.', calls: ['geo::distance.haversine_distance'] }] }],
+    implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', sourcePath: 'src/routing/stop_sequencer.ts', methods: [{ name: 'sequence', intent: 'Orders the stops nearest-first by their haversine distance from the depot; an empty list answers empty. The lat of a stop is never read here.', calls: ['geo::distance.haversine_distance'] }] }],
   };
 }
 

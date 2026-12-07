@@ -207,7 +207,6 @@ methods:
         description: Return the default now stored
         type: return
         outcome: the instance approval default now stored
-detail: full
 status: complete
 createdAt: '2026-12-03T20:06:52.461Z'
-updatedAt: '2026-12-03T22:21:09.056Z'
+updatedAt: '2026-12-07T18:26:36.907Z'

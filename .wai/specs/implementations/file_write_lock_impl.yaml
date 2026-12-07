@@ -70,7 +70,6 @@ methods:
     calls:
       - files_adapter.openNew
     symbol: withFileLock
-detail: intent
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -90,4 +89,4 @@ lint:
         capability.
 status: complete
 createdAt: '2026-10-23T22:17:04.361Z'
-updatedAt: '2026-10-31T23:47:47.202Z'
+updatedAt: '2026-12-07T18:27:11.388Z'

@@ -40,10 +40,10 @@ fields:
   - name: designDepth
     type: string
     description: >-
-      narratives — the depth that applies when neither the project, a subsystem nor a profile sets
-      one.
+      implementations — the depth that applies when neither the project, a subsystem nor a profile
+      sets one.
     optional: false
 methods: []
 sourcePath: src/models/pack-impact.ts
 createdAt: '2026-09-29T15:50:26.284Z'
-updatedAt: '2026-10-04T10:20:03.888Z'
+updatedAt: '2026-12-07T07:05:54.327Z'

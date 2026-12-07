@@ -251,7 +251,7 @@ const SPLIT_ORCHESTRATOR = (body: string[]): string => [
 ].join('\n');
 
 /** The dispatch tree written in Rust, the store in its own file or (for manner, whose landing needs the file) in the orchestrator's. */
-function rustTree(body: string[], steps: MannerStep[], opts: { sameFile?: boolean; stated?: boolean } = {}): FixtureTree {
+function rustTree(body: string[], steps: MannerStep[], opts: { sameFile?: boolean } = {}): FixtureTree {
   const tree = dispatchTree({ orchestrator: '', store: '' }, true);
   tree.system = { targetLanguage: 'rust' };
   const orchestratorFile = 'src/dispatch/dispatch_orchestrator.rs';
@@ -261,7 +261,6 @@ function rustTree(body: string[], steps: MannerStep[], opts: { sameFile?: boolea
   impls.find(i => i.id === 'tracking_store_impl')!.sourcePath = storeFile;
   const impl = impls.find(i => i.id === 'dispatch_orchestrator_impl')!;
   (impl.methods as { narrative: MannerStep[] }[])[0].narrative = steps;
-  if (opts.stated) impl.detail = 'full';
   tree.files = opts.sameFile
     ? { [orchestratorFile]: STORE_IN_FILE(body) }
     : { [orchestratorFile]: SPLIT_ORCHESTRATOR(body), [storeFile]: RS_STORE };
@@ -295,7 +294,7 @@ describe('Rust forward calls (by absence)', () => {
     expect(found(tree)).toEqual([]);
   });
   it('counts a call inside a macro for the forward check and never judges its manner', () => {
-    const codes = found(rustTree(['tokio::join!(self.store.record(parcel_id, &route_id), self.store.lookup(parcel_id));'], DETACH, { sameFile: true, stated: true }));
+    const codes = found(rustTree(['tokio::join!(self.store.record(parcel_id, &route_id), self.store.lookup(parcel_id));'], DETACH, { sameFile: true }));
     expect(codes).toEqual([]);
   });
   it('does not read a call whose receiver resolves to no file as unnarrated (no crate here, so no use path resolves; see rust-modules.test.ts)', () => {
@@ -305,32 +304,32 @@ describe('Rust forward calls (by absence)', () => {
 
 describe('Rust manner', () => {
   it('says CALL_MANNER_UNJUDGED when the call is made but its receiver is not resolved to the target file', () => {
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await;'], DETACH, { stated: true }))).toEqual(['CALL_MANNER_UNJUDGED']);
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await?;'], CAUGHT, { stated: true }))).toEqual(['CALL_MANNER_UNJUDGED']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await;'], DETACH))).toEqual(['CALL_MANNER_UNJUDGED']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await?;'], CAUGHT))).toEqual(['CALL_MANNER_UNJUDGED']);
   });
   it('fires DETACHED_CALL_AWAITED for a detach claim the code awaits', () => {
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await;'], DETACH, { sameFile: true, stated: true }))).toEqual(['DETACHED_CALL_AWAITED']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await;'], DETACH, { sameFile: true }))).toEqual(['DETACHED_CALL_AWAITED']);
   });
   it('is quiet when the detach claim is not awaited', () => {
-    expect(found(rustTree(['let _ = self.store.record(parcel_id, &route_id);'], DETACH, { sameFile: true, stated: true }))).toEqual([]);
+    expect(found(rustTree(['let _ = self.store.record(parcel_id, &route_id);'], DETACH, { sameFile: true }))).toEqual([]);
   });
   it('fires CALL_NOT_CAUGHT for a caught claim whose call ? propagates', () => {
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await?;'], CAUGHT, { sameFile: true, stated: true }))).toEqual(['CALL_NOT_CAUGHT']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await?;'], CAUGHT, { sameFile: true }))).toEqual(['CALL_NOT_CAUGHT']);
   });
   it('is quiet for a caught claim whose call is a match scrutinee', () => {
-    expect(found(rustTree(['match self.store.record(parcel_id, &route_id).await { _ => {} }'], CAUGHT, { sameFile: true, stated: true }))).toEqual([]);
+    expect(found(rustTree(['match self.store.record(parcel_id, &route_id).await { _ => {} }'], CAUGHT, { sameFile: true }))).toEqual([]);
   });
   it('fires CALL_NOT_CAUGHT for a claim inside a catching try step', () => {
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await.unwrap();'], TRY_STEPS, { sameFile: true, stated: true }))).toEqual(['CALL_NOT_CAUGHT']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id).await.unwrap();'], TRY_STEPS, { sameFile: true }))).toEqual(['CALL_NOT_CAUGHT']);
   });
   it('fires CALL_NOT_AWAITED for an async target the code never awaits', () => {
-    expect(found(rustTree(['self.store.record(parcel_id, &route_id);'], PLAIN, { sameFile: true, stated: true }))).toEqual(['CALL_NOT_AWAITED']);
+    expect(found(rustTree(['self.store.record(parcel_id, &route_id);'], PLAIN, { sameFile: true }))).toEqual(['CALL_NOT_AWAITED']);
   });
   it('is quiet for a future awaited by the name it was bound to', () => {
-    expect(found(rustTree(['let fut = self.store.record(parcel_id, &route_id);', 'fut.await;'], PLAIN, { sameFile: true, stated: true }))).toEqual([]);
+    expect(found(rustTree(['let fut = self.store.record(parcel_id, &route_id);', 'fut.await;'], PLAIN, { sameFile: true }))).toEqual([]);
   });
   it('says CALL_MANNER_UNJUDGED, not a pass, for a call written only in a helper', () => {
-    const tree = rustTree(['self.persist(parcel_id, &route_id).await;'], DETACH, { sameFile: true, stated: true });
+    const tree = rustTree(['self.persist(parcel_id, &route_id).await;'], DETACH, { sameFile: true });
     tree.files!['src/dispatch/dispatch_orchestrator.rs'] = STORE_IN_FILE(['self.persist(parcel_id, &route_id).await;']).replace(
       '        route_id\n    }\n}',
       '        route_id\n    }\n\n    async fn persist(&self, p: &str, r: &str) {\n        self.store.record(p, r).await;\n    }\n}',

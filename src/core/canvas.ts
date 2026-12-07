@@ -151,7 +151,7 @@ export interface CanvasModel {
     externalLinks?: { url: string; type: string; label?: string }[];
     /** The source files the component's implementations name, project-relative as written, each with the contract methods realized there; absent when none. The canvas offers them to the developer's editor on the local development server only; a shared snapshot leaves them out. */
     sources?: { file: string; methods: string[] }[];
-    /** Methods specified as intent prose instead of a narrative (the detail dial). */
+    /** Open methods: specified as intent prose instead of steps. */
     intents: { method: string; text: string }[];
   }[];
   /** `consumption`: the edge's ends lie in different projects (or it lands on a
@@ -5558,7 +5558,7 @@ var MODEL = __MODEL_JSON__;
     }
     return null;
   }
-  // Intent prose (the detail dial's alternative to a step narrative).
+  // Intent prose (an open method's alternative to written steps).
   function intentFor(compId, method) {
     var c = compById[compId];
     if (!c || !c.intents) return null;

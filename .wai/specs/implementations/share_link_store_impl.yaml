@@ -23,7 +23,6 @@ methods:
       - file_write_lock.run
       - files_adapter.ensureDir
     symbol: updateLinks
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:25:58.805Z'
-updatedAt: '2026-10-31T23:34:52.187Z'
+updatedAt: '2026-12-07T18:28:45.920Z'

@@ -16,6 +16,7 @@ import {
   repairSignatures,
   repairTypeSpellings,
   retireTechnologies,
+  retireNarrativeDetail,
   relocateAllows,
   readLockState,
   // Through the core adapter, never ../core/stamp.js or ../utils/ai-guide.js:
@@ -378,6 +379,26 @@ export async function runDoctor(options: DoctorOptions = {}): Promise<void> {
       }
     } catch (e) {
       line(tally, 'warn', `Could not plan the technologies retirement: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
+    // ── Narrative detail ───────────────────────────────────────────────────
+    // The retired "detail" dial, dry-run: each implementation still declaring
+    // it, each subsystem at designDepth "narratives", a rules.designDepth of
+    // "narratives" and each method whose written steps would become binding.
+    // Silent once the tree declares none of them.
+    try {
+      const retirement = retireNarrativeDetail(false);
+      if (retirement.rewritten.length > 0 || retirement.depthsMoved.length > 0 || retirement.rulesDepthNarratives) {
+        console.log(chalk.bold('Narrative detail'));
+        for (const id of retirement.rewritten) line(tally, 'warn', `${id}: still declares the retired "detail" dial.`);
+        for (const id of retirement.depthsMoved) line(tally, 'warn', `subsystem ${id}: designDepth "narratives" is retired and would become "implementations".`);
+        if (retirement.rulesDepthNarratives) line(tally, 'warn', 'project.yaml: rules.designDepth is "narratives", which is retired: set "implementations" (sdd_update_rules, or edit it).');
+        for (const method of retirement.nowBinding) line(tally, 'warn', `${method}: its written steps would become binding, the whole list of what it calls.`);
+        line(tally, 'warn', 'Run `wairon doctor --fix` to retire them (a design change: the human re-locks).');
+        logger.blank();
+      }
+    } catch (e) {
+      line(tally, 'warn', `Could not plan the narrative detail retirement: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // ── Signatures ─────────────────────────────────────────────────────────
@@ -864,6 +885,29 @@ function repairProjectSpecs(who: string): void {
     console.log(`  ${icon('error')} ${at}Technologies retirement failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 
+  // Retire the narrative "detail" dial: each implementation declaring it is
+  // re-saved without it and each subsystem at designDepth "narratives" gets
+  // "implementations". Before the gate below, so its findings read the retired
+  // tree. A design change: the approval of each implementation rewritten
+  // re-opens. A rules.designDepth of "narratives" and each method whose steps
+  // are now binding are for their authors, never written here.
+  try {
+    const retirement = retireNarrativeDetail(true);
+    if (retirement.rewritten.length > 0 || retirement.depthsMoved.length > 0) {
+      console.log(`  ${icon('ok')} ${at}Retired the narrative detail dial from ${retirement.rewritten.length} implementation(s) and moved ${retirement.depthsMoved.length} subsystem(s) to designDepth implementations; the approval of each re-opens`);
+      for (const id of retirement.rewritten) console.log(`      ${id}`);
+      for (const id of retirement.depthsMoved) console.log(`      subsystem ${id}: designDepth narratives -> implementations`);
+    }
+    if (retirement.rulesDepthNarratives) {
+      console.log(`  ${icon('warn')} ${at}project.yaml rules.designDepth is "narratives", which is retired: set "implementations" with sdd_update_rules or by editing it (never written here).`);
+    }
+    for (const method of retirement.nowBinding) {
+      console.log(`  ${icon('warn')} ${at}${method}: its written steps are now binding, the whole list of what it calls: confirm they are, or delete them to leave the method open.`);
+    }
+  } catch (e) {
+    console.log(`  ${icon('error')} ${at}Narrative detail retirement failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   // Move the component allows of UNUSED_METHOD onto the contract methods the
   // project's own gate reports it at (wairon 6.0.0 moved the code there and
   // nothing moved the allows), and retarget the allows whose code was recoded
@@ -1106,6 +1150,7 @@ function reportMemberRepairs(tally: Tally): void {
         proposals: spellings.reduce((n, r) => n + r.proposals.length + r.enumProposals.length, 0),
         authorNeeded: spellings.reduce((n, r) => n + r.authorNeeded.length, 0),
         technologies: retireTechnologies(false).technologies.length,
+        detail: (() => { const d = retireNarrativeDetail(false); return d.rewritten.length + d.depthsMoved.length; })(),
       };
     });
     if (!counts) continue;
@@ -1116,6 +1161,7 @@ function reportMemberRepairs(tally: Tally): void {
       counts.proposals ? `${counts.proposals} proposal(s)` : '',
       counts.authorNeeded ? `${counts.authorNeeded} position(s) needing an author` : '',
       counts.technologies ? `${counts.technologies} technolog${counts.technologies === 1 ? 'y' : 'ies'} to retire` : '',
+      counts.detail ? `${counts.detail} spec(s) declaring the retired narrative detail` : '',
       counts.surfaces.length ? `agent surfaces: ${counts.surfaces.join(', ')}` : '',
     ].filter(Boolean);
     if (parts.length === 0) continue;

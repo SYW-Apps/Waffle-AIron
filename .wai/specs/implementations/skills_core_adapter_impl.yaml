@@ -27,7 +27,6 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: practiceSelection
-detail: calls-only
 status: complete
 createdAt: '2026-07-14T20:14:19.137Z'
-updatedAt: '2026-12-06T19:39:10.042Z'
+updatedAt: '2026-12-07T18:28:51.117Z'

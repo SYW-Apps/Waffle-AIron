@@ -62,7 +62,6 @@ methods:
         description: Answer every subsystem's table by key
         type: return
         outcome: Map<string, ResolvedExportTable>
-    detail: full
     symbol: resolveSubsystemTables
   - name: projectTable
     narrative:
@@ -167,8 +166,7 @@ methods:
         description: Answer the project table with its problems
         type: return
         outcome: ResolvedExportTable
-    detail: full
     symbol: resolveProjectTable
 status: complete
 createdAt: '2026-09-27T10:34:37.874Z'
-updatedAt: '2026-11-22T02:16:39.733Z'
+updatedAt: '2026-12-07T18:27:04.144Z'

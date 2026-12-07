@@ -8,16 +8,16 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 import { RulesConfigSchema } from '../../src/models/project.js';
 
 // ---------------------------------------------------------------------------
-// Detail-sufficiency lint (Level 3 opener): a method with real branching in
-// its realized function may not hide below detail: full without a narrative
-// (UNNARRATED_COMPLEXITY, exact AST grade only), and an explicit dial below a
-// logic stereotype's full floor is a visible choice (DETAIL_BELOW_STEREOTYPE).
-// Both are warnings over DECLARATIONS — never proofs of narrative correctness.
+// Open-complexity lint (Level 3 opener): an OPEN method (no narrative steps,
+// no declared calls) whose realized function has real branching is hiding
+// behavior it owes a reader (UNNARRATED_COMPLEXITY, exact AST grade only).
+// A warning over a DECLARATION — never a proof that a narrative would be right.
+// Depth is read from what is written: the retired detail dial no longer exists.
 // ---------------------------------------------------------------------------
 
 function createTempProject() {
   invalidateSpecCache();
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-detail-suff-test-'));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-open-complexity-test-'));
 
   const waiDir = path.join(tempDir, '.wai');
   fs.mkdirSync(waiDir);
@@ -84,12 +84,12 @@ function createTempProject() {
   };
 }
 
-const CODES = ['UNNARRATED_COMPLEXITY', 'DETAIL_BELOW_STEREOTYPE'];
+const CODES = ['UNNARRATED_COMPLEXITY', 'DETAIL_BELOW_STEREOTYPE', 'MISSING_NARRATIVE'];
 const detailIssues = (res: { issues: { code: string; specId?: string; message: string; severity: string }[] }) =>
   res.issues.filter(i => CODES.includes(i.code));
 
 const INTENT = (m: string, extra = '') =>
-  `  - name: ${m}${extra}\n    detail: intent\n    intent: Performs ${m} against held state and returns nothing; failures surface as thrown errors.`;
+  `  - name: ${m}${extra}\n    intent: Performs ${m} against held state and returns nothing; failures surface as thrown errors.`;
 
 // Cyclomatic complexity 11: ten decision points + 1.
 const BRANCHY_FN = (name: string) => [
@@ -185,8 +185,8 @@ describe('buildCodeModel — per-function cyclomatic complexity (exact grade)', 
   });
 });
 
-describe('UNNARRATED_COMPLEXITY — real branching may not hide below detail: full', () => {
-  it('fires on an intent-level method realized by a branchy function', () => {
+describe('UNNARRATED_COMPLEXITY — real branching may not hide behind an open method', () => {
+  it('fires on an open method realized by a branchy function', () => {
     const proj = createTempProject();
     proj.component('store-a', 'Store');
     proj.contract('store-a', ['put']);
@@ -215,7 +215,7 @@ describe('UNNARRATED_COMPLEXITY — real branching may not hide below detail: fu
     } finally { proj.cleanup(); }
   });
 
-  it('stays silent when a narrative exists — floors, not ceilings', () => {
+  it('stays silent when a narrative exists — written steps are the design', () => {
     const proj = createTempProject();
     proj.component('store-a', 'Store');
     proj.contract('store-a', ['put']);
@@ -349,110 +349,44 @@ describe('UNNARRATED_COMPLEXITY — real branching may not hide below detail: fu
   });
 });
 
-describe('DETAIL_BELOW_STEREOTYPE — explicit dial below a logic stereotype\'s full floor', () => {
-  it('fires on an Orchestrator method explicitly dialed to intent (spec-only, no code needed)', () => {
+describe('what is open is judged only by what is measured', () => {
+  it('stays silent when the method declares its calls — declared calls bind', () => {
     const proj = createTempProject();
-    proj.component('orch-a', 'Orchestrator');
-    proj.contract('orch-a', ['runFlow']);
-    proj.impl('orch-a', `methods:\n${INTENT('runFlow')}`);
-    proj.activate();
-    try {
-      const found = detailIssues(validateProject());
-      expect(found).toHaveLength(1);
-      expect(found[0].code).toBe('DETAIL_BELOW_STEREOTYPE');
-      expect(found[0].severity).toBe('warning');
-      expect(found[0].message).toContain('Orchestrator');
-    } finally { proj.cleanup(); }
-  });
-
-  it.each(['Supervisor', 'Actor'])('fires on a %s method explicitly dialed to intent — the process layer is logic too', (stereotype) => {
-    const proj = createTempProject();
-    proj.component('process-a', stereotype);
-    proj.contract('process-a', ['runFlow']);
-    proj.impl('process-a', `methods:\n${INTENT('runFlow')}`);
-    proj.activate();
-    try {
-      const found = detailIssues(validateProject());
-      expect(found.map(i => i.code)).toEqual(['DETAIL_BELOW_STEREOTYPE']);
-      expect(found[0].message).toContain(stereotype);
-    } finally { proj.cleanup(); }
-  });
-
-  it('accepts the same dial on a Store — its stereotype floor IS intent', () => {
-    const proj = createTempProject();
+    proj.component('orch-a', 'Orchestrator', 'dependsOn: [store-a]');
     proj.component('store-a', 'Store');
+    proj.contract('orch-a', ['runFlow']);
     proj.contract('store-a', ['put']);
-    proj.impl('store-a', `methods:\n${INTENT('put')}`);
-    proj.activate();
-    try {
-      expect(detailIssues(validateProject())).toHaveLength(0);
-    } finally { proj.cleanup(); }
-  });
-
-  it('accepts the dial on a Repository — a pattern facade forwards to members, it is not a logic block', () => {
-    const proj = createTempProject();
-    proj.component('store-a', 'Store');
-    proj.component('repo-a', 'Repository', 'owns: [store-a]');
-    proj.contract('repo-a', ['getRecord']);
-    proj.impl('repo-a', `methods:\n${INTENT('getRecord')}`);
-    proj.activate();
-    try {
-      expect(detailIssues(validateProject())).toHaveLength(0);
-    } finally { proj.cleanup(); }
-  });
-
-  it('stays silent when the dialed-down method still has a narrative', () => {
-    const proj = createTempProject();
-    proj.component('orch-a', 'Orchestrator');
-    proj.contract('orch-a', ['runFlow']);
-    proj.impl('orch-a', [
-      'methods:',
-      '  - name: runFlow',
-      '    detail: calls-only',
-      '    narrative:',
-      '      - stepNumber: 1',
-      '        description: Delegate the whole flow to the specialist',
-      '        type: local',
-    ].join('\n'));
-    proj.activate();
-    try {
-      expect(detailIssues(validateProject())).toHaveLength(0);
-    } finally { proj.cleanup(); }
-  });
-
-  it('yields to UNNARRATED_COMPLEXITY when the code-backed finding fires on the same method', () => {
-    const proj = createTempProject();
-    proj.component('orch-a', 'Orchestrator');
-    proj.contract('orch-a', ['runFlow']);
-    proj.impl('orch-a', `sourcePath: src/orch.ts\nmethods:\n${INTENT('runFlow')}`);
+    proj.impl('orch-a', 'sourcePath: src/orch.ts\nmethods:\n  - name: runFlow\n    calls: [store-a.put]');
     proj.source('src/orch.ts', BRANCHY_FN('runFlow'));
     proj.activate();
     try {
-      const found = detailIssues(validateProject());
-      expect(found).toHaveLength(1);
-      expect(found[0].code).toBe('UNNARRATED_COMPLEXITY');
+      expect(detailIssues(validateProject())).toHaveLength(0);
     } finally { proj.cleanup(); }
   });
 
-  it('does not fire on stereotype-DEFAULTED gaps (a Portal defaulting to calls-only is fine)', () => {
+  it('an open method on a logic stereotype with no code to measure raises nothing: the retired detail codes are gone', () => {
+    for (const stereotype of ['Orchestrator', 'Supervisor', 'Actor']) {
+      const proj = createTempProject();
+      proj.component('process-a', stereotype);
+      proj.contract('process-a', ['runFlow']);
+      proj.impl('process-a', `methods:\n${INTENT('runFlow')}`);
+      proj.activate();
+      try {
+        expect(detailIssues(validateProject())).toHaveLength(0);
+      } finally { proj.cleanup(); }
+    }
+  });
+
+  it('judges the open method on a Portal like any other', () => {
     const proj = createTempProject();
-    proj.component('portal-a', 'Portal', 'transport: Custom\ndependsOn: [orch-a]');
-    proj.component('orch-a', 'Orchestrator');
-    proj.contract('orch-a', ['runFlow']);
-    proj.impl('orch-a', [
-      'methods:',
-      '  - name: runFlow',
-      '    narrative:',
-      '      - stepNumber: 1',
-      '        description: Run the flow end to end',
-      '        type: local',
-    ].join('\n'));
+    proj.component('portal-a', 'Portal', 'transport: Custom');
     proj.contract('portal-a', ['toolCall']);
-    // no detail declared anywhere: Portal stereotype default is calls-only
-    proj.impl('portal-a', 'methods:\n  - name: toolCall\n    intent: Forwards the tool invocation to the orchestrator and maps errors onto the wire shape.');
+    proj.impl('portal-a', `sourcePath: src/portal.ts\nmethods:\n${INTENT('toolCall')}`);
+    proj.source('src/portal.ts', BRANCHY_FN('toolCall'));
     proj.activate();
     try {
-      expect(detailIssues(validateProject())).toHaveLength(0);
+      const found = detailIssues(validateProject());
+      expect(found.map(i => i.code)).toEqual(['UNNARRATED_COMPLEXITY']);
     } finally { proj.cleanup(); }
   });
 });

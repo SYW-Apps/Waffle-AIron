@@ -26,7 +26,7 @@ type Step = {
   capability?: string;
 };
 type MethodDef = { name: string; endpoint?: Record<string, unknown> };
-type MethodImpl = { name: string; steps?: Step[]; calls?: string[]; symbol?: string; sourcePath?: string; detail?: string; intent?: string };
+type MethodImpl = { name: string; steps?: Step[]; calls?: string[]; symbol?: string; sourcePath?: string; intent?: string };
 
 const sub = (id: string, over: Partial<SubsystemSpec> = {}): SubsystemSpec => ({
   id, name: id, description: `subsystem ${id}`, parentSystem: 'books-sys',
@@ -131,7 +131,7 @@ function books(): string {
   ]));
   write('implementations/ledger_admin_impl.yaml', impl('ledger_admin_impl', 'iledger_admin', [
     {
-      name: 'post', symbol: 'appendEntry', sourcePath: 'src/books/admin.ts', detail: 'intent',
+      name: 'post', symbol: 'appendEntry', sourcePath: 'src/books/admin.ts',
       intent: 'Appends the entry to the durable log and fsyncs it before it answers.',
     },
     { name: 'audit', steps: [{ type: 'local' }] },
@@ -160,7 +160,7 @@ function books(): string {
     },
     // The narrative-less spelling of a call: `calls` names the same pair in one
     // string, and is a reference to the method exactly as a step is.
-    { name: 'tally', detail: 'intent', calls: ['ledger.post', 'ledger.close', 'mailer.post'] },
+    { name: 'tally', calls: ['ledger.post', 'ledger.close', 'mailer.post'] },
   ]));
   write('components/mailer.yaml', comp('mailer', 'books', 'Adapter'));
   write('interfaces/imailer.yaml', intf('imailer', 'mailer', ['post']));
@@ -215,11 +215,10 @@ describe('renameMethod', () => {
     renameMethod('ledger', 'post', 'append');
 
     expect(stored(root, 'implementation', 'ledger_impl').methods.map((m: any) => m.name)).toEqual(['close', 'append']);
-    // Narrative, sourcePath, symbol, detail and intent travel with the method.
+    // Narrative, sourcePath, symbol and intent travel with the method.
     expect(method(root, 'ledger_admin_impl', 'append')).toMatchObject({
       symbol: 'appendEntry',
       sourcePath: 'src/books/admin.ts',
-      detail: 'intent',
       intent: 'Appends the entry to the durable log and fsyncs it before it answers.',
     });
     expect(method(root, 'ledger_admin_impl', 'post')).toBeUndefined();

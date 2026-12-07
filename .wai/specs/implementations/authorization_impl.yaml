@@ -166,7 +166,6 @@ methods:
           assembles it
         type: return
         outcome: PermissionWorld
-    detail: full
     symbol: gatherPermissionWorld
   - name: reach
     narrative:
@@ -209,7 +208,6 @@ methods:
         description: Return the readable and writable record ids and the subsystem rungs met in them
         type: return
         outcome: FamilyReach
-    detail: full
     symbol: resolveFamilyReach
   - name: explain
     narrative:
@@ -227,7 +225,6 @@ methods:
         description: Return it with its source and deciding rung
         type: return
         outcome: EffectivePermission
-    detail: full
   - name: actionableProjects
     narrative:
       - stepNumber: 1
@@ -268,8 +265,6 @@ methods:
           project is not one of them
         type: return
         outcome: string?
-    detail: full
-detail: full
 status: complete
 createdAt: '2026-07-15T21:32:08.971Z'
-updatedAt: '2026-10-27T22:54:52.080Z'
+updatedAt: '2026-12-07T18:26:48.122Z'

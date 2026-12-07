@@ -35,7 +35,6 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: builtinProfileIds
-    detail: calls-only
   - name: builtinProjectKinds
     narrative:
       - stepNumber: 1
@@ -43,7 +42,6 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: builtinProjectKinds
-    detail: calls-only
   - name: measurePackImpact
     narrative:
       - stepNumber: 1
@@ -149,4 +147,4 @@ methods:
         targetMethod: resolvedPacks
 status: complete
 createdAt: '2026-07-04T12:53:08.409Z'
-updatedAt: '2026-11-20T19:02:40.808Z'
+updatedAt: '2026-12-07T18:27:24.163Z'

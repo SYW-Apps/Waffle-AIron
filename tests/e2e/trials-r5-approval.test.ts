@@ -83,7 +83,7 @@ function habitly(): FixtureTree {
     ],
     implementations: [
       { id: 'habit_portal_impl', contract: 'ihabit_portal', lint: { allow: [{ code: 'MISSING_SOURCE_PATH', reason: 'design-only e2e journey — the code lives outside this scratch project' }] }, methods: [{ name: 'checkIn', narrative: [{ stepNumber: 1, type: 'call', description: 'Record it.', targetComponent: 'habit_orchestrator', targetMethod: 'checkIn' }] }] },
-      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', lint: { allow: [{ code: 'MISSING_SOURCE_PATH', reason: 'design-only e2e journey — the code lives outside this scratch project' }] }, methods: [{ name: 'checkIn', detail: 'intent', intent: 'Records one check-in for today on the habit it names, and fails when that habit is unknown or archived.' }] },
+      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', lint: { allow: [{ code: 'MISSING_SOURCE_PATH', reason: 'design-only e2e journey — the code lives outside this scratch project' }] }, methods: [{ name: 'checkIn', intent: 'Records one check-in for today on the habit it names, and fails when that habit is unknown or archived.' }] },
     ],
   };
 }

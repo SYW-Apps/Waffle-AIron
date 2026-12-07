@@ -46,7 +46,6 @@ methods:
         description: No spec tree here.
         type: return
         outcome: absent
-    detail: full
   - name: createStagingDir
     narrative:
       - stepNumber: 1
@@ -66,7 +65,6 @@ methods:
         description: Return the staging directory path.
         type: return
         outcome: success
-    detail: full
   - name: commitStagedTree
     narrative:
       - stepNumber: 1
@@ -133,7 +131,6 @@ methods:
         description: Return an empty string — the destination held no previous tree.
         type: return
         outcome: fresh
-    detail: full
   - name: discardStagingDir
     narrative:
       - stepNumber: 1
@@ -143,7 +140,6 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: remove
-    detail: full
   - name: hasAuthoredSpecs
     narrative:
       - stepNumber: 1
@@ -184,7 +180,6 @@ methods:
         description: Authored design is present.
         type: return
         outcome: authored
-    detail: full
   - name: dropStagedApprovals
     narrative:
       - stepNumber: 1
@@ -201,7 +196,6 @@ methods:
         description: Return the roots whose approval record was removed
         type: return
         outcome: the roots
-    detail: full
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-10-31T23:35:46.627Z'
+updatedAt: '2026-12-07T18:29:07.022Z'

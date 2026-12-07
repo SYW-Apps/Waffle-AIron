@@ -250,22 +250,20 @@ methods:
       target language) is not judged by this call graph at all, and the language boundary is said
       once per project and language (CALL_ACROSS_LANGUAGE, a notice) — never as an unrealized call
       no code could ever clear, since what crosses that boundary is the binding; and weaker analysis
-      grades never guess. Converse, any call, judged by how much the method STATES: a narrative
-      whose detail (full or calls-only) the method or its implementation states, or declared calls,
-      is the whole list of what the method calls, so a call its function makes in its OWN body to a
-      contract method of another component that no step and no declared call names is
-      UNNARRATED_CALL; at UNSTATED detail (a narrative read as full or calls-only by its component's
-      default) a verb of a collaborator the narrative names, left out, is UNNARRATED_CALL too, since
-      it misdescribes that collaboration. Unstated is open, never assumed: a call to a collaborator
-      its component depends on (or to a member a pattern it depends on owns) that the narrative
-      never names, or any such call from a method at intent or with no narrative and no declared
-      calls, is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a
-      notice naming each one, so every route is seen and none fails the gate. One call landing on
-      several components (a function they share by identity) is said once, under a component the
-      design routes to. A port the method calls a claimed target through (an interface no class
-      realizes, as a collaborator whose code is planned or in another project is typed) is that
-      target's component, so another verb called on it is a call into the same component, said even
-      where its contract does not declare the verb. Neither finding judges a call made inside a
+      grades never guess. Converse, any call, judged by what the method STATES: written narrative
+      steps, or declared calls, are the whole list of what the method calls, so a call its function
+      makes in its OWN body to a contract method of another component that no step and no declared
+      call names is UNNARRATED_CALL. How far a method's design goes is read from what is written,
+      never from a recorded depth: a written narrative is the method's design, whatever its
+      component's stereotype. A method with neither steps nor declared calls is open, never assumed:
+      a call it makes to a collaborator its component depends on (or to a member a pattern it
+      depends on owns) is a route the design allows without saying the method takes it —
+      OPEN_ROUTE_CALL, a notice naming each one, so every route is seen and none fails the gate. One
+      call landing on several components (a function they share by identity) is said once, under a
+      component the design routes to. A port the method calls a claimed target through (an interface
+      no class realizes, as a collaborator whose code is planned or in another project is typed) is
+      that target's component, so another verb called on it is a call into the same component, said
+      even where its contract does not declare the verb. Neither finding judges a call made inside a
       helper the function calls (one statement, one local step), a call to a component the design
       does not list as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a
       value; a write said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but
@@ -348,22 +346,19 @@ methods:
       - code: UNNARRATED_CALL
         severity: warning
         summary: >-
-          A method that states its calls — a narrative whose detail (full or calls-only) the method
-          or its implementation states, or declared calls — calls a contract method of another
-          component that neither a narrative step nor a declared call names; or, at unstated
-          call-level detail, leaves out a verb of a collaborator its narrative names — the narrative
-          a brief and a review read as the list of what the method calls is not. A call into code no
-          contract declares (a function in a file no spec names, a helper no contract lists) is not
-          seen, so a count of this finding is a lower bound
+          A method that states its calls — written narrative steps, or declared calls — calls a
+          contract method of another component that neither a narrative step nor a declared call
+          names: the narrative a brief and a review read as the list of what the method calls is
+          not. A call into code no contract declares (a function in a file no spec names, a helper
+          no contract lists) is not seen, so a count of this finding is a lower bound
       - code: OPEN_ROUTE_CALL
         severity: notice
         summary: >-
-          A method that does not state its calls (a narrative at unstated detail, at intent, or
-          none) calls a contract method of a collaborator its component depends on that its
-          narrative never names — a route the design allows but does not say the method takes, said
-          so every route is seen. Only routes to modelled collaborators: a call into code no
-          contract declares (a function in a file no spec names, a helper no contract lists) is not
-          seen, so a count of this finding is a lower bound
+          An open method (no narrative steps, no declared calls) calls a contract method of a
+          collaborator its component depends on — a route the design allows but does not say the
+          method takes it — said so every route is seen. Only routes to modelled collaborators: a
+          call into code no contract declares (a function in a file no spec names, a helper no
+          contract lists) is not seen, so a count of this finding is a lower bound
       - code: CALL_TARGET_UNJUDGED
         severity: notice
         summary: >-
@@ -1498,12 +1493,10 @@ methods:
       on is reported. A detach step whose call every writing waits for is DETACHED_CALL_AWAITED; a
       caught step whose call no writing catches is CALL_NOT_CAUGHT. A step not marked detach whose
       target's realizing function completes later (source_file_facts.asyncFunctions) and whose call
-      no writing waits for is CALL_NOT_AWAITED when the method states its detail (full or
-      calls-only, its own or its implementation's: the narrative is then the whole flow), and the
-      notice OPEN_CALL_NOT_AWAITED when it does not — the design then leaves open whether the method
-      waits, and the notice says so without failing the gate. A try the code adds around a call the
-      narrative does not catch, and a call the code waits for that the narrative does not mark, are
-      open routes and never reported.
+      no writing waits for is CALL_NOT_AWAITED: a call step exists only in a written narrative, and
+      a written narrative is the whole flow. A try the code adds around a call the narrative does
+      not catch, and a call the code waits for that the narrative does not mark, are open routes and
+      never reported.
     signature: 'callMannerConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -1525,15 +1518,8 @@ methods:
       - code: CALL_NOT_AWAITED
         severity: warning
         summary: >-
-          A call step not marked detach, in a method that states its detail, is realized by a call
-          that completes later and that the code never waits for, so the next step can run before
-          the call finishes
-      - code: OPEN_CALL_NOT_AWAITED
-        severity: notice
-        summary: >-
-          A call step not marked detach, in a method that leaves its detail open, is realized by a
-          call that completes later and that the code never waits for: the design leaves open
-          whether the method waits, and this says the code does not
+          A call step not marked detach is realized by a call that completes later and that the code
+          never waits for, so the next step can run before the call finishes
       - code: CALL_MANNER_UNJUDGED
         severity: notice
         summary: >-
@@ -1542,4 +1528,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-06T22:59:24.285Z'
+updatedAt: '2026-12-07T07:10:15.778Z'

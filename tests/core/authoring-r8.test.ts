@@ -286,8 +286,8 @@ describe('removing a contract method takes its implementation entry with it (sol
       status: 'complete', createdAt: now, updatedAt: now,
     } as never);
     invalidateSpecCache();
-    const missing = (fs: string[] | undefined) => (fs ?? []).filter((f) => f.includes('MISSING_NARRATIVE'));
-    const before = validateProject().issues.filter((i) => i.code === 'MISSING_NARRATIVE').map((i) => i.message);
+    const missing = (fs: string[] | undefined) => (fs ?? []).filter((f) => f.includes('INTENT_FLOOR'));
+    const before = validateProject().issues.filter((i) => i.code === 'INTENT_FLOOR' && i.specId === 'links_flow_impl').map((i) => i.message);
     expect(before).toHaveLength(1);
     expect(before[0]).toContain('"idle"');
     const dry = updateSpecGated('implementation', 'links_flow_impl', { methods: [{ name: 'run', narrative: [] }] }, true);

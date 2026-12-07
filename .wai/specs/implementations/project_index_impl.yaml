@@ -97,7 +97,6 @@ methods:
         description: 'Return the binding: the bound root, the record''s own id and its family root id'
         type: return
         outcome: ProjectBinding or null
-    detail: full
     symbol: indexResolveBinding
   - name: family
     narrative: []
@@ -147,7 +146,6 @@ methods:
     symbol: projectRepositoryScope
   - name: isRetiredPart
     narrative: []
-    detail: intent
     intent: >-
       True when the record is disabled, names a parent, and its folder exists and holds no project
       content (no `.wai/specs/.index.yaml`, no `.wai/lock.json`, no id in its `.wai/project.yaml`):
@@ -192,4 +190,4 @@ methods:
     symbol: assertMintableNarrowingEntry
 status: complete
 createdAt: '2026-07-19T09:00:19.960Z'
-updatedAt: '2026-11-21T16:16:06.210Z'
+updatedAt: '2026-12-07T18:28:14.233Z'

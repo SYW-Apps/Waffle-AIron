@@ -11,7 +11,6 @@ methods:
       has never been seeded; never touches the filesystem.
     calls:
       - instance_identity_store.load
-detail: intent
 status: complete
 createdAt: '2026-07-16T00:24:44.114Z'
-updatedAt: '2026-09-19T21:26:57.182Z'
+updatedAt: '2026-12-07T18:27:31.696Z'

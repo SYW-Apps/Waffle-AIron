@@ -4,10 +4,13 @@ name: MethodImplementation
 description: >-
   One L4 method realization: the unit of the implementation_spec methods list. name matches an L3
   contract method; sourcePath names the method's own source file when it is not the
-  implementation's; narrative is the flat numbered L5 step list (see narrative_step); detail and
-  conformance override the spec-level dials for this method; intent is the prose substitute at
-  detail: intent; symbol binds the code-level realizing name when it legitimately differs from the
-  contract name; ext carries opaque pack/tool data preserved verbatim.
+  implementation's; narrative is the flat numbered L5 step list (see narrative_step); conformance
+  overrides the spec-level tier for this method; intent states what the method is for where its
+  contract's description leaves the how open, and is what an open method (no steps, no declared
+  calls) is implemented against; symbol binds the code-level realizing name when it legitimately
+  differs from the contract name; ext carries opaque pack/tool data preserved verbatim. How far the
+  design of a method goes is read from what is written, never declared beside it: written steps, or
+  declared calls, are binding; neither is open.
 fields:
   - name: name
     type: string
@@ -18,17 +21,16 @@ fields:
     type: list<NarrativeStep>
     description: >-
       The L5 narrative: a flat numbered step list whose order mimics the code lines; flow steps jump
-      by step number. Empty when the method is specified by intent.
+      by step number. Written, it is the method's design and the whole list of what it calls. Empty
+      when the design stops above the steps.
     optional: false
-  - name: detail
-    type: NarrativeDetail
-    description: Narrative detail for this method (overrides the spec-level default)
-    optional: true
   - name: intent
     type: string
     description: >-
-      Behavioural prose, the narrative substitute at detail: intent; must be non-trivial and state
-      failure behaviour here or in the contract's guarantees (INTENT_FLOOR)
+      What this method is for, where its contract's description leaves the how open. A method with
+      no steps and no declared calls is open: it is implemented against this intent (else its L3
+      description), which must then be non-trivial and state failure behaviour here or in the
+      contract's guarantees (INTENT_FLOOR).
     optional: true
   - name: conformance
     type: ConformanceTier
@@ -56,16 +58,16 @@ fields:
   - name: calls
     type: list<string>
     description: >-
-      The calls this method makes, when its narrative does not show them (detail: intent, or
-      calls-only with no steps authored). Each entry is one "<component>.<method>" reference — the
-      spelling the conformance debt register and a lint allow name a unit with. The narrative graph
-      walk takes exactly these edges for a method with no narrative and no others, so an undeclared
-      collaborator is not reached. An entry is held to everything a call step is held to: the target
-      is validated the same way (narrative-target-references), and the CODE is read for it the same
-      way (call-conformance, both directions) — a declaration asserts the same call a step does,
-      minus the position in the flow that this check never reads, so it can no more buy reachability
-      without the code than a step can. Refused beside a non-empty narrative, where the steps
-      already say what is called.
+      The calls this method makes, when it has no narrative steps. Each entry is one
+      "<component>.<method>" reference — the spelling the conformance debt register and a lint allow
+      name a unit with. Declared, they are the whole list of what the method calls, as written steps
+      are. The narrative graph walk takes exactly these edges for a method with no narrative and no
+      others, so an undeclared collaborator is not reached. An entry is held to everything a call
+      step is held to: the target is validated the same way (narrative-target-references), and the
+      CODE is read for it the same way (call-conformance, both directions) — a declaration asserts
+      the same call a step does, minus the position in the flow that this check never reads, so it
+      can no more buy reachability without the code than a step can. Refused beside a non-empty
+      narrative, where the steps already say what is called.
     optional: true
   - name: exportedVia
     type: string
@@ -82,12 +84,6 @@ methods:
       The file this method is realized in: its own sourcePath, else the implementation's sourcePath
       passed in, else none.
     symbol: methodSourceFile
-  - name: effectiveDetail
-    signature: 'effectiveDetail(implementation: ImplementationSpec, component?: ComponentSpec): ResolvedDetail'
-    returns: ResolvedDetail
-    description: >-
-      The narrative detail this method is held to: its own detail, else the implementation's, else
-      the component's default; explicit when either of the first two set it
   - name: stepGraph
     signature: 'stepGraph(): StepGraph'
     returns: StepGraph
@@ -158,19 +154,14 @@ methods:
       How a finding points at a claim: "step <n>" for a narrative call step, "a declared call" for a
       declared one.
   - name: statesCalls
-    signature: 'statesCalls(implementation: ImplementationSpec, component?: ComponentSpec): bool'
-    params:
-      - name: implementation
-        type: ImplementationSpec
-      - name: component
-        type: ComponentSpec
-        optional: true
+    signature: 'statesCalls(): bool'
+    params: []
     returns: bool
     description: >-
-      Whether this method states what it calls: declared calls, or a narrative whose detail, stated
-      on the method or its implementation, is call-level (full or calls-only). Stated, its claims
-      are binding, the whole list; unstated, every other route its component's dependsOn allows is
-      open, never assumed.
+      Whether this method states what it calls: written narrative steps, or declared calls. Stated,
+      its claims are binding, the whole list; with neither, the method is open and every route its
+      component's dependsOn allows is open, never assumed. Read from what is written: there is no
+      recorded depth beside it.
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:59:08.774Z'
-updatedAt: '2026-12-05T15:35:45.344Z'
+updatedAt: '2026-12-07T07:05:02.791Z'

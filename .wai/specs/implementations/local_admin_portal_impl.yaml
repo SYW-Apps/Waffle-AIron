@@ -291,7 +291,6 @@ methods:
         type: call
         targetComponent: identity_orchestrator
         targetMethod: setUserStatus
-detail: calls-only
 status: complete
 createdAt: '2026-09-25T22:40:16.874Z'
-updatedAt: '2026-11-20T19:17:51.961Z'
+updatedAt: '2026-12-07T18:27:40.940Z'

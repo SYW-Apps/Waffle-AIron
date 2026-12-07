@@ -89,7 +89,6 @@ const DEPTH_RANK: Record<DesignDepth, number> = {
   components: 2,
   interfaces: 3,
   implementations: 4,
-  narratives: 5,
 };
 
 /** Expectation code → the minimum design depth at which it applies. */
@@ -120,14 +119,12 @@ const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
   // L5 expectations: narratives and everything whose fuel is narrative edges
   // (the reachability walk and the hydration round-trip would drown a
   // narrative-less tree in findings about flows nobody designed).
-  MISSING_NARRATIVE: 'narratives',
-  INTENT_FLOOR: 'narratives',
-  UNNARRATED_COMPLEXITY: 'narratives',
-  DETAIL_BELOW_STEREOTYPE: 'narratives',
-  UNASSERTED_INVARIANT: 'narratives',
-  MISSING_HYDRATION: 'narratives',
-  UNUSED_COMPONENT: 'narratives',
-  UNUSED_METHOD: 'narratives',
+  INTENT_FLOOR: 'implementations',
+  UNNARRATED_COMPLEXITY: 'implementations',
+  UNASSERTED_INVARIANT: 'implementations',
+  MISSING_HYDRATION: 'implementations',
+  UNUSED_COMPONENT: 'implementations',
+  UNUSED_METHOD: 'implementations',
 };
 
 /** min(severity, warning) on the rank off < notice < warning < error. */
@@ -140,7 +137,6 @@ function atMostWarning(severity: IssueSeverity): IssueSeverity {
 // The downgrade is min(default, warning), so a notice is never raised by it.
 const COMPLETENESS_RULES = new Set([
   'MISSING_IMPLEMENTATION_METHOD',
-  'MISSING_NARRATIVE',
   'INTENT_FLOOR',
   'MISSING_ENDPOINT',
   'ENDPOINT_TRANSPORT_MISMATCH',
@@ -388,7 +384,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       ?? rules?.designDepth
       ?? profileDepth(sub?.profile)
       ?? profileDepth(projectType)
-      ?? 'narratives';
+      ?? 'implementations';
   };
 
   const isComponentDraft = (compId: string): boolean => {

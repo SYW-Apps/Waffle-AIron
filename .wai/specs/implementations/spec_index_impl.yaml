@@ -216,7 +216,6 @@ methods:
         outcome: TypeSpec[]
   - name: resolveSubprojectForNamespace
     narrative: []
-    detail: intent
     intent: >-
       Looks the key up among the roots the current scan recorded and answers that root's directory;
       the scan already resolved every member's path against the project declaring it and refused an
@@ -224,7 +223,6 @@ methods:
       no member at all — yields null.
   - name: inspectChainedRoots
     narrative: []
-    detail: intent
     intent: >-
       Walks the members exactly as the scan recurses — each path resolved against its declaring
       project and contained by that project's root, lexically and through links, declared under
@@ -560,7 +558,6 @@ methods:
         description: Answer the recorded roots, bound root first
         type: return
         outcome: ScannedProjectRoot[]
-    detail: full
   - name: subsystemPath
     narrative:
       - stepNumber: 1
@@ -739,4 +736,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-11-29T23:35:46.799Z'
+updatedAt: '2026-12-07T18:28:56.482Z'

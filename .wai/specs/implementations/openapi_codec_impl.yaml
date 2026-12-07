@@ -177,7 +177,6 @@ methods:
           idiom and OpenAPI's form are one placeholder
         type: return
         outcome: the OpenAPI path
-    detail: full
   - name: credentialParam
     narrative:
       - stepNumber: 1
@@ -204,7 +203,6 @@ methods:
           scheme's key name of at least three characters; none when no parameter is
         type: return
         outcome: the credential parameter, or none
-    detail: full
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-05T20:11:03.503Z'
+updatedAt: '2026-12-07T18:27:49.265Z'

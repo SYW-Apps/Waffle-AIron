@@ -59,7 +59,7 @@ const COMPONENT_TYPE = [
 const RETIRED_COMPONENT_TYPE = ['Specialist', 'Gateway'];
 const PORTAL_TRANSPORT = ['HTTP', 'gRPC', 'GraphQL', 'MessageBus', 'CLI', 'NamedPipe', 'IPC', 'JSONRPC', 'InProcess', 'Custom'];
 const DURABILITY = ['ram-projection', 'durable', 'read-through', 'cache'];
-const DESIGN_DEPTH = ['components', 'interfaces', 'implementations', 'narratives'];
+const DESIGN_DEPTH = ['components', 'interfaces', 'implementations'];
 const METHOD_EFFECT = ['none', 'read', 'write', 'lifecycle', 'io'];
 const TRANSPORT = ['HTTP', 'gRPC', 'GraphQL', 'MessageBus', 'NamedPipe', 'IPC', 'CLI', 'JSONRPC', 'Custom'];
 const HTTP_METHOD = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'];
@@ -67,7 +67,6 @@ const GRAPHQL_OP = ['query', 'mutation', 'subscription'];
 const MB_DIRECTION = ['subscribe', 'publish'];
 const PUBLIC_INTERFACE_TYPE = ['REST', 'GraphQL', 'MessageBus', 'RPC', 'Custom'];
 const AUDIENCE = ['project', 'department', 'instance', 'partner', 'external'];
-const NARRATIVE_DETAIL = ['full', 'calls-only', 'intent'];
 const CONFORMANCE = ['declared', 'anchored', 'off'];
 const EXTERNAL_LINK_TYPE = ['implementation', 'informative'];
 const AUTH_SCHEME = ['none', 'apiKey', 'bearer', 'basic', 'oauth2', 'openIdConnect', 'custom'];
@@ -1042,7 +1041,6 @@ function SpecForm(props: {
           </div>
           <Field label="Description" fieldKey="description" highlight={flagFor('description')}><textarea className="syw-textarea" rows={3} value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} /></Field>
           <div className="row-form">
-            <Field label="Narrative detail (default)"><EnumSelect value={draft.detail} onChange={(v) => set('detail', v)} options={NARRATIVE_DETAIL} allowNone noneLabel="(stereotype default)" /></Field>
             <Field label="Conformance (default)"><EnumSelect value={draft.conformance} onChange={(v) => set('conformance', v)} options={CONFORMANCE} allowNone noneLabel="(stereotype default)" /></Field>
           </div>
           <Field label="Reaches" hint="External systems this implementation reaches: a catalogue entry id, or id@version when the entry lists versions.">
@@ -1069,10 +1067,9 @@ function SpecForm(props: {
                     )}
                   </div>
                   <div className="row-form">
-                    <Field label="Detail"><EnumSelect value={m.detail} onChange={(v) => setArrItem('methods', i, { detail: v })} options={NARRATIVE_DETAIL} allowNone noneLabel="(spec default)" /></Field>
                     <Field label="Conformance"><EnumSelect value={m.conformance} onChange={(v) => setArrItem('methods', i, { conformance: v })} options={CONFORMANCE} allowNone noneLabel="(spec default)" /></Field>
                   </div>
-                  <Field label="Intent" hint="Behavioral prose — the narrative substitute at detail: intent.">
+                  <Field label="Intent" hint="Behavioral prose — what an open method (no steps, no declared calls) is implemented against.">
                     <textarea className="syw-textarea" rows={2} value={m.intent ?? ''} onChange={(e) => setArrItem('methods', i, { intent: e.target.value })} />
                   </Field>
                 </div>

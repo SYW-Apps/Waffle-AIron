@@ -100,7 +100,6 @@ methods:
       nothing and returns zero; a failure leaves the previous set intact.
     calls:
       - audit_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-09T17:30:50.941Z'
-updatedAt: '2026-10-23T22:20:21.148Z'
+updatedAt: '2026-12-07T18:26:44.658Z'

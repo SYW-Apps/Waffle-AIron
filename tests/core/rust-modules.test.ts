@@ -151,15 +151,17 @@ const STORE = [
 ].join('\n');
 
 /** The dispatch tree written as a Rust crate: Cargo.toml, lib.rs, mod.rs, the orchestrator and the store. */
-function crateTree(orchestrator: string, steps: MannerStep[], opts: { detail?: 'full' | 'intent'; crate?: boolean } = {}): FixtureTree {
+function crateTree(orchestrator: string, steps: MannerStep[], opts: { open?: boolean; crate?: boolean } = {}): FixtureTree {
   const tree = dispatchTree({ orchestrator: '', store: '' }, true);
   tree.system = { targetLanguage: 'rust' };
   const impls = tree.implementations!;
   const impl = impls.find(i => i.id === 'dispatch_orchestrator_impl')!;
   impl.sourcePath = 'src/dispatch/dispatch_orchestrator.rs';
   impls.find(i => i.id === 'tracking_store_impl')!.sourcePath = 'src/dispatch/tracking_store.rs';
-  (impl.methods as { narrative: MannerStep[] }[])[0].narrative = steps;
-  if (opts.detail) impl.detail = opts.detail;
+  const method = (impl.methods as { narrative: MannerStep[]; intent?: string }[])[0];
+  // An open method has no steps and no declared calls: it is implemented against its intent.
+  method.narrative = opts.open ? [] : steps;
+  if (opts.open) method.intent = 'Picks the delivery route for the parcel, records the booking in the tracking store and answers the route id.';
   tree.files = {
     'src/dispatch/dispatch_orchestrator.rs': orchestrator,
     'src/dispatch/tracking_store.rs': STORE,
@@ -184,7 +186,7 @@ const SILENT: MannerStep[] = [localStep(1, 'Pick the delivery route for the parc
 
 describe('Rust receivers land on the file their declared type came from', () => {
   const unnarrated = (head: string[], body: string[], params?: string): string[] =>
-    codesOf(crateTree(ORCHESTRATOR(head, body, params), SILENT, { detail: 'full' }));
+    codesOf(crateTree(ORCHESTRATOR(head, body, params), SILENT));
 
   it('self.<field>.m() lands through the struct field\'s declared type, Arc taken through', () => {
     expect(unnarrated([], ['self.store.record(parcel_id, &route_id).await;'])).toEqual(['UNNARRATED_CALL']);
@@ -204,33 +206,28 @@ describe('Rust receivers land on the file their declared type came from', () => 
   it('a dyn Trait lands on the file declaring the trait', () => {
     const tree = crateTree(
       ORCHESTRATOR(['use crate::dispatch::tracking_store::Port;'], ['self.port.record(parcel_id, &route_id);']).replace('store: Arc<TrackingStore>', 'port: Arc<dyn Port>'),
-      SILENT, { detail: 'full' },
+      SILENT,
     );
     expect(codesOf(tree)).toEqual(['UNNARRATED_CALL']);
   });
   it('names the call and the target', () => {
-    const [hit] = found(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { detail: 'full' }));
+    const [hit] = found(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT));
     expect(hit.message).toContain('tracking-store.record');
   });
   it('a narrated call is no finding', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), [recordStep(1), returnStep(2)], { detail: 'full' }))).toEqual([]);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), [recordStep(1), returnStep(2)]))).toEqual([]);
   });
-  it('at intent the call is an open route, said as a notice', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { detail: 'intent' }))).toEqual(['OPEN_ROUTE_CALL']);
-  });
-  it('with unstated detail the open-route notice counts the narrative steps, so an open-by-omission method stands out', () => {
-    const notices = found(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, {}));
-    expect(notices.map(f => f.code)).toEqual(['OPEN_ROUTE_CALL']);
-    expect(notices[0].message).toContain('its narrative has 2 step(s) yet names none of these collaborators');
+  it('an open method (no steps, no declared calls): the call is an open route, said as a notice', () => {
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { open: true }))).toEqual(['OPEN_ROUTE_CALL']);
   });
   it('a receiver that resolves to no file is never read as unnarrated', () => {
     // no crate to resolve the use path in
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { detail: 'full', crate: false }))).toEqual([]);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), SILENT, { crate: false }))).toEqual([]);
     // a type from outside the repository
     const external = ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']).replace('use crate::dispatch::tracking_store::TrackingStore;', 'use elsewhere::TrackingStore;');
-    expect(codesOf(crateTree(external, SILENT, { detail: 'full' }))).toEqual([]);
+    expect(codesOf(crateTree(external, SILENT))).toEqual([]);
     // a name nothing declares
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.cache.record(parcel_id, &route_id).await;']), SILENT, { detail: 'full' }))).toEqual([]);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.cache.record(parcel_id, &route_id).await;']), SILENT))).toEqual([]);
   });
 });
 
@@ -239,16 +236,16 @@ describe('Rust manner is judged where the landing settles', () => {
   const DETACH: MannerStep[] = [recordStep(1, { detach: true }), returnStep(2)];
 
   it('says CALL_NOT_CAUGHT for a caught claim whose call ? propagates', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await?;']), CAUGHT, { detail: 'full' }))).toEqual(['CALL_NOT_CAUGHT']);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await?;']), CAUGHT))).toEqual(['CALL_NOT_CAUGHT']);
   });
   it('says CALL_NOT_CAUGHT for a call in a catching try step', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await.unwrap();']), TRY_STEPS, { detail: 'full' }))).toEqual(['CALL_NOT_CAUGHT']);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await.unwrap();']), TRY_STEPS))).toEqual(['CALL_NOT_CAUGHT']);
   });
   it('says DETACHED_CALL_AWAITED for a detach claim the code awaits', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), DETACH, { detail: 'full' }))).toEqual(['DETACHED_CALL_AWAITED']);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await;']), DETACH))).toEqual(['DETACHED_CALL_AWAITED']);
   });
   it('keeps CALL_MANNER_UNJUDGED for a receiver that does not resolve', () => {
-    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await?;']), CAUGHT, { detail: 'full', crate: false }))).toEqual(['CALL_MANNER_UNJUDGED']);
+    expect(codesOf(crateTree(ORCHESTRATOR([], ['self.store.record(parcel_id, &route_id).await?;']), CAUGHT, { crate: false }))).toEqual(['CALL_MANNER_UNJUDGED']);
   });
 });
 

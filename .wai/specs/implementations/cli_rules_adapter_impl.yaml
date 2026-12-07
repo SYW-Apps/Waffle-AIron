@@ -50,7 +50,6 @@ methods:
         description: Answer every code entry of those rules that declares recodedFrom.
         type: return
         outcome: list<RuleCode>
-detail: calls-only
 status: complete
 createdAt: '2026-07-14T20:10:06.420Z'
-updatedAt: '2026-12-01T20:14:44.440Z'
+updatedAt: '2026-12-07T18:26:54.011Z'

@@ -23,7 +23,7 @@ methods:
         description: OpenAPI rendering requested
         type: branch
         condition: format is openapi
-        onFalseStep: 5
+        onFalseStep: 6
       - stepNumber: 3
         description: >-
           Render the snapshot's HTTP entries as one OpenAPI 3.1 document per backing portal into
@@ -55,11 +55,18 @@ methods:
           schemas are missing.
         type: local
       - stepNumber: 5
+        description: >-
+          When the requested Portal is not among the rendered documents, read the project's
+          components to say why it was left out
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: loadComponentSpecs
+      - stepNumber: 6
         description: An output path was given
         type: branch
         condition: outPath provided
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Write the output path: the snapshot for native format — as YAML, or as JSON when the path
           ends in .json, so a file is always what its name says (both read back by import: JSON is
@@ -69,7 +76,7 @@ methods:
         type: call
         targetComponent: surface_transfer_adapter
         targetMethod: writeSnapshotTo
-      - stepNumber: 7
+      - stepNumber: 8
         description: Return the projected snapshot
         type: return
         outcome: SurfaceSnapshot
@@ -270,7 +277,6 @@ methods:
         description: Answer one outcome per external handled, in declaration order
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: getExternalsStatus
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -396,7 +402,6 @@ methods:
         description: Answer one status per declared external, in declaration order
         type: return
         outcome: ExternalStatus[]
-    detail: full
   - name: listExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -422,7 +427,6 @@ methods:
         description: 'Answer the rows: the declared in declaration order, then the orphaned pins'
         type: return
         outcome: ExternalListing[]
-    detail: full
   - name: listPinnedExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -582,7 +586,6 @@ methods:
         description: 'Not a part: answer null'
         type: return
         outcome: 'null'
-    detail: full
   - name: pinParent
     narrative:
       - stepNumber: 1
@@ -640,7 +643,6 @@ methods:
         description: 'Answer one outcome, the parent''s: pinned, unchanged or unreachable'
         type: return
         outcome: ExternalPin[]
-    detail: full
   - name: prune
     narrative:
       - stepNumber: 1
@@ -661,7 +663,6 @@ methods:
         description: Answer whether any entry was dropped
         type: return
         outcome: whether the lock changed
-    detail: full
   - name: exportDesign
     narrative:
       - stepNumber: 1
@@ -729,30 +730,40 @@ methods:
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
       - stepNumber: 2
+        description: Ask whether the named baseline is a saved file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read what is at that path, to tell a saved file from a git revision
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
         description: >-
           A saved native snapshot, or a git revision (the last committed approval when none is
           named)
         type: branch
         condition: against names a file on disk
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 7
+      - stepNumber: 5
         description: >-
           Read the saved file as the baseline: parsed through the native snapshot schema; a file
           that is an OpenAPI document, or that does not parse as a native snapshot, is refused in
           one sentence naming what --against takes (a native snapshot from `surface export --format
           native`, or a git revision), never a raw schema error
         type: local
-      - stepNumber: 4
+      - stepNumber: 6
         description: Compare with it
         type: jump
-        toStep: 8
-      - stepNumber: 5
+        toStep: 10
+      - stepNumber: 7
         label: revision
         description: The bound project's tree at the revision, materialized read-only in the fetch cache
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: approvedRevision
-      - stepNumber: 6
+      - stepNumber: 8
         description: >-
           Each live member of the bound project as the baseline knew it: one stored inside the bound
           project's tree as the revision's tree holds it; one stored outside it (a `../` sibling,
@@ -764,7 +775,7 @@ methods:
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: memberRevisions
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
           Project that tree's surface, its root bound for the projection and the caller's binding
           restored, as the baseline, projected the same way (its own HTTP Portals, the types it
@@ -773,7 +784,7 @@ methods:
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
-      - stepNumber: 8
+      - stepNumber: 10
         label: compare
         description: >-
           Compare the baseline with the surface now: surface_snapshot.changesSince (added, removed,
@@ -784,7 +795,7 @@ methods:
           nothing and why, so a table that went from empty to an entry resolving to nothing never
           reads as no change
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: Answer the project, what it was compared with, and the changes
         type: return
         outcome: surface_diff
@@ -864,7 +875,6 @@ methods:
         description: Answer the approved surfaces by alias
         type: return
         outcome: map<string, SurfaceSnapshot>
-    detail: full
   - name: memberStatuses
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -902,7 +912,6 @@ methods:
         description: Answer one status per member compared, in declaration order
         type: return
         outcome: list<ExternalStatus>
-    detail: full
   - name: lockedPacks
     narrative:
       - stepNumber: 1
@@ -1062,9 +1071,8 @@ methods:
         description: Answer the refused outcome
         type: return
         outcome: ProducerPin
-    detail: full
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-11-21T16:09:14.762Z'
+updatedAt: '2026-12-07T18:29:02.655Z'

@@ -17,7 +17,6 @@ methods:
       Return the approval requests matching every populated filter — status, project id, requester
       subject, and action kind — sorted newest-first by createdAt for stable pagination. Unpopulated
       filters match everything; an empty result is a normal outcome, never an error.
-detail: intent
 status: complete
 createdAt: '2026-07-09T19:31:07.128Z'
-updatedAt: '2026-07-09T19:33:05.736Z'
+updatedAt: '2026-12-07T18:26:36.046Z'

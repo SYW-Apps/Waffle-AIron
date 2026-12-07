@@ -11,9 +11,12 @@
  *  - UNDECLARED_PUBLIC_MEMBER (warning): a public method of a component's
  *    realizing class, or a function its realizing file exports, that no
  *    contract declares and nothing in the project uses. TypeScript and Python.
- *  - UNNARRATED_CALL (warning): a method whose narrative claims its calls
- *    (detail full or calls-only) calls, in its own body, a contract method of a
- *    collaborator it narrates that no step names. TypeScript and Python.
+ *  - UNNARRATED_CALL (warning): a method with written steps (or declared calls)
+ *    calls, in its own body, a contract method of another component that no
+ *    step names. TypeScript and Python.
+ *  - OPEN_ROUTE_CALL (notice): a method with neither steps nor declared calls is
+ *    open; the routes its code takes to the collaborators its component depends
+ *    on are said.
  *  - ROUTES_UNCHECKED (warning): a Portal's files hold a router no `router:`
  *    names, so the routes it serves were checked against nothing.
  *  - Python is judged for parameter names (in its snake_case) and imports too:
@@ -202,8 +205,8 @@ export function dispatchTree(code: DispatchCode, python: boolean, opts: { narrat
         contract: 'itracking_store',
         sourcePath: storeFile,
         methods: [
-          { name: 'record', detail: 'intent', narrative: [], intent: 'Stores the route a parcel was booked onto under the parcel id, replacing an earlier booking; it never fails.' },
-          { name: 'lookup', detail: 'intent', narrative: [], intent: 'Answers the route recorded for the parcel id, or an empty string when the parcel was never booked; it never fails.' },
+          { name: 'record', narrative: [], intent: 'Stores the route a parcel was booked onto under the parcel id, replacing an earlier booking; it never fails.' },
+          { name: 'lookup', narrative: [], intent: 'Answers the route recorded for the parcel id, or an empty string when the parcel was never booked; it never fails.' },
         ],
       },
     ],
@@ -223,25 +226,25 @@ export const py = (members: string[], after: string[] = [], imports: string[] = 
 /**
  * The dispatch tree where the orchestrator also depends on a pure route
  * planner, and its code asks the planner for the route. Its narrative names
- * the planner only where `narrated`; `stated` states the implementation's
- * detail (full), making the narrative the whole list of what it calls.
+ * the planner only where `narrated`; `open` leaves the method with no steps
+ * (an intent instead), so it is open and its routes are said, not judged.
  */
-export function plannerTree(opts: { stated: boolean; narrated: boolean }): FixtureTree {
+export function plannerTree(opts: { narrated: boolean; open?: boolean }): FixtureTree {
   const tree = dispatchTree(ts([]), false);
   const orchestrator = tree.components!.find(c => c.id === 'dispatch-orchestrator')!;
   orchestrator.dependsOn = ['tracking-store', 'route-planner'];
   tree.components!.push({ id: 'route-planner', componentType: 'Orchestrator', dependencyClass: 'pure', description: 'Picks the delivery route for a parcel.' });
   tree.interfaces!.push({ id: 'iroute_planner', component: 'route-planner', methods: [{ name: 'pickRoute', description: 'Answer the delivery route a parcel goes on.', signature: 'pickRoute(parcelId: string): string', returns: 'string', params: [{ name: 'parcelId', type: 'string' }], effect: 'none' }] });
-  tree.implementations!.push({ id: 'route_planner_impl', contract: 'iroute_planner', sourcePath: 'src/dispatch/route-planner.ts', methods: [{ name: 'pickRoute', detail: 'intent', narrative: [], intent: 'Answers the route id a parcel is delivered on, derived from the parcel id alone; it never fails.' }] });
+  tree.implementations!.push({ id: 'route_planner_impl', contract: 'iroute_planner', sourcePath: 'src/dispatch/route-planner.ts', methods: [{ name: 'pickRoute', narrative: [], intent: 'Answers the route id a parcel is delivered on, derived from the parcel id alone; it never fails.' }] });
   const impl = tree.implementations!.find(i => i.id === 'dispatch_orchestrator_impl')!;
-  if (opts.stated) impl.detail = 'full';
-  impl.methods![0].narrative = [
+  impl.methods![0].narrative = opts.open ? [] : [
     opts.narrated
       ? { stepNumber: 1, type: 'call', targetComponent: 'route-planner', targetMethod: 'pickRoute', description: 'Ask the route planner for the parcel\'s route.' }
       : { stepNumber: 1, type: 'local', description: 'Pick the delivery route for the parcel.' },
     { stepNumber: 2, type: 'call', targetComponent: 'tracking-store', targetMethod: 'record', description: 'Record the booking in the tracking store.' },
     { stepNumber: 3, type: 'return', outcome: 'success', description: 'Answer the route id.' },
   ];
+  if (opts.open) (impl.methods![0] as { intent?: string }).intent = 'Books the parcel onto the route the planner picks and records the booking in the tracking store; it answers the route id.';
   tree.files!['src/dispatch/route-planner.ts'] = [
     'export class RoutePlanner {',
     '  pickRoute(parcelId: string): string {',
@@ -318,7 +321,7 @@ export function deskTree(code: DispatchCode, python: boolean, opts: { server?: b
   if (opts.server) {
     tree.components!.push({ id: 'dispatch-server', componentType: 'Supervisor', description: 'Hosts the dispatch desk and keeps it running.', dependsOn: [] });
     tree.interfaces!.push({ id: 'idispatch_server', component: 'dispatch-server', methods: [{ name: 'serve', description: 'Start serving the dispatch desk.', signature: 'serve(): void', returns: 'void', params: [] }] });
-    tree.implementations!.push({ id: 'dispatch_server_impl', contract: 'idispatch_server', sourcePath: `src/dispatch/server.${ext}`, methods: [{ name: 'serve', detail: 'intent', narrative: [], intent: 'Builds the dispatch desk and starts serving it; it never fails.' }] });
+    tree.implementations!.push({ id: 'dispatch_server_impl', contract: 'idispatch_server', sourcePath: `src/dispatch/server.${ext}`, methods: [{ name: 'serve', narrative: [], intent: 'Builds the dispatch desk and starts serving it; it never fails.' }] });
     tree.files![`src/dispatch/server.${ext}`] = python
       ? ['from .dispatch_desk import DispatchDesk', '', '', 'def serve() -> None:', '    print(DispatchDesk)', ''].join('\n')
       : ['import { DispatchDesk } from \'./dispatch_desk.js\';', '', 'export function serve(): void {', '  console.log(DispatchDesk.name);', '}', ''].join('\n');
@@ -522,15 +525,15 @@ export default [
     severity: 'warning',
     anchoredTo: 'dispatch_orchestrator_impl',
     expectFire: true,
-    scenario: 'The dispatch orchestrator states its narrative is complete (detail: full), yet its code also asks the route planner for the route, a collaborator the narrative never names.',
-    tree: plannerTree({ stated: true, narrated: false }),
+    scenario: 'The dispatch orchestrator has written steps, yet its code also asks the route planner for the route, a collaborator the narrative never names.',
+    tree: plannerTree({ narrated: false }),
   }),
   defineRuleFixture({
     code: 'UNNARRATED_CALL',
     expectFire: false,
     reason: 'The complete narrative names the call to the route planner.',
-    scenario: 'The dispatch orchestrator states its narrative is complete, and the narrative asks the route planner for the route.',
-    tree: plannerTree({ stated: true, narrated: true }),
+    scenario: 'The dispatch orchestrator has written steps, and the narrative asks the route planner for the route.',
+    tree: plannerTree({ narrated: true }),
   }),
 
   // -------------------------------------------------------------------------
@@ -541,15 +544,15 @@ export default [
     severity: 'notice',
     anchoredTo: 'dispatch_orchestrator_impl',
     expectFire: true,
-    scenario: 'The dispatch orchestrator states no detail and its code asks the route planner, a collaborator it depends on, for the route; the narrative never names the planner, so the design allows the route without saying the method takes it.',
-    tree: plannerTree({ stated: false, narrated: false }),
+    scenario: 'The dispatch orchestrator method has no steps and declares no calls, so it is open, and its code asks the route planner, a collaborator it depends on, for the route: the design allows the route without saying the method takes it.',
+    tree: plannerTree({ narrated: false, open: true }),
   }),
   defineRuleFixture({
     code: 'OPEN_ROUTE_CALL',
     expectFire: false,
-    reason: 'The narrative names the call to the route planner, so the route is said.',
-    scenario: 'The dispatch orchestrator states no detail, and its narrative asks the route planner for the route.',
-    tree: plannerTree({ stated: false, narrated: true }),
+    reason: 'The method has written steps, so it is binding and the route is judged as UNNARRATED_CALL, never left open.',
+    scenario: 'The dispatch orchestrator has written steps that ask the route planner for the route.',
+    tree: plannerTree({ narrated: true }),
   }),
 
   // -------------------------------------------------------------------------

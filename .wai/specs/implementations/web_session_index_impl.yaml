@@ -25,7 +25,6 @@ methods:
       before the supplied time, and that is neither past its expiresAt nor idle-expired (7 days
       after its lastSeenAt, or its createdAt when it has none) at that time. Returns an empty list
       when none is due.
-detail: intent
 status: complete
 createdAt: '2026-07-11T11:35:00.991Z'
-updatedAt: '2026-11-29T23:36:11.291Z'
+updatedAt: '2026-12-07T18:29:21.301Z'

@@ -61,7 +61,6 @@ methods:
         description: Return once revoked
         type: return
         outcome: revoked
-    detail: full
   - name: startSsoLogin
     narrative:
       - stepNumber: 1
@@ -342,26 +341,32 @@ methods:
         error: Forbidden — no project:write
       - stepNumber: 7
         description: >-
+          Admit the narrowing: the project must be one a token can be narrowed to, answering the
+          record the token is bound to
+        type: call
+        targetComponent: project_repository
+        targetMethod: admitNarrowing
+      - stepNumber: 8
+        description: >-
           Mint a fresh random token and build the caller-owned record NARROWED to exactly the one
           project — the record stores NO permissions: the data-plane gate resolves the owner's LIVE
           permission per request, so revoking the owner cuts the token off. Minted without write,
           the record is read-only
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Persist the credential record (hashed token only — the plaintext is never stored)
         type: call
         targetComponent: credential_repository
         targetMethod: create
-      - stepNumber: 9
+      - stepNumber: 10
         description: Append the redacted token.mint.self (security) audit event best-effort
         type: call
         targetComponent: identity_orchestrator
         targetMethod: appendAuditBestEffort
-      - stepNumber: 10
+      - stepNumber: 11
         description: Return the plaintext token — shown exactly once
         type: return
         outcome: the plaintext token
-    detail: intent
     intent: >-
       Authenticate the caller (ws_ session or token) to the calling principal via the authentication
       component. Mint a token OWNED BY the caller (ownerSubject and createdBySubject = the
@@ -397,7 +402,6 @@ methods:
         description: Return the summaries — a read, not audited
         type: return
         outcome: the caller's own token summaries
-    detail: intent
     intent: >-
       Authenticate the caller credential to the calling principal, list the principal's own
       credential records through the credential repository (listByOwner on the principal's subject
@@ -455,7 +459,6 @@ methods:
         description: Return — the token is revoked
         type: return
         outcome: void
-    detail: intent
     intent: >-
       Authenticate the caller credential to the calling principal and refuse a read-only key
       outright (it reads and nothing more, so it revokes no key, its owner's included); otherwise
@@ -541,7 +544,6 @@ methods:
         description: Return the hosted user records filtered to the caller's scope
         type: return
         outcome: scoped hosted user records
-    detail: full
   - name: setUserStatus
     narrative:
       - stepNumber: 1
@@ -631,7 +633,6 @@ methods:
         description: Return the updated user record
         type: return
         outcome: updated user record
-    detail: full
   - name: queryAuditEvents
     narrative:
       - stepNumber: 1
@@ -668,7 +669,6 @@ methods:
         description: Return the redacted audit events scoped to the caller
         type: return
         outcome: redacted audit events
-    detail: full
   - name: countAuditEvents
     narrative:
       - stepNumber: 1
@@ -705,7 +705,6 @@ methods:
         description: Return the audit event count scoped to the caller
         type: return
         outcome: audit event count
-    detail: full
   - name: upsertUser
     narrative:
       - stepNumber: 1
@@ -793,7 +792,6 @@ methods:
         description: Return the stored user record
         type: return
         outcome: stored user record
-    detail: full
   - name: mintToken
     narrative:
       - stepNumber: 1
@@ -903,7 +901,6 @@ methods:
         description: Return the plaintext token (shown exactly once)
         type: return
         outcome: plaintext token returned once
-    detail: full
   - name: pruneAuditEvents
     narrative:
       - stepNumber: 1
@@ -961,7 +958,6 @@ methods:
         description: Return the number of events removed
         type: return
         outcome: removed count
-    detail: full
   - name: listProviders
     narrative:
       - stepNumber: 1
@@ -998,7 +994,6 @@ methods:
         description: Return the identity-provider configurations
         type: return
         outcome: identity-provider listings
-    detail: full
     symbol: listProviders
   - name: upsertProvider
     narrative:
@@ -1059,7 +1054,6 @@ methods:
         description: Return the stored identity-provider configuration with its warnings
         type: return
         outcome: stored identity-provider configuration and warnings
-    detail: full
     symbol: upsertProvider
   - name: removeProvider
     narrative:
@@ -1115,7 +1109,6 @@ methods:
         description: Return once the identity-provider configuration has been removed
         type: return
         outcome: identity provider removed
-    detail: full
     symbol: removeProvider
   - name: resolveEnabledProvider
     narrative:
@@ -1181,4 +1174,4 @@ methods:
         targetMethod: appendAuditBestEffort
 status: complete
 createdAt: '2026-07-09T17:40:44.290Z'
-updatedAt: '2026-11-29T23:34:28.478Z'
+updatedAt: '2026-12-07T18:27:25.061Z'

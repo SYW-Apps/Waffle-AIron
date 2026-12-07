@@ -8,7 +8,6 @@ sourcePath: src/core/surfaces.ts
 methods:
   - name: put
     narrative: []
-    detail: intent
     intent: >-
       Writes the snapshot through the fs adapter and answers the file's path; a write failure
       propagates.
@@ -17,7 +16,6 @@ methods:
     exportedVia: surfaceStore
   - name: get
     narrative: []
-    detail: intent
     intent: >-
       Reads every stored snapshot through the fs adapter on each call and answers the one whose
       producing project name matches, or null when none does.
@@ -26,7 +24,6 @@ methods:
     exportedVia: surfaceStore
   - name: list
     narrative: []
-    detail: intent
     intent: >-
       Reads every stored snapshot through the fs adapter on each call (read-through: no RAM copy); a
       malformed file is skipped by the adapter, never fatal.
@@ -35,11 +32,10 @@ methods:
     exportedVia: surfaceStore
   - name: remove
     narrative: []
-    detail: intent
     intent: Removes the project's snapshot file through the fs adapter and reports whether one existed.
     calls:
       - surface_fs_adapter.deleteSnapshot
     exportedVia: surfaceStore
 status: complete
 createdAt: '2026-07-10T23:15:30.692Z'
-updatedAt: '2026-10-04T22:34:22.276Z'
+updatedAt: '2026-12-07T18:29:03.526Z'

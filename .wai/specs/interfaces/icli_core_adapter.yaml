@@ -781,6 +781,16 @@ methods:
     description: 'Forward to the core approval portal: what changed since a human last approved or locked.'
     signatureFrom: approval_portal.changedSinceReview
     effect: read
+  - name: retireNarrativeDetail
+    description: >-
+      Forward to spec_maintenance_portal.retireNarrativeDetail: plan, and with apply write, the
+      retirement of the narrative `detail` dial and of the `narratives` design depth.
+    signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
+    returns: detail_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:13:14.970Z'
+updatedAt: '2026-12-07T07:14:07.080Z'

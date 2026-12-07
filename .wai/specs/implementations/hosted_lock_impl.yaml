@@ -277,7 +277,6 @@ methods:
         description: Answer the pin outcomes, empty when nothing was owed
         type: return
         outcome: list<ExternalPin>
-    detail: full
   - name: requireApproval
     narrative:
       - stepNumber: 1
@@ -330,7 +329,6 @@ methods:
         description: Answer the captured identity and that approver
         type: return
         outcome: HostedLockApproval
-    detail: full
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-03T20:19:42.552Z'
+updatedAt: '2026-12-07T18:27:21.474Z'

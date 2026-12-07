@@ -198,7 +198,6 @@ methods:
         description: Answer the subject unchanged
         type: return
         outcome: the subject
-detail: calls-only
 status: complete
 createdAt: '2026-07-10T08:19:10.907Z'
-updatedAt: '2026-11-29T23:40:47.174Z'
+updatedAt: '2026-12-07T18:27:26.910Z'

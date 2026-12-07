@@ -48,7 +48,10 @@ methods:
       Saves an interface specification. A spec arriving at draft, or without a status, keeps the
       status already stored unless the caller states the demotion. A retired invokedBy kind the
       author left as it was read, and a stored endpoint the written method leaves out, are carried
-      onto the write, unless the caller is the reachability migration retiring them.
+      onto the write, unless the caller is the reachability migration retiring them, or the caller
+      states the endpoint's removal (an update that unsets a method's endpoint): a restatement that
+      never mentions an endpoint keeps it, a removal the caller asked for is never undone, so the
+      write's report and the stored file say the same thing.
     signature: 'saveInterfaceSpec(spec: InterfaceSpec): void'
     returns: void
   - name: loadImplementationSpecs
@@ -369,4 +372,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T19:01:11.169Z'
+updatedAt: '2026-12-07T07:18:30.988Z'

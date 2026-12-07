@@ -174,7 +174,6 @@ methods:
         description: Return the stored project placement
         type: return
         outcome: the stored project placement
-    detail: full
   - name: refreshPublicSurface
     narrative:
       - stepNumber: 1
@@ -266,7 +265,6 @@ methods:
         description: Return the stored public-surface snapshot
         type: return
         outcome: the stored public-surface snapshot
-    detail: full
   - name: upsertRelation
     narrative:
       - stepNumber: 1
@@ -404,7 +402,6 @@ methods:
         description: Return the stored cross-project relation
         type: return
         outcome: the stored cross-project relation
-    detail: full
   - name: removeRelation
     narrative:
       - stepNumber: 1
@@ -467,7 +464,6 @@ methods:
         description: Return once the relation has been removed
         type: return
         outcome: the relation is removed
-    detail: full
   - name: listRelations
     narrative:
       - stepNumber: 1
@@ -504,7 +500,6 @@ methods:
         description: Return the cross-project relations scoped to the caller
         type: return
         outcome: the cross-project relations
-    detail: full
   - name: upsertUnit
     narrative:
       - stepNumber: 1
@@ -587,7 +582,6 @@ methods:
         description: Return the stored organization unit
         type: return
         outcome: the stored organization unit
-    detail: full
 status: complete
 createdAt: '2026-07-09T22:10:36.787Z'
-updatedAt: '2026-10-03T17:08:24.720Z'
+updatedAt: '2026-12-07T18:27:38.899Z'

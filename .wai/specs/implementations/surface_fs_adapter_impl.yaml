@@ -6,7 +6,6 @@ sourcePath: src/core/surfaces.ts
 methods:
   - name: readAllSnapshots
     narrative: []
-    detail: intent
     intent: >-
       Reads and schema-parses every YAML file under .wai/surfaces/ at the bound root into
       SurfaceSnapshot values, returning an empty list when the directory is absent. A malformed file
@@ -14,7 +13,6 @@ methods:
     exportedVia: surfaceFsAdapter
   - name: writeSnapshot
     narrative: []
-    detail: intent
     intent: >-
       Schema-parses the snapshot and writes it as YAML to .wai/surfaces/<sanitized
       projectName>.yaml, creating the directory when missing, and answers the file's path. A file
@@ -23,7 +21,6 @@ methods:
     exportedVia: surfaceFsAdapter
   - name: deleteSnapshot
     narrative: []
-    detail: intent
     intent: >-
       Removes .wai/surfaces/<sanitized projectName>.yaml and reports whether a file existed; failing
       that, finds a legacy file written under the raw project name by the key stored inside it,
@@ -31,4 +28,4 @@ methods:
     exportedVia: surfaceFsAdapter
 status: complete
 createdAt: '2026-07-10T23:15:41.510Z'
-updatedAt: '2026-10-04T22:34:26.921Z'
+updatedAt: '2026-12-07T18:29:01.802Z'

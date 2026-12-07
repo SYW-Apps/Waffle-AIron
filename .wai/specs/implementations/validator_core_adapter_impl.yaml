@@ -65,7 +65,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: loadProjectExtensions
-    detail: calls-only
   - name: loadProjectConfig
     narrative:
       - stepNumber: 1
@@ -152,7 +151,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: loadExtensionsFor
-    detail: calls-only
   - name: packManifest
     narrative:
       - stepNumber: 1
@@ -160,7 +158,6 @@ methods:
         type: call
         targetComponent: extension_portal
         targetMethod: packManifest
-    detail: calls-only
   - name: signatureFacts
     narrative:
       - stepNumber: 1
@@ -226,4 +223,4 @@ methods:
         targetMethod: readCatalogue
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-02T17:40:49.368Z'
+updatedAt: '2026-12-07T18:29:14.168Z'

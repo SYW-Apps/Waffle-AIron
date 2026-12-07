@@ -8,12 +8,10 @@ sourcePath: src/core/content-fingerprint.ts
 methods:
   - name: get
     narrative: []
-    detail: intent
     intent: Answer the entry held under the path, or none.
   - name: put
     narrative: []
-    detail: intent
     intent: Clear the map when it holds its bound of entries, then hold the digest under the path.
 status: complete
 createdAt: '2026-11-10T19:02:00.573Z'
-updatedAt: '2026-11-10T19:02:02.005Z'
+updatedAt: '2026-12-07T18:27:10.493Z'

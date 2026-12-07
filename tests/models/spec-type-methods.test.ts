@@ -7,13 +7,13 @@ import {
   cognitiveScore,
   complexityLevel,
   conceptNoun,
-  defaultNarrativeDetail,
   headNoun,
   holdsState,
   isDraftSubsystem,
   isLogic,
   isPattern,
   isRetired,
+  statesCalls,
   type ComponentType,
   type MethodImplementation,
   type NarrativeStep,
@@ -22,7 +22,7 @@ import {
 // ---------------------------------------------------------------------------
 // Spec type methods realized as pure functions in src/models:
 // component_spec.isPattern, isLogic, holdsState, isRetired and
-// defaultNarrativeDetail, and subsystem_spec.isDraft.
+// statesCalls, and subsystem_spec.isDraft.
 // ---------------------------------------------------------------------------
 
 const ALL_TYPES = ComponentTypeSchema.options as ComponentType[];
@@ -112,24 +112,20 @@ describe('component_spec.isRetired', () => {
   });
 });
 
-describe('component_spec.defaultNarrativeDetail', () => {
-  const callsOnly: ComponentType[] = ['Portal', 'Observer', 'Adapter'];
-  const intent: ComponentType[] = ['Store', 'Index', 'Query', 'Registry'];
+describe('method_implementation.statesCalls', () => {
+  const step = { stepNumber: 1, description: 'Do the thing', type: 'local' } as NarrativeStep;
 
-  it.each(callsOnly)('%s defaults to calls-only', (componentType) => {
-    expect(defaultNarrativeDetail({ componentType })).toBe('calls-only');
+  it('is true for written narrative steps', () => {
+    expect(statesCalls({ narrative: [step] })).toBe(true);
   });
 
-  it.each(intent)('%s defaults to intent', (componentType) => {
-    expect(defaultNarrativeDetail({ componentType })).toBe('intent');
+  it('is true for declared calls', () => {
+    expect(statesCalls({ narrative: [], calls: ['store.save'] })).toBe(true);
   });
 
-  it.each(outside([...callsOnly, ...intent]))('%s defaults to full', (componentType) => {
-    expect(defaultNarrativeDetail({ componentType })).toBe('full');
-  });
-
-  it('an unresolved component defaults to full', () => {
-    expect(defaultNarrativeDetail(undefined)).toBe('full');
+  it('is false with neither: the method is open, whatever its intent says', () => {
+    expect(statesCalls({ narrative: [] })).toBe(false);
+    expect(statesCalls({ narrative: [], calls: [] })).toBe(false);
   });
 });
 

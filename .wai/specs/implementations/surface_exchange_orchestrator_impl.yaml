@@ -223,7 +223,9 @@ methods:
         description: >-
           Locate the target project's record and root server-side — trusted intermediary; the caller
           never reads the target tree directly
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
       - stepNumber: 13
         description: >-
           Generate the target's contract-grade snapshot at the resolved audience ceiling against the
@@ -336,7 +338,6 @@ methods:
         description: Return the native surface snapshot serialized as the downloadable artifact body
         type: return
         outcome: SurfaceArtifact (native snapshot)
-    detail: full
 status: complete
 createdAt: '2026-07-11T12:03:31.491Z'
-updatedAt: '2026-10-03T18:00:26.471Z'
+updatedAt: '2026-12-07T18:29:00.890Z'

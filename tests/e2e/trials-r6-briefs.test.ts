@@ -63,8 +63,8 @@ function payments(): FixtureTree {
       },
     ],
     implementations: [
-      { id: 'payment_store_impl', contract: 'ipayment_store', sourcePath: 'services/payments/src/persistence/payment-store.ts', methods: [{ name: 'put', detail: 'intent', intent: 'Writes the payment row.' }, { name: 'get', detail: 'intent', intent: 'Reads the payment row, none when absent.' }] },
-      { id: 'refund_workflow_impl', contract: 'irefund_workflow', sourcePath: 'services/payments/src/refunds/refund-workflow.ts', methods: [{ name: 'refund', detail: 'intent', intent: 'Reads the payment and refunds it.', calls: ['payment_store.get'] }] },
+      { id: 'payment_store_impl', contract: 'ipayment_store', sourcePath: 'services/payments/src/persistence/payment-store.ts', methods: [{ name: 'put', intent: 'Writes the payment row.' }, { name: 'get', intent: 'Reads the payment row, none when absent.' }] },
+      { id: 'refund_workflow_impl', contract: 'irefund_workflow', sourcePath: 'services/payments/src/refunds/refund-workflow.ts', methods: [{ name: 'refund', intent: 'Reads the payment and refunds it.', calls: ['payment_store.get'] }] },
     ],
     types: [
       { id: 'payment', kind: 'entity', subsystem: 'payments', name: 'Payment', description: 'One payment taken.', sourcePath: 'services/payments/src/domain/payment.ts', fields: [{ name: 'id', type: 'payment_id' }, { name: 'cents', type: 'int' }] },
@@ -123,7 +123,7 @@ function legPlanner(n: number, binding: string): string {
     }],
     implementations: [{
       id: 'leg_planner_impl', contract: 'ileg_planner', sourcePath: 'src/leg-planner.ts', bindings: ['src/geo-binding.ts'],
-      methods: [{ name: 'legLength', detail: 'intent', intent: 'Looks both stops up and measures the great-circle distance between them.' }],
+      methods: [{ name: 'legLength', intent: 'Looks both stops up and measures the great-circle distance between them.' }],
     }],
     files: {
       'src/geo-binding.ts': binding,

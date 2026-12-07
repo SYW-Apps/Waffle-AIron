@@ -56,7 +56,6 @@ methods:
     intent: >-
       Writes the given text to `project.yaml` in the bound project's `.wai` directory verbatim,
       replacing the file. A plain replacement, as every write of this adapter is.
-detail: intent
 status: complete
 createdAt: '2026-09-13T11:21:50.998Z'
-updatedAt: '2026-12-02T22:21:24.246Z'
+updatedAt: '2026-12-07T18:28:09.879Z'

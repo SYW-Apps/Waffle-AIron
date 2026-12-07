@@ -29,7 +29,9 @@ methods:
         targetMethod: verifyViewToken
       - stepNumber: 3
         description: Resolve the granted project's isolated root and bind it
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 4
         description: >-
           Render the canvas in scope. It carries no relation health — the canvas says health was not
@@ -760,4 +762,4 @@ lint:
         allow.
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-03T23:12:40.367Z'
+updatedAt: '2026-12-07T07:17:47.525Z'

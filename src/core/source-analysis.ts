@@ -3101,7 +3101,7 @@ function reexportTarget(
 /**
  * Carry one republished name's measured BODY — its complexity and its call
  * sites — from the module that wrote it onto the barrel that publishes it, so
- * the detail dial and the call-realization checks see through the hop. The
+ * the open-complexity rule and the call-realization checks see through the hop. The
  * sites keep the file they were READ in: their bare names and receivers
  * resolve in the real module's scope, never in the barrel's.
  */

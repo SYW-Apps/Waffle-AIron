@@ -12,7 +12,6 @@ methods:
       Return the store's relations matching every populated filter — source project id, target
       project id, and status — otherwise all relations. Read-only over the store's current
       references; an empty result is normal, never an error.
-detail: intent
 status: complete
 createdAt: '2026-07-09T22:08:05.769Z'
-updatedAt: '2026-07-09T22:13:38.180Z'
+updatedAt: '2026-12-07T18:28:18.636Z'

@@ -94,7 +94,7 @@ describe('sdd_set_external_system and sdd_remove_external_system', () => {
 
     await call('sdd_add_component', { id: 'carrier_adapter', subsystem: 'tracking', name: 'Carrier Adapter', componentType: 'Adapter', description: 'Reaches the carrier' });
     await call('sdd_define_interface', { id: 'icarrier_adapter', component: 'carrier_adapter', name: 'ICarrierAdapter', description: 'The carrier port', methods: [{ name: 'fetchStatus', description: 'Fetch a parcel status', params: [{ name: 'code', type: 'string' }], returns: 'string' }] });
-    await call('sdd_write_narrative', { id: 'carrier_adapter_impl', name: 'Carrier Adapter Impl', description: 'impl', contract: 'icarrier_adapter', reaches: ['postnl@v5'], methods: [{ name: 'fetchStatus', detail: 'intent', intent: 'Asks the carrier for the status of the parcel.' }] });
+    await call('sdd_write_narrative', { id: 'carrier_adapter_impl', name: 'Carrier Adapter Impl', description: 'impl', contract: 'icarrier_adapter', reaches: ['postnl@v5'], methods: [{ name: 'fetchStatus', intent: 'Asks the carrier for the status of the parcel.' }] });
 
     const spec = JSON.parse((await call('sdd_get_spec', { kind: 'implementation', id: 'carrier_adapter_impl' })).content[0].text);
     expect(spec.reaches).toEqual(['postnl@v5']);

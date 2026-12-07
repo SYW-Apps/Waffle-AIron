@@ -101,6 +101,17 @@ methods:
       member, so the step can tell a family's top project (none) from a member below it
     signatureFrom: spec_tree_portal.findChainingParent
     effect: read
+  - name: retireNarrativeDetail
+    description: >-
+      Forward to spec_maintenance_portal.retireNarrativeDetail at the bound (rehearsal) root: plan,
+      and with apply write, the retirement of the narrative `detail` dial and of the `narratives`
+      design depth.
+    signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
+    returns: detail_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
 status: draft
 createdAt: '2026-10-18T13:06:25.595Z'
-updatedAt: '2026-12-06T19:22:13.684Z'
+updatedAt: '2026-12-07T07:14:50.229Z'

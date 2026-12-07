@@ -66,7 +66,7 @@ function appendUnique<T>(map: Map<string, T[]>, key: string, value: T, same?: (a
 /**
  * code_index — the run's source-code model keyed for lookup: each analyzed
  * path's facts and its three anchor tiers, built once and read by every
- * conformance rule (and the narrative detail dial) instead of once per rule.
+ * conformance rule (and the open-complexity rule) instead of once per rule.
  */
 export function buildCodeIndex(model: CodeModel): CodeIndex {
   // The repository's own packages: a specifier naming one resolves like a

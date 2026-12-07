@@ -37,6 +37,11 @@ methods:
   - name: initializeRemoteProject
     narrative:
       - stepNumber: 1
+        description: Send the create request over HTTP to the hosted instance and read its answer
+        type: call
+        targetComponent: http_client_adapter
+        targetMethod: request
+      - stepNumber: 2
         description: >-
           POST the create to the hosted WEB plane's project route with the bearer credential and the
           owner unit — the one endpoint that can answer before the project exists. A 404 means the
@@ -50,7 +55,7 @@ methods:
           note: >-
             The same bearer credential the transfer calls present; the hosted side resolves
             project:create over the owner unit.
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Return the instance's summary — an approval-gated instance answers that a REQUEST was
           created, which the caller must report rather than treat as a completed project.
@@ -98,4 +103,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-03T20:14:12.607Z'
+updatedAt: '2026-12-07T07:13:37.742Z'

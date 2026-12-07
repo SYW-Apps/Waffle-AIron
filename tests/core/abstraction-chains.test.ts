@@ -426,10 +426,10 @@ describe('implements-consistency over a chain', () => {
 });
 
 describe('exemptions of an abstraction implementation', () => {
-  it('never asks an abstraction implementation for a narrative or an intent', () => {
-    const tree = chain({ channelImpl: { detail: 'full' } });
+  it('never asks an abstraction implementation for an intent', () => {
+    const tree = chain();
     const issues = issuesOf(tree);
-    expect(issues.filter((i) => (i.code === 'MISSING_NARRATIVE' || i.code === 'INTENT_FLOOR') && /notice_sender_impl|channel_sender_impl/.test(i.message))).toEqual([]);
+    expect(issues.filter((i) => i.code === 'INTENT_FLOOR' && /notice_sender_impl|channel_sender_impl/.test(i.message))).toEqual([]);
   });
 
   it('never judges an abstract Registry as lacking a Store', () => {

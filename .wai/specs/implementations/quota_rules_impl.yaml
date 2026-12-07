@@ -36,7 +36,6 @@ methods:
         description: Return the annotated usage snapshots
         type: return
         outcome: advisory quota-annotated snapshots
-detail: full
 status: complete
 createdAt: '2026-07-10T11:27:18.012Z'
-updatedAt: '2026-10-05T00:07:53.377Z'
+updatedAt: '2026-12-07T18:28:27.302Z'

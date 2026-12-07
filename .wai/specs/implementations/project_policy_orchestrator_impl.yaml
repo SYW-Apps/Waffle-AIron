@@ -591,7 +591,6 @@ methods:
         description: Return the project configuration view
         type: return
         outcome: the project configuration view
-    detail: full
   - name: setProjectType
     narrative:
       - stepNumber: 1
@@ -726,7 +725,6 @@ methods:
         description: Return the updated project configuration view
         type: return
         outcome: the updated project configuration view
-    detail: full
   - name: createGovernedProject
     narrative:
       - stepNumber: 1
@@ -1012,7 +1010,6 @@ methods:
           before, the repaired id when one was written, and the recorded selection ids
         type: return
         outcome: ProfileRepair
-detail: full
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-11-20T00:31:14.726Z'
+updatedAt: '2026-12-07T18:28:16.846Z'

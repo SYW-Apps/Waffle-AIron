@@ -98,7 +98,6 @@ methods:
         description: Answer the resolved interfaces and types with the facts
         type: return
         outcome: SignatureResolution
-    detail: full
 status: complete
 createdAt: '2026-10-03T19:32:24.468Z'
-updatedAt: '2026-10-19T18:24:59.187Z'
+updatedAt: '2026-12-07T18:28:50.154Z'

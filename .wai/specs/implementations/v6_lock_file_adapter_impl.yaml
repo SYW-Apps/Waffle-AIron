@@ -39,7 +39,6 @@ methods:
       - files_adapter.exists
       - files_adapter.remove
       - files_adapter.list
-detail: intent
 status: complete
 createdAt: '2026-11-20T01:23:29.052Z'
-updatedAt: '2026-11-20T01:23:29.560Z'
+updatedAt: '2026-12-07T18:29:11.499Z'

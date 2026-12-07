@@ -155,7 +155,6 @@ methods:
         description: Answer the bindings in declaration order
         type: return
         outcome: ExternalBinding[]
-    detail: full
   - name: resolveCandidate
     narrative:
       - stepNumber: 1
@@ -214,7 +213,6 @@ methods:
           read whole
         type: return
         outcome: ExternalBinding
-    detail: full
   - name: listConsumers
     narrative:
       - stepNumber: 1
@@ -370,7 +368,6 @@ methods:
           composing parents', then the searched ones (ordered by root)
         type: return
         outcome: ExternalConsumer[]
-    detail: full
   - name: approvedRevision
     narrative:
       - stepNumber: 1
@@ -442,7 +439,6 @@ methods:
         description: 'Refuse: pass a saved surface snapshot instead'
         type: throw
         error: no git work tree
-    detail: full
   - name: memberRevisions
     narrative:
       - stepNumber: 1
@@ -516,7 +512,6 @@ methods:
         description: Answer one entry per live member, in declaration order
         type: return
         outcome: list<member_revision>
-    detail: full
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-11-20T19:41:08.510Z'
+updatedAt: '2026-12-07T18:27:07.783Z'

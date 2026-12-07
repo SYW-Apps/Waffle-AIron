@@ -412,7 +412,8 @@ methods:
     returns: CodeIndex
     description: >-
       The run's source-code model keyed for lookup, derived on first ask and kept — the one index
-      the conformance family and the narrative detail dial read instead of each building its own
+      the conformance family and the open-method complexity rule read instead of each building its
+      own
   - name: realizationIndex
     signature: 'realizationIndex(): RealizationIndex'
     returns: RealizationIndex
@@ -620,4 +621,4 @@ methods:
       none when that catalogue holds no such entry. Pure over what was read.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-06T13:17:32.788Z'
+updatedAt: '2026-12-07T07:23:28.303Z'

@@ -30,9 +30,8 @@ methods:
       only one spec's own fields, which the write gate runs on a candidate before saving it. A rule
       that declares no scope is a tree rule and is never included. Read-only.
     symbol: indexSpecScopedRules
-detail: intent
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-14T19:17:48.847Z'
-updatedAt: '2026-10-04T19:42:20.258Z'
+updatedAt: '2026-12-07T18:28:34.542Z'

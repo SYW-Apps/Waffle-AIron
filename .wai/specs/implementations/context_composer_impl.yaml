@@ -81,6 +81,13 @@ methods:
         targetMethod: body
       - stepNumber: 7
         description: >-
+          Read the project's Claude settings, to note in the guide whether the wairon MCP server is
+          installed there
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 8
+        description: >-
           Assemble one document: the project's own words first, then the domain map, then the wairon
           usage guide — so an AI tool importing this single file needs nothing else to understand
           where it is
@@ -151,4 +158,4 @@ methods:
     symbol: staleDerivedDocs
 status: complete
 createdAt: '2026-09-23T11:11:29.644Z'
-updatedAt: '2026-10-08T08:41:01.398Z'
+updatedAt: '2026-12-07T07:15:25.067Z'

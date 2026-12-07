@@ -30,7 +30,6 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
-    detail: calls-only
   - name: view
     narrative:
       - stepNumber: 1
@@ -42,7 +41,6 @@ methods:
         description: Return the parsed view, or none when it does not parse
         type: return
         outcome: the view or none
-    detail: calls-only
   - name: prune
     narrative:
       - stepNumber: 1
@@ -55,7 +53,6 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-    detail: calls-only
 status: complete
 createdAt: '2026-12-04T00:26:34.654Z'
-updatedAt: '2026-12-04T00:50:01.285Z'
+updatedAt: '2026-12-07T18:26:42.003Z'

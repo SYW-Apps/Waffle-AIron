@@ -1390,15 +1390,13 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Only exact analysis grade fires (weaker grades never guess), and a method that CLAIMS no
-          call is this rule's subject in neither direction — nothing to prove forward, and nothing
-          it could have failed to declare, so what it leaves unsaid is UNUSED_*'s subject and not a
-          charge of hiding a colocated call. The stance stays written here, where the accusation is
-          read: otherwise continue with the next method
+          Only exact analysis grade fires (weaker grades never guess). A method that CLAIMS no call
+          — no narrative steps and no declared calls — is open: there is nothing to prove forward,
+          and conversely it is read only for the routes it takes (OPEN_ROUTE_CALL, step 21), never
+          charged with a colocated call or an unnarrated write it had no list to declare in. open =
+          the method claims no call. Otherwise continue with the next method
         type: branch
-        condition: >-
-          implMethod.narrative or implMethod.calls is non-empty, the entry names a sourceFile, and
-          facts exist with status analyzed at analysisGrade exact
+        condition: the entry names a sourceFile, and facts exist with status analyzed at analysisGrade exact
         onFalseStep: 3
       - stepNumber: 6
         description: >-
@@ -1604,7 +1602,9 @@ methods:
           it goes on to call belongs to its own narrative — and for the same reason crossings is
           EMPTY when the function itself forwards by identity (code.forwardsOf(file, fnSymbol,
           exportedVia)) to a modelled method written in ANOTHER file: the body read here is that
-          method's, carried across the forwarding, and its calls are its own narrative's subject
+          method's, carried across the forwarding, and its calls are its own narrative's subject.
+          For an open method crossings is empty: it claims nothing, so it has no list a colocated
+          call could be missing from
         type: local
       - stepNumber: 18
         description: >-
@@ -1651,7 +1651,8 @@ methods:
           a Portal reached over an out-of-process transport (the link the design models), and, as
           for crossings, every call of a function that forwards by identity to a modelled method
           written in another file. A same-file target is the colocated direction's subject and never
-          counted twice
+          counted twice. For an open method writes and unresolvedWrites are empty: it claims
+          nothing, and the converse reads only its routes
         type: local
       - stepNumber: 21
         label: writeReport
@@ -1672,30 +1673,27 @@ methods:
           Once every method is read, report each language boundary the claims crossed once as
           CALL_ACROSS_LANGUAGE (notice; spec the first implementation crossing it; site the project;
           units the claims), naming the two languages and the binding as what crosses it — never as
-          an unrealized call no code could clear. Read the converse for every call too, at every
-          detail: a call written in the function's OWN body that the checker lands on a contract
-          method of another component — or on a port a claimed target is called through (an
-          interface no class realizes), read as that target's component — that no step and no
-          declared call names and no write finding already says, one call landing on several
-          components said once under a component the design routes to. Where the method STATES its
-          calls (a narrative whose detail, full or calls-only, the method or its implementation
-          states, or declared calls) every such call is UNNARRATED_CALL (warning; site the method;
-          units the targets). At unstated call-level detail one to a collaborator the narrative
-          names is UNNARRATED_CALL, and one to a collaborator its component depends on (or a member
-          of a pattern it depends on) that the narrative never names — or any such call from a
-          method at intent or with no narrative and no declared calls — is OPEN_ROUTE_CALL (notice;
-          same site and units): a route the design leaves open, said, never failed. A call inside a
-          helper, to a component the design does not list as a dependency, or taken as a value is
-          neither finding's. In a file read without a checker but with its calls read (Python,
-          Rust), the forward direction is judged by absence: a claim on a component of this project
-          whose code has begun, in the caller's language, that no call of the function — closed over
-          the helpers of its file — makes under a name the target is realized by is
-          CALL_STEP_UNREALIZED, and nothing is asked of where a call by that name lands. The
-          converse is judged in both: the body's call sites, closed over its file's helpers and
-          stopping at another modelled method, land through what the code declares — an import
-          binding (a Rust `use` resolved to its file), a namespace binding, a field's or a name's
-          declared type — and are judged the same way; a call whose receiver resolves to no file is
-          never read as unnarrated
+          an unrealized call no code could clear. Read the converse for every call too: a call
+          written in the function's OWN body that the checker lands on a contract method of another
+          component — or on a port a claimed target is called through (an interface no class
+          realizes), read as that target's component — that no step and no declared call names and
+          no write finding already says, one call landing on several components said once under a
+          component the design routes to. Where the method STATES its calls
+          (method_implementation.statesCalls: written narrative steps, or declared calls) every such
+          call is UNNARRATED_CALL (warning; site the method; units the targets). Where it states
+          neither, it is open: one to a collaborator its component depends on (or a member of a
+          pattern it depends on) is OPEN_ROUTE_CALL (notice; same site and units): a route the
+          design leaves open, said, never failed. A call inside a helper, to a component the design
+          does not list as a dependency, or taken as a value is neither finding's. In a file read
+          without a checker but with its calls read (Python, Rust), the forward direction is judged
+          by absence: a claim on a component of this project whose code has begun, in the caller's
+          language, that no call of the function — closed over the helpers of its file — makes under
+          a name the target is realized by is CALL_STEP_UNREALIZED, and nothing is asked of where a
+          call by that name lands. The converse is judged in both: the body's call sites, closed
+          over its file's helpers and stopping at another modelled method, land through what the
+          code declares — an import binding (a Rust `use` resolved to its file), a namespace
+          binding, a field's or a name's declared type — and are judged the same way; a call whose
+          receiver resolves to no file is never read as unnarrated
         type: local
     symbol: check
     exportedVia: callConformanceRule
@@ -2508,7 +2506,6 @@ methods:
           declaration the file does not hold at all is typeRealization's finding
         type: return
         outcome: unjudged
-    detail: full
     symbol: check
     exportedVia: enumValuesRule
   - name: asyncConformance
@@ -2557,7 +2554,6 @@ methods:
           calls the function is methodRealization's finding
         type: return
         outcome: unjudged
-    detail: full
     symbol: check
     exportedVia: asyncConformanceRule
   - name: bindingModules
@@ -2646,7 +2642,6 @@ methods:
         description: 'Done: every binding module judged'
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: bindingModulesRule
   - name: callMannerConformance
@@ -2708,9 +2703,8 @@ methods:
         description: >-
           For a claim not marked detach whose target method's realizing function completes later
           (source_file_facts.asyncFunctions at the target's file), when no remaining site records
-          awaited: report CALL_NOT_AWAITED if the method states its detail
-          (method_implementation.statesCalls), else the notice OPEN_CALL_NOT_AWAITED; each finding
-          names the step, the target, the function and the line
+          awaited: report CALL_NOT_AWAITED (a call step exists only in a written narrative, which is
+          the whole flow); the finding names the step, the target, the function and the line
         type: local
       - stepNumber: 10
         description: >-
@@ -2721,9 +2715,8 @@ methods:
         description: Done
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-05T20:40:39.485Z'
+updatedAt: '2026-12-07T18:43:44.647Z'

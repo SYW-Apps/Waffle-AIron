@@ -84,7 +84,7 @@ function habitly(): FixtureTree {
     ],
     implementations: [
       { id: 'habit_portal_impl', contract: 'ihabit_portal', sourcePath: 'src/habit-portal.ts', methods: [{ name: 'checkIn', narrative: [{ stepNumber: 1, type: 'call', description: 'Record it.', targetComponent: 'habit_orchestrator', targetMethod: 'checkIn' }] }] },
-      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', sourcePath: 'src/habit-orchestrator.ts', methods: [{ name: 'checkIn', detail: 'intent', intent: 'Records one check-in for today on the habit it names, and fails when that habit is unknown or archived.' }] },
+      { id: 'habit_orchestrator_impl', contract: 'ihabit_orchestrator', sourcePath: 'src/habit-orchestrator.ts', methods: [{ name: 'checkIn', intent: 'Records one check-in for today on the habit it names, and fails when that habit is unknown or archived.' }] },
     ],
     types: [
       { id: 'habit', kind: 'value-object', subsystem: 'habits', description: 'A habit someone builds.', sourcePath: 'src/domain/habit.ts', fields: [{ name: 'title', type: 'string' }] },

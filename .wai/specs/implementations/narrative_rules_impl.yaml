@@ -863,87 +863,45 @@ methods:
         type: local
     symbol: check
     exportedVia: unconditionalCallCyclesRule
-  - name: narrativeDetail
-    sourcePath: src/core/rules/narrative/narrative-detail.ts
+  - name: openIntent
+    sourcePath: src/core/rules/narrative/open-intent.ts
     narrative:
       - stepNumber: 1
-        label: impls
-        description: For each implementation spec
-        type: loop
-        loopKind: forEach
-        over: ctx.implementations
-        endStep: 12
+        description: >-
+          openMethods = every implementation method that is open: its implementation's contract
+          resolves (ctx.interfaceMap) to a component that is not abstract (an abstraction's
+          implementation carries code linkage only and owes no intent; abstraction-shape judges it),
+          the contract defines the method (else contract-symmetry's finding), and
+          implMethod.statesCalls() is false (no narrative steps, no declared calls) — each with its
+          contract method and ctx.isImplementationDraft(impl)
+        type: local
       - stepNumber: 2
-        description: >-
-          Skip an implementation whose contract does not resolve, and an abstraction's
-          implementation: it carries code linkage only and its methods are realized by declaration,
-          so it owes no narrative and no intent
-        type: branch
-        condition: >-
-          ctx.interfaceMap.get(impl.contract) resolves the contract and the component of that
-          contract is not abstract (an abstract component's implementation is abstraction-shape's to
-          judge)
-        onFalseStep: 1
-      - stepNumber: 3
-        description: >-
-          component = ctx.componentMap.get(contract.component); isDraftCtx =
-          ctx.isImplementationDraft(impl)
-        type: local
-      - stepNumber: 4
         label: methods
-        description: Hold each implementation method to its detail level
+        description: >-
+          Judge each open method: it is implemented against its intent, so that intent must say
+          something
         type: loop
         loopKind: forEach
-        over: impl.methods
-        endStep: 12
-      - stepNumber: 5
-        description: Skip a method the contract does not define
-        type: branch
-        condition: contract.methods has a method named implMethod.name (contractMethod)
-        onFalseStep: 4
-      - stepNumber: 6
-        description: 'Levels are floors, not ceilings: a method with a narrative passes'
-        type: branch
-        condition: implMethod.narrative is empty
-        onFalseStep: 4
-      - stepNumber: 7
-        description: >-
-          eff = implMethod.effectiveDetail(impl, component): the method's detail, else the
-          implementation's, either one explicit, else the component's defaultNarrativeDetail() (full
-          when the component does not resolve)
-        type: local
-      - stepNumber: 8
-        description: Does the method owe a narrative?
-        type: branch
-        condition: eff.level is full
-        onFalseStep: 11
-      - stepNumber: 9
-        description: >-
-          Report MISSING_NARRATIVE (error when eff.explicit, else warning; draft context isDraftCtx)
-          naming the method and whether full was declared or is the component type's default
-        type: local
-      - stepNumber: 10
-        description: Continue with the next method
-        type: jump
-        toStep: 4
-      - stepNumber: 11
-        label: intentFloor
-        description: Intent, and calls-only with nothing to choreograph, must clear the intent floor
+        over: openMethods
+        endStep: 4
+      - stepNumber: 3
+        description: Does the intent it is implemented against clear the floor?
         type: branch
         condition: >-
           contractMethod.passesIntentFloor(implMethod.intent, else contractMethod.description) is
           false
-        onFalseStep: 4
-      - stepNumber: 12
+        onFalseStep: 2
+      - stepNumber: 4
         label: reportIntentFloor
         description: >-
-          Report INTENT_FLOOR (error when eff.explicit, else warning; draft context isDraftCtx)
-          naming the method and its level: its behavioural prose is missing or placeholder-thin
+          Report INTENT_FLOOR (warning, in the method's draft context) naming the method: it is
+          open, and the intent it is implemented against is missing or placeholder-thin. The fix is
+          to state its intent, or to write its steps
         type: local
     symbol: check
-    exportedVia: narrativeDetailRule
-  - name: detailSufficiency
-    sourcePath: src/core/rules/narrative/detail-sufficiency.ts
+    exportedVia: openIntentRule
+  - name: openComplexity
+    sourcePath: src/core/rules/narrative/open-complexity.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -951,63 +909,21 @@ methods:
           conformance family reads
         type: local
       - stepNumber: 2
-        label: impls
         description: >-
-          Gather the methods the dial holds below full with nothing written — the only methods this
-          rule judges; dialedDown is empty at the start
-        type: loop
-        loopKind: forEach
-        over: ctx.implementations
-        endStep: 7
+          openMethods = every implementation method that is open: its implementation's contract
+          resolves to a component that is not abstract (an abstraction declares an interface and has
+          no function body to measure), the contract defines the method, and
+          implMethod.statesCalls() is false (no narrative steps, no declared calls) — each with its
+          implementation, its component and ctx.isImplementationDraft(impl)
+        type: local
       - stepNumber: 3
-        description: >-
-          Skip an implementation whose contract does not resolve, and an abstraction's
-          implementation: it declares an interface and has no function body to measure or narrate
-        type: branch
-        condition: >-
-          ctx.interfaceMap.get(impl.contract) resolves the contract and the component of that
-          contract is not abstract
-        onFalseStep: 2
-      - stepNumber: 4
-        description: >-
-          component = ctx.componentMap.get(contract.component); draftContext =
-          ctx.isImplementationDraft(impl)
-        type: local
-      - stepNumber: 5
         label: methods
-        description: >-
-          detail = implMethod.effectiveDetail(impl, component): the method's detail, else the
-          implementation's, either one explicit, else the component's defaultNarrativeDetail() (full
-          when the component does not resolve)
+        description: Measure each open method
         type: loop
         loopKind: forEach
-        over: impl.methods
-        endStep: 7
-      - stepNumber: 6
-        description: >-
-          Is the dial holding this method below full with nothing written? A method the contract
-          does not define is contract-symmetry's finding, levels are floors so a narrated method
-          passes, and a method held to full owes a narrative rather than sufficiency
-          (narrative-detail reports that)
-        type: branch
-        condition: >-
-          contract.methods has a method named implMethod.name, implMethod.narrative is empty, and
-          detail.level is not full
-        onFalseStep: 5
-      - stepNumber: 7
-        label: collect
-        description: >-
-          Add the method to dialedDown with its implementation, its component, its resolved detail
-          and draftContext
-        type: local
-      - stepNumber: 8
-        label: judge
-        description: Judge each dialed-down method on both readings
-        type: loop
-        loopKind: forEach
-        over: dialedDown
-        endStep: 16
-      - stepNumber: 9
+        over: openMethods
+        endStep: 8
+      - stepNumber: 4
         description: >-
           tier = implMethod.conformance, else impl.conformance, else
           component.defaultConformanceTier() (declared when the component does not resolve); file =
@@ -1015,55 +931,35 @@ methods:
           limit = ctx.complexityConfigFor(component?.subsystem)?.maxUnnarratedComplexity, else the
           private DEFAULT_MAX_UNNARRATED_COMPLEXITY (8)
         type: local
-      - stepNumber: 10
-        label: codeSide
+      - stepNumber: 5
         description: >-
-          The code side: measure only when the method has a source file of this root and a trusted
-          name-to-symbol mapping
+          Measure only when the method has a source file of this root and a trusted name-to-symbol
+          mapping
         type: branch
         condition: >-
           file is set, tier is not off, and the component is not in a chained subproject (a resolved
           component for which ctx.isInChainedSubproject(component.subsystem) holds)
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 3
+      - stepNumber: 6
         description: >-
           facts = code.factsAt(file); complexity = facts.functionComplexity[symbol] as an own
           property, only when facts is analyzed at exact grade — a weaker grade measures nothing
           rather than guessing
         type: local
-      - stepNumber: 12
-        label: measured
-        description: Is real branching hiding below the dial?
+      - stepNumber: 7
+        description: Is real branching hiding behind the open method?
         type: branch
         condition: complexity was measured and exceeds limit
-        onFalseStep: 15
-      - stepNumber: 13
+        onFalseStep: 3
+      - stepNumber: 8
+        label: report
         description: >-
-          Report UNNARRATED_COMPLEXITY (warning; draft context draftContext) naming the level, the
-          symbol, the file, the measured complexity and the limit
-        type: local
-      - stepNumber: 14
-        description: >-
-          Evidence outranks expectation: a method already accused of hiding real branching is not
-          accused twice — continue with the next dialed-down method
-        type: jump
-        toStep: 8
-      - stepNumber: 15
-        label: specSide
-        description: 'The spec side: is a logic stereotype explicitly dialed below its full floor?'
-        type: branch
-        condition: >-
-          detail.explicit, and the component resolves and component.isLogic() holds: an
-          Orchestrator, Supervisor or Actor (or a Specialist until it is migrated)
-        onFalseStep: 8
-      - stepNumber: 16
-        label: belowStereotype
-        description: >-
-          Report DETAIL_BELOW_STEREOTYPE (warning; draft context draftContext) naming the explicit
-          level and the logic stereotype whose full floor it sits below
+          Report UNNARRATED_COMPLEXITY (warning, in the method's draft context) naming the symbol,
+          the file, the measured complexity and the limit, and that the method has no steps: the
+          signal to go back to the design and write them
         type: local
     symbol: check
-    exportedVia: detailSufficiencyRule
+    exportedVia: openComplexityRule
   - name: catchErrors
     sourcePath: src/core/rules/narrative/catch-errors.ts
     narrative:
@@ -1101,9 +997,8 @@ methods:
       - stepNumber: 5
         description: Continue with the next catch
         type: local
-    detail: full
     symbol: check
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-05T16:54:03.667Z'
+updatedAt: '2026-12-07T18:27:44.653Z'

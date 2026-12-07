@@ -28,7 +28,6 @@ methods:
       module resolution from the project root.
   - name: readManifest
     narrative: []
-    detail: intent
     intent: >-
       Reads a resolved target's pack manifest and deserializes it into an ExtensionPack: a
       *.yaml/*.yml target is parsed as YAML (throwing on a missing or empty file); any other target
@@ -49,7 +48,6 @@ methods:
       Returns the directory of the packs wairon ships: dist/packs beside the running build when it
       exists, otherwise packs/ at the package root (a source checkout), the same way the built-in
       skill templates are found. Pure path resolution that never fails.
-detail: intent
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -59,4 +57,4 @@ lint:
         propagates to EXTENSION_LOAD_ERROR — a narrative would restate a parser, not add spec.
 status: complete
 createdAt: '2026-07-14T19:00:52.644Z'
-updatedAt: '2026-12-06T13:14:15.744Z'
+updatedAt: '2026-12-07T18:27:55.566Z'

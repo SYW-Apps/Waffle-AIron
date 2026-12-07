@@ -55,7 +55,6 @@ methods:
         description: Answer the ReachModel with scope own, every list in a stable order
         type: return
         outcome: the project's own reach model
-    detail: full
   - name: compose
     narrative:
       - stepNumber: 1
@@ -90,7 +89,6 @@ methods:
         description: Answer the ReachModel with scope family, every list in a stable order
         type: return
         outcome: the family's reach model
-    detail: full
 status: complete
 createdAt: '2026-10-06T12:58:16.938Z'
-updatedAt: '2026-10-07T06:21:06.209Z'
+updatedAt: '2026-12-07T18:28:28.151Z'

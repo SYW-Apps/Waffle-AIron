@@ -46,8 +46,8 @@ import { catchErrorsRule } from './narrative/catch-errors.js';
 import { meaninglessBranchesRule } from './narrative/meaningless-branches.js';
 import { inescapableCyclesRule } from './narrative/inescapable-cycles.js';
 import { unconditionalCallCyclesRule } from './narrative/unconditional-call-cycles.js';
-import { narrativeDetailRule } from './narrative/narrative-detail.js';
-import { detailSufficiencyRule } from './narrative/detail-sufficiency.js';
+import { openIntentRule } from './narrative/open-intent.js';
+import { openComplexityRule } from './narrative/open-complexity.js';
 import { portalFieldsRule } from './intrinsic/portal-fields.js';
 import { durabilityDeclarationRule } from './intrinsic/durability-declaration.js';
 import { logicDeclarationRule } from './intrinsic/logic-declaration.js';
@@ -213,10 +213,10 @@ export const SDD_RULES: SddRule[] = [
   meaninglessBranchesRule,
   inescapableCyclesRule,
   unconditionalCallCyclesRule,
-  // The detail dial in two questions: does a method carry the detail its level
-  // promises, and is that level low enough to be hiding something.
-  narrativeDetailRule,
-  detailSufficiencyRule,
+  // An open method (no steps, no declared calls) in two questions: does it state
+  // its intent, and is it low enough to be hiding something.
+  openIntentRule,
+  openComplexityRule,
   // Field shape before endpoint bindings: a Portal-only field on the wrong
   // stereotype explains the endpoint findings around it, and this half is
   // spec-scoped so the write boundary refuses it first.

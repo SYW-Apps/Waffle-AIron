@@ -132,7 +132,7 @@ methods:
           For each reference in the resolved method's declared calls (none when it declares none):
           the narrative-less spelling of a call step, and the only edges a method with no narrative
           contributes — there is no fallback behind them, so a collaborator the method does not name
-          is not reached whatever its detail dial.
+          is not reached.
         type: loop
         loopKind: forEach
         over: methodImpl.calls
@@ -222,4 +222,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-09-14T23:13:09.851Z'
-updatedAt: '2026-11-23T07:01:03.855Z'
+updatedAt: '2026-12-07T07:15:22.944Z'

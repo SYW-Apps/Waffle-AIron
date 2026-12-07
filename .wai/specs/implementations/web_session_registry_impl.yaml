@@ -59,7 +59,6 @@ methods:
       preserving every other field.
     calls:
       - web_session_store.update
-detail: intent
 status: complete
 createdAt: '2026-07-11T11:34:56.490Z'
-updatedAt: '2026-11-29T23:36:42.599Z'
+updatedAt: '2026-12-07T18:29:23.103Z'

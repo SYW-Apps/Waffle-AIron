@@ -654,8 +654,6 @@ methods:
         description: Return the value, its source and the rung that decided it
         type: return
         outcome: EffectivePermission
-    detail: full
-detail: full
 status: complete
 createdAt: '2026-07-15T22:01:26.906Z'
-updatedAt: '2026-10-03T14:12:12.332Z'
+updatedAt: '2026-12-07T18:27:59.253Z'

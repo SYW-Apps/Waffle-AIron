@@ -296,7 +296,6 @@ methods:
         targetMethod: unlockTree
   - name: readPinnedSpec
     narrative: []
-    detail: intent
     intent: >-
       Splits the id at its first `::`: the head must be an alias the bound project declares as an
       external (a member's alias is not one — its specs are read under its key), the rest a public
@@ -317,7 +316,6 @@ methods:
         targetMethod: inspectLock
   - name: readProjectSystem
     narrative: []
-    detail: intent
     intent: >-
       A bare id answers this project's own L0 (the loader's L0 read) when it is `system`, the L0's
       name or the project's effective id, and otherwise the names it is read by. An `alias::name` id
@@ -371,7 +369,6 @@ methods:
         targetMethod: moveGroup
   - name: specChanges
     narrative: []
-    detail: intent
     intent: >-
       Walk both versions together: an array of identity-bearing elements is matched by identity (a
       narrative step by its step number, with renumbered runs and relocated jump fields reported as
@@ -388,4 +385,4 @@ lint:
         a step narrative would restate the type switch, not choreography.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T19:01:19.025Z'
+updatedAt: '2026-12-07T18:28:57.368Z'

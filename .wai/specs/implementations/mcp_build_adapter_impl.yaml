@@ -8,7 +8,6 @@ sourcePath: src/mcp/build.ts
 methods:
   - name: captureBuildStamp
     narrative: []
-    detail: intent
     intent: >-
       Stat the entry file and answer its path, modification time and size; any failure to stat
       answers null.
@@ -16,13 +15,11 @@ methods:
       - files_adapter.stat
   - name: isBuildStale
     narrative: []
-    detail: intent
     intent: >-
       Stat the stamped file again and answer whether its modification time or size differs from the
       stamp; a null stamp or a file that can no longer be stat'd answers false.
   - name: readBuildFingerprint
     narrative: []
-    detail: intent
     intent: >-
       Key the answer by the entry file's current size and modification time and answer a cached
       fingerprint for that key. Otherwise locate the module to ask: walking up from the stamped file
@@ -37,7 +34,6 @@ methods:
       - process_adapter.run
   - name: findNewerWriter
     narrative: []
-    detail: intent
     intent: >-
       Read the release stamped on the project's approval record (validatorVersion in .wai/lock.json)
       and on each generated guide (the wairon-version comment in .claude/CLAUDE.md and
@@ -48,4 +44,4 @@ methods:
     symbol: findNewerWriter
 status: complete
 createdAt: '2026-09-26T00:24:26.203Z'
-updatedAt: '2026-10-31T23:43:34.156Z'
+updatedAt: '2026-12-07T18:27:41.877Z'

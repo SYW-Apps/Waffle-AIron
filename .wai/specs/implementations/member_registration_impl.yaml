@@ -167,7 +167,6 @@ methods:
         description: Return the plan with its rehearsal and changes
         type: return
         outcome: MemberUpgradePlan
-    detail: full
   - name: apply
     narrative:
       - stepNumber: 1
@@ -232,7 +231,6 @@ methods:
         description: Return the report as not applied, with the outcome
         type: return
         outcome: MemberUpgradeReport (not applied)
-    detail: full
   - name: discard
     narrative:
       - stepNumber: 1
@@ -249,7 +247,6 @@ methods:
         description: Done
         type: return
         outcome: void
-    detail: full
   - name: recover
     narrative:
       - stepNumber: 1
@@ -290,7 +287,6 @@ methods:
         description: Return what was found and done
         type: return
         outcome: RecoveredTransaction[]
-    detail: full
     symbol: recoverUnfinishedMigrations
   - name: reconcile
     narrative:
@@ -491,7 +487,6 @@ methods:
           the commit
         type: return
         outcome: MemberReconciliation
-    detail: full
   - name: screen
     narrative:
       - stepNumber: 1
@@ -571,7 +566,6 @@ methods:
         description: Return the reach changes and the carried settings, with no refusal
         type: return
         outcome: MembershipScreen (attach/adopt)
-    detail: full
   - name: detach
     narrative:
       - stepNumber: 1
@@ -732,7 +726,6 @@ methods:
         description: 'Answer the planned detachment: the move, the new root, the losers'
         type: return
         outcome: MemberDetachment (dry run)
-    detail: full
   - name: adopt
     narrative:
       - stepNumber: 1
@@ -896,7 +889,6 @@ methods:
         description: 'Answer the planned adoption: the move, the member path, the reach changes'
         type: return
         outcome: MemberAdoption (dry run)
-    detail: full
   - name: recoverData
     narrative:
       - stepNumber: 1
@@ -924,7 +916,6 @@ methods:
         description: Return what was found and done
         type: return
         outcome: RecoveredTransaction[]
-    detail: full
   - name: carrySubsystemRules
     narrative:
       - stepNumber: 1
@@ -973,7 +964,6 @@ methods:
         description: Return the carried rows
         type: return
         outcome: ReachComparison[]
-    detail: full
   - name: upgrade
     narrative:
       - stepNumber: 1
@@ -1013,8 +1003,7 @@ methods:
         description: Answer the plan as a report, not applied, with what was recovered
         type: return
         outcome: MemberUpgradeReport (dry run)
-    detail: full
     symbol: upgradeMembers
 status: complete
 createdAt: '2026-10-01T16:32:31.247Z'
-updatedAt: '2026-10-23T22:13:33.279Z'
+updatedAt: '2026-12-07T18:27:43.713Z'

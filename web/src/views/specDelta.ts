@@ -13,14 +13,14 @@ const SCALAR_FIELDS: Record<SpecKind, string[]> = {
   subsystem: ['name', 'description', 'status', 'profile', 'designDepth', 'targetLanguage'],
   component: ['name', 'description', 'status', 'componentType', 'transport', 'basePath', 'durability'],
   interface: ['name', 'description'],
-  implementation: ['name', 'description', 'status', 'detail', 'conformance'],
+  implementation: ['name', 'description', 'status', 'conformance'],
   type: ['name', 'description', 'kind'],
 };
 
 /** Optional enum fields the delta merge cannot UNSET (JSON drops undefined; the
  *  merge spreads, so '' would fail schema). Changing to a real value works;
  *  clearing a previously-set value is a no-op (documented). */
-const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'durability', 'detail', 'conformance']);
+const OPTIONAL_ENUM_FIELDS = new Set(['profile', 'designDepth', 'transport', 'durability', 'conformance']);
 
 /**
  * The delta that turns a stored list into the list an editor shows — in the
@@ -185,7 +185,6 @@ function implMethodsDelta(orig: any, draft: any): any[] {
     const om = (orig.methods ?? []).find((m: any) => m.name === dm.name);
     if (!om) continue;
     const ch: any = {};
-    if ((dm.detail ?? '') !== (om.detail ?? '') && dm.detail) ch.detail = dm.detail;
     if ((dm.conformance ?? '') !== (om.conformance ?? '') && dm.conformance) ch.conformance = dm.conformance;
     if ((dm.intent ?? '') !== (om.intent ?? '')) ch.intent = dm.intent ?? '';
     if (Object.keys(ch).length) out.push({ name: dm.name, ...ch });

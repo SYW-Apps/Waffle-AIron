@@ -40,11 +40,12 @@ methods:
         endStep: 7
       - stepNumber: 5
         description: >-
-          Classify the method's narrative steps: an empty narrative is not judged (how much is
-          narrated is the detail dial's business); otherwise problem = 'has N steps (their types)'
-          when there is not exactly one step, else 'is a single <type> step, not a call' when that
-          step is not a call, else 'forwards outside the pattern' naming the target when the call's
-          targetComponent is set and not in owned; a single call to an owned member has no problem
+          Classify the method's narrative steps: an empty narrative is not judged (where a design
+          stops above its steps is its author's choice); otherwise problem = 'has N steps (their
+          types)' when there is not exactly one step, else 'is a single <type> step, not a call'
+          when that step is not a call, else 'forwards outside the pattern' naming the target when
+          the call's targetComponent is set and not in owned; a single call to an owned member has
+          no problem
         type: local
       - stepNumber: 6
         description: Is the facade method anything but pure 1:1 forwarding?
@@ -1482,7 +1483,6 @@ methods:
         description: Every boundary is judged
         type: return
         outcome: judged
-    detail: full
     symbol: check
     exportedVia: projectBoundariesRule
   - name: supervisorSharedData
@@ -1994,4 +1994,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-05T13:54:02.304Z'
+updatedAt: '2026-12-07T18:27:02.237Z'

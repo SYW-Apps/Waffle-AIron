@@ -156,7 +156,9 @@ methods:
         outcome: 403 Forbidden
       - stepNumber: 4
         description: Bind the project's isolated root
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 5
         description: Only the canvas draws relation health; the other formats carry no relation edges
         type: branch
@@ -243,14 +245,19 @@ methods:
         type: return
         outcome: 403 Forbidden
       - stepNumber: 4
+        description: 'Refuse an unknown project: resolve the project''s isolated root and reject when none exists'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
         description: Mint a signed view token for the project's canvas
         type: call
         targetComponent: authentication
         targetMethod: signViewToken
-      - stepNumber: 5
+      - stepNumber: 6
         description: Compose the /view/diagram URL carrying the token
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Return the signed view link
         type: return
         outcome: signed view link
@@ -385,7 +392,6 @@ methods:
         description: Return the created project record
         type: return
         outcome: created project record
-    detail: full
   - name: destroyProject
     narrative:
       - stepNumber: 1
@@ -417,7 +423,6 @@ methods:
         description: Return once destroyed
         type: return
         outcome: destroyed
-    detail: full
   - name: enableGit
     narrative:
       - stepNumber: 1
@@ -444,6 +449,13 @@ methods:
         error: Forbidden — binding a repository requires project:admin over the project
       - stepNumber: 5
         description: >-
+          Refuse when the project already exists, so a fresh clone is never laid over an existing
+          project
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 6
+        description: >-
           When a personal access token was supplied inline, store it as this connection's own
           credential under the project's scoped git secret key, BEFORE the clone so authentication
           is available (project:admin over the project authorizes storing it); a connection without
@@ -451,12 +463,14 @@ methods:
         type: call
         targetComponent: secret_repository
         targetMethod: write
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Ensure the project record and an empty directory exist (no native provisioning) and bind
           the root
-        type: local
-      - stepNumber: 7
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 8
         description: >-
           Resolve the clone's token from the host's own secret repository: the connection's own
           credential ref first, when it has one, so each connection can carry a distinct PAT, else
@@ -464,7 +478,7 @@ methods:
         type: call
         targetComponent: secret_repository
         targetMethod: resolveGit
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Bind the project to its REAL repository (clone the remote onto the isolated working
           branch), handing the git plane the resolved token as an argument; wairon will commit ONLY
@@ -472,7 +486,7 @@ methods:
         type: call
         targetComponent: host_git_adapter
         targetMethod: enable
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the project record
         type: return
         outcome: project record
@@ -500,7 +514,9 @@ methods:
         error: Forbidden — unbinding a repository requires project:admin over the project
       - stepNumber: 5
         description: Bind the project's isolated root
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 6
         description: Disable git backing (clear the binding; the working tree is untouched)
         type: call
@@ -534,7 +550,9 @@ methods:
         error: Forbidden — syncing a project's repository requires project:write over it
       - stepNumber: 5
         description: Bind the project's isolated root
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 6
         description: Sync the default branch into the working branch
         type: call
@@ -619,7 +637,9 @@ methods:
         error: Forbidden — reading a project's git binding requires project:admin over it
       - stepNumber: 5
         description: Bind the project's isolated root
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 6
         description: Read the git-backing status (remote/branch, sync setting, scoped dirtiness)
         type: call
@@ -655,7 +675,9 @@ methods:
         error: Forbidden — configuring the periodic sync requires project:admin over the project
       - stepNumber: 5
         description: Bind the project's isolated root
-        type: local
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
       - stepNumber: 6
         description: Persist the periodic-sync setting into the project's git-backing config
         type: call
@@ -851,7 +873,6 @@ methods:
         description: Return the lock record of the HostedLockOutcome the lock answered
         type: return
         outcome: lock record
-    detail: full
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-03T22:52:05.886Z'
+updatedAt: '2026-12-07T18:26:32.482Z'

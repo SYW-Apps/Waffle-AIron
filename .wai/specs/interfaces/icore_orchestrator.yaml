@@ -456,7 +456,7 @@ methods:
       rename trace (previousNames, shown as `formerly` in the design export), and its signature: a
       method with params is re-saved with the text they derive under the new name, a prose method
       has the name inside its prose renamed — and on the implementations of those contracts,
-      carrying narrative, sourcePath, symbol, detail, intent and findings unchanged. Narrative call,
+      carrying narrative, sourcePath, symbol, intent and findings unchanged. Narrative call,
       register and dispatch steps naming it, dispatch-table bindings, lifecycle entrypoints and
       every interface method whose signatureFrom names it (`component.method`) are retargeted, and
       so are the findings keyed on it: a lint allow at the method on a spec it moved in or covering
@@ -581,22 +581,27 @@ methods:
       arrays element by element at every depth (a list restated with exactly its stored elements in
       another order takes that order), applies narrative step deltas in ascending order with every
       jump relocating around the inserted and deleted steps, rebuilds a step whose type changes for
-      its new type, refuses a delete that addresses no step, that a jump still targets, that a
-      restated label or description does not match, or that would leave a region body standing
-      without its header, honours `unset` and `[]` at each level, and resolves symbolic label
-      references against the merged numbering, a label in the delta replacing the stored number it
-      twins. Names every path the delta carried that the write did not act on — one the level's
-      schema drops at a depth the permissive delta cannot refuse, or one whose value the stored spec
-      already held; a prose signature written on a method that has params is named as derived
-      instead — the signature text is derived from params and returns, so the note shows the derived
-      text and says to change those, never that the schema does not keep the value. A respelling
-      that drops an integer or float width (u32 → int) is reported as such beside it: the width
-      belongs in the position's description. Compares the result with what is stored and writes
-      NOTHING when they match. A dry run runs the whole write, the caller's judgement and the
-      staging through the writer schema and write reach included, so it is refused exactly when the
-      write would be, and answers with the report it would have produced without persisting it. The
-      caller's hooks, when given, judge the merged spec at the last point before anything reaches
-      disk.
+      its new type (every field the new type cannot carry is dropped and named, a guarantee
+      included: only a call or dispatch step carries one), names each field a step edited in place
+      kept from the stored step when the delta changed that step's description without restating the
+      field (a step delta merges into the step that holds its number, so a restatement that moves
+      content between numbers would otherwise keep a field written for different content, and the
+      report says so where its change list, which matches steps by content, reads a renumbering),
+      refuses a delete that addresses no step, that a jump still targets, that a restated label or
+      description does not match, or that would leave a region body standing without its header,
+      honours `unset` and `[]` at each level, and resolves symbolic label references against the
+      merged numbering, a label in the delta replacing the stored number it twins. Names every path
+      the delta carried that the write did not act on — one the level's schema drops at a depth the
+      permissive delta cannot refuse, or one whose value the stored spec already held; a prose
+      signature written on a method that has params is named as derived instead — the signature text
+      is derived from params and returns, so the note shows the derived text and says to change
+      those, never that the schema does not keep the value. A respelling that drops an integer or
+      float width (u32 → int) is reported as such beside it: the width belongs in the position's
+      description. Compares the result with what is stored and writes NOTHING when they match. A dry
+      run runs the whole write, the caller's judgement and the staging through the writer schema and
+      write reach included, so it is refused exactly when the write would be, and answers with the
+      report it would have produced without persisting it. The caller's hooks, when given, judge the
+      merged spec at the last point before anything reaches disk.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, hooks?: SpecWriteHooks,
       dryRun?: bool): SpecChangeReport
@@ -650,12 +655,12 @@ methods:
       method leaves the source component's interface and arrives on the target's, carrying its
       signature, params, returns, signatureFrom, guarantees and endpoint binding unchanged and
       appending its former key `<source contract>.<name>` to its rename trace (previousNames); its
-      implementation entry moves with it, carrying narrative, sourcePath, symbol, detail, intent,
-      calls and findings. An entry with no sourcePath of its own is realized in its old
-      implementation's default file, so when the receiving implementation names a different file the
-      entry keeps its old one as its own sourcePath, and a notice says so — moving a method is not
-      moving its code; no notice is given when the receiving implementation already names that file,
-      as its sourcePath or one of its methods'. A target that declares no contract yet receives one,
+      implementation entry moves with it, carrying narrative, sourcePath, symbol, intent, calls and
+      findings. An entry with no sourcePath of its own is realized in its old implementation's
+      default file, so when the receiving implementation names a different file the entry keeps its
+      old one as its own sourcePath, and a notice says so — moving a method is not moving its code;
+      no notice is given when the receiving implementation already names that file, as its
+      sourcePath or one of its methods'. A target that declares no contract yet receives one,
       i<target>, at the source contract's status; when implementation entries travel and no
       implementation realizes the receiving contract, <target>_impl is created for them at the
       source implementation's status, inheriting its sourcePath (left unset, with each entry keeping
@@ -1733,12 +1738,12 @@ methods:
       `<contract>.<old name>` appended to its rename trace and its signature text re-derived (a
       prose method has the name inside its prose renamed, a sourced method stores no text), and on
       the implementations of those contracts the method renamed carrying narrative, sourcePath,
-      symbol, detail and intent unchanged; an implementation that named no symbol is pinned to the
-      old name when its code exists (the file realizing the method is on disk) and pinSymbol is not
-      false, or when pinSymbol is true. A Portal contract that lists the method in omits has that
-      entry renamed in place, keeping its reason. The shared move beneath renameMethod: the
-      component asked about and each implementer that follows it take the same one, so every level
-      follows by the same rule. Refreshes the loader cache after it writes.
+      symbol and intent unchanged; an implementation that named no symbol is pinned to the old name
+      when its code exists (the file realizing the method is on disk) and pinSymbol is not false, or
+      when pinSymbol is true. A Portal contract that lists the method in omits has that entry
+      renamed in place, keeping its reason. The shared move beneath renameMethod: the component
+      asked about and each implementer that follows it take the same one, so every level follows by
+      the same rule. Refreshes the loader cache after it writes.
     signature: >-
       moveContractMethod(componentId: string, methodName: string, newName: string, pinSymbol?:
       bool): MethodMove
@@ -1890,6 +1895,30 @@ methods:
     effect: read
     previousNames:
       - icore_orchestrator.loadProjectConfig
+  - name: retireNarrativeDetail
+    description: >-
+      Plan, and with apply write, the retirement of the narrative `detail` dial from the bound
+      project's own tree. How far a method's design goes is read from what is written, so the dial
+      is gone: every implementation whose stored file holds `detail` — on the implementation, on a
+      method, or both — is re-saved through the ordinary writer without it, a design change that
+      re-opens its approval for one re-lock; and a subsystem whose designDepth is `narratives` gets
+      `implementations`, which now means the same. A rules.designDepth of `narratives` in
+      project.yaml is reported for its author and never written here. The keys are read from each
+      stored file, since the loader no longer knows them (until this runs, it reports each `detail`
+      key as an unknown key whose hint names `wairon doctor --fix`). Narrative steps are never
+      rewritten and never deleted: each method with written steps that was not binding before —
+      neither the method nor its implementation stated full or calls-only, so its steps bound only
+      the collaborators they named — is listed, because its steps are now the whole list of what it
+      calls and its author decides whether they are, or deletes them to leave the method open.
+      Idempotent: after an applied run no stored spec file holds the key and no subsystem's depth is
+      `narratives`. Without apply nothing is written.
+    signature: 'retireNarrativeDetail(apply: bool): detail_retirement'
+    returns: detail_retirement
+    params:
+      - name: apply
+        type: bool
+        description: Write the rewrite; false plans without writing
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:37:59.118Z'
+updatedAt: '2026-12-07T07:26:34.658Z'

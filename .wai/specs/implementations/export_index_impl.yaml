@@ -24,7 +24,6 @@ methods:
         description: Answer that table, or an empty one for a subsystem the tree does not have
         type: return
         outcome: ResolvedExportTable
-    detail: full
     symbol: resolveSubsystemExportTable
   - name: resolveProjectExports
     narrative:
@@ -40,7 +39,6 @@ methods:
         description: Answer its recorded L0 table, or an empty one for a root with no L0 or a key no root has
         type: return
         outcome: ResolvedExportTable
-    detail: full
     symbol: resolveProjectExportTable
   - name: usage
     narrative:
@@ -76,7 +74,6 @@ methods:
           sorted and each member's referring specs sorted
         type: return
         outcome: ExportUsage
-    detail: full
     symbol: exportUsageOf
   - name: pinnedUsage
     narrative:
@@ -117,8 +114,7 @@ methods:
           and each member's referring specs sorted
         type: return
         outcome: ExportUsage
-    detail: full
     symbol: pinnedUsageOf
 status: complete
 createdAt: '2026-09-26T16:09:07.864Z'
-updatedAt: '2026-10-08T08:27:03.257Z'
+updatedAt: '2026-12-07T18:27:03.147Z'

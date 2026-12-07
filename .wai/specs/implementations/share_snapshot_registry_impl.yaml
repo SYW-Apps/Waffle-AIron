@@ -12,7 +12,6 @@ methods:
       mints a new id.
     calls:
       - share_snapshot_store.write
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:21.446Z'
-updatedAt: '2026-09-19T21:26:58.988Z'
+updatedAt: '2026-12-07T18:28:47.555Z'

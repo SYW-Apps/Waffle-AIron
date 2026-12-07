@@ -122,7 +122,6 @@ methods:
         description: Return the project action outcome
         type: return
         outcome: the project action outcome
-    detail: full
   - name: awaitApproval
     narrative:
       - stepNumber: 1
@@ -179,7 +178,6 @@ methods:
         description: Return the request in its current state (decided/completed, or still pending at timeout)
         type: return
         outcome: the request's current state
-    detail: full
   - name: withdrawRequest
     narrative:
       - stepNumber: 1
@@ -252,7 +250,6 @@ methods:
         description: Return the cancelled approval request
         type: return
         outcome: the withdrawn approval request
-    detail: full
     symbol: withdrawRequest
   - name: getApprovalStatus
     narrative:
@@ -305,7 +302,6 @@ methods:
         description: Return the approval request
         type: return
         outcome: the approval request
-    detail: full
   - name: listPendingRequests
     narrative:
       - stepNumber: 1
@@ -349,7 +345,6 @@ methods:
         description: Return the pending approval requests the caller may decide
         type: return
         outcome: pending approval requests
-    detail: full
   - name: decideRequest
     narrative:
       - stepNumber: 1
@@ -467,7 +462,6 @@ methods:
         description: Return the decided approval request
         type: return
         outcome: the decided approval request
-    detail: full
   - name: executeApprovedRequest
     narrative:
       - stepNumber: 1
@@ -575,7 +569,6 @@ methods:
           applied
         type: return
         outcome: execution outcome summary
-    detail: full
   - name: reviewProject
     narrative:
       - stepNumber: 1
@@ -649,7 +642,6 @@ methods:
           instance)
         type: return
         outcome: the review state
-    detail: full
   - name: approveDesign
     narrative:
       - stepNumber: 1
@@ -718,7 +710,6 @@ methods:
         description: Return the recorded approval
         type: return
         outcome: the design review recording the approval
-    detail: full
   - name: recordAgentReview
     narrative:
       - stepNumber: 1
@@ -791,7 +782,6 @@ methods:
         description: Return the recorded review
         type: return
         outcome: the design review recording the verdict
-    detail: full
   - name: lockProject
     narrative:
       - stepNumber: 1
@@ -937,7 +927,6 @@ methods:
         description: Return the completed project action outcome
         type: return
         outcome: the project action outcome
-    detail: full
   - name: readiness
     narrative:
       - stepNumber: 1
@@ -1001,9 +990,8 @@ methods:
           elapsed first
         type: return
         outcome: the lock readiness
-    detail: full
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-03T22:52:00.067Z'
+updatedAt: '2026-12-07T18:28:15.082Z'

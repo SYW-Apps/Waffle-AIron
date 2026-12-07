@@ -6,7 +6,6 @@ sourcePath: src/core/approval-settings.ts
 methods:
   - name: load
     narrative: []
-    detail: intent
     intent: >-
       Read ~/.wairon/approval.json and parse it: an override whose approver is neither human nor
       agent, or whose agentReview is not a boolean, loses that field (it reads as unset, so a wider
@@ -17,7 +16,6 @@ methods:
       - files_adapter.readText
   - name: save
     narrative: []
-    detail: intent
     intent: >-
       Create ~/.wairon when absent and write the whole file as indented JSON with a trailing newline
       to a temp file beside it, then rename the temp file over the settings file.
@@ -27,4 +25,4 @@ methods:
       - files_adapter.rename
 status: complete
 createdAt: '2026-12-03T16:52:59.792Z'
-updatedAt: '2026-12-03T18:11:10.075Z'
+updatedAt: '2026-12-07T18:26:40.258Z'

@@ -16,7 +16,6 @@ methods:
   - name: read
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Reads the spec document at the given path (resolved by the caller) and parses it; returns null
       when the file is absent or empty, and propagates a parse error for malformed content. The
@@ -28,7 +27,6 @@ methods:
   - name: write
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Serializes the given document in the spec storage format and writes it to the given path,
       creating parent directories as needed; filesystem failures propagate to the caller. The file
@@ -48,7 +46,6 @@ methods:
   - name: listTree
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Recursively lists the spec documents under the given directory, matching them by the storage
       format's extension; returns an empty list when the root is absent rather than failing.
@@ -90,7 +87,6 @@ methods:
         description: Return null — the tree is a genuine top root
         type: return
         outcome: 'null'
-    detail: full
     intent: ''
   - name: remove
     narrative:
@@ -98,7 +94,9 @@ methods:
         description: >-
           Answer false when nothing is at the path — a delete of what was never there is not an
           error, and the caller is entitled to tell the two apart
-        type: local
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
       - stepNumber: 2
         description: >-
           Unlink the document, then prune each parent directory the deletion left empty, stopping
@@ -112,7 +110,6 @@ methods:
   - name: lockTree
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Takes the tree's write lock through the generation lock primitive (file_write_lock's module,
       src/utils/file-lock.ts) over <root>/.wai/.spec-write.lock/tree - the lock of generation g is
@@ -144,7 +141,6 @@ methods:
   - name: unlockTree
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Counts one hold down; the last hold releases the generation by creating its .end marker - and
       only when this process wrote the holder record (local to this process, naming its pid), so a
@@ -155,7 +151,6 @@ methods:
   - name: inspectLock
     sourcePath: src/core/spec-files.ts
     narrative: []
-    detail: intent
     intent: >-
       Reads the highest generation under <root>/.wai/.spec-write.lock/tree.lock.<g> when it is live
       (no .end): the holder's pid and time when they can be read, the file's age, whether the holder
@@ -181,4 +176,4 @@ lint:
         a capability of the hosted server's surface.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-11-21T15:57:54.519Z'
+updatedAt: '2026-12-07T18:28:55.554Z'

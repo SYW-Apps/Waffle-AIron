@@ -90,7 +90,6 @@ methods:
         description: Answer the findings in a stable order
         type: return
         outcome: the network findings
-    detail: full
   - name: familyCodes
     narrative:
       - stepNumber: 1
@@ -101,4 +100,4 @@ methods:
         outcome: the family codes
 status: complete
 createdAt: '2026-10-06T12:58:27.434Z'
-updatedAt: '2026-10-07T06:20:11.605Z'
+updatedAt: '2026-12-07T18:27:45.614Z'

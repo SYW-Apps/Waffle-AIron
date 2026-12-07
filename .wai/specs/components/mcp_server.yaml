@@ -19,7 +19,13 @@ dependsOn:
   - mcp_upgrade_adapter
   - files_adapter
 lint:
-  allow: []
+  allow:
+    - code: INCOHESIVE_METHODS
+      reason: >-
+        The MCP server is a deliberate composition facade: create registers the whole tool surface
+        behind its guards and holdsTree reads the bound root, while the build-freshness guards stand
+        beside them. Each method stays a thin hand-off to adapters; splitting the guard pair from
+        the registration would only scatter one entry point.
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-10-31T23:23:01.496Z'
+updatedAt: '2026-12-07T07:26:40.499Z'

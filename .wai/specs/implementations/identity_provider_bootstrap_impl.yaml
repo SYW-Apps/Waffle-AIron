@@ -49,8 +49,7 @@ methods:
         description: Return the stored provider
         type: return
         outcome: the seeded provider
-    detail: full
     symbol: seedDefaultProvider
 status: complete
 createdAt: '2026-09-25T23:00:10.891Z'
-updatedAt: '2026-09-25T23:00:10.906Z'
+updatedAt: '2026-12-07T18:27:27.832Z'

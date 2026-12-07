@@ -63,7 +63,6 @@ methods:
     intent: >-
       Return the instance URLs the credential file holds entries for, sorted, with no token values —
       the safe projection `wairon remote status` and `wairon logout` (with no argument) print.
-detail: intent
 lint:
   allow:
     - code: UNDECLARED_DEPENDENCY
@@ -83,4 +82,4 @@ lint:
         capability of the hosted server.
 status: complete
 createdAt: '2026-08-12T18:43:31.843Z'
-updatedAt: '2026-10-26T22:46:28.215Z'
+updatedAt: '2026-12-07T18:28:29.028Z'

@@ -23,7 +23,6 @@ methods:
     intent: >-
       Return the store's organization unit whose id matches exactly, or null when absent. Read-only
       over the store's current references; absence is a null result, not an error.
-detail: intent
 status: complete
 createdAt: '2026-07-09T22:07:49.771Z'
-updatedAt: '2026-07-09T22:13:34.196Z'
+updatedAt: '2026-12-07T18:27:51.997Z'

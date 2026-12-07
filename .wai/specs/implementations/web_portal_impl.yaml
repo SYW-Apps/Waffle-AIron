@@ -98,7 +98,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: listUsers
-    detail: calls-only
   - name: adminUpsertUser
     narrative:
       - stepNumber: 1
@@ -108,7 +107,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: upsertUser
-    detail: calls-only
   - name: adminSetUserStatus
     narrative:
       - stepNumber: 1
@@ -118,7 +116,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: setUserStatus
-    detail: calls-only
   - name: adminListProviders
     narrative:
       - stepNumber: 1
@@ -129,7 +126,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: listIdentityProviders
-    detail: calls-only
   - name: adminUpsertProvider
     narrative:
       - stepNumber: 1
@@ -140,7 +136,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: upsertIdentityProvider
-    detail: calls-only
   - name: adminRemoveProvider
     narrative:
       - stepNumber: 1
@@ -151,7 +146,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: removeIdentityProvider
-    detail: calls-only
   - name: adminListOrgUnits
     narrative:
       - stepNumber: 1
@@ -162,7 +156,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: listOrganizationUnits
-    detail: calls-only
   - name: adminUpsertOrgUnit
     narrative:
       - stepNumber: 1
@@ -173,7 +166,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: upsertOrganizationUnit
-    detail: calls-only
   - name: adminPlaceProject
     narrative:
       - stepNumber: 1
@@ -184,7 +176,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: placeProject
-    detail: calls-only
   - name: mintAgentToken
     narrative:
       - stepNumber: 1
@@ -194,7 +185,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: mintProjectToken
-    detail: calls-only
   - name: revokeAgentToken
     narrative:
       - stepNumber: 1
@@ -205,7 +195,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: revokeProjectToken
-    detail: calls-only
   - name: listAgentTokens
     narrative:
       - stepNumber: 1
@@ -215,7 +204,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: listMyTokens
-    detail: calls-only
   - name: projectList
     narrative:
       - stepNumber: 1
@@ -225,7 +213,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: list
-    detail: calls-only
   - name: projectCreate
     narrative:
       - stepNumber: 1
@@ -235,7 +222,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: create
-    detail: calls-only
   - name: projectLock
     narrative:
       - stepNumber: 1
@@ -245,7 +231,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: lock
-    detail: calls-only
   - name: projectDestroy
     narrative:
       - stepNumber: 1
@@ -255,7 +240,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: destroy
-    detail: calls-only
   - name: loginWithPassword
     narrative:
       - stepNumber: 1
@@ -266,7 +250,6 @@ methods:
         type: call
         targetComponent: web_session_orchestrator
         targetMethod: signInWithPassword
-    detail: calls-only
   - name: adminListSecretRefs
     narrative:
       - stepNumber: 1
@@ -277,7 +260,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: listSecretRefs
-    detail: calls-only
   - name: getLoginOptions
     narrative:
       - stepNumber: 1
@@ -298,7 +280,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: removeUnit
-    detail: calls-only
   - name: adminListRoles
     narrative:
       - stepNumber: 1
@@ -308,7 +289,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: listRoles
-    detail: calls-only
   - name: adminCreateRole
     narrative:
       - stepNumber: 1
@@ -318,7 +298,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: createRole
-    detail: calls-only
   - name: adminUpdateRole
     narrative:
       - stepNumber: 1
@@ -328,7 +307,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: updateRole
-    detail: calls-only
   - name: adminDeleteRole
     narrative:
       - stepNumber: 1
@@ -338,7 +316,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: deleteRole
-    detail: calls-only
   - name: adminListAssignments
     narrative:
       - stepNumber: 1
@@ -348,7 +325,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: listAssignments
-    detail: calls-only
   - name: adminSetAssignment
     narrative:
       - stepNumber: 1
@@ -358,7 +334,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: setAssignment
-    detail: calls-only
   - name: adminRemoveAssignment
     narrative:
       - stepNumber: 1
@@ -368,7 +343,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: removeAssignment
-    detail: calls-only
   - name: adminBindRole
     narrative:
       - stepNumber: 1
@@ -378,7 +352,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: bindRole
-    detail: calls-only
   - name: adminUnbindRole
     narrative:
       - stepNumber: 1
@@ -388,7 +361,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: unbindRole
-    detail: calls-only
   - name: adminListGlobalPacks
     narrative:
       - stepNumber: 1
@@ -399,7 +371,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listGlobalPacks
-    detail: calls-only
     symbol: opsListGlobalPacks
   - name: adminInstallGlobalPack
     narrative:
@@ -411,7 +382,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: installGlobalPack
-    detail: calls-only
     symbol: opsInstallGlobalPack
   - name: adminRemoveGlobalPack
     narrative:
@@ -423,7 +393,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: removeGlobalPack
-    detail: calls-only
     symbol: opsRemoveGlobalPack
   - name: projectPacksList
     narrative:
@@ -435,7 +404,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listProjectPacks
-    detail: calls-only
     symbol: opsListProjectPacks
   - name: projectPackInstall
     narrative:
@@ -447,7 +415,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: installProjectPack
-    detail: calls-only
     symbol: opsInstallProjectPack
   - name: projectPackRemove
     narrative:
@@ -459,7 +426,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: removeProjectPack
-    detail: calls-only
     symbol: opsRemoveProjectPack
   - name: adminGetPackPolicy
     narrative:
@@ -470,7 +436,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: getPackPolicy
-    detail: calls-only
     symbol: opsGetPackPolicy
   - name: adminSetPackPolicy
     narrative:
@@ -481,7 +446,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: setPackPolicy
-    detail: calls-only
     symbol: opsSetPackPolicy
   - name: projectPolicyEvaluate
     narrative:
@@ -493,7 +457,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: evaluateProjectPolicy
-    detail: calls-only
     symbol: opsPolicyEvaluate
   - name: projectPolicyReconcile
     narrative:
@@ -505,7 +468,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: reconcileProjectPolicy
-    detail: calls-only
     symbol: opsPolicyReconcile
   - name: projectProducersList
     narrative:
@@ -516,7 +478,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listProducers
-    detail: calls-only
     symbol: opsListProducers
   - name: projectProducerConfigure
     narrative:
@@ -528,7 +489,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: configureProducer
-    detail: calls-only
     symbol: opsConfigureProducer
   - name: projectProducerRemove
     narrative:
@@ -539,7 +499,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: removeProducer
-    detail: calls-only
     symbol: opsRemoveProducer
   - name: projectProducerRun
     narrative:
@@ -551,7 +510,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: produceProducer
-    detail: calls-only
     symbol: opsRunProducer
   - name: projectGitStatus
     narrative:
@@ -562,7 +520,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: getGitBinding
-    detail: calls-only
     symbol: opsGitStatus
   - name: projectGitBind
     narrative:
@@ -573,7 +530,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: enableGit
-    detail: calls-only
     symbol: opsGitBind
   - name: projectGitUnbind
     narrative:
@@ -584,7 +540,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: disableGit
-    detail: calls-only
     symbol: opsGitUnbind
   - name: projectGitSync
     narrative:
@@ -595,7 +550,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: syncGit
-    detail: calls-only
     symbol: opsGitSync
   - name: projectGitCommit
     narrative:
@@ -606,7 +560,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: commitProject
-    detail: calls-only
     symbol: opsGitCommit
   - name: projectGitSyncConfig
     narrative:
@@ -618,7 +571,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: configureGitSync
-    detail: calls-only
     symbol: opsGitSyncConfig
   - name: adminAuditQuery
     narrative:
@@ -630,7 +582,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: queryAuditEvents
-    detail: calls-only
     symbol: opsAuditQuery
   - name: adminAuditCount
     narrative:
@@ -642,7 +593,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: countAuditEvents
-    detail: calls-only
     symbol: opsAuditCount
   - name: adminGetExposure
     narrative:
@@ -654,7 +604,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: getExposurePolicy
-    detail: calls-only
     symbol: opsGetExposure
   - name: adminSetExposure
     narrative:
@@ -666,7 +615,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: setExposurePolicy
-    detail: calls-only
     symbol: opsSetExposure
   - name: adminListGitBacking
     narrative:
@@ -678,7 +626,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listBackingBindings
-    detail: calls-only
     symbol: opsListGitBacking
   - name: adminBindGitBacking
     narrative:
@@ -690,7 +637,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: bindBackingScope
-    detail: calls-only
     symbol: opsBindGitBacking
   - name: adminUnbindGitBacking
     narrative:
@@ -702,7 +648,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: unbindBackingScope
-    detail: calls-only
     symbol: opsUnbindGitBacking
   - name: adminSyncGitBacking
     narrative:
@@ -714,7 +659,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: syncBackingScope
-    detail: calls-only
     symbol: opsSyncGitBacking
   - name: adminCreateShareLink
     narrative:
@@ -726,7 +670,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: createShareLink
-    detail: calls-only
   - name: adminListShareLinks
     narrative:
       - stepNumber: 1
@@ -736,7 +679,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: listShareLinks
-    detail: calls-only
   - name: adminRefreshShareSnapshot
     narrative:
       - stepNumber: 1
@@ -747,7 +689,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: refreshSnapshot
-    detail: calls-only
   - name: adminUpdateShareLink
     narrative:
       - stepNumber: 1
@@ -758,7 +699,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: updateShareLink
-    detail: calls-only
   - name: adminRemoveShareLink
     narrative:
       - stepNumber: 1
@@ -769,7 +709,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: removeShareLink
-    detail: calls-only
   - name: adminGetShareAccessLog
     narrative:
       - stepNumber: 1
@@ -780,7 +719,6 @@ methods:
         type: call
         targetComponent: share_admin_orchestrator
         targetMethod: getShareAccessLog
-    detail: calls-only
   - name: adminInstallGlobalPackArchive
     narrative:
       - stepNumber: 1
@@ -791,7 +729,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: installGlobalPackArchive
-    detail: calls-only
     symbol: opsInstallGlobalPackArchive
   - name: projectPackInstallArchive
     narrative:
@@ -803,7 +740,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: installProjectPackArchive
-    detail: calls-only
     symbol: opsInstallProjectPackArchive
   - name: availableProfilesList
     narrative:
@@ -815,7 +751,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listAvailableProfiles
-    detail: calls-only
     symbol: opsListAvailableProfiles
   - name: projectPacksAdoptable
     narrative:
@@ -827,7 +762,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listAdoptableProjectPacks
-    detail: calls-only
     symbol: opsListAdoptableProjectPacks
   - name: projectPackAdopt
     narrative:
@@ -839,7 +773,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: adoptProjectPack
-    detail: calls-only
     symbol: opsAdoptProjectPack
   - name: webGetProjectConfig
     narrative:
@@ -851,7 +784,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: getProjectConfig
-    detail: calls-only
     symbol: opsGetProjectConfig
   - name: webSetProjectConfig
     narrative:
@@ -862,7 +794,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: setProjectType
-    detail: calls-only
     symbol: opsSetProjectConfig
   - name: projectProfilesList
     narrative:
@@ -874,7 +805,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: listProjectProfiles
-    detail: calls-only
     symbol: opsListProjectProfiles
   - name: projectTreeExport
     narrative:
@@ -886,7 +816,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: exportProjectTree
-    detail: calls-only
     symbol: opsExportProjectTree
   - name: projectTreeImport
     narrative:
@@ -898,7 +827,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: importProjectTree
-    detail: calls-only
     symbol: opsImportProjectTree
   - name: adminSetSecret
     narrative:
@@ -910,7 +838,6 @@ methods:
         type: call
         targetComponent: web_instance_admin_orchestrator
         targetMethod: setSecret
-    detail: calls-only
   - name: adminGetLandscape
     narrative:
       - stepNumber: 1
@@ -920,7 +847,6 @@ methods:
         type: call
         targetComponent: landscape_orchestrator
         targetMethod: generate
-    detail: calls-only
   - name: adminGetHealth
     narrative:
       - stepNumber: 1
@@ -930,7 +856,6 @@ methods:
         type: call
         targetComponent: operations_orchestrator
         targetMethod: getHealthReport
-    detail: calls-only
   - name: adminGetUsage
     narrative:
       - stepNumber: 1
@@ -940,7 +865,6 @@ methods:
         type: call
         targetComponent: operations_orchestrator
         targetMethod: getUsage
-    detail: calls-only
   - name: adminListApprovals
     narrative:
       - stepNumber: 1
@@ -950,7 +874,6 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: listPendingRequests
-    detail: calls-only
   - name: adminDecideApproval
     narrative:
       - stepNumber: 1
@@ -961,7 +884,6 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: decideRequest
-    detail: calls-only
   - name: serveProjectCanvasModel
     narrative:
       - stepNumber: 1
@@ -994,7 +916,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: previewProjectPack
-    detail: calls-only
   - name: projectPackRemovalImpact
     narrative:
       - stepNumber: 1
@@ -1005,7 +926,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: previewProjectPackRemoval
-    detail: calls-only
   - name: projectExternalsStatus
     narrative:
       - stepNumber: 1
@@ -1027,7 +947,6 @@ methods:
         type: call
         targetComponent: web_admin_orchestrator
         targetMethod: explainPermission
-    detail: calls-only
   - name: projectNetwork
     narrative:
       - stepNumber: 1
@@ -1038,7 +957,6 @@ methods:
         type: call
         targetComponent: web_graph_orchestrator
         targetMethod: getProjectNetwork
-    detail: calls-only
     symbol: getProjectNetwork
   - name: getDevStatus
     narrative:
@@ -1059,7 +977,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: run
-    detail: calls-only
   - name: getDevApproval
     narrative:
       - stepNumber: 1
@@ -1078,7 +995,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: family
-    detail: calls-only
   - name: projectMembers
     narrative:
       - stepNumber: 1
@@ -1126,7 +1042,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: review
-    detail: calls-only
   - name: approveDevDesign
     narrative:
       - stepNumber: 1
@@ -1136,7 +1051,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: approve
-    detail: calls-only
   - name: getDevApprovalSettings
     narrative:
       - stepNumber: 1
@@ -1146,7 +1060,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: settings
-    detail: calls-only
   - name: setDevApprovalSettings
     narrative:
       - stepNumber: 1
@@ -1156,7 +1069,6 @@ methods:
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: configure
-    detail: calls-only
   - name: getProjectReview
     narrative:
       - stepNumber: 1
@@ -1166,7 +1078,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: review
-    detail: calls-only
   - name: approveProjectDesign
     narrative:
       - stepNumber: 1
@@ -1176,7 +1087,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: approve
-    detail: calls-only
   - name: getProjectApprovalSettings
     narrative:
       - stepNumber: 1
@@ -1187,7 +1097,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: approvalSettings
-    detail: calls-only
   - name: setProjectApprovalSettings
     narrative:
       - stepNumber: 1
@@ -1198,7 +1107,6 @@ methods:
         type: call
         targetComponent: web_project_orchestrator
         targetMethod: configureApprovalSettings
-    detail: calls-only
   - name: adminGetApprovalDefault
     narrative:
       - stepNumber: 1
@@ -1209,7 +1117,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: getApprovalDefault
-    detail: calls-only
   - name: adminSetApprovalDefault
     narrative:
       - stepNumber: 1
@@ -1220,8 +1127,6 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: setApprovalDefault
-    detail: calls-only
-detail: calls-only
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-03T20:12:39.774Z'
+updatedAt: '2026-12-07T18:29:19.462Z'

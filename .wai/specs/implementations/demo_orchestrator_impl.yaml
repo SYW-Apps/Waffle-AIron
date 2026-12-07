@@ -67,8 +67,7 @@ methods:
         description: The example tree is in place
         type: return
         outcome: seeded
-    detail: full
     symbol: seedDemoTree
 status: complete
 createdAt: '2026-10-07T22:40:24.198Z'
-updatedAt: '2026-10-07T22:40:26.665Z'
+updatedAt: '2026-12-07T18:27:00.360Z'

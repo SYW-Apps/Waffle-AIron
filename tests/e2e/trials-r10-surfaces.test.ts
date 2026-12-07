@@ -81,7 +81,7 @@ function reminders(): FixtureTree {
     subsystems: [{ id: 'mail', description: 'Mail.' }],
     components: [{ id: 'email_adapter', componentType: 'Adapter', description: 'Sends reminders and records them upstream.', dependsOn: ['legacy::habit_portal'], invokedBy: { kind: 'runtime', caller: 'The reminder job the composition root schedules' } }],
     interfaces: [{ id: 'iemail_adapter', component: 'email_adapter', methods: [{ name: 'send', description: 'Send one reminder.', params: [{ name: 'habitId', type: 'string' }], returns: 'void', effect: 'io' }] }],
-    implementations: [{ id: 'email_adapter_impl', contract: 'iemail_adapter', methods: [{ name: 'send', detail: 'intent', intent: 'Sends the reminder through the provider.' }] }],
+    implementations: [{ id: 'email_adapter_impl', contract: 'iemail_adapter', methods: [{ name: 'send', intent: 'Sends the reminder through the provider.' }] }],
   };
 }
 
@@ -240,7 +240,7 @@ describe('5. BINDING_DRIFT into a member says the member\'s (lib-and-app)', () =
       subsystems: [{ id: 'routing', description: 'Routing.' }],
       components: [{ id: 'stop_sequencer', componentType: 'Orchestrator', description: 'Orders stops by distance.', dependsOn: ['geo::distance'], invokedBy: { kind: 'runtime', caller: 'The planning job the composition root schedules' } }],
       interfaces: [{ id: 'istop_sequencer', component: 'stop_sequencer', methods: [{ name: 'sequence', description: 'Order the stops.', params: [{ name: 'stops', type: 'list<geo::coordinate>' }], returns: 'list<geo::coordinate>', effect: 'none' }] }],
-      implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', sourcePath: 'src/sequencer.ts', bindings: ['src/geo-binding.ts'], methods: [{ name: 'sequence', detail: 'intent', intent: 'Orders the stops.', calls: ['geo::distance.haversine_distance'] }] }],
+      implementations: [{ id: 'stop_sequencer_impl', contract: 'istop_sequencer', sourcePath: 'src/sequencer.ts', bindings: ['src/geo-binding.ts'], methods: [{ name: 'sequence', intent: 'Orders the stops.', calls: ['geo::distance.haversine_distance'] }] }],
       files: {
         'src/sequencer.ts': 'export function sequence(stops: unknown[]): unknown[] { return stops; }\n',
         'src/geo-binding.ts': 'export interface Coordinate { lat: number; lng: number }\nexport function haversine_distance(origin: Coordinate, to: Coordinate): number { return 0; }\n',

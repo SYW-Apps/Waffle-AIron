@@ -894,10 +894,7 @@
                     "method": {
                       "type": "string"
                     },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "detailStated": {
+                    "binding": {
                       "type": "boolean"
                     },
                     "intent": {
@@ -1107,8 +1104,7 @@
                   },
                   "required": [
                     "method",
-                    "detail",
-                    "detailStated",
+                    "binding",
                     "calls",
                     "narrative"
                   ],

@@ -27,16 +27,12 @@ fields:
       of its own. Relative to the root of the project that holds the spec; for a chained
       subproject's implementation, that subproject's own root.
     optional: true
-  - name: detail
-    type: NarrativeDetail
-    description: Narrative detail default for its methods
-    optional: true
   - name: methods
     type: list<MethodImplementation>
     description: >-
       Per-method L5 narratives (see method_implementation): name, sourcePath, narrative steps,
-      detail, intent, conformance, symbol. A dispatch step routes a named capability through a
-      target Portal's dispatch table — validated against that table (UNSERVED_CAPABILITY) and
+      intent, declared calls, conformance, symbol. A dispatch step routes a named capability through
+      a target Portal's dispatch table — validated against that table (UNSERVED_CAPABILITY) and
       traversed by reachability, unlike a bare call to the generic handle. A register step
       (targetComponent + targetMethod, target resolved exactly like a call step against a declared
       dependency's contract) hands the target method to the runtime as a callback — a
@@ -167,10 +163,10 @@ methods:
       the method's sourcePath, symbol, exportedVia and conformance tier; readiness is its status
       (draft/design/complete says how far authoring is, never what the design says); the volatile
       metadata is createdAt and updatedAt. Everything else stays: the contract, reaches (which
-      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), the detail dial, each
-      method's narrative, intent and declared calls, the rename trace, lint and ext. Pure: over the
-      spec's own fields; the same spec always gives the same view, so a sourcePath added, moved or
-      removed, or a status promoted, never changes it.
+      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), each method's narrative,
+      intent and declared calls, the rename trace, lint and ext. Pure: over the spec's own fields;
+      the same spec always gives the same view, so a sourcePath added, moved or removed, or a status
+      promoted, never changes it.
     symbol: implementationDesignView
   - name: externalReaches
     signature: 'externalReaches(): list<external_reach>'
@@ -182,4 +178,4 @@ methods:
     symbol: implementationReaches
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-02T17:47:59.946Z'
+updatedAt: '2026-12-07T07:05:13.310Z'

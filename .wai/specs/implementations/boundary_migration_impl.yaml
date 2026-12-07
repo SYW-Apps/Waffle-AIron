@@ -365,7 +365,6 @@ methods:
         description: Answer the plan
         type: return
         outcome: the promote plan
-    detail: full
   - name: planDemote
     narrative:
       - stepNumber: 1
@@ -418,7 +417,6 @@ methods:
         description: Answer the plan
         type: return
         outcome: the demote plan
-    detail: full
   - name: plan
     narrative:
       - stepNumber: 1
@@ -475,7 +473,6 @@ methods:
         description: Answer the verb's plan
         type: return
         outcome: MigrationPlan
-    detail: full
 status: complete
 createdAt: '2026-09-30T20:35:23.802Z'
-updatedAt: '2026-11-22T02:28:53.832Z'
+updatedAt: '2026-12-07T18:26:49.999Z'

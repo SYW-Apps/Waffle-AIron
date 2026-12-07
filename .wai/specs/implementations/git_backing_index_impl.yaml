@@ -14,7 +14,6 @@ methods:
     intent: Return the stored binding whose id matches exactly, or null when absent.
     calls:
       - git_backing_store.load
-detail: intent
 status: complete
 createdAt: '2026-07-16T15:39:54.765Z'
-updatedAt: '2026-09-19T21:26:56.974Z'
+updatedAt: '2026-12-07T18:27:14.203Z'

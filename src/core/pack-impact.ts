@@ -64,7 +64,7 @@ function defaultsBaseline(): DoctrineBaseline {
     projectKinds: builtinProjectKinds(),
     stereotypes: authorableStereotypes(),
     guarantees: [...SEMANTIC_GUARANTEES],
-    designDepth: 'narratives',
+    designDepth: 'implementations',
   };
 }
 

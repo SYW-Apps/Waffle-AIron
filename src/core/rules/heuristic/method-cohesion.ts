@@ -79,8 +79,8 @@ export function isForwardingMethod(narrative: NarrativeStep[]): boolean {
  * The second half is load-bearing. Absence of narrative is not evidence of
  * forwarding — a component nobody has narrated says nothing about itself — so
  * it is judged like any other rather than exempted for free. An unnarrated
- * method BESIDE narrated hand-offs is the detail dial's business, not this
- * test's, which is why the filter comes first.
+ * method BESIDE narrated hand-offs is open, and not this
+ * test's business, which is why the filter comes first.
  *
  * The fan-out rules ask a narrower question and use `isRoutingTable`, which
  * shares this test's hand-off predicate but lets a method that reaches no
@@ -176,8 +176,8 @@ export const methodCohesionRule: SddRule = {
       if (!comp || comp.componentType !== 'Orchestrator') continue;
 
       // A pure forwarder answers for no cohesion of its own. Judged over the
-      // methods that carry an authored narrative — an unnarrated method is the
-      // detail dial's business, not this rule's — so a switchboard whose every
+      // methods that carry an authored narrative — an unnarrated method is open,
+      // and not this rule's business — so a switchboard whose every
       // hand-off is a single call is never accused of holding two
       // responsibilities, and one method of real logic is enough to be judged.
       if (isPureForwarder(impl.methods)) continue;

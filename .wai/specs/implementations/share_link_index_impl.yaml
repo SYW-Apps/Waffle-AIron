@@ -24,7 +24,6 @@ methods:
       management view.
     calls:
       - share_link_store.load
-detail: intent
 status: complete
 createdAt: '2026-07-18T09:26:27.444Z'
-updatedAt: '2026-09-19T21:26:58.890Z'
+updatedAt: '2026-12-07T18:28:43.316Z'
