@@ -342,22 +342,29 @@ methods:
         error: Forbidden — no project:write
       - stepNumber: 7
         description: >-
+          Admit the narrowing: the project must be one a token can be narrowed to, answering the
+          record the token is bound to
+        type: call
+        targetComponent: project_repository
+        targetMethod: admitNarrowing
+      - stepNumber: 8
+        description: >-
           Mint a fresh random token and build the caller-owned record NARROWED to exactly the one
           project — the record stores NO permissions: the data-plane gate resolves the owner's LIVE
           permission per request, so revoking the owner cuts the token off. Minted without write,
           the record is read-only
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Persist the credential record (hashed token only — the plaintext is never stored)
         type: call
         targetComponent: credential_repository
         targetMethod: create
-      - stepNumber: 9
+      - stepNumber: 10
         description: Append the redacted token.mint.self (security) audit event best-effort
         type: call
         targetComponent: identity_orchestrator
         targetMethod: appendAuditBestEffort
-      - stepNumber: 10
+      - stepNumber: 11
         description: Return the plaintext token — shown exactly once
         type: return
         outcome: the plaintext token
@@ -1181,4 +1188,4 @@ methods:
         targetMethod: appendAuditBestEffort
 status: complete
 createdAt: '2026-07-09T17:40:44.290Z'
-updatedAt: '2026-11-29T23:34:28.478Z'
+updatedAt: '2026-12-07T07:18:35.506Z'

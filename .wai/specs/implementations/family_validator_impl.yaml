@@ -643,21 +643,26 @@ methods:
         type: loop
         loopKind: forEach
         over: the selected projects, root first
-        endStep: 16
+        endStep: 17
       - stepNumber: 4
+        description: Ask whether the project's root exists on disk within the request's reach
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: Can its root be opened within the request's reach?
         type: branch
         condition: >-
           the project loaded and its root is on disk (or in the fetch cache) and within the reach
           the caller granted — on a hosted request, a contained member's record is one the request's
           record lookup answers
-        onFalseStep: 15
-      - stepNumber: 5
+        onFalseStep: 16
+      - stepNumber: 6
         description: >-
           Bind the project's own root for the next calls, keeping the granted reach and restoring
           the caller's binding afterwards — a relation is always read where its consumer's lock is
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Read its externals status there through the surfaces adapter — every external and
           referenced project member it consumes, per use, a producer out of reach marked outOfReach
@@ -665,7 +670,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Does it reference a CONTAINED project member of its own that no status above already
           answers? A contained member is not an external (resolveDeclared walks only the declared
@@ -675,27 +680,27 @@ methods:
         condition: >-
           its own project graph holds a reference from it into a contained project member whose
           alias no status above names
-        onFalseStep: 13
-      - stepNumber: 8
+        onFalseStep: 14
+      - stepNumber: 9
         description: >-
           Read its own project graph there: the references it writes into each contained project
           member, each with its spec, position and the public name it bound to
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 9
+      - stepNumber: 10
         description: Read its own configuration, so its own rule severities judge it
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Run its own gate there — the same call its own validate makes — for the findings it raises
           on those references
         type: call
         targetComponent: spec_validator
         targetMethod: validateProject
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Read, through the surfaces adapter, each live member compared with the approval it is
           judged against (the one this project's lock records, else the member's own last committed
@@ -703,7 +708,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: memberStatuses
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Answer each such member with one status under the alias the project declares it by: each
           reference a use, removed (so the relation reads incompatible) when the gate raised
@@ -717,25 +722,25 @@ methods:
           the request's reach is answered unreachable and out of reach, every use unavailable —
           never ok
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: record
         description: Record the project's statuses with the time they were read
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: Next project
         type: jump
-        toStep: 16
-      - stepNumber: 15
+        toStep: 17
+      - stepNumber: 16
         label: unopened
         description: >-
           Record the project with no statuses and the reason (not on disk, not fetched, or outside
           the request's reach), so every edge from it is drawn unavailable — never a pass
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: next
         description: On to the next project
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: Return the entries, root first
         type: return
         outcome: ProjectRelations[]
@@ -1122,4 +1127,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-11-24T08:25:40.399Z'
+updatedAt: '2026-12-07T07:17:41.082Z'

@@ -174,13 +174,26 @@ methods:
         targetMethod: retireTechnologies
       - stepNumber: 21
         description: >-
+          Plan the retirement of the narrative `detail` dial with apply false: each implementation
+          declaring it is named as rewritten, a design change that re-opens its approval for one
+          re-lock (wairon 6's digests included the key, so its approval was not carried for those
+          specs anyway); each subsystem at designDepth `narratives` is named as moved to
+          `implementations`, and a rules.designDepth of `narratives` is reported for the author.
+          Each method whose written steps become binding is reported for its author, never
+          rewritten: its steps are now the whole list of what it calls. A project that declares no
+          detail and no narratives depth plans nothing here
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 22
+        description: >-
           Find whether a project above declares this root as its member (in the rehearsal, where the
           family is copied with its layout): a root with none is its family's top project or a
           standalone one
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: findChainingParent
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           Plan selecting the built-in yagni-by-phase practice for the whole project (practices.use),
           from the configuration read above, unless the selection already names it at the project
@@ -190,7 +203,7 @@ methods:
           Process, never a design change, so it moves no approval. Named in the plan, so the default
           arrives as visible configuration
         type: local
-      - stepNumber: 23
+      - stepNumber: 24
         description: 'Answer the plan: its changes in order, and what is reported for an author'
         type: return
         outcome: StepPlan
@@ -305,12 +318,19 @@ methods:
         targetMethod: retireTechnologies
       - stepNumber: 19
         description: >-
+          Retire the narrative `detail` dial on the rehearsal root with apply true, after the lock
+          files are written, so the approval comparison above read the tree as wairon 6 left it
+        type: call
+        targetComponent: upgrade_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 20
+        description: >-
           When plan selected it, add yagni-by-phase to practices.use on the rehearsal root (a
           ProjectChange stating only usePractices, not a dry run)
         type: call
         targetComponent: upgrade_core_adapter
         targetMethod: reviseProject
-      - stepNumber: 20
+      - stepNumber: 21
         description: Done
         type: return
         outcome: written
@@ -368,4 +388,4 @@ methods:
     detail: full
 status: complete
 createdAt: '2026-11-20T01:25:12.264Z'
-updatedAt: '2026-12-06T19:22:17.927Z'
+updatedAt: '2026-12-07T07:19:37.776Z'

@@ -188,12 +188,12 @@ methods:
         description: Register narrative-detail
         type: register
         targetComponent: narrative_rules
-        targetMethod: narrativeDetail
+        targetMethod: openIntent
       - stepNumber: 37
         description: Register detail-sufficiency
         type: register
         targetComponent: narrative_rules
-        targetMethod: detailSufficiency
+        targetMethod: openComplexity
       - stepNumber: 38
         description: Register portal-fields
         type: register

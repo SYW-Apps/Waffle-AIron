@@ -119,6 +119,13 @@ methods:
         targetMethod: resolveChainingParent
       - stepNumber: 14
         description: >-
+          Register the member-creating tool, which asks whether the folder a member is created in
+          already exists and whether it holds a project configuration
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 15
+        description: >-
           Return the bare McpServer instance; the MCP portal mounts its own surface (resources,
           prompts, the hosted-tool advertisement) on it
         type: local
@@ -290,4 +297,4 @@ lint:
         create makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T20:08:24.756Z'
+updatedAt: '2026-12-07T07:25:11.852Z'

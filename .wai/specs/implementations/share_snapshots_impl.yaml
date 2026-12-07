@@ -9,9 +9,16 @@ methods:
   - name: capture
     narrative:
       - stepNumber: 1
+        description: >-
+          Resolve the project's isolated root under the creator's own read authority, refusing a
+          project not authorized or unknown
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveRoot
+      - stepNumber: 2
         description: Start an empty snapshot payload set stamped with the project id, view, and capture time.
         type: local
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the family's relation health as it is now, within the creator's reach, through the
           host validator adapter — frozen into the snapshot with its compared-at time, never
@@ -19,7 +26,7 @@ methods:
         type: call
         targetComponent: host_validator_adapter
         targetMethod: familyRelations
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Build the bound project's canvas model as data — the payload the shared engine renders —
           with those relations on its consumption edges, and drop each component's source files
@@ -27,22 +34,22 @@ methods:
         type: call
         targetComponent: host_core_adapter
         targetMethod: buildCanvasDataModel
-      - stepNumber: 4
+      - stepNumber: 5
         description: An HTML export was requested for this link.
         type: branch
         condition: artifacts includes 'html'
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: Render the standalone self-contained HTML export payload, with the same relations
         type: call
         targetComponent: host_core_adapter
         targetMethod: renderDiagram
-      - stepNumber: 6
+      - stepNumber: 7
         description: An OpenAPI document was requested for this link.
         type: branch
         condition: artifacts includes 'openapi'
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Project EVERY per-portal OpenAPI document at the shared audience ceiling (the project
           ceiling - all published portals, so the captured APIs match the shared canvas) and store
@@ -51,11 +58,11 @@ methods:
         type: call
         targetComponent: host_surfaces_adapter
         targetMethod: exportSurface
-      - stepNumber: 8
+      - stepNumber: 9
         description: The immutable snapshot payload set, ready to persist.
         type: return
         outcome: snapshot
     symbol: captureSnapshot
 status: complete
 createdAt: '2026-07-18T09:30:49.067Z'
-updatedAt: '2026-11-27T22:50:34.180Z'
+updatedAt: '2026-12-07T07:21:03.201Z'

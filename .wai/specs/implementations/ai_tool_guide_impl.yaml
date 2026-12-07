@@ -42,23 +42,35 @@ methods:
         targetComponent: version_stamp
         targetMethod: render
       - stepNumber: 3
+        description: Ask whether the guide file exists yet
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
         description: >-
           Read whatever is in the file today, treating an absent file as empty rather than as a
           failure
-        type: local
-      - stepNumber: 4
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
         description: Remove any section already there
         type: call
         targetComponent: ai_tool_guide
         targetMethod: strip
-      - stepNumber: 5
+      - stepNumber: 6
+        description: Create the file's directories when this is the first write
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 7
         description: >-
           Append the marked section to what is left, creating the directories if this is the first
           write, and keep the file's line endings (the shared file helper: CRLF stays CRLF, a new
           file follows the convention around it). Stripping before appending is what makes this
           idempotent — running it twice leaves one section, not two
         type: local
-      - stepNumber: 6
+      - stepNumber: 8
         description: Done
         type: return
         outcome: injected
@@ -100,24 +112,31 @@ methods:
           target that has no root file writes nothing
         type: local
       - stepNumber: 2
-        description: Read the root file as it stands, an absent file read as empty
-        type: local
+        description: Ask whether the root file exists, an absent file reading as empty
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
       - stepNumber: 3
+        description: Read the root file as it stands, an absent file read as empty
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
         label: marked
         description: Does the file already hold wairon's marked block?
         type: branch
         condition: both root-pointer markers are present
-        onFalseStep: 6
-      - stepNumber: 4
+        onFalseStep: 7
+      - stepNumber: 5
         description: >-
           Replace exactly the marked block, markers included, with the new one; every byte before
           and after it is kept as it is
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Write it
         type: jump
-        toStep: 10
-      - stepNumber: 6
+        toStep: 11
+      - stepNumber: 7
         label: legacy
         description: >-
           Does the file open with the unmarked pointer an earlier release wrote — recognised by its
@@ -125,30 +144,32 @@ methods:
           Project` heading over a guide section)?
         type: branch
         condition: the file starts with an earlier release's unmarked pointer
-        onFalseStep: 9
-      - stepNumber: 7
+        onFalseStep: 10
+      - stepNumber: 8
         description: >-
           Migrate it: replace that legacy text with the marked block and keep whatever the user
           wrote after it byte for byte
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Write it
         type: jump
-        toStep: 10
-      - stepNumber: 9
+        toStep: 11
+      - stepNumber: 10
         label: append
         description: >-
           The user's own file (or none): keep its content exactly and add the marked block after it,
           separated by a blank line. For claude the block leaves the import line out when the user's
           own text already imports @.claude/CLAUDE.md, so the guide is never loaded twice
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: write
         description: >-
           Write the file only when its content changed, keeping its line endings as every wairon
           writer does (CRLF stays CRLF)
-        type: local
-      - stepNumber: 11
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 12
         description: Done
         type: return
         outcome: written
@@ -231,27 +252,34 @@ methods:
   - name: registerServer
     narrative:
       - stepNumber: 1
-        description: Read <projectRoot>/.mcp.json when it exists
-        type: local
+        description: Ask whether .mcp.json exists in the project root
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
       - stepNumber: 2
+        description: Read <projectRoot>/.mcp.json when it exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 3
         description: Is it unparsable, or does its mcpServers already hold a wairon entry?
         type: branch
         condition: the file cannot be parsed, or mcpServers.wairon is set
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 5
+      - stepNumber: 4
         description: 'Leave it exactly as it is: nothing written'
         type: return
         outcome: none
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Set mcpServers.wairon to the portable entry { command: wairon, args: [mcp, serve] }, every
           other key kept, and write the file
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Answer the path written
         type: return
         outcome: the .mcp.json path
     symbol: registerProjectServer
 status: complete
 createdAt: '2026-09-23T00:11:34.495Z'
-updatedAt: '2026-11-06T21:45:32.550Z'
+updatedAt: '2026-12-07T07:09:17.342Z'

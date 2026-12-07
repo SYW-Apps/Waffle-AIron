@@ -264,48 +264,43 @@ methods:
         summary: >-
           Cross-component call cycle in which every call edge is unavoidable — unbounded recursion
           by construction
-  - name: narrativeDetail
+  - name: openIntent
     description: >-
-      Rule narrative-detail. The narrative detail dial: each method resolves to full | calls-only |
-      intent (method override → spec default → stereotype default). full requires a narrative;
-      intent-level methods without a narrative must specify behavior as non-trivial prose (L4 intent
-      or L3 description) — dialing detail down never means leaving behavior unspecified. Explicit
-      declarations are held to their promise as errors; stereotype-defaulted gaps surface as
-      warnings. An honest lint over declarations — it never claims the narrative or the prose is
-      CORRECT. An abstraction's implementation is never judged: it carries code linkage only, its
-      methods are realized by declaration and its behaviour lives in the implementers
-      (abstraction-shape reports behaviour written there), so it owes no narrative and no intent.
-    signature: 'narrativeDetail(ctx: RuleContext): void'
+      Rule open-intent. A method with no narrative steps and no declared calls is open: its
+      implementation follows the intent above it, so that intent must exist. Its prose — the
+      method's intent, else its L3 description — must be non-trivial (INTENT_FLOOR). How far a
+      method's design goes is read from what is written and never declared, so nothing is owed below
+      the contract: a method may stop at its intent, and the tree shows where the design stopped. A
+      method with steps or declared calls is not judged here; its steps or calls are its design. An
+      honest lint over declarations — it never claims the prose is CORRECT. An abstraction's
+      implementation is never judged: it carries code linkage only, its methods are realized by
+      declaration and its behaviour lives in the implementers (abstraction-shape reports behaviour
+      written there), so it owes no intent.
+    signature: 'openIntent(ctx: RuleContext): void'
     returns: void
     params:
       - name: ctx
         type: RuleContext
         description: The validation run's shared read model and issue sink
     findings:
-      - code: MISSING_NARRATIVE
-        severity: warning
-        summary: >-
-          Method resolved to detail: full but has no narrative (error when the level was declared
-          explicitly); never an abstraction's method
       - code: INTENT_FLOOR
         severity: warning
         summary: >-
-          Intent-level method whose intent/description prose is missing or placeholder-thin (error
-          when declared explicitly); never an abstraction's method
-  - name: detailSufficiency
+          Open method (no narrative steps, no declared calls) whose intent/description prose is
+          missing or placeholder-thin; one severity, never an abstraction's method
+    previousNames:
+      - inarrative_rules.narrativeDetail
+  - name: openComplexity
     description: >-
-      Rule detail-sufficiency. A method dialed below detail: full with no narrative may not be
-      hiding behavior it owes a reader. A method whose realized function — in the method's own
-      source file, else the implementation's — measures real branching (cyclomatic complexity above
+      Rule open-complexity. An open method — no narrative steps and no declared calls — may be
+      hiding behavior it owes a reader. A method whose realized function, in the method's own source
+      file, else the implementation's, measures real branching (cyclomatic complexity above
       rules.complexity.maxUnnarratedComplexity, exact AST grade only) is reported
-      (UNNARRATED_COMPLEXITY), and an explicit dial below a full-floor logic stereotype without a
-      narrative is a visible, lint.allow-justifiable choice (DETAIL_BELOW_STEREOTYPE) — reported
-      only where the measured finding did not already fire, since evidence outranks expectation.
-      Both are honest lints over declarations: they never claim a narrative would be correct, only
-      that the dial hides something. An abstraction's implementation is never judged, as
-      narrative-detail never judges it: it declares an interface and has no function body to measure
-      or narrate.
-    signature: 'detailSufficiency(ctx: RuleContext): void'
+      (UNNARRATED_COMPLEXITY): the signal to go back to the design and write its steps. An honest
+      lint: it never claims a narrative would be correct, only that the open method hides something.
+      An abstraction's implementation is never judged, as open-intent never judges it: it declares
+      an interface and has no function body to measure or narrate.
+    signature: 'openComplexity(ctx: RuleContext): void'
     returns: void
     params:
       - name: ctx
@@ -315,14 +310,11 @@ methods:
       - code: UNNARRATED_COMPLEXITY
         severity: warning
         summary: >-
-          Method below detail: full with no narrative whose realized function, in the method's
-          source file, has real branching (cyclomatic complexity over the configured threshold,
-          exact-grade analysis only)
-      - code: DETAIL_BELOW_STEREOTYPE
-        severity: warning
-        summary: >-
-          Method explicitly dialed below the full narrative floor of its logic stereotype, with no
-          narrative
+          Open method (no narrative steps, no declared calls) whose realized function, in the
+          method's source file, has real branching (cyclomatic complexity over the configured
+          threshold, exact-grade analysis only)
+    previousNames:
+      - inarrative_rules.detailSufficiency
   - name: catchErrors
     description: >-
       Rule catch-errors. The error a catch names is checked against what the guarded calls can
@@ -350,4 +342,4 @@ methods:
           nor panic or any
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-05T16:54:00.367Z'
+updatedAt: '2026-12-07T07:06:23.526Z'

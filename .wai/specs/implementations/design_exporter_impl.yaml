@@ -136,10 +136,11 @@ methods:
           Project each interface (methods with params and returns as DesignTypeRefs, the derived
           signature, signatureType when it names a signature type, effect, guarantees, invokedBy,
           the endpoint as declared, previousNames as formerly), each implementation (reaches as
-          written, sourcePath, per method its effective detail, intent, calls and narrative steps
-          with targets and credential sources as keys) and each type (fields, pure methods, a
-          signature's params and returns, enum values in order, holds, invariants, componentClass,
-          persistence mapping, previousIds as formerly, and its group key)
+          written, sourcePath, per method whether it is binding — method_implementation.statesCalls:
+          written steps or declared calls — its intent, calls and narrative steps with targets and
+          credential sources as keys) and each type (fields, pure methods, a signature's params and
+          returns, enum values in order, holds, invariants, componentClass, persistence mapping,
+          previousIds as formerly, and its group key)
         type: local
       - stepNumber: 20
         description: >-
@@ -216,4 +217,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-02T17:44:48.073Z'
+updatedAt: '2026-12-07T07:23:07.699Z'

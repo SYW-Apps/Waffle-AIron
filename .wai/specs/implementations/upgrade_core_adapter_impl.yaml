@@ -126,6 +126,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: findChainingParent
+  - name: retireNarrativeDetail
+    narrative:
+      - stepNumber: 1
+        description: Forward the retirement, planned or applied, to the spec maintenance portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: retireNarrativeDetail
 status: draft
 createdAt: '2026-10-18T14:14:23.627Z'
-updatedAt: '2026-12-06T19:22:15.765Z'
+updatedAt: '2026-12-07T07:17:39.176Z'

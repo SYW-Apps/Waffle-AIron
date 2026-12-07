@@ -365,11 +365,18 @@ methods:
           directory on disk; a sibling part's PartOf path is re-expressed from its new place
         type: local
       - stepNumber: 6
+        description: >-
+          Ask whether the member's old folder is there to move and whether the new one is already
+          taken
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 7
         description: Point the `members` entry at the new path
         type: call
         targetComponent: project_config_repository
         targetMethod: setMemberPath
-      - stepNumber: 7
+      - stepNumber: 8
         description: Drop the spec loader's cache, so the next read sees the member where it now lives
         type: call
         targetComponent: spec_loader
@@ -765,7 +772,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: Check whether the bound root already holds an L0 system spec
-        type: local
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
       - stepNumber: 2
         description: Does a system spec exist?
         type: branch
@@ -1232,9 +1241,9 @@ methods:
           Move the method on this component's contracts and implementations: each contract with the
           method under newName, its former key appended to its rename trace and its signature text
           re-derived, each implementation with the method under newName carrying its narrative,
-          sourcePath, symbol, detail and intent, a pin of the old name when no symbol is declared
-          and the code exists (pinSymbol) — an abstraction's implementation that lists no entry for
-          the method (code linkage only) gets one naming just that pinned symbol, so its declaration
+          sourcePath, symbol and intent, a pin of the old name when no symbol is declared and the
+          code exists (pinSymbol) — an abstraction's implementation that lists no entry for the
+          method (code linkage only) gets one naming just that pinned symbol, so its declaration
           keeps binding too — and an omits entry naming it renamed in place
         type: call
         targetComponent: core_orchestrator
@@ -1758,11 +1767,11 @@ methods:
           on the target's — on i<target>, created at the source contract's status, when the target
           declares no contract yet — each arriving entry appending its former key `<source
           contract>.<name>` to its rename trace (previousNames); the implementation entries that
-          travel with them carrying narrative, sourcePath, symbol, detail, intent, calls and
-          findings — into <target>_impl, created inheriting the source implementation's sourcePath,
-          when no implementation realizes the receiving contract — the specs it creates named for
-          the report, and the dependencies the moved narratives call that the target does not have
-          yet. An entry carries only the sourcePath it stated itself: one realized by its old
+          travel with them carrying narrative, sourcePath, symbol, intent, calls and findings — into
+          <target>_impl, created inheriting the source implementation's sourcePath, when no
+          implementation realizes the receiving contract — the specs it creates named for the
+          report, and the dependencies the moved narratives call that the target does not have yet.
+          An entry carries only the sourcePath it stated itself: one realized by its old
           implementation's file by default arrives realized by the receiving implementation's file,
           because moving a method is not moving its code — conformance then reports it unrealized
           there until its code moves, and the report says so, naming both files
@@ -2439,7 +2448,7 @@ methods:
         description: Write the new pin?
         type: branch
         condition: dryRun is set, or the commit did not move
-        onTrueStep: 8
+        onTrueStep: 9
         onFalseStep: 7
       - stepNumber: 7
         description: Write the new commit into the member's source
@@ -2447,6 +2456,13 @@ methods:
         targetComponent: project_config_repository
         targetMethod: updateMember
       - stepNumber: 8
+        description: >-
+          When the new pin was written, drop the spec loader's cache so the next read sees the
+          member at its new commit
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 9
         label: answer
         description: >-
           Answer from, to, the ref resolved, the spec files added, changed and removed, and whether
@@ -2909,14 +2925,21 @@ methods:
         condition: >-
           the field exists, the new name is an identifier the target language allows, and it is
           neither taken nor retired on the type
-        onFalseStep: 15
+        onFalseStep: 17
       - stepNumber: 6
+        description: >-
+          Collect, without writing, the debt-register entries keyed to the field that the rename
+          would rekey
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: rekeyCarried
+      - stepNumber: 7
         description: >-
           Collect, without writing, every other type whose foreign key `references: <type>.<field>`
           names the field (its head resolving to this type as the loader would), and judge the
           type's file and each of those against the hosted request's write reach
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Collect where a consumer reaches the field (publishedIn): the types that carry it — the
           renamed type, and every type whose field types name a carrying type, transitively — then
@@ -2926,7 +2949,7 @@ methods:
           (formerNames) and each method its former names (formerMembers), so a consumer still
           writing a name an earlier rename retired is named among the breaks
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Collect the mentions left alone: the specs whose prose (descriptions, intents, narrative
           step text) names the old field as a whole identifier, among the renamed type and the specs
@@ -2934,29 +2957,29 @@ methods:
           contract naming one in a param or returns, or an implementation of such a contract — so a
           field name common elsewhere in the tree is not reported where the type is never in view
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         label: fieldDryRun
         description: A dry run stops here, refused exactly as the real rename above
         type: branch
         condition: dryRun is set
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 12
+      - stepNumber: 11
         description: >-
           Answer the FieldRename the rename would produce: the type, from, to, the ids it would
           respell, publishedIn and the mentions, marked dryRun; nothing was written
         type: return
         outcome: FieldRename (dry run)
-      - stepNumber: 11
+      - stepNumber: 12
         description: Respell each such reference in place to `<type>.<newName>`
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Drop the spec loader's cache, so the save below reads the tree with the references
           respelled
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Save the type with the field renamed and its old name appended to the field's
           previousNames; when the field is the type's discriminator, its discriminator names the new
@@ -2964,13 +2987,18 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 14
+      - stepNumber: 15
+        description: Rekey the debt-register entries to the field's new name
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: rekeyCarried
+      - stepNumber: 16
         description: >-
           Answer the FieldRename: the type, from, to, the ids of the specs respelled, publishedIn
           and the mentions left alone
         type: return
         outcome: FieldRename
-      - stepNumber: 15
+      - stepNumber: 17
         label: refuse
         description: >-
           Refuse with the reason that applies, naming what holds or retired the name; nothing was
@@ -2993,7 +3021,7 @@ methods:
           refused before anything is read further, in the one sentence every write tool answers with
         type: branch
         condition: the component exists and is not inside a chained subproject
-        onFalseStep: 22
+        onFalseStep: 23
       - stepNumber: 3
         description: >-
           Load every interface spec, and collect the contracts of the component that declare the
@@ -3022,6 +3050,13 @@ methods:
         type: return
         outcome: ParamRename (routed to the source)
       - stepNumber: 7
+        description: >-
+          Read the project configuration for its naming rules, which the new parameter name is
+          judged against
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 8
         label: paramGuard
         description: >-
           Guard, before any write: the method must be declared (method-missing) and declare the
@@ -3038,8 +3073,8 @@ methods:
         condition: >-
           the method and parameter are declared, the new name is acceptable, and it is neither taken
           nor retired on the method
-        onFalseStep: 22
-      - stepNumber: 8
+        onFalseStep: 23
+      - stepNumber: 9
         description: >-
           Find the implementers of this project the parameter follows onto, directly or through a
           chain of abstractions: those whose method holds the parameter under the old name at the
@@ -3048,7 +3083,7 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: planRenameCascade
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Collect the followers — every contract method in the bound tree whose signatureFrom takes
           `<component>.<method>`'s signature, so it reads the renamed parameter through the loader —
@@ -3059,7 +3094,7 @@ methods:
           names as publishedIn. The implementers that follow are collected too, their contracts
           among the moving ones and their entries among the publishing ones
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Read the implementations and collect codeToRename: for each method the parameter moves on
           (the component's and each implementer's that follows), the realizing function each
@@ -3070,20 +3105,20 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Judge every interface file the rename would write — the moving contracts, those of each
           implementer that follows, and each follower whose HTTP binding spells the old placeholder
           — against the hosted request's write reach before the first write, and refuse one that
           lives in a read-only git part (PartReadOnly) there too, dry run included
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: paramDryRun
         description: A dry run stops here, refused exactly as the real rename above
         type: branch
         condition: dryRun is set
-        onFalseStep: 14
-      - stepNumber: 13
+        onFalseStep: 15
+      - stepNumber: 14
         description: >-
           Answer the ParamRename the rename would produce — the interfaces it would move in, the
           implementer methods that would follow (followed), every placeholder it would respell (the
@@ -3091,56 +3126,56 @@ methods:
           was written
         type: return
         outcome: ParamRename (dry run)
-      - stepNumber: 14
+      - stepNumber: 15
         label: contractLoop
         description: >-
           Rename the parameter on each moving contract, the component's own and each implementer's
           that follows
         type: loop
         over: the moving contracts, and the contracts of the implementers that follow
-        endStep: 16
-      - stepNumber: 15
+        endStep: 17
+      - stepNumber: 16
         description: >-
           Rename the parameter in place, appending its old name to the parameter's previousNames,
           re-derive the method's signature text from its params, and respell an HTTP endpoint path
           placeholder on the method's own binding in the form it was written — `{old}` to `{new}`,
           the Express idiom `/:old` to `/:new` — recording each
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: Save the interface
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 17
+      - stepNumber: 18
         label: followerLoop
         description: Respell the placeholder on each follower
         type: loop
         over: the followers whose HTTP binding names the old placeholder
-        endStep: 19
-      - stepNumber: 18
+        endStep: 20
+      - stepNumber: 19
         description: >-
           Respell the follower's HTTP endpoint path placeholder in the form it was written — `{old}`
           to `{new}`, `/:old` to `/:new` — recording each; its params are the source's, which the
           loader resolves
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: Save the follower's interface
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 20
+      - stepNumber: 21
         description: Drop the loader cache so the next read sees the renamed parameter
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Answer the ParamRename: component, method, from, to, the interfaces it moved in, the
           implementer methods it followed onto (followed), the placeholders respelled (own and
           followers') publishedIn and codeToRename
         type: return
         outcome: ParamRename
-      - stepNumber: 22
+      - stepNumber: 23
         label: refuse
         description: >-
           Refuse with the reason that applies (spec-missing, chained-spec, method-missing,
@@ -3546,6 +3581,26 @@ methods:
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
+        description: Read the project graph, to find the parts whose .wai folders the copy carries
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 2
+        description: Make the temporary folder that holds the copy
+        type: call
+        targetComponent: files_adapter
+        targetMethod: makeTempDir
+      - stepNumber: 3
+        description: Create each folder the copy lands in
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 4
+        description: Ask whether a part's or a spec folder's own .wai exists to be carried
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: >-
           Make a temporary folder and copy the bound project's .wai into it — the specs, the
           configuration, the lock record and pins, the rules — leaving out what no judgement reads
@@ -3555,8 +3610,10 @@ methods:
           leaves left out of its own .wai), are copied to the same place relative to the copy, so a
           write rehearsed into or out of a part's subsystem reads the part as the real tree does; a
           part read from a git checkout is never copied
-        type: local
-      - stepNumber: 2
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 6
         description: Answer the copy's root
         type: return
         outcome: string
@@ -3565,7 +3622,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: Remove the copy's folder and everything in it
-        type: local
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
   - name: renameGroup
     sourcePath: src/core/provision.ts
     narrative:
@@ -3824,6 +3883,11 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadSystemSpec
       - stepNumber: 6
+        description: Ask which of the spec files the plan reads exist, to read each as it is stored
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 7
         description: >-
           Plan the rewrites: every type reference that names the moved type through its old
           subsystem — in either spelling the loader resolves, `old::type` or `old.type`, matched as
@@ -3840,27 +3904,32 @@ methods:
           public name its L1 entry gave) and its L1 entries go. Each file to write and each
           reference respelled or re-pointed is recorded for the report
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Resolve the old and the new subsystem's files, between which its export entries move
         type: call
         targetComponent: spec_loader
         targetMethod: subsystemPath
-      - stepNumber: 8
+      - stepNumber: 9
         description: A dry run stops here
         type: branch
         condition: dryRun is set
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: Return the plan, marked dryRun; nothing was written
         type: return
         outcome: SpecMove (dry run)
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Rewrite the references and the export entries across the bound tree, each touched spec
           keeping its updatedAt: a move is placement, not an edit, so moving back leaves the tree
           byte-identical
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
+        description: Keep the type's stored bytes, so its line endings and updatedAt survive the move
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readBytes
+      - stepNumber: 13
         description: >-
           Write the type under its new owner, its updatedAt and its line endings kept: its stored
           file is removed first through the store (the loader never moves a file on a save), pruning
@@ -3869,12 +3938,17 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 12
+      - stepNumber: 14
+        description: Read the written file back, to restore the stored line endings
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 15
         description: 'Drop the cached spec index: files moved outside the save paths'
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           Return what moved, what was rewritten, the files written (a moved file as old → new) and
           the references respelled or re-pointed
@@ -4101,7 +4175,7 @@ methods:
       - stepNumber: 10
         description: >-
           Write the implementation with the method under newName, carrying its narrative,
-          sourcePath, symbol, detail and intent unchanged
+          sourcePath, symbol and intent unchanged
         type: call
         targetComponent: spec_loader
         targetMethod: saveImplementationSpec
@@ -4265,13 +4339,18 @@ methods:
         description: Is a write owed?
         type: branch
         condition: not dryRun, and after differs from before
-        onFalseStep: 7
+        onFalseStep: 8
       - stepNumber: 6
         description: Write the description into the member's entry, keeping every other part of it
         type: call
         targetComponent: project_config_repository
         targetMethod: updateMember
       - stepNumber: 7
+        description: When the description was written, drop the spec loader's cache so the next read sees it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 8
         label: answer
         description: Answer the alias, before, after and whether it was written
         type: return
@@ -4412,6 +4491,97 @@ methods:
           selection reads exactly as its file says
         type: return
         outcome: the practice selection
+  - name: retireNarrativeDetail
+    sourcePath: src/core/narrative-repair.ts
+    narrative:
+      - stepNumber: 1
+        description: Load every implementation spec in the bound tree, for its id and its methods' narratives
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 2
+        label: impls
+        description: Walk each implementation of the bound project's own tree
+        type: loop
+        loopKind: forEach
+        over: each loaded implementation of this project
+        endStep: 7
+      - stepNumber: 3
+        description: Resolve its stored file
+        type: call
+        targetComponent: spec_loader
+        targetMethod: implementationPath
+      - stepNumber: 4
+        description: >-
+          Read the file's raw text: the loader no longer reads `detail`, so only the stored text
+          says where it was
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: >-
+          Parse it as YAML and read `detail` on the implementation and on each method. When the file
+          holds it anywhere, record the implementation as rewritten. Record as now binding each
+          method, "<implementation>.<method>", that has written narrative steps while neither the
+          method's nor the implementation's stored detail is full or calls-only — its steps used to
+          bind only the collaborators they named, and are now the whole list
+        type: local
+      - stepNumber: 6
+        description: Only a file that held the key is written, and only when the caller asked for the write
+        type: branch
+        condition: apply, and the file held `detail` anywhere
+        onFalseStep: 2
+      - stepNumber: 7
+        label: save
+        description: >-
+          Re-save the implementation through the ordinary writer, which writes only what the schema
+          knows, so the key is gone and nothing else changes
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveImplementationSpec
+      - stepNumber: 8
+        description: >-
+          Read the project's configuration, to say whether rules.designDepth still reads
+          `narratives` (reported, never written: project.yaml is its author's)
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 9
+        label: subsystems
+        description: Walk each subsystem of the bound project's own tree
+        type: loop
+        loopKind: forEach
+        over: each subsystem id of this project
+        endStep: 13
+      - stepNumber: 10
+        description: Resolve the subsystem's stored file
+        type: call
+        targetComponent: spec_loader
+        targetMethod: subsystemPath
+      - stepNumber: 11
+        description: Read its raw text, since the loader no longer accepts a `narratives` depth
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 12
+        description: >-
+          A subsystem whose stored designDepth is `narratives` is recorded as moved; only it is
+          written, and only when the caller asked for the write
+        type: branch
+        condition: the stored designDepth is `narratives`, and apply
+        onFalseStep: 9
+      - stepNumber: 13
+        label: saveSubsystem
+        description: Re-save the subsystem with designDepth `implementations`
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 14
+        description: >-
+          Answer the retirement: applied, the implementations rewritten, the methods now binding,
+          the subsystems moved and whether the rules depth still says `narratives`
+        type: return
+        outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:38:33.125Z'
+updatedAt: '2026-12-07T07:26:41.892Z'

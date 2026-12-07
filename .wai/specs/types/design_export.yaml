@@ -29,8 +29,10 @@ fields:
       narrowed to entry and runtime with a scope), 2.1 adding detailStated to each method body, 2.2
       adding typeGroups, 2.3 adding abstract on a component and implements and omits on a contract,
       2.4 adding typeVocabulary (a MINOR: consumers ignore what they do not know), 3.0 with external
-      systems (a MAJOR: an implementation's technologies removed, its reaches and the document's
-      externalSystems added)
+      systems and the depth read from what is written (a MAJOR: an implementation's technologies
+      removed, its reaches and the document's externalSystems added; each method body's detail and
+      detailStated removed and its binding added). 3.0 has shipped in development builds only, so
+      the two removals share one major.
     optional: false
   - name: generator
     type: string
@@ -87,4 +89,4 @@ fields:
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:37.463Z'
-updatedAt: '2026-12-02T17:44:27.099Z'
+updatedAt: '2026-12-07T07:05:44.302Z'

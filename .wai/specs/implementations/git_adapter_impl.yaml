@@ -46,6 +46,13 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Ask which of the given subpaths still exist on disk, so a deleted path is staged only when
+          git still tracks it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: >-
           Stage ONLY the given subpath (`git add -- <subpath>`), probe the scoped index for staged
           changes, and when non-empty commit with the bot committer identity; return the new commit
           SHA, or null when the scoped path was clean
@@ -58,12 +65,32 @@ methods:
   - name: excludeLocalFiles
     narrative:
       - stepNumber: 1
+        description: Create the exclude file's directory when it is missing
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: Ask whether the exclude file exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read the exclude file as it stands
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
         description: >-
           Read the repository's `.git/info/exclude`, creating its directory if needed; drop any
           `.wai/lock.json` line an earlier version wrote, warning that approvals now ship; add
           `.wai/git.json` if it is not already there; and write the file back, so running it twice
           changes nothing
         type: local
+      - stepNumber: 5
+        description: Write the exclude file back with the entries kept and the local files added
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
 status: complete
 createdAt: '2026-07-04T16:33:28.728Z'
-updatedAt: '2026-09-25T22:00:45.016Z'
+updatedAt: '2026-12-07T07:17:43.116Z'

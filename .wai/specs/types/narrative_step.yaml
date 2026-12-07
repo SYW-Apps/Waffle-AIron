@@ -43,7 +43,12 @@ fields:
     optional: true
   - name: assertsGuarantees
     type: list<string>
-    description: 'call, dispatch: guarantees the step relies on from the called method.'
+    description: >-
+      call, dispatch: guarantees the step relies on from the called method. Only a call or dispatch
+      step carries them, because only the method it reaches can back them
+      (NARRATIVE_SEMANTIC_UNBACKED); on any other step type they are foreign (FOREIGN_STEP_FIELD),
+      and a retype to another type drops them and names them, never carrying a guarantee onto a step
+      it was not written for.
     optional: true
   - name: assertsInvariants
     type: list<string>
@@ -123,13 +128,13 @@ methods:
     returns: list<string>
     description: >-
       The fields this step carries that its own `type` cannot: every field set on it beyond what
-      every step carries (stepNumber, label, description, type, assertsGuarantees,
-      assertsInvariants) and what its type adds, in the order the step declares them. A field left
-      undefined is not carried, and an empty array counts as unset, so a cleared field is never
-      reported. The one per-type table behind it is what a retype rebuilds a step against and what
-      FOREIGN_STEP_FIELD reports.
+      every step carries (stepNumber, label, description, type, assertsInvariants) and what its type
+      adds, in the order the step declares them. assertsGuarantees is a call and dispatch field, not
+      a common one. A field left undefined is not carried, and an empty array counts as unset, so a
+      cleared field is never reported. The one per-type table behind it is what a retype rebuilds a
+      step against and what FOREIGN_STEP_FIELD reports.
     sourcePath: src/models/step-config.ts
     symbol: narrativeStepForeignFields
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:53:32.013Z'
-updatedAt: '2026-12-05T16:54:09.289Z'
+updatedAt: '2026-12-07T07:05:42.353Z'

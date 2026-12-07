@@ -17,7 +17,7 @@ values:
       Rule: a code wairon does not have (an assertion or a programmatic rule). Concept: a profile,
       pattern, guarantee token or language table wairon does not have
   - name: depth
-    description: 'Rule: the profile''s designDepth differs from narratives'
+    description: 'Rule: the profile''s designDepth differs from implementations'
   - name: inert
     description: 'Rule: a profile severity for a code no loaded rule reports, which therefore changes nothing'
   - name: redefined
@@ -31,4 +31,4 @@ values:
   - name: gated
     description: 'Concept: a flow construct the language table marks unsupported'
 createdAt: '2026-10-04T23:33:53.804Z'
-updatedAt: '2026-10-04T23:33:54.236Z'
+updatedAt: '2026-12-07T07:05:55.512Z'

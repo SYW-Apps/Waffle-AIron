@@ -17,6 +17,16 @@ methods:
         targetComponent: secret_repository
         targetMethod: resolveGit
       - stepNumber: 2
+        description: Ask whether the working directory already holds a repository
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Create the working directory the clone lands in
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 4
         description: >-
           When the workdir holds no repository, git clone the remote (authenticated with that token
           when it is an https remote) at the branch into it; otherwise fetch and checkout the
@@ -57,4 +67,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T15:40:11.338Z'
-updatedAt: '2026-10-31T23:43:40.229Z'
+updatedAt: '2026-12-07T07:17:45.422Z'

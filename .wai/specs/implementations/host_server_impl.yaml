@@ -20,6 +20,13 @@ methods:
         type: local
       - stepNumber: 3
         description: >-
+          Before serving, seed the instance: its built-in identity and, under the development
+          server, the synthetic local unit
+        type: call
+        targetComponent: instance_bootstrap
+        targetMethod: seed
+      - stepNumber: 4
+        description: >-
           Before serving, roll back every transaction a crash left unfinished under the data
           directory — a crashed member upgrade, or a hosted detach or adopt the data directory
           coordinated — auditing each and logging one line per transaction; any failure is logged
@@ -27,7 +34,7 @@ methods:
         type: call
         targetComponent: member_registration
         targetMethod: recoverData
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Bring the data directory and every hosted tree to the running major — after the crashed
           transactions are resolved, before anything is served. A data directory a newer major or
@@ -36,7 +43,7 @@ methods:
         type: call
         targetComponent: instance_upgrade
         targetMethod: run
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Outside the dev server, log one line about the web UI so an operator never meets a bare
           404: when the exposure policy leaves it off, where to turn it on (webUiEnabled in the data
@@ -49,10 +56,10 @@ methods:
         type: call
         targetComponent: policy_repository
         targetMethod: listIdentityProviders
-      - stepNumber: 6
+      - stepNumber: 7
         description: Bind the data-plane listener and route /mcp, /healthz, /readyz to the host HTTP portal
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Bind the admin-plane listener (separate, loopback-by-default bind); then, when
           adminApiMode is enabled, mount the control-plane routers on it per the resolved exposure
@@ -62,24 +69,24 @@ methods:
           browser admin UI; a surface whose flag is disabled is not mounted and answers
           404/disabled. When adminApiMode is 'disabled', no control-plane router is mounted.
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Begin accepting connections on both listeners
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           On the local development server only (devMode), resolve the served project's root, whose
           .wai/ folder the next step watches
         type: call
         targetComponent: project_repository
         targetMethod: existingRoot
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           On the local development server only (devMode), start both gates for the served project in
           the background, so the first page finds them remembered instead of waiting for a cold run
         type: call
         targetComponent: host_validator_adapter
         targetMethod: warm
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           On the local development server only (devMode), watch the served project's .wai/ folder
           and its code: a `tree` change nudges the served project's realtime channel, so a spec
@@ -92,14 +99,14 @@ methods:
         type: call
         targetComponent: dev_tree_watcher
         targetMethod: watch
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           On the local development server only (devMode), name the producers on disk the served
           project reads: its members and the externals it declares by path
         type: call
         targetComponent: dev_cockpit_orchestrator
         targetMethod: producers
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           On the local development server only (devMode), stop any earlier producer watch and watch
           the producers' .wai/ folders: a member's change nudges the served project's realtime
@@ -108,14 +115,14 @@ methods:
         type: call
         targetComponent: dev_tree_watcher
         targetMethod: watchProducers
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Start the periodic backup schedule (git-bound project sweep + container-level backing
           sweep, ticking every 60 seconds), passing the running instance's configuration
         type: call
         targetComponent: backup_schedule
         targetMethod: start
-      - stepNumber: 15
+      - stepNumber: 16
         description: Return the running server handle
         type: return
         outcome: running
@@ -141,6 +148,7 @@ methods:
         type: call
         targetComponent: host_validator_adapter
         targetMethod: stopBackground
+        detach: true
       - stepNumber: 6
         description: Return once stopped
         type: return
@@ -175,4 +183,4 @@ methods:
         outcome: ready or not
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-11-13T16:03:40.930Z'
+updatedAt: '2026-12-07T07:28:17.256Z'

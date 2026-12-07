@@ -150,69 +150,74 @@ methods:
         type: loop
         loopKind: forEach
         over: the records with a root
-        endStep: 14
+        endStep: 15
       - stepNumber: 3
         description: Is it a part retired into its parent?
         type: call
         targetComponent: project_repository
         targetMethod: isRetiredPart
       - stepNumber: 4
+        description: Ask whether the root holds a project.yaml, a root with none holding no tree yet
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: >-
           A retired part holds no tree of its own (its parent's upgrade covers its folder), and a
           root with no project.yaml holds no tree yet: neither is upgraded
         type: branch
         condition: the record is a retired part, or its root holds no project.yaml
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: Skip it
         type: jump
-        toStep: 14
-      - stepNumber: 6
+        toStep: 15
+      - stepNumber: 7
         label: stand
         description: Read where its tree stands (a member its top already upgraded reads current)
         type: call
         targetComponent: host_upgrade_adapter
         targetMethod: standing
-      - stepNumber: 7
+      - stepNumber: 8
         description: Is it older?
         type: branch
         condition: the tree is older
-        onFalseStep: 14
-      - stepNumber: 8
+        onFalseStep: 15
+      - stepNumber: 9
         description: Plan its family's upgrade with the record's root bound
         type: call
         targetComponent: host_upgrade_adapter
         targetMethod: plan
-      - stepNumber: 9
+      - stepNumber: 10
         description: Apply it all or nothing (a refused plan answers its refusal and writes nothing)
         type: call
         targetComponent: host_upgrade_adapter
         targetMethod: apply
-      - stepNumber: 10
+      - stepNumber: 11
         description: Did it commit?
         type: branch
         condition: the upgrade committed
-        onFalseStep: 13
-      - stepNumber: 11
+        onFalseStep: 14
+      - stepNumber: 12
         description: >-
           Audit it as migration.upgrade under the operator, with the projects stamped and the
           projects that owe a re-lock
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 12
+      - stepNumber: 13
         description: Upgraded
         type: jump
-        toStep: 14
-      - stepNumber: 13
+        toStep: 15
+      - stepNumber: 14
         label: failed
         description: Record the refusal or the failure for the project; every file of its family is as before
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: next
         description: On to the next record
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Answer every tree upgraded or refused
         type: return
         outcome: list<HostedTreeUpgrade>
@@ -279,21 +284,26 @@ methods:
         over: >-
           each record's root once, skipping a retired part and a root with no project.yaml, as
           upgradeTrees does
-        endStep: 5
+        endStep: 6
       - stepNumber: 3
         description: Is it a part retired into its parent? (skipped, as upgradeTrees skips it)
         type: call
         targetComponent: project_repository
         targetMethod: isRetiredPart
       - stepNumber: 4
+        description: Ask whether the root holds a project.yaml, a root with none holding no tree to stand
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: Read where its tree stands
         type: call
         targetComponent: host_upgrade_adapter
         targetMethod: standing
-      - stepNumber: 5
+      - stepNumber: 6
         description: Keep it with the major that wrote it when an older major did
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Answer the trees kept
         type: return
         outcome: list<TreeBehind>
@@ -301,4 +311,4 @@ previousIds:
   - data_dir_upgrade_impl
 status: draft
 createdAt: '2026-10-18T14:29:29.842Z'
-updatedAt: '2026-12-01T20:18:03.786Z'
+updatedAt: '2026-12-07T07:20:58.510Z'

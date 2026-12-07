@@ -123,7 +123,7 @@ methods:
     description: >-
       Everything this pack changes against wairon's defaults, as neutral changes: per profile, each
       rules.sddRuleSeverity entry against the baseline default (loosened, raised or off; a code the
-      baseline lacks is added), a designDepth other than narratives, each forbidden stereotype
+      baseline lacks is added), a designDepth other than implementations, each forbidden stereotype
       (removed) and discouraged one (discouraged) with its reason, each allowedEdges license, and
       the profile itself (added, or redefined when its id is a builtin profile); pack-wide, each
       assertion and programmatic rule code (added), each pattern, guarantee token and language table
@@ -134,4 +134,4 @@ methods:
     symbol: doctrineChanges
 sourcePath: src/core/extensions.ts
 createdAt: '2026-07-14T18:57:01.915Z'
-updatedAt: '2026-12-02T17:36:55.236Z'
+updatedAt: '2026-12-07T07:05:59.443Z'

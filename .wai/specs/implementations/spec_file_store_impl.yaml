@@ -98,7 +98,9 @@ methods:
         description: >-
           Answer false when nothing is at the path — a delete of what was never there is not an
           error, and the caller is entitled to tell the two apart
-        type: local
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
       - stepNumber: 2
         description: >-
           Unlink the document, then prune each parent directory the deletion left empty, stopping
@@ -181,4 +183,4 @@ lint:
         a capability of the hosted server's surface.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-11-21T15:57:54.519Z'
+updatedAt: '2026-12-07T07:21:46.381Z'

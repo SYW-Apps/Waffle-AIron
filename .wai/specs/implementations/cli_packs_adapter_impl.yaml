@@ -34,8 +34,18 @@ methods:
         type: branch
         condition: '--global install requested'
         onTrueStep: 6
-        onFalseStep: 8
+        onFalseStep: 10
       - stepNumber: 6
+        description: Resolve the machine-wide packs folder the pack installs into
+        type: call
+        targetComponent: extension_portal
+        targetMethod: globalPacksDir
+      - stepNumber: 7
+        description: Create the destination folder when it does not exist yet
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 8
         description: >-
           Holding the machine-wide packs folder's install lock (the lock file the core portal names
           for every installer of the folder, held with the shared generation lock primitive, so a
@@ -43,34 +53,36 @@ methods:
           pack there already declares by name (found through the core portal), naming it and how to
           remove it, with a non-zero exit code; otherwise copy the pack in (guarding against a
           self-copy) and report that it now auto-loads for every project on this machine.
-        type: local
-      - stepNumber: 7
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 9
         description: Done for the global scope.
         type: return
         outcome: global install complete
-      - stepNumber: 8
+      - stepNumber: 10
         description: 'Project vendoring requires a project: is this inside an initialized wairon project?'
         type: call
         targetComponent: project_config_portal
         targetMethod: projectConfigExists
-      - stepNumber: 9
+      - stepNumber: 11
         description: Project vendoring requires a project.
         type: branch
         condition: not inside an initialized wairon project
-        onTrueStep: 10
-        onFalseStep: 11
-      - stepNumber: 10
+        onTrueStep: 12
+        onFalseStep: 13
+      - stepNumber: 12
         description: Report and stop.
         type: return
         outcome: not-a-project error (suggests wairon init or --global); exit code 1
-      - stepNumber: 11
+      - stepNumber: 13
         label: ask-gate
         description: 'An unattended run applies without the report: --yes, or no terminal to ask on'
         type: branch
         condition: '--yes was passed or stdin/stdout is not a terminal'
-        onTrueStep: 16
-        onFalseStep: 12
-      - stepNumber: 12
+        onTrueStep: 18
+        onFalseStep: 14
+      - stepNumber: 14
         label: measure
         description: >-
           Measure the pack before vendoring it: the probed manifest supplied as the candidate with
@@ -80,19 +92,19 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: measurePackImpact
-      - stepNumber: 13
+      - stepNumber: 15
         description: Print the impact report and ask whether to apply it
         type: local
-      - stepNumber: 14
+      - stepNumber: 16
         description: Installing a pack is intentional
         type: branch
         condition: the answer is not yes
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 18
+      - stepNumber: 17
         description: Stop without vendoring or registering anything
         type: return
         outcome: declined; nothing written
-      - stepNumber: 16
+      - stepNumber: 18
         label: vendor
         description: >-
           Holding the install lock of the project's .wai/packs (the lock file the core portal names,
@@ -102,8 +114,10 @@ methods:
           naming the selection and `wairon pack unuse <name>`, each with a non-zero exit code and
           nothing registered; otherwise vendor the pack into .wai/packs/ under its basename
           (guarding against a self-copy) and, still holding the lock, register it (the next step).
-        type: local
-      - stepNumber: 17
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 19
         description: >-
           Under the same lock, so a `pack use` of the name takes turns with it, register the
           vendored ref in extensions.packs through the core portal: it is appended only when absent,
@@ -111,25 +125,25 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: registerPackRef
-      - stepNumber: 18
+      - stepNumber: 20
         description: First registration vs refresh.
         type: branch
         condition: the ref was newly registered
-        onTrueStep: 19
-        onFalseStep: 21
-      - stepNumber: 19
+        onTrueStep: 21
+        onFalseStep: 23
+      - stepNumber: 21
         description: Report the pack as vendored and registered.
         type: local
-      - stepNumber: 20
+      - stepNumber: 22
         description: Skip the refresh arm.
         type: jump
-        toStep: 22
-      - stepNumber: 21
+        toStep: 24
+      - stepNumber: 23
         description: >-
           Already registered: the locked write already refreshed the vendored copy from the source;
           report the refresh.
         type: local
-      - stepNumber: 22
+      - stepNumber: 24
         description: 'Print commit guidance: commit .wai/ so CI and every clone enforce the pack''s doctrine.'
         type: local
     detail: intent
@@ -181,12 +195,32 @@ methods:
         targetComponent: extension_portal
         targetMethod: globalPacksEnabled
       - stepNumber: 4
+        description: Resolve the machine-wide packs folder whose packs form the global tier
+        type: call
+        targetComponent: extension_portal
+        targetMethod: globalPacksDir
+      - stepNumber: 5
+        description: Discover the pack references held in that folder
+        type: call
+        targetComponent: extension_portal
+        targetMethod: discoverPacks
+      - stepNumber: 6
+        description: Name each configured project-tier entry for display
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packEntryLabel
+      - stepNumber: 7
+        description: Resolve each configured project-tier entry to the reference to probe
+        type: call
+        targetComponent: extension_portal
+        targetMethod: packEntryRef
+      - stepNumber: 8
         description: >-
           Probe each configured pack ref — the global tier (packs dir) then the project tier (the
           loaded extensions.packs entries) — for its manifest summary (name, scope, what it
           provides) and any load error, via the core extension loader's per-pack probe.
         type: local
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Print each pack with its name, scope, version, and what it provides (profiles, languages,
           rules, skills, patterns), plus any load errors.
@@ -207,68 +241,80 @@ methods:
         type: branch
         condition: '--global removal requested'
         onTrueStep: 2
-        onFalseStep: 7
+        onFalseStep: 9
       - stepNumber: 2
+        description: Resolve the machine-wide packs folder the pack is removed from
+        type: call
+        targetComponent: extension_portal
+        targetMethod: globalPacksDir
+      - stepNumber: 3
+        description: Discover the pack references held in that folder
+        type: call
+        targetComponent: extension_portal
+        targetMethod: discoverPacks
+      - stepNumber: 4
         description: >-
           Probe each ref discovered in the global packs directory until one's pack name or file
           basename matches the requested name.
         type: local
-      - stepNumber: 3
+      - stepNumber: 5
         description: Gate on the scan result.
         type: branch
         condition: a matching global pack was found
-        onTrueStep: 4
-        onFalseStep: 6
-      - stepNumber: 4
+        onTrueStep: 6
+        onFalseStep: 8
+      - stepNumber: 6
         description: Delete the matched pack's files from the global packs directory and report the removal.
-        type: local
-      - stepNumber: 5
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 7
         description: Done for the global scope.
         type: return
         outcome: global pack removed
-      - stepNumber: 6
+      - stepNumber: 8
         description: Report and stop.
         type: return
         outcome: no such global pack; error with exit code 1
-      - stepNumber: 7
+      - stepNumber: 9
         description: 'Project deregistration requires a project: is this inside an initialized wairon project?'
         type: call
         targetComponent: project_config_portal
         targetMethod: projectConfigExists
-      - stepNumber: 8
+      - stepNumber: 10
         description: Project deregistration requires a project.
         type: branch
         condition: not inside an initialized wairon project
-        onTrueStep: 9
-        onFalseStep: 10
-      - stepNumber: 9
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
         description: Report and stop.
         type: return
         outcome: not-a-project error (suggests --global); exit code 1
-      - stepNumber: 10
+      - stepNumber: 12
         description: Read the project configuration through the core portal for its registered pack entries.
         type: call
         targetComponent: project_config_portal
         targetMethod: loadProjectConfig
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Probe each legacy path ref among the loaded entries until one matches the requested name,
           the raw ref, or its basename; by-name selections are skipped, because `pack unuse` drops
           those.
         type: local
-      - stepNumber: 12
+      - stepNumber: 14
         description: Gate on the scan result.
         type: branch
         condition: a matching project pack was found
-        onTrueStep: 13
-        onFalseStep: 22
-      - stepNumber: 13
+        onTrueStep: 15
+        onFalseStep: 24
+      - stepNumber: 15
         description: An unattended run (--yes, or no terminal) removes without the report
         type: branch
         condition: '--yes was passed or stdin/stdout is not a terminal'
-        onTrueStep: 18
-        onFalseStep: 14
-      - stepNumber: 14
+        onTrueStep: 20
+        onFalseStep: 16
+      - stepNumber: 16
         label: measure-removal
         description: >-
           Measure the removal before writing it: the matched path reference as the candidate with
@@ -277,19 +323,19 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: measurePackImpact
-      - stepNumber: 15
+      - stepNumber: 17
         description: Print the impact report and ask whether to remove
         type: local
-      - stepNumber: 16
+      - stepNumber: 18
         description: Removing a pack is as intentional as adding one
         type: branch
         condition: the answer is not yes
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: Stop without deregistering or deleting anything
         type: return
         outcome: declined; nothing written
-      - stepNumber: 18
+      - stepNumber: 20
         label: deregister
         description: >-
           Deregister exactly the matched legacy ref through the core portal; by-name selections are
@@ -297,23 +343,23 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: deregisterPackRef
-      - stepNumber: 19
+      - stepNumber: 21
         description: Only vendored files are deleted.
         type: branch
         condition: >-
           the ref's resolved files lie inside .wai/packs (containment guard — never delete
           user-owned paths)
-        onTrueStep: 20
-        onFalseStep: 21
-      - stepNumber: 20
+        onTrueStep: 22
+        onFalseStep: 23
+      - stepNumber: 22
         description: Done.
         type: return
         outcome: deregistered and vendored files deleted (reported)
-      - stepNumber: 21
+      - stepNumber: 23
         description: Done, files preserved.
         type: return
         outcome: deregistered; files outside .wai/packs left in place (reported)
-      - stepNumber: 22
+      - stepNumber: 24
         description: Report and stop.
         type: return
         outcome: no matching project pack registered; error with exit code 1
@@ -546,26 +592,31 @@ methods:
   - name: whichPack
     narrative:
       - stepNumber: 1
+        description: Resolve the requested pack name and version among the installed packs
+        type: call
+        targetComponent: extension_portal
+        targetMethod: resolveInstalledPack
+      - stepNumber: 2
         description: Does the spec resolve anywhere?
         type: branch
         condition: neither a committed bundle nor the store resolves the spec
-        onTrueStep: 2
-        onFalseStep: 5
-      - stepNumber: 2
+        onTrueStep: 3
+        onFalseStep: 6
+      - stepNumber: 3
         description: Error naming the store directory that holds no such pack.
         type: call
         targetComponent: extension_portal
         targetMethod: packStoreDir
-      - stepNumber: 3
+      - stepNumber: 4
         description: Name the installed packs so a typo is obvious.
         type: call
         targetComponent: extension_portal
         targetMethod: listInstalledPacks
-      - stepNumber: 4
+      - stepNumber: 5
         description: Stop.
         type: return
         outcome: no-such-pack error
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Print where the pack resolves for THIS project, in the order a project resolves it: a
           selection this project commits a bundle of resolves to that bundled copy (printed as
@@ -1199,4 +1250,4 @@ lint:
         hosted server.
 status: complete
 createdAt: '2026-07-14T20:10:02.916Z'
-updatedAt: '2026-11-20T00:21:20.151Z'
+updatedAt: '2026-12-07T07:11:43.493Z'

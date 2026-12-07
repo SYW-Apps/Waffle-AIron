@@ -115,16 +115,23 @@ methods:
         type: local
       - stepNumber: 11
         description: >-
+          Read the project configuration, whose settings govern the confirmation and the record
+          about to be written
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: loadProjectConfig
+      - stepNumber: 12
+        description: >-
           Confirm with the human (skipped under --yes and when an agent runs the lock; a
           non-interactive shell without either refuses)
         type: branch
         condition: the human declined the confirmation
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 14
+      - stepNumber: 13
         description: 'Declined: nothing was written to .wai/lock.json'
         type: return
         outcome: null (declined)
-      - stepNumber: 13
+      - stepNumber: 14
         label: capture-specs
         description: >-
           Capture the approval: one design digest per OWN spec file, the project's own and its
@@ -133,7 +140,7 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: captureApprovedSpecs
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Resolve who is approving. Run by the human: the git author identity, else user@hostname.
           Run by an agent, the approver the readiness carried replaces it: under approver human, the
@@ -142,26 +149,26 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: localApprover
-      - stepNumber: 15
+      - stepNumber: 16
         label: confirm
         description: Recompute the approval identity immediately before writing
         type: call
         targetComponent: validator_portal
         targetMethod: computeApprovalId
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Did the design or its policy move while the lock ran, between the capture before
           validation and now, the confirmation prompt included?
         type: branch
         condition: the recomputed identity differs from the captured one
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Refuse, writing nothing: a spec or the policy changed while the lock ran, so the
           validation the human saw does not describe what would be recorded. Run the lock again
         type: throw
         error: the design changed while the lock ran
-      - stepNumber: 18
+      - stepNumber: 19
         label: assemble
         description: >-
           Assemble a format-4 LockRecord: stateId = the captured identity (sha256+design+policy),
@@ -174,7 +181,7 @@ methods:
           design digests, and `code` = gate.analysis without its codes list. No members (each
           member's own lock is its approval) and no `upgraded` (only `wairon upgrade` writes that)
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Is the assembled record the same APPROVAL as the record on file: the same identity, specs,
           format, project id and approver? The evidence recorded beside it (lockedAt,
@@ -182,8 +189,8 @@ methods:
           when the approval is the same, nothing was approved anew
         type: branch
         condition: a record is on file and is the same approval as the assembled one
-        onFalseStep: 21
-      - stepNumber: 20
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
           Keep the record on file, its lockedAt and `upgraded` trace included, and return it, so the
           generated outputs are still refreshed. Write nothing unless evidence recorded beside the
@@ -192,13 +199,13 @@ methods:
           kept; with none, `.wai/lock.json` is left untouched by this run, as the summary said
         type: return
         outcome: LockRecord
-      - stepNumber: 21
+      - stepNumber: 22
         label: write
         description: Persist the commit-scoped lock record
         type: call
         targetComponent: approval_portal
         targetMethod: writeLockRecord
-      - stepNumber: 22
+      - stepNumber: 23
         description: Return the written lock record
         type: return
         outcome: LockRecord
@@ -690,4 +697,4 @@ lint:
         would let drift.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-03T20:01:54.143Z'
+updatedAt: '2026-12-07T07:10:18.752Z'

@@ -14,16 +14,26 @@ methods:
   - name: load
     narrative:
       - stepNumber: 1
+        description: Ask whether the settings file exists
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
         description: Decide whether there is anything to read
         type: branch
         condition: the file exists and parses
-        onTrueStep: 2
-        onFalseStep: 3
-      - stepNumber: 2
+        onTrueStep: 3
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Read the settings file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
         description: Answer the settings it holds
         type: return
         outcome: loaded
-      - stepNumber: 3
+      - stepNumber: 5
         description: >-
           Answer nothing configured. An absent file, an unreadable one and a malformed one are the
           same answer on purpose: a machine that has never been set up is normal, and a broken file
@@ -192,4 +202,4 @@ lint:
         capability of the hosted server.
 status: complete
 createdAt: '2026-09-22T21:18:19.297Z'
-updatedAt: '2026-10-26T22:46:38.619Z'
+updatedAt: '2026-12-07T07:25:00.736Z'

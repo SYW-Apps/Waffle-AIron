@@ -122,12 +122,17 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: readCatalogue
       - stepNumber: 17
+        description: Take the ordered rule sequence the gate runs, the same as validateProject
+        type: call
+        targetComponent: rule_repository
+        targetMethod: ruleSequence
+      - stepNumber: 18
         description: >-
           Build the rule context and run the same rule sequence as validateProject at full
           strictness — the owner's gate alone: a contained member's specs are its own lock's, never
           this one's
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Digest the code analyzer's doctrine: the rules of the sequence that judge code, the
           project's rules.conformance tuning, and the packages of the own catalogue's entries the
@@ -135,7 +140,7 @@ methods:
         type: call
         targetComponent: approval_identity
         targetMethod: analyzer
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Summarize the code half into the result's `analysis`: the codes declared by the rules that
           judge code, the counts per severity among the issues carrying them, and the analyzer
@@ -144,7 +149,7 @@ methods:
           is removed from the issues: callers other than the lock see the run unchanged, and the
           lock partitions it with ValidationResult.designOnly
         type: local
-      - stepNumber: 20
+      - stepNumber: 21
         description: Return the as-complete validation result
         type: return
         outcome: as-complete ValidationResult
@@ -926,4 +931,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T18:59:59.503Z'
+updatedAt: '2026-12-07T07:22:43.819Z'

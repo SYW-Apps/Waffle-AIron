@@ -803,13 +803,25 @@ methods:
           - value: export
             step: 2
           - value: import
-            step: 5
-          - value: list
             step: 7
-          - value: diff
+          - value: list
             step: 9
-        defaultStep: 11
+          - value: diff
+            step: 11
+        defaultStep: 13
       - stepNumber: 2
+        description: >-
+          For an export, ask whether the requested output path already exists, so a folder there is
+          refused before anything is rendered
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read what is at that path, to tell a folder from a file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: stat
+      - stepNumber: 4
         description: >-
           Export the own surface (format/out/portal from options; the audience from --audience, else
           `project` for --format openapi — the project's own service document, every HTTP Portal it
@@ -820,14 +832,14 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: exportSurface
-      - stepNumber: 3
+      - stepNumber: 5
         description: >-
           Judge the bound project with the owner's gate, so an export of a design the gate refuses
           never reads as a success
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
           Report the export result. The status line (what was projected) goes to stderr, so a
           document printed to stdout is the document and nothing else; it is a warning, never a
@@ -849,25 +861,25 @@ methods:
           refused naming both (nothing written).
         type: return
         outcome: exported
-      - stepNumber: 5
+      - stepNumber: 7
         description: Import the foreign surface (source/origin from options)
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: importSurface
-      - stepNumber: 6
+      - stepNumber: 8
         description: Print the imported snapshot summary
         type: return
         outcome: imported
-      - stepNumber: 7
+      - stepNumber: 9
         description: List the stored snapshots
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listSnapshots
-      - stepNumber: 8
+      - stepNumber: 10
         description: Print the snapshot table
         type: return
         outcome: listed
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Compare the public surface with the last committed approval, or with --against (a git
           revision or a saved native snapshot). A comparison that cannot be made — the project is in
@@ -877,14 +889,14 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: diffSurface
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Print what it was compared with, then one line per change grouped removed, renamed,
           changed, added, and how many a consumer may have to follow; or the JSON answer under
           --json
         type: return
         outcome: changelog printed
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Unknown surface action — for `externals` and `pin`, which stage 3 removed, the error names
           `wairon externals list|status|pin` instead
@@ -1514,6 +1526,21 @@ methods:
     sourcePath: src/commands/mcp.ts
     narrative:
       - stepNumber: 1
+        description: Read the project configuration, to know what the project registers
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: Ask whether each place a wairon MCP server may be registered holds a settings file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 3
+        description: Read each settings file found, for the server entry it holds
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 4
         description: Report where a wairon MCP server is registered and what it points at.
         type: call
         targetComponent: cli_mcp_adapter
@@ -1681,7 +1708,7 @@ methods:
         description: With --fix, apply the repairs before the report, so the report shows the repaired state
         type: branch
         condition: '--fix was given'
-        onFalseStep: 47
+        onFalseStep: 49
       - stepNumber: 2
         description: >-
           First, resolve any family migration a crash left unfinished under this root — roll back
@@ -1700,7 +1727,7 @@ methods:
         description: Skip the fixes otherwise, warning when the configuration is invalid; the report flags both
         type: branch
         condition: the project is initialized and its configuration is valid
-        onFalseStep: 47
+        onFalseStep: 49
       - stepNumber: 5
         description: Read where the tree stands against the running major
         type: call
@@ -1712,7 +1739,7 @@ methods:
           newer one the release to install; the report flags it
         type: branch
         condition: the tree is not current
-        onTrueStep: 47
+        onTrueStep: 49
         onFalseStep: 7
       - stepNumber: 7
         description: >-
@@ -1779,19 +1806,33 @@ methods:
         targetMethod: retireTechnologies
       - stepNumber: 14
         description: >-
+          Retire the narrative `detail` dial with apply true: each implementation declaring it is
+          re-saved without it, and each subsystem at designDepth `narratives` gets
+          `implementations`; print the implementations rewritten, the subsystems moved, a
+          rules.designDepth of `narratives` for its author to set (never written here), and each
+          method whose written steps are now binding — its steps are the whole list of what it
+          calls, for its author to confirm or delete. Before the gate below, so the findings it
+          reads are the retired tree's. A mechanical spec repair like the ones above — one project,
+          idempotent, outside the family transaction; it re-opens the approval of every
+          implementation it rewrites and the human re-locks
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 15
+        description: >-
           Run the bound project's own gate, to read where UNUSED_METHOD fires now (each finding
           names a contract and a method) and which components it reports UNUSED_COMPONENT
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Read the rule catalogue's recode transitions once, for every relocation below: an allow is
           retargeted only along a transition a code declares
         type: call
         targetComponent: cli_rules_adapter
         targetMethod: recodedCodes
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Move the allows whose finding a wairon release now reports elsewhere, with apply true,
           each keeping its reason: the component allows of UNUSED_METHOD onto the contract methods
@@ -1805,7 +1846,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: relocateAllows
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Type groups: read the bound project's own groups, to find a group folder outside the
           folder its parent chain places it in (TYPE_GROUP_MISPLACED); the same placement repair
@@ -1813,12 +1854,12 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadGroupSpecs
-      - stepNumber: 18
+      - stepNumber: 19
         description: Read the scan's file of every group and type, the folders compared with where each belongs
         type: call
         targetComponent: cli_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Read the bound project's own types, and move each misplaced group folder and each grouped
           type's file to the folder its group names, printing every move; ids and contents never
@@ -1826,7 +1867,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadTypeSpecs
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Members: read the project graph the bound root's tree forms now and take every member
           project below the bound root with its directory. The per-project repairs above wrote the
@@ -1834,49 +1875,56 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 21
+      - stepNumber: 22
         description: For each member project below the bound root
         type: loop
         loopKind: forEach
         over: the member projects below the bound root, nearest first
-        endStep: 36
-      - stepNumber: 22
+        endStep: 38
+      - stepNumber: 23
         description: Does the member lie inside the bound root?
         type: branch
         condition: the member's directory lies inside the bound root
-        onFalseStep: 35
-      - stepNumber: 23
+        onFalseStep: 37
+      - stepNumber: 24
         description: Bound to the member's root, drop the foreign narrative-step fields of its own specs
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairForeignStepFields
-      - stepNumber: 24
+      - stepNumber: 25
         description: Bound to the member's root, regenerate its stored signatures
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairSignatures
-      - stepNumber: 25
+      - stepNumber: 26
         description: >-
           Bound to the member's root, retire its `technologies` the same way, printing the same
           report under its alias
         type: call
         targetComponent: cli_core_adapter
         targetMethod: retireTechnologies
-      - stepNumber: 26
+      - stepNumber: 27
+        description: >-
+          Bound to the member's root, retire its narrative `detail` dial the same way, printing the
+          same report under its alias
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 28
         description: >-
           Bound to the member's root, rewrite its stored type spellings, printing its int and enum
           proposals and the positions needing an author, none of which is written
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
-      - stepNumber: 27
+      - stepNumber: 29
         description: >-
           Bound to the member's root, run its own gate, to read where UNUSED_METHOD fires in it and
           which components it reports UNUSED_COMPONENT
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 28
+      - stepNumber: 30
         description: >-
           Bound to the member's root, move its allows the same way — component allows of
           UNUSED_METHOD onto the contract methods that fire, recoded allows retargeted to their new
@@ -1886,28 +1934,28 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: relocateAllows
-      - stepNumber: 29
+      - stepNumber: 31
         description: >-
           Bound to the member's root, rebuild its derived context documents, so an assistant opened
           in the member's own folder reads current ones
         type: call
         targetComponent: cli_core_adapter
         targetMethod: syncContextFiles
-      - stepNumber: 30
+      - stepNumber: 32
         description: >-
           Bound to the member's root, re-export the SDD skills for its active targets (a part has no
           surfaces of its own: its parent's serve it, and this member step is skipped for one)
         type: call
         targetComponent: cli_skills_adapter
         targetMethod: exportSddSkills
-      - stepNumber: 31
+      - stepNumber: 33
         description: >-
           Bound to the member's root, re-inject its local AI guides for its active targets, printed
           under the member's alias
         type: call
         targetComponent: cli_core_adapter
         targetMethod: reinjectLocalGuides
-      - stepNumber: 32
+      - stepNumber: 34
         description: >-
           Bound to the member's root, plan the Claude registration in the member's own project
           .mcp.json; a plan that would write outside the member's project is not applied from here
@@ -1916,7 +1964,7 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: planInstall
-      - stepNumber: 33
+      - stepNumber: 35
         description: >-
           Register or repair the member's project .mcp.json when its entry is missing or differs,
           printed under the member's alias, so an assistant opened in the member's folder has the
@@ -1924,26 +1972,26 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 34
+      - stepNumber: 36
         description: Done with this member
         type: jump
-        toStep: 36
-      - stepNumber: 35
+        toStep: 38
+      - stepNumber: 37
         description: >-
           A member outside the bound root (a sibling checkout) is not written from here: name it
           with the command to run in its own directory — `wairon doctor --fix` there
         type: local
-      - stepNumber: 36
+      - stepNumber: 38
         description: On to the next member
         type: local
-      - stepNumber: 37
+      - stepNumber: 39
         description: >-
           Parts: give the .wai/.gitignore of every part inside the bound root — the bound project's
           and each member project's below it — the spec write lock line when it lacks it, printed
           under the part's alias; a part fetched from git is the fetch cache's and is not written,
           and one outside the bound root is its own checkout's
         type: local
-      - stepNumber: 38
+      - stepNumber: 40
         description: >-
           Rebuild the bound project's derived context documents once more, last: they describe the
           tree as it stands NOW, and the first rebuild ran before the spec repairs and the members'
@@ -1951,7 +1999,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: syncContextFiles
-      - stepNumber: 39
+      - stepNumber: 41
         description: >-
           Plan the MCP registration for each active backend without writing anything — Claude in the
           project's .mcp.json; Gemini in the project's settings, or, for an Antigravity target, the
@@ -1961,26 +2009,26 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: planInstall
-      - stepNumber: 40
+      - stepNumber: 42
         description: >-
           Register or repair every backend whose planned writes stay inside the project root (or are
           already up to date); a write inside the project needs no further consent, as before
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 41
+      - stepNumber: 43
         description: >-
           For a Gemini or Antigravity target, look for the legacy global Antigravity plugin, whose
           name collides with the MCP server
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: findLegacyPlugin
-      - stepNumber: 42
+      - stepNumber: 44
         description: Anything to write outside the project root?
         type: branch
         condition: a planned MCP write outside the project root is pending, or the legacy plugin is present
-        onFalseStep: 47
-      - stepNumber: 43
+        onFalseStep: 49
+      - stepNumber: 45
         description: >-
           Print every write outside the project root as its own plan — for each MCP configuration
           the file, the wairon entry it holds and the one it would get (a large entry summarised, a
@@ -1989,12 +2037,12 @@ methods:
           run with neither skips every one of these writes and says so, naming `wairon doctor --fix
           --yes --global`. Nothing outside the project has been touched up to here
         type: local
-      - stepNumber: 44
+      - stepNumber: 46
         description: Only confirmed writes outside the project root are made
         type: branch
         condition: '--yes was given together with --global, or the person said yes at the terminal'
-        onFalseStep: 47
-      - stepNumber: 45
+        onFalseStep: 49
+      - stepNumber: 47
         description: >-
           Apply each confirmed MCP registration outside the project root through the install, which
           first copies the file it replaces beside itself as <file>.wairon-backup-<timestamp> and
@@ -2002,31 +2050,31 @@ methods:
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: installMcpServer
-      - stepNumber: 46
+      - stepNumber: 48
         description: Move a present legacy plugin aside instead of deleting it, and print where it went
         type: call
         targetComponent: cli_mcp_adapter
         targetMethod: retireLegacyPlugin
-      - stepNumber: 47
+      - stepNumber: 49
         description: 'Project: is this an initialized wairon project?'
         type: call
         targetComponent: cli_core_adapter
         targetMethod: projectConfigExists
-      - stepNumber: 48
+      - stepNumber: 50
         description: Stop at a folder that is not a wairon project
         type: branch
         condition: the project is not initialized
-        onFalseStep: 50
-      - stepNumber: 49
+        onFalseStep: 52
+      - stepNumber: 51
         description: Report it, naming `wairon init`, print the summary and exit non-zero
         type: return
         outcome: not a wairon project
-      - stepNumber: 50
+      - stepNumber: 52
         description: Report whether the configuration is valid, and read its active targets
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 51
+      - stepNumber: 53
         description: >-
           Major: report where the tree stands — current; older, naming `wairon upgrade` (an error:
           the fixes and the commands wait for it); newer or out of the window, naming the release to
@@ -2034,7 +2082,7 @@ methods:
         type: call
         targetComponent: cli_upgrade_adapter
         targetMethod: standing
-      - stepNumber: 52
+      - stepNumber: 54
         description: >-
           Transactions: report each unfinished family migration under this root — its verb, its
           owners and its coordinator's phase — as an error pointing at `wairon doctor --fix`; silent
@@ -2042,7 +2090,7 @@ methods:
         type: call
         targetComponent: cli_migration_adapter
         targetMethod: recover
-      - stepNumber: 53
+      - stepNumber: 55
         description: >-
           Write lock: report a .wai/.spec-write.lock that is present — the process it names and
           whether that process is live, gone, or cannot be read from the file, how old it is, and
@@ -2051,10 +2099,10 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: inspectLock
-      - stepNumber: 54
+      - stepNumber: 56
         description: Report whether the system spec is present
         type: local
-      - stepNumber: 55
+      - stepNumber: 57
         description: >-
           Spec tree: with a system spec and a valid configuration, run the family gate — the bound
           project's own gate and every member's — and report its error, warning and notice counts,
@@ -2063,7 +2111,7 @@ methods:
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateFamily
-      - stepNumber: 56
+      - stepNumber: 58
         description: >-
           Narrative steps: plan the foreign-field repair with apply false and report each step
           carrying a field its own type cannot have — the implementation, the method, the step and
@@ -2071,7 +2119,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairForeignStepFields
-      - stepNumber: 57
+      - stepNumber: 59
         description: >-
           Technologies: plan the retirement of wairon 6's `technologies` with apply false and report
           each technology an implementation still declares with what `wairon doctor --fix` would do
@@ -2082,7 +2130,17 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: retireTechnologies
-      - stepNumber: 58
+      - stepNumber: 60
+        description: >-
+          Narrative detail: plan the retirement of the `detail` dial with apply false and report
+          each implementation still declaring it, each subsystem at designDepth `narratives` and a
+          rules.designDepth of `narratives`, and each method whose written steps would become
+          binding, pointing at `wairon doctor --fix`; silent when the tree declares no detail and no
+          narratives depth
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: retireNarrativeDetail
+      - stepNumber: 61
         description: >-
           Signatures: plan the signature repair with apply false and report each interface or type
           whose stored signature text its params contradict, and each method restating its source's
@@ -2091,7 +2149,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairSignatures
-      - stepNumber: 59
+      - stepNumber: 62
         description: >-
           Type spellings: plan the type-spelling repair with apply false and report each interface
           or type holding a type position that is an alias of its canonical spelling, pointing at
@@ -2102,19 +2160,19 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: repairTypeSpellings
-      - stepNumber: 60
+      - stepNumber: 63
         description: >-
           Members: for each member project below the bound root, bound to its root, plan the same
           repairs with apply false and report them under its alias
         type: local
-      - stepNumber: 61
+      - stepNumber: 64
         description: >-
           Ask where the derived context documents live, so the staleness check reports on the
           generated pair and never on the two a person wrote
         type: call
         targetComponent: cli_core_adapter
         targetMethod: derivedDocPaths
-      - stepNumber: 62
+      - stepNumber: 65
         description: >-
           Generated files and skills: read the version each one was stamped with and compare it
           against the running build, so a file written by an older wairon is reported as stale
@@ -2122,7 +2180,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: readStampVersion
-      - stepNumber: 63
+      - stepNumber: 66
         description: >-
           Ask which derived context documents a regenerate would change in CONTENT (the project
           context they embed, the domain map): each is reported `stale — its content differs from
@@ -2131,14 +2189,14 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: staleDerivedDocs
-      - stepNumber: 64
+      - stepNumber: 67
         description: >-
           Ask where each active target keeps its injected local guide, so the guide check reads the
           right file
         type: call
         targetComponent: cli_core_adapter
         targetMethod: localGuideFilePath
-      - stepNumber: 65
+      - stepNumber: 68
         description: >-
           Skills: for each active target, compare the installed SDD skills with what an export would
           write now, reporting the missing and stale ones, and for a target the wairon plugin serves
@@ -2147,12 +2205,12 @@ methods:
         type: call
         targetComponent: cli_skills_adapter
         targetMethod: checkSkillFreshness
-      - stepNumber: 66
+      - stepNumber: 69
         description: 'Lock: compute the gate identity as it stands now'
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 67
+      - stepNumber: 70
         description: >-
           Resolve the lock against that identity: a locked lock reports when and by whom it was
           approved (lock_record.approvalStamp), warning when it predates per-spec approval; a stale
@@ -2164,7 +2222,7 @@ methods:
         type: call
         targetComponent: cli_core_adapter
         targetMethod: readLockState
-      - stepNumber: 68
+      - stepNumber: 71
         description: >-
           Lock, when stale: ask the lock adapter for lock-check's own verdict (without printing) and
           report it word for word beneath the Lock heading - ok when a release change carried the
@@ -2172,31 +2230,31 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: checkApproval
-      - stepNumber: 69
+      - stepNumber: 72
         description: >-
           Extension packs: diagnose the project's pack situation — unresolved selections, installed
           packs not applied, packs applied from the machine-wide store
         type: call
         targetComponent: cli_core_adapter
         targetMethod: diagnoseProjectPacks
-      - stepNumber: 70
+      - stepNumber: 73
         description: Does the legacy approval baselines folder in the home directory exist?
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 71
+      - stepNumber: 74
         description: List the leftover approval baseline files in it
         type: call
         targetComponent: files_adapter
         targetMethod: list
-      - stepNumber: 72
+      - stepNumber: 75
         description: >-
           Is each backend's MCP registration file (the Antigravity home, the project's Gemini
           settings) present?
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 73
+      - stepNumber: 76
         description: >-
           Report leftover approval baselines outside the project, never deleting them, and the
           extension packs: those unresolved, those installed on this machine but not applied (only
@@ -2204,14 +2262,14 @@ methods:
           developer's home store is never doctrine, so --fix never selects it into a project), and
           those applied from the machine-wide store
         type: local
-      - stepNumber: 74
+      - stepNumber: 77
         description: >-
           Plugins: for each active target whose tool lists its plugins (Claude Code, Codex), ask
           whether the wairon plugin is installed and enabled
         type: call
         targetComponent: agent_plugin_adapter
         targetMethod: detectPlugin
-      - stepNumber: 75
+      - stepNumber: 78
         description: >-
           MCP server: check that each active backend's registration points at a launchable server,
           and which build it would start against the running CLI — `wairon --version` for a bare
@@ -2225,7 +2283,7 @@ methods:
           absent for a target marked `via: plugin` is a warning that the tool gets no wairon server
           at all; an unknown listing reports nothing
         type: local
-      - stepNumber: 76
+      - stepNumber: 79
         description: Print the summary, exiting non-zero when any check reported an error
         type: return
         outcome: reported
@@ -2503,17 +2561,22 @@ methods:
         targetComponent: process_adapter
         targetMethod: runShell
       - stepNumber: 4
+        description: Ask whether each alias's binary is present in the install directory
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
         description: >-
           For each supported alias, report which of five states it is in: registered by npm and
           unchangeable from here, opted out, shadowed by a different program already on PATH,
           present, or missing with the command that would create it
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Close with the install directory when there is one to name, and say plainly when there is
           not — an npm install has no directory of ours to manage
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Done
         type: return
         outcome: listed
@@ -3968,13 +4031,20 @@ methods:
         description: Only a resolved executable has leftovers to sweep.
         type: branch
         condition: an executable resolved
-        onFalseStep: 4
+        onFalseStep: 5
       - stepNumber: 3
+        description: List the executable's folder, to find its leftover siblings
+        type: call
+        targetComponent: files_adapter
+        targetMethod: list
+      - stepNumber: 4
         description: >-
           Unlink each of its .old and .old-<time> siblings, swallowing the error a file a process
           still runs from raises, so a later sweep retries.
-        type: local
-      - stepNumber: 4
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFile
+      - stepNumber: 5
         description: Return; the cleanup never throws.
         type: return
         outcome: done
@@ -4791,4 +4861,4 @@ lint:
         the adapter hops, and each new check adds a step, which is the point.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-06T13:15:04.669Z'
+updatedAt: '2026-12-07T07:21:05.223Z'
