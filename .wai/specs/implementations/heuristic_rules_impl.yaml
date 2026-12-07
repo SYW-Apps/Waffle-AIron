@@ -804,6 +804,13 @@ methods:
     sourcePath: src/core/rules/heuristic/external-binding.ts
     narrative:
       - stepNumber: 1
+        label: reacher_count
+        description: >-
+          Count, per project and catalogue entry id (external_reach.read, the version set aside),
+          the distinct components whose implementations reach that system: the reachers measure's
+          source, read once for the run
+        type: local
+      - stepNumber: 2
         label: impl_loop
         description: >-
           For each implementation, judge the stereotype that reaches whatever external systems it
@@ -811,14 +818,14 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations
-        endStep: 5
-      - stepNumber: 2
+        endStep: 6
+      - stepNumber: 3
         label: resolve_owner
         description: >-
           Resolve intf = ctx.interfaceMap.get(impl.contract); comp = intf ?
           ctx.componentMap.get(intf.component) : undefined.
         type: local
-      - stepNumber: 3
+      - stepNumber: 4
         label: binding_guard
         description: >-
           Branch on whether this implementation reaches an external system on a component that may
@@ -832,18 +839,24 @@ methods:
           Observer, Portal) — or comp is a Portal reaching an external system (by catalogue entry
           id, external_reach.read, the version set aside) that an implementation of an Adapter,
           Store, Registry, Index or Observer of the same project (ctx.projectOf) also reaches
-        onFalseStep: 5
-      - stepNumber: 4
+        onFalseStep: 6
+      - stepNumber: 5
         label: report_binding
         description: >-
           Report EXTERNAL_ON_LOGIC_COMPONENT (warning; draft context
           ctx.isImplementationDraft(impl)) naming impl.id, each reach as written, comp.id and
           comp.componentType: for a Portal, the external systems it reaches that a data-layer
           component reaches too, and that a Portal is the transport seam, reaching only the
-          framework that serves its endpoints; for any other stereotype, the data-layer seam to
-          extract.
+          framework that serves its endpoints (no measures); for any other stereotype, the
+          data-layer seam to extract, or, where this component is the system's only reacher and its
+          calls into it are few, a proven shortcut: a lint allow whose `while` names reachers and
+          callSites. The logic finding carries measured: reachers = the largest count over the
+          systems impl reaches; callSites = the calls the component's own source files make through
+          an import binding of one of those systems' packages (external_system.packages, read
+          through ctx.catalogueOf), a chained call counted once — left out when any file the
+          component names was not read at exact grade
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         label: impl_done
         description: This implementation is processed.
         type: local
@@ -1152,4 +1165,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-07T18:27:20.577Z'
+updatedAt: '2026-12-07T23:11:06.757Z'

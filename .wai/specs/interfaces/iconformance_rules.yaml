@@ -369,15 +369,20 @@ methods:
   - name: hiddenState
     description: >-
       Rule hidden-state. The fields-vs-Store criterion, statically approximated: module-scope
-      mutable bindings (let/var) in a source file mapped EXCLUSIVELY to logic that holds no state (a
-      component whose type isLogic() and not holdsState(): an Orchestrator, or a Specialist until it
-      is retired) are flagged as hidden held state. A component maps every file its implementations
-      and their methods name. State a logic component keeps for itself is invisible to the spec, the
-      canvas, and every persistence rule: promote it to a Store (durability: cache for loss-safe
-      memo state), or lint.allow with the reason it is genuinely wiring or ephemeral. Supervisor and
-      Actor files may hold runtime state. Exact analysis grade only; files also mapped to data or
-      boundary components are exempt (N:1 collapse); const-bound container mutation is beyond this
-      check and the finding says so.
+      mutable bindings (let/var), and module-scope const containers (a Map, Set, WeakMap, WeakSet,
+      array or object literal) that a function, method or accessor body in the file mutates, in a
+      source file mapped EXCLUSIVELY to logic that holds no state (a component whose type isLogic()
+      and not holdsState(): an Orchestrator, or a Specialist until it is retired) are flagged as
+      hidden held state. A const container filled only while the module loads is wiring and is not
+      flagged; one a function writes is state written after construction, which is the common way
+      such state is written. A component maps every file its implementations and their methods name.
+      State a logic component keeps for itself is invisible to the spec, the canvas, and every
+      persistence rule: promote it to a Store (durability: cache for loss-safe memo state,
+      ram-projection for state rebuilt each run), or lint.allow with the reason it is genuinely
+      wiring or ephemeral. Supervisor and Actor files may hold runtime state. Exact analysis grade
+      only; files also mapped to data or boundary components are exempt (N:1 collapse). A container
+      reached through another name (an alias, or one passed to a helper that writes it) is beyond
+      this check, and the finding says what was measured.
     signature: 'hiddenState(ctx: RuleContext): void'
     returns: void
     params:
@@ -388,8 +393,9 @@ methods:
       - code: HIDDEN_STATE
         severity: warning
         summary: >-
-          Module-scope mutable binding in a file mapped only to stateless logic (Orchestrators) —
-          held state hiding outside a Store, Supervisor or Actor
+          Module-scope mutable binding, or a module-scope const container a function writes, in a
+          file mapped only to stateless logic (Orchestrators) — held state hiding outside a Store,
+          Supervisor or Actor
   - name: dependencyConformance
     description: >-
       Rule dependency-conformance. Code↔spec Level 2: runtime import edges between component-mapped
@@ -1528,4 +1534,4 @@ methods:
           yet, so whether the code runs it that way is not judged
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-07T07:10:15.778Z'
+updatedAt: '2026-12-07T23:13:12.490Z'

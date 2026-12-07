@@ -229,3 +229,34 @@ Every shape validates with 0 errors and 0 warnings.
 4. **Colocation made visible.** Briefs and the canvas mark components sharing a file, and
    `COLOCATION_OUTGROWN` is a notice.
 5. **The vocabulary and message fixes** from the measurement.
+
+## As designed (2026-12-08), where it differs from the plan above
+
+Steps 1 and 2 are one spec batch.
+
+- **No `ALLOW_LAPSED` code.** A lapsed allow works the way an allow's `covers` already does: the
+  finding fires again, and its message names the allow's reason, the measure, the limit and the value
+  found. One way of saying "this allow no longer covers it" is easier to learn than two. The
+  lint-allows audit gets one new code, `LINT_ALLOW_CONDITION_INVALID` (a warning). It fires for a
+  `while` on a code that declares no measures, a measure the code does not declare, or a limit past
+  the measure's cap. Such an allow covers nothing.
+- **Measures are declared per code** (`rule_code.measures`: name, summary, cap), and a finding
+  carries the values it measured. A measure the run could not take (no code yet) does not lapse the
+  allow, so a design can take a shortcut before its code exists.
+- **Measures for `EXTERNAL_ON_LOGIC_COMPONENT`, logic case only:**
+  - `reachers`: the largest number of components reaching any system the implementation reaches, cap 1;
+  - `callSites`: calls through an import of the system's packages, a chain counted once, taken only
+    where every file of the component was read at exact grade, cap 8.
+
+  The Portal case carries no measures.
+- **`REMOVABLE_FORWARDER` gets no measure yet.** A forwarder kept on purpose is more justified the
+  more callers share it, so "callers" is a floor, not a ceiling. That is a different shape of proof,
+  left for when a use needs it.
+- **`reaches` without a catalogue entry stays an error.** The entry is one `sdd_set_external_system`
+  call, which the finding names. The error is also what catches a mistyped system id; as a notice, a
+  typo would pass. The ceremony the measurement saw came from agents without the MCP tools, writing
+  the file by hand.
+- **`HIDDEN_STATE`** also flags a module-scope `const` Map, Set, WeakMap, WeakSet, array or object
+  literal that a function, method or accessor body in the file mutates. A container filled only while
+  the module loads is wiring, and is not flagged.
+- **`EXTERNAL_LEAKAGE_IN_CODE`'s advice** names the proven shortcut beside the data layer.

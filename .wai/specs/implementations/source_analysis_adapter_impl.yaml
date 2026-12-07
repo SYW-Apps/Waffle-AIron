@@ -478,6 +478,18 @@ methods:
           file — a single file never aborts the run
         type: local
       - stepNumber: 18
+        label: readMutatedContainers
+        description: >-
+          Beside the module-scope let and var bindings step 10 reads, read for each file read at
+          exact grade the module-scope const bindings initialized with a container (new Map, Set,
+          WeakMap or WeakSet, an array literal, an object literal), and keep those a function,
+          method or accessor body of the same file mutates by that name: a mutating method call on
+          it (set, add, delete, clear, push, pop, shift, unshift, splice, sort, reverse, fill), an
+          element or property assignment to it, or a delete of one of its members
+          (source_file_facts.topLevelMutatedContainers). A write at module scope, while the module
+          loads, is wiring and is not kept; a container reached through another name is not followed
+        type: local
+      - stepNumber: 19
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -586,4 +598,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-07T18:28:54.696Z'
+updatedAt: '2026-12-07T23:14:20.163Z'

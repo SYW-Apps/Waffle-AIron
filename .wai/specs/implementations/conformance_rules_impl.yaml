@@ -46,26 +46,29 @@ methods:
         endStep: 7
       - stepNumber: 6
         description: >-
-          A file with no module-scope let or var, an unmapped file, or a file also mapped to any
-          component that is not stateless logic is exempt: a data or boundary component's file hosts
-          that component's state (N:1 collapse), and a Supervisor or Actor holds runtime state by
-          definition, so its file may keep module-scope state. Continue with the next file
+          A file with no module-scope let or var and no mutated module-scope const container, an
+          unmapped file, or a file also mapped to any component that is not stateless logic is
+          exempt: a data or boundary component's file hosts that component's state (N:1 collapse),
+          and a Supervisor or Actor holds runtime state by definition, so its file may keep
+          module-scope state. Continue with the next file
         type: branch
         condition: >-
-          facts = ctx.codeIndex().factsAt(path) has non-empty topLevelMutableBindings, mapped =
-          byPath.get(path) is non-empty, and every mapped component is stateless logic:
-          component.isLogic() and not component.holdsState(), which is an Orchestrator (or a
-          Specialist until it is migrated)
+          facts = ctx.codeIndex().factsAt(path) has non-empty topLevelMutableBindings or
+          topLevelMutatedContainers, mapped = byPath.get(path) is non-empty, and every mapped
+          component is stateless logic: component.isLogic() and not component.holdsState(), which is
+          an Orchestrator (or a Specialist until it is migrated)
         onFalseStep: 5
       - stepNumber: 7
         label: report
         description: >-
           Report HIDDEN_STATE (warning; spec the mapped implementation with the lowest impl.id;
           draft context when any mapped implementation is ctx.isImplementationDraft) naming
-          facts.path, its bindings and the distinct mapped component id (componentType) pairs:
-          promote the state to a Store (durability cache for a loss-safe memo), or lint.allow with
-          the reason it is wiring or ephemeral; measured let and var at module scope at exact grade,
-          const-bound container mutation is beyond the check
+          facts.path, its mutable bindings and its mutated const containers apart (a const container
+          is held state when a function writes it after the module loaded), and the distinct mapped
+          component id (componentType) pairs: promote the state to a Store (durability cache for a
+          loss-safe memo, ram-projection for state rebuilt each run), or lint.allow with the reason
+          it is wiring or ephemeral; measured: module-scope let and var, and module-scope const
+          containers a function body mutates, at exact grade
         type: local
     symbol: check
     exportedVia: hiddenStateRule
@@ -411,9 +414,11 @@ methods:
           home, report EXTERNAL_LEAKAGE_IN_CODE (warning; site `<path> -> <package>`) naming the
           external system and its home: move the vendor call behind the component that reaches it —
           or, for a system with an empty home, saying that no implementation reaches it: declare the
-          reach on the data-layer component that owns the vendor call, with its catalogue entry. A
-          package reached through unowned modules names them, in order, as the hops it was imported
-          through
+          reach on the component that owns the vendor call, with its catalogue entry — a data-layer
+          component, or, where a logic component is the system's only user and calls it in a few
+          places, that component, taking the proven shortcut (EXTERNAL_ON_LOGIC_COMPONENT allowed
+          with a `while` on reachers and callSites). A package reached through unowned modules names
+          them, in order, as the hops it was imported through
         type: local
       - stepNumber: 25
         label: crossProjectImports
@@ -2719,4 +2724,4 @@ methods:
     exportedVia: callMannerConformanceRule
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-07T18:43:44.647Z'
+updatedAt: '2026-12-07T23:14:38.282Z'

@@ -196,7 +196,13 @@ methods:
       is a known code on any spec, and an allow of one this gate saw no finding of is the family
       run's to judge stale, not this gate's. A code a rule has retired is not unknown: an allow of
       one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps
-      passing --ci while it is told to remove the allow.
+      passing --ci while it is told to remove the allow. An allow that states a `while` (a proven
+      shortcut, lint_allow.while) must name only measures its code declares (rule_code.measures),
+      each with a limit from zero to that measure's cap: an allow of a code that declares none, a
+      measure the code does not declare, or a limit past the cap is LINT_ALLOW_CONDITION_INVALID,
+      and covers nothing until it is corrected — a shortcut is proven by the rule's own measures,
+      never by a number the author picked. An allow whose condition stopped holding is not reported
+      here: its finding fires again, naming the measure that grew (rule_context.addIssue).
     signature: 'lintAllows(ctx: RuleContext): void'
     returns: void
     params:
@@ -223,6 +229,12 @@ methods:
         summary: >-
           lint.allow names a code that could not be judged at its site this run, because a finding
           that blocks it fires there: keep the allow until that finding is fixed
+      - code: LINT_ALLOW_CONDITION_INVALID
+        severity: warning
+        summary: >-
+          lint.allow states a `while` its code cannot prove: the code declares no measures, the
+          allow names a measure the code does not declare, or a limit below zero or past the
+          measure's cap; such an allow covers nothing
   - name: publicSurfaceConsumers
     description: >-
       Rule public-surface-consumers. Every subsystem a published surface names as its consumer must
@@ -1061,4 +1073,4 @@ methods:
           `when` names no kind of it or stands on a type with no discriminator
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-05T15:36:57.761Z'
+updatedAt: '2026-12-07T23:12:37.465Z'

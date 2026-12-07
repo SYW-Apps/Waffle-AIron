@@ -8,7 +8,9 @@ description: >-
   SITE exactly as the finding names it, so an allow covers the occurrence it names and not its
   neighbours; `covers` lists the units of an aggregating finding, and the allow silences it only
   when every reported unit is listed — a unit nobody decided on surfaces on the day it appears
-  instead of inheriting a decision taken about the others.
+  instead of inheriting a decision taken about the others. `while` turns the allow into a proven
+  shortcut: the reason is true only while the measured condition holds, and the allow lapses the day
+  it stops holding.
 fields:
   - name: code
     type: string
@@ -30,7 +32,20 @@ fields:
     type: string
     description: Why this finding is acceptable here
     optional: false
+  - name: while
+    type: map<string, int>
+    description: >-
+      A proven shortcut's condition: each entry names a measure the allowed code declares
+      (rule_code.measures) and the limit its measured value must not exceed. While every named value
+      is at or below its limit, the allow covers the finding as any allow does; when one exceeds it
+      — the design grew past what the reason claims — the allow lapses: the finding is reported
+      again, its message naming the measure, the limit and the value found, and the author returns
+      to the full shape or re-decides the shortcut, which review then sees. A measure the run could
+      not take (the code it counts is not written yet) does not lapse the allow. A measure the code
+      does not declare, or a limit below zero or above the measure's cap, is refused by the
+      lint-allows audit, and such an allow covers nothing.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-23T18:35:14.993Z'
-updatedAt: '2026-10-04T10:20:22.617Z'
+updatedAt: '2026-12-07T23:10:00.402Z'

@@ -47,7 +47,15 @@ fields:
       TYPE_EXPRESSION_INVALID). An allow of this code at such a site is unjudged, not unused: the
       lint-allows audit reports it as UNJUDGED_LINT_ALLOW, a notice, and never advises removing it.
     optional: true
+  - name: measures
+    type: list<rule_measure>
+    description: >-
+      The measures this code's findings carry, which a lint allow's `while` may name as the proof of
+      a shortcut (lint_allow.while). A code that declares none takes no `while`. Declared only where
+      a measured condition can make a shortcut's reason true: a shortcut a rule asks to be proven,
+      never an error, which no allow covers.
+    optional: true
 methods: []
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:56:14.460Z'
-updatedAt: '2026-12-01T20:11:38.349Z'
+updatedAt: '2026-12-07T23:09:55.396Z'

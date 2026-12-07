@@ -173,7 +173,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.lintAllows
-        endStep: 16
+        endStep: 19
       - stepNumber: 3
         description: 'Branch: does no registered rule emit a.code?'
         type: branch
@@ -189,7 +189,7 @@ methods:
       - stepNumber: 5
         description: Continue with the next lint allow (mirrors the source's continue).
         type: jump
-        toStep: 16
+        toStep: 19
       - stepNumber: 6
         label: laErrorCheck
         description: >-
@@ -217,8 +217,31 @@ methods:
       - stepNumber: 9
         description: Continue with the next lint allow.
         type: jump
-        toStep: 16
+        toStep: 19
       - stepNumber: 10
+        label: laCondition
+        description: >-
+          Branch: does the allow state a `while` the allowed code cannot prove? Such an allow covers
+          nothing (addIssue never lets it match), so it is reported for what it is rather than as
+          unused
+        type: branch
+        condition: >-
+          a.while is present, and a.code declares no measures (ctx.issueCodeMeasures), or a.while
+          names a measure a.code does not declare, or a limit below 0 or above that measure's cap
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
+          Report LINT_ALLOW_CONDITION_INVALID (warning) naming the spec, the allowed code and the
+          site it names if it names one, then what to do first — the measures the code declares with
+          each one's cap (or that it declares none, so the shortcut cannot be proven by a `while`),
+          and each entry that is not one of them or exceeds its cap — and that the allow covers
+          nothing until it is corrected, its stated reason last, cut to its first 80 characters
+        type: local
+      - stepNumber: 12
+        description: Continue with the next lint allow.
+        type: jump
+        toStep: 19
+      - stepNumber: 13
         label: laUsed
         description: >-
           Branch: did the allow match no finding this run, for a code this gate judges? A family
@@ -226,27 +249,27 @@ methods:
           (family_validator.checkReach)
         type: branch
         condition: a.used is false, and a.code is not one of the family codes
-        onFalseStep: 16
-      - stepNumber: 11
+        onFalseStep: 19
+      - stepNumber: 14
         description: >-
           Branch: could this code not be judged at the allow's site? A finding that blocks it fires
           there — a type position that does not parse cannot be judged neutral — so the allow is
           unjudged, not unused
         type: branch
         condition: some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId
-        onFalseStep: 14
-      - stepNumber: 12
+        onFalseStep: 17
+      - stepNumber: 15
         description: >-
           Report UNJUDGED_LINT_ALLOW (notice) naming the spec, the allowed code, the site, and the
           finding that keeps it from being judged there, the instruction first: keep the allow until
           that finding is fixed, when the allowed code is judged again — never that it can be
           removed — and its stated reason last, cut to its first 80 characters.
         type: local
-      - stepNumber: 13
+      - stepNumber: 16
         description: Continue with the next lint allow.
         type: jump
-        toStep: 16
-      - stepNumber: 14
+        toStep: 19
+      - stepNumber: 17
         label: laCause
         description: >-
           Name the cause, the first that holds, each leading with what to do: (1) the allow names a
@@ -268,13 +291,13 @@ methods:
           can go — never remove the decision; (5) otherwise the finding did not fire at all this
           run: the stale allow, to remove
         type: local
-      - stepNumber: 15
+      - stepNumber: 18
         description: >-
           Report UNUSED_LINT_ALLOW (warning) naming the spec, the allowed code and the site it names
           if it names one, then that cause with what to do, and its stated reason last, cut to its
           first 80 characters, so the instruction is never buried behind a long reason.
         type: local
-      - stepNumber: 16
+      - stepNumber: 19
         label: laEnd
         description: Continue with the next lint allow.
         type: local
@@ -2163,4 +2186,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-07T18:27:37.094Z'
+updatedAt: '2026-12-07T23:12:21.244Z'

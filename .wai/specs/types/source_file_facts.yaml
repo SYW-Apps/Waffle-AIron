@@ -65,13 +65,11 @@ fields:
     description: >-
       Cyclomatic complexity per named function-like (function, method and accessor declarations, and
       function or arrow initializers of named slots); exact grade only, and same-named functions
-      record their maximum — fuel for the detail-sufficiency lint
+      record their maximum — fuel for the open-complexity lint
     optional: true
   - name: topLevelMutableBindings
     type: list<string>
-    description: >-
-      Module-scope let and var bindings; exact grade only — fuel for the hidden-state lint, which
-      cannot see mutation of const-bound containers
+    description: Module-scope let and var bindings; exact grade only — fuel for the hidden-state lint
     optional: true
   - name: reexportOnly
     type: bool
@@ -370,6 +368,17 @@ fields:
       path comparisons it could not all settle. Such a router records no routes at all, never a part
       of them, so a router linkage naming it is reported as unread
     optional: true
+  - name: topLevelMutatedContainers
+    type: list<string>
+    description: >-
+      Module-scope const bindings initialized with a container — new Map, Set, WeakMap or WeakSet,
+      an array literal or an object literal — that a function, method or accessor body in the same
+      file mutates: a mutating method call on it (set, add, delete, clear, push, pop, shift,
+      unshift, splice, sort, reverse, fill), an element or property assignment to it, or a delete of
+      one of its members. Writes made at module scope (a table filled while the module loads) are
+      wiring and do not count. Exact grade only — fuel for the hidden-state lint beside
+      topLevelMutableBindings
+    optional: true
 methods:
   - name: resolveImport
     signature: >-
@@ -488,4 +497,4 @@ methods:
       alias or its right side names no single type
 sourcePath: src/models/code-model.ts
 createdAt: '2026-07-11T17:51:42.278Z'
-updatedAt: '2026-11-22T22:54:45.833Z'
+updatedAt: '2026-12-07T23:12:57.597Z'
