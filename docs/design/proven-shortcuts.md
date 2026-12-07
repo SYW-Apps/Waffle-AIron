@@ -17,8 +17,8 @@ projects still come out heavy, for two reasons:
    outside system an Adapter, so a script that writes one file gets a Repository, a Store and an
    Adapter.
 2. **The rules have no honest way to skip a seam.** When a small design does skip one, it is either:
-   - silent: an undeclared `reaches` passes clean, and so does a mutated `const` container in an
-     Orchestrator;
+   - silent: an undeclared `reaches` passes clean while no code exists, and a mutated `const`
+     container in an Orchestrator passes even with code;
    - or covered by a `lint.allow` whose reason nobody checks and which never expires.
 
 The human's position: shortcuts are allowed with proper reasoning, and "overkill" is a valid reason,
@@ -88,8 +88,13 @@ narrated. What is missing:
 
 A shortcut only means something if staying silent is not cheaper:
 
-- **`reaches` against the code's imports.** A component whose code imports a library bound to a
-  catalogue system, and that does not declare `reaches` for it, is reported.
+- **`reaches` against the code's imports.** This exists already as `EXTERNAL_LEAKAGE_IN_CODE`. A
+  file that imports a known package of an outside system (the built-in table, a catalogue entry's
+  `packages`, a pack's), where no implementation declares that system, is reported. This was verified
+  after the experiment: removing `reaches: [sqlite]` from the notes service raises it. What remains:
+  - its message sends the author to "the data-layer component that owns the vendor call", and should
+    also name the proven shortcut;
+  - platform I/O such as `fs` is never compared, which is right for files the user names.
 - **`HIDDEN_STATE` for a mutated `const` container.** A module-scope `const` Map, Set or array that a
   function writes, in a file mapped only to stateless logic, is held state too.
 - **`reaches` without a catalogue entry** becomes a notice offering the entry, instead of an error.
@@ -171,8 +176,11 @@ Every shape validates with 0 errors and 0 warnings.
    no reader benefit. Reading and writing a file the user names (input, output, stdout) is not an
    outside system. A folder the program owns and keys is. The honesty check must follow that line,
    or every script is pushed into declare-and-allow.
-6. **Silence is still free.** Every shape validates whether or not the outside system is declared. The
-   honesty checks matter more than `while`, and should ship first.
+6. **Silence is free only before code exists.** In the design-only shapes, a design validates whether
+   or not it declares the outside system. Once code imports the system's package,
+   `EXTERNAL_LEAKAGE_IN_CODE` reports the undeclared system. That was verified afterwards; the
+   experiment's own measures did not show it. A mutated `const` container in an Orchestrator still
+   passes with code. The honesty checks still ship first.
 7. **Seams stay readable**, with two gaps:
    - `while` must be in the YAML to be seen;
    - colocation shows only as two implementations with the same `sourcePath`, so briefs and the canvas
@@ -207,8 +215,8 @@ Every shape validates with 0 errors and 0 warnings.
 ## Proposed order
 
 1. **Honesty first.**
-   - Report a component whose code imports a package bound to a catalogue system it does not declare
-     in `reaches`. Platform I/O on user-named files is not an outside system.
+   - Imports against `reaches` already exist (`EXTERNAL_LEAKAGE_IN_CODE`). Its message also names the
+     proven shortcut, not only the data layer. Platform I/O on files the user names stays outside it.
    - Extend `HIDDEN_STATE` to a mutated module-scope `const` container.
    - Make `reaches` without a catalogue entry a notice that offers the entry.
 2. **`lint.allow.while`** with `ALLOW_LAPSED`, for `EXTERNAL_ON_LOGIC_COMPONENT` (`reachers`,

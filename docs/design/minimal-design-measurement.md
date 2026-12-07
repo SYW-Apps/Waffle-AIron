@@ -95,8 +95,11 @@ instead of as an error.
   `HIDDEN_STATE` exists, but it flags only module-scope `let`/`var`. Its description states that a
   mutated `const` container is beyond the check, and that is the most common way to write this state.
   The design-only shapes, with no code, have nothing to judge at all.
-- **`reaches` is opt-in.** A component that uses a database without declaring it is never reported,
-  unless code is read, and even then nothing compares library imports with `reaches`.
+- **`reaches` is opt-in at design time.** A design with no code yet that uses a database without
+  declaring it is never reported. Once code exists, `EXTERNAL_LEAKAGE_IN_CODE` reports a known
+  package (the built-in table, a catalogue entry's `packages`, a pack's) imported where no
+  implementation declares the system. This was verified after the measurement: the samples wrote no
+  database code, so they never reached it. Platform I/O (`fs`) is never compared.
 
 These matter more than the small profile. An agent can satisfy every gate while breaking the
 doctrine, which is the opposite of the "measured, not guessed" promise.
