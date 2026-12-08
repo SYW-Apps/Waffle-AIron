@@ -37,15 +37,25 @@ interface NarrativeEntry {
   subsystem: string;
 }
 
+/** The measure NARRATIVE_COMPLEXITY carries, which a lint allow's `while` may name (a proven shortcut). */
+const SCORE_MEASURES = [
+  { name: 'score', summary: "The narrative's cognitive score: its branching, nesting and jumps, weighed", cap: 40 },
+];
+
+/** The measure EXCESSIVE_NARRATIVE_STEPS carries, which a lint allow's `while` may name. */
+const STEPS_MEASURES = [
+  { name: 'steps', summary: "How many steps the method's narrative lists", cap: 100 },
+];
+
 export const narrativeComplexityRule: SddRule = {
   name: 'narrative-complexity',
   judges: 'design',
   description:
     'Judges a narrative on two independent axes: the cognitive band its shape earns, from branching and nesting, and the number of steps it lists. A flat list of registrations is long but linear; a deeply nested guard is short but severe. Each axis warns above its configured level, and reports an error only where a maximum is configured.',
   codes: [
-    { code: 'NARRATIVE_COMPLEXITY', defaultSeverity: 'warning', summary: 'Narrative\'s cognitive band is above the configured level (default: above moderate)' },
+    { code: 'NARRATIVE_COMPLEXITY', defaultSeverity: 'warning', summary: "Narrative's cognitive band is above the configured level (default: above moderate); measures score (cap 40) for a lint allow's `while`", measures: SCORE_MEASURES },
     { code: 'NARRATIVE_COMPLEXITY_OVER_MAX', defaultSeverity: 'error', summary: 'Narrative\'s cognitive band is above the configured maximum band' },
-    { code: 'EXCESSIVE_NARRATIVE_STEPS', defaultSeverity: 'warning', summary: 'Method implementation contains more narrative steps than the configured limit (default 25)' },
+    { code: 'EXCESSIVE_NARRATIVE_STEPS', defaultSeverity: 'warning', summary: "Method implementation contains more narrative steps than the configured limit (default 25); measures steps (cap 100) for a lint allow's `while`", measures: STEPS_MEASURES },
     { code: 'NARRATIVE_STEPS_OVER_MAX', defaultSeverity: 'error', summary: 'Narrative step count is above the configured hard maximum' },
   ],
   check(ctx) {
@@ -85,6 +95,8 @@ export const narrativeComplexityRule: SddRule = {
           isDraft,
           undefined,
           site,
+          undefined,
+          { score },
         );
       }
 
@@ -112,6 +124,8 @@ export const narrativeComplexityRule: SddRule = {
           isDraft,
           undefined,
           site,
+          undefined,
+          { steps },
         );
       }
 

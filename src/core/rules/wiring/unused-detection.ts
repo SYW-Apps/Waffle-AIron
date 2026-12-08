@@ -27,7 +27,7 @@ export const reachabilityRule: SddRule = {
     "Walks the narrative execution graph (call steps, register handoffs, dispatch-table routing, lifecycle flows) from every declared root and flags the components and methods no execution chain reaches. The roots are: each lifecycle entrypoint; each Observer; each method of an interface that implements an imported extension point (alias::name: the producer calls it); each MessageBus subscribe verb of a Portal whose topic the tree emits (the emitted topic reaches it); each Portal verb with an entry (its own invokedBy of kind entry, or its Portal's); and each method with a runtime invokedBy, its own or inherited from its component's. A Portal is no longer a root of its own and a published component is not either, so a Portal verb that no modelled caller reaches and nobody declared an entry for is reported: the message names the two remedies, modelling the caller or declaring the entry with its scope. Abstractions carry reachability across their implementers: an implementer's method counts as reached when the matching method of an abstraction it implements is reached, so an implementer no dependsOn names is never unused merely for that; and an abstract Portal's verb counts as reached when any implementer's matching verb is, implementers being entered through their own entries; an abstraction's method counts as reached when the matching method of an abstraction implementing it is (callers depending on the narrower abstraction use the same contract), never a sibling branch's; while an abstraction method nobody reaches stays unused. A network-scoped entry counts as declared here; the family run proves it. A runtime declaration the INTERNAL walk (without the declared roots) already reaches is stale and is reported: a method's when the walk reaches that method, a component's when it reaches every method that inherits it. An entry never is, because it also states the verb's scope for the network rules and the flow matrix.",
   codes: [
     { code: 'UNUSED_COMPONENT', defaultSeverity: 'warning', summary: 'Component never reached by any narrative call chain from a declared root; for a Portal, none of its verbs is called by a modelled caller or declared an entry' },
-    { code: 'UNUSED_METHOD', defaultSeverity: 'warning', summary: 'Method never called by any narrative step; for a Portal verb, no modelled caller reaches it and no entry is declared for it' },
+    { code: 'UNUSED_METHOD', defaultSeverity: 'warning', summary: "Method never called by any narrative step; for a Portal verb, no modelled caller reaches it and no entry is declared for it; measures onSpec, the contract's unused methods this run (cap 20), for a lint allow's `while`", measures: [{ name: 'onSpec', summary: "How many of this contract's methods this run reports UNUSED_METHOD for, covered or not", cap: 20 }] },
     { code: 'INVOKED_BY_REDUNDANT', defaultSeverity: 'warning', summary: 'A runtime invokedBy the internal narrative walk already makes needless (on a method it reaches, or on a component every inheriting method of which it reaches): stale, remove it' },
   ],
   check(ctx) {
@@ -143,8 +143,9 @@ export const reachabilityRule: SddRule = {
       // interfaces), on the interface that declares it, sited at the method so
       // an allow covers exactly the one it names.
       for (const intf of ctx.interfacesByComponent.get(comp.id) ?? []) {
-        for (const m of intf.methods) {
-          if (reach.reachesMethod(comp.id, m.name)) continue;
+        // The count comes first: every finding on this contract carries it.
+        const unused = intf.methods.filter((m) => !reach.reachesMethod(comp.id, m.name));
+        for (const m of unused) {
           const isDraftCtx = ctx.isComponentDraft(comp.id) || intf.status === 'draft' || intf.status === 'design';
           ctx.addIssue(
             'warning',
@@ -156,6 +157,8 @@ export const reachabilityRule: SddRule = {
             isDraftCtx,
             undefined,
             { at: m.name },
+            undefined,
+            { onSpec: unused.length },
           );
         }
       }
