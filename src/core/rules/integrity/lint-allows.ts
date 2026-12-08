@@ -1,5 +1,38 @@
-import type { RuleContext, SddRule } from '../types.js';
+import type { RuleCode, RuleContext, RuleMeasure, SddRule } from '../types.js';
 import { familyCodes } from '../network-arbiter.js';
+
+/**
+ * What is wrong with an allow's `while` against the measures its code declares: the
+ * entries that name no declared measure, or state a limit below zero or past the
+ * measure's cap. Empty when the condition is one the code can prove. A code that
+ * declares no measures takes no `while` at all, so every entry is wrong.
+ */
+export function conditionProblems(condition: Record<string, number>, measures: RuleMeasure[] | undefined): string[] {
+  const problems: string[] = [];
+  for (const [name, limit] of Object.entries(condition)) {
+    const measure = (measures ?? []).find((m) => m.name === name);
+    if (!measure) problems.push(`"${name}" is not a measure of this code`);
+    else if (!Number.isInteger(limit) || limit < 0 || limit > measure.cap) problems.push(`"${name}" limit ${limit} is outside 0 to ${measure.cap}`);
+  }
+  return problems;
+}
+
+/** The measures of an allow's `while` whose measured value in this finding exceeds the limit; a measure the finding does not carry holds. */
+export function lapsedMeasures(condition: Record<string, number>, measured: Record<string, number> | undefined): { name: string; limit: number; value: number }[] {
+  const lapsed: { name: string; limit: number; value: number }[] = [];
+  for (const [name, limit] of Object.entries(condition)) {
+    const value = measured?.[name];
+    if (value !== undefined && value > limit) lapsed.push({ name, limit, value });
+  }
+  return lapsed;
+}
+
+/** The measures each code of a catalogue declares, a code that declares none left out. */
+export function measuresOf(codes: RuleCode[]): Map<string, RuleMeasure[]> {
+  const out = new Map<string, RuleMeasure[]>();
+  for (const rc of codes) if (rc.measures?.length) out.set(rc.code, rc.measures);
+  return out;
+}
 
 /** The first 80 characters of an allow's reason, with … when cut. */
 function reasonHead(reason: string): string {
@@ -95,11 +128,12 @@ export const lintAllowsRule: SddRule = {
   name: 'lint-allows',
   judges: 'design',
   description:
-    "Per-spec lint suppressions (lint.allow) must name real issue codes and actually suppress a finding — unknown codes and stale allows are flagged. An allow covers exactly the occurrence it names: a finding that reports a site is silenced only by an allow whose `at` is that site, a finding that reports none only by an allow that names none, and an aggregating finding only by an allow whose `covers` lists every unit it reports — a unit nobody listed is named back as new instead of inheriting a decision taken about its neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire, leading with what to do. A finding a wairon release moved to another code keeps its site (the findings contract): when a code whose catalogue entry declares a recode transition from the allowed code (recodedFrom) fires at the allow's site, the finding says to retarget the allow to that code, keeping its reason, and that `wairon doctor --fix` retargets it — only declared transitions are paired, never two codes that merely fire at one site. An allow whose code could not be judged at its site, because a code its catalogue entry names in unjudgedBy fires there (a type position that does not parse cannot be judged neutral), is UNJUDGED_LINT_ALLOW, a notice: keep it until that finding is fixed, never remove it. A component's allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the method: its finding says to move it to the contract, naming the contracts and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is a decision still wanted. When none of those methods fires because the component is itself unreached (UNUSED_COMPONENT reports an unreached component once and never its methods), the finding says so: model the component's caller, or retarget the allow to UNUSED_COMPONENT with its reason — and when an allow of UNUSED_COMPONENT on the component already covers that finding, that the UNUSED_METHOD allow adds nothing and can go. Allows silence warnings and notices; errors always surface — so an allow naming a code that is an error on its spec (it fired there as one, or its resolved severity is error) covers nothing, and the finding says plainly that an error cannot be allowed rather than that the code never fired. A code the family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no finding of is the family run's to judge stale, not this gate's. A code a rule has retired is not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing --ci while it is told to remove the allow.",
+    "Per-spec lint suppressions (lint.allow) must name real issue codes and actually suppress a finding — unknown codes and stale allows are flagged. An allow covers exactly the occurrence it names: a finding that reports a site is silenced only by an allow whose `at` is that site, a finding that reports none only by an allow that names none, and an aggregating finding only by an allow whose `covers` lists every unit it reports — a unit nobody listed is named back as new instead of inheriting a decision taken about its neighbours. So a coarse allow left on a rule that names sites, and an allow whose site the run no longer reports, are both UNUSED_LINT_ALLOW, and the finding names the sites that did fire, leading with what to do. A finding a wairon release moved to another code keeps its site (the findings contract): when a code whose catalogue entry declares a recode transition from the allowed code (recodedFrom) fires at the allow's site, the finding says to retarget the allow to that code, keeping its reason, and that `wairon doctor --fix` retargets it — only declared transitions are paired, never two codes that merely fire at one site. An allow whose code could not be judged at its site, because a code its catalogue entry names in unjudgedBy fires there (a type position that does not parse cannot be judged neutral), is UNJUDGED_LINT_ALLOW, a notice: keep it until that finding is fixed, never remove it. A component's allow of UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the method: its finding says to move it to the contract, naming the contracts and the methods that fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is a decision still wanted. When none of those methods fires because the component is itself unreached (UNUSED_COMPONENT reports an unreached component once and never its methods), the finding says so: model the component's caller, or retarget the allow to UNUSED_COMPONENT with its reason — and when an allow of UNUSED_COMPONENT on the component already covers that finding, that the UNUSED_METHOD allow adds nothing and can go. Allows silence warnings and notices; errors always surface — so an allow naming a code that is an error on its spec (it fired there as one, or its resolved severity is error) covers nothing, and the finding says plainly that an error cannot be allowed rather than that the code never fired. A code the family run judges over every member (network_arbiter.familyCodes, ENTRY_UNPROVEN among them) is a known code on any spec, and an allow of one this gate saw no finding of is the family run's to judge stale, not this gate's. A code a rule has retired is not unknown: an allow of one is RETIRED_LINT_ALLOW_CODE, a notice, so a project upgraded across the retirement keeps passing --ci while it is told to remove the allow. An allow that states a `while` (a proven shortcut, lint_allow.while) must name only measures its code declares (rule_code.measures), each with a limit from zero to that measure's cap: an allow of a code that declares none, a measure the code does not declare, or a limit past the cap is LINT_ALLOW_CONDITION_INVALID, and covers nothing until it is corrected — a shortcut is proven by the rule's own measures, never by a number the author picked. An allow whose condition stopped holding is not reported here: its finding fires again, naming the measure that grew (rule_context.addIssue).",
   codes: [
     { code: 'RETIRED_LINT_ALLOW_CODE', defaultSeverity: 'notice', summary: 'lint.allow names a code a rule has retired: the finding is no longer reported, so the allow can be removed' },
     { code: 'UNKNOWN_LINT_ALLOW_CODE', defaultSeverity: 'warning', summary: 'lint.allow names an issue code no registered rule emits' },
         { code: 'UNUSED_LINT_ALLOW', defaultSeverity: 'warning', summary: 'lint.allow entry covers nothing this run — the code never fired, it fired at sites this allow does not name, it was recoded to another code at the same site, or it is an error, which no allow can cover' },
+    { code: 'LINT_ALLOW_CONDITION_INVALID', defaultSeverity: 'warning', summary: "lint.allow states a `while` its code cannot prove: the code declares no measures, the allow names a measure the code does not declare, or a limit below zero or past the measure's cap; such an allow covers nothing" },
     { code: 'UNJUDGED_LINT_ALLOW', defaultSeverity: 'notice', summary: 'lint.allow names a code that could not be judged at its site this run, because a finding that blocks it fires there: keep the allow until that finding is fixed' },
   ],
   check(ctx) {
@@ -140,6 +174,23 @@ export const lintAllowsRule: SddRule = {
           'warning',
           'UNUSED_LINT_ALLOW',
           `Spec "${a.specId}" allows "${a.code}"${at}, but "${a.code}" is an error${fired ? ' and fired here as one' : ''}, and an error cannot be allowed — lint.allow silences warnings and notices only. Fix what the finding names, or remove the allow (a project may re-tune the code's severity in rules.sddRuleSeverity). Its reason: ${reasonHead(a.reason)}`,
+          a.specId,
+        );
+        continue;
+      }
+      // A `while` the code cannot prove: such an allow never matches (addIssue),
+      // so it is reported for what it is rather than as unused.
+      const declared = a.while ? ctx.issueCodeMeasures.get(a.code) : undefined;
+      const wrong = a.while ? conditionProblems(a.while, declared) : [];
+      if (wrong.length > 0) {
+        const offers = declared?.length
+          ? `it declares ${declared.map((m) => `"${m.name}" (up to ${m.cap})`).join(', ')}`
+          : 'it declares no measures, so a shortcut of this code cannot be proven by a `while`';
+        const named = declared?.length ? `; the allow's ${wrong.join('; ')}` : '';
+        ctx.addIssue(
+          'warning',
+          'LINT_ALLOW_CONDITION_INVALID',
+          `Spec "${a.specId}" allows "${a.code}"${at} with a \`while\` its code cannot prove: correct or drop it — "${a.code}" ${offers}${named}. The allow covers nothing until it is corrected. Its reason: ${reasonHead(a.reason)}`,
           a.specId,
         );
         continue;

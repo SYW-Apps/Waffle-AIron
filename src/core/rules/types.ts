@@ -70,6 +70,21 @@ export interface RuleRecode {
   since: string;
 }
 
+/**
+ * One quantity a rule measures at each finding of one of its codes, which a lint
+ * allow's `while` may name as the proof of a shortcut. A finding carries the values
+ * it measured; an allow covering it stays in force only while each named value is
+ * at or below the limit the allow states. The cap bounds that limit.
+ */
+export interface RuleMeasure {
+  /** The measure's name as a `while` names it, in camelCase. */
+  name: string;
+  /** What is counted, said once so the finding, the allow audit and the rule catalogue read the same meaning. */
+  summary: string;
+  /** The largest limit an allow may state for this measure. */
+  cap: number;
+}
+
 export interface RuleCode {
   code: string;
   defaultSeverity: Severity;
@@ -102,6 +117,11 @@ export interface RuleCode {
    * allow of this code at such a site is unjudged (a notice), not unused.
    */
   unjudgedBy?: string[];
+  /**
+   * The measures this code's findings carry, which a lint allow's `while` may name
+   * as the proof of a shortcut. A code that declares none takes no `while`.
+   */
+  measures?: RuleMeasure[];
 }
 
 /**
@@ -788,6 +808,8 @@ export interface RuleContext {
     at?: string;
     /** The units it covers, if any — the finding is silenced only when every unit it reports is listed. */
     covers?: string[];
+    /** The proven shortcut's condition, if the allow states one: measure name to the limit its value must not exceed. */
+    while?: Record<string, number>;
     reason: string;
     used: boolean;
   }[];
@@ -797,6 +819,8 @@ export interface RuleContext {
   retiredIssueCodes: Set<string>;
   /** Every registered rule's catalogue entry, for the lint-allow audit to read recodedFrom and unjudgedBy. */
   ruleCodes: RuleCode[];
+  /** The measures each known code declares (rule_code.measures), gathered by the validator with the known issue codes; a code that declares none is absent. */
+  issueCodeMeasures: Map<string, RuleMeasure[]>;
 
   /**
    * What the run's findings of one code said about WHERE they landed on one
@@ -853,6 +877,14 @@ export interface RuleContext {
    * (`component:x`, `subsystem:x`, `interface:x`, `contract-of:<component>`).
    * A finding whose target is a spec that exists but failed to parse is folded
    * into that spec's parse error (foldUnparsedReferences) instead of reported.
+   *
+   * `measured` carries the values the rule took for the measures its code declares
+   * (RuleCode.measures). A matching allow that states a `while` covers the finding
+   * only while each value it names is at or below the allow's limit; one above it
+   * lapses the allow — the finding is reported, its message naming the allow's
+   * reason, the measure, the limit and the value — while a measure the finding does
+   * not carry (not taken this run) holds. An allow whose `while` the lint-allows
+   * audit refuses covers nothing.
    */
   addIssue(
     defaultSeverity: Severity,
@@ -863,6 +895,7 @@ export interface RuleContext {
     resolution?: ReferenceResolution,
     parts?: FindingParts,
     target?: string,
+    measured?: Record<string, number>,
   ): void;
 }
 

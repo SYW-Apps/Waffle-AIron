@@ -1663,6 +1663,112 @@ interface ExactFacts {
    * everything the barrel publishes.
    */
   reexportOnly: boolean;
+  /** Module-scope const containers a function, method or accessor body mutates (see SourceFileFacts.topLevelMutatedContainers). */
+  mutatedContainers: Set<string>;
+}
+
+const CONTAINER_MUTATORS: ReadonlySet<string> = new Set([
+  'set', 'add', 'delete', 'clear', 'push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill',
+]);
+
+/**
+ * The module-scope `const` containers (`new Map/Set/WeakMap/WeakSet`, an array
+ * or an object literal) that a function-like body in the file mutates by that
+ * name. Writes at module scope are wiring and do not count; a local or
+ * parameter of the same name shadows the binding; a container reached through
+ * another name is not followed.
+ */
+function collectMutatedContainers(ts: TsModule, sf: import('typescript').SourceFile): Set<string> {
+  const containers = new Set<string>();
+  const unwrap = (e: import('typescript').Expression): import('typescript').Expression => {
+    let cur = e;
+    while (ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+    return cur;
+  };
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt) || (stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+      const init = unwrap(decl.initializer);
+      const isContainer = ts.isArrayLiteralExpression(init) || ts.isObjectLiteralExpression(init)
+        || (ts.isNewExpression(init) && ts.isIdentifier(init.expression)
+          && ['Map', 'Set', 'WeakMap', 'WeakSet'].includes(init.expression.text));
+      if (isContainer) containers.add(decl.name.text);
+    }
+  }
+  const mutated = new Set<string>();
+  if (containers.size === 0) return mutated;
+
+  const isFunctionLike = (n: import('typescript').Node): n is import('typescript').FunctionLikeDeclaration =>
+    ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n)
+    || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n) || ts.isConstructorDeclaration(n);
+  const bindingNames = (name: import('typescript').BindingName, into: Set<string>): void => {
+    if (ts.isIdentifier(name)) { into.add(name.text); return; }
+    for (const el of name.elements) if (!ts.isOmittedExpression(el)) bindingNames(el.name, into);
+  };
+  /** The names a function-like declares itself: parameters, locals, inner declarations. */
+  const localsOf = (fn: import('typescript').FunctionLikeDeclaration): Set<string> => {
+    const names = new Set<string>();
+    if (ts.isFunctionExpression(fn) && fn.name) names.add(fn.name.text);
+    for (const p of fn.parameters) bindingNames(p.name, names);
+    const visit = (n: import('typescript').Node): void => {
+      if (isFunctionLike(n)) {
+        if (ts.isFunctionDeclaration(n) && n.name) names.add(n.name.text);
+        return;
+      }
+      if (ts.isVariableDeclaration(n)) bindingNames(n.name, names);
+      else if (ts.isClassDeclaration(n) && n.name) names.add(n.name.text);
+      else if (ts.isCatchClause(n) && n.variableDeclaration) bindingNames(n.variableDeclaration.name, names);
+      ts.forEachChild(n, visit);
+    };
+    if (fn.body) visit(fn.body);
+    return names;
+  };
+  /** The container an access chain roots at, when it is a plain identifier. */
+  const rootOf = (e: import('typescript').Expression): string | undefined => {
+    let cur = e;
+    for (;;) {
+      if (ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+      else if (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) cur = cur.expression;
+      else break;
+    }
+    return ts.isIdentifier(cur) ? cur.text : undefined;
+  };
+  const isAccess = (e: import('typescript').Expression): boolean => {
+    let cur = e;
+    while (ts.isParenthesizedExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+    return ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur);
+  };
+  const walk = (n: import('typescript').Node, shadows: readonly Set<string>[]): void => {
+    if (isFunctionLike(n)) {
+      const next = [...shadows, localsOf(n)];
+      ts.forEachChild(n, child => walk(child, next));
+      return;
+    }
+    if (shadows.length > 0) {
+      let target: import('typescript').Expression | undefined;
+      if (ts.isCallExpression(n)) {
+        const callee = n.expression;
+        if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && CONTAINER_MUTATORS.has(callee.name.text)) {
+          target = callee.expression;
+        }
+      } else if (ts.isBinaryExpression(n)
+        && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+        && isAccess(n.left)) {
+        target = n.left;
+      } else if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
+        && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken) && isAccess(n.operand)) {
+        target = n.operand;
+      } else if (ts.isDeleteExpression(n) && isAccess(n.expression)) {
+        target = n.expression;
+      }
+      const name = target ? rootOf(target) : undefined;
+      if (name && containers.has(name) && !shadows.some(s => s.has(name))) mutated.add(name);
+    }
+    ts.forEachChild(n, child => walk(child, shadows));
+  };
+  walk(sf, []);
+  return mutated;
 }
 
 function walkExact(ts: TsModule, sourceText: string, fileName: string, decoratorMetadata = true): ExactFacts {
@@ -3025,7 +3131,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     visitReference(sf);
   }
 
-  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly };
+  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf) };
 }
 
 /**
@@ -5066,6 +5172,7 @@ export function buildCodeModel(
             enumValues: Object.fromEntries(facts.enumValues),
             aliasTypes: Object.fromEntries(facts.aliasTypes),
             topLevelMutableBindings: [...facts.mutableBindings],
+            topLevelMutatedContainers: [...facts.mutatedContainers],
             reexportOnly: facts.reexportOnly,
           };
           checkerRoots.set(absolute, sourcePath);

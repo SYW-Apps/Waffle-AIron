@@ -48,6 +48,7 @@ import * as validationRunner from './validation-runner.js';
 import { buildRuleContext, makeScopeFilter, SddRule } from './rules/index.js';
 import { project as projectReach } from './rules/reach-model-projector.js';
 import type { ReachModel } from '../models/reach.js';
+import { measuresOf } from './rules/integrity/lint-allows.js';
 import { registerBuiltinRules, registerPackRules, ruleSequence, knownIssueCodes } from './rules/repository.js';
 
 // validator_portal: the write-boundary half of the rule set — judge one
@@ -612,7 +613,7 @@ export function validateProjectFresh(
 const CHECKED_AT_EXACT = ['methods', 'params', 'returns (where annotated)', 'public members', 'imports', 'calls', 'routes', 'data types'];
 const NOT_CHECKED_EVER = [
   'test files (only the source files the design names are read, so a test importing a module that no longer exists stays clean)',
-  'calls inside helpers and to collaborators a narrative never names (summarized by its detail)',
+  'calls inside helpers and to collaborators a narrative never names (summarized by a local step, or left open by an open method)',
   'libraries and platform I/O a component uses (a file read, fetch, an HTTP client, a helper class no component realizes) — a library a component uses is not compared beyond a bound technology\'s packages',
 ];
 const READING_CHECKS: Record<string, string> = {
@@ -982,6 +983,8 @@ function runOwnersGate(
     // naming an error (which no allow covers) from a stale one; the context
     // adds each loaded assertion's own.
     const codeSeverities = new Map(knownIssueCodes().map((rc) => [rc.code, rc.defaultSeverity] as const));
+    // Each code's declared measures, what a lint allow's `while` is judged against.
+    const codeMeasures = measuresOf(knownIssueCodes());
 
     // Steps 29-33: the project graph of this scan — the bound project's own
     // from every root, nothing above it — every contained member's L0 table,
@@ -1059,6 +1062,7 @@ function runOwnersGate(
       roundTripIssues,
       knownIssueCodes: knownCodes,
       issueCodeSeverities: codeSeverities,
+      issueCodeMeasures: codeMeasures,
       carryableIssueCodes: carryableCodes,
       issues,
     });
