@@ -172,11 +172,14 @@ methods:
         targetMethod: write
       - stepNumber: 8
         description: >-
-          A type, component or subsystem given another group was written at its new group's folder:
-          remove the file it left through the file store. A component whose group changed takes its
-          contract and implementation along: each is written at the new folder and the file it left
-          removed in the same save, and a subsystem takes its whole folder, so a regroup is one
-          write and never leaves a component's files in two folders
+          A type, component or subsystem given another group (or leaving its group) was written at
+          its new folder: remove the file it left through the file store. The save, not the path
+          chooser, decides the move, and only for a file that sat where its stored group placed it:
+          a file already misplaced stays where it is, for GROUP_MISPLACED to name and `wairon doctor
+          --fix` to move. A component whose group changed takes its contract and implementation
+          along: each is written at the new folder and the file it left removed in the same save,
+          and a subsystem takes its whole folder, so a regroup is one write and never leaves a
+          component's files in two folders
         type: call
         targetComponent: spec_file_store
         targetMethod: remove
@@ -317,4 +320,4 @@ lint:
         behavior contract.
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-08T17:54:59.223Z'
+updatedAt: '2026-12-08T20:59:11.997Z'

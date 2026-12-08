@@ -3711,15 +3711,18 @@ methods:
         description: Guard the group move
         type: branch
         condition: >-
-          the group is missing or another project's, the placement is the one it has, or the groups
+          the group is missing or another project's, the placement is the one it has, the groups
           rule would refuse it (a missing parent, a parent in another home or holding another kind,
-          a cycle)
+          a cycle), or it holds components and would change subsystem
         onFalseStep: 4
       - stepNumber: 3
         label: refused
         description: >-
-          Refuse before anything is written: spec-missing, chained-spec, same-subsystem, or the
-          groups-rule code naming the placement
+          Refuse before anything is written: spec-missing, chained-spec, same-subsystem, the
+          groups-rule code naming the placement, or group-home for a components group asked to
+          change subsystem — a component crosses subsystems one at a time through sdd_move_spec kind
+          component, which judges its doctrine and its boundary edges; a group move would carry its
+          members across without that judgement
         type: throw
         error: the group cannot move there
       - stepNumber: 4
@@ -4625,4 +4628,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:07:41.765Z'
+updatedAt: '2026-12-08T20:59:18.386Z'

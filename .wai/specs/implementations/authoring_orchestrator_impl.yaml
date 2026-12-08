@@ -610,7 +610,9 @@ methods:
           one a case-insensitive filesystem would find under another case. A component's or
           subsystem's group must also name a group the tree holds, of the right kind (components for
           a component, subsystems for a subsystem) and, for a component, homed in the component's
-          own subsystem. Both are asked before any path is built
+          own subsystem. A group's own id must not be one of the folder names the spec tree reserves
+          (types, components, interfaces, implementations, subsystems, compared without case), since
+          its folder would collide with one (invalid-name). Both are asked before any path is built
         type: branch
         condition: the spec or its parent lives in another project
         onFalseStep: 5
@@ -1095,4 +1097,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-08T17:55:57.064Z'
+updatedAt: '2026-12-08T20:59:27.293Z'

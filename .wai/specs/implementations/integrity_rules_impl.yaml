@@ -1556,7 +1556,7 @@ methods:
     symbol: check
     exportedVia: typeRefScopeRule
   - name: groups
-    sourcePath: src/core/rules/integrity/type-groups.ts
+    sourcePath: src/core/rules/integrity/groups.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -2206,4 +2206,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-08T17:54:10.647Z'
+updatedAt: '2026-12-08T20:59:05.971Z'
