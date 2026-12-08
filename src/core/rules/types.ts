@@ -85,6 +85,46 @@ export interface RuleMeasure {
   cap: number;
 }
 
+/** One measure of a proven shortcut whose value grew past the limit its allow states (measure_lapse). */
+export interface MeasureLapse {
+  /** The measure, as the allow's `while` names it. */
+  name: string;
+  /** The limit the allow states. */
+  limit: number;
+  /** The value the finding measured, above the limit. */
+  value: number;
+}
+
+/**
+ * lint_allow.conditionProblems — what is wrong with an allow's `while` against the
+ * measures its code declares: an entry naming no declared measure (every entry, when the
+ * code declares none), or a limit below zero or past the measure's cap. Empty when the
+ * allow states no `while` or every entry is valid.
+ */
+export function lintAllowConditionProblems(allow: { while?: Record<string, number> }, measures?: RuleMeasure[]): string[] {
+  const problems: string[] = [];
+  for (const [name, limit] of Object.entries(allow.while ?? {})) {
+    const measure = (measures ?? []).find((m) => m.name === name);
+    if (!measure) problems.push(`"${name}" is not a measure of this code`);
+    else if (!Number.isInteger(limit) || limit < 0 || limit > measure.cap) problems.push(`"${name}" limit ${limit} is outside 0 to ${measure.cap}`);
+  }
+  return problems;
+}
+
+/**
+ * lint_allow.lapsedMeasures — the entries of an allow's `while` whose measured value is
+ * above the stated limit, in the order the allow names them. A measure the finding does
+ * not carry is not a lapse: not taken this run, it holds.
+ */
+export function lintAllowLapsedMeasures(allow: { while?: Record<string, number> }, measured?: Record<string, number>): MeasureLapse[] {
+  const lapsed: MeasureLapse[] = [];
+  for (const [name, limit] of Object.entries(allow.while ?? {})) {
+    const value = measured?.[name];
+    if (value !== undefined && value > limit) lapsed.push({ name, limit, value });
+  }
+  return lapsed;
+}
+
 export interface RuleCode {
   code: string;
   defaultSeverity: Severity;

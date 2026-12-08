@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { runRuleFixture, defineRuleFixture, type FixtureTree } from '../rules-matrix/harness.js';
-import { conditionProblems, lapsedMeasures } from '../../src/core/rules/integrity/lint-allows.js';
+import { lintAllowConditionProblems, lintAllowLapsedMeasures } from '../../src/core/rules/types.js';
 
 // Proven shortcuts: a lint.allow's `while` names the measures its code declares
 // (EXTERNAL_ON_LOGIC_COMPONENT: reachers, callSites), covers the finding while
@@ -158,13 +158,13 @@ describe('proven shortcuts: LINT_ALLOW_CONDITION_INVALID', () => {
 describe('proven shortcuts: the pure judgments', () => {
   const measures = [{ name: 'reachers', summary: 's', cap: 1 }, { name: 'callSites', summary: 's', cap: 8 }];
   it('accepts limits from zero to the cap', () => {
-    expect(conditionProblems({ reachers: 0, callSites: 8 }, measures)).toEqual([]);
+    expect(lintAllowConditionProblems({ while: { reachers: 0, callSites: 8 } }, measures)).toEqual([]);
   });
   it('refuses a code that declares none', () => {
-    expect(conditionProblems({ reachers: 1 }, undefined)).toHaveLength(1);
+    expect(lintAllowConditionProblems({ while: { reachers: 1 } }, undefined)).toHaveLength(1);
   });
   it('a measure the finding does not carry holds', () => {
-    expect(lapsedMeasures({ reachers: 1, callSites: 4 }, { reachers: 1 })).toEqual([]);
-    expect(lapsedMeasures({ reachers: 1 }, { reachers: 2 })).toEqual([{ name: 'reachers', limit: 1, value: 2 }]);
+    expect(lintAllowLapsedMeasures({ while: { reachers: 1, callSites: 4 } }, { reachers: 1 })).toEqual([]);
+    expect(lintAllowLapsedMeasures({ while: { reachers: 1 } }, { reachers: 2 })).toEqual([{ name: 'reachers', limit: 1, value: 2 }]);
   });
 });

@@ -55,7 +55,8 @@ import {
 import path from 'node:path';
 import { buildCodeIndex, buildDependencyEdges, buildImplementationMethods, buildImportGraph, buildOwnershipIndex, buildRealizationIndex, buildSpecIds } from './read-model.js';
 import { SDD_RULES, retiredIssueCodes, knownIssueCodes } from './repository.js';
-import { lintAllowsRule, conditionProblems, lapsedMeasures, measuresOf } from './integrity/lint-allows.js';
+import { lintAllowsRule } from './integrity/lint-allows.js';
+import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
 
 export * from './types.js';
@@ -943,7 +944,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
 
   // The measures each known code declares: the caller's gathering, else the
   // registered rules' own.
-  const issueCodeMeasures: Map<string, RuleMeasure[]> = opts.issueCodeMeasures ?? measuresOf(knownIssueCodes());
+  const issueCodeMeasures: Map<string, RuleMeasure[]> = opts.issueCodeMeasures ?? new Map(knownIssueCodes().filter((rc) => rc.measures?.length).map((rc) => [rc.code, rc.measures!]));
 
   const addIssue = (
     defaultSeverity: Severity,
@@ -995,8 +996,8 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       // also reported as unused.
       const allow = (allowLookup.get(specId)?.get(code) ?? [])
         .find(a => (parts ? a.at === parts.at : a.at === undefined)
-          && !(a.while && conditionProblems(a.while, issueCodeMeasures.get(code)).length > 0));
-      const lapsed = allow?.while ? lapsedMeasures(allow.while, measured) : [];
+          && lintAllowConditionProblems(a, issueCodeMeasures.get(code)).length === 0);
+      const lapsed = allow ? lintAllowLapsedMeasures(allow, measured) : [];
       if (allow && lapsed.length > 0) {
         // A proven shortcut whose condition stopped holding: the finding is
         // reported again, naming what grew.

@@ -48,7 +48,6 @@ import * as validationRunner from './validation-runner.js';
 import { buildRuleContext, makeScopeFilter, SddRule } from './rules/index.js';
 import { project as projectReach } from './rules/reach-model-projector.js';
 import type { ReachModel } from '../models/reach.js';
-import { measuresOf } from './rules/integrity/lint-allows.js';
 import { registerBuiltinRules, registerPackRules, ruleSequence, knownIssueCodes } from './rules/repository.js';
 
 // validator_portal: the write-boundary half of the rule set — judge one
@@ -984,7 +983,7 @@ function runOwnersGate(
     // adds each loaded assertion's own.
     const codeSeverities = new Map(knownIssueCodes().map((rc) => [rc.code, rc.defaultSeverity] as const));
     // Each code's declared measures, what a lint allow's `while` is judged against.
-    const codeMeasures = measuresOf(knownIssueCodes());
+    const codeMeasures = new Map(knownIssueCodes().filter((rc) => rc.measures?.length).map((rc) => [rc.code, rc.measures!]));
 
     // Steps 29-33: the project graph of this scan — the bound project's own
     // from every root, nothing above it — every contained member's L0 table,

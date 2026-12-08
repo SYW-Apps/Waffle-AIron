@@ -1,38 +1,5 @@
-import type { RuleCode, RuleContext, RuleMeasure, SddRule } from '../types.js';
+import { lintAllowConditionProblems, type RuleContext, type SddRule } from '../types.js';
 import { familyCodes } from '../network-arbiter.js';
-
-/**
- * What is wrong with an allow's `while` against the measures its code declares: the
- * entries that name no declared measure, or state a limit below zero or past the
- * measure's cap. Empty when the condition is one the code can prove. A code that
- * declares no measures takes no `while` at all, so every entry is wrong.
- */
-export function conditionProblems(condition: Record<string, number>, measures: RuleMeasure[] | undefined): string[] {
-  const problems: string[] = [];
-  for (const [name, limit] of Object.entries(condition)) {
-    const measure = (measures ?? []).find((m) => m.name === name);
-    if (!measure) problems.push(`"${name}" is not a measure of this code`);
-    else if (!Number.isInteger(limit) || limit < 0 || limit > measure.cap) problems.push(`"${name}" limit ${limit} is outside 0 to ${measure.cap}`);
-  }
-  return problems;
-}
-
-/** The measures of an allow's `while` whose measured value in this finding exceeds the limit; a measure the finding does not carry holds. */
-export function lapsedMeasures(condition: Record<string, number>, measured: Record<string, number> | undefined): { name: string; limit: number; value: number }[] {
-  const lapsed: { name: string; limit: number; value: number }[] = [];
-  for (const [name, limit] of Object.entries(condition)) {
-    const value = measured?.[name];
-    if (value !== undefined && value > limit) lapsed.push({ name, limit, value });
-  }
-  return lapsed;
-}
-
-/** The measures each code of a catalogue declares, a code that declares none left out. */
-export function measuresOf(codes: RuleCode[]): Map<string, RuleMeasure[]> {
-  const out = new Map<string, RuleMeasure[]>();
-  for (const rc of codes) if (rc.measures?.length) out.set(rc.code, rc.measures);
-  return out;
-}
 
 /** The first 80 characters of an allow's reason, with … when cut. */
 function reasonHead(reason: string): string {
@@ -181,7 +148,7 @@ export const lintAllowsRule: SddRule = {
       // A `while` the code cannot prove: such an allow never matches (addIssue),
       // so it is reported for what it is rather than as unused.
       const declared = a.while ? ctx.issueCodeMeasures.get(a.code) : undefined;
-      const wrong = a.while ? conditionProblems(a.while, declared) : [];
+      const wrong = lintAllowConditionProblems(a, declared);
       if (wrong.length > 0) {
         const offers = declared?.length
           ? `it declares ${declared.map((m) => `"${m.name}" (up to ${m.cap})`).join(', ')}`
