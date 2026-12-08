@@ -25,7 +25,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, listFiles, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -59,6 +59,7 @@ import {
   TypeSpecSchema,
   GroupSpec,
   GroupSpecSchema,
+  type GroupMemberKind,
   parseTypeExpression,
   canonicalTypeText,
   type TypeExpression,
@@ -931,6 +932,7 @@ function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper
       const s = spec as unknown as SubsystemSpec;
       return {
         ...s,
+        ...(s.group !== undefined ? { group: map('group', s.group) } : {}),
         publicInterfaces: (s.publicInterfaces ?? []).map((p) => ({
           ...p,
           ...(p.component !== undefined ? { component: map('publicInterfaces', p.component) } : {}),
@@ -947,6 +949,7 @@ function mapSpecReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper
       return {
         ...c,
         subsystem: map('subsystem', c.subsystem),
+        ...(c.group !== undefined ? { group: map('group', c.group) } : {}),
         owns: (c.owns ?? []).map((o) => map('owns', o)),
         dependsOn: (c.dependsOn ?? []).map((d) => map('dependsOn', d)),
         ...(c.dispatch ? { dispatch: c.dispatch.map((b) => ({ ...b, component: map('dispatch', b.component) })) } : {}),
@@ -1203,12 +1206,14 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
       published(doc.publicInterfaces);
       break;
     case 'subsystem':
+      at(doc, 'group', 'group');
       published(doc.publicInterfaces);
       for (const le of list(doc.lifecycle)) at(le, 'component', 'lifecycle');
       for (const link of list(doc.trustedLinks)) at(link, 'subsystem', 'trustedLinks');
       break;
     case 'component':
       at(doc, 'subsystem', 'subsystem');
+      at(doc, 'group', 'group');
       each(doc, 'owns', 'owns');
       each(doc, 'dependsOn', 'dependsOn');
       for (const b of list(doc.dispatch)) at(b, 'component', 'dispatch');
@@ -1889,6 +1894,18 @@ function findOwner(id: string, components: ComponentSpec[]): ComponentSpec | nul
   }) ?? null;
 }
 
+/** Whether two paths name the same place (case-insensitively on Windows). */
+function samePlace(a: string, b: string): boolean {
+  const left = path.resolve(a);
+  const right = path.resolve(b);
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+/** Whether a flat-layout folder holds spec files at any depth: a group nests them in folders of its chain. */
+function holdsSpecFiles(dir: string): boolean {
+  return listSpecFiles(dir).length > 0;
+}
+
 function moveComponentFolder(fromDir: string, toDir: string): boolean {
   if (path.normalize(fromDir) === path.normalize(toDir)) return false;
   if (!ioFiles.exists(fromDir) || ioFiles.exists(toDir)) return false; // don't clobber
@@ -2130,7 +2147,7 @@ type StoredSpec = SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | I
  * at the last known group, and a walk that meets a group twice ends where it
  * would have repeated, so a cycle is cut rather than followed. Pure over the
  * groups handed in; the folder of a group is this chain's ids joined under its
- * home's types folder.
+ * home's folder for what it holds (the types folder, the system's specs folder, a subsystem's folder).
  */
 export function groupChain(group: GroupSpec, all: readonly GroupSpec[]): string[] {
   const byId = new Map(all.map((g) => [g.id, g] as const));
@@ -4843,7 +4860,7 @@ export class SpecWorkspace {
       return index.paths.subsystem[matches[0]];
     }
 
-    if (pathExists(this.paths.specsSubsystemsDir()) && listFiles(this.paths.specsSubsystemsDir(), '.yaml').length > 0) {
+    if (holdsSpecFiles(this.paths.specsSubsystemsDir())) {
       return path.join(this.paths.specsSubsystemsDir(), `${id}.yaml`);
     }
     return path.join(this.paths.specsDir(), id, '.index.yaml');
@@ -4887,7 +4904,7 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsComponentsDir()) && listFiles(this.paths.specsComponentsDir(), '.yaml').length > 0) {
+    if (holdsSpecFiles(this.paths.specsComponentsDir())) {
       return path.join(this.paths.specsComponentsDir(), `${id}.yaml`);
     }
 
@@ -4930,8 +4947,8 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsInterfacesDir()) && listFiles(this.paths.specsInterfacesDir(), '.yaml').length > 0) {
-      return path.join(this.paths.specsInterfacesDir(), `${id}.yaml`);
+    if (holdsSpecFiles(this.paths.specsInterfacesDir())) {
+      return path.join(this.paths.specsInterfacesDir(), ...this.contractGroupSegments(componentId), `${id}.yaml`);
     }
 
     const targetComponent = componentId || 'default';
@@ -4973,12 +4990,177 @@ export class SpecWorkspace {
       }
     }
 
-    if (pathExists(this.paths.specsImplementationsDir()) && listFiles(this.paths.specsImplementationsDir(), '.yaml').length > 0) {
-      return path.join(this.paths.specsImplementationsDir(), `${id}.yaml`);
+    if (holdsSpecFiles(this.paths.specsImplementationsDir())) {
+      const contract = contractId ? this.scanAll().interfaces.find((i) => i.id === contractId) : undefined;
+      return path.join(this.paths.specsImplementationsDir(), ...this.contractGroupSegments(contract?.component), `${id}.yaml`);
     }
 
     const targetContract = contractId ? contractId.replace(/^i/, '') : 'default';
     return path.join(this.paths.specsDir(), 'default', targetContract, '.implementation.yaml');
+  }
+
+  /** The folder names from the top-level group down to a group of the tree; empty for no group or one the tree does not hold. */
+  private groupSegments(groupId: string | undefined): string[] {
+    if (groupId === undefined || groupId === '') return [];
+    const groups = this.scanAll().groups;
+    const { localId } = splitNamespace(groupId);
+    const group = groups.find((g) => g.id === groupId) ?? groups.find((g) => splitNamespace(g.id).localId === localId);
+    return group ? groupChain(group, groups).map((id) => splitNamespace(id).localId) : [];
+  }
+
+  /** The group folders a component's flat contract or implementation file sits in (the component's group chain). */
+  private contractGroupSegments(componentId: string | undefined): string[] {
+    if (componentId === undefined) return [];
+    return this.groupSegments(this.scanAll().components.find((c) => c.id === componentId)?.group);
+  }
+
+  /** The specs folder of the root (the bound project or the part) holding a file. */
+  private specsFolderHolding(file: string): string {
+    const part = this.partHolding(file)?.part;
+    return part?.directory ? aiPathsAt(part.directory).specsDir() : this.paths.specsDir();
+  }
+
+  /** The flat-layout folder of one kind in the root holding a file. */
+  private flatFolderHolding(file: string, kind: 'subsystems' | 'components' | 'interfaces' | 'implementations'): string {
+    const part = this.partHolding(file)?.part;
+    const at = part?.directory ? aiPathsAt(part.directory) : this.paths;
+    return kind === 'subsystems' ? at.specsSubsystemsDir()
+      : kind === 'components' ? at.specsComponentsDir()
+        : kind === 'interfaces' ? at.specsInterfacesDir() : at.specsImplementationsDir();
+  }
+
+  /**
+   * spec_index.subsystemPath, step 2 and 5 for a write: where the subsystem's
+   * file belongs given the group it names. A recorded file that sits where its
+   * STORED group places it follows a regroup (or leaving a group); one that
+   * sits elsewhere keeps its place, and a new subsystem is placed in its
+   * group's folder.
+   */
+  private subsystemWritePath(spec: SubsystemSpec): string {
+    const base = this.getSubsystemPath(spec.id);
+    if (spec.id.includes('::')) return base;
+    const index = this.scanAll();
+    const recorded = index.paths.subsystem[spec.id];
+    const nested = base.endsWith('.index.yaml');
+    const specsRoot = recorded ? this.specsFolderHolding(recorded) : this.paths.specsDir();
+    const flatRoot = recorded ? this.flatFolderHolding(recorded, 'subsystems') : this.paths.specsSubsystemsDir();
+    const place = (group: string | undefined): string => (nested
+      ? path.join(specsRoot, ...this.groupSegments(group), spec.id, '.index.yaml')
+      : path.join(flatRoot, ...this.groupSegments(group), `${spec.id}.yaml`));
+    return this.regroupedPath(recorded, base, index.subsystems.find((s) => s.id === spec.id)?.group, spec.group, place);
+  }
+
+  /** The component's counterpart: where its own file (nested: its folder's index) belongs given the group it names. */
+  private componentWritePath(spec: ComponentSpec): string {
+    const base = this.getComponentPath(spec.id, spec.subsystem);
+    if (spec.id.includes('::')) return base;
+    const index = this.scanAll();
+    // An owned member nests in its owner's folder whatever its group.
+    if (findOwner(spec.id, index.components.filter((c) => this.inHomeOf(c.id, spec.id)))) return base;
+    const recorded = index.paths.component[spec.id];
+    const stored = index.components.find((c) => c.id === spec.id);
+    const nested = base.endsWith('.index.yaml');
+    const flatRoot = recorded ? this.flatFolderHolding(recorded, 'components') : this.paths.specsComponentsDir();
+    const place = (group: string | undefined, subsystem: string): string => {
+      if (!nested) return path.join(flatRoot, ...this.groupSegments(group), `${spec.id}.yaml`);
+      const subPath = this.getSubsystemPath(subsystem);
+      const subDir = subPath.endsWith('.index.yaml') ? path.dirname(subPath) : path.join(this.paths.specsDir(), subsystem || 'default');
+      return path.join(subDir, ...this.groupSegments(group), spec.id, '.index.yaml');
+    };
+    return this.regroupedPath(recorded, base, stored?.group, spec.group, (g) => place(g, g === spec.group ? spec.subsystem : (stored?.subsystem ?? spec.subsystem)));
+  }
+
+  /**
+   * The placement a spec's write answers: a new spec, or one sitting where its
+   * stored group places it, goes where the group it now names places it; a
+   * file sitting anywhere else keeps its recorded place (the groups rule
+   * reports it, and doctor --fix moves it).
+   */
+  private regroupedPath(recorded: string | undefined, base: string, storedGroup: string | undefined, group: string | undefined, place: (group: string | undefined) => string): string {
+    if (recorded === undefined) return samePlace(base, place(undefined)) ? place(group) : base;
+    return samePlace(recorded, place(storedGroup)) ? place(group) : recorded;
+  }
+
+  /** Move a component's file to a new placement: the whole folder (nested: component, contract, implementation and owned members), or the file and its contract files (flat). */
+  private relocateComponent(spec: ComponentSpec, recorded: string, target: string): void {
+    this.assertHomeWritable(recorded);
+    this.assertHomeWritable(target);
+    if (ioFiles.exists(target)) throw new Error(`Refusing to move component "${spec.id}" to ${path.relative(this.rootDir, target)}: another file already holds it.`);
+    if (recorded.endsWith('.index.yaml')) {
+      const from = path.dirname(recorded);
+      const to = path.dirname(target);
+      if (ioFiles.exists(to)) throw new Error(`Refusing to move component "${spec.id}" to ${path.relative(this.rootDir, to)}: that folder already exists.`);
+      ensureDir(path.dirname(to));
+      renamePath(from, to);
+      this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
+    } else {
+      ensureDir(path.dirname(target));
+      renamePath(recorded, target);
+      this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'components'));
+    }
+    registryInvalidateCache();
+    this.placeContractFiles(spec.id, this.groupSegments(spec.group));
+  }
+
+  /** Remove each emptied folder from `at` upward, stopping at (and keeping) `stop`. */
+  private pruneEmptyFolders(at: string, stop: string): void {
+    const root = path.resolve(stop);
+    let dir = path.resolve(at);
+    while (dir !== root && dir.startsWith(root) && ioFiles.exists(dir) && ioFiles.list(dir).length === 0) {
+      ioFiles.removeEmptyDir(dir);
+      dir = path.dirname(dir);
+    }
+  }
+
+  /**
+   * A component's flat contract and implementation files follow its group:
+   * interfaces/<chain>/<id>.yaml and implementations/<chain>/<id>.yaml. A
+   * nested one (.interface.yaml, .implementation.yaml) travels with the folder.
+   */
+  private placeContractFiles(componentId: string, segments: string[]): void {
+    const index = this.scanAll();
+    const contracts = index.interfaces.filter((i) => i.component === componentId);
+    const moves: Array<{ from: string; to: string; stop: string }> = [];
+    const plan = (file: string | undefined, kind: 'interfaces' | 'implementations'): void => {
+      if (file === undefined || path.basename(file).startsWith('.')) return;
+      const root = this.flatFolderHolding(file, kind);
+      if (!isWithin(root, file)) return;
+      const to = path.join(root, ...segments, path.basename(file));
+      if (!samePlace(file, to)) moves.push({ from: file, to, stop: root });
+    };
+    for (const contract of contracts) plan(index.paths.interface[contract.id], 'interfaces');
+    const ids = new Set(contracts.map((c) => c.id));
+    for (const impl of index.implementations.filter((m) => ids.has(m.contract))) plan(index.paths.implementation[impl.id], 'implementations');
+    for (const move of moves) {
+      this.assertHomeWritable(move.to);
+      if (ioFiles.exists(move.to)) throw new Error(`Refusing to move ${path.relative(this.rootDir, move.from)} to ${path.relative(this.rootDir, move.to)}: another file already holds it.`);
+    }
+    for (const move of moves) {
+      ensureDir(path.dirname(move.to));
+      renamePath(move.from, move.to);
+      this.pruneEmptyFolders(path.dirname(move.from), move.stop);
+    }
+    if (moves.length > 0) registryInvalidateCache();
+  }
+
+  /** Move a subsystem's file to a new placement: its whole folder (nested), or its file (flat). */
+  private relocateSubsystem(id: string, recorded: string, target: string): void {
+    this.assertHomeWritable(recorded);
+    this.assertHomeWritable(target);
+    if (ioFiles.exists(target)) throw new Error(`Refusing to move subsystem "${id}" to ${path.relative(this.rootDir, target)}: another file already holds it.`);
+    if (recorded.endsWith('.index.yaml')) {
+      const from = path.dirname(recorded);
+      const to = path.dirname(target);
+      if (ioFiles.exists(to)) throw new Error(`Refusing to move subsystem "${id}" to ${path.relative(this.rootDir, to)}: that folder already exists.`);
+      ensureDir(path.dirname(to));
+      renamePath(from, to);
+      this.pruneEmptyFolders(path.dirname(from), this.specsFolderHolding(recorded));
+    } else {
+      ensureDir(path.dirname(target));
+      renamePath(recorded, target);
+      this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'subsystems'));
+    }
+    registryInvalidateCache();
   }
 
   getTypePath(id: string, subsystemId?: string, group?: string): string {
@@ -5056,7 +5238,7 @@ export class SpecWorkspace {
     return path.join(typesDir, `${localId}.yaml`);
   }
 
-  getGroupPath(id: string, subsystemId?: string, parentId?: string): string {
+  getGroupPath(id: string, subsystemId?: string, parentId?: string, holds?: GroupMemberKind): string {
     const index = this.scanAll();
     const { localId: plainId } = splitNamespace(id);
     if (index.paths.group[id]) return index.paths.group[id];
@@ -5085,6 +5267,10 @@ export class SpecWorkspace {
     if (parentId !== undefined && parentId !== '') {
       const parentIndex = index.paths.group[parentId];
       if (parentIndex) return path.join(path.dirname(parentIndex), id.split('::').pop()!, '.index.yaml');
+    }
+    // A group of components or subsystems sits in its home's folder for what it holds, not in a types folder.
+    if (holds === 'components' || holds === 'subsystems') {
+      return path.join(this.groupHomeFolder(holds, subsystemId), id.split('::').pop()!, '.index.yaml');
     }
 
     let localId = id;
@@ -5326,7 +5512,10 @@ export class SpecWorkspace {
   private writeSubsystemSpec(spec: SubsystemSpec, opts?: SaveSpecOptions): void {
     // A legacy mount (projectPath) or an authored export `type` is a wairon 5 form: never written.
     refuseV5Forms('subsystem', spec);
-    const p = this.getSubsystemPath(spec.id);
+    const recorded = this.scanAll().paths.subsystem[spec.id];
+    const p = this.subsystemWritePath(spec);
+    // A subsystem given another group (or none) takes its whole folder along, in this one write.
+    if (recorded !== undefined && !samePlace(recorded, p)) this.relocateSubsystem(spec.id, recorded, p);
     this.assertHomeWritable(p);
     ensureDir(path.dirname(p));
 
@@ -5419,7 +5608,10 @@ export class SpecWorkspace {
   /** Returns non-fatal placement notices (see saveTypeSpec) — empty when there is nothing to clarify. */
   saveComponentSpec(spec: ComponentSpec, opts?: SaveSpecOptions): string[] {
     const notices: string[] = [];
-    const p = this.getComponentPath(spec.id, spec.subsystem);
+    const recorded = this.scanAll().paths.component[spec.id];
+    const p = this.componentWritePath(spec);
+    // A component given another group (or none) takes its contract and implementation along, in this one write.
+    if (recorded !== undefined && !samePlace(recorded, p)) this.relocateComponent(spec, recorded, p);
     this.assertHomeWritable(p);
     ensureDir(path.dirname(p));
 
@@ -5480,12 +5672,12 @@ export class SpecWorkspace {
       if (ownerPath && ownerPath.endsWith('.index.yaml')) {
         // The owner (a pattern) lives flat under its subsystem; the member nests inside it.
         const ownerSubDir = path.dirname(this.getSubsystemPath(owner.subsystem));
-        return path.join(ownerSubDir, owner.id, comp.id);
+        return path.join(ownerSubDir, ...this.groupSegments(owner.group), owner.id, comp.id);
       }
     }
-    // Patterns, standalone blocks, and shared (interface-referenced) blocks stay flat.
+    // Patterns, standalone blocks, and shared (interface-referenced) blocks stay flat under their subsystem, inside their group's folders.
     const subDir = path.dirname(this.getSubsystemPath(comp.subsystem));
-    return path.join(subDir, comp.id);
+    return path.join(subDir, ...this.groupSegments(comp.group), comp.id);
   }
 
   /**
@@ -5857,8 +6049,8 @@ export class SpecWorkspace {
 
   saveGroupSpec(spec: GroupSpec, opts?: SaveSpecOptions): void {
     const existing = this.loadGroupSpec(spec.id);
-    let p = this.getGroupPath(spec.id, spec.subsystem, spec.parent);
-    // A group given another parent or home takes its whole folder along (its types and child groups).
+    let p = this.getGroupPath(spec.id, spec.subsystem, spec.parent, spec.holds);
+    // A group given another parent or home takes its whole folder along (its members and child groups).
     if (existing && ((existing.parent ?? '') !== (spec.parent ?? '') || (existing.subsystem ?? '') !== (spec.subsystem ?? ''))) {
       const target = this.plannedGroupIndex(spec);
       if (path.resolve(target) !== path.resolve(p)) {
@@ -5895,11 +6087,43 @@ export class SpecWorkspace {
     return this.paths.specsTypesDir();
   }
 
-  /** Where a group's index belongs: under its parent's folder, else at the top of its home's types folder. */
-  plannedGroupIndex(spec: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'>): string {
+  /**
+   * The folder a home keeps the groups of one kind in, at the top: the types
+   * folder (types), the subsystem's folder or the flat components folder
+   * (components), the specs folder or the flat subsystems folder (subsystems).
+   */
+  groupHomeFolder(holds: GroupMemberKind | undefined, home?: string): string {
+    if (holds === 'subsystems') {
+      return holdsSpecFiles(this.paths.specsSubsystemsDir()) ? this.paths.specsSubsystemsDir() : this.paths.specsDir();
+    }
+    if (holds === 'components') {
+      const subPath = home ? this.getSubsystemPath(home) : undefined;
+      if (subPath !== undefined && subPath.endsWith('.index.yaml')) return path.dirname(subPath);
+      if (holdsSpecFiles(this.paths.specsComponentsDir())) return this.paths.specsComponentsDir();
+      return path.join(this.paths.specsDir(), home || 'default');
+    }
+    return this.typesFolderOf(home);
+  }
+
+  /** Where a group's index belongs: under its parent's folder, else at the top of its home's folder for what it holds. */
+  plannedGroupIndex(spec: Pick<GroupSpec, 'id' | 'parent' | 'subsystem' | 'holds'>): string {
     const parentIndex = spec.parent ? this.scanAll().paths.group[spec.parent] : undefined;
     if (parentIndex) return path.join(path.dirname(parentIndex), spec.id, '.index.yaml');
-    return path.join(this.typesFolderOf(spec.subsystem), spec.id, '.index.yaml');
+    return path.join(this.groupHomeFolder(spec.holds, spec.subsystem), spec.id, '.index.yaml');
+  }
+
+  /** The ids of a group and of every group beneath it. */
+  private groupAndBelow(id: string): Set<string> {
+    const groups = this.scanAll().groups;
+    return new Set(groups.filter((g) => g.id === id || groupChain(g, groups).includes(id)).map((g) => g.id));
+  }
+
+  /** Settle what a moved or renamed group folder leaves outside it: each member component's flat contract files follow its group. */
+  private settleGroupMembers(groupIds: Set<string>): void {
+    const index = this.scanAll();
+    for (const c of index.components) {
+      if (c.group !== undefined && groupIds.has(c.group)) this.placeContractFiles(c.id, this.groupSegments(c.group));
+    }
   }
 
   /** Move a group's folder (its index, its types and its child groups) to where another index would sit; refuses to clobber or to move a folder into itself. */
@@ -5961,7 +6185,13 @@ export class SpecWorkspace {
     const group = index.groups.find((g) => g.id === id);
     if (!file || !group) throw new Error(`No group "${id}".`);
     const newIndex = path.join(path.dirname(path.dirname(file)), newId, '.index.yaml');
-    const typeIds = index.types.filter((t) => t.group === id).map((t) => t.id);
+    const below = this.groupAndBelow(id);
+    // The members naming the group: types, components or subsystems, by what it holds.
+    const members: Array<{ kind: 'type' | 'component' | 'subsystem'; id: string }> = [
+      ...index.types.filter((t) => t.group === id).map((t) => ({ kind: 'type' as const, id: t.id })),
+      ...index.components.filter((c) => c.group === id).map((c) => ({ kind: 'component' as const, id: c.id })),
+      ...index.subsystems.filter((s) => s.group === id).map((s) => ({ kind: 'subsystem' as const, id: s.id })),
+    ];
     const childIds = index.groups.filter((g) => g.parent === id).map((g) => g.id);
     this.moveGroupFolder(file, newIndex);
     const retarget = (target: string | undefined, key: 'group' | 'parent', kind: SpecDocumentKind): void => {
@@ -5980,15 +6210,17 @@ export class SpecWorkspace {
     registryInvalidateCache();
     const after = this.scanAll();
     const retargeted: string[] = [];
-    for (const typeId of typeIds) {
-      retarget(after.paths.type[typeId], 'group', 'type');
-      retargeted.push(typeId);
+    for (const member of members) {
+      retarget(after.paths[member.kind][member.id], 'group', member.kind);
+      retargeted.push(member.id);
     }
     for (const childId of childIds) {
       retarget(after.paths.group[childId], 'parent', 'group');
       retargeted.push(childId);
     }
     registryInvalidateCache();
+    // A components group's flat contract files follow its new chain.
+    this.settleGroupMembers(new Set([...below].map((g) => (g === id ? newId : g))));
     return retargeted;
   }
 
@@ -6000,6 +6232,23 @@ export class SpecWorkspace {
   moveGroup(spec: GroupSpec, beneath: string[]): void {
     this.saveGroupSpec(spec, { preserveUpdatedAt: true });
     this.restateGroupHomes(beneath, spec.subsystem);
+    if (spec.holds === 'components') this.restateMemberHomes(this.groupAndBelow(spec.id), spec.subsystem);
+    this.settleGroupMembers(this.groupAndBelow(spec.id));
+  }
+
+  /** A components group moved to another subsystem: each member component's own subsystem is restated in place, nothing else touched. */
+  private restateMemberHomes(groupIds: Set<string>, subsystem: string | undefined): void {
+    if (subsystem === undefined) return;
+    const index = this.scanAll();
+    for (const c of index.components) {
+      const file = index.paths.component[c.id];
+      if (!file || c.group === undefined || !groupIds.has(c.group) || c.subsystem === subsystem) continue;
+      const doc = readSpecFile(file) as Record<string, unknown> | null;
+      if (!doc) continue;
+      doc.subsystem = subsystem;
+      this.writeHome(file, doc, 'component');
+    }
+    registryInvalidateCache();
   }
 
   // -------------------------------------------------------------------------
@@ -8989,8 +9238,8 @@ export function getTypePath(id: string, subsystemId?: string, group?: string): s
   return current().getTypePath(id, subsystemId, group);
 }
 
-export function getGroupPath(id: string, subsystemId?: string): string {
-  return current().getGroupPath(id, subsystemId);
+export function getGroupPath(id: string, subsystemId?: string, parentId?: string, holds?: GroupMemberKind): string {
+  return current().getGroupPath(id, subsystemId, parentId, holds);
 }
 
 export function loadSystemSpec(): SystemSpec | null {

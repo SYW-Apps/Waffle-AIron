@@ -279,6 +279,7 @@ export function componentCandidateGate(
     gate: (kind, merged) => {
       refuseUnknownOwner(kind, merged as { subsystem?: string }, storedOwner);
       refuseGroupPlacement(kind, merged);
+      refuseGroupMembership(kind, merged, (stored as { group?: string } | null | undefined)?.group);
       // The merge is over the spec as STORED, so a sourced method carries only
       // its source: params or returns beside it are ones the delta stated.
       const restated = kind === 'interface' ? restatedSources((merged as { methods?: unknown }).methods) : [];
@@ -310,6 +311,13 @@ export function componentCandidateGate(
  */
 function refuseGroupPlacement(kind: WritableSpecKind, merged: unknown): void {
   if (kind !== 'group') return;
+  const home = merged as GroupSpec;
+  if (home.holds === 'components' && (home.subsystem === undefined || home.subsystem === '')) {
+    throw new Error(`group-home: group "${home.id}" holds components, so it is homed in the one subsystem they belong to — name it as subsystem. Nothing was written.`);
+  }
+  if (home.holds === 'subsystems' && home.subsystem !== undefined && home.subsystem !== '') {
+    throw new Error(`group-home: group "${home.id}" holds subsystems, which sit at the system — a subsystems group has no home subsystem. Nothing was written.`);
+  }
   const problem = groupPlacementProblem(merged as GroupSpec, scanAllSpecs({ memberDepth: 0 }).groups);
   if (problem) throw new Error(`${problem.code}: ${problem.message}. Nothing was written.`);
 }
@@ -554,7 +562,7 @@ const MISSING_PARENT: Partial<Record<WritableSpecKind, (parentId: string) => str
   interface: (id) => `Component "${id}" does not exist.`,
   implementation: (id) => `Interface contract "${id}" does not exist.`,
   type: (id) => `Owning subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a system-level value object.`,
-  group: (id) => `Home subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a group in the shared types folder.`,
+  group: (id) => `Home subsystem "${id}" does not exist — name a subsystem the tree has, or omit subsystem for a group homed at the system (the shared types folder, or subsystems).`,
 };
 
 /** How a re-authoring notice names the spec, and what a removed member drags with it. */
@@ -565,7 +573,7 @@ const REWRITE_LABEL: Record<WritableSpecKind, string> = {
   interface: 'Interface',
   implementation: 'Implementation',
   type: 'Type',
-  group: 'Type group',
+  group: 'Group',
 };
 
 /**
@@ -1032,6 +1040,12 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   // ...and every name it turns into a path is an id, before any path is built.
   const pathNames = pathBoundNames(restatement, id, parentRef);
   const notAnId = pathNames.find((n) => idPathProblem(n.value) !== null);
+  // ...and a component's or subsystem's group is one the tree holds, of the right kind and home.
+  if (!notAnId) refuseGroupMembership(restatement.kind, restatement.spec, (loadSpec(restatement.kind, id) as { group?: string } | null)?.group);
+  // ...and a group's own id is no folder name the spec tree reserves: its folder would collide with one.
+  if (!notAnId && restatement.kind === 'group' && RESERVED_GROUP_IDS.has(localOf(id).toLowerCase())) {
+    throw new Error(`invalid-name: group "${localOf(id)}" is a folder name the spec tree reserves (${[...RESERVED_GROUP_IDS].join(', ')}), and its folder would collide with it — choose another id. Nothing was written.`);
+  }
   if (notAnId) {
     throw new Error(
       `not-an-id: the ${notAnId.what} "${notAnId.value}" cannot name a spec — ${idPathProblem(notAnId.value)}. `
@@ -1157,8 +1171,40 @@ function pathBoundNames(restatement: SpecRestatement, id: string, parentRef: Spe
   if (restatement.kind !== 'system' && typeof id === 'string') out.push({ what: `${restatement.kind} id`, value: id });
   if (parentRef && typeof parentRef.id === 'string' && parentRef.kind !== 'system') out.push({ what: `${parentRef.kind} it is written under`, value: parentRef.id });
   const group = (restatement.spec as { group?: unknown }).group;
-  if (restatement.kind === 'type' && typeof group === 'string' && group !== '') out.push({ what: 'type group', value: group });
+  if ((restatement.kind === 'type' || restatement.kind === 'component' || restatement.kind === 'subsystem') && typeof group === 'string' && group !== '') {
+    out.push({ what: `${restatement.kind} group`, value: group });
+  }
   return out;
+}
+
+/**
+ * writeSpec step 3 and the update gate: the group a component or subsystem
+ * names must be one the tree holds, holding the kind (components for a
+ * component, subsystems for a subsystem) and, for a component, homed in the
+ * component's own subsystem. Refused before any path is built; a group the
+ * stored spec already named and the delta leaves alone is not judged, so a
+ * spec naming a missing group stays repairable.
+ */
+/** Folder names the spec tree reserves, which a group's folder would collide with (compared without case). */
+const RESERVED_GROUP_IDS: ReadonlySet<string> = new Set(['types', 'components', 'interfaces', 'implementations', 'subsystems']);
+
+function refuseGroupMembership(kind: WritableSpecKind, spec: unknown, storedGroup?: string): void {
+  if (kind !== 'component' && kind !== 'subsystem') return;
+  const member = spec as { id?: string; group?: string; subsystem?: string };
+  if (member.group === undefined || member.group === '' || member.group === storedGroup) return;
+  const holds = kind === 'component' ? 'components' : 'subsystems';
+  const group = scanAllSpecs({ memberDepth: 0 }).groups.find((g) => g.id === member.group);
+  const head = `${kind} "${member.id}" names the group "${member.group}"`;
+  if (!group) throw new Error(`unknown-group: ${head}, which no group declares — define it first (sdd_add_group), or omit group. Nothing was written.`);
+  if ((group.holds ?? 'types') !== holds) {
+    throw new Error(`group-holds-mismatch: ${head}, which holds ${group.holds ?? 'types'}, not ${holds} — name a group holding ${holds}. Nothing was written.`);
+  }
+  if (kind === 'component' && (group.subsystem ?? '') !== (member.subsystem ?? '')) {
+    throw new Error(`group-holds-mismatch: ${head}, which is homed in ${group.subsystem ? `subsystem "${group.subsystem}"` : 'the system'}, not in the component's subsystem "${member.subsystem}" — a components group is homed in one subsystem. Nothing was written.`);
+  }
+  if (kind === 'subsystem' && group.subsystem !== undefined && group.subsystem !== '') {
+    throw new Error(`group-holds-mismatch: ${head}, which is homed in subsystem "${group.subsystem}" — a subsystems group is homed at the system. Nothing was written.`);
+  }
 }
 
 /** The create tool each kind is written by: the call a project-boundary refusal names. */

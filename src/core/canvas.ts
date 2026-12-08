@@ -620,7 +620,8 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
   const typeSpecs = loadTypeSpecs();
   // Step 7: the type group tree. A type naming a group no spec declares is drawn ungrouped
   // (the type-groups rule reports it); a broken or cyclic chain is cut where it breaks.
-  const groupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // The types view folds by the groups that hold types; groups of subsystems and components are not type groups and are left out here.
+  const groupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::') && (g.holds ?? 'types') === 'types');
   const knownGroups = new Set(groupSpecs.map((g) => g.id));
   const pathOfGroup = new Map(groupSpecs.map((g) => [g.id, groupChain(g, groupSpecs)] as const));
   // Usage trace: every interface method whose params/returns reference a type.

@@ -520,16 +520,21 @@ export interface RuleContext {
   implementations: ImplementationSpec[];
   types: TypeSpec[];
   /**
-   * The loaded type groups (the layout tree types sit in), each with its parent;
-   * read by the type-groups rule. Absent on a candidate run, which judges no layout.
+   * The loaded groups of every kind (types, subsystems, components), each with its holds, parent and reasoning;
+   * read by the groups rule. Absent on a candidate run, which judges no layout.
    */
   groups?: GroupSpec[];
   /**
    * The file each group and each grouped type was read from, by id: what the
-   * type-groups rule compares the folder chain with. Absent with groups.
+   * groups rule compares the folder chain with. Absent with groups.
    */
   groupFiles?: Record<string, string>;
   typeFiles?: Record<string, string>;
+  /** The file each grouped component, its contract, its implementation and each grouped subsystem was read from, by id. Absent with groups. */
+  componentFiles?: Record<string, string>;
+  interfaceFiles?: Record<string, string>;
+  implementationFiles?: Record<string, string>;
+  subsystemFiles?: Record<string, string>;
 
   rules?: RulesConfig;
   projectType: string;

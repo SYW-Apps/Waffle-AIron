@@ -86,8 +86,9 @@ export {
   // The upgrade report's reads.
   projectFamily,
   loadTypeSpecs,
-  // `wairon doctor --fix` moves a misplaced type group folder or grouped type file (TYPE_GROUP_MISPLACED).
+  // `wairon doctor --fix` moves a misplaced group folder or grouped member file (TYPE_GROUP_MISPLACED, GROUP_MISPLACED).
   loadGroupSpecs,
+  loadComponentSpecs,
   scanAllSpecs,
   // `wairon diagram --subsystem`, `--sequence` and `--all`: the scoped diagrams,
   // the whole set and its index, DiagramFile's page, and the subsystems a scope

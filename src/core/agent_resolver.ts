@@ -23,6 +23,8 @@ import {
   loadInterfaceSpecs,
   loadImplementationSpecs,
   loadTypeSpecs,
+  loadGroupSpecs,
+  groupChain,
   getSubsystemPath,
   getComponentPath,
   getInterfacePath,
@@ -35,7 +37,7 @@ import {
   // The practice selection with the entries the project's family passes down.
   practiceSelection,
 } from './specs.js';
-import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
+import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
 import { languageOfSourcePath } from '../models/code-model.js';
 import { implementsChain } from './rules/read-model.js';
@@ -724,6 +726,10 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   const abstractions = abstractionBrief(record);
   if (abstractions) instructions = `${instructions.trimEnd()}\n\n${abstractions.section}\n`;
 
+  // Step 19: the record's namespace, ahead of the project guidance.
+  const namespace = namespaceBrief(record);
+  if (namespace) instructions = `${instructions.trimEnd()}\n\n${namespace}\n`;
+
   // Fold the optional user-owned project guidance (.wai/agents/<agentId>.md,
   // read LIVE — an edit applies on the next call) under an attributed section,
   // so the user's delta stays legible AS a delta over the inferred brief.
@@ -1200,6 +1206,47 @@ function callerFindingLines(dep: ComponentSpec, interfaces: readonly InterfaceSp
   }
   if (out.length === 0) return out;
   return [`  Finding codes a call to \`${dep.id}\` may meet: handle the abstraction's own by code, and relay any other with its code and the message or work instruction it carries, never branching on which implementer raised it, so the caller keeps working when an implementer is added.`, ...out];
+}
+
+/**
+ * Step 19: the namespace the record's components sit in — each one's path through its subsystem's groups, the
+ * subsystem and its own groups, and why each group exists. A matching code folder is a hint, never enforced.
+ */
+function namespaceBrief(record: AgentRecord): string | null {
+  const comps = scopeComponents(record).filter((c) => !c.id.includes('::'));
+  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  if (comps.length === 0 || groups.length === 0) return null;
+  const byId = new Map(groups.map((g) => [g.id, g] as const));
+  const subsystems = new Map(loadSubsystemSpecs().map((s) => [s.id, s] as const));
+  const chainOf = (id: string | undefined): GroupSpec[] => {
+    const g = id === undefined ? undefined : byId.get(id);
+    return g === undefined ? [] : groupChain(g, groups).map((x) => byId.get(x)).filter((x): x is GroupSpec => x !== undefined);
+  };
+  const used = new Map<string, GroupSpec>();
+  const lines: string[] = [];
+  for (const comp of comps) {
+    const subGroups = chainOf(subsystems.get(comp.subsystem)?.group);
+    const compGroups = chainOf(comp.group);
+    if (subGroups.length === 0 && compGroups.length === 0) continue;
+    for (const g of [...subGroups, ...compGroups]) used.set(g.id, g);
+    const segments = [subGroups.map((g) => g.id).join('/'), comp.subsystem, [...compGroups.map((g) => g.id), comp.id].join('/')].filter((s) => s !== '');
+    lines.push(`- \`${segments.join(' > ')}\``);
+  }
+  if (lines.length === 0) return null;
+  const why = [...used.values()].map((g) => `- \`${g.id}\` (${g.name}): ${g.intent ?? 'no intent stated'} ${g.responsibility ?? ''}`.trimEnd());
+  return [
+    '## Namespace',
+    '',
+    'Where the components you implement sit (system groups / subsystem groups > subsystem > component groups / component):',
+    '',
+    ...lines,
+    '',
+    'Why each group exists:',
+    '',
+    ...why,
+    '',
+    'A code folder or module that matches a group is a hint, never enforced: code layout follows the language\'s conventions, and a group is a namespace with no functional effect, so no id, reference or import is derived from it.',
+  ].join('\n');
 }
 
 /** The code name of an abstraction's declared interface: the component id in PascalCase (a symbol names a method, never the interface). */

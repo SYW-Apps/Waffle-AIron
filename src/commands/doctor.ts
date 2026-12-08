@@ -41,10 +41,13 @@ import {
   projectFamily,
   loadTypeSpecs,
   loadGroupSpecs,
+  loadComponentSpecs,
+  loadSubsystemSpecs,
   scanAllSpecs,
 } from './adapters/core.js';
 import { pathExists, readFileOrNull, fromProjectRoot, getProjectRoot, isOutsideRoot, runWithProjectRoot, renamePath, ensureDir, ignoreWriteLock } from '../utils/fs.js';
 import { misplacedGroupFiles } from '../models/specs.js';
+import { holdsOf, misplacedGroupMembers } from '../models/specs.js';
 import { checkSkillFreshness, exportSddSkills } from './adapters/skills.js';
 import { reportPluginSkills } from './skills.js';
 // A configuration's enabled targets are the project_config type's own behaviour.
@@ -748,8 +751,9 @@ async function applyFixes(options: DoctorOptions, tally: Tally): Promise<void> {
   // spellings.
   repairProjectSpecs('');
 
-  // The type groups: a group folder or a grouped type's file outside the folder
-  // its parent chain or group names is moved there (TYPE_GROUP_MISPLACED).
+  // The groups: a group folder, or a grouped type's, component's, contract's,
+  // implementation's or subsystem's file outside the folder its parent chain or
+  // group names is moved there (TYPE_GROUP_MISPLACED, GROUP_MISPLACED).
   repairGroupPlacement('');
 
   // The members: the repairs above wrote this project only. Cascade into each
@@ -949,8 +953,9 @@ function repairProjectSpecs(who: string): void {
 }
 
 /**
- * Move every type group folder and grouped type file that sits outside the
- * folder its parent chain or group names (TYPE_GROUP_MISPLACED) to that folder.
+ * Move every group folder and grouped type, component, contract,
+ * implementation or subsystem file that sits outside the folder its parent
+ * chain or group names (TYPE_GROUP_MISPLACED, GROUP_MISPLACED) to that folder.
  * Shallowest groups first, so moving a parent carries its children along; a
  * group whose chain is broken, or whose destination is taken, is left for a
  * hand. Only file locations change: nothing resolves through a folder, so no
@@ -962,8 +967,24 @@ function repairGroupPlacement(who: string): void {
     const own = <T extends { id: string }>(spec: T): boolean => !spec.id.includes('::');
     const groups = loadGroupSpecs().filter(own);
     if (groups.length === 0) return;
-    const paths = scanAllSpecs().paths;
-    const misplaced = misplacedGroupFiles(groups, paths.group, paths.type, loadTypeSpecs().filter(own));
+    const scan = scanAllSpecs();
+    const paths = scan.paths;
+    const typeGroups = groups.filter((g) => holdsOf(g) === 'types');
+    const misplaced: Array<{ kind: string; id: string; file: string; expectedDir?: string; folder: boolean }> = [
+      ...misplacedGroupFiles(typeGroups, paths.group, paths.type, loadTypeSpecs().filter(own)).map((m) => ({ ...m, folder: m.kind === 'group' })),
+      ...misplacedGroupMembers({
+        groups,
+        groupFiles: paths.group,
+        subsystems: loadSubsystemSpecs().filter(own),
+        components: loadComponentSpecs().filter(own),
+        interfaces: scan.interfaces.filter(own),
+        implementations: scan.implementations.filter(own),
+        subsystemFiles: paths.subsystem,
+        componentFiles: paths.component,
+        interfaceFiles: paths.interface,
+        implementationFiles: paths.implementation,
+      }),
+    ];
     if (misplaced.length === 0) return;
     // Folders already renamed: a later path under one is remapped to where it went.
     const renamed: Array<[string, string]> = [];
@@ -978,34 +999,37 @@ function repairGroupPlacement(who: string): void {
       for (let g = groups.find((x) => x.id === id); g?.parent !== undefined && n < groups.length; g = groups.find((x) => x.id === g!.parent)) n++;
       return n;
     };
-    const ordered = [...misplaced].sort((a, b) => (a.kind === b.kind ? (a.kind === 'group' ? depth(a.id) - depth(b.id) : 0) : (a.kind === 'group' ? -1 : 1)));
+    // Groups first (shallowest first), then the folders of subsystems and components, then single files.
+    const rank = (m: { kind: string; folder: boolean }): number => (m.kind === 'group' ? 0 : m.folder ? 1 : 2);
+    const ordered = [...misplaced].sort((a, b) => (rank(a) !== rank(b) ? rank(a) - rank(b) : a.kind === 'group' ? depth(a.id) - depth(b.id) : 0));
     const moves: string[] = [];
     for (const m of ordered) {
       if (m.expectedDir === undefined) continue;
       // The folder it belongs in was computed from where its group or parent sat; if that moved first, so did this.
       const expected = remap(path.normalize(m.expectedDir));
-      if (m.kind === 'group') {
+      if (m.folder) {
+        // A group, a nested subsystem or a nested component: the whole folder moves (a component's contract and implementation travel in it).
         const from = path.dirname(remap(path.normalize(m.file)));
         if (from === expected || pathExists(expected)) continue;
         ensureDir(path.dirname(expected));
         renamePath(from, expected);
         renamed.push([from, expected]);
-        moves.push(`group ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), expected)}`);
+        moves.push(`${m.kind} ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), expected)}`);
       } else {
         const from = remap(path.normalize(m.file));
         const to = path.join(expected, path.basename(from));
         if (path.dirname(from) === expected || pathExists(to)) continue;
         ensureDir(expected);
         renamePath(from, to);
-        moves.push(`type ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), to)}`);
+        moves.push(`${m.kind} ${m.id}: ${path.relative(getProjectRoot(), from)} → ${path.relative(getProjectRoot(), to)}`);
       }
     }
     if (moves.length > 0) {
-      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} type group file(s) to the folder their parent chain names:`);
+      console.log(`  ${icon('ok')} ${at}Moved ${moves.length} group and grouped file(s) to the folder their group chain names:`);
       for (const move of moves) console.log(`      ${move}`);
     }
   } catch (e) {
-    console.log(`  ${icon('error')} ${at}Type-group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
+    console.log(`  ${icon('error')} ${at}Group placement repair failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

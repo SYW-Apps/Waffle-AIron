@@ -247,6 +247,10 @@ export interface BuildContextOptions {
   groups?: GroupSpec[];
   groupFiles?: Record<string, string>;
   typeFiles?: Record<string, string>;
+  componentFiles?: Record<string, string>;
+  interfaceFiles?: Record<string, string>;
+  implementationFiles?: Record<string, string>;
+  subsystemFiles?: Record<string, string>;
   rules?: RulesConfig;
   projectType: string;
   scopeSubsystem?: string;
@@ -1153,7 +1157,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     ...(family
       ? { projectLanguages: new Map(family.nodes.filter((n) => n.targetLanguage).map((n) => [n.namespace, normalizeLanguage(n.targetLanguage!)] as const)) }
       : {}),
-    ...(opts.groups ? { groups: opts.groups, groupFiles: opts.groupFiles ?? {}, typeFiles: opts.typeFiles ?? {} } : {}),
+    ...(opts.groups ? { groups: opts.groups, groupFiles: opts.groupFiles ?? {}, typeFiles: opts.typeFiles ?? {}, componentFiles: opts.componentFiles ?? {}, interfaceFiles: opts.interfaceFiles ?? {}, implementationFiles: opts.implementationFiles ?? {}, subsystemFiles: opts.subsystemFiles ?? {} } : {}),
     ...(opts.exportTables ? { exportTables: opts.exportTables } : {}),
     ...(opts.projectFamily ? { projectFamily: opts.projectFamily } : {}),
     ...(opts.exportUsages ? { exportUsages: opts.exportUsages } : {}),

@@ -291,6 +291,9 @@
                   "type": "string"
                 }
               },
+              "group": {
+                "type": "string"
+              },
               "ext": {
                 "type": "object",
                 "propertyNames": {
@@ -329,6 +332,9 @@
                 "type": "string"
               },
               "subsystem": {
+                "type": "string"
+              },
+              "group": {
                 "type": "string"
               },
               "stereotype": {
@@ -1553,7 +1559,7 @@
             "additionalProperties": {}
           }
         },
-        "typeGroups": {
+        "groups": {
           "type": "array",
           "items": {
             "type": "object",
@@ -1572,11 +1578,26 @@
               },
               "subsystem": {
                 "type": "string"
+              },
+              "holds": {
+                "type": "string",
+                "enum": [
+                  "types",
+                  "subsystems",
+                  "components"
+                ]
+              },
+              "intent": {
+                "type": "string"
+              },
+              "responsibility": {
+                "type": "string"
               }
             },
             "required": [
               "key",
-              "name"
+              "name",
+              "holds"
             ],
             "additionalProperties": {}
           }

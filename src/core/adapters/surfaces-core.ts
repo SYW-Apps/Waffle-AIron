@@ -12,7 +12,7 @@ export {
   loadComponentSpecs,
   loadInterfaceSpecs,
   loadTypeSpecs,
-  // The type group tree the design export carries as typeGroups.
+  // The group tree, of every kind, the design export carries as groups.
   loadGroupSpecs,
   computeStateId,
   // The resolved export table the projector flattens, and the configuration

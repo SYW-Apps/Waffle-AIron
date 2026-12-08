@@ -3703,7 +3703,7 @@ export function renameSpecId(kind: WritableSpecKind, id: string, newId: string, 
   // Steps 1-2: the kinds renamed here.
   if (kind !== 'interface' && kind !== 'implementation' && kind !== 'group') {
     const owner = kind === 'component' ? 'sdd_rename_component' : kind === 'type' ? 'sdd_rename_type' : 'no tool yet';
-    throw new WaironError(`invalid-kind: sdd_rename_spec renames a contract (kind interface), an implementation or a type group on its own; a ${kind} is renamed with ${owner}.`);
+    throw new WaironError(`invalid-kind: sdd_rename_spec renames a contract (kind interface), an implementation or a group (of any kind) on its own; a ${kind} is renamed with ${owner}.`);
   }
   if (kind === 'group') return renameGroupSpec(id, newId, dryRun);
   // Steps 3-5: the spec exists and is the bound project's own — refused with the
@@ -3768,7 +3768,7 @@ export function renameSpecId(kind: WritableSpecKind, id: string, newId: string, 
 export function moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: boolean, parent?: string): SpecMove {
   // Steps 1-2: the kinds that move between subsystems.
   if (kind !== 'component' && kind !== 'type' && kind !== 'group') {
-    throw new WaironError(`invalid-kind: sdd_move_spec moves a component, a type or a type group to another subsystem; a ${kind} ${kind === 'interface' || kind === 'implementation' ? 'follows its component (sdd_move_methods moves behaviour between components)' : 'does not move'}.`);
+    throw new WaironError(`invalid-kind: sdd_move_spec moves a component, a type or a group (of any kind) to another subsystem; a ${kind} ${kind === 'interface' || kind === 'implementation' ? 'follows its component (sdd_move_methods moves behaviour between components)' : 'does not move'}.`);
   }
   // Step 3: the bound project's own subsystems.
   const subsystems = loadSubsystemSpecs().filter((s) => !s.id.includes('::'));
@@ -3831,15 +3831,16 @@ function assertNoGitPartMove(kind: WritableSpecKind, id: string, target: string 
   );
 }
 
-/** The spec ids a group's folder carries along: its types and every group beneath it. */
-function groupMembers(id: string): { types: string[]; groups: string[] } {
+/** The spec ids a group's folder carries along: its members (types, components, subsystems) and every group beneath it. */
+function groupMembers(id: string): { types: string[]; components: string[]; subsystems: string[]; groups: string[] } {
   const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
   const below = groups.filter((g) => g.id !== id && groupChain(g, groups).includes(id)).map((g) => g.id);
   const inside = new Set([id, ...below]);
-  return { types: loadTypeSpecs().filter((t) => t.group !== undefined && inside.has(t.group)).map((t) => t.id), groups: below };
+  const named = <T extends { id: string; group?: string }>(specs: T[]): string[] => specs.filter((s) => s.group !== undefined && inside.has(s.group)).map((s) => s.id);
+  return { types: named(loadTypeSpecs()), components: named(loadComponentSpecs()), subsystems: named(loadSubsystemSpecs()), groups: below };
 }
 
-/** Rename a type group on its own: its folder, its types' group and its children's parent follow; no type id changes. */
+/** Rename a group on its own: its folder, its members' group and its children's parent follow; no member id changes. */
 function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRename {
   // The group exists and is the bound project's own.
   writeTarget<GroupSpec>('group', id, 'sdd_rename_spec', `sdd_rename_spec group ${localOf(id)} <new id>`, () => loadGroupSpec(id));
@@ -3850,10 +3851,12 @@ function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRen
   if (loadGroupSpecs().some((g) => g.id === newId)) throw new WaironError(`id-taken: a group already has the id "${newId}".`);
   const direct = [
     ...loadTypeSpecs().filter((t) => t.group === id).map((t) => t.id),
+    ...loadComponentSpecs().filter((c) => c.group === id).map((c) => c.id),
+    ...loadSubsystemSpecs().filter((s) => s.group === id).map((s) => s.id),
     ...loadGroupSpecs().filter((g) => g.parent === id).map((g) => g.id),
   ];
   const renamed: SpecRename[] = [{ kind: 'group', from: id, to: newId }];
-  // A dry run stops here: the group's types and child groups are the specs whose reference is rewritten.
+  // A dry run stops here: the group's members and child groups are the specs whose reference is rewritten.
   if (dryRun) return { kind: 'group', renamed, rewritten: direct, carried: [], keptPublicNames: [], dryRun: true };
   const done = renameGroup(id, newId);
   invalidateSpecCache();
@@ -3861,7 +3864,7 @@ function renameGroupSpec(id: string, newId: string, dryRun?: boolean): SpecIdRen
 }
 
 /**
- * Move a type group with its whole folder (its index, its types and the groups
+ * Move a group with its whole folder (its index, its members and the groups
  * beneath it) to another home or under another parent: ids never change, so no
  * reference is touched; the group's subsystem and parent are restated, and
  * every group beneath it takes the new home. Placement, not an edit: updatedAt
@@ -3872,18 +3875,30 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
   const group = writeTarget<GroupSpec>('group', id, 'sdd_move_spec', call, () => loadGroupSpec(id));
   const from = group.subsystem ?? '';
   const to = target ?? '';
+  // A components group is homed in one subsystem; a subsystems group sits at the system.
+  if (group.holds === 'components' && to === '') {
+    throw new WaironError(`invalid-subsystem: group "${id}" holds components, so it is homed in a subsystem — name the subsystem it moves to.`);
+  }
+  if (group.holds === 'subsystems' && to !== '') {
+    throw new WaironError(`invalid-subsystem: group "${id}" holds subsystems, which sit at the system — a subsystems group moves only under another parent.`);
+  }
+  // A components group never changes subsystem: its components would cross without the doctrine and
+  // boundary judgement a component move makes. Each crosses on its own (sdd_move_spec kind component).
+  if (group.holds === 'components' && to !== from) {
+    throw new WaironError(`group-home: group "${id}" holds components of "${from}", and a group move would carry them into "${to}" without judging their edges — move each component with sdd_move_spec kind component (it judges the doctrine and the boundary), then regroup it there. Nothing was written.`);
+  }
   const newParent = parent === undefined || parent === '' ? undefined : parent;
   if (to === from && (newParent ?? '') === (group.parent ?? '')) {
-    throw new WaironError(`same-subsystem: group "${id}" already lives ${from ? `in "${from}"` : 'in the shared types folder'}${group.parent ? ` under "${group.parent}"` : ' at the top'} — nothing to move.`);
+    throw new WaironError(`same-subsystem: group "${id}" already lives ${from ? `in "${from}"` : group.holds === 'subsystems' ? 'at the system' : 'in the shared types folder'}${group.parent ? ` under "${group.parent}"` : ' at the top'} — nothing to move.`);
   }
-  // The destination placement is judged as the type-groups rule judges it.
+  // The destination placement is judged as the groups rule judges it.
   const all = loadGroupSpecs().filter((g) => !g.id.includes('::'));
   const placed: GroupSpec = { ...group, subsystem: target, parent: newParent };
   if (target === undefined) delete (placed as { subsystem?: string }).subsystem;
   if (newParent === undefined) delete (placed as { parent?: string }).parent;
   const problem = groupPlacementProblem(placed, all);
   if (problem) throw new WaironError(`${problem.code}: ${problem.message}. Nothing was written.`);
-  const { types, groups } = groupMembers(id);
+  const { types, components, subsystems: memberSubsystems, groups } = groupMembers(id);
   const root = getProjectRoot();
   const shown = (file: string): string => toPosixPath(path.relative(root, file));
   const oldFile = getGroupPath(id);
@@ -3892,7 +3907,13 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
     id,
     from,
     to,
-    moved: [{ kind: 'group', id }, ...groups.map((g) => ({ kind: 'group' as const, id: g })), ...types.map((t) => ({ kind: 'type' as const, id: t }))],
+    moved: [
+      { kind: 'group', id },
+      ...groups.map((g) => ({ kind: 'group' as const, id: g })),
+      ...types.map((t) => ({ kind: 'type' as const, id: t })),
+      ...components.map((c) => ({ kind: 'component' as const, id: c })),
+      ...memberSubsystems.map((s) => ({ kind: 'subsystem' as const, id: s })),
+    ],
     rewritten: [],
     notices: [],
     references: [
@@ -3904,7 +3925,7 @@ function moveGroupSpec(id: string, target: string | undefined, parent: string | 
   const toRoot = homeRootOf(to);
   const rebased = rebaseNote('type', types, fromRoot, toRoot);
   report.references!.push(...rebased);
-  if (dryRun) return { ...report, files: [`${shown(oldFile)} → (${types.length} type${types.length === 1 ? '' : 's'} and ${groups.length} child group${groups.length === 1 ? '' : 's'} move with it)`], dryRun: true };
+  if (dryRun) return { ...report, files: [`${shown(oldFile)} → (${types.length + components.length + memberSubsystems.length} member${types.length + components.length + memberSubsystems.length === 1 ? '' : 's'} and ${groups.length} child group${groups.length === 1 ? '' : 's'} move with it)`], dryRun: true };
   // The folder moves with the group's restated placement; a move is placement, so updatedAt is kept.
   moveGroup(placed, to !== from ? groups : []);
   invalidateSpecCache();
@@ -4016,7 +4037,8 @@ function moveComponentSpec(id: string, target: string | undefined, subsystems: S
   // An owner before its members: the nested layout moves a pattern's folder with its members inside.
   for (const cid of movingIds) {
     const current = loadComponentSpec(cid);
-    if (current) saveComponentSpec({ ...current, subsystem: target });
+    // A group is homed in one subsystem: a component that leaves it leaves its group too.
+    if (current) saveComponentSpec({ ...current, subsystem: target, group: undefined });
     invalidateSpecCache();
   }
   // Between two homes the code paths of the moved implementations are re-expressed against the new root; the files stay.

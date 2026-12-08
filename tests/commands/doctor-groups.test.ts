@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { invalidateSpecCache, saveSystemSpec, saveGroupSpec, saveTypeSpec } from '../../src/core/specs.js';
+import { invalidateSpecCache, saveSystemSpec, saveSpec, saveGroupSpec, saveTypeSpec, scanAllSpecs } from '../../src/core/specs.js';
 import { writeYamlFile } from '../../src/utils/yaml.js';
 import { validateProject } from '../../src/core/validation.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
@@ -75,7 +75,7 @@ describe('doctor --fix repairs type group placement', () => {
     expect(fs.readFileSync(path.join(types, 'platform', 'runtime', 'heap.yaml'), 'utf8')).toBe(before);
     invalidateSpecCache();
     expect(misplaced()).toEqual([]);
-    expect((console.log as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/Moved 2 type group file\(s\)/);
+    expect((console.log as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/Moved 2 group and grouped file\(s\)/);
   });
 
   it('leaves a group with an unknown parent where it is', async () => {
@@ -118,6 +118,36 @@ describe('doctor --fix repairs type group placement', () => {
     expect(fs.readFileSync(path.join(types, 'runtime-compiler', 'bytecode.yaml'), 'utf8')).toBe(before);
     invalidateSpecCache();
     expect(misplaced()).toEqual([]);
+  });
+
+  it('moves a component folder, and a subsystem folder, into the folder of their groups (GROUP_MISPLACED)', async () => {
+    const REASON = { intent: 'These members belong apart from the rest because they change together.', responsibility: 'Holds exactly the members that serve that one purpose, and nothing else.' };
+    saveGroupSpec({ kind: 'group', id: 'finance', name: 'finance', holds: 'subsystems', ...REASON, createdAt: now, updatedAt: now } as any);
+    saveSpec('subsystem', { id: 'ledger', name: 'ledger', description: 'd', parentSystem: 'contracts', publicInterfaces: [], group: 'finance', status: 'draft', createdAt: now, updatedAt: now } as any);
+    saveGroupSpec({ kind: 'group', id: 'posting', name: 'posting', holds: 'components', subsystem: 'ledger', ...REASON, createdAt: now, updatedAt: now } as any);
+    saveSpec('component', { id: 'ledger-store', name: 'ledger-store', description: 'd', subsystem: 'ledger', group: 'posting', componentType: 'Store', owns: [], dependsOn: [], status: 'draft', createdAt: now, updatedAt: now } as any);
+    invalidateSpecCache();
+    const paths = scanAllSpecs().paths;
+    const compFolder = path.dirname(paths.component['ledger-store']);
+    // A hand reorganization: the component folder lifted out of its group, the subsystem folder out of its group.
+    fs.renameSync(compFolder, path.join(path.dirname(path.dirname(compFolder)), 'ledger-store'));
+    const subFolder = path.dirname(scanAllSpecs().paths.subsystem['ledger']);
+    invalidateSpecCache();
+    fs.renameSync(subFolder, path.join(path.dirname(path.dirname(subFolder)), 'ledger'));
+    invalidateSpecCache();
+    const misplacedMembers = (): string[] => validateProject().issues.filter((i) => i.code === 'GROUP_MISPLACED').map((i) => i.specId ?? '');
+    expect(misplacedMembers()).toEqual(expect.arrayContaining(['ledger']));
+
+    process.chdir(rootDir);
+    setProjectRoot(rootDir);
+    invalidateSpecCache();
+    await runDoctor({ fix: true, yes: true });
+
+    invalidateSpecCache();
+    expect(misplacedMembers()).toEqual([]);
+    const after = scanAllSpecs().paths;
+    expect(path.dirname(after.subsystem['ledger']).endsWith(path.join('finance', 'ledger'))).toBe(true);
+    expect(path.dirname(after.component['ledger-store']).endsWith(path.join('posting', 'ledger-store'))).toBe(true);
   });
 
   it('says a hand move is needed, not doctor, when the destination is taken', () => {

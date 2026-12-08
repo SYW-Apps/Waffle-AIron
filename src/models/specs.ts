@@ -507,6 +507,8 @@ export const SubsystemSpecSchema = z.object({
   id: SpecIdSchema,
   name: DisplayNameSchema,
   description: z.string(),
+  /** The subsystems group (group_spec) this subsystem sits in; its folder lives in the group's folder. */
+  group: z.string().optional(),
   parentSystem: z.string(), // References L0 System Name or file
   publicInterfaces: z.array(PublicInterfaceSchema).default([]),
   /** Declared init/shutdown flow roots (see LifecycleEntrypointSchema). */
@@ -776,6 +778,8 @@ export const ComponentSpecSchema = z.object({
   name: DisplayNameSchema,
   description: z.string(),
   subsystem: z.string(), // References L1 Subsystem id
+  /** The components group (group_spec) this component sits in; its files live in the group's folder. */
+  group: z.string().optional(),
   componentType: ComponentTypeSchema,
   /** Member block ids privately owned by this component (patterns only; one hop). */
   owns: z.array(z.string()).default([]),
@@ -2065,7 +2069,7 @@ export const DESIGN_VIEW_FIELDS = {
     linkage: ['externalLinks', 'createdAt', 'updatedAt'],
     readiness: ['status'],
     design: [
-      'id', 'name', 'description', 'subsystem', 'componentType', 'owns', 'dependsOn', 'transport', 'abi', 'invokedBy',
+      'id', 'name', 'description', 'subsystem', 'group', 'componentType', 'owns', 'dependsOn', 'transport', 'abi', 'invokedBy',
       'basePath', 'auth', 'dispatch', 'durability', 'dependencyClass', 'emits', 'subscribesTo', 'patterns', 'variant',
       'abstract', 'previousIds', 'lint', 'ext',
     ],
@@ -2074,7 +2078,7 @@ export const DESIGN_VIEW_FIELDS = {
     linkage: ['createdAt', 'updatedAt'],
     readiness: ['status'],
     design: [
-      'id', 'name', 'description', 'parentSystem', 'publicInterfaces', 'lifecycle', 'profile', 'projectPath',
+      'id', 'name', 'description', 'group', 'parentSystem', 'publicInterfaces', 'lifecycle', 'profile', 'projectPath',
       'targetLanguage', 'trustedLinks', 'designDepth', 'lint', 'ext',
     ],
   },
@@ -2879,14 +2883,24 @@ export const NamedOpenApiSpecSchema = z.object({
 });
 export type NamedOpenApiSpec = z.infer<typeof NamedOpenApiSpecSchema>;
 
+/** What a group holds: one kind per group, so a member's files and its group's folder sit in one place. */
+export const GroupMemberKindSchema = z.enum(['types', 'subsystems', 'components']);
+export type GroupMemberKind = z.infer<typeof GroupMemberKindSchema>;
+
 export const GroupSpecSchema = z.object({
   kind: z.literal('group'),
   id: SpecIdSchema,
   name: z.string(),
   description: z.string().optional(),
+  /** What the group holds; absent means types. */
+  holds: GroupMemberKindSchema.optional(),
+  /** Why the segment exists (the groups rule requires it, 40 characters or more). */
+  intent: z.string().optional(),
+  /** What the group holds together (the groups rule requires it, 40 characters or more). */
+  responsibility: z.string().optional(),
   /** The group this one sits under (the groups form a tree); absent for a top-level group. Same home as this group. */
   parent: SpecIdSchema.optional(),
-  /** The subsystem whose types folder homes the group; absent for the shared types folder. */
+  /** The home: the subsystem holding the group (its types folder, or the components it groups); absent for a group homed at the system. */
   subsystem: z.string().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -2983,7 +2997,7 @@ export interface GroupPlacementProblem {
   message: string;
 }
 
-const homeLabel = (home: string): string => (home === '' ? 'the shared types folder' : `subsystem "${home}"`);
+const homeLabel = (home: string, holds: GroupMemberKind | undefined): string => (home === '' ? (holds === 'subsystems' ? 'the system' : 'the shared types folder') : `subsystem "${home}"`);
 
 /**
  * Whether a group may sit where it says it sits: its parent exists, shares its
@@ -2991,7 +3005,7 @@ const homeLabel = (home: string): string => (home === '' ? 'the shared types fol
  * the authoring gate and a group move share. Pure over the groups handed in
  * (the candidate replaces a stored group of its id).
  */
-export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'>, all: readonly GroupSpec[]): GroupPlacementProblem | null {
+export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent' | 'subsystem'> & { holds?: GroupMemberKind }, all: readonly GroupSpec[]): GroupPlacementProblem | null {
   if (candidate.parent === undefined || candidate.parent === '') return null;
   const others = all.filter((g) => g.id !== candidate.id);
   const self = { ...candidate, kind: 'group', name: candidate.id, createdAt: '', updatedAt: '' } as GroupSpec;
@@ -3007,7 +3021,10 @@ export function groupPlacementProblem(candidate: Pick<GroupSpec, 'id' | 'parent'
     return { code: 'GROUP_CYCLE', message: `group "${candidate.id}" would sit under its own descendant "${candidate.parent}" (${loop.join(' > ')}) — the parent chain must end at a top-level group` };
   }
   if ((parent.subsystem ?? '') !== (candidate.subsystem ?? '')) {
-    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" lives in ${homeLabel(candidate.subsystem ?? '')} but its parent "${parent.id}" lives in ${homeLabel(parent.subsystem ?? '')} — a group and its parent share one home; move one of the two` };
+    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" lives in ${homeLabel(candidate.subsystem ?? '', candidate.holds)} but its parent "${parent.id}" lives in ${homeLabel(parent.subsystem ?? '', parent.holds)} — a group and its parent share one home; move one of the two` };
+  }
+  if ((parent.holds ?? 'types') !== (candidate.holds ?? 'types')) {
+    return { code: 'GROUP_PARENT_CROSS_HOME', message: `group "${candidate.id}" holds ${candidate.holds ?? 'types'} but its parent "${parent.id}" holds ${parent.holds ?? 'types'} — a group and its parent hold the same kind` };
   }
   return null;
 }
@@ -3124,6 +3141,7 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
   const subsystems = ids('subsystem');
   const components = ids('component');
   const interfaces = ids('interface');
+  const groups = ids('group');
   const targetTypes = index.types.filter((t) => inTargets('type', t.id));
   const out: SpecReference[] = [];
   const holder = (kind: SpecRef['kind'], id: string): ReferenceNote => (position, target) => { out.push({ kind, id, position, target }); };
@@ -3161,11 +3179,13 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
     published(note, sub.publicInterfaces as unknown as ReadonlyArray<Record<string, unknown>>, sub.id);
     for (const entry of sub.lifecycle ?? []) component(note, 'lifecycle', entry.component);
     for (const link of sub.trustedLinks ?? []) if (subsystems.has(link.subsystem)) note('trustedLinks', { kind: 'subsystem', id: link.subsystem });
+    if (sub.group !== undefined && groups.has(sub.group)) note('group', { kind: 'group', id: sub.group });
   }
   for (const comp of index.components) {
     if (inTargets('component', comp.id)) continue;
     const note = holder('component', comp.id);
     if (subsystems.has(comp.subsystem)) note('subsystem', { kind: 'subsystem', id: comp.subsystem });
+    if (comp.group !== undefined && groups.has(comp.group)) note('group', { kind: 'group', id: comp.group });
     for (const ref of comp.owns ?? []) component(note, 'owns', ref);
     for (const ref of comp.dependsOn ?? []) component(note, 'dependsOn', ref);
     for (const binding of comp.dispatch ?? []) component(note, 'dispatch', binding.component);
@@ -3192,8 +3212,7 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
       for (const entry of method.calls ?? []) component(note, `methods.${method.name}.calls`, parseDeclaredCall(entry)?.compId);
     }
   }
-  // A type naming a target group, and a child group naming one as its parent.
-  const groups = ids('group');
+  // A type, component or subsystem naming a target group, and a child group naming one as its parent.
   for (const g of index.groups ?? []) {
     if (inTargets('group', g.id)) continue;
     if (g.parent !== undefined && groups.has(g.parent)) holder('group', g.id)('parent', { kind: 'group', id: g.parent });
@@ -3263,4 +3282,179 @@ export function specIndexMethodReferences(index: SpecTreeIndex, component: strin
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// group-layout — where the files of a group's members belong. Pure over the
+// groups, members and file paths handed in: the groups rule reports what it
+// finds (GROUP_MISPLACED) and `wairon doctor --fix` moves what it names.
+//
+// A group holds one kind. Beside a group's `.index.yaml`:
+//  - subsystems (homed at the system): nested, each member's folder
+//    <chain>/<id>/.index.yaml; flat, <chain>/<id>.yaml.
+//  - components (homed in one subsystem): nested, each member's folder
+//    <chain>/<id>/ holds the component, contract and implementation; flat,
+//    components/<chain>/<id>.yaml, with the contract at
+//    interfaces/<chain>/<id>.yaml and the implementation at
+//    implementations/<chain>/<id>.yaml.
+// A member owned by a pattern nests in its owner's folder and is not judged.
+// (The groups that hold types are judged by misplacedGroupFiles.)
+// ---------------------------------------------------------------------------
+
+export type MisplacedMemberKind = 'group' | 'component' | 'contract' | 'implementation' | 'subsystem';
+
+/** One group, subsystem, component, contract or implementation file outside the folder its group names. */
+export interface MisplacedGroupMember {
+  kind: MisplacedMemberKind;
+  id: string;
+  /** The file as it sits (for a nested member, its index file). */
+  file: string;
+  /** The folder it belongs in; absent when it cannot be named. */
+  expectedDir?: string;
+  /** True when the whole folder of the file moves to expectedDir (a group, a nested subsystem or component), false when only the file moves into it. */
+  folder: boolean;
+  /** What is off, in a sentence for a finding. */
+  reason: string;
+}
+
+/** What the layout judgement reads: the groups and members, and the file each was read from. */
+export interface GroupLayoutInput {
+  groups: readonly GroupSpec[];
+  groupFiles: Readonly<Record<string, string>>;
+  subsystems: ReadonlyArray<Pick<SubsystemSpec, 'id' | 'group'>>;
+  components: ReadonlyArray<Pick<ComponentSpec, 'id' | 'group' | 'subsystem' | 'owns'>>;
+  interfaces: ReadonlyArray<Pick<InterfaceSpec, 'id' | 'component'>>;
+  implementations: ReadonlyArray<Pick<ImplementationSpec, 'id' | 'contract'>>;
+  subsystemFiles: Readonly<Record<string, string>>;
+  componentFiles: Readonly<Record<string, string>>;
+  interfaceFiles: Readonly<Record<string, string>>;
+  implementationFiles: Readonly<Record<string, string>>;
+}
+
+const same = (a: string, b: string): boolean => slashes(a).toLowerCase() === slashes(b).toLowerCase();
+
+/** What a group holds (types when absent). */
+export const holdsOf = (g: Pick<GroupSpec, 'holds'>): 'types' | 'subsystems' | 'components' => g.holds ?? 'types';
+
+const leadsBack = (g: GroupSpec, all: readonly GroupSpec[]): boolean => {
+  const seen = new Set<string>();
+  let at = g.parent;
+  while (at !== undefined && !seen.has(at)) {
+    if (at === g.id) return true;
+    seen.add(at);
+    at = all.find((x) => x.id === at)?.parent;
+  }
+  return false;
+};
+
+/** The ids from the top-level group down to `g` through `all`; a break or a cycle ends the walk. */
+function chainIds(g: GroupSpec, all: readonly GroupSpec[]): string[] {
+  const chain = [g.id];
+  let at = g;
+  while (at.parent !== undefined) {
+    const up = all.find((x) => x.id === at.parent);
+    if (!up || chain.includes(up.id)) break;
+    chain.unshift(up.id);
+    at = up;
+  }
+  return chain;
+}
+
+/** The folder `levels` above `dir`. */
+const up = (dir: string, levels: number): string => { let d = dir; for (let i = 0; i < levels; i++) d = dirOf(d); return d; };
+
+/**
+ * The files of groups holding subsystems or components, and of their members,
+ * that sit outside the folder their group chain names. A group whose chain is
+ * broken or cyclic is not compared: its errors are reported elsewhere.
+ */
+export function misplacedGroupMembers(input: GroupLayoutInput): MisplacedGroupMember[] {
+  const out: MisplacedGroupMember[] = [];
+  const groups = input.groups.filter((g) => holdsOf(g) !== 'types');
+  const sound = new Map<string, GroupSpec>();
+  for (const g of groups) {
+    if (input.groupFiles[g.id] === undefined || leadsBack(g, input.groups)) continue;
+    if (g.parent !== undefined && !input.groups.some((p) => p.id === g.parent)) continue;
+    sound.set(g.id, g);
+  }
+  judgeGroups(input, sound, out);
+  judgeSubsystems(input, sound, out);
+  judgeComponents(input, sound, out);
+  return out;
+}
+
+function judgeGroups(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  for (const g of sound.values()) {
+    const file = input.groupFiles[g.id];
+    const folder = dirOf(file);
+    const holds = holdsOf(g);
+    const parentFile = g.parent !== undefined ? input.groupFiles[g.parent] : undefined;
+    const container = dirOf(folder);
+    if (parentFile !== undefined) {
+      const wanted = `${dirOf(parentFile)}/${g.id}`;
+      if (!same(folder, wanted)) out.push({ kind: 'group', id: g.id, file, expectedDir: wanted, folder: true, reason: `group "${g.id}" sits in ${folder}, not inside its parent "${g.parent}" (${dirOf(parentFile)})` });
+      continue;
+    }
+    const nestedHome = holds === 'components' && g.subsystem !== undefined ? input.subsystemFiles[g.subsystem] : undefined;
+    const homeFolder = nestedHome !== undefined && baseOf(nestedHome) === '.index.yaml' ? dirOf(nestedHome) : undefined;
+    const containerOk = holds === 'subsystems'
+      ? ['specs', 'subsystems'].includes(baseOf(container))
+      : baseOf(container) === 'components' || (homeFolder !== undefined && same(container, homeFolder));
+    if (!containerOk) {
+      out.push({
+        kind: 'group', id: g.id, file, folder: true,
+        ...(homeFolder !== undefined ? { expectedDir: `${homeFolder}/${g.id}` } : {}),
+        reason: `top-level group "${g.id}" sits in ${folder}, not directly in ${holds === 'subsystems' ? 'the system\'s specs folder' : 'its subsystem\'s folder or the components folder'}`,
+      });
+    } else if (baseOf(folder) !== g.id) {
+      out.push({ kind: 'group', id: g.id, file, expectedDir: `${container}/${g.id}`, folder: true, reason: `group "${g.id}" sits in a folder named "${baseOf(folder)}", not "${g.id}"` });
+    }
+  }
+}
+
+function judgeSubsystems(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  for (const s of input.subsystems) {
+    const g = s.group === undefined ? undefined : sound.get(s.group);
+    const file = input.subsystemFiles[s.id];
+    if (g === undefined || holdsOf(g) !== 'subsystems' || file === undefined) continue;
+    const groupFolder = dirOf(input.groupFiles[g.id]);
+    if (baseOf(file) === '.index.yaml') {
+      const wanted = `${groupFolder}/${s.id}`;
+      if (!same(dirOf(file), wanted)) out.push({ kind: 'subsystem', id: s.id, file, expectedDir: wanted, folder: true, reason: `subsystem "${s.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${wanted})` });
+    } else if (!same(dirOf(file), groupFolder)) {
+      out.push({ kind: 'subsystem', id: s.id, file, expectedDir: groupFolder, folder: false, reason: `subsystem "${s.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${groupFolder})` });
+    }
+  }
+}
+
+function judgeComponents(input: GroupLayoutInput, sound: Map<string, GroupSpec>, out: MisplacedGroupMember[]): void {
+  const owned = new Set(input.components.flatMap((c) => c.owns ?? []));
+  for (const c of input.components) {
+    const g = c.group === undefined ? undefined : sound.get(c.group);
+    const file = input.componentFiles[c.id];
+    if (g === undefined || holdsOf(g) !== 'components' || (g.subsystem ?? '') !== c.subsystem || file === undefined || owned.has(c.id) || c.id.includes('::')) continue;
+    const chain = chainIds(g, input.groups);
+    const groupFolder = dirOf(input.groupFiles[g.id]);
+    if (baseOf(file) === '.index.yaml') {
+      // Nested: the contract and implementation travel with the folder.
+      const wanted = `${groupFolder}/${c.id}`;
+      if (!same(dirOf(file), wanted)) out.push({ kind: 'component', id: c.id, file, expectedDir: wanted, folder: true, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${wanted})` });
+      continue;
+    }
+    if (!same(dirOf(file), groupFolder)) out.push({ kind: 'component', id: c.id, file, expectedDir: groupFolder, folder: false, reason: `component "${c.id}" sits in ${dirOf(file)}, not in the folder of its group "${g.id}" (${groupFolder})` });
+    // The contract and implementation folders mirror the components folder the chain sits under.
+    const componentsRoot = up(groupFolder, chain.length);
+    if (baseOf(componentsRoot) !== 'components') continue;
+    const sibling = (name: string): string => `${dirOf(componentsRoot)}/${name}/${chain.join('/')}`;
+    for (const i of input.interfaces.filter((x) => x.component === c.id)) {
+      const f = input.interfaceFiles[i.id];
+      const wanted = sibling('interfaces');
+      if (f !== undefined && baseOf(f) !== '.interface.yaml' && !same(dirOf(f), wanted)) out.push({ kind: 'contract', id: i.id, file: f, expectedDir: wanted, folder: false, reason: `contract "${i.id}" sits in ${dirOf(f)}, not in the folder of its component's group "${g.id}" (${wanted})` });
+      for (const m of input.implementations.filter((x) => x.contract === i.id)) {
+        const mf = input.implementationFiles[m.id];
+        const mwanted = sibling('implementations');
+        if (mf !== undefined && baseOf(mf) !== '.implementation.yaml' && !same(dirOf(mf), mwanted)) out.push({ kind: 'implementation', id: m.id, file: mf, expectedDir: mwanted, folder: false, reason: `implementation "${m.id}" sits in ${dirOf(mf)}, not in the folder of its component's group "${g.id}" (${mwanted})` });
+      }
+    }
+  }
 }
