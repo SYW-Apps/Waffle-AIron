@@ -392,6 +392,8 @@ const UNKNOWN_KEY_HINTS: Readonly<Record<string, string>> = {
   'implementation.technologies': 'wairon 7 retired `technologies`: an implementation declares `reaches`, catalogue entry ids, and each external system is described once in the catalogue (.wai/catalogue). Run `wairon doctor --fix` to rewrite it.',
   'implementation.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
   'implementation.methods.detail': 'wairon 7 retired the narrative `detail` dial: how deep a method is designed is read from what is written (steps or declared calls bind, neither is open). Run `wairon doctor --fix` to drop it.',
+  'type.status': 'A type carries no lifecycle status: its readiness follows its subsystem\'s.',
+  'type.methods.effect': 'A type method is pure by definition and declares no effect.',
   'implementation.symbol': 'A symbol names the code realizing ONE contract method: set it on that method (`methods[].symbol`).',
 };
 

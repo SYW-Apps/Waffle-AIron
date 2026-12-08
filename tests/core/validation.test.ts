@@ -2064,6 +2064,8 @@ updatedAt: '2026-06-10T22:00:00Z'
       expect(unusedTypeIssue).toBeDefined();
       expect(unusedTypeIssue!.severity).toBe('warning');
       expect(unusedTypeIssue!.message).toContain('unused-type');
+      expect(unusedTypeIssue!.message).toContain('publicInterfaces with a typeDef entry');
+      expect(unusedTypeIssue!.message).toContain('subsystem field');
 
       const usedTypeIssue = res.issues.find(i => i.code === 'UNUSED_TYPE' && i.specId === 'used-type');
       expect(usedTypeIssue).toBeUndefined();

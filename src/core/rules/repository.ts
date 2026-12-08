@@ -106,6 +106,7 @@ import { methodRealizationRule } from './conformance/method-realization.js';
 import { findingRealizationRule } from './conformance/finding-realization.js';
 import { callConformanceRule } from './conformance/call-conformance.js';
 import { hiddenStateRule } from './conformance/hidden-state.js';
+import { colocationRule } from './conformance/colocation.js';
 import { dependencyConformanceRule } from './conformance/dependency-conformance.js';
 import { portalImportsRule } from './conformance/portal-imports.js';
 import { integrationSimDeclarationRule } from './conformance/integration-sim-declaration.js';
@@ -352,6 +353,8 @@ export const SDD_RULES: SddRule[] = [
   callConformanceRule,
   // The fields-vs-Store criterion: mutable module state in logic-only files.
   hiddenStateRule,
+  // The N:1 shortcut's limit: a guest sharing a file whose method grows logic.
+  colocationRule,
   dependencyConformanceRule,
   // Where a declared crossing LANDS: on the target subsystem's portal file.
   portalImportsRule,

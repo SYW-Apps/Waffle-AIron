@@ -714,6 +714,11 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   const packGuidance = packBriefSections(record, config.projectType ?? null, practiceSelection() ?? undefined, sessionPractices ?? []);
   if (packGuidance) instructions = `${instructions.trimEnd()}\n\n${packGuidance}\n`;
 
+  // Step colocationBrief: the files this record's components share with other
+  // modules, and the rules for sharing, ahead of the project guidance.
+  const colocation = colocationBrief(record);
+  if (colocation) instructions = `${instructions.trimEnd()}\n\n${colocation}\n`;
+
   // Step abstractionBrief: what the abstractions this record's components take
   // part in ask of its code, ahead of the project guidance.
   const abstractions = abstractionBrief(record);
@@ -1280,6 +1285,46 @@ function abstractionBrief(record: AgentRecord): { section: string; readPaths: st
   }
   if (lines.length === 0) return null;
   return { section: `## Abstractions\n\n${lines.join('\n')}`, readPaths: [...new Set(readPaths)] };
+}
+
+/**
+ * The '## Shared source files' section: each file the record's implementations
+ * name that implementations of another module of the project name too (a
+ * pattern and the members it owns are one module, so a Repository's own file is
+ * not shared), with the rules for living in it. Null when no file is shared.
+ */
+function colocationBrief(record: AgentRecord): string | null {
+  const own = scopeComponents(record);
+  if (own.length === 0) return null;
+  const components = loadComponentSpecs().filter((c) => !c.id.includes('::'));
+  const ownerOf = new Map<string, string>();
+  for (const component of components) for (const member of component.owns ?? []) if (!ownerOf.has(member)) ownerOf.set(member, component.id);
+  const moduleOf = (id: string): string => ownerOf.get(id) ?? id;
+  const interfaces = loadInterfaceSpecs();
+  const componentOfContract = new Map(interfaces.map((i) => [i.id, i.component]));
+  const ownIds = new Set(own.map((c) => c.id));
+  const ownModules = new Set(own.map((c) => moduleOf(c.id)));
+  const sharers = new Map<string, Set<string>>();
+  const named = new Map<string, Set<string>>();
+  for (const impl of loadImplementationSpecs()) {
+    const componentId = componentOfContract.get(impl.contract);
+    if (!componentId) continue;
+    for (const file of implementationSourceFiles(impl)) {
+      const key = file.replace(/\\/g, '/');
+      const ids = named.get(key) ?? new Set<string>();
+      ids.add(componentId);
+      named.set(key, ids);
+    }
+  }
+  for (const [file, ids] of named) {
+    if (![...ids].some((id) => ownIds.has(id))) continue;
+    const others = [...ids].filter((id) => !ownModules.has(moduleOf(id))).sort();
+    if (others.length > 0) sharers.set(file, new Set(others));
+  }
+  if (sharers.size === 0) return null;
+  const lines = [...sharers].sort(([a], [b]) => a.localeCompare(b))
+    .map(([file, others]) => `- \`${file}\`, shared with ${[...others].map((id) => `\`${id}\``).join(', ')}`);
+  return `## Shared source files\n\n${lines.join('\n')}\n\nSharing a file is a decision the design took. Keep each component's functions apart; a call from one to the other is the narrated step it is (\`UNDECLARED_COLOCATED_CALL\` otherwise), and the smaller one holds no state of its own. When a component outgrows a shared file (\`COLOCATION_OUTGROWN\`), report it: moving it to its own file is the design's call, never done in passing.`;
 }
 
 /** Whether any implementation of the record's components names a code file at all. */
