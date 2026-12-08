@@ -507,7 +507,7 @@ export function reviewProject(cfg: HostConfig, credential: string | null, projec
     const readiness = hostCore.lockReadiness(stateId, undefined, root, settings);
     // Steps 10-12: the components those changes touch.
     const diff = changed.diff;
-    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed]) : [];
+    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))]) : [];
     // Step 13: a member is a record of its own, so no member is named.
     return { member: null, changed, changedComponents, readiness };
   });

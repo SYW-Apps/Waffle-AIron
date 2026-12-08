@@ -1,5 +1,6 @@
 import { ComponentSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
+import { dispatchBindingsOf } from '../narrative-graph-projector.js';
 
 // ---------------------------------------------------------------------------
 // Prose-claim linter — durability/side-effect phrases whose step graph has no
@@ -69,9 +70,10 @@ export const proseClaimRule: SddRule = {
           const target = ctx.componentMap.get(step.targetComponent);
           if (target && DATA_STEREOTYPES.has(target.componentType)) return true;
           // A dispatch resolves to its bound server.
-          const binding = target?.dispatch?.find(b => b.capability === step.capability);
-          const server = binding ? ctx.componentMap.get(binding.component) : undefined;
-          return server ? DATA_STEREOTYPES.has(server.componentType) : false;
+          return dispatchBindingsOf(target?.dispatch, step.capability).some(binding => {
+            const server = ctx.componentMap.get(binding.component);
+            return server ? DATA_STEREOTYPES.has(server.componentType) : false;
+          });
         });
 
         // Steps: a LOCAL step claiming persistence in a narrative with no

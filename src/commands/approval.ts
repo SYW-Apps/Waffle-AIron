@@ -10,6 +10,7 @@ import {
   lockReadiness,
   fieldLines,
 } from './adapters/core.js';
+import { describeMovedAndChanged } from './lock.js';
 import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
 
 // ---------------------------------------------------------------------------
@@ -94,9 +95,10 @@ export async function runReview(action?: string): Promise<void> {
   } else {
     logger.info(`Since the ${since.baseline} ${since.since}:`);
     const diff = since.diff;
-    if (diff.added.length + diff.changed.length + diff.removed.length === 0) logger.info('  no spec has changed.');
+    if (diff.added.length + diff.changed.length + diff.removed.length + diff.movedAndChanged.length === 0) logger.info('  no spec has changed.');
     printKind('+', diff.added);
     printKind('~', diff.changed, since);
+    printKind('~', diff.movedAndChanged.map(describeMovedAndChanged));
     printKind('-', diff.removed);
   }
   logger.blank();

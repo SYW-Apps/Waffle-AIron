@@ -1,5 +1,5 @@
 import { parseDeclaredCall } from '../../models/index.js';
-import type { NarrativeStep } from '../../models/index.js';
+import type { DispatchBinding, NarrativeStep } from '../../models/index.js';
 import type { RuleContext } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -65,6 +65,19 @@ export interface NarrativeEdge {
 // so '::' cannot separate component from method.
 const methodKey = (compId: string, methodName: string): string => `${compId}#${methodName}`;
 
+/** The capability of a dispatch step that routes the matched verb through the Portal's whole table. */
+export const WHOLE_TABLE_CAPABILITY = '*';
+
+/**
+ * The bindings of a Portal's dispatch table a dispatch step reaches: the ONE
+ * binding whose capability equals a named capability, or EVERY binding for the
+ * capability "*". Empty when the table has no matching binding.
+ */
+export function dispatchBindingsOf(table: readonly DispatchBinding[] | undefined, capability: string | undefined): DispatchBinding[] {
+  if (!table || capability === undefined) return [];
+  return capability === WHOLE_TABLE_CAPABILITY ? [...table] : table.filter(b => b.capability === capability);
+}
+
 /**
  * Which reachability edges ONE narrative step contributes. `call` steps and
  * `register` handoffs name their target directly; a `dispatch` step reaches the
@@ -92,9 +105,8 @@ export function stepEdges(
   if (step.type === 'dispatch' && step.targetComponent) {
     const edges: NarrativeEdge[] = [{ compId: step.targetComponent }];
     const portal = ctx.componentMap.get(step.targetComponent);
-    const binding = portal?.dispatch?.find(b => b.capability === step.capability);
-    if (binding && ctx.componentMap.has(binding.component)) {
-      edges.push({ compId: binding.component, methodName: binding.method });
+    for (const binding of dispatchBindingsOf(portal?.dispatch, step.capability)) {
+      if (ctx.componentMap.has(binding.component)) edges.push({ compId: binding.component, methodName: binding.method });
     }
     return edges;
   }

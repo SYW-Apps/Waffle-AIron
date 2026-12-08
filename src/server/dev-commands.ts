@@ -233,7 +233,7 @@ export function review(cfg: HostConfig, sessionId: string, member?: string): Dev
     const readiness = hostCore.lockReadiness(stateId);
     // Step 13: the components those changes touch.
     const diff = changed.diff;
-    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed]) : [];
+    const changedComponents = diff ? componentsOf([...diff.added, ...diff.changed, ...diff.movedAndChanged.map((e) => (e.split(' -> ')[1] ?? e).replace(/ \(group .*\)$/, ''))]) : [];
     // Step 14.
     return { member: member !== undefined && member !== '' ? member : null, changed, changedComponents, readiness };
   });

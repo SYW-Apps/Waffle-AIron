@@ -1241,7 +1241,7 @@ function unapprovedReason(binding: ExternalBinding): string | null {
       ? `producer \`${external.alias}\` at \`${external.commit ?? 'its commit'}\` has no approved design: lock it there first`
       : `producer \`${external.alias}\` has no approved design: it was never approved`;
   }
-  const moved = [...diff.added.map((p) => `${p} (added)`), ...diff.changed.map((p) => `${p} (changed)`), ...diff.removed.map((p) => `${p} (removed)`)];
+  const moved = [...diff.added.map((p) => `${p} (added)`), ...diff.changed.map((p) => `${p} (changed)`), ...diff.removed.map((p) => `${p} (removed)`), ...diff.movedAndChanged.map((p) => `${p} (moved and changed)`)];
   if (moved.length === 0) return null;
   return `producer \`${external.alias}\` has unapproved changes: ${moved.join(', ')}`;
 }

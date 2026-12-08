@@ -581,6 +581,13 @@ export function groupRemovedByComponent(paths: string[]): string[] {
   });
 }
 
+/** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
+export function describeMovedAndChanged(entry: string): string {
+  const group = / \(group (.*) -> (.*)\)$/.exec(entry);
+  const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
+  return `${pair[1] ?? entry} (moved from ${pair[0]})${group ? ` (group ${group[1]} -> ${group[2]})` : ''}`;
+}
+
 /** One kind of change, listed — whole under --all or when short, else its head and a count of the rest. */
 function listPaths(mark: string, paths: string[], all: boolean): boolean {
   const shown = all || paths.length <= LIST_LIMIT ? paths : paths.slice(0, LIST_HEAD);
@@ -723,6 +730,7 @@ function summarize(gate: ValidationResult, members: ProjectApproval[], captured:
     const all = options.all === true;
     const cut = [
       listPaths('~', diff.changed, all),
+      listPaths('~', diff.movedAndChanged.map(describeMovedAndChanged), all),
       listPaths('+', diff.added, all),
       listPaths('-', groupRemovedByComponent(diff.removed), all),
     ].some(Boolean);

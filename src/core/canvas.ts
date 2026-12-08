@@ -63,6 +63,10 @@ export interface CanvasModel {
     targetLanguage?: string;
     status?: string;
     trustedLinks: { subsystem: string; reason: string }[];
+    /** The subsystems group this subsystem sits in (absent when ungrouped); presentation only. */
+    group?: string;
+    /** The group ids from the top-level group down to `group`. */
+    groupPath?: string[];
     /** A member project's node (stage 3): its id is the member's key, its name the
      *  alias its parent declares it under; the member's specs hang under it. */
     project?: boolean;
@@ -97,6 +101,10 @@ export interface CanvasModel {
     apiTag?: string;
     /** An abstraction (`abstract: true`): drawn with an «abstract» mark, no change of grouping or layout. */
     abstract?: boolean;
+    /** The components group this component sits in (absent when ungrouped); presentation only. */
+    group?: string;
+    /** The group ids from the top-level group down to `group`. */
+    groupPath?: string[];
     owner?: string;
     owns: string[];
     dependsOn: string[];
@@ -209,6 +217,22 @@ export interface CanvasModel {
     groupPath: string[];
     typeCount: number;
     descendantTypeCount: number;
+  }[];
+  /**
+   * The groups that hold subsystems or components, parents before children: each
+   * with its home subsystem (a components group, or a subsystems group homed in
+   * one), parent, chain (top-level group down to itself), intent and responsibility.
+   * The canvas draws each as one node on the view that holds it. Absent when none.
+   */
+  groups?: {
+    id: string;
+    name: string;
+    holds: 'subsystems' | 'components';
+    subsystem?: string;
+    parent?: string;
+    chain: string[];
+    intent?: string;
+    responsibility?: string;
   }[];
   /** Type → type references derived from field type strings (ERD edges). */
   typeEdges: { from: string; to: string; field: string; card: '1' | '0..1' | '*' }[];
@@ -425,6 +449,15 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
   const sharedWithOf = (comp: { id: string }, file: string): string[] =>
     [...(namedBy.get(file) ?? [])].filter(id => id !== comp.id && moduleOf(id) !== moduleOf(comp.id)).sort();
 
+  // Step 7: every group of the bound tree. A subsystem or component naming a group of its own kind
+  // carries `group` and `groupPath`; a name no group declares is drawn ungrouped (the groups rule reports it).
+  const allGroupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  const groupChains = new Map(allGroupSpecs.map((g) => [g.id, groupChain(g, allGroupSpecs)] as const));
+  const memberGroupOf = (group: string | undefined, holds: 'subsystems' | 'components'): { group: string; groupPath: string[] } | undefined => {
+    const held = group === undefined ? undefined : allGroupSpecs.find((g) => g.id === group);
+    return held && held.holds === holds ? { group: held.id, groupPath: groupChains.get(held.id)! } : undefined;
+  };
+
   const modelComponents: CanvasModel['components'] = components.map(comp => {
     const compInterfaces = interfaces.filter(i => i.component === comp.id);
     const contractIds = new Set(compInterfaces.map(i => i.id));
@@ -497,6 +530,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       public: publicComponents.has(comp.id),
       ...(apiTagOf.has(comp.id) ? { apiTag: apiTagOf.get(comp.id) } : {}),
       ...(comp.abstract ? { abstract: true } : {}),
+      ...memberGroupOf(comp.group, 'components'),
       ...(ownerOf.has(comp.id) ? { owner: ownerOf.get(comp.id) } : {}),
       owns: comp.owns.filter(o => componentIds.has(o)),
       dependsOn: comp.dependsOn,
@@ -621,7 +655,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
   // Step 7: the type group tree. A type naming a group no spec declares is drawn ungrouped
   // (the type-groups rule reports it); a broken or cyclic chain is cut where it breaks.
   // The types view folds by the groups that hold types; groups of subsystems and components are not type groups and are left out here.
-  const groupSpecs = loadGroupSpecs().filter((g) => !g.id.includes('::') && (g.holds ?? 'types') === 'types');
+  const groupSpecs = allGroupSpecs.filter((g) => (g.holds ?? 'types') === 'types');
   const knownGroups = new Set(groupSpecs.map((g) => g.id));
   const pathOfGroup = new Map(groupSpecs.map((g) => [g.id, groupChain(g, groupSpecs)] as const));
   // Usage trace: every interface method whose params/returns reference a type.
@@ -749,6 +783,20 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       typeCount: modelTypes.filter((t) => t.group === g.id).length,
       descendantTypeCount: modelTypes.filter((t) => t.groupPath?.includes(g.id)).length,
     }));
+  // The groups that hold subsystems or components, parents before children.
+  const memberGroups: NonNullable<CanvasModel['groups']> = allGroupSpecs
+    .filter((g) => g.holds === 'subsystems' || g.holds === 'components')
+    .sort((a, b) => (groupChains.get(a.id)!.length - groupChains.get(b.id)!.length) || (a.id < b.id ? -1 : 1))
+    .map((g) => ({
+      id: g.id,
+      name: g.name,
+      holds: g.holds as 'subsystems' | 'components',
+      ...(g.subsystem ? { subsystem: g.subsystem } : {}),
+      ...(g.parent ? { parent: g.parent } : {}),
+      chain: groupChains.get(g.id)!,
+      ...(g.intent ? { intent: g.intent } : {}),
+      ...(g.responsibility ? { responsibility: g.responsibility } : {}),
+    }));
   // Multiplicity is read from the field's parsed type expression, never by
   // pattern: a list, set or map holds many (type_expression.isMany); an
   // optional field or a `T?` type is 0..1; anything else is 1.
@@ -839,6 +887,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
         ...(s.status ? { status: s.status } : {}),
         trustedLinks: s.trustedLinks ?? [],
         ...(badges.has(s.id) ? { storage: badges.get(s.id) } : {}),
+        ...memberGroupOf(s.group, 'subsystems'),
       })),
     ],
     components: modelComponents,
@@ -846,6 +895,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     ...(canvasRelations !== undefined ? { relations: canvasRelations } : {}),
     types: modelTypes,
     ...(typeGroups.length > 0 ? { typeGroups } : {}),
+    ...(memberGroups.length > 0 ? { groups: memberGroups } : {}),
     typeEdges,
     dataEdges,
     issues: issues.map(i => ({
@@ -1341,6 +1391,30 @@ var MODEL = __MODEL_JSON__;
   var CN = function (id) { return 'c~' + id; };
   var SN = function (id) { return 's~' + id; };
   var IN = function (kind, id) { return 'i~' + kind + '~' + id; };
+  var GN = function (id) { return 'g~' + id; };
+
+  // ---- groups of subsystems and components ---------------------------------------
+  // A group is presentation only: one node on the view that holds it, opened into a view of its
+  // members and child groups. Every member and edge exists as without groups, one click deeper.
+  var groupById = {};
+  (MODEL.groups || []).forEach(function (g) { groupById[g.id] = g; });
+  // The group ids from the top-level group down to the one an entry sits in; empty when it is
+  // ungrouped, its group is unknown or holds another kind, or is homed elsewhere than the entry.
+  function entryGroupChain(entry) {
+    var spec = entry.kind === 'subsystem' ? subById[entry.id] : entry.kind === 'component' ? compById[entry.id] : null;
+    if (!spec || !spec.group || spec.owner) return [];
+    var g = groupById[spec.group];
+    if (!g || g.holds !== (entry.kind === 'subsystem' ? 'subsystems' : 'components')) return [];
+    var home;
+    if (entry.kind === 'subsystem') { var cutG = entry.id.lastIndexOf('::'); home = cutG < 0 ? null : entry.id.slice(0, cutG); }
+    else home = spec.subsystem || null;
+    return (g.subsystem || null) === home ? (spec.groupPath || g.chain) : [];
+  }
+  function groupAbove(gid) {
+    var g = groupById[gid];
+    return g ? g.chain.slice(0, -1) : [];
+  }
+  function groupHomeOf(g) { return g.subsystem ? { kind: 'subsystem', id: g.subsystem } : { kind: 'system', id: null }; }
 
   // ---- ownership hierarchy ----------------------------------------------------
   function topSubsystems() {
@@ -1360,7 +1434,7 @@ var MODEL = __MODEL_JSON__;
     var c = compById[compId];
     return c && PATTERN_TYPES[c.componentType] ? c.owns.map(function (id) { return compById[id]; }).filter(Boolean) : [];
   }
-  function childrenOf(scope) {
+  function plainChildrenOf(scope) {
     var out = [];
     if (scope.kind === 'system') {
       topSubsystems().forEach(function (s) { out.push({ kind: 'subsystem', id: s.id }); });
@@ -1370,12 +1444,74 @@ var MODEL = __MODEL_JSON__;
     } else if (scope.kind === 'component') {
       memberCompsOf(scope.id).forEach(function (c) { out.push({ kind: 'component', id: c.id }); });
     }
-    out.forEach(function (e) {
-      e.hasKids = e.kind === 'subsystem'
-        ? (childSubsOf(e.id).length + childCompsOf(e.id).length) > 0
-        : memberCompsOf(e.id).length > 0;
+    return out;
+  }
+  // A group's own view: the members that sit directly in it and the groups directly under it.
+  function groupKidsOf(g) {
+    var out = [];
+    plainChildrenOf(groupHomeOf(g)).forEach(function (e) {
+      var chain = entryGroupChain(e);
+      if (chain.length && chain[chain.length - 1] === g.id) out.push(e);
+    });
+    (MODEL.groups || []).forEach(function (x) {
+      if (x.chain.length === g.chain.length + 1 && x.chain[x.chain.length - 2] === g.id) out.push({ kind: 'group', id: x.id });
     });
     return out;
+  }
+  function childrenOf(scope) {
+    var out;
+    if (scope.kind === 'group') {
+      out = groupById[scope.id] ? groupKidsOf(groupById[scope.id]) : [];
+    } else {
+      out = plainChildrenOf(scope);
+      if (scope.kind === 'system' || scope.kind === 'subsystem') {
+        out = out.filter(function (e) { return entryGroupChain(e).length === 0; });
+        (MODEL.groups || []).forEach(function (g) {
+          if (g.chain.length === 1 && (g.subsystem || null) === (scope.kind === 'system' ? null : scope.id)) out.push({ kind: 'group', id: g.id });
+        });
+      }
+    }
+    out.forEach(function (e) {
+      e.hasKids = e.kind === 'group'
+        ? groupKidsOf(groupById[e.id]).length > 0
+        : e.kind === 'subsystem'
+          ? (childSubsOf(e.id).length + childCompsOf(e.id).length) > 0
+          : memberCompsOf(e.id).length > 0;
+    });
+    return out;
+  }
+  // Every subsystem and component sitting in a group or beneath it (never the groups themselves).
+  function groupMemberEntries(gid) {
+    var out = [];
+    MODEL.subsystems.forEach(function (s) { if (entryGroupChain({ kind: 'subsystem', id: s.id }).indexOf(gid) >= 0) out.push({ kind: 'subsystem', id: s.id }); });
+    MODEL.components.forEach(function (c) { if (entryGroupChain({ kind: 'component', id: c.id }).indexOf(gid) >= 0) out.push({ kind: 'component', id: c.id }); });
+    return out;
+  }
+  // The findings of a group's members (a subsystem member brings its components' with it), so a
+  // closed group never hides what is wrong inside it.
+  function groupIssuesOf(gid) {
+    var list = [];
+    groupMemberEntries(gid).forEach(function (m) {
+      (issuesBySpec[m.id] || []).forEach(function (i) { list.push(i); });
+      MODEL.components.forEach(function (c) {
+        var inside = m.kind === 'subsystem'
+          ? (c.subsystem === m.id || (c.subsystem || '').indexOf(m.id + '::') === 0)
+          : ownerChainOf(c).indexOf(m.id) >= 0;
+        if (inside) (issuesBySpec[c.id] || []).forEach(function (i) { list.push(i); });
+      });
+    });
+    return list;
+  }
+  function groupIssueMark(gid) {
+    if (!state.showIssues) return '';
+    var list = groupIssuesOf(gid);
+    if (!list.length) return '';
+    return list.some(function (i) { return i.severity !== 'notice'; }) ? ' hasIssue' : ' hasNotice';
+  }
+  function groupCountLabel(gid) {
+    var g = groupById[gid], n = groupMemberEntries(gid).length;
+    var unit = g && g.holds === 'subsystems' ? 'subsystem' : 'component';
+    return n + ' ' + unit + (n === 1 ? '' : 's');
   }
   function subsystemChainOf(comp) {
     var segs = comp.subsystem.split('::');
@@ -1389,7 +1525,24 @@ var MODEL = __MODEL_JSON__;
     while (cur && cur.owner) { out.unshift(cur.owner); cur = compById[cur.owner]; }
     return out;
   }
+  // The child of a scope that holds a component: with groups, the closed group node on the way down.
   function childOfScopeContaining(compId, scope) {
+    if (scope.kind === 'group') {
+      var g = groupById[scope.id];
+      var inHome = g ? plainChildContaining(compId, groupHomeOf(g)) : null;
+      if (!inHome) return null;
+      var chain = entryGroupChain(inHome), at = chain.indexOf(g.id);
+      if (at < 0) return null;
+      return at === chain.length - 1 ? inHome : { kind: 'group', id: chain[at + 1] };
+    }
+    var child = plainChildContaining(compId, scope);
+    if (child && (scope.kind === 'system' || scope.kind === 'subsystem')) {
+      var top = entryGroupChain(child);
+      if (top.length) return { kind: 'group', id: top[0] };
+    }
+    return child;
+  }
+  function plainChildContaining(compId, scope) {
     var c = compById[compId];
     // A consumption edge may land on a referenced project's node itself (stage 8).
     if (!c) return scope.kind === 'system' && subById[compId] ? { kind: 'subsystem', id: compId } : null;
@@ -1409,8 +1562,31 @@ var MODEL = __MODEL_JSON__;
     if (pos < 0 || pos === chain.length - 1) return null;
     return { kind: 'component', id: chain[pos + 1] };
   }
-  function anchorNodeId(entry) { return entry.kind === 'subsystem' ? SN(entry.id) : CN(entry.id); }
+  function anchorNodeId(entry) { return entry.kind === 'subsystem' ? SN(entry.id) : entry.kind === 'group' ? GN(entry.id) : CN(entry.id); }
+  // What encloses an entry, nearest first: its groups, then the subsystem, owner or home it lives in, and so on up (never the system).
+  function contextsAbove(entry) {
+    var out = [];
+    var chain = entry.kind === 'group' ? groupAbove(entry.id) : entryGroupChain(entry);
+    for (var gi = chain.length - 1; gi >= 0; gi--) out.push({ kind: 'group', id: chain[gi] });
+    var up = null;
+    if (entry.kind === 'group') {
+      var hg = groupById[entry.id];
+      if (hg && hg.subsystem) up = { kind: 'subsystem', id: hg.subsystem };
+    } else if (entry.kind === 'subsystem') {
+      var cutU = entry.id.lastIndexOf('::');
+      if (cutU >= 0) up = { kind: 'subsystem', id: entry.id.slice(0, cutU) };
+    } else {
+      var uc = compById[entry.id];
+      if (uc) up = uc.owner ? { kind: 'component', id: uc.owner } : { kind: 'subsystem', id: uc.subsystem };
+    }
+    if (up) {
+      out.push(up);
+      contextsAbove(up).forEach(function (x) { out.push(x); });
+    }
+    return out;
+  }
   function nameOf(entry) {
+    if (entry.kind === 'group') { var gd = groupById[entry.id]; return gd ? gd.name : entry.id; }
     if (entry.kind === 'subsystem') { var s = subById[entry.id]; return s ? s.name + (s.storage ? '\\n\\u29C9 ' + s.storage : '') : entry.id; }
     var c = compById[entry.id]; return c ? c.name : entry.id;
   }
@@ -1568,7 +1744,11 @@ var MODEL = __MODEL_JSON__;
   function matches(entry) {
     if (!state.query) return true;
     var q = state.query.toLowerCase();
-    return entry.id.toLowerCase().indexOf(q) >= 0 || nameOf(entry).toLowerCase().indexOf(q) >= 0;
+    if (entry.id.toLowerCase().indexOf(q) >= 0 || nameOf(entry).toLowerCase().indexOf(q) >= 0) return true;
+    // A closed group holds what matches: it stays lit while a member does.
+    return entry.kind === 'group' && groupMemberEntries(entry.id).some(function (m) {
+      return m.id.toLowerCase().indexOf(q) >= 0 || nameOf(m).toLowerCase().indexOf(q) >= 0;
+    });
   }
 
   // ---- themes (solid fills, WCAG AA text contrast) ------------------------------
@@ -1642,6 +1822,7 @@ var MODEL = __MODEL_JSON__;
       { selector: '.adapter', style: { 'background-color': t.stereo.adapter.fill, 'border-color': t.stereo.adapter.stroke, color: t.stereo.adapter.text } },
       { selector: '.patternLeaf', style: { 'background-color': t.stereo.patternLeaf.fill, 'border-color': t.stereo.patternLeaf.stroke, color: t.stereo.patternLeaf.text, 'border-style': 'dashed' } },
       { selector: '.subsysBox', style: { 'background-color': t.subFill, 'border-color': t.subStroke, color: t.subText, 'font-weight': 'bold', 'font-size': 12.5 } },
+      { selector: '.groupBox', style: { 'border-style': 'double', 'border-width': 4 } },
       { selector: 'node.public', style: { 'border-width': 3.5 } },
       { selector: ':parent', style: { 'text-valign': 'top', 'text-halign': 'center', 'font-size': 12, 'font-weight': 'bold', 'text-margin-y': -5, padding: '10px', 'background-opacity': 1 } },
       { selector: '.inner', style: { 'background-color': t.innerFill, 'border-color': t.innerStroke, 'border-width': 1.2, 'font-size': 9.5, color: t.innerText } },
@@ -2261,14 +2442,14 @@ var MODEL = __MODEL_JSON__;
       edges: Object.keys(edges).map(function (k) { return edges[k]; }),
       proxies: stackPorts(inIds, extIn, pBaseIn, PADI + PROXY_W / 2, 'in')
         .concat(stackPorts(outIds, extOut, pBaseOut, outX + PROXY_W / 2, 'out')),
-      w: Math.max(x - INNER_GAPX + PADI, entry.kind === 'subsystem' ? SUBBOX_W : BOX_W),
+      w: Math.max(x - INNER_GAPX + PADI, entry.kind !== 'component' ? SUBBOX_W : BOX_W),
       h: maxH - INNER_GAPY + PADI,
     };
   }
 
   function sizeOf(entry, inner) {
     if (inner) return { w: inner.w, h: inner.h };
-    return entry.kind === 'subsystem' ? { w: SUBBOX_W, h: SUBBOX_H } : { w: BOX_W, h: BOX_H };
+    return entry.kind !== 'component' ? { w: SUBBOX_W, h: SUBBOX_H } : { w: BOX_W, h: BOX_H };
   }
 
   function viewEdges(scope, entries, edgeList) {
@@ -2302,8 +2483,10 @@ var MODEL = __MODEL_JSON__;
       } else {
         return;
       }
-      // An implements edge is kept apart from any dependency between the same two boxes.
-      var key = src + '=>' + tgt + (edge.kind === 'implements' ? '#implements' : '');
+      // An implements edge is kept apart from any dependency between the same two boxes; a closed
+      // group's node takes one edge per outside endpoint and kind, each labelled with its count.
+      var key = src + '=>' + tgt + (edge.kind === 'implements' ? '#implements'
+        : ((a && a.kind === 'group') || (b && b.kind === 'group')) ? '#' + (edge.kind || 'depends') : '');
       if (!agg[key]) agg[key] = { src: src, tgt: tgt, n: 0, cross: false, ghost: ghost };
       agg[key].n++;
       // Folded edges keep their strongest kind.
@@ -2327,16 +2510,7 @@ var MODEL = __MODEL_JSON__;
     var c = compById[compId];
     // An edge landing on a project node: outside a system view it is a ghost of that node.
     if (!c) return subById[compId] ? { gid: 'x~subsystem~' + compId, kind: 'subsystem', id: compId, label: nameOf({ kind: 'subsystem', id: compId }) } : null;
-    var contexts = [];
-    if (scope.kind === 'component') {
-      var oc = compById[scope.id];
-      var chain = oc ? ownerChainOf(oc) : [];
-      for (var i = chain.length - 1; i >= 0; i--) contexts.push({ kind: 'component', id: chain[i] });
-      if (oc) subsystemChainOf(oc).reverse().forEach(function (sid) { contexts.push({ kind: 'subsystem', id: sid }); });
-    } else if (scope.kind === 'subsystem') {
-      var segs = scope.id.split('::');
-      for (var j = segs.length - 1; j >= 1; j--) contexts.push({ kind: 'subsystem', id: segs.slice(0, j).join('::') });
-    }
+    var contexts = scope.kind === 'system' ? [] : contextsAbove(scope);
     contexts.push({ kind: 'system', id: null });
     for (var k = 0; k < contexts.length; k++) {
       var child = childOfScopeContaining(compId, contexts[k]);
@@ -2956,7 +3130,10 @@ var MODEL = __MODEL_JSON__;
       var dim = state.query && !matches(e);
       var classes, label;
       var isPub = e.kind === 'component' && compById[e.id] && compById[e.id].public;
-      if (e.kind === 'subsystem') {
+      if (e.kind === 'group') {
+        classes = 'subsysBox groupBox';
+        label = nameOf(e) + '\\n' + groupCountLabel(e.id) + (e.hasKids && !inner ? '\\n\\u25B8 open' : '');
+      } else if (e.kind === 'subsystem') {
         classes = 'subsysBox' + (subById[e.id] && subById[e.id].external ? ' extProject' : '');
         label = nameOf(e) + (e.hasKids && !inner ? '\\n\\u25B8 open' : '');
       } else {
@@ -2966,7 +3143,7 @@ var MODEL = __MODEL_JSON__;
       }
       classes += (e.hasKids ? ' drillable' : '') + (isPub ? ' public' : '') + (e.kind === 'component' && compById[e.id] && compById[e.id].abstract ? ' abstractNode' : '')
         + (dim ? ' dimmed' : '')
-        + issueMark(e.id)
+        + (e.kind === 'group' ? groupIssueMark(e.id) : issueMark(e.id))
         + (state.selectedKind === e.kind && state.selected === e.id ? ' sel' : '');
       if (inner) {
         var boxNode = { data: { id: aid, label: e.kind === 'subsystem' ? nameOf(e) : nameOf(e), w: p.w, h: p.h, tw: p.w - 16 }, classes: classes };
@@ -4551,10 +4728,18 @@ var MODEL = __MODEL_JSON__;
   function nodeForRef(kind, id) {
     if (kind === 'type') return cy.getElementById('T~' + id);
     if (kind === 'external') return cy.getElementById(id);
-    var direct = cy.getElementById(kind === 'subsystem' ? SN(id) : CN(id));
+    var direct = cy.getElementById(anchorNodeId({ kind: kind, id: id }));
     if (direct.length) return direct;
     var tile = cy.getElementById(IN(kind, id));
     if (tile.length) return tile;
+    if (kind === 'subsystem' || kind === 'group') {
+      // Inside a group this view shows closed: the group node stands for it.
+      var gch = kind === 'group' ? groupAbove(id) : entryGroupChain({ kind: kind, id: id });
+      for (var gk = gch.length - 1; gk >= 0; gk--) {
+        var gnode = cy.getElementById(GN(gch[gk]));
+        if (gnode.length) return gnode;
+      }
+    }
     if (kind === 'component') {
       var child = childOfScopeContaining(id, state.view);
       if (child) {
@@ -4602,23 +4787,11 @@ var MODEL = __MODEL_JSON__;
       tpath[tpath.length - 1].label += ' \\u00B7 Types (ERD)';
       return tpath;
     }
-    if (v.kind === 'subsystem') {
-      var segs = v.id.split('::');
-      for (var i = 1; i <= segs.length; i++) {
-        var sid = segs.slice(0, i).join('::');
-        path.push({ kind: 'subsystem', id: sid, label: nameOf({ kind: 'subsystem', id: sid }) });
-      }
-    } else if (v.kind === 'component') {
-      var c = compById[v.id];
-      if (c) {
-        subsystemChainOf(c).forEach(function (sid) {
-          path.push({ kind: 'subsystem', id: sid, label: nameOf({ kind: 'subsystem', id: sid }) });
-        });
-        ownerChainOf(c).forEach(function (oid) {
-          path.push({ kind: 'component', id: oid, label: nameOf({ kind: 'component', id: oid }) });
-        });
-        path.push({ kind: 'component', id: c.id, label: c.name });
-      }
+    // Each scope on the way down, outermost first: subsystems, the groups they sit in, owner patterns.
+    if (v.kind === 'subsystem' || v.kind === 'group' || (v.kind === 'component' && compById[v.id])) {
+      contextsAbove(v).reverse().concat([{ kind: v.kind, id: v.id }]).forEach(function (cx) {
+        path.push({ kind: cx.kind, id: cx.id, label: nameOf(cx) });
+      });
     }
     return path;
   }
@@ -4686,7 +4859,7 @@ var MODEL = __MODEL_JSON__;
     }
     var n = childrenOf(state.view).length;
     var what = state.view.kind === 'system' ? 'top-level subsystems'
-      : state.view.kind === 'subsystem' ? 'children of this subsystem' : 'members of this pattern';
+      : state.view.kind === 'subsystem' ? 'children of this subsystem' : state.view.kind === 'group' ? 'members of this group' : 'members of this pattern';
     document.getElementById('viewHint').textContent = 'View: ' + n + ' ' + what + ' \\u00B7 double-click a box to open it';
   }
   function navigateTo(kind, id) {
@@ -4717,6 +4890,7 @@ var MODEL = __MODEL_JSON__;
     if (k === 'subsystem') {
       return view.id ? view.id.split('::').map(encSeg).join('/') : '';
     }
+    if (k === 'group') return view.id ? encSeg(view.id) : '';
     if (k === 'component') {
       // A component's full namespace path IS its id: a chained subproject carries
       // the subsystem prefix in the id (a::b::comp), a flat project uses the bare
@@ -4744,6 +4918,7 @@ var MODEL = __MODEL_JSON__;
     var joined = parts.join('::');
     if (subById[joined]) return { kind: 'subsystem', id: joined };
     if (compById[joined]) return { kind: 'component', id: joined };
+    if (groupById[joined]) return { kind: 'group', id: joined };
     return { kind: 'system', id: null }; // unknown id -> fall back to the root
   }
   // Apply a route (URL -> engine) WITHOUT echoing back through onViewChange.
@@ -4806,6 +4981,7 @@ var MODEL = __MODEL_JSON__;
       var sep = rest.indexOf('~');
       return { inner: true, kind: rest.slice(0, sep), id: rest.slice(sep + 1) };
     }
+    if (raw.indexOf('g~') === 0) return { kind: 'group', id: raw.slice(2) };
     return { kind: raw.charAt(0) === 's' ? 'subsystem' : 'component', id: raw.slice(2) };
   }
 
@@ -4947,9 +5123,11 @@ var MODEL = __MODEL_JSON__;
       select(t.kind, t.id, true);
       return;
     }
-    var hasKids = t.kind === 'subsystem'
-      ? (childSubsOf(t.id).length + childCompsOf(t.id).length) > 0
-      : memberCompsOf(t.id).length > 0;
+    var hasKids = t.kind === 'group'
+      ? childrenOf({ kind: 'group', id: t.id }).length > 0
+      : t.kind === 'subsystem'
+        ? (childSubsOf(t.id).length + childCompsOf(t.id).length) > 0
+        : memberCompsOf(t.id).length > 0;
     if (hasKids) { navigateTo(t.kind, t.id); return; }
     // A project node with nothing to drill into (a referenced or external one):
     // its own page through the host's open-project hook when it carries a
@@ -4963,6 +5141,9 @@ var MODEL = __MODEL_JSON__;
   cy.on('dragfree', 'node', function () { harvestPositions(); edgeRouter.schedule(); });
 
   function parentViewOf(kind, id) {
+    var gup = kind === 'group' ? groupAbove(id) : entryGroupChain({ kind: kind, id: id });
+    if (gup.length) return { kind: 'group', id: gup[gup.length - 1] };
+    if (kind === 'group') return groupById[id] ? groupHomeOf(groupById[id]) : { kind: 'system', id: null };
     if (kind === 'subsystem') {
       var segs = id.split('::');
       return segs.length > 1 ? { kind: 'subsystem', id: segs.slice(0, -1).join('::') } : { kind: 'system', id: null };
@@ -5001,6 +5182,7 @@ var MODEL = __MODEL_JSON__;
   // scope, so a subsystem's own types (plus shared ones) show scoped.
   function typesScopeFromView() {
     if (state.view.kind === 'subsystem') return state.view.id;
+    if (state.view.kind === 'group') return groupById[state.view.id] ? groupById[state.view.id].subsystem || null : null;
     if (state.view.kind === 'component') {
       var c = compById[state.view.id];
       return c ? c.subsystem : null;
@@ -6263,7 +6445,8 @@ var MODEL = __MODEL_JSON__;
         var cut = id.lastIndexOf('::');
         scope = cut >= 0 ? { kind: 'subsystem', id: id.slice(0, cut) } : { kind: 'system', id: null };
       }
-      state.view = scope;
+      var inGroup = kind === 'component' || kind === 'subsystem' ? entryGroupChain({ kind: kind, id: id }) : [];
+      state.view = inGroup.length ? { kind: 'group', id: inGroup[inGroup.length - 1] } : scope;
       state.typesRenderAll = false;
       rebuild(true);
       notifyViewChange();
@@ -6378,6 +6561,7 @@ var MODEL = __MODEL_JSON__;
       scopeFocus = true;
       if (state.view.kind === 'subsystem') { focusKind = 'subsystem'; focusId = state.view.id; }
       else if (state.view.kind === 'component') { focusKind = 'component'; focusId = state.view.id; }
+      else if (state.view.kind === 'group') { focusKind = 'group'; focusId = state.view.id; }
       else if (state.view.kind === 'types' && state.view.id) { focusKind = 'subsystem'; focusId = state.view.id; }
     }
     if (focusKind === 'component' && compById[focusId]) {
@@ -6586,6 +6770,17 @@ var MODEL = __MODEL_JSON__;
         var issT = issuesBySpec[ty.id];
         if (issT) body += section('Validation issues', issT.length, issueHtml(issT), true);
       }
+    } else if (focusKind === 'group' && groupById[focusId]) {
+      var gr = groupById[focusId];
+      var grKids = childrenOf({ kind: 'group', id: gr.id });
+      head = '<h2>' + esc(gr.name) + '</h2>' + staticChip(gr.holds + ' group') + staticChip(groupCountLabel(gr.id))
+        + (scopeFocus ? staticChip('current view') : '');
+      acts += scopeFocus ? '' : openViewButton('group', gr.id, grKids.length > 0);
+      if (gr.intent) body += '<p class="desc"><b>Intent.</b> ' + esc(gr.intent) + '</p>';
+      if (gr.responsibility) body += '<p class="desc"><b>Responsibility.</b> ' + esc(gr.responsibility) + '</p>';
+      body += section('Members', grKids.length, grKids.map(function (k) { return chip(nameOf(k), k.kind, k.id); }).join(''), true);
+      var grIssues = groupIssuesOf(gr.id);
+      if (grIssues.length) body += section('Validation issues in members', grIssues.length, issueHtml(grIssues), true);
     } else if (focusKind === 'subsystem' && subById[focusId]) {
       var s = subById[focusId];
       var subKids = childSubsOf(s.id).length + childCompsOf(s.id).length;
