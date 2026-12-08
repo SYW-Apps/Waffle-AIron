@@ -2722,6 +2722,13 @@ methods:
         outcome: judged
     symbol: check
     exportedVia: callMannerConformanceRule
+lint:
+  allow:
+    - code: HIDDEN_STATE
+      reason: >-
+        param-conformance's typeReadings, returnDriftMemo and paramJudgementMemo are WeakMaps keyed
+        by the validation run's RuleContext: each memoizes one run's readings for the rules that
+        share them, and is released with the run, so no state survives it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-07T23:14:38.282Z'
+updatedAt: '2026-12-08T00:25:00.126Z'

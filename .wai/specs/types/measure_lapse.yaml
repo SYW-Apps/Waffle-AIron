@@ -1,0 +1,24 @@
+kind: value-object
+id: measure_lapse
+name: MeasureLapse
+description: >-
+  One measure of a proven shortcut whose value grew past the limit its allow states: what the lapsed
+  finding's message names.
+fields:
+  - name: name
+    type: string
+    description: The measure, as the allow's `while` names it
+    optional: false
+  - name: limit
+    type: int
+    description: The limit the allow states
+    optional: false
+  - name: value
+    type: int
+    description: The value the finding measured, above the limit
+    optional: false
+methods: []
+sourcePath: src/core/rules/types.ts
+symbol: MeasureLapse
+createdAt: '2026-12-08T00:24:29.060Z'
+updatedAt: '2026-12-08T00:24:29.564Z'
