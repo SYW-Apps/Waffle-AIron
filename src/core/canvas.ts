@@ -149,8 +149,8 @@ export interface CanvasModel {
     /** Opaque external references surfaced on the canvas element (see ExternalLinkSchema).
      *  wairon never fetches them; an `implementation` link is the external source-of-record. */
     externalLinks?: { url: string; type: string; label?: string }[];
-    /** The source files the component's implementations name, project-relative as written, each with the contract methods realized there; absent when none. The canvas offers them to the developer's editor on the local development server only; a shared snapshot leaves them out. */
-    sources?: { file: string; methods: string[] }[];
+    /** The source files the component's implementations name, project-relative as written, each with the contract methods realized there and `sharedWith`, the other components of the project whose implementations name the same file (a pattern's own members left out); absent when none. The canvas offers them to the developer's editor on the local development server only; a shared snapshot leaves them out. */
+    sources?: { file: string; methods: string[]; sharedWith?: string[] }[];
     /** Open methods: specified as intent prose instead of steps. */
     intents: { method: string; text: string }[];
   }[];
@@ -406,6 +406,25 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
     }
   }
 
+  // Colocation: which components name each source file, so a file two modules
+  // live in is marked on both. A pattern and the members it owns are one module.
+  const componentOfContract = new Map(interfaces.map(i => [i.id, i.component]));
+  const namedBy = new Map<string, Set<string>>();
+  for (const impl of implementations) {
+    const owner = componentOfContract.get(impl.contract);
+    if (!owner) continue;
+    const files = [impl.sourcePath, ...impl.methods.map(m => m.sourcePath ?? impl.sourcePath)];
+    for (const file of files) {
+      if (!file) continue;
+      const set = namedBy.get(file) ?? new Set<string>();
+      set.add(owner);
+      namedBy.set(file, set);
+    }
+  }
+  const moduleOf = (id: string): string => ownerOf.get(id) ?? id;
+  const sharedWithOf = (comp: { id: string }, file: string): string[] =>
+    [...(namedBy.get(file) ?? [])].filter(id => id !== comp.id && moduleOf(id) !== moduleOf(comp.id)).sort();
+
   const modelComponents: CanvasModel['components'] = components.map(comp => {
     const compInterfaces = interfaces.filter(i => i.component === comp.id);
     const contractIds = new Set(compInterfaces.map(i => i.id));
@@ -482,7 +501,7 @@ export function buildCanvasModel(issues: ValidationIssue[] = [], relations?: Pro
       owns: comp.owns.filter(o => componentIds.has(o)),
       dependsOn: comp.dependsOn,
       ...(comp.externalLinks && comp.externalLinks.length ? { externalLinks: comp.externalLinks } : {}),
-      ...(sourceMethods.size > 0 ? { sources: [...sourceMethods].map(([file, methods]) => ({ file, methods })) } : {}),
+      ...(sourceMethods.size > 0 ? { sources: [...sourceMethods].map(([file, methods]) => { const sharedWith = sharedWithOf(comp, file); return { file, methods, ...(sharedWith.length > 0 ? { sharedWith } : {}) }; }) } : {}),
       interfaces: compInterfaces.map(i => ({
         id: i.id,
         name: i.name,
@@ -6393,6 +6412,7 @@ var MODEL = __MODEL_JSON__;
       if (c.sources && c.sources.length && typeof opts !== 'undefined' && opts && typeof opts.onOpenSource === 'function') {
         acts += '<div class="actlabel">Source files</div>' + c.sources.map(function (s) {
           return '<div class="openbtn"><button class="tbtn" data-opensource-file="' + esc(s.file) + '" title="Open in editor">\\u270E ' + esc(s.file) + '</button></div>'
+            + ((s.sharedWith && s.sharedWith.length) ? '<div class="actnote">shared with ' + s.sharedWith.map(esc).join(', ') + '</div>' : '')
             + ((s.methods && s.methods.length) ? '<div class="actnote">' + s.methods.map(esc).join(', ') + '</div>' : '');
         }).join('');
       }

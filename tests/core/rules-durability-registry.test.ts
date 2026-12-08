@@ -129,7 +129,11 @@ describe('durability modes — only durable demands the boot read-back', () => {
     proj.activate();
     try {
       // No init flow reaches the store's read — the round-trip must fire.
-      expect(byCode(validateProject(), 'MISSING_HYDRATION')).toHaveLength(1);
+      const found = byCode(validateProject(), 'MISSING_HYDRATION');
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toContain('lifecycle init flow');
+      expect(found[0].message).toContain('read-through');
+      expect(found[0].message).toContain('cache');
     } finally { proj.cleanup(); }
   });
 

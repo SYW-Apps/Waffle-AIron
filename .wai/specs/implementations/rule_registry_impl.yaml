@@ -530,174 +530,179 @@ methods:
         targetComponent: conformance_rules
         targetMethod: hiddenState
       - stepNumber: 105
+        description: Register colocation
+        type: register
+        targetComponent: conformance_rules
+        targetMethod: colocation
+      - stepNumber: 106
         description: Register dependency-conformance
         type: register
         targetComponent: conformance_rules
         targetMethod: dependencyConformance
-      - stepNumber: 106
+      - stepNumber: 107
         description: Register portal-imports
         type: register
         targetComponent: conformance_rules
         targetMethod: portalImports
-      - stepNumber: 107
+      - stepNumber: 108
         description: Register integration-sim-declaration
         type: register
         targetComponent: conformance_rules
         targetMethod: integrationSimDeclaration
-      - stepNumber: 108
+      - stepNumber: 109
         description: Register integration-sim-file
         type: register
         targetComponent: conformance_rules
         targetMethod: integrationSimFile
-      - stepNumber: 109
+      - stepNumber: 110
         description: Register integration-sim-wiring
         type: register
         targetComponent: conformance_rules
         targetMethod: integrationSimWiring
-      - stepNumber: 110
+      - stepNumber: 111
         description: Register integration-sim-coverage
         type: register
         targetComponent: conformance_rules
         targetMethod: integrationSimCoverage
-      - stepNumber: 111
+      - stepNumber: 112
         description: Register type-realization
         type: register
         targetComponent: conformance_rules
         targetMethod: typeRealization
-      - stepNumber: 112
+      - stepNumber: 113
         description: Register type-shape
         type: register
         targetComponent: conformance_rules
         targetMethod: typeShape
-      - stepNumber: 113
+      - stepNumber: 114
         description: Register enum-values
         type: register
         targetComponent: conformance_rules
         targetMethod: enumValues
-      - stepNumber: 114
+      - stepNumber: 115
         description: Register param-conformance
         type: register
         targetComponent: conformance_rules
         targetMethod: paramConformance
-      - stepNumber: 115
+      - stepNumber: 116
         description: Register async-conformance
         type: register
         targetComponent: conformance_rules
         targetMethod: asyncConformance
-      - stepNumber: 116
+      - stepNumber: 117
         description: Register call-manner-conformance
         type: register
         targetComponent: conformance_rules
         targetMethod: callMannerConformance
-      - stepNumber: 117
+      - stepNumber: 118
         description: Register route-coverage
         type: register
         targetComponent: conformance_rules
         targetMethod: routeCoverage
-      - stepNumber: 118
+      - stepNumber: 119
         description: Register unclaimed-source
         type: register
         targetComponent: conformance_rules
         targetMethod: unclaimedSource
-      - stepNumber: 119
+      - stepNumber: 120
         description: Register export-conformance
         type: register
         targetComponent: conformance_rules
         targetMethod: exportConformance
-      - stepNumber: 120
+      - stepNumber: 121
         description: Register binding-modules
         type: register
         targetComponent: conformance_rules
         targetMethod: bindingModules
-      - stepNumber: 121
+      - stepNumber: 122
         description: Register coupling-health
         type: register
         targetComponent: heuristic_rules
         targetMethod: couplingHealth
-      - stepNumber: 122
+      - stepNumber: 123
         description: Register narrative-language-constructs
         type: register
         targetComponent: heuristic_rules
         targetMethod: narrativeLanguageConstructs
-      - stepNumber: 123
+      - stepNumber: 124
         description: Register external-binding
         type: register
         targetComponent: heuristic_rules
         targetMethod: externalBinding
-      - stepNumber: 124
+      - stepNumber: 125
         description: Register external-boundaries
         type: register
         targetComponent: heuristic_rules
         targetMethod: externalBoundaries
-      - stepNumber: 125
+      - stepNumber: 126
         description: Register naming-conventions
         type: register
         targetComponent: heuristic_rules
         targetMethod: namingConventions
-      - stepNumber: 126
+      - stepNumber: 127
         description: Register complexity-and-metadata
         type: register
         targetComponent: heuristic_rules
         targetMethod: complexityAndMetadata
-      - stepNumber: 127
+      - stepNumber: 128
         description: Register narrative-complexity
         type: register
         targetComponent: heuristic_rules
         targetMethod: narrativeComplexity
-      - stepNumber: 128
+      - stepNumber: 129
         description: Register naming-discipline
         type: register
         targetComponent: heuristic_rules
         targetMethod: namingDiscipline
-      - stepNumber: 129
+      - stepNumber: 130
         description: Register method-cohesion
         type: register
         targetComponent: heuristic_rules
         targetMethod: methodCohesion
-      - stepNumber: 130
+      - stepNumber: 131
         description: Register removable-forwarder
         type: register
         targetComponent: heuristic_rules
         targetMethod: removableForwarder
-      - stepNumber: 131
+      - stepNumber: 132
         description: Register signature-source-suggestions
         type: register
         targetComponent: heuristic_rules
         targetMethod: signatureSourceSuggestions
-      - stepNumber: 132
+      - stepNumber: 133
         description: Register pack-resolution
         type: register
         targetComponent: extension_rules
         targetMethod: packResolution
-      - stepNumber: 133
+      - stepNumber: 134
         description: Register pack-reproducibility
         type: register
         targetComponent: extension_rules
         targetMethod: packReproducibility
-      - stepNumber: 134
+      - stepNumber: 135
         description: Register pack-requirements
         type: register
         targetComponent: extension_rules
         targetMethod: packRequirements
-      - stepNumber: 135
+      - stepNumber: 136
         description: >-
           Register carried-debt (the rule index later moves it, with lint-allows, after any pack
           rules)
         type: register
         targetComponent: conformance_rules
         targetMethod: carriedDebt
-      - stepNumber: 136
+      - stepNumber: 137
         description: Register lint-allows (the rule index later moves it after any pack rules)
         type: register
         targetComponent: integrity_rules
         targetMethod: lintAllows
-      - stepNumber: 137
+      - stepNumber: 138
         description: For each registered built-in rule, in that order
         type: loop
         loopKind: forEach
         over: the registered built-in rules
-        endStep: 138
-      - stepNumber: 138
+        endStep: 139
+      - stepNumber: 139
         label: append-builtin
         description: Append the rule to the store
         type: call
@@ -738,4 +743,4 @@ lint:
         is the point.
 status: complete
 createdAt: '2026-07-14T19:17:45.532Z'
-updatedAt: '2026-12-07T18:28:35.399Z'
+updatedAt: '2026-12-08T13:39:39.612Z'

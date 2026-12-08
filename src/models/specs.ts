@@ -1023,7 +1023,11 @@ export type FindingDeclaration = z.infer<typeof FindingDeclarationSchema>;
  * observes held state, `write` modifies it, `lifecycle` creates or destroys an
  * entity's existence, `io` reaches files, the network, the clock or randomness.
  */
-export const MethodEffectSchema = z.enum(['none', 'read', 'write', 'lifecycle', 'io']);
+export const MethodEffectSchema = z.enum(['none', 'read', 'write', 'lifecycle', 'io'], {
+  error: (iss) => iss.input === 'pure'
+    ? '`pure` is not an effect: a pure method is spelled `none`'
+    : 'Invalid effect: expected one of none, read, write, lifecycle, io',
+});
 export type MethodEffect = z.infer<typeof MethodEffectSchema>;
 
 /**

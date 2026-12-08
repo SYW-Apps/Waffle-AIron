@@ -1532,6 +1532,35 @@ methods:
           A call step whose manner the narrative states (detach, or inside a catching try) is
           realized only through a helper the method calls, or targets a component that plans no code
           yet, so whether the code runs it that way is not judged
+  - name: colocation
+    description: >-
+      Rule colocation. Several components may realize their contracts in one source file (the N:1
+      collapse); the design keeps every component, and each call between them stays narrated. That
+      is a narrow code shortcut: it fits a guest whose code does no work of its own, and stops
+      fitting the day the guest grows logic. In a source file whose implementations belong to more
+      than one module — a pattern and the members it owns are one module, and a component whose
+      methods have no body in the file (a barrel's re-export, a forward by identity) is no guest —
+      the module with the most statements realized there is the host and every other module is a
+      guest. A guest has outgrown the file when any one of its methods realized there exceeds a
+      cyclomatic complexity of 5 (branching logic of its own) or 15 statements (a long body); its
+      number of methods never counts, so many small methods stay colocated and one method with real
+      logic does not. COLOCATION_OUTGROWN is a notice naming the file, the host and the guest's
+      method that grew, with its complexity and statements: give the guest its own file. Exact
+      analysis grade only (source_file_facts.functionComplexity and functionStatements); a file read
+      at a lower grade is not judged.
+    signature: 'colocation(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: COLOCATION_OUTGROWN
+        severity: notice
+        summary: >-
+          A component sharing a source file with another module's has a method with logic of its own
+          (complexity above 5, or more than 15 statements): the code shortcut no longer fits, give
+          it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-07T23:13:12.490Z'
+updatedAt: '2026-12-08T13:39:02.138Z'

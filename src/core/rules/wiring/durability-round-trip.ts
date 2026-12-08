@@ -78,7 +78,7 @@ export const durabilityRule: SddRule = {
         ctx.addIssue(
           'error',
           'MISSING_HYDRATION',
-          `Durable Store "${comp.id}" is written (${writes.map(w => `"${w.name}"`).join(', ')}) but ${because} — persisted state would never be read back after a restart. Wire a hydrate/read-back into a lifecycle init flow.`,
+          `Durable Store "${comp.id}" is written (${writes.map(w => `"${w.name}"`).join(', ')}) but ${because} — persisted state would never be read back after a restart. Either wire a hydrate/read-back into a lifecycle init flow, or, when the state is never restored into memory, declare the store's durability read-through (every read goes to storage) or cache (loss-safe): those owe no hydration.`,
           comp.id,
           isDraftCtx,
         );

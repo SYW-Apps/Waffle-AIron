@@ -124,7 +124,9 @@ methods:
           comp.id, naming the mutating methods and the reason: no subsystem declares a lifecycle
           init entrypoint at all when initReach is absent, else the store declares no read-effect
           method, else none of its listed read-effect methods is reachable from a declared lifecycle
-          init flow
+          init flow. The message names both ways out: wire a read-back into a lifecycle init flow,
+          or — when the state is never restored into memory — declare the durability that says so,
+          read-through (every read goes to storage) or cache (loss-safe), which owe no hydration
         type: local
     symbol: check
     exportedVia: durabilityRule
@@ -795,7 +797,11 @@ methods:
         label: typesEnd
         description: >-
           Report UNUSED_TYPE (warning; draft context when the subsystem in ctx.subsystems whose id
-          is t.subsystem has status draft or design, none when there is no such subsystem) on t.id
+          is t.subsystem has status draft or design, none when there is no such subsystem) on t.id.
+          The message names the ways a type is used: a contract, a field or a narrative naming it,
+          or publishing it — a type that is the surface itself (a library of value types and their
+          pure methods) is published by its subsystem's publicInterfaces with a typeDef entry, the
+          type naming that subsystem as its owner
         type: local
     symbol: check
     exportedVia: unusedTypesRule
@@ -978,7 +984,10 @@ methods:
         description: >-
           Report ENTRY_ON_NON_PORTAL (error) on the spec, sited at the method: a runtime hook
           declares kind runtime, and an outside caller of a non-Portal is a design that needs a
-          Portal
+          Portal — the message names who counts as an outside caller (a person at a terminal, a
+          browser, another program, an AI tool) and the Portal to add in front of this component,
+          with the transport that caller uses (CLI for a command a person runs, HTTP, InProcess for
+          a library linked in), never runtime, which is the process's own hooks
         type: jump
         toStep: 1
       - stepNumber: 4
@@ -1074,4 +1083,4 @@ methods:
     exportedVia: adapterTransportRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-11-23T00:54:36.611Z'
+updatedAt: '2026-12-08T13:41:44.542Z'

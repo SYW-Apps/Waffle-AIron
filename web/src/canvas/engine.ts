@@ -5176,6 +5176,7 @@ export function mountCanvas(host, model, opts = {}) {
       if (c.sources && c.sources.length && typeof opts !== 'undefined' && opts && typeof opts.onOpenSource === 'function') {
         acts += '<div class="actlabel">Source files</div>' + c.sources.map(function (s) {
           return '<div class="openbtn"><button class="tbtn" data-opensource-file="' + esc(s.file) + '" title="Open in editor">\u270E ' + esc(s.file) + '</button></div>'
+            + ((s.sharedWith && s.sharedWith.length) ? '<div class="actnote">shared with ' + s.sharedWith.map(esc).join(', ') + '</div>' : '')
             + ((s.methods && s.methods.length) ? '<div class="actnote">' + s.methods.map(esc).join(', ') + '</div>' : '');
         }).join('');
       }

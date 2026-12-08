@@ -260,3 +260,20 @@ Steps 1 and 2 are one spec batch.
   literal that a function, method or accessor body in the file mutates. A container filled only while
   the module loads is wiring, and is not flagged.
 - **`EXTERNAL_LEAKAGE_IN_CODE`'s advice** names the proven shortcut beside the data layer.
+
+## Step 4 as designed (2026-12-08)
+
+- **The colocation threshold is per method, with no total.** The human found the first proposal (3
+  statements per method, 6 in total) too small, and a total wrong: it punishes many small methods and
+  says nothing about one method with real logic. A guest has outgrown its file when any one of its
+  methods exceeds a cyclomatic complexity of 5 or 15 statements. The number of methods never counts.
+- **Host and guest.** In a file whose implementations belong to more than one module, the module with
+  the most statements is the host, and every other module with a body is a guest. A pattern and the
+  members it owns are one module. A component with no body in the file (a barrel's re-export, a
+  forward by identity) is no guest.
+- **`COLOCATION_OUTGROWN` is a notice everywhere**, wairon's own tree included. The human chose this
+  over declared colocation or deferring the notice. wairon has 32 files shared across modules, so the
+  notices are its honest backlog of files to split.
+- **Visibility:**
+  - a brief gets a "Shared source files" section naming the file and the components it shares;
+  - the canvas lists `sharedWith` on each of a component's source files.

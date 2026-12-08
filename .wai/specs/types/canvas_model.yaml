@@ -46,8 +46,10 @@ fields:
       Each component with what the canvas shows about it, including the findings marked on it, an
       abstract marker (`abstract`) on an abstraction, drawn as a node mark and no change of grouping
       or layout, its external links, and its source files (`sources`: each file its implementations
-      name, project-relative, with the contract methods realized there) — which the canvas offers to
-      open in the developer's editor only on the local development server, and which a shared
+      name, project-relative, with the contract methods realized there and `sharedWith`, the other
+      components of the project whose implementations name the same file, a pattern's own members
+      left out) — which the canvas offers to open in the developer's editor only on the local
+      development server, naming the components it shares each file with, and which a shared
       snapshot leaves out.
     optional: false
   - name: edges
@@ -128,4 +130,4 @@ fields:
 methods: []
 sourcePath: src/core/canvas.ts
 createdAt: '2026-09-20T16:41:02.457Z'
-updatedAt: '2026-11-27T22:50:13.376Z'
+updatedAt: '2026-12-08T13:38:01.602Z'

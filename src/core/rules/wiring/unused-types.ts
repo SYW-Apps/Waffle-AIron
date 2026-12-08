@@ -105,7 +105,7 @@ export const unusedTypesRule: SddRule = {
         ctx.addIssue(
           'warning',
           'UNUSED_TYPE',
-          `Type "${t.id}" is defined but never referenced by any type field, interface method, other type's method or export table.`,
+          `Type "${t.id}" is defined but never referenced by any type field, interface method, other type's method or export table. A type is used when a contract signature, a field or a narrative names it, or when it is published: a type that is the surface itself (a library of value types and their pure methods) is published by its subsystem's publicInterfaces with a typeDef entry naming it, the type naming that subsystem as its owner (its subsystem field).`,
           t.id,
           isDraftCtx,
         );

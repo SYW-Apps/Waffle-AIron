@@ -63,6 +63,12 @@ The labels L0–L5 walk down containment first, then refinement:
 - `.interface.yaml` (L3) — **method signatures** (name, params/returns referencing types, optional HTTP/gRPC/event binding). Interfaces are **method contracts only** — fields are implementation, never part of the contract.
 - `.implementation.yaml` (L4+L5) — `sourcePath`, the **concurrency variant**, and the **per-method narrative** (L5 steps).
 
+**The flat layout.** A tree may instead keep each kind of spec in one folder:
+`.wai/specs/subsystems/<id>.yaml`, `components/<id>.yaml`, `interfaces/<id>.yaml`,
+`implementations/<id>.yaml` and `types/<id>.yaml` (wairon's own tree does). Both layouts are
+first-class: the loader reads both, and the write tools keep whichever layout a folder already uses,
+per kind. A new tree starts nested. Never move spec files between the layouts by hand.
+
 Different agents own different refinement files: the **architect** owns
 `.index.yaml` + `.interface.yaml`; the **implementer** owns `.implementation.yaml`. (A tree written by an older wairon major, with undotted names such as `system.yaml`, is moved by `wairon upgrade`.)
 

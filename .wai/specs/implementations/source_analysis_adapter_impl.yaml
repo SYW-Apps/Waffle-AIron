@@ -490,6 +490,14 @@ methods:
           loads, is wiring and is not kept; a container reached through another name is not followed
         type: local
       - stepNumber: 19
+        label: countStatements
+        description: >-
+          Beside each named function-like's cyclomatic complexity, count at exact grade the
+          statements in its body, deeply: every statement in nested blocks too, and an
+          expression-bodied arrow as one (source_file_facts.functionStatements, keyed and maximized
+          like functionComplexity)
+        type: local
+      - stepNumber: 20
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -598,4 +606,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-07T23:14:20.163Z'
+updatedAt: '2026-12-08T13:38:51.046Z'

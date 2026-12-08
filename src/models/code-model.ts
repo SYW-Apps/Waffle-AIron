@@ -576,6 +576,13 @@ export interface SourceFileFacts {
    */
   functionComplexity?: Record<string, number>;
   /**
+   * Statements per named function-like, keyed like functionComplexity,
+   * counted deeply: every statement in the body, nested blocks included, and
+   * an expression-bodied arrow counted as one. EXACT grade only; same-named
+   * functions record their maximum. Fuel for the colocation lint.
+   */
+  functionStatements?: Record<string, number>;
+  /**
    * Direct call sites per named function-like: every call written inside the
    * function body, with its shape (see CallSiteFact) — nested NAMED functions
    * excluded (they carry their own entries), anonymous callbacks included.

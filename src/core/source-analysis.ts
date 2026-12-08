@@ -1551,6 +1551,8 @@ interface ExactFacts {
   returnTypes: Map<string, string | null>;
   /** Cyclomatic complexity per named function-like (max across same-named). */
   complexity: Map<string, number>;
+  /** Statements per named function-like, counted deeply (max across same-named). */
+  statements: Map<string, number>;
   /**
    * Direct call SITES per named function-like, keyed by their shape signature
    * (union across same-named), so `save(x)` and `ledger.save(x)` stay two
@@ -1788,6 +1790,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   const propertyAliases: ExportAliasFact[] = [];
   const returnTypes = new Map<string, string | null>();
   const complexity = new Map<string, number>();
+  const statements = new Map<string, number>();
   const calls = new Map<string, Map<string, CallSiteFact>>();
   const bodies = new Map<string, FunctionBodyFact[]>();
   const importBindings = new Map<string, ImportBindingFact>();
@@ -2355,8 +2358,11 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   // complexity (decision points + 1) AND direct callee names. Nested NAMED
   // function-likes are excluded — they get their own entries — while
   // anonymous callbacks count into the enclosing function.
-  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; callees: Map<string, CallSiteFact> } => {
+  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; statements: number; callees: Map<string, CallSiteFact> } => {
     let score = 1;
+    // Statements, counted deeply: every statement of nested blocks too (a Block
+    // is no statement of its own); an expression-bodied arrow counts as one.
+    let statementCount = fn.body && !ts.isBlock(fn.body) ? 1 : 0;
     const callees = new Map<string, CallSiteFact>();
     // The 1-based line of the call being read (exact grade only); the first
     // writing of a shape keeps its line.
@@ -2475,6 +2481,10 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     if (fn.body) collectAliases(fn.body);
     const count = (node: import('typescript').Node): void => {
       if (namedFunctionName(node) !== undefined) return;
+      if (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement
+        && !ts.isBlock(node) && !ts.isEmptyStatement(node)) {
+        statementCount++;
+      }
       if (ts.isIfStatement(node) || ts.isConditionalExpression(node)
         || ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)
         || ts.isWhileStatement(node) || ts.isDoStatement(node)
@@ -2557,7 +2567,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       if (awaited) site.awaited = awaited;
       if (guarded) site.guarded = guarded;
     }
-    return { score, callees };
+    return { score, statements: statementCount, callees };
   };
 
   // Whether a function-like completes LATER: declared `async`, or annotated
@@ -2620,6 +2630,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     if (fnName && (node as { body?: import('typescript').Node }).body) {
       const facts = collectFunctionFacts(node as { body?: import('typescript').Node } & import('typescript').Node);
       complexity.set(fnName, Math.max(complexity.get(fnName) ?? 0, facts.score));
+      statements.set(fnName, Math.max(statements.get(fnName) ?? 0, facts.statements));
       const sites = calls.get(fnName) ?? new Map<string, CallSiteFact>();
       for (const [key, site] of facts.callees) {
         const prior = sites.get(key);
@@ -3131,7 +3142,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     visitReference(sf);
   }
 
-  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf) };
+  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, statements, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf) };
 }
 
 /**
@@ -5150,6 +5161,7 @@ export function buildCodeModel(
               [...facts.returnTypes].filter((entry): entry is [string, string] => entry[1] !== null),
             ),
             functionComplexity: Object.fromEntries(facts.complexity),
+            functionStatements: Object.fromEntries(facts.statements),
             functionCallSites: Object.fromEntries([...facts.calls].map(([k, v]) => [k, [...v.values()]])),
             functionBodies: Object.fromEntries(facts.bodies),
             importBindings: Object.fromEntries(facts.importBindings),
