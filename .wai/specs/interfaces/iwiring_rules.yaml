@@ -152,7 +152,8 @@ methods:
         severity: warning
         summary: >-
           Method never called by any narrative step; for a Portal verb, no modelled caller reaches
-          it and no entry is declared for it
+          it and no entry is declared for it; measures onSpec, the contract's unused methods this
+          run (cap 20), for a lint allow's `while`
       - code: INVOKED_BY_REDUNDANT
         severity: warning
         summary: >-
@@ -326,7 +327,9 @@ methods:
     findings:
       - code: UNCONSUMED_TOPIC
         severity: warning
-        summary: Topic is emitted but nothing in the tree subscribes to it
+        summary: >-
+          Topic is emitted but nothing in the tree subscribes to it; measures onSpec, the
+          component's unconsumed topics this run (cap 20), for a lint allow's `while`
       - code: UNSOURCED_SUBSCRIPTION
         severity: warning
         summary: Topic is subscribed to but nothing in the tree emits it
@@ -416,4 +419,4 @@ methods:
         summary: An Adapter states a transport other than the transport of a Portal it calls
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-12-01T20:17:10.157Z'
+updatedAt: '2026-12-08T14:54:20.897Z'

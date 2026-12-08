@@ -922,7 +922,7 @@ methods:
         type: loop
         loopKind: forEach
         over: openMethods
-        endStep: 8
+        endStep: 9
       - stepNumber: 4
         description: >-
           tier = implMethod.conformance, else impl.conformance, else
@@ -952,6 +952,12 @@ methods:
         condition: complexity was measured and exceeds limit
         onFalseStep: 3
       - stepNumber: 8
+        description: >-
+          The finding carries measured { complexity: the realized function's cyclomatic complexity
+          }, the measure a lint allow's `while` may name (cap 30): an allow keeping the method open
+          covers the complexity the author judged and lapses when the function grows past it
+        type: local
+      - stepNumber: 9
         label: report
         description: >-
           Report UNNARRATED_COMPLEXITY (warning, in the method's draft context) naming the symbol,
@@ -1001,4 +1007,4 @@ methods:
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-07T18:27:44.653Z'
+updatedAt: '2026-12-08T14:53:25.517Z'

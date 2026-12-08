@@ -312,7 +312,8 @@ methods:
         summary: >-
           Open method (no narrative steps, no declared calls) whose realized function, in the
           method's source file, has real branching (cyclomatic complexity over the configured
-          threshold, exact-grade analysis only)
+          threshold, exact-grade analysis only); measures complexity (cap 30) for a lint allow's
+          `while`
     previousNames:
       - inarrative_rules.detailSufficiency
   - name: catchErrors
@@ -342,4 +343,4 @@ methods:
           nor panic or any
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-07T07:06:23.526Z'
+updatedAt: '2026-12-08T14:54:16.576Z'
