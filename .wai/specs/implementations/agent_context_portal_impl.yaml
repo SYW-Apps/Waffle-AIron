@@ -176,12 +176,17 @@ lint:
         - makeScopeFilter
         - buildRuleContext
         - composeRuleSequence
+        - lintAllowConditionProblems
+        - lintAllowLapsedMeasures
       reason: >-
         src/core/index.ts keeps one star re-export on purpose: ./rules/index.js, sdd_validator's
         shared vocabulary (rule types, the context builder, the registry), which realizes no
-        component. A star cannot leave names out, so it republishes these four as well; their
-        callers inside src import them from ./rules directly, and composeRuleSequence is also part
-        of the embedding API docs/extending-wairon.md names on the library entry.
+        component. A star cannot leave names out, so it republishes these as well: judgesCode,
+        makeScopeFilter, buildRuleContext and composeRuleSequence, and the lint_allow type methods
+        lintAllowConditionProblems and lintAllowLapsedMeasures (declared on the type, realized in
+        rules/types.ts). Their callers inside src import them from ./rules directly, and
+        composeRuleSequence is also part of the embedding API docs/extending-wairon.md names on the
+        library entry.
 status: complete
 createdAt: '2026-09-25T17:33:15.144Z'
-updatedAt: '2026-10-28T22:51:54.225Z'
+updatedAt: '2026-12-08T00:27:39.508Z'

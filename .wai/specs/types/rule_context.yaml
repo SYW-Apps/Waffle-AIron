@@ -293,6 +293,14 @@ fields:
       The built-in skill templates wairon ships, read by the validator, so practice-references
       judges a practice's fills against the slots each one marks (skill_template.slots) without I/O.
     optional: false
+  - name: issueCodeMeasures
+    type: map<string, list<rule_measure>>
+    description: >-
+      The measures each known code declares (rule_code.measures), gathered by the validator with the
+      known issue codes: what addIssue reads to judge an allow's `while` against a finding's
+      measured values, and what the lint-allows audit judges a `while` against. A code that declares
+      none is absent.
+    optional: false
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -345,7 +353,8 @@ methods:
   - name: addIssue
     signature: >-
       addIssue(defaultSeverity: string, code: string, message: string, specId?: string,
-      isDraftContext?: boolean, resolution?: ReferenceResolution, parts?: FindingParts): void
+      isDraftContext?: boolean, resolution?: ReferenceResolution, parts?: FindingParts, measured?:
+      map<string, int>): void
     returns: void
     description: >-
       Record a finding in the run's issue sink, the context's one effectful method. It drops a
@@ -355,7 +364,12 @@ methods:
       where the finding landed and whether it landed as an error (what the lint-allows audit reads),
       lets a matching lint allow silence a warning, lets a matching debt-register entry carry a
       warning whose every unit it lists (naming back any unit it does not), and attaches the
-      reference resolution a cross-project finding carries.
+      reference resolution a cross-project finding carries. measured carries the values the rule
+      took for the measures its code declares (rule_code.measures). A matching allow that states a
+      `while` covers the finding only while each value it names is at or below the allow's limit;
+      one above it lapses the allow — the finding is reported, its message naming the allow's
+      reason, the measure, the limit and the value — while a measure the finding does not carry (not
+      taken this run) holds. An allow whose `while` the lint-allows audit refuses covers nothing.
   - name: isInChainedSubproject
     signature: 'isInChainedSubproject(subsystemId: string): boolean'
     returns: bool
@@ -621,4 +635,4 @@ methods:
       none when that catalogue holds no such entry. Pure over what was read.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-07T07:23:28.303Z'
+updatedAt: '2026-12-07T23:12:41.214Z'

@@ -1,0 +1,31 @@
+kind: value-object
+id: rule_measure
+name: RuleMeasure
+description: >-
+  One quantity a rule measures at each finding of one of its codes, which a lint allow's `while` may
+  name as the proof of a shortcut. A finding carries the values it measured; an allow covering it
+  stays in force only while each named value is at or below the limit the allow states. The cap
+  bounds the limit an allow may state, so a shortcut cannot be "proven" by a limit nobody would
+  accept (a callSites limit of 50 on a logic component is no longer a shortcut).
+fields:
+  - name: name
+    type: string
+    description: The measure's name as a `while` names it, in camelCase (reachers, callSites)
+    optional: false
+  - name: summary
+    type: string
+    description: >-
+      What is counted, said once so the finding, the allow audit and the rule catalogue read the
+      same meaning
+    optional: false
+  - name: cap
+    type: int
+    description: >-
+      The largest limit an allow may state for this measure; a larger one is refused by the
+      lint-allows audit
+    optional: false
+methods: []
+sourcePath: src/core/rules/types.ts
+symbol: RuleMeasure
+createdAt: '2026-12-07T23:09:50.771Z'
+updatedAt: '2026-12-07T23:09:51.645Z'

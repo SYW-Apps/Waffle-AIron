@@ -443,6 +443,15 @@ export const LintAllowSchema = z.object({
    * taken about its neighbours. Meaningless without `at`, and refused there.
    */
   covers: z.array(z.string()).optional(),
+  /**
+   * A PROVEN SHORTCUT's condition: each entry names a measure the allowed code
+   * declares (rule_code.measures) and the limit its measured value must not exceed.
+   * The allow covers the finding while every named value is at or below its limit
+   * and lapses the day one exceeds it; a measure the code does not declare, or a
+   * limit below zero or above the measure's cap, is refused by the lint-allows
+   * audit and covers nothing.
+   */
+  while: z.record(z.string(), z.number().int()).optional(),
   /** Why this finding is acceptable here (e.g. "dispatcher — fan-out is the point"). */
   reason: z.string().min(1),
 }).refine(a => !a.covers?.length || !!a.at, {

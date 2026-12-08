@@ -8,7 +8,8 @@
  *  - exact analysis grade only;
  *  - files also mapped to a data/boundary component, or to a Supervisor or
  *    Actor (which hold runtime state by definition), are exempt (N:1 collapse);
- *  - mutation of const-bound containers is invisible to the check.
+ *  - a module-scope const container counts only when a function body writes it
+ *    by name; one filled while the module loads is wiring.
  *
  * The fixtures materialize a real TypeScript source file via tree.files and
  * map it with sourcePath, so the finding is proven through the real
@@ -77,11 +78,37 @@ export default [
   }),
   defineRuleFixture({
     code: 'HIDDEN_STATE',
+    severity: 'warning',
+    anchoredTo: 'visit_planner_impl',
+    expectFire: true,
+    scenario:
+      'The visit planner orchestrator\'s source file records each planned patient in a const-bound set that its function writes after the module loaded.',
+    tree: {
+      system: SYSTEM,
+      subsystems: [SCHEDULING_SUB],
+      components: [PLANNER_COMPONENT],
+      interfaces: [PLANNER_INTERFACE],
+      implementations: [PLANNER_IMPL],
+      files: {
+        'src/scheduling/visit-planner.ts': [
+          '// Visit planner — matches booking requests against open clinician slots.',
+          'const plannedPatients = new Set<string>();',
+          '',
+          'export function planVisit(patientId: string): void {',
+          '  plannedPatients.add(patientId);',
+          '}',
+          '',
+        ].join('\n'),
+      },
+    },
+  }),
+  defineRuleFixture({
+    code: 'HIDDEN_STATE',
     expectFire: false,
     reason:
-      'The module holds only a const binding; mutation of const-bound containers is documented as beyond this check, and no let/var module state exists.',
+      'The module holds only a const container filled while the module loads (wiring, not held state), and no let/var module state exists.',
     scenario:
-      'The visit planner orchestrator\'s source file keeps its roster cache in a const-bound map, so no module-scope mutable binding exists to flag.',
+      'The visit planner orchestrator\'s source file builds its roster cache in a const-bound map while the module loads and only reads it afterwards, so no state is written after construction.',
     tree: {
       system: SYSTEM,
       subsystems: [SCHEDULING_SUB],
@@ -92,9 +119,10 @@ export default [
         'src/scheduling/visit-planner.ts': [
           '// Visit planner — matches booking requests against open clinician slots.',
           'const plannedRosterCache: Map<string, string[]> = new Map();',
+          'plannedRosterCache.set(\'seed\', []);',
           '',
           'export function planVisit(patientId: string): void {',
-          '  plannedRosterCache.set(patientId, []);',
+          '  plannedRosterCache.get(patientId);',
           '}',
           '',
         ].join('\n'),

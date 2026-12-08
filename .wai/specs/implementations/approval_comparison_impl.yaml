@@ -273,6 +273,13 @@ methods:
         description: Answer with the field changes by spec key
         type: return
         outcome: the field changes
+lint:
+  allow:
+    - code: HIDDEN_STATE
+      reason: >-
+        designDigestMemo caches a pure function: the design digest of a spec file, keyed by its kind
+        and whole content, so an entry can never be stale; it is bounded (cleared past 20,000
+        entries) and loss-safe, and nothing reads it as state.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-06T19:01:21.249Z'
+updatedAt: '2026-12-08T00:24:55.664Z'

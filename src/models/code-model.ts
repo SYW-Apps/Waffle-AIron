@@ -793,9 +793,20 @@ export interface SourceFileFacts {
    * Module-scope mutable bindings (`let`/`var` at the top level of the file).
    * EXACT grade only. The static approximation of held state a logic
    * component may be hiding — fuel for the HIDDEN_STATE lint. (Mutation of
-   * const-bound containers is invisible to this collection; the lint says so.)
+   * const-bound containers lives in topLevelMutatedContainers.)
    */
   topLevelMutableBindings?: string[];
+  /**
+   * Module-scope const bindings initialized with a container (new Map, Set,
+   * WeakMap or WeakSet, an array literal or an object literal) that a
+   * function, method or accessor body in the same file mutates by that name:
+   * a mutating method call (set, add, delete, clear, push, pop, shift,
+   * unshift, splice, sort, reverse, fill), an element or property assignment,
+   * or a delete of a member. Writes at module scope (wiring) do not count.
+   * EXACT grade only — fuel for the HIDDEN_STATE lint beside
+   * topLevelMutableBindings.
+   */
+  topLevelMutatedContainers?: string[];
   /**
    * True when the file declared nothing of its own and only re-exported —
    * a pure re-export barrel, which has no code to claim. Measured BEFORE the

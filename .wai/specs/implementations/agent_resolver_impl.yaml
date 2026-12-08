@@ -413,6 +413,13 @@ methods:
         type: return
         outcome: derived
     symbol: loadRegistry
+lint:
+  allow:
+    - code: HIDDEN_STATE
+      reason: >-
+        projectFilesCache memoizes the project's source file listing within one resolveLayer call,
+        which clears it first: it lives for one composition and is never read across calls, so it is
+        a loss-safe memo, not held state.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T07:14:52.601Z'
+updatedAt: '2026-12-08T00:24:57.194Z'

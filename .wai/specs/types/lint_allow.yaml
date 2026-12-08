@@ -8,7 +8,9 @@ description: >-
   SITE exactly as the finding names it, so an allow covers the occurrence it names and not its
   neighbours; `covers` lists the units of an aggregating finding, and the allow silences it only
   when every reported unit is listed — a unit nobody decided on surfaces on the day it appears
-  instead of inheriting a decision taken about the others.
+  instead of inheriting a decision taken about the others. `while` turns the allow into a proven
+  shortcut: the reason is true only while the measured condition holds, and the allow lapses the day
+  it stops holding.
 fields:
   - name: code
     type: string
@@ -30,7 +32,51 @@ fields:
     type: string
     description: Why this finding is acceptable here
     optional: false
-methods: []
+  - name: while
+    type: map<string, int>
+    description: >-
+      A proven shortcut's condition: each entry names a measure the allowed code declares
+      (rule_code.measures) and the limit its measured value must not exceed. While every named value
+      is at or below its limit, the allow covers the finding as any allow does; when one exceeds it
+      — the design grew past what the reason claims — the allow lapses: the finding is reported
+      again, its message naming the measure, the limit and the value found, and the author returns
+      to the full shape or re-decides the shortcut, which review then sees. A measure the run could
+      not take (the code it counts is not written yet) does not lapse the allow. A measure the code
+      does not declare, or a limit below zero or above the measure's cap, is refused by the
+      lint-allows audit, and such an allow covers nothing.
+    optional: true
+methods:
+  - name: conditionProblems
+    signature: 'conditionProblems(measures?: list<rule_measure>): list<string>'
+    params:
+      - name: measures
+        type: list<rule_measure>
+        description: The measures the allowed code declares (rule_code.measures); absent when it declares none
+        optional: true
+    returns: list<string>
+    description: >-
+      What is wrong with this allow's `while` against the measures its code declares, one entry per
+      problem: the code declares no measures, an entry names a measure the code does not declare, or
+      a limit is below zero or above that measure's cap. Empty when the allow states no `while` or
+      every entry is valid. Pure; read by addIssue (an allow with problems covers nothing) and by
+      the lint-allows audit (LINT_ALLOW_CONDITION_INVALID).
+    sourcePath: src/core/rules/types.ts
+    symbol: lintAllowConditionProblems
+  - name: lapsedMeasures
+    signature: 'lapsedMeasures(measured?: map<string, int>): list<measure_lapse>'
+    params:
+      - name: measured
+        type: map<string, int>
+        description: The values the finding measured; absent when it carries none
+        optional: true
+    returns: list<measure_lapse>
+    description: >-
+      The entries of this allow's `while` whose measured value is above the stated limit, in the
+      order the allow names them. A measure the finding does not carry is not a lapse (not taken
+      this run holds). Empty when the allow states no `while`. Pure; addIssue reports the finding
+      again when it is non-empty.
+    sourcePath: src/core/rules/types.ts
+    symbol: lintAllowLapsedMeasures
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-23T18:35:14.993Z'
-updatedAt: '2026-10-04T10:20:22.617Z'
+updatedAt: '2026-12-08T00:24:32.582Z'

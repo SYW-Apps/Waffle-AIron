@@ -63,7 +63,16 @@ methods:
       catalogue entry id, the version set aside. No hardcoded vendor lists — only declared reaches
       are judged, so the rule never fires on a tree that declares none. The catalogue declares the
       findings contract the code keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from
-      TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site.
+      TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site. A finding on a logic component is the
+      one a small design may take as a proven shortcut, so it carries two measures a lint allow's
+      `while` may name: reachers — how many components of the project reach the same external
+      system, the largest over the systems this implementation reaches (cap 1: the seam earns its
+      place the day a second component reaches the system) — and callSites — how many calls the
+      component's own source files make through an import of one of those systems' packages
+      (external_system.packages), a chained call counted once, taken only where every file the
+      component names was read at exact grade (cap 8: past that, the logic file has become the
+      system's client). The finding's message names the proven shortcut beside the seam to extract.
+      The Portal finding carries no measures.
     signature: 'externalBinding(ctx: RuleContext): void'
     returns: void
     params:
@@ -311,4 +320,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-02T17:34:42.399Z'
+updatedAt: '2026-12-07T23:10:26.586Z'

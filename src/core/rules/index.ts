@@ -35,7 +35,7 @@ import { emptyExtensions, LoadedExtensions } from '../extensions.js';
 import type { VariantDef } from '../variants.js';
 import type { DeclaredMember, PackRequirement, PackSelection, ProjectIdentity } from '../../models/project.js';
 import { BUILTIN_AGENT_ROLES } from '../../models/practices.js';
-import type { CarriedFindingEntry, FindingParts } from './types.js';
+import type { CarriedFindingEntry, FindingParts, RuleMeasure } from './types.js';
 import { implementsChain } from './read-model.js';
 import {
   ArchProfile,
@@ -56,6 +56,7 @@ import path from 'node:path';
 import { buildCodeIndex, buildDependencyEdges, buildImplementationMethods, buildImportGraph, buildOwnershipIndex, buildRealizationIndex, buildSpecIds } from './read-model.js';
 import { SDD_RULES, retiredIssueCodes, knownIssueCodes } from './repository.js';
 import { lintAllowsRule } from './integrity/lint-allows.js';
+import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
 
 export * from './types.js';
@@ -295,6 +296,8 @@ export interface BuildContextOptions {
   retiredIssueCodes?: Set<string>;
   /** Each known code's default severity, gathered by the caller beside knownIssueCodes (see RuleContext.severityOf); a loaded assertion's own severity is added here. */
   issueCodeSeverities?: Map<string, Severity>;
+  /** The measures each known code declares, gathered by the caller beside knownIssueCodes (see RuleContext.issueCodeMeasures); the registered rules' own when omitted. */
+  issueCodeMeasures?: Map<string, RuleMeasure[]>;
   /** Every code a registered rule declares CARRYABLE, gathered by the caller (see RuleContext.carryableIssueCodes). */
   carryableIssueCodes?: Set<string>;
   /** Collector the context's addIssue pushes into. */
@@ -873,9 +876,9 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   // one for it can never match, which the audit reports as stale.
   const lintAllows: RuleContext['lintAllows'] = [];
   const allowLookup = new Map<string, Map<string, RuleContext['lintAllows'][number][]>>();
-  const collectAllows = (specId: string, lint?: { allow: { code: string; at?: string; covers?: string[]; reason: string }[] }): void => {
+  const collectAllows = (specId: string, lint?: { allow: { code: string; at?: string; covers?: string[]; while?: Record<string, number>; reason: string }[] }): void => {
     for (const a of lint?.allow ?? []) {
-      const entry = { specId, code: a.code, at: a.at, covers: a.covers, reason: a.reason, used: false };
+      const entry = { specId, code: a.code, at: a.at, covers: a.covers, ...(a.while ? { while: a.while } : {}), reason: a.reason, used: false };
       lintAllows.push(entry);
       if (!allowLookup.has(specId)) allowLookup.set(specId, new Map());
       const forSpec = allowLookup.get(specId)!;
@@ -939,6 +942,10 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     }
   }
 
+  // The measures each known code declares: the caller's gathering, else the
+  // registered rules' own.
+  const issueCodeMeasures: Map<string, RuleMeasure[]> = opts.issueCodeMeasures ?? new Map(knownIssueCodes().filter((rc) => rc.measures?.length).map((rc) => [rc.code, rc.measures!]));
+
   const addIssue = (
     defaultSeverity: Severity,
     code: string,
@@ -948,6 +955,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     resolution?: ReferenceResolution,
     parts?: FindingParts,
     target?: string,
+    measured?: Record<string, number>,
   ): void => {
     // A finding on a spec a contained member owns is that member's own gate's,
     // judged under its own configuration — never this project's.
@@ -983,9 +991,20 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     // decision nobody took, so the finding still fires and says which.
     let allowClaimed = false;
     if (specId) {
+      // An allow whose `while` the lint-allows audit refuses covers nothing, and
+      // is reported there for what it is — it never matches, so it is never
+      // also reported as unused.
       const allow = (allowLookup.get(specId)?.get(code) ?? [])
-        .find(a => (parts ? a.at === parts.at : a.at === undefined));
-      if (allow) {
+        .find(a => (parts ? a.at === parts.at : a.at === undefined)
+          && lintAllowConditionProblems(a, issueCodeMeasures.get(code)).length === 0);
+      const lapsed = allow ? lintAllowLapsedMeasures(allow, measured) : [];
+      if (allow && lapsed.length > 0) {
+        // A proven shortcut whose condition stopped holding: the finding is
+        // reported again, naming what grew.
+        allow.used = true;
+        allowClaimed = true;
+        text = `${text} A lint.allow covered this site as a proven shortcut (${allow.reason}), but its condition no longer holds — ${lapsed.map(l => `${l.name} is ${l.value}, above the allow's limit of ${l.limit}`).join('; ')}. Return to the full shape, or re-decide the shortcut with a reason that is true now.`;
+      } else if (allow) {
         allow.used = true;
         allowClaimed = true;
         const grew = (parts?.covers ?? []).filter(unit => !(allow.covers ?? []).includes(unit));
@@ -1152,6 +1171,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     knownIssueCodes: opts.knownIssueCodes,
     retiredIssueCodes: opts.retiredIssueCodes ?? retiredIssueCodes(),
     ruleCodes: knownIssueCodes(),
+    issueCodeMeasures,
     carriedFindings,
     carryableIssueCodes: opts.carryableIssueCodes ?? new Set<string>(),
     addIssue,
