@@ -186,7 +186,7 @@ methods:
         description: The contract methods removed, as <interface>.<method>
   - name: moveSpec
     description: >-
-      Forward to spec_store_portal.moveSpec: move a component, a type or a type group to another
+      Forward to spec_store_portal.moveSpec: move a component, a type or a group to another
       subsystem (a group also under another `parent` group)
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, parent?:
@@ -230,4 +230,4 @@ methods:
         description: The copy's root
 status: complete
 createdAt: '2026-09-18T21:41:49.125Z'
-updatedAt: '2026-10-23T22:25:34.847Z'
+updatedAt: '2026-12-08T18:07:51.628Z'

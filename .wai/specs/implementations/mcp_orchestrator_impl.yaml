@@ -81,8 +81,8 @@ methods:
         type: local
       - stepNumber: 3
         description: >-
-          State the restatement: the component as the tool's arguments give it, the fields this
-          tool's input can express, and the status stated, if any
+          State the restatement: the component as the tool's arguments give it (its group argument
+          included), the fields this tool's input can express, and the status stated, if any
         type: local
       - stepNumber: 4
         description: >-
@@ -141,8 +141,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          State the restatement: the subsystem as the tool's arguments give it, the fields this
-          tool's input can express, and the status stated, if any
+          State the restatement: the subsystem as the tool's arguments give it (its group argument
+          included), the fields this tool's input can express, and the status stated, if any
         type: local
       - stepNumber: 2
         description: >-
@@ -568,7 +568,7 @@ methods:
         type: jump
         toStep: 19
       - stepNumber: 18
-        description: Read the type group by id, from the group tree
+        description: Read the group by id, from the group tree
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadGroupSpecs
@@ -1156,16 +1156,16 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          State the restatement: the group as the tool's arguments give it (id, name, description,
-          parent, home subsystem), the fields this tool's input can express, and the caller's dry
-          run
+          State the restatement: the group as the tool's arguments give it (id, name, holds, intent,
+          responsibility, description, parent, home subsystem for a group of components), the fields
+          this tool's input can express, and the caller's dry run
         type: local
       - stepNumber: 2
         description: >-
           Write it through the authoring client adapter as a spec of kind group; the gate refuses an
-          unknown parent, a parent of another home and a loop before anything reaches disk, and
-          names what an omission cleared; a group carries no lifecycle status, so the receipt states
-          none
+          unknown parent, a parent of another home or holding another kind, a home subsystem a
+          components group lacks, and a loop before anything reaches disk, and names what an
+          omission cleared; a group carries no lifecycle status, so the receipt states none
         type: call
         targetComponent: mcp_authoring_adapter
         targetMethod: writeSpec
@@ -1388,4 +1388,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-06T19:40:36.505Z'
+updatedAt: '2026-12-08T18:07:47.368Z'

@@ -214,7 +214,7 @@ methods:
           - recordedIn
     effect: io
   - name: loadGroupSpecs
-    description: Loads the type groups (the layout tree the design export carries as typeGroups).
+    description: Loads the groups of every kind (the layout tree the design export carries as groups).
     signature: 'loadGroupSpecs(): list<group_spec>'
     returns: list<group_spec>
     params: []
@@ -254,4 +254,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-07-10T23:14:05.167Z'
-updatedAt: '2026-12-02T17:44:43.321Z'
+updatedAt: '2026-12-08T18:08:31.701Z'

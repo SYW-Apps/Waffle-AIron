@@ -81,3 +81,26 @@ reason.
    digest. Moving a member between groups changes the member's design and re-opens approval.
 4. The existing type groups gain the required intent and responsibility. The upgrade lists groups that
    lack them; it never invents the text.
+
+## Decided 2026-12-08
+
+- **Folders.** The human prefers that the spec folders match the code, where namespaces usually follow
+  the folder structure. So a grouped subsystem's or component's spec files move into the group's
+  folder, as type groups do today:
+  - nested layout: `.wai/specs/<group-chain>/<subsystem>/…` and
+    `<subsystem>/<group-chain>/<component>/…`;
+  - flat layout: the chain inside each kind's folder (`subsystems/<chain>/<id>.yaml`,
+    `components/<chain>/<id>.yaml`, `interfaces/<chain>/…`, `implementations/<chain>/…`).
+- **References stay bare global ids.** The loader indexes every spec by id wherever its file sits, so
+  moving files between groups breaks no relation and needs no reference rewritten. Unlike code imports,
+  a regroup is never a rename. A namespaced display path (`payments/ledger/ledger_store`) shows the
+  chain in the canvas, status and briefs. Namespaced references (`payments.ledger.ledger_store` as the
+  form a relation is written in) were considered and declined: every regroup would become a rename
+  cascading through every caller.
+- **One group spec, one member kind per group.** A group states what it `holds`: `types` (today's
+  groups, the default), `subsystems` (homed at the system) or `components` (homed in a subsystem).
+  Mixed members would need one folder in two places.
+- **A move is one write.** Regrouping a component moves its component, contract and implementation
+  files together; regrouping a subsystem moves its whole folder.
+- **Staging.** PR 1: model, the reasoning rule, folders and tools, export, status, briefs, skills, and
+  the listing of existing type groups that lack reasoning. PR 2: the canvas group nodes and subviews.

@@ -74,8 +74,8 @@ fields:
   - name: group
     type: string
     description: >-
-      The key of the type group the type sits in (a key of DesignExport.typeGroups); absent for an
-      ungrouped type. Added in a minor format version: consumers that do not know it ignore it.
+      The key of the group the type sits in (a key of DesignExport.groups, holding types); absent
+      for an ungrouped type. Consumers that do not know it ignore it.
     optional: true
   - name: discriminator
     type: string
@@ -86,4 +86,4 @@ fields:
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:30.105Z'
-updatedAt: '2026-12-05T15:37:39.058Z'
+updatedAt: '2026-12-08T17:59:15.564Z'

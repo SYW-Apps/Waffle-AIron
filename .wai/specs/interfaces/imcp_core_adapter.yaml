@@ -395,8 +395,8 @@ methods:
     params: []
   - name: loadGroupSpecs
     description: >-
-      Forward to spec_tree_portal.loadGroupSpecs: the type group tree, which the status tool reports
-      per group and sdd_add_group checks a new group against
+      Forward to spec_tree_portal.loadGroupSpecs: the group tree, every kind, which the status tool
+      reports per group and sdd_add_group checks a new group against
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
   - name: loadProjectExtensions
@@ -517,4 +517,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:39:13.342Z'
+updatedAt: '2026-12-08T18:08:23.037Z'

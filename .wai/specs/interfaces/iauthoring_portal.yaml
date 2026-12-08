@@ -106,14 +106,14 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      Move a component, a type or a type group to another subsystem through the gate, with
-      everything that follows it: its owned members, contracts and implementations, the export
-      entries and lifecycle entrypoints naming it, and every reference qualified by the old
-      subsystem. `together` names more specs of the same kind that move with it in the same call — a
-      connected cluster whose edges no single move could keep inside one subsystem — judged together
-      by the gate and planned by one dry run. A group moves with its folder: to another subsystem's
-      types folder, or under `parent` (a group of the destination home; omitted, top-level there).
-      Routed to the gated workflow.
+      Move a component, a type or a group to another subsystem through the gate, with everything
+      that follows it: its owned members, contracts and implementations, the export entries and
+      lifecycle entrypoints naming it, and every reference qualified by the old subsystem.
+      `together` names more specs of the same kind that move with it in the same call — a connected
+      cluster whose edges no single move could keep inside one subsystem — judged together by the
+      gate and planned by one dry run. A group moves with its folder: to another subsystem's types
+      folder, or under `parent` (a group of the destination home; omitted, top-level there). Routed
+      to the gated workflow.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, together?:
       list<string>, parent?: string): SpecMove
@@ -147,4 +147,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:41:27.211Z'
-updatedAt: '2026-11-21T16:13:43.594Z'
+updatedAt: '2026-12-08T18:08:08.371Z'

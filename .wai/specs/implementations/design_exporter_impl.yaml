@@ -61,9 +61,10 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 9
         description: >-
-          Load the type groups: each exported type carries its group key and the document carries
-          the group tree as typeGroups, sorted by key, parents named by key; a project with no
-          groups emits neither
+          Load the groups of every kind: each exported type, subsystem and component carries its
+          group key and the document carries the group tree as groups, each with its holds, intent
+          and responsibility, sorted by key, parents named by key; a project with no groups emits
+          neither
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: loadGroupSpecs
@@ -217,4 +218,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-07T07:23:07.699Z'
+updatedAt: '2026-12-08T17:59:45.386Z'

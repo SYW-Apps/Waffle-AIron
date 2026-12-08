@@ -239,10 +239,12 @@ methods:
     effect: read
   - name: loadGroupSpecs
     description: >-
-      Loads every type group of the tree (group_spec: id, name, description, parent), from the
-      .index.yaml documents of kind group in the shared types folder and the subsystems' types
-      folders. The group tree is read from here by the validator's type-groups rule, `wairon
-      export`, the canvas payload and the status counts.
+      Loads every group of the tree, of every kind it holds (group_spec: id, name, holds, intent,
+      responsibility, description, parent), from the .index.yaml documents of kind group wherever
+      they sit: the shared types folder, the subsystems' types folders, the system's specs folder (a
+      group of subsystems) and a subsystem's folder or the flat components folder (a group of
+      components). The group tree is read from here by the validator's groups rule, `wairon export`,
+      the canvas payload and the status counts.
     signature: 'loadGroupSpecs(): list<group_spec>'
     returns: list<group_spec>
     params: []
@@ -251,4 +253,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-11-21T16:14:20.404Z'
+updatedAt: '2026-12-08T17:58:15.006Z'

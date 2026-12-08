@@ -18,15 +18,19 @@ methods:
   - name: addSubsystem
     description: >-
       Persist an L1 subsystem specification and answer with the receipt for it: which spec was
-      written, at what status, and whether one already held that id. A subsystem naming a
-      projectPath is refused by the authoring seam: a member is created with addMember.
+      written, at what status, and whether one already held that id. The subsystem may name a group
+      (a group holding subsystems); the authoring seam refuses an unknown group or one of another
+      kind. A subsystem naming a projectPath is refused by the authoring seam: a member is created
+      with addMember.
     signature: 'addSubsystem(spec: SubsystemSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: addComponent
     description: >-
       Verify the parent subsystem exists, then persist an L2 component specification, its abstract
       mark included, and answer with the receipt for it: which spec was written, at what status, and
-      whether one already held that id.
+      whether one already held that id. The component may name a group (a group holding components,
+      homed in its own subsystem); the authoring seam refuses an unknown group, one of another kind
+      or another home, and a regroup moves the component's files together.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: defineInterface
@@ -550,10 +554,10 @@ methods:
         optional: true
   - name: renameSpec
     description: >-
-      The sdd_rename_spec workflow: rename one contract, one implementation or one type group on its
-      own through the core client adapter and answer with what moved and what was rewritten (a
-      group's rename retargets its types' group and its children's parent); a dry run answers the
-      plan and writes nothing
+      The sdd_rename_spec workflow: rename one contract, one implementation or one group on its own
+      through the core client adapter and answer with what moved and what was rewritten (a group's
+      rename retargets its types' group and its children's parent); a dry run answers the plan and
+      writes nothing
     signature: 'renameSpec(kind: WritableSpecKind, id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -572,8 +576,8 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      The sdd_move_spec workflow: move a component, a type or a type group — and, with `together`,
-      more specs of the same kind as one move, a connected cluster no single move could take without
+      The sdd_move_spec workflow: move a component, a type or a group — and, with `together`, more
+      specs of the same kind as one move, a connected cluster no single move could take without
       crossing an edge — to another subsystem through the authoring client adapter, gated, and
       answer with what moved, what was rewritten and the gate's notices; a dry run answers the plan
       for all of them and writes nothing. A group moves with its folder (types and child groups) to
@@ -610,12 +614,13 @@ methods:
         optional: true
   - name: addGroup
     description: >-
-      The sdd_add_group workflow: define a type group (id, name, description, parent, home
-      subsystem) through the authoring client adapter and answer with the receipt. An UPSERT:
-      re-defining an id restates name, description and parent, an omitted description or parent
-      clears it and is reported. The parent, the shared home of a group and its parent, and the
-      absence of a parent loop are judged by the gate before anything reaches disk. A group carries
-      no lifecycle status, so the receipt states none.
+      The sdd_add_group workflow: define a group of types, subsystems or components (id, name,
+      holds, intent, responsibility, description, parent, home subsystem for a group of components
+      or of a subsystem's types) through the authoring client adapter and answer with the receipt.
+      An UPSERT: re-defining an id restates name, holds, intent, responsibility, description and
+      parent, an omitted optional field clears it and is reported. The parent, the shared home and
+      kind of a group and its parent, and the absence of a parent loop are judged by the gate before
+      anything reaches disk. A group carries no lifecycle status, so the receipt states none.
     signature: 'addGroup(spec: GroupSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -734,4 +739,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-03T17:01:27.226Z'
+updatedAt: '2026-12-08T18:08:13.805Z'

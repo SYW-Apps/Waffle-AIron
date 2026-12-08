@@ -802,21 +802,32 @@ methods:
         summary: >-
           A bare type name resolves to the project's own type while a `*` import also supplies that
           name, which the local type hides there
-  - name: typeGroups
+  - name: groups
     description: >-
-      Rule type-groups. Type groups are a tree of folders (group_spec.parent) over a project's
-      types. A type naming a group that no group spec declares is reported (TYPE_GROUP_UNKNOWN); so
-      is a group naming a parent that does not exist (GROUP_PARENT_UNKNOWN) and a parent chain that
-      leads back to its own group (GROUP_CYCLE, once per cycle, naming the groups in it). A group
-      and its parent share one home (the shared types folder or one subsystem's): a parent that
-      exists but lives in another home is its own error, GROUP_PARENT_CROSS_HOME, separate from
+      Rule groups. Groups are a tree of reasoned namespaces (group_spec.parent) over a project's
+      types, subsystems or components; a group holds one kind (group_spec.holds, types when absent)
+      and has zero functional effect, so no rule here concerns an id or a reference. A type,
+      component or subsystem naming a group that no group spec declares is reported
+      (TYPE_GROUP_UNKNOWN for a type, GROUP_UNKNOWN for a component or subsystem); a member in a
+      group that holds another kind, or a component whose group is homed in another subsystem, is
+      GROUP_HOLDS_MISMATCH. A group naming a parent that does not exist is GROUP_PARENT_UNKNOWN, and
+      a parent chain that leads back to its own group is GROUP_CYCLE (once per cycle, naming the
+      groups in it). A group and its parent share one home (the shared types folder or one
+      subsystem's, or the system) and hold the same kind: a parent that exists but lives in another
+      home or holds another kind is its own error, GROUP_PARENT_CROSS_HOME, separate from
       GROUP_PARENT_UNKNOWN because the fix differs (move one of the two, not create a group) and the
-      message can name both homes. Layout is judged last and softer: a group whose file does not sit
-      inside its parent's folder, and a type whose file does not sit in its group's folder, are
-      TYPE_GROUP_MISPLACED (a warning that `wairon doctor --fix` repairs by moving the file; nothing
-      resolves through the folder, so the design is unaffected). Type ids stay global and bare, so
-      no rule here concerns a type's id.
-    signature: 'typeGroups(ctx: RuleContext): void'
+      message can name both. Every group of every kind, existing type groups included, states why it
+      exists: an intent or a responsibility that is missing or under 40 characters is
+      GROUP_UNREASONED (a warning), and its message says why the reasoning is required: a group
+      exists only when it can be reasoned, and where no honest reason can be written the
+      decomposition is reconsidered instead of the members being forced under a name. Layout is
+      judged last and softer: a type group, or a type whose file does not sit in its group's folder,
+      is TYPE_GROUP_MISPLACED; a component's, contract's, implementation's or subsystem's file, or
+      the file of a group holding components or subsystems, that does not sit inside the folder its
+      group chain names is GROUP_MISPLACED (both warnings that `wairon doctor --fix` repairs by
+      moving the file; nothing resolves through the folder, so the design is unaffected). Ids stay
+      global and bare, so no rule here concerns an id.
+    signature: 'groups(ctx: RuleContext): void'
     returns: void
     params:
       - name: ctx
@@ -835,13 +846,34 @@ methods:
       - code: TYPE_GROUP_MISPLACED
         severity: warning
         summary: >-
-          A group or type file does not sit in the folder its parent chain or group names; doctor
-          --fix moves it
+          A type group or type file does not sit in the folder its parent chain or group names;
+          doctor --fix moves it
       - code: GROUP_PARENT_CROSS_HOME
         severity: error
         summary: >-
           A group's parent exists but lives in another home (shared folder vs a subsystem's, or two
-          subsystems'); a group and its parent share one home
+          subsystems'), or holds another kind; a group and its parent share one home and one kind
+      - code: GROUP_UNKNOWN
+        severity: error
+        summary: A component or subsystem names a group that no group spec declares
+      - code: GROUP_HOLDS_MISMATCH
+        severity: error
+        summary: >-
+          A member sits in a group that holds another kind, or a component's group is homed in
+          another subsystem
+      - code: GROUP_MISPLACED
+        severity: warning
+        summary: >-
+          A component, contract, implementation or subsystem file, or the file of a group holding
+          components or subsystems, does not sit in the folder its group chain names; doctor --fix
+          moves it
+      - code: GROUP_UNREASONED
+        severity: warning
+        summary: >-
+          A group of any kind lacks an intent or a responsibility, or states one under 40
+          characters; a group exists only when it can be reasoned
+    previousNames:
+      - iintegrity_rules.typeGroups
   - name: publicSurfaceShared
     description: >-
       Rule public-surface-shared. Every own component entry that publishes its component as shared
@@ -1073,4 +1105,4 @@ methods:
           `when` names no kind of it or stands on a type with no discriminator
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-07T23:12:37.465Z'
+updatedAt: '2026-12-08T17:53:37.394Z'

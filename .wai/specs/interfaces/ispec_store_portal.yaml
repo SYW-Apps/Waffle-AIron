@@ -98,7 +98,7 @@ methods:
         description: The spec id (namespaced if needed)
   - name: moveSpec
     description: >-
-      Forward to core_orchestrator.moveSpec: move a component, a type or a type group to another
+      Forward to core_orchestrator.moveSpec: move a component, a type or a group to another
       subsystem with everything that follows it (a group also under another `parent` group)
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, parent?:
@@ -142,4 +142,4 @@ methods:
         description: The copy's root
 status: complete
 createdAt: '2026-09-25T17:33:00.554Z'
-updatedAt: '2026-10-23T22:25:37.724Z'
+updatedAt: '2026-12-08T18:08:01.269Z'

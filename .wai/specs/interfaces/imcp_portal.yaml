@@ -167,18 +167,19 @@ methods:
       Tool: the spec tree's status. By default a SUMMARY sized for an agent's context: the approval
       verdict, each level's counts per subsystem (members as projects), the findings counted by
       code, and what to read next; `detail: full` answers the whole report — the spec tree as a
-      structure with each level's completeness (types counted per subsystem and per type group),
-      each member printed as a project holding its own subsystems. Optionally narrowed to one
-      subsystem, and optionally descending into members. The structured content carries the answer
-      as `report` (exactly the text block of the detail asked for, so a client that reads only the
-      structured content sees what the text says) beside `detail` and `validatorVersion` (the
-      running server's wairon release, StatusReport.validatorVersion); the text also ends with
-      `wairon <version>`. On a stale server the answer LEADS with the staleness — whether the build
-      on disk changed and whether spec writes are refused because its schemas changed — so the first
-      call of a session surfaces it before anything is written; an unfinished family-migration
-      transaction under the bound root leads likewise, one notice line each, pointing at `wairon
-      doctor --fix`. Both leads are kept in the summary. The summary is cut in this layer: the CLI's
-      wairon status and every other reader of the status report keep the whole report.
+      structure with each level's completeness (types counted per subsystem and per group;
+      components and subsystems listed under their groups), each member printed as a project holding
+      its own subsystems. Optionally narrowed to one subsystem, and optionally descending into
+      members. The structured content carries the answer as `report` (exactly the text block of the
+      detail asked for, so a client that reads only the structured content sees what the text says)
+      beside `detail` and `validatorVersion` (the running server's wairon release,
+      StatusReport.validatorVersion); the text also ends with `wairon <version>`. On a stale server
+      the answer LEADS with the staleness — whether the build on disk changed and whether spec
+      writes are refused because its schemas changed — so the first call of a session surfaces it
+      before anything is written; an unfinished family-migration transaction under the bound root
+      leads likewise, one notice line each, pointing at `wairon doctor --fix`. Both leads are kept
+      in the summary. The summary is cut in this layer: the CLI's wairon status and every other
+      reader of the status report keep the whole report.
     signature: 'getStatus(subsystem?: string, recursive?: bool, detail?: StatusDetail): string'
     returns: string
     params:
@@ -1335,16 +1336,17 @@ methods:
       method: tools/call sdd_surface_diff
   - name: renameSpec
     description: >-
-      Tool: rename one contract (interface), one implementation or one type group on its own — the
-      ids a component rename keeps when they are not derived from the component's (i<id>, <id>_impl)
-      — and rewrite every reference to it: an implementation's contract, an export entry's interface
-      (a public name derived from the old id is kept with `as`), lint allows and debt-register
-      entries keyed on it. A GROUP rename moves the group's folder to the new id, retargets the
-      `group` of every type in it and the `parent` of every child group, and keeps the old id in its
-      rename trace; type ids never change. The spec moves to its new id and file, its old id in its
-      rename trace. Refuses, writing nothing: another kind, a spec that does not exist or lives in
-      another project, a new id outside the grammar (an interface id begins with i), taken or
-      retired. With dryRun it answers what it would do and writes nothing.
+      Tool: rename one contract (interface), one implementation or one group (of any kind) on its
+      own — the ids a component rename keeps when they are not derived from the component's (i<id>,
+      <id>_impl) — and rewrite every reference to it: an implementation's contract, an export
+      entry's interface (a public name derived from the old id is kept with `as`), lint allows and
+      debt-register entries keyed on it. A GROUP rename moves the group's folder to the new id,
+      retargets the `group` of every member in it (types, components or subsystems) and the `parent`
+      of every child group, and keeps the old id in its rename trace; member ids never change. The
+      spec moves to its new id and file, its old id in its rename trace. Refuses, writing nothing:
+      another kind, a spec that does not exist or lives in another project, a new id outside the
+      grammar (an interface id begins with i), taken or retired. With dryRun it answers what it
+      would do and writes nothing.
     signature: 'renameSpec(kind: WritableSpecKind, id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -1366,22 +1368,23 @@ methods:
       method: tools/call sdd_rename_spec
   - name: moveSpec
     description: >-
-      Tool: move a component, a type or a type group to another subsystem with everything that
-      follows it — and, with `together`, more specs of the same kind in the same call: a connected
-      cluster whose edges no single move could keep inside one subsystem, judged together and
-      planned by one dry run. A component takes the members it owns, its contracts and their
+      Tool: move a component, a type or a group (of any kind) to another subsystem with everything
+      that follows it — and, with `together`, more specs of the same kind in the same call: a
+      connected cluster whose edges no single move could keep inside one subsystem, judged together
+      and planned by one dry run. A component takes the members it owns, its contracts and their
       implementations (their files move to the new subsystem's folder); ids do not change, so
       references by id stay, and what names the old subsystem follows — its export entries and
       lifecycle entrypoints for the moved components, an L0 re-export from it. A type takes its
       file, its L1 export entries and every reference qualified by the old subsystem, in either
       spelling (`old::type`, `old.type`) and wherever it stands in a type expression; omit subsystem
-      to make a type system-level. A GROUP moves with its whole folder (its types and child groups)
-      either to another subsystem's types folder (`subsystem`) or under another parent group
-      (`parent`; omitted, it becomes top-level in the destination home); every type in it keeps its
-      id, and a parent that would close a loop is refused. Gated: a move that would create a
-      forbidden doctrine edge or a cross-subsystem edge into a non-Portal is refused with the rule's
-      words — naming the collaborators to move `together` — and a curable boundary finding is named
-      as a notice. With dryRun it answers the plan and writes nothing.
+      to make a type system-level. A GROUP moves with its whole folder (its members — types, a
+      component's files, a subsystem's folder — and child groups) either to another subsystem's
+      folder (`subsystem`) or under another parent group (`parent`; omitted, it becomes top-level in
+      the destination home); every member in it keeps its id, and a parent that would close a loop
+      or holds another kind is refused. Gated: a move that would create a forbidden doctrine edge or
+      a cross-subsystem edge into a non-Portal is refused with the rule's words — naming the
+      collaborators to move `together` — and a curable boundary finding is named as a notice. With
+      dryRun it answers the plan and writes nothing.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, together?:
       list<string>, parent?: string): SpecMove
@@ -1418,25 +1421,35 @@ methods:
       method: tools/call sdd_move_spec
   - name: addGroup
     description: >-
-      Tool: define a type group, a folder of types that organizes a large type surface without
-      changing any type's identity (type ids stay bare and global). A group may name a `parent`
-      group, making the groups a tree whose folders mirror the parent chain; the parent must exist
-      and share the group's home. `subsystem` places the group (and its parent chain) in that
-      subsystem's types folder instead of the project's shared one; omit it for the shared folder. A
-      type joins a group by naming it (`group` on sdd_add_type or sdd_update_spec on the type), and
-      moves between groups the same way — the type's file follows. A define is an UPSERT like every
-      create tool: re-defining an id restates its name, description and parent (an omitted
-      description or parent is cleared and reported); moving a group under a different parent or
-      subsystem is sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is
-      sdd_delete_spec kind group (refused while types or child groups remain unless forced). Gated
-      like any write: a parent that does not exist or that would close a loop is refused. The answer
-      carries the write receipt as structured content beside the sentence.
+      Tool: define a group: a reasoned namespace that holds subsystems, components or types under
+      one name, with zero functional effect (ids stay bare and global, no reference resolves through
+      a group, it publishes and hides nothing). `holds` says which: types (the default), subsystems
+      (homed at the system) or components (homed in the subsystem named by `subsystem`). A group
+      exists only when it can be reasoned: state its `intent` (why the segment exists, why these
+      members belong apart) and its `responsibility` (what it holds together, so a member that does
+      not serve it visibly does not belong); where no honest reason can be written, reconsider the
+      decomposition instead of making the group (GROUP_UNREASONED warns when either is missing or
+      under 40 characters). A group may name a `parent` group holding the same kind, making the
+      groups a tree whose folders mirror the parent chain; the parent must exist, share the group's
+      home and hold the same kind. For a types group, `subsystem` places it in that subsystem's
+      types folder instead of the project's shared one. A member joins a group by naming it (`group`
+      on sdd_add_type, sdd_add_component or sdd_add_subsystem, or sdd_update_spec on the member),
+      and moves between groups the same way — its files follow, a component's component, contract
+      and implementation together. A define is an UPSERT like every create tool: re-defining an id
+      restates its name, holds, intent, responsibility, description and parent (an omitted optional
+      field is cleared and reported); moving a group under a different parent or home is
+      sdd_move_spec kind group, a rename is sdd_rename_spec kind group, a delete is sdd_delete_spec
+      kind group (refused while any member or child group names it, unless forced). Gated like any
+      write: a parent that does not exist, holds another kind or would close a loop is refused. The
+      answer carries the write receipt as structured content beside the sentence.
     signature: 'addGroup(spec: GroupSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
       - name: spec
         type: GroupSpec
-        description: 'The group: id, name, description, parent and the subsystem that homes it'
+        description: >-
+          The group: id, name, holds, intent, responsibility, description, parent and the subsystem
+          that homes it
       - name: dryRun
         type: bool
         description: Answer the receipt the write would give and write nothing
@@ -1718,4 +1731,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T20:02:08.380Z'
+updatedAt: '2026-12-08T18:08:44.164Z'

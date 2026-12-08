@@ -98,7 +98,13 @@ fields:
       True on an abstraction: a component whose contract other components implement and callers
       depend on instead of an implementer; absent otherwise
     optional: true
+  - name: group
+    type: string
+    description: >-
+      The key of the group the component sits in (a key of DesignExport.groups, holding components
+      of its subsystem); absent for an ungrouped component
+    optional: true
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:13.764Z'
-updatedAt: '2026-11-21T23:31:07.491Z'
+updatedAt: '2026-12-08T17:59:17.750Z'

@@ -1,0 +1,18 @@
+kind: enum
+id: group_member_kind
+name: GroupMemberKind
+description: >-
+  What a group holds. One group holds one kind of member, so a member's files and its group's folder
+  sit in one place.
+fields: []
+methods: []
+sourcePath: src/models/specs.ts
+values:
+  - name: types
+    description: 'Types: today''s groups, the default. Homed at the system (shared types) or in one subsystem.'
+  - name: subsystems
+    description: Subsystems, homed at the system.
+  - name: components
+    description: Components, homed in one subsystem.
+createdAt: '2026-12-08T17:50:47.017Z'
+updatedAt: '2026-12-08T17:50:47.695Z'

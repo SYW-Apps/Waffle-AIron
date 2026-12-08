@@ -1420,21 +1420,22 @@ methods:
         description: The contract methods a write removes, each as `<interface>.<method>`
   - name: renameSpecId
     description: >-
-      Rename one contract, one implementation or one type group on its own — the id a component
-      rename keeps when it is not derived from the component's — and every reference to it. The spec
-      moves to the new id and file beside its owner, its old id appended to its rename trace
-      (previousIds). A contract's references are rewritten: every implementation's contract, and the
-      interface of every L1 and L0 export entry naming it, an entry that derived its public name
-      from the old id (no `as`) getting `as: <that name>` first so the published surface and every
-      consumer's pin stay. A group's references are its types' `group` and its child groups'
-      `parent`, rewritten to the new id; its folder is renamed with it and no type id, export entry
-      or pin changes. Findings keyed on the spec follow it: lint allows anchored on it and the debt
-      register's entries, rewritten in place with every comment kept. Refuses, before the first
-      write: a kind other than interface, implementation or group, a spec that does not exist
-      (spec-missing), one in another project (chained-spec — rename it from that project's own
-      root), a new id outside the id grammar (an interface id begins with i), and a new id a spec of
-      its kind holds (id-taken) or retired (id-retired). A dry run answers what the rename would
-      move, rewrite and keep, refused exactly as the rename would be, and writes nothing.
+      Rename one contract, one implementation or one group (of any kind) on its own — the id a
+      component rename keeps when it is not derived from the component's — and every reference to
+      it. The spec moves to the new id and file beside its owner, its old id appended to its rename
+      trace (previousIds). A contract's references are rewritten: every implementation's contract,
+      and the interface of every L1 and L0 export entry naming it, an entry that derived its public
+      name from the old id (no `as`) getting `as: <that name>` first so the published surface and
+      every consumer's pin stay. A group's references are its members' `group` (types, components or
+      subsystems, by what it holds) and its child groups' `parent`, rewritten to the new id; its
+      folder is renamed with it and no member id, export entry or pin changes. Findings keyed on the
+      spec follow it: lint allows anchored on it and the debt register's entries, rewritten in place
+      with every comment kept. Refuses, before the first write: a kind other than interface,
+      implementation or group, a spec that does not exist (spec-missing), one in another project
+      (chained-spec — rename it from that project's own root), a new id outside the id grammar (an
+      interface id begins with i), and a new id a spec of its kind holds (id-taken) or retired
+      (id-retired). A dry run answers what the rename would move, rewrite and keep, refused exactly
+      as the rename would be, and writes nothing.
     signature: 'renameSpecId(kind: WritableSpecKind, id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -1453,10 +1454,10 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      Move a component, a type or a type group to another subsystem of the bound project with
-      everything that follows it — a part's subsystem included, since a part's subsystems are the
-      project's own, named by their local ids, so a spec moves into or out of a local part like
-      between any two subsystems. A component takes the members it owns, its contracts and their
+      Move a component, a type or a group to another subsystem of the bound project with everything
+      that follows it — a part's subsystem included, since a part's subsystems are the project's
+      own, named by their local ids, so a spec moves into or out of a local part like between any
+      two subsystems. A component takes the members it owns, its contracts and their
       implementations: each is re-saved under its new owner, so its file lands in the new
       subsystem's folder and the one it left is removed. Ids do not change, so references by id
       stay; what names the OLD subsystem follows: the old subsystem's export entries for a moved
@@ -1471,25 +1472,27 @@ methods:
       made system-level is published by the L0 directly — its entries lose `from` (keeping the
       public name) and its L1 entries go. A type's move is placement, not an edit: every file it
       touches keeps its updatedAt, and a folder the moved file leaves empty is pruned, so moving it
-      back leaves the tree byte-identical. A GROUP moves as a folder: its index, its types and its
-      child groups land under the destination home's types folder (the shared one when `subsystem`
-      is omitted), beneath `parent` when one is given and at the top of the home when not; the
-      group's `subsystem` and `parent` fields are restated, ids (the group's, its types', its
-      children's) do not change, no export entry or type reference is touched, and, like a type's,
-      the move is placement: updatedAt is kept and the emptied folder pruned. The report names the
-      files written and the references respelled or re-pointed. Refuses, before the first write: a
-      kind other than component, type or group, a spec that does not exist, one in another project,
-      a target subsystem the bound tree does not have (an `alias::subsystem` spelling is refused as
-      naming another project, with the local id to use when the alias is a part) or the one it
-      already lives in, a move into or out of a part read from a git checkout (read-only here:
-      change it in its own repository) (a group may stay in its home and take a new `parent`), a
-      component another pattern owns (move its owner), a type id the target already holds, and, for
-      a group, a `parent` that does not exist, lives in another home than the destination, or is the
-      group itself or one of its descendants (GROUP_CYCLE). A move between two homes (the project
-      and a part, or two parts) writes the spec at its destination before removing it from where it
-      was, so an interrupted move leaves it in both homes — a duplicate id the next validation
-      names, which re-running the move settles — and never in neither. A dry run answers the plan
-      and writes nothing. The caller's gate judges the moved components before this runs.
+      back leaves the tree byte-identical. A GROUP of any kind moves as a folder: its index, its
+      members (types, a component's files, a subsystem's folder) and its child groups land under the
+      destination home's folder for what it holds (for a types group the shared types folder when
+      `subsystem` is omitted; for a components group a subsystem's folder; a group of subsystems
+      stays at the system), beneath `parent` when one is given and at the top of the home when not;
+      the group's `subsystem` and `parent` fields are restated, ids (the group's, its members', its
+      children's) do not change, no export entry or type reference is touched, and the move is
+      placement: updatedAt is kept and the emptied folder pruned. The report names the files written
+      and the references respelled or re-pointed. Refuses, before the first write: a kind other than
+      component, type or group, a spec that does not exist, one in another project, a target
+      subsystem the bound tree does not have (an `alias::subsystem` spelling is refused as naming
+      another project, with the local id to use when the alias is a part) or the one it already
+      lives in, a move into or out of a part read from a git checkout (read-only here: change it in
+      its own repository) (a group may stay in its home and take a new `parent`), a component
+      another pattern owns (move its owner), a type id the target already holds, and, for a group, a
+      `parent` that does not exist, lives in another home than the destination or holds another
+      kind, or is the group itself or one of its descendants (GROUP_CYCLE). A move between two homes
+      (the project and a part, or two parts) writes the spec at its destination before removing it
+      from where it was, so an interrupted move leaves it in both homes — a duplicate id the next
+      validation names, which re-running the move settles — and never in neither. A dry run answers
+      the plan and writes nothing. The caller's gate judges the moved components before this runs.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, parent?:
       string): SpecMove
@@ -1539,11 +1542,12 @@ methods:
     effect: write
   - name: renameGroup
     description: >-
-      The group half of renameSpecId: rename a type group on its own — its folder, its types'
-      `group` and its child groups' `parent` follow the new id, and no type id, export entry or pin
-      changes. Refuses before the first write a group that does not exist or is another project's, a
-      new id outside the id grammar or carrying `::`, an unchanged id, and an id a group holds. A
-      dry run answers the rename and the specs it would rewrite and writes nothing.
+      The group half of renameSpecId: rename a group of any kind on its own — its folder, its
+      members' `group` (types, components or subsystems, by what it holds) and its child groups'
+      `parent` follow the new id, and no member id, export entry or pin changes. Refuses before the
+      first write a group that does not exist or is another project's, a new id outside the id
+      grammar or carrying `::`, an unchanged id, and an id a group holds. A dry run answers the
+      rename and the specs it would rewrite and writes nothing.
     signature: 'renameGroup(id: string, newId: string, dryRun?: bool): SpecIdRename'
     returns: SpecIdRename
     params:
@@ -1559,14 +1563,17 @@ methods:
         optional: true
   - name: moveGroup
     description: >-
-      The group half of moveSpec: move a type group as a folder — its index, its types and the
-      groups beneath it — to another home (none: the shared types folder) and under another parent
-      (none: the top of the home). Ids do not change and no reference is touched; the group's
-      subsystem and parent are restated and every group beneath it takes the new home. Placement,
-      not an edit: updatedAt is kept and the emptied folder pruned. Refuses before the first write a
-      group that does not exist or is another project's, the placement it already has, and a
-      placement the type-groups rule would refuse (a missing parent, a parent in another home, a
-      cycle). A dry run answers the plan and writes nothing.
+      The group half of moveSpec: move a group of any kind as a folder — its index, its members
+      (types, a component's component, contract and implementation files, or a subsystem's folder)
+      and the groups beneath it — to another home (none: the system, or for a types group the shared
+      types folder) and under another parent (none: the top of the home). Ids do not change and no
+      reference is touched; the group's subsystem and parent are restated and every group beneath it
+      takes the new home. Placement, not an edit of what any member says: updatedAt is kept and the
+      emptied folder pruned; the group's design (name, intent, responsibility, parent) is inside the
+      approval and a move re-opens it. Refuses before the first write a group that does not exist or
+      is another project's, the placement it already has, and a placement the groups rule would
+      refuse (a missing parent, a parent in another home or holding another kind, a cycle). A dry
+      run answers the plan and writes nothing.
     signature: 'moveGroup(id: string, target: string?, parent: string?, dryRun: bool): SpecMove'
     returns: SpecMove
     params:
@@ -1921,4 +1928,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-07T07:26:34.658Z'
+updatedAt: '2026-12-08T17:56:53.113Z'

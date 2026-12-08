@@ -603,11 +603,14 @@ methods:
         description: >-
           Decide on the project boundary, and on the names this write turns into paths: the spec's
           own id, the parent it names (a component's or a type's subsystem, an interface's
-          component, an implementation's contract) and a type's group each become a folder or a file
-          name, so each must be an id of the grammar — no path separator, no `.` or `..` segment,
-          nothing but letters, digits, `-` and `_` per `::`-segment — and a parent must name a spec
-          the tree holds under exactly that id, never one a case-insensitive filesystem would find
-          under another case. Both are asked before any path is built
+          component, an implementation's contract), a type's group and a component's or subsystem's
+          group each become a folder or a file name, so each must be an id of the grammar — no path
+          separator, no `.` or `..` segment, nothing but letters, digits, `-` and `_` per
+          `::`-segment — and a parent must name a spec the tree holds under exactly that id, never
+          one a case-insensitive filesystem would find under another case. A component's or
+          subsystem's group must also name a group the tree holds, of the right kind (components for
+          a component, subsystems for a subsystem) and, for a component, homed in the component's
+          own subsystem. Both are asked before any path is built
         type: branch
         condition: the spec or its parent lives in another project
         onFalseStep: 5
@@ -917,10 +920,12 @@ methods:
         description: >-
           Ask the index which references specs outside that set still hold to it
           (spec_index.referencesTo), each with the spec holding it and its position: a dependsOn or
-          owns, a contract's local implements entry naming an abstraction among them. An `owns`
-          entry naming a removed component is set apart as released: the deletion drops it from its
-          owner, since an owned member that goes leaves nothing to decide, so it neither dangles nor
-          refuses
+          owns, a contract's local implements entry naming an abstraction among them. A group is
+          referenced by every member that names it, of any kind (a type's, a component's or a
+          subsystem's `group`), and by every child group's `parent`: deleting a group is refused
+          while any of them names it. An `owns` entry naming a removed component is set apart as
+          released: the deletion drops it from its owner, since an owned member that goes leaves
+          nothing to decide, so it neither dangles nor refuses
         type: local
       - stepNumber: 11
         description: >-
@@ -1090,4 +1095,4 @@ lint:
         call the tools make with different writes.
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-06T22:55:48.519Z'
+updatedAt: '2026-12-08T17:55:57.064Z'

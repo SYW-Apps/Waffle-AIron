@@ -490,9 +490,9 @@ methods:
       caller: the lock and validate CLI adapters and the MCP status tool, through the in-process core
   - name: loadGroupSpecs
     description: >-
-      Every type group of the tree with its parent (the group tree). Passthrough read of the spec
-      repository; the status report, the design export and the canvas model read the groups from
-      here.
+      Every group of the tree, of every kind, with its parent (the group tree). Passthrough read of
+      the spec repository; the status report, the design export and the canvas model read the groups
+      from here.
     signature: 'loadGroupSpecs(): list<group_spec>'
     returns: list<group_spec>
     params: []
@@ -567,4 +567,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:08:06.159Z'
+updatedAt: '2026-12-08T18:08:36.174Z'

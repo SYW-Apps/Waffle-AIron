@@ -128,12 +128,14 @@ methods:
       refused with what it might have meant (the kind that does hold it, the ids of the kind, the
       bare form of a type id); the L0 is never deleted. A container's content means nothing without
       it, so the deletion takes its subtree (spec_index.subtreeOf): a contract its implementations,
-      a component its contracts and the members it owns, a subsystem its components and types. When
-      another spec still references what would go (spec_index.referencesTo: a dependsOn or owns, a
-      contract's local implements entry naming an abstraction, a call, register or dispatch step, a
-      type position and the rest), the deletion is refused, naming each reference, because those are
-      the error findings (invalid references) the write itself would introduce — the same stance the
-      gate takes on every other write; `force` deletes anyway and answers the references it left
+      a component its contracts and the members it owns, a subsystem its components and types. A
+      group is the exception: it takes no member with it, and it is refused while any member of any
+      kind (a type, a component or a subsystem) or any child group names it. When another spec still
+      references what would go (spec_index.referencesTo: a dependsOn or owns, a contract's local
+      implements entry naming an abstraction, a call, register or dispatch step, a type position and
+      the rest), the deletion is refused, naming each reference, because those are the error
+      findings (invalid references) the write itself would introduce — the same stance the gate
+      takes on every other write; `force` deletes anyway and answers the references it left
       dangling, for a staged teardown. Every public name a consumer reaches what goes through is
       read before anything goes (published), so the door can name the consumers the deletion breaks,
       exactly as a rename does. The deletion is rehearsed on a private copy of the tree, judged
@@ -163,11 +165,11 @@ methods:
         optional: true
   - name: moveSpec
     description: >-
-      Move a component, a type or a type group to another subsystem of the bound project, gated: a
-      spec or target of another project is refused first (crossProjectWriteRefusal); for a component
-      the move's plan is read (what moves: the component, the members it owns, their contracts and
-      implementations), each moved component is judged in its tree WITH its new subsystem
-      (introducedFindings, the others moving beside it) — an edge the move turns into a
+      Move a component, a type or a group (of any kind) to another subsystem of the bound project,
+      gated: a spec or target of another project is refused first (crossProjectWriteRefusal); for a
+      component the move's plan is read (what moves: the component, the members it owns, their
+      contracts and implementations), each moved component is judged in its tree WITH its new
+      subsystem (introducedFindings, the others moving beside it) — an edge the move turns into a
       cross-subsystem edge into a non-Portal, or a forbidden doctrine edge, refuses the move with
       the rule's own words, an implements edge between a component and its abstraction (a local
       implements entry is a component reference like a dependsOn) included, where an abstraction
@@ -179,10 +181,10 @@ methods:
       writes and every reference it re-points, and the design errors and warnings the result will
       have that the tree does not report now; a new error refuses the move before anything is
       written, a dry run included — a dry run is refused exactly when the move would be. A group is
-      not judged by the doctrine gate (it holds no edges); its rehearsal is the type-groups rule: a
-      `parent` of another home than the destination, an unknown parent or one that closes a loop
-      refuses the move. A dry run answers that rehearsal and writes nothing; otherwise the move is
-      written through the core adapter.
+      not judged by the doctrine gate (it holds no edges); its rehearsal is the groups rule: a
+      `parent` of another home than the destination or holding another kind, an unknown parent or
+      one that closes a loop refuses the move. A dry run answers that rehearsal and writes nothing;
+      otherwise the move is written through the core adapter.
     signature: >-
       moveSpec(kind: WritableSpecKind, id: string, subsystem?: string, dryRun?: bool, together?:
       list<string>, parent?: string): SpecMove
@@ -217,4 +219,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-09-18T21:12:15.156Z'
-updatedAt: '2026-12-02T17:45:15.478Z'
+updatedAt: '2026-12-08T18:02:57.824Z'

@@ -78,10 +78,10 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 11
         description: >-
-          Read the type groups, to count the types: under each subsystem (and the shared types), its
-          types per group, nested groups indented under their parent with their own counts and the
-          subtree's total, and the types in no group on a line of their own. A tree of types alone
-          (no component) therefore shows what it holds instead of nothing
+          Read the groups of every kind, to count what they hold: under each subsystem (and the
+          shared types), its types per group, nested groups indented under their parent with their
+          own counts and the subtree's total, and the types in no group on a line of their own. A
+          tree of types alone (no component) therefore shows what it holds instead of nothing
         type: call
         targetComponent: spec_loader
         targetMethod: loadGroupSpecs
@@ -123,6 +123,15 @@ methods:
         type: local
       - stepNumber: 15
         description: >-
+          List the components under their groups, as types are: within a subsystem, each group of
+          components is a line with its name and its own counts, nested groups indented under their
+          parent, its components beneath it with the progress each scores, and the components in no
+          group listed on their own; the subsystems likewise under the groups of subsystems, a group
+          line carrying the subtree's total. A group is a namespace and changes no score: the
+          progress of a component or subsystem is what it was outside any group
+        type: local
+      - stepNumber: 16
+        description: >-
           When the options carry the approvals (options.approvals, computed by the validator at each
           project's own root and handed in: this component cannot compute an approval identity),
           mark each `[Project]` line with that member's own approval state in words (approved |
@@ -144,7 +153,7 @@ methods:
           linkage outside the approval, and the dashboard is where a reader looks for what the gate
           does not judge
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Answer the report as text, not failed, with validatorVersion set to the running wairon
           release (WAIRON_VERSION) and printed as the report's last line, `wairon <version>`, so a
@@ -156,4 +165,4 @@ methods:
     symbol: getStatusReport
 status: complete
 createdAt: '2026-09-23T11:46:54.974Z'
-updatedAt: '2026-12-07T07:15:27.079Z'
+updatedAt: '2026-12-08T17:59:57.600Z'
