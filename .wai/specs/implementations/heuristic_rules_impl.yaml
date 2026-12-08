@@ -380,7 +380,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.components
-        endStep: 6
+        endStep: 7
       - stepNumber: 5
         description: >-
           Resolve docConfig = the effective documentation config for comp.subsystem;
@@ -392,6 +392,11 @@ methods:
           length and the minimum.
         type: local
       - stepNumber: 6
+        description: >-
+          An EXCESSIVE_DEPENDENCIES finding carries measured { dependencies: the collaborator count
+          it compares with the limit }, the measure a lint allow's `while` may name (cap 30)
+        type: local
+      - stepNumber: 7
         label: compComplexityCheck
         description: >-
           When complexityConfig.maxComponentDependencies is set, the number of its collaborators —
@@ -403,7 +408,7 @@ methods:
           what stops the limit from punishing a Portal for the size of the subsystem behind it — a
           door's fan-out tracks how many areas it publishes, not how much it knows
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: intfLoop
         description: >-
           For each interface, check its description, its method count, and every method's
@@ -411,8 +416,8 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.interfaces
-        endStep: 12
-      - stepNumber: 8
+        endStep: 14
+      - stepNumber: 9
         description: >-
           Resolve comp = ctx.componentMap.get(intf.component); docConfig = the effective
           documentation config for comp?.subsystem; complexityConfig = the effective complexity
@@ -423,34 +428,39 @@ methods:
           shorter, report DESCRIPTION_TOO_SHORT (warning; draft context isDraft) naming intf.id, its
           length and the minimum.
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           When complexityConfig.maxInterfaceMethods is set and intf.methods.length exceeds it,
           report EXCESSIVE_METHODS (warning; draft context isDraft) naming intf.id, the method count
           and the limit.
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: methodLoop
         description: For each method, check its description and its parameter count.
         type: loop
         loopKind: forEach
         over: intf.methods
-        endStep: 12
-      - stepNumber: 11
+        endStep: 14
+      - stepNumber: 12
         description: >-
           When docConfig.requireMethodDescriptions and m.description is missing or empty, report
           MISSING_DESCRIPTION (warning; draft context isDraft) naming '<intf.id>.<m.name>';
           otherwise, when docConfig.minDescriptionLength is set and m.description is shorter, report
           DESCRIPTION_TOO_SHORT (warning; draft context isDraft) the same way.
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
+        description: >-
+          An EXCESSIVE_METHOD_PARAMS finding carries measured { params: the method's parameter count
+          }, the measure a lint allow's `while` may name (cap 12)
+        type: local
+      - stepNumber: 14
         label: paramLimitCheck
         description: >-
           When complexityConfig.maxMethodParams is set and (m.params ?? []).length exceeds it,
           report EXCESSIVE_METHOD_PARAMS (warning; draft context isDraft) naming m.name, intf.id,
           the parameter count and the limit.
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         label: typeLoop
         description: >-
           For each type, check its own description, every field's description, and every method's
@@ -458,8 +468,8 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.types
-        endStep: 18
-      - stepNumber: 14
+        endStep: 20
+      - stepNumber: 16
         description: >-
           Resolve docConfig = the effective documentation config for t.subsystem; when
           docConfig.requireDescriptions and t.description is missing or empty, report
@@ -467,14 +477,14 @@ methods:
           is set and t.description is shorter, report DESCRIPTION_TOO_SHORT (warning) naming t.id,
           its length and the minimum.
         type: local
-      - stepNumber: 15
+      - stepNumber: 17
         label: fieldLoop
         description: For each field, check its description.
         type: loop
         loopKind: forEach
         over: t.fields
-        endStep: 16
-      - stepNumber: 16
+        endStep: 18
+      - stepNumber: 18
         label: fieldDocCheck
         description: >-
           When docConfig.requireFieldDescriptions and f.description is missing or empty, report
@@ -482,14 +492,14 @@ methods:
           docConfig.minDescriptionLength is set and f.description is shorter, report
           DESCRIPTION_TOO_SHORT (warning) the same way.
         type: local
-      - stepNumber: 17
+      - stepNumber: 19
         label: typeMethodLoop
         description: For each method, check its description.
         type: loop
         loopKind: forEach
         over: t.methods
-        endStep: 18
-      - stepNumber: 18
+        endStep: 20
+      - stepNumber: 20
         label: typeMethodDocCheck
         description: >-
           When docConfig.requireMethodDescriptions and m.description is missing or empty, report
@@ -520,7 +530,7 @@ methods:
         type: loop
         loopKind: forEach
         over: entries
-        endStep: 12
+        endStep: 14
       - stepNumber: 4
         description: >-
           Read cfg = ctx.complexityConfigFor(entry.subsystem), isDraft =
@@ -536,47 +546,59 @@ methods:
         type: branch
         condition: bandIndex(band) > bandIndex(cfg?.cognitiveWarnAbove ?? 'moderate')
         onTrueStep: 6
-        onFalseStep: 7
+        onFalseStep: 8
       - stepNumber: 6
+        description: >-
+          The finding carries measured { score: the narrative's cognitive score }, the measure a
+          lint allow's `while` may name (cap 40): an allow covers the band the author judged and
+          lapses when the narrative grows past it
+        type: local
+      - stepNumber: 7
         description: >-
           ctx.addIssue('warning', 'NARRATIVE_COMPLEXITY', naming the implementation, the method, its
           band and score, and the band configured to warn above, with the advice to split the
           narrative into steps that call smaller methods), anchored on the implementation id,
           carrying isDraft and reported at the method's name.
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Is a maximum band configured, and is this narrative above it?
         type: branch
         condition: cfg?.maxCognitiveLevel is set and bandIndex(band) > bandIndex(cfg.maxCognitiveLevel)
-        onTrueStep: 8
-        onFalseStep: 9
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           ctx.addIssue('error', 'NARRATIVE_COMPLEXITY_OVER_MAX', naming the band, the score and the
           configured maximum), anchored on the implementation id, carrying isDraft and reported at
           the method's name.
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Does the narrative list more steps than the configured limit, defaulting to 25?
         type: branch
         condition: steps > (cfg?.maxNarrativeSteps ?? 25)
-        onTrueStep: 10
-        onFalseStep: 11
-      - stepNumber: 10
+        onTrueStep: 11
+        onFalseStep: 13
+      - stepNumber: 11
+        description: >-
+          The finding carries measured { steps: the narrative's step count }, the measure a lint
+          allow's `while` may name (cap 100): an allow covers the length the author judged and
+          lapses when the narrative grows past it
+        type: local
+      - stepNumber: 12
         description: >-
           ctx.addIssue('warning', 'EXCESSIVE_NARRATIVE_STEPS', naming the method, its step count and
           the limit in force), anchored on the implementation id, carrying isDraft and reported at
           the method's name.
         type: local
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Is a hard step maximum configured, and is this narrative above it? When not, continue with
           the next entry.
         type: branch
         condition: cfg?.narrativeStepsHardMax is set and steps > cfg.narrativeStepsHardMax
-        onTrueStep: 12
+        onTrueStep: 14
         onFalseStep: 3
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           ctx.addIssue('error', 'NARRATIVE_STEPS_OVER_MAX', naming the step count and the configured
           hard maximum), anchored on the implementation id, carrying isDraft and reported at the
@@ -1165,4 +1187,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-07T23:11:06.757Z'
+updatedAt: '2026-12-08T14:52:53.999Z'

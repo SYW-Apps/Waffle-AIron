@@ -178,12 +178,15 @@ methods:
         summary: Interface declares more methods than the configured limit
       - code: EXCESSIVE_METHOD_PARAMS
         severity: warning
-        summary: Interface method declares more parameters than the configured limit
+        summary: >-
+          Interface method declares more parameters than the configured limit; measures params (cap
+          12) for a lint allow's `while`
       - code: EXCESSIVE_DEPENDENCIES
         severity: warning
         summary: >-
           Component has more dependencies than the configured limit; not reported on a routing
-          table, which reaches every collaborator it has only through single hand-offs
+          table, which reaches every collaborator it has only through single hand-offs; measures
+          dependencies (cap 30) for a lint allow's `while`
       - code: EXCESSIVE_SUBSYSTEM_COMPONENTS
         severity: warning
         summary: Subsystem has more direct components than the configured limit
@@ -202,13 +205,17 @@ methods:
     findings:
       - code: NARRATIVE_COMPLEXITY
         severity: warning
-        summary: 'Narrative''s cognitive band is above the configured level (default: above moderate)'
+        summary: >-
+          Narrative's cognitive band is above the configured level (default: above moderate);
+          measures score (cap 40) for a lint allow's `while`
       - code: NARRATIVE_COMPLEXITY_OVER_MAX
         severity: error
         summary: Narrative's cognitive band is above the configured maximum band
       - code: EXCESSIVE_NARRATIVE_STEPS
         severity: warning
-        summary: Method implementation contains more narrative steps than the configured limit (default 25)
+        summary: >-
+          Method implementation contains more narrative steps than the configured limit (default
+          25); measures steps (cap 100) for a lint allow's `while`
       - code: NARRATIVE_STEPS_OVER_MAX
         severity: error
         summary: Narrative step count is above the configured hard maximum
@@ -320,4 +327,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-07T23:10:26.586Z'
+updatedAt: '2026-12-08T14:54:11.912Z'

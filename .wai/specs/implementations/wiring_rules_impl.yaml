@@ -282,13 +282,20 @@ methods:
         type: loop
         loopKind: forEach
         over: the emitters e
-        endStep: 6
+        endStep: 7
       - stepNumber: 5
         description: An emitted topic needs at least one subscriber
         type: branch
         condition: no subscriber has e.topic (exact match against the set of subscribed topics)
         onFalseStep: 4
       - stepNumber: 6
+        description: >-
+          The finding carries measured { onSpec: how many of this component's topics this run
+          reports UNCONSUMED_TOPIC for, covered or not }, the measure a lint allow's `while` may
+          name (cap 20): each per-topic allow states how many unconsumed topics the component's
+          published surface justifies, and they lapse together when one more appears
+        type: local
+      - stepNumber: 7
         label: emittersEnd
         description: >-
           Report UNCONSUMED_TOPIC (warning; draft context from ctx.isComponentDraft(e.compId)) on
@@ -296,19 +303,19 @@ methods:
           component — so a lint.allow covers one topic, and a topic added later is not covered
           silently
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: subscribers
         description: Pair each subscription with a source
         type: loop
         loopKind: forEach
         over: the subscribers s
-        endStep: 9
-      - stepNumber: 8
+        endStep: 10
+      - stepNumber: 9
         description: A subscription needs at least one emitter
         type: branch
         condition: no emitter has s.topic (exact match against the set of emitted topics)
-        onFalseStep: 7
-      - stepNumber: 9
+        onFalseStep: 8
+      - stepNumber: 10
         label: subscribersEnd
         description: >-
           Report UNSOURCED_SUBSCRIPTION (warning; draft context from ctx.isComponentDraft(s.compId))
@@ -700,7 +707,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the components comp of ctx.components within scope (ctx.isSpecInScope(comp.id))
-        endStep: 18
+        endStep: 19
       - stepNumber: 13
         description: An unreached component is reported whole, without its methods
         type: branch
@@ -723,13 +730,22 @@ methods:
         type: loop
         loopKind: forEach
         over: each contract method m of each interface intf in ctx.interfacesByComponent for comp.id
-        endStep: 18
+        endStep: 19
       - stepNumber: 17
         description: A method no narrative step reaches is unused
         type: branch
         condition: reach.reachesMethod(comp.id, m.name) is false
         onFalseStep: 16
       - stepNumber: 18
+        description: >-
+          The finding carries measured { onSpec: how many of this contract's methods this run
+          reports UNUSED_METHOD for, covered or not }, the measure a lint allow's `while` may name
+          (cap 20): each per-method allow states how many unused methods the contract's shape
+          justifies, so the day one more appears, every allow on the contract lapses with the new
+          finding and the accumulation is seen — a judgement about three boilerplate accessors never
+          silently covers thirty
+        type: local
+      - stepNumber: 19
         label: componentsEnd
         description: >-
           Report UNUSED_METHOD (warning; draft context when ctx.isComponentDraft(comp.id) or
@@ -1083,4 +1099,4 @@ methods:
     exportedVia: adapterTransportRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-12-08T13:41:44.542Z'
+updatedAt: '2026-12-08T14:53:57.639Z'

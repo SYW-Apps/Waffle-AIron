@@ -16,6 +16,11 @@ import { SddRule } from '../types.js';
 // conformance check. Overridable via rules.complexity.maxUnnarratedComplexity.
 const DEFAULT_MAX_UNNARRATED_COMPLEXITY = 8;
 
+/** The measure UNNARRATED_COMPLEXITY carries, which a lint allow's `while` may name (a proven shortcut). */
+const MEASURES = [
+  { name: 'complexity', summary: "The realized function's cyclomatic complexity, measured at exact grade", cap: 30 },
+];
+
 /**
  * Enforces that an open method does not hide real branching: its realized
  * function, measured at exact grade, may not exceed the configured complexity.
@@ -26,7 +31,7 @@ export const openComplexityRule: SddRule = {
   description:
     "An open method — no narrative steps and no declared calls — may be hiding behavior it owes a reader. A method whose realized function, in the method's own source file, else the implementation's, measures real branching (cyclomatic complexity above rules.complexity.maxUnnarratedComplexity, exact AST grade only) is reported (UNNARRATED_COMPLEXITY): the signal to go back to the design and write its steps. An honest lint: it never claims a narrative would be correct, only that the open method hides something. An abstraction's implementation is never judged, as open-intent never judges it: it declares an interface and has no function body to measure or narrate.",
   codes: [
-    { code: 'UNNARRATED_COMPLEXITY', defaultSeverity: 'warning', summary: 'Open method (no narrative steps, no declared calls) whose realized function, in the method\'s source file, has real branching (cyclomatic complexity over the configured threshold, exact-grade analysis only)' },
+    { code: 'UNNARRATED_COMPLEXITY', defaultSeverity: 'warning', summary: 'Open method (no narrative steps, no declared calls) whose realized function, in the method\'s source file, has real branching (cyclomatic complexity over the configured threshold, exact-grade analysis only); measures complexity (cap 30) for a lint allow\'s `while`', measures: MEASURES },
   ],
   check(ctx) {
     const code = ctx.codeIndex();
@@ -70,6 +75,10 @@ export const openComplexityRule: SddRule = {
             `Method "${method.name}" in implementation "${impl.id}" is open (no narrative steps, no declared calls), but its realized function "${symbol}" in "${file}" measures cyclomatic complexity ${complexity} (limit ${limit}) — real branching is hiding behind the open method. Write its steps, or keep it open with a lint.allow stating why the branching needs no choreography.`,
             impl.id,
             draftContext,
+            undefined,
+            undefined,
+            undefined,
+            { complexity },
           );
         }
       }
