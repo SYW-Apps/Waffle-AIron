@@ -15,7 +15,9 @@ values:
       A cross-component call (targetComponent, targetMethod), optionally with catches: an error of
       the called method continues at its handler step
   - name: dispatch
-    description: A capability routed through a generic Portal's dispatch table
+    description: >-
+      A capability routed through a generic Portal's dispatch table: a named capability reaches its
+      own binding only, "*" the whole table
   - name: register
     description: 'A runtime-callback handoff: a reachability edge, never an invocation'
   - name: branch
@@ -38,4 +40,4 @@ values:
   - name: throw
     description: 'Error terminator: this path raises'
 createdAt: '2026-10-04T23:12:07.082Z'
-updatedAt: '2026-12-05T15:35:38.846Z'
+updatedAt: '2026-12-08T22:54:21.554Z'

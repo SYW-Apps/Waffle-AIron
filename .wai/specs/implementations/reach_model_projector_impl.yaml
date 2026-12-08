@@ -35,8 +35,9 @@ methods:
       - stepNumber: 5
         description: >-
           Collect the project's own cross-subsystem calls: every call or register step, declared
-          `calls` entry and dispatch-table binding reached by a dispatch step whose target is a
-          Portal verb in another subsystem of the same project, as a ModelledCall with its caller,
+          `calls` entry and dispatch-table binding reached by a dispatch step (the one binding a
+          named capability names, every binding of the table for the capability "*") whose target is
+          a Portal verb in another subsystem of the same project, as a ModelledCall with its caller,
           the caller's network and its evidence
         type: local
       - stepNumber: 6
@@ -91,4 +92,4 @@ methods:
         outcome: the family's reach model
 status: complete
 createdAt: '2026-10-06T12:58:16.938Z'
-updatedAt: '2026-12-07T18:28:28.151Z'
+updatedAt: '2026-12-08T22:53:51.008Z'

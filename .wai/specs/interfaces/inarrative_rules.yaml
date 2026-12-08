@@ -88,9 +88,10 @@ methods:
       Rule surface-reference-backing. The contract entry a narrative target in another project
       resolves to — a contained member's live export table, a declared external's pinned snapshot,
       or a foreign surface snapshot — must back what the step asks of it: the calling component
-      declares the collaborator, the entry exposes the called method (or serves the dispatched
-      capability), and it declares every semantic guarantee the step asserts. These are contract
-      verdicts on a resolved reference, and each carries that resolution.
+      declares the collaborator, the entry exposes the called method (or serves the dispatched named
+      capability; the capability "*" asks for none in particular), and it declares every semantic
+      guarantee the step asserts. These are contract verdicts on a resolved reference, and each
+      carries that resolution.
     signature: 'surfaceReferenceBacking(ctx: RuleContext): void'
     returns: void
     params:
@@ -343,4 +344,4 @@ methods:
           nor panic or any
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-08T14:54:16.576Z'
+updatedAt: '2026-12-08T22:53:47.175Z'

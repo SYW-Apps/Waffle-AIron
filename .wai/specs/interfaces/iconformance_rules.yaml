@@ -241,51 +241,55 @@ methods:
       subject); the calls its code makes are its open routes, said as OPEN_ROUTE_CALL. Order,
       arguments and conditions stay unverified — how a matched call runs (waited for, caught) is
       call-manner-conformance's to judge — dispatch steps (runtime-table routed) are no claim about
-      a call site, a malformed declared reference is MALFORMED_DECLARED_CALL's finding and names no
-      target here, the conformance dial set off skips the forward direction — whether the claims are
-      found in the code — but never the converse, so off is no way past an unnarrated write or a
-      call the analysis cannot follow; a claim whose target's code is in ANOTHER language than the
-      caller's file (every file the target's implementations name is in a language a TypeScript call
-      graph does not read, or, naming none, the member or project it belongs to declares such a
-      target language) is not judged by this call graph at all, and the language boundary is said
-      once per project and language (CALL_ACROSS_LANGUAGE, a notice) — never as an unrealized call
-      no code could ever clear, since what crosses that boundary is the binding; and weaker analysis
-      grades never guess. Converse, any call, judged by what the method STATES: written narrative
-      steps, or declared calls, are the whole list of what the method calls, so a call its function
-      makes in its OWN body to a contract method of another component that no step and no declared
-      call names is UNNARRATED_CALL. How far a method's design goes is read from what is written,
-      never from a recorded depth: a written narrative is the method's design, whatever its
-      component's stereotype. A method with neither steps nor declared calls is open, never assumed:
-      a call it makes to a collaborator its component depends on (or to a member a pattern it
-      depends on owns) is a route the design allows without saying the method takes it —
-      OPEN_ROUTE_CALL, a notice naming each one, so every route is seen and none fails the gate. One
-      call landing on several components (a function they share by identity) is said once, under a
-      component the design routes to. A port the method calls a claimed target through (an interface
-      no class realizes, as a collaborator whose code is planned or in another project is typed) is
-      that target's component, so another verb called on it is a call into the same component, said
-      even where its contract does not declare the verb. Neither finding judges a call made inside a
-      helper the function calls (one statement, one local step), a call to a component the design
-      does not list as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a
-      value; a write said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but
-      a reader read its calls (Python), a claim is judged forward by name, by absence only: it is
-      realized by any call of the function (closed over everything it reaches) under a name the
-      target is realized by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when
-      no call carries that name (a target in another language, with no file, or whose code has not
-      begun is not judged); and the call sites of the method's body, closed over its own file's
-      helpers and stopping at another modelled method, land through what the code DECLARES: a bare
-      call on an import binding in that module, a call through a namespace binding in that module,
-      `self.<field>` through the class the field is annotated with (or the annotated parameter the
-      constructor assigns it from), an annotated name the same way. A Python call that lands that
-      way in the method's OWN file on a modelled method of ANOTHER component — a bare call to a
-      module function that component's implementation is realized by, or a call through a field or
-      an annotated name whose declared class that component realizes — crosses a component boundary
-      as in TypeScript, and is UNDECLARED_COLOCATED_CALL when the method claims it nowhere; a
-      landing only a shared name suggests (a method of an undeclared field, a local or parameter
-      shadowing the module's function) is never one. A claim on a component whose own code drifted
-      from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH,
-      UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as CALL_ORIGIN_UNRESOLVED: a port typed
-      after the contract no longer matches the class, so the call no longer resolves for that reason
-      — the drift's consequence, held under that one finding and judged again once it is fixed.
+      a call site, but each names the binding its capability routes to (the ONE binding of the
+      target Portal's table whose capability equals the step's, or every binding of the table for
+      the capability "*"), so a call to that bound method is named by the step and never
+      UNNARRATED_CALL, while a binding the step's capability does not name is not, a malformed
+      declared reference is MALFORMED_DECLARED_CALL's finding and names no target here, the
+      conformance dial set off skips the forward direction — whether the claims are found in the
+      code — but never the converse, so off is no way past an unnarrated write or a call the
+      analysis cannot follow; a claim whose target's code is in ANOTHER language than the caller's
+      file (every file the target's implementations name is in a language a TypeScript call graph
+      does not read, or, naming none, the member or project it belongs to declares such a target
+      language) is not judged by this call graph at all, and the language boundary is said once per
+      project and language (CALL_ACROSS_LANGUAGE, a notice) — never as an unrealized call no code
+      could ever clear, since what crosses that boundary is the binding; and weaker analysis grades
+      never guess. Converse, any call, judged by what the method STATES: written narrative steps, or
+      declared calls, are the whole list of what the method calls, so a call its function makes in
+      its OWN body to a contract method of another component that no step and no declared call names
+      is UNNARRATED_CALL. How far a method's design goes is read from what is written, never from a
+      recorded depth: a written narrative is the method's design, whatever its component's
+      stereotype. A method with neither steps nor declared calls is open, never assumed: a call it
+      makes to a collaborator its component depends on (or to a member a pattern it depends on owns)
+      is a route the design allows without saying the method takes it — OPEN_ROUTE_CALL, a notice
+      naming each one, so every route is seen and none fails the gate. One call landing on several
+      components (a function they share by identity) is said once, under a component the design
+      routes to. A port the method calls a claimed target through (an interface no class realizes,
+      as a collaborator whose code is planned or in another project is typed) is that target's
+      component, so another verb called on it is a call into the same component, said even where its
+      contract does not declare the verb. Neither finding judges a call made inside a helper the
+      function calls (one statement, one local step), a call to a component the design does not list
+      as a dependency at all (UNDECLARED_DEPENDENCY's), or a reference taken as a value; a write
+      said as one is UNDECLARED_WRITE_CALL's. Where no type checker read the file but a reader read
+      its calls (Python), a claim is judged forward by name, by absence only: it is realized by any
+      call of the function (closed over everything it reaches) under a name the target is realized
+      by, whatever the receiver, and reported as CALL_STEP_UNREALIZED only when no call carries that
+      name (a target in another language, with no file, or whose code has not begun is not judged);
+      and the call sites of the method's body, closed over its own file's helpers and stopping at
+      another modelled method, land through what the code DECLARES: a bare call on an import binding
+      in that module, a call through a namespace binding in that module, `self.<field>` through the
+      class the field is annotated with (or the annotated parameter the constructor assigns it
+      from), an annotated name the same way. A Python call that lands that way in the method's OWN
+      file on a modelled method of ANOTHER component — a bare call to a module function that
+      component's implementation is realized by, or a call through a field or an annotated name
+      whose declared class that component realizes — crosses a component boundary as in TypeScript,
+      and is UNDECLARED_COLOCATED_CALL when the method claims it nowhere; a landing only a shared
+      name suggests (a method of an undeclared field, a local or parameter shadowing the module's
+      function) is never one. A claim on a component whose own code drifted from its contract's
+      signature (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM,
+      UNREALIZED_PARAM) is not reported as CALL_ORIGIN_UNRESOLVED: a port typed after the contract
+      no longer matches the class, so the call no longer resolves for that reason — the drift's
+      consequence, held under that one finding and judged again once it is fixed.
     signature: 'callConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -1563,4 +1567,4 @@ methods:
           it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-08T13:39:02.138Z'
+updatedAt: '2026-12-08T22:52:59.449Z'

@@ -87,7 +87,18 @@ methods:
           removed and counting the new path as unchanged
         type: local
       - stepNumber: 5
-        description: 'Answer with the lists: added, changed, removed, unchanged and moved'
+        description: >-
+          Pair what is still added with what is still removed by spec identity: read the approved
+          design view kept under each removed path's approved digest, and when it names the same
+          kind and id as an added path's file, the spec moved AND changed — take both out of added
+          and removed and record `<approved path> -> <path now>` as movedAndChanged, with ` (group
+          <before> -> <after>)` appended when the two views' group differs. A removed path whose
+          view is not kept stays removed
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: view
+      - stepNumber: 6
+        description: 'Answer with the lists: added, changed, removed, unchanged, moved and movedAndChanged'
         type: return
         outcome: compared
   - name: approvalRecord
@@ -173,18 +184,19 @@ methods:
           Answer the verdict, naming the specs that actually moved rather than a count: the text
           names every one up to forty, and past forty the first forty, the count of the rest and the
           command that lists them all (`wairon status --all`) — never a cut list that reads as the
-          whole account — and `moved` carries every one (`~` changed, `+` added, `-` removed) for a
-          caller that wants it as data. Report drift when the specs moved or the root's own entry is
-          drifted. When no own spec moved but the entry is drifted, "no spec has changed since"
-          never stands alone: it names the policy parts that moved (partsMoved: the rule tuning,
-          `composition`, the network declaration, the pack selections), else the entry's `owed`
-          sentence (a moved project id), and that one `wairon lock` re-approves — so status never
-          reads approved while `lock-check` refuses on the approval. When the entry's `inputs` is
-          not empty, one more line says the approval holds and what the inputs owe, each debt's
-          sentence with the command that clears it (`wairon externals pin <alias>`, `wairon packs
-          sync`, a member's own lock) — never drift, and never phrased as a change of the design.
-          Members that are merely drifted or never approved are named but are not this project's
-          drift.
+          whole account — and `moved` carries every one (`~` changed, `+` added, `-` removed, and
+          `~` for a spec moved and changed, written `<path now> (moved from <approved path>)` with
+          its group change when it has one, counted once) for a caller that wants it as data. Report
+          drift when the specs moved or the root's own entry is drifted. When no own spec moved but
+          the entry is drifted, "no spec has changed since" never stands alone: it names the policy
+          parts that moved (partsMoved: the rule tuning, `composition`, the network declaration, the
+          pack selections), else the entry's `owed` sentence (a moved project id), and that one
+          `wairon lock` re-approves — so status never reads approved while `lock-check` refuses on
+          the approval. When the entry's `inputs` is not empty, one more line says the approval
+          holds and what the inputs owe, each debt's sentence with the command that clears it
+          (`wairon externals pin <alias>`, `wairon packs sync`, a member's own lock) — never drift,
+          and never phrased as a change of the design. Members that are merely drifted or never
+          approved are named but are not this project's drift.
         type: return
         outcome: verdict
     symbol: approvalVerdict
@@ -198,7 +210,16 @@ methods:
           the same digest (in path order, each used once) as a move
         type: local
       - stepNumber: 2
-        description: 'Answer with the lists: added, changed, removed, unchanged and moved'
+        description: >-
+          Pair what is still added with what is still removed by spec identity, exactly as
+          diffAgainstApproval does: an approved view kept under the removed path's digest naming the
+          same kind and id as an added file is one spec moved and changed (movedAndChanged, with its
+          group change named)
+        type: call
+        targetComponent: approved_view_store
+        targetMethod: view
+      - stepNumber: 3
+        description: 'Answer with the lists: added, changed, removed, unchanged, moved and movedAndChanged'
         type: return
         outcome: compared
   - name: fieldChanges
@@ -282,4 +303,4 @@ lint:
         entries) and loss-safe, and nothing reads it as state.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-08T00:24:55.664Z'
+updatedAt: '2026-12-08T22:39:43.869Z'

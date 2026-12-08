@@ -127,7 +127,16 @@ fields:
       or pending (no gate answered yet). Absent reads as current: a build that ran the gate itself,
       as the static export does
     optional: true
+  - name: groups
+    type: list<any>
+    description: >-
+      The groups that hold subsystems or components (spec_canvas build step 7), parents before
+      children: each with its id, name, holds, home subsystem (a components group), parent, chain,
+      intent and responsibility. The canvas draws each as one node on the view that holds it and
+      opens it into a view of its members (build step 11). Groups that hold types are typeGroups.
+      Absent when the tree has none.
+    optional: true
 methods: []
 sourcePath: src/core/canvas.ts
 createdAt: '2026-09-20T16:41:02.457Z'
-updatedAt: '2026-12-08T13:38:01.602Z'
+updatedAt: '2026-12-08T22:40:46.583Z'

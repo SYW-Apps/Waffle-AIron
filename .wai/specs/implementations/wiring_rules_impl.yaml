@@ -216,8 +216,9 @@ methods:
         description: >-
           hasDataEdge: some call, register or dispatch step with a targetComponent reaches a
           data-layer component, either the target itself in ctx.componentMap or the server the
-          target's dispatch binding for step.capability names; a register step hands the target's
-          method to the runtime, as structural an edge to the data layer as a call
+          target's dispatch binding for step.capability names (every server of the target's table
+          for the capability "*"); a register step hands the target's method to the runtime, as
+          structural an edge to the data layer as a call
         type: local
       - stepNumber: 5
         label: stepClaims
@@ -505,9 +506,12 @@ methods:
         toStep: 1
       - stepNumber: 9
         label: findBinding
-        description: Look the capability up in the portal's dispatch table
+        description: >-
+          Look the capability up in the portal's dispatch table. The capability "*" routes the
+          matched verb through the whole table: it names no single binding, so it is served whatever
+          the table holds (an empty table included) and is never UNSERVED_CAPABILITY
         type: branch
-        condition: portal.dispatch has no binding for step.capability
+        condition: step.capability is not "*" and portal.dispatch has no binding for step.capability
         onFalseStep: 12
       - stepNumber: 10
         description: >-
@@ -523,11 +527,13 @@ methods:
         label: checkBoundMethod
         description: >-
           A guarantee is judged against the method the binding names, boundMethod: the method of
-          ctx.interfaceMethodsOf(binding.component) named binding.method. A binding naming a missing
-          component or method is the table side's UNSERVED_CAPABILITY, and a guarantee cannot be
-          judged against a method that does not exist, so the step's guarantees are left unjudged
+          ctx.interfaceMethodsOf(binding.component) named binding.method, of the ONE binding the
+          step's capability names. A "*" step names no single binding, so its guarantees are left
+          unjudged. A binding naming a missing component or method is the table side's
+          UNSERVED_CAPABILITY, and a guarantee cannot be judged against a method that does not
+          exist, so the step's guarantees are left unjudged
         type: branch
-        condition: boundMethod exists
+        condition: step.capability is not "*" and boundMethod exists
         onFalseStep: 1
       - stepNumber: 13
         label: guarantees
@@ -1099,4 +1105,4 @@ methods:
     exportedVia: adapterTransportRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-12-08T14:53:57.639Z'
+updatedAt: '2026-12-08T22:51:43.147Z'

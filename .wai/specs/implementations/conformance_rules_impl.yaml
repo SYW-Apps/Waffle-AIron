@@ -1596,20 +1596,23 @@ methods:
       - stepNumber: 17
         description: >-
           declared = every targetComponent.targetMethod any narrative step of the method names,
-          together with every entry of its declared `calls`. A dispatch or register step asserts
-          nothing about a call site, but it does name the target out loud, and this direction asks
-          only whether the boundary hop is written down where a reader will find it. crossings = the
-          sites of closedCallSites(code, file, fnSymbol, exportedVia, stopping AT a colocated
-          modelled method) whose modelled method — the one anchored to the body the site resolved to
-          in this file, else, where the code does not settle the body, the one anchored under the
-          bare name — belongs to another component, is not in declared, and whose code.originOf
-          resolves to this very file. The converse direction stops at a modelled method because what
-          it goes on to call belongs to its own narrative — and for the same reason crossings is
-          EMPTY when the function itself forwards by identity (code.forwardsOf(file, fnSymbol,
-          exportedVia)) to a modelled method written in ANOTHER file: the body read here is that
-          method's, carried across the forwarding, and its calls are its own narrative's subject.
-          For an open method crossings is empty: it claims nothing, so it has no list a colocated
-          call could be missing from
+          together with every entry of its declared `calls`. A register step asserts nothing about a
+          call site, but it does name the target out loud. A dispatch step names a Portal and a
+          capability, not a method: it declares the component.method of the ONE binding of that
+          Portal's dispatch table whose capability equals the step's, or of EVERY binding of the
+          table for the capability "*" (none when the table has no binding for it, or no bindings).
+          This direction asks only whether the boundary hop is written down where a reader will find
+          it. crossings = the sites of closedCallSites(code, file, fnSymbol, exportedVia, stopping
+          AT a colocated modelled method) whose modelled method — the one anchored to the body the
+          site resolved to in this file, else, where the code does not settle the body, the one
+          anchored under the bare name — belongs to another component, is not in declared, and whose
+          code.originOf resolves to this very file. The converse direction stops at a modelled
+          method because what it goes on to call belongs to its own narrative — and for the same
+          reason crossings is EMPTY when the function itself forwards by identity
+          (code.forwardsOf(file, fnSymbol, exportedVia)) to a modelled method written in ANOTHER
+          file: the body read here is that method's, carried across the forwarding, and its calls
+          are its own narrative's subject. For an open method crossings is empty: it claims nothing,
+          so it has no list a colocated call could be missing from
         type: local
       - stepNumber: 18
         description: >-
@@ -2789,4 +2792,4 @@ lint:
         share them, and is released with the run, so no state survives it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-08T13:39:08.482Z'
+updatedAt: '2026-12-08T22:52:35.883Z'

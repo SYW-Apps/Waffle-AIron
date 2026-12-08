@@ -43,8 +43,8 @@ methods:
       - code: UNSERVED_CAPABILITY
         severity: error
         summary: >-
-          Capability has no existing server (bad table binding, or dispatch step routing a
-          capability the target Portal does not serve)
+          Capability has no existing server (bad table binding, or dispatch step routing a named
+          capability the target Portal does not serve; the capability "*" is never unserved)
       - code: DISPATCH_CROSS_SUBSYSTEM
         severity: error
         summary: Dispatch binding targets a component outside the portal's subsystem
@@ -55,7 +55,10 @@ methods:
     description: >-
       Rule dispatch-step-routing. A dispatch narrative step must name the capability it routes and
       route it through a Portal whose dispatch table actually serves that capability; a guarantee
-      the step asserts must be declared by the contract method the capability resolves to.
+      the step asserts must be declared by the contract method the capability resolves to. The
+      capability "*" routes the matched verb through the whole table: it is served whatever the
+      table holds, is never UNSERVED_CAPABILITY, and names no single method, so its asserted
+      guarantees are not judged.
     signature: 'dispatchStepRouting(ctx: RuleContext): void'
     returns: void
     params:
@@ -71,8 +74,8 @@ methods:
       - code: UNSERVED_CAPABILITY
         severity: error
         summary: >-
-          Capability has no existing server (bad table binding, or dispatch step routing a
-          capability the target Portal does not serve)
+          Capability has no existing server (bad table binding, or dispatch step routing a named
+          capability the target Portal does not serve; the capability "*" is never unserved)
       - code: NARRATIVE_SEMANTIC_UNBACKED
         severity: warning
         summary: Dispatch step asserts a guarantee the bound capability method does not declare
@@ -419,4 +422,4 @@ methods:
         summary: An Adapter states a transport other than the transport of a Portal it calls
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-12-08T14:54:20.897Z'
+updatedAt: '2026-12-08T22:51:06.030Z'

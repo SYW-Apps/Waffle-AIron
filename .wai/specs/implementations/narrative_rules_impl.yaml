@@ -602,17 +602,20 @@ methods:
         type: local
       - stepNumber: 6
         label: whatMustBeExposed
-        description: A dispatch step routes a capability; a call or register step names a method
+        description: >-
+          A dispatch step routes a capability; a call or register step names a method. The
+          capability "*" routes through the whole table and names no single capability to expose, so
+          it is never SURFACE_REF_NOT_EXPOSED
         type: branch
         condition: the step is a dispatch step
         onFalseStep: 10
       - stepNumber: 7
         label: servedCapability
-        description: Validate the dispatched capability against the DECLARED surface
+        description: Validate the dispatched named capability against the DECLARED surface
         type: branch
         condition: >-
-          step.capability is set and resolved.entry.dispatch (none when absent) has no binding for
-          that capability
+          step.capability is set and is not "*" and resolved.entry.dispatch (none when absent) has
+          no binding for that capability
         onFalseStep: 1
       - stepNumber: 8
         description: >-
@@ -805,10 +808,11 @@ methods:
       - stepNumber: 4
         description: >-
           Resolve the step's call target: a call step with targetComponent and targetMethod targets
-          them; a dispatch step with targetComponent and capability targets the component and method
-          bound to that capability in the portal's dispatch table
-          (ctx.componentMap.get(step.targetComponent)?.dispatch), when one is bound. Register steps
-          are never collected: a handoff defers the invocation, so it cannot recurse
+          them; a dispatch step with targetComponent and a named capability targets the component
+          and method bound to that capability alone in the portal's dispatch table
+          (ctx.componentMap.get(step.targetComponent)?.dispatch), when one is bound, and with the
+          capability "*" targets the component and method of every binding of that table. Register
+          steps are never collected: a handoff defers the invocation, so it cannot recurse
         type: local
       - stepNumber: 5
         description: Does the step make a call into a known component?
@@ -1007,4 +1011,4 @@ methods:
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-08T14:53:25.517Z'
+updatedAt: '2026-12-08T22:51:46.220Z'

@@ -31,17 +31,18 @@ fields:
     type: list<MethodImplementation>
     description: >-
       Per-method L5 narratives (see method_implementation): name, sourcePath, narrative steps,
-      intent, declared calls, conformance, symbol. A dispatch step routes a named capability through
-      a target Portal's dispatch table — validated against that table (UNSERVED_CAPABILITY) and
-      traversed by reachability, unlike a bare call to the generic handle. A register step
-      (targetComponent + targetMethod, target resolved exactly like a call step against a declared
-      dependency's contract) hands the target method to the runtime as a callback — a
-      deferred-invocation edge: unused-detection treats the registered method as reached wherever
-      its registering narrative is (so the callback correctly returns to unused if its registrar
-      does), while call-graph conformance exempts register steps from CALL_STEP_UNREALIZED because a
-      registration references the callback rather than invoking it. Each method may also name its
-      own source file, override the conformance tier, and bind an explicit realizing symbol
-      (code-level name) for intent-language renames — e.g. a store's put realized by saveSnapshot.
+      intent, declared calls, conformance, symbol. A dispatch step routes a capability through a
+      target Portal's dispatch table — a named capability only its own binding, validated against
+      that table (UNSERVED_CAPABILITY), the capability "*" the whole table — and is traversed by
+      reachability, unlike a bare call to the generic handle. A register step (targetComponent +
+      targetMethod, target resolved exactly like a call step against a declared dependency's
+      contract) hands the target method to the runtime as a callback — a deferred-invocation edge:
+      unused-detection treats the registered method as reached wherever its registering narrative is
+      (so the callback correctly returns to unused if its registrar does), while call-graph
+      conformance exempts register steps from CALL_STEP_UNREALIZED because a registration references
+      the callback rather than invoking it. Each method may also name its own source file, override
+      the conformance tier, and bind an explicit realizing symbol (code-level name) for
+      intent-language renames — e.g. a store's put realized by saveSnapshot.
     optional: false
   - name: status
     type: SpecStatus
@@ -178,4 +179,4 @@ methods:
     symbol: implementationReaches
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-07T07:05:13.310Z'
+updatedAt: '2026-12-08T22:53:43.922Z'
