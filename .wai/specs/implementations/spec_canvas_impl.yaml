@@ -112,6 +112,16 @@ methods:
           one holding errors or warnings
         type: local
       - stepNumber: 13
+        label: sharedSources
+        description: >-
+          Mark colocation on the component nodes: for each source file a component's implementations
+          name (its `sources`), list as sharedWith the other components of this project whose
+          implementations name the same file, leaving out the components that belong to the same
+          pattern (a pattern and the members it owns are one module) — so a reader sees two
+          components living in one file without opening the code. A shared snapshot drops `sources`,
+          and sharedWith with them
+        type: local
+      - stepNumber: 14
         description: >-
           Draw the passed-in relation health, without judging it: when relations were passed, turn
           each consumer-to-producer pair the consumption edges connect (the edge's ends lie in
@@ -126,7 +136,7 @@ methods:
           relations at all, so the page says health was not checked rather than drawing anything as
           good
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: Answer with the model
         type: return
         outcome: built
@@ -179,4 +189,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-02T17:45:32.030Z'
+updatedAt: '2026-12-08T13:37:59.248Z'

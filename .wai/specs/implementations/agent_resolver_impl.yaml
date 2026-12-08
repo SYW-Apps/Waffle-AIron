@@ -344,6 +344,20 @@ methods:
           gets none of these
         type: local
       - stepNumber: 17
+        label: colocationBrief
+        description: >-
+          Fold in colocation, in a '## Shared source files' section ahead of the project guidance:
+          for each file the record's implementations name that implementations of other components
+          of the project name too — a pattern and the members it owns counted as one module, so a
+          Repository's own file is not shared — name the file and those components. Say once that
+          sharing a file is a decision the design took: each component's functions stay apart, a
+          call from one to the other is the narrated step it is (UNDECLARED_COLOCATED_CALL
+          otherwise), and the smaller one holds no state of its own; a component that has outgrown a
+          shared file (COLOCATION_OUTGROWN) is reported, never split in passing — moving it to its
+          own file is the design's call. An agent whose files no other component names gets no such
+          section
+        type: local
+      - stepNumber: 18
         label: abstractionBrief
         description: >-
           Fold in the abstractions the record's components take part in, in a '## Abstractions'
@@ -378,21 +392,21 @@ methods:
           branching on which implementer raised it, so it keeps working when an implementer is
           added. An agent that touches no abstraction gets no such section
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Derive the execution profile of the agent's record from the live topology, the input to
           its resource budget
         type: call
         targetComponent: execution_profiler
         targetMethod: derive
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Resolve the resource budget the profile earns under the project's execution tier; absent
           at tier off
         type: call
         targetComponent: budget_policy
         targetMethod: resolve
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -422,4 +436,4 @@ lint:
         a loss-safe memo, not held state.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T00:24:57.194Z'
+updatedAt: '2026-12-08T13:38:47.229Z'

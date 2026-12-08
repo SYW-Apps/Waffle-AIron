@@ -2722,6 +2722,64 @@ methods:
         outcome: judged
     symbol: check
     exportedVia: callMannerConformanceRule
+  - name: colocation
+    sourcePath: src/core/rules/conformance/colocation.ts
+    narrative:
+      - stepNumber: 1
+        label: mapFiles
+        description: >-
+          Map each source file to the implementations that name it, as hidden-state does: each
+          implementation's own sourcePath and each method's sourceFile, only the files the
+          conformance dial trusts (off marks generated or vendored code), leaving out unresolvable
+          and chained-subproject implementations. For each mapping keep its module: the pattern that
+          owns the component (ctx.componentMap, a component listed in another's owns), else the
+          component itself
+        type: local
+      - stepNumber: 2
+        label: fileLoop
+        description: Judge each exact-grade source file
+        type: loop
+        loopKind: forEach
+        over: ctx.codeIndex().exactPaths
+        endStep: 7
+      - stepNumber: 3
+        description: >-
+          For each module mapped to the file, the methods it realizes there: each contract method
+          whose implementation method names this file (its own sourcePath, else the
+          implementation's), read through facts.functionStatements and facts.functionComplexity
+          under the method's anchor (method.symbol ?? method.name). A method with no body in the
+          file (a re-export, a forward by identity) reads as zero; a module all of whose methods
+          read zero is no guest
+        type: local
+      - stepNumber: 4
+        description: >-
+          A file mapped to fewer than two modules with bodies is no colocation: continue with the
+          next file
+        type: branch
+        condition: two or more modules have a method with a body in the file
+        onFalseStep: 2
+      - stepNumber: 5
+        description: >-
+          host = the module with the most statements realized in the file (ties broken by module
+          id); every other module with a body is a guest. outgrown = each guest method whose
+          complexity exceeds 5 or whose statements exceed 15
+        type: local
+      - stepNumber: 6
+        description: 'No guest has outgrown the file: continue with the next file'
+        type: branch
+        condition: outgrown is non-empty
+        onFalseStep: 2
+      - stepNumber: 7
+        description: >-
+          Report COLOCATION_OUTGROWN (notice; spec the guest's implementation; site the file path;
+          one finding per guest; draft context when the guest's implementation is draft) naming the
+          file, the host, and each outgrown method with its complexity and statements against the
+          limits (complexity 5, statements 15): the guest does work of its own, so give it its own
+          file — a code change, never a design change, since the design already holds both
+          components
+        type: local
+    symbol: check
+    exportedVia: colocationRule
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -2731,4 +2789,4 @@ lint:
         share them, and is released with the run, so no state survives it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-08T00:25:00.126Z'
+updatedAt: '2026-12-08T13:39:08.482Z'

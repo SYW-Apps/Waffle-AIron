@@ -379,6 +379,15 @@ fields:
       wiring and do not count. Exact grade only — fuel for the hidden-state lint beside
       topLevelMutableBindings
     optional: true
+  - name: functionStatements
+    type: map<string, int>
+    description: >-
+      Statements per named function-like, keyed like functionComplexity (function, method and
+      accessor declarations, and function or arrow initializers of named slots), counted deeply:
+      every statement in the body, nested blocks included, and an expression-bodied arrow counted as
+      one. Exact grade only, and same-named functions record their maximum — fuel for the colocation
+      lint, beside functionComplexity
+    optional: true
 methods:
   - name: resolveImport
     signature: >-
@@ -497,4 +506,4 @@ methods:
       alias or its right side names no single type
 sourcePath: src/models/code-model.ts
 createdAt: '2026-07-11T17:51:42.278Z'
-updatedAt: '2026-12-07T23:12:57.597Z'
+updatedAt: '2026-12-08T13:38:49.507Z'
