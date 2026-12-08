@@ -348,6 +348,7 @@ function subsystemSection(s: SubsystemSpec, table: ResolvedExport[], keys: KeyTa
     lifecycle: (s.lifecycle ?? []).map((l) => ({ ...l, component: keys.componentRef(l.component) })),
     exports: exportRows(table, keys),
     trustedLinks: s.trustedLinks.map((t) => t.subsystem),
+    ...(s.group !== undefined && s.group !== '' ? { group: s.group } : {}),
     ...(s.ext !== undefined ? { ext: s.ext } : {}),
   };
 }
@@ -360,6 +361,7 @@ function componentSection(c: ComponentSpec, keys: KeyTable): DesignComponent {
     description: c.description,
     status: c.status,
     subsystem: c.subsystem,
+    ...(c.group !== undefined && c.group !== '' ? { group: c.group } : {}),
     stereotype: c.componentType,
     ...(c.variant !== undefined ? { variant: c.variant } : {}),
     ...(c.abstract === true ? { abstract: true } : {}),
@@ -529,7 +531,7 @@ function typeSection(t: TypeSpec, keys: KeyTable): DesignType {
   };
 }
 
-/** One type group as DesignTypeGroup: layout only, its parent named by key. */
+/** One group as DesignTypeGroup: what it holds and why, its parent named by key. */
 function typeGroupSection(g: GroupSpec): DesignTypeGroup {
   return {
     key: g.id,
@@ -537,6 +539,9 @@ function typeGroupSection(g: GroupSpec): DesignTypeGroup {
     ...(g.description !== undefined ? { description: g.description } : {}),
     ...(g.parent !== undefined ? { parent: g.parent } : {}),
     ...(g.subsystem !== undefined ? { subsystem: g.subsystem } : {}),
+    holds: g.holds ?? 'types',
+    ...(g.intent !== undefined ? { intent: g.intent } : {}),
+    ...(g.responsibility !== undefined ? { responsibility: g.responsibility } : {}),
   };
 }
 
@@ -625,7 +630,7 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
   const interfaces = loadInterfaceSpecs().filter(isOwn);
   const implementations = loadImplementationSpecs().filter(isOwn);
   const types = loadTypeSpecs().filter(isOwn);
-  // Step 9: the type groups, the layout tree the types sit in.
+  // Step 9: the groups of every kind, the namespace tree the members sit in.
   const groups = loadGroupSpecs().filter(isOwn);
 
   // Steps 9-11: the resolved project table and each subsystem's own.
@@ -670,7 +675,7 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
   const typeSections = types.map((t) => typeSection(t, keys)).sort(byKey);
   // Step 13: the dependency section, with the public names the projection above wrote.
   const dependencySection = foldUsedNames(dependencies(), keys.used);
-  const typeGroups = groups.map(typeGroupSection).sort(byKey);
+  const groupSections = groups.map(typeGroupSection).sort(byKey);
 
   const design: DesignExport = {
     format: DESIGN_FORMAT,
@@ -684,7 +689,7 @@ export function exportDesign(approval?: DesignApproval): DesignExport {
     interfaces: interfaceSections,
     implementations: implementationSections,
     types: typeSections,
-    ...(typeGroups.length > 0 ? { typeGroups } : {}),
+    ...(groupSections.length > 0 ? { groups: groupSections } : {}),
     // Step 20: the grammar's reading table, from the grammar the positions were parsed with.
     typeVocabulary: typeVocabulary(),
     // Step 21: the catalogue of external systems as it reads now, ordered by id.

@@ -831,7 +831,8 @@ interface TypeReference {
 export function renderTypeDiagrams(): TypeDiagram[] {
   // Steps 1-2: this project's own types and groups; an alias::name spec is another project's.
   const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
-  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // The type diagrams fold by the groups that hold types; groups of subsystems or components are not type groups.
+  const groups = loadGroupSpecs().filter((g) => !g.id.includes('::') && (g.holds ?? 'types') === 'types');
   // Steps 3-4: nothing to draw is no diagram.
   if (types.length === 0) return [];
 

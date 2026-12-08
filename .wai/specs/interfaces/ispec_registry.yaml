@@ -155,11 +155,11 @@ methods:
     effect: io
   - name: renameGroup
     description: >-
-      Rename a type group: its folder moves to the new id, its own document takes the new id, and
-      the group of every type naming it and the parent of every child group are rewritten to it —
-      each document keeping every other key, so a rename retargets and edits nothing else. Answers
-      the ids of the types and groups whose reference it rewrote. A group the tree does not hold is
-      refused.
+      Rename a group of any kind: its folder moves to the new id, its own document takes the new id,
+      and the group of every member naming it (types, components or subsystems, by what it holds)
+      and the parent of every child group are rewritten to it — each document keeping every other
+      key, so a rename retargets and edits nothing else. Answers the ids of the members and groups
+      whose reference it rewrote. A group the tree does not hold is refused.
     signature: 'renameGroup(id: string, newId: string): list<string>'
     returns: list<string>
     params:
@@ -172,9 +172,10 @@ methods:
     effect: write
   - name: moveGroup
     description: >-
-      Write a type group at a new placement (another home subsystem, another parent, or both): its
-      folder moves along with its types and the groups beneath it, then the home of each group
-      beneath it is restated in place. Placement, not an edit: updatedAt is kept.
+      Write a group of any kind at a new placement (another home, another parent, or both): its
+      folder moves along with its members (types, a component's component, contract and
+      implementation files, a subsystem's folder) and the groups beneath it, then the home of each
+      group beneath it is restated in place. Placement, not an edit: updatedAt is kept.
     signature: 'moveGroup(spec: group_spec, beneath: list<string>): void'
     returns: void
     params:
@@ -187,4 +188,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-18T22:57:53.350Z'
-updatedAt: '2026-11-21T16:11:13.400Z'
+updatedAt: '2026-12-08T17:58:24.675Z'

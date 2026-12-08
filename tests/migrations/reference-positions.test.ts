@@ -89,6 +89,8 @@ const REFERENCE_POSITIONS: Position[] = [
   { kind: 'implementation', path: 'methods.calls', position: 'calls', marker: 'ext::zz-call.run', scanned: true },
   // Last: the positions that decide where a spec loads.
   { kind: 'type', path: 'group', position: 'group', marker: 'zz-grp', scanned: false },
+  { kind: 'component', path: 'group', position: 'group', marker: 'zz-grp-c', scanned: false },
+  { kind: 'subsystem', path: 'group', position: 'group', marker: 'zz-grp-s', scanned: false },
   { kind: 'component', path: 'subsystem', position: 'subsystem', marker: 'zz-sub-c', scanned: false },
   { kind: 'type', path: 'subsystem', position: 'subsystem', marker: 'zz-sub-t', scanned: false },
   { kind: 'interface', path: 'component', position: 'contract', marker: 'zz-c', scanned: false },
@@ -253,7 +255,7 @@ describe('every reference position is recorded by the scan and respelled by the 
       ],
     }));
     put(specs(root, 'zz-sub', '.index.yaml'), SubsystemSpecSchema.parse({
-      id: 'zz-sub', name: 'zz-sub', description: 'd', parentSystem: 'Zz', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+      id: 'zz-sub', name: 'zz-sub', description: 'd', parentSystem: 'Zz', status: 'complete', createdAt: STAMP, updatedAt: STAMP, group: m('group', 'subsystem'),
       publicInterfaces: [
         { details: 'd', component: m('publicInterfaces.component', 'subsystem'), interface: m('publicInterfaces.interface', 'subsystem'), consumers: [m('publicInterfaces.consumers', 'subsystem')] },
         { from: m('publicInterfaces.from', 'subsystem'), typeDef: m('publicInterfaces.typeDef', 'subsystem') },
@@ -262,7 +264,7 @@ describe('every reference position is recorded by the scan and respelled by the 
       trustedLinks: [{ subsystem: m('trustedLinks.subsystem', 'subsystem'), reason: 'a fast lane' }],
     }));
     put(specs(root, 'zz-sub', 'zz-c', '.index.yaml'), ComponentSpecSchema.parse({
-      id: 'zz-c', name: 'zz-c', description: 'd', subsystem: m('subsystem'), componentType: 'Portal', transport: 'Custom', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+      id: 'zz-c', name: 'zz-c', description: 'd', subsystem: m('subsystem'), group: m('group', 'component'), componentType: 'Portal', transport: 'Custom', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
       owns: [m('owns')], dependsOn: [m('dependsOn')],
       dispatch: [{ capability: 'cap', component: m('dispatch.component'), method: 'run' }],
     }));

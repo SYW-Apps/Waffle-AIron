@@ -568,7 +568,8 @@ methods:
       - stepNumber: 2
         description: >-
           Answer the path the workspace's index records under the id exactly as given (a member's
-          spec is recorded under its member key)
+          spec is recorded under its member key) — the file as it sits, so a reader and a delete
+          find it even where it is misplaced (a regroup is the save's move, spec_registry.save)
         type: local
       - stepNumber: 3
         description: >-
@@ -584,7 +585,10 @@ methods:
       - stepNumber: 5
         description: >-
           Otherwise answer where a new subsystem of the bound project is placed in its own specs
-          folder (flat or per-subsystem layout)
+          folder (flat or per-subsystem layout); a subsystem that names a group is placed in the
+          group's folder (the group chain under the specs folder in the nested layout,
+          subsystems/<chain>/<id>.yaml in the flat one), the chain read from the group specs the
+          index holds
         type: return
         outcome: string
     symbol: getSubsystemPath
@@ -597,8 +601,10 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Answer the path the index records under the id exactly as given; a member-qualified id not
-          recorded is placed in that member's own tree
+          Answer the path the index records under the id exactly as given — the file as it sits, so
+          a reader and a delete find it even where it is misplaced (a regroup is the save's move,
+          spec_registry.save); a member-qualified id not recorded is placed in that member's own
+          tree
         type: local
       - stepNumber: 3
         description: >-
@@ -610,7 +616,10 @@ methods:
       - stepNumber: 4
         description: >-
           Otherwise place it under its subsystem's folder as subsystemPath places the subsystem —
-          the bound project's own for a bare subsystem id
+          the bound project's own for a bare subsystem id; a component that names a group is placed
+          in the group's folder (the group chain under the subsystem's folder in the nested layout,
+          components/<chain>/<id>.yaml in the flat one), the chain read from the group specs the
+          index holds
         type: return
         outcome: string
     symbol: getComponentPath
@@ -619,10 +628,11 @@ methods:
       - stepNumber: 1
         description: >-
           Answer the path the index records for the interface's spec, or its placement under its
-          component when it is not stored yet. Every id this path is built from — the interface's
-          own and the owner it is placed under — must be path-safe first (letters, digits, `-` and
-          `_` per `::`-segment): one that is not is refused before any path exists, so no write
-          lands outside the tree
+          component when it is not stored yet: beside the component's files, or in
+          interfaces/<chain>/<id>.yaml in the flat layout when the component names a group. Every id
+          this path is built from — the interface's own and the owner it is placed under — must be
+          path-safe first (letters, digits, `-` and `_` per `::`-segment): one that is not is
+          refused before any path exists, so no write lands outside the tree
         type: local
     symbol: getInterfacePath
   - name: implementationPath
@@ -630,10 +640,11 @@ methods:
       - stepNumber: 1
         description: >-
           Answer the path the index records for the implementation's spec, or its placement under
-          its contract when it is not stored yet. Every id this path is built from — the
-          implementation's own and the owner it is placed under — must be path-safe first (letters,
-          digits, `-` and `_` per `::`-segment): one that is not is refused before any path exists,
-          so no write lands outside the tree
+          its contract when it is not stored yet: beside the component's files, or in
+          implementations/<chain>/<id>.yaml in the flat layout when the component names a group.
+          Every id this path is built from — the implementation's own and the owner it is placed
+          under — must be path-safe first (letters, digits, `-` and `_` per `::`-segment): one that
+          is not is refused before any path exists, so no write lands outside the tree
         type: local
     symbol: getImplementationPath
   - name: snapshot
@@ -724,10 +735,12 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Answer the groups the scan keyed from documents of kind group (every layout: the shared
-          types folder, a subsystem's types folder, nested group folders). The chain of folders is
-          not consulted: parent is a field, and whether the folder agrees with it is the type-groups
-          rule's question.
+          Answer the groups the scan keyed from documents of kind group, in every layout and of
+          every kind it holds: the shared types folder, a subsystem's types folder, the system's
+          specs folder for a group of subsystems, a subsystem's folder or the flat components folder
+          for a group of components, and nested group folders. The scan keys a kind: group document
+          wherever it sits, not only under a types folder. The chain of folders is not consulted:
+          parent is a field, and whether the folder agrees with it is the groups rule's question.
         type: local
       - stepNumber: 2
         description: Answer the groups
@@ -736,4 +749,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-07T18:28:56.482Z'
+updatedAt: '2026-12-08T20:58:56.819Z'

@@ -20,7 +20,7 @@ import { enumTypesRule } from './integrity/enum-types.js';
 import { namedScalarTypesRule } from './integrity/named-scalar-types.js';
 import { kindedTypesRule } from './integrity/kinded-types.js';
 import { renameTracesRule } from './integrity/rename-traces.js';
-import { typeGroupsRule } from './integrity/type-groups.js';
+import { typeGroupsRule } from './integrity/groups.js';
 import { publicSurfaceBindingRule } from './integrity/public-surface-binding.js';
 import { publicSurfaceConsumersRule } from './integrity/public-surface-consumers.js';
 import { publicSurfaceSharedRule } from './integrity/public-surface-shared.js';
@@ -184,7 +184,7 @@ export const SDD_RULES: SddRule[] = [
   enumTypesRule,
   namedScalarTypesRule,
   kindedTypesRule,
-  // The type groups: the layout tree types sit in, and the files that follow it.
+  // The groups: the reasoned namespaces members sit in, and the files that follow them.
   typeGroupsRule,
   // The rename traces: a former key a consumer resolves must name one element.
   renameTracesRule,

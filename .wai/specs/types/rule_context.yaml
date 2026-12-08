@@ -238,20 +238,20 @@ fields:
   - name: groups
     type: list<group_spec>
     description: >-
-      The loaded type groups, each with its parent; read by the type-groups rule. Absent on a
-      candidate run, which judges no layout
+      The loaded groups of every kind (types, subsystems, components), each with its holds, parent
+      and reasoning; read by the groups rule. Absent on a candidate run, which judges no layout
     optional: true
   - name: groupFiles
     type: map<string, string>
     description: >-
-      The file each type group was read from, by group id: what the type-groups rule compares the
-      folder chain with. Absent with groups
+      The file each group was read from, by group id: what the groups rule compares the folder chain
+      with. Absent with groups
     optional: true
   - name: typeFiles
     type: map<string, string>
     description: >-
-      The file each grouped type was read from, by type id: the type-groups rule reports a type
-      whose folder is not its group's. Absent with groups
+      The file each grouped type was read from, by type id: the groups rule reports a type whose
+      folder is not its group's. Absent with groups
     optional: true
   - name: sharedSet
     type: map<string, set<string>>
@@ -301,6 +301,30 @@ fields:
       measured values, and what the lint-allows audit judges a `while` against. A code that declares
       none is absent.
     optional: false
+  - name: componentFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component was read from, by component id: the groups rule reports a
+      component whose folder is not its group's (GROUP_MISPLACED). Absent with groups
+    optional: true
+  - name: interfaceFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component's contract was read from, by interface id, judged against the
+      component's group. Absent with groups
+    optional: true
+  - name: implementationFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped component's implementation was read from, by implementation id, judged
+      against the component's group. Absent with groups
+    optional: true
+  - name: subsystemFiles
+    type: map<string, string>
+    description: >-
+      The file each grouped subsystem was read from, by subsystem id: the groups rule reports a
+      subsystem whose folder is not its group's (GROUP_MISPLACED). Absent with groups
+    optional: true
 methods:
   - name: isComponentDraft
     signature: 'isComponentDraft(compId: string): boolean'
@@ -635,4 +659,4 @@ methods:
       none when that catalogue holds no such entry. Pure over what was read.
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-07T23:12:41.214Z'
+updatedAt: '2026-12-08T17:52:51.342Z'

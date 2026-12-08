@@ -85,6 +85,15 @@ fields:
     type: DesignDepth
     description: Per-subsystem design-depth override. When unset the project's rules.designDepth applies.
     optional: true
+  - name: group
+    type: string
+    description: >-
+      The group (group_spec) this subsystem sits in; absent for a subsystem in no group. The group
+      holds subsystems and is homed at the system (GROUP_HOLDS_MISMATCH otherwise); it must exist
+      (GROUP_UNKNOWN). The subsystem's whole folder lives in the group's folder (GROUP_MISPLACED).
+      No reference resolves through it, and changing it moves the whole folder in one write. Zero
+      functional effect: the id, publicInterfaces and trustedLinks are unchanged.
+    optional: true
 methods:
   - name: isDraft
     signature: 'isDraft(): boolean'
@@ -102,4 +111,4 @@ methods:
     symbol: subsystemDesignView
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-11-21T15:57:22.754Z'
+updatedAt: '2026-12-08T17:52:28.365Z'

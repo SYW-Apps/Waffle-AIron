@@ -49,9 +49,9 @@ The \`wairon\` CLI is the human developer's tool: you never run it, but when the
 - \`wairon status\` — readiness and approval; \`wairon diagram\` — architecture diagrams; \`wairon network flows\` — the allowed-flows matrix.
 - \`wairon dev\` — a local web UI over this project: canvas, specs, findings. When the human asks for a visual or browsable view of the design, point them at it.`;
 
-/** Type groups: layout and presentation of a large type surface, never design. */
+/** Groups: reasoned namespaces over subsystems, components and types; zero functional effect, but design. */
 const TYPE_GROUP_FACT = `\
-- **Type groups**: types may be organized in a tree of groups (\`sdd_add_group\`, a type's \`group\`; a group may name a \`parent\`, and the folders on disk mirror the parent chain). Grouping changes layout and presentation only — type ids stay bare and global, and no reference resolves through a group. Move a type between groups by updating its \`group\` (its file follows); \`sdd_move_spec\`, \`sdd_rename_spec\` and \`sdd_delete_spec\` take \`kind: group\`.`;
+- **Groups**: subsystems, components and types may be organized in a tree of reasoned groups (\`sdd_add_group\` with what it holds, its intent and its responsibility; a spec's \`group\`; a group may name a \`parent\`, and the folders on disk mirror the parent chain). A group exists only when it can be reasoned: where no honest intent and responsibility can be written, the decomposition is reconsidered instead. A group has zero functional effect — ids stay bare and global, no reference resolves through it, and it publishes and hides nothing — but it is design, inside the approval, and a grouped spec's files live in its group's folder. Move a spec between groups by updating its \`group\` (its files follow); \`sdd_move_spec\`, \`sdd_rename_spec\` and \`sdd_delete_spec\` take \`kind: group\`.`;
 
 /** Two facts an assistant got wrong in the trials: when injectedParams are set, and that plain JavaScript is checked. */
 const LINKAGE_FACTS = `\
@@ -80,7 +80,7 @@ If \`.wai/specs/\` exists, the wairon SDD workflow is active; otherwise ignore i
 ### Code linkage facts
 ${LINKAGE_FACTS}
 
-### Type groups
+### Groups
 ${TYPE_GROUP_FACT}
 
 ${HUMAN_COMMANDS}`;

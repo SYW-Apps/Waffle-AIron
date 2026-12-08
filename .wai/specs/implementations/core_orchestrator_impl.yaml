@@ -3325,8 +3325,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Guard: only a contract, an implementation or a type group is renamed here — a component, a
-          type, a method, a field and a parameter each have their own rename
+          Guard: only a contract, an implementation or a group (of any kind) is renamed here — a
+          component, a type, a method, a field and a parameter each have their own rename
         type: branch
         condition: the kind is none of interface, implementation and group
         onFalseStep: 3
@@ -3336,15 +3336,15 @@ methods:
         type: throw
         error: 'invalid-kind: only an interface, an implementation or a group is renamed on its own'
       - stepNumber: 3
-        description: Is a type group renamed?
+        description: Is a group renamed?
         type: branch
         condition: the kind is group
         onTrueStep: 4
         onFalseStep: 6
       - stepNumber: 4
         description: >-
-          Rename the group on its own and answer what that rename answers: its folder, its types'
-          group and its child groups' parent follow
+          Rename the group on its own and answer what that rename answers: its folder, its members'
+          group (types, components or subsystems) and its child groups' parent follow
         type: call
         targetComponent: core_orchestrator
         targetMethod: renameGroup
@@ -3475,7 +3475,7 @@ methods:
     sourcePath: src/core/provision.ts
     narrative:
       - stepNumber: 1
-        description: 'Guard: only a component, a type or a type group moves between subsystems'
+        description: 'Guard: only a component, a type or a group (of any kind) moves between subsystems'
         type: branch
         condition: the kind is none of component, type and group
         onFalseStep: 3
@@ -3483,7 +3483,7 @@ methods:
         label: invalid-kind
         description: Refuse, naming what can move (a contract or an implementation follows its component)
         type: throw
-        error: 'invalid-kind: only a component, a type or a type group moves to another subsystem'
+        error: 'invalid-kind: only a component, a type or a group moves to another subsystem'
       - stepNumber: 3
         description: 'Read the bound tree''s subsystems: a named target must be one of the bound project''s own'
         type: call
@@ -3527,7 +3527,9 @@ methods:
         defaultStep: 9
       - stepNumber: 9
         label: group
-        description: Move the group as a folder, under the parent given, and answer what that move answers
+        description: >-
+          Move the group as a folder, under the parent given, its members' folders moving along
+          (types, a component's files, a subsystem's folder), and answer what that move answers
         type: call
         targetComponent: core_orchestrator
         targetMethod: moveGroup
@@ -3646,35 +3648,49 @@ methods:
         error: the group cannot take that id
       - stepNumber: 4
         description: >-
-          Read every type: the types naming the group and its child groups are the specs whose
+          Read every type: the types naming the group, and its child groups, are specs whose
           reference the rename rewrites
         type: call
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
       - stepNumber: 5
+        description: >-
+          Read every component: the components naming the group are specs whose reference the rename
+          rewrites
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 6
+        description: >-
+          Read every subsystem: the subsystems naming the group are specs whose reference the rename
+          rewrites
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 7
         description: A dry run stops here
         type: branch
         condition: dryRun is set
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Return the rename and the types and groups it would rewrite, marked dryRun; nothing was
           written
         type: return
         outcome: SpecIdRename (dry run)
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
-          Rename the group: its folder, its types' group and its child groups' parent follow the new
-          id, every other key kept; no type id changes
+          Rename the group: its folder, its members' group and its child groups' parent follow the
+          new id, every other key kept; no member id changes
         type: call
         targetComponent: spec_loader
         targetMethod: renameGroup
-      - stepNumber: 8
+      - stepNumber: 10
         description: 'Drop the cached spec index: files moved outside the save paths'
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Return the rename and the ids it rewrote; nothing is carried and no public name kept,
           since a group is no export
@@ -3687,8 +3703,7 @@ methods:
       - stepNumber: 1
         description: >-
           Read every group: the group exists and is the bound project's own, and the placement it
-          would take (another home, another parent, or both) is judged as the type-groups rule
-          judges it
+          would take (another home, another parent, or both) is judged as the groups rule judges it
         type: call
         targetComponent: spec_loader
         targetMethod: loadGroupSpecs
@@ -3696,14 +3711,18 @@ methods:
         description: Guard the group move
         type: branch
         condition: >-
-          the group is missing or another project's, the placement is the one it has, or the
-          type-groups rule would refuse it (a missing parent, a parent in another home, a cycle)
+          the group is missing or another project's, the placement is the one it has, the groups
+          rule would refuse it (a missing parent, a parent in another home or holding another kind,
+          a cycle), or it holds components and would change subsystem
         onFalseStep: 4
       - stepNumber: 3
         label: refused
         description: >-
-          Refuse before anything is written: spec-missing, chained-spec, same-subsystem, or the
-          type-groups code naming the placement
+          Refuse before anything is written: spec-missing, chained-spec, same-subsystem, the
+          groups-rule code naming the placement, or group-home for a components group asked to
+          change subsystem — a component crosses subsystems one at a time through sdd_move_spec kind
+          component, which judges its doctrine and its boundary edges; a group move would carry its
+          members across without that judgement
         type: throw
         error: the group cannot move there
       - stepNumber: 4
@@ -3714,30 +3733,42 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
       - stepNumber: 5
+        description: >-
+          And the components of a group holding components, each with its contract and
+          implementation files, which move together
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 6
+        description: And the subsystems of a group holding subsystems, each with its whole folder
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 7
         description: A dry run stops here
         type: branch
         condition: dryRun is set
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 8
         description: Return the plan, marked dryRun; nothing was written
         type: return
         outcome: SpecMove (dry run)
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
-          Write the group at its new placement, its folder moving along, and restate the home of
-          every group beneath it when the home changed; updatedAt is kept
+          Write the group at its new placement, its folder moving along with its members, and
+          restate the home of every group beneath it when the home changed; updatedAt is kept
         type: call
         targetComponent: spec_loader
         targetMethod: moveGroup
-      - stepNumber: 8
+      - stepNumber: 10
         description: 'Drop the cached spec index: files moved outside the save paths'
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
-          Return what moved (the group, the groups beneath it and its types), the placement it left
-          and took, and the folder moved
+          Return what moved (the group, the groups beneath it and its members), the placement it
+          left and took, and the folder moved
         type: return
         outcome: SpecMove
     symbol: moveGroupSpec
@@ -4597,4 +4628,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-07T18:43:12.736Z'
+updatedAt: '2026-12-08T20:59:18.386Z'

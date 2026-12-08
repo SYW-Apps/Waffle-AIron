@@ -46,7 +46,13 @@ fields:
     type: map<string, any>
     description: Pack extension data, passed through
     optional: true
+  - name: group
+    type: string
+    description: >-
+      The key of the group the subsystem sits in (a key of DesignExport.groups, holding subsystems);
+      absent for an ungrouped subsystem
+    optional: true
 methods: []
 sourcePath: src/models/design-export.ts
 createdAt: '2026-10-04T13:53:08.217Z'
-updatedAt: '2026-10-04T23:38:08.073Z'
+updatedAt: '2026-12-08T17:59:17.054Z'

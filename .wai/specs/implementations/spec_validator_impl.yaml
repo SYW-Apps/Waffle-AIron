@@ -67,7 +67,7 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadTypeSpecs
       - stepNumber: 8
-        description: Load the type groups, identical to validateProject
+        description: Load the groups of every kind, identical to validateProject
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadGroupSpecs
@@ -470,8 +470,9 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 20
         description: >-
-          Load the type groups, with each group's and grouped type's file: the type-groups rule
-          judges the group tree and the folders against it
+          Load the groups of every kind, with each group's file and the files of the types,
+          components, contracts, implementations and subsystems they hold: the groups rule judges
+          the group tree and the folders against it
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadGroupSpecs
@@ -933,4 +934,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T23:12:48.057Z'
+updatedAt: '2026-12-08T18:07:44.457Z'

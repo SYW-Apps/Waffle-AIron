@@ -1555,13 +1555,13 @@ methods:
         type: local
     symbol: check
     exportedVia: typeRefScopeRule
-  - name: typeGroups
-    sourcePath: src/core/rules/integrity/type-groups.ts
+  - name: groups
+    sourcePath: src/core/rules/integrity/groups.ts
     narrative:
       - stepNumber: 1
         description: >-
-          Index the groups by id from ctx.groups (an absent list is no groups), and the type ids
-          each group holds
+          Index the groups by id from ctx.groups (an absent list is no groups), each with what it
+          holds (types when absent), and the type ids each group holds
         type: local
       - stepNumber: 2
         description: For each type that names a group
@@ -1575,31 +1575,51 @@ methods:
           quoting the missing group's id so a typo reads as one
         type: local
       - stepNumber: 4
+        description: >-
+          For each component and subsystem, in scope, that names a group: report GROUP_UNKNOWN on it
+          when the group is not among the groups, quoting the missing id; otherwise report
+          GROUP_HOLDS_MISMATCH when the group holds another kind than the member's (components for a
+          component, subsystems for a subsystem) or when a component's group is homed in a subsystem
+          other than the component's own, naming both
+        type: local
+      - stepNumber: 5
         description: For each group
         type: loop
         loopKind: forEach
         over: the groups, in scope
-        endStep: 6
-      - stepNumber: 5
+        endStep: 7
+      - stepNumber: 6
         description: >-
           When it names a parent, report GROUP_PARENT_UNKNOWN if the parent is not a declared group,
-          and GROUP_PARENT_CROSS_HOME if it is one but lives in another home (a subsystem's types
-          folder against the shared one, or two subsystems'), naming both homes
+          and GROUP_PARENT_CROSS_HOME if it is one but lives in another home (a subsystem's folder
+          against the system's or another subsystem's) or holds another kind than this group, naming
+          both
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Follow the parent chain with group_spec.cycles; report GROUP_CYCLE once per cycle, on the
           group with the smallest id, naming every group in it
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
+        description: >-
+          For every group of any kind, existing type groups included, report GROUP_UNREASONED when
+          its intent or its responsibility is missing or under 40 characters; the message says why
+          the reasoning is required (a group exists only when it can be reasoned) and that where no
+          honest reason can be written the decomposition is reconsidered instead of the members
+          being forced under a name
+        type: local
+      - stepNumber: 9
         description: >-
           Compare the file each group was read from with the folder its chain names
-          (group_spec.chain under its home's types folder), and each grouped type's file with its
-          group's folder; report TYPE_GROUP_MISPLACED for each that differs, saying `wairon doctor
-          --fix` moves it. A group whose chain is broken or cyclic is not compared: its errors are
-          already reported
+          (group_spec.chain under its home's folder for what it holds), and each grouped type's,
+          component's, contract's, implementation's and subsystem's file with its group's folder
+          (ctx.typeFiles, componentFiles, interfaceFiles, implementationFiles, subsystemFiles);
+          report TYPE_GROUP_MISPLACED for a type group or type that differs and GROUP_MISPLACED for
+          a component, contract, implementation, subsystem or group holding components or subsystems
+          that differs, saying `wairon doctor --fix` moves it. A group whose chain is broken or
+          cyclic is not compared: its errors are already reported
         type: local
-      - stepNumber: 8
+      - stepNumber: 10
         description: Nothing more to judge
         type: return
         outcome: findings reported
@@ -2186,4 +2206,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-07T23:12:21.244Z'
+updatedAt: '2026-12-08T20:59:05.971Z'

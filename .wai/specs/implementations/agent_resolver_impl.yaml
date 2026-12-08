@@ -394,19 +394,30 @@ methods:
         type: local
       - stepNumber: 19
         description: >-
+          Name the record's namespace in a '## Namespace' section ahead of the project guidance: for
+          each component it implements, the path of its subsystem's group chain, the subsystem, and
+          its own group chain (for example `payments/ledger > ledger_core > posting/ledger_store`),
+          each group with its intent and responsibility so the agent sees why the component sits
+          where it does. Say once that a matching code folder or module is a hint, never enforced:
+          code layout follows the language's conventions, and the group is a namespace with no
+          functional effect, so no id, reference or import is derived from it. A record whose
+          components sit in no group, in a subsystem in no group, gets no such section
+        type: local
+      - stepNumber: 20
+        description: >-
           Derive the execution profile of the agent's record from the live topology, the input to
           its resource budget
         type: call
         targetComponent: execution_profiler
         targetMethod: derive
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Resolve the resource budget the profile earns under the project's execution tier; absent
           at tier off
         type: call
         targetComponent: budget_policy
         targetMethod: resolve
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -436,4 +447,4 @@ lint:
         a loss-safe memo, not held state.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T13:38:47.229Z'
+updatedAt: '2026-12-08T18:00:00.261Z'

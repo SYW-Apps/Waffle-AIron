@@ -1010,7 +1010,7 @@ function runOwnersGate(
     // specs already hold canonical text, so the stored spellings are visible
     // only here.
     const typeSpellings = typeSpellingFacts();
-    // Step 47: the type group tree and the files the groups and grouped types were read from.
+    // Step 47: the group tree and the files the groups and their members were read from.
     const groups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
     const specPaths = scanAllSpecs().paths;
 
@@ -1024,6 +1024,10 @@ function runOwnersGate(
       groups,
       groupFiles: specPaths.group,
       typeFiles: specPaths.type,
+      componentFiles: specPaths.component,
+      interfaceFiles: specPaths.interface,
+      implementationFiles: specPaths.implementation,
+      subsystemFiles: specPaths.subsystem,
       rules,
       projectType,
       scopeSubsystem,

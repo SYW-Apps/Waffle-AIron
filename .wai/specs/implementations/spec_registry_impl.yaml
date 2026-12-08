@@ -130,7 +130,10 @@ methods:
           from a part is written back to its file in that part (a contained directory, or a `../`
           sibling checkout); a NEW component, interface or implementation goes where its subsystem
           lives; a NEW subsystem goes to the bound root's own specs folder; a type follows its
-          owning subsystem
+          owning subsystem. A component (with its contract and implementation), a subsystem and a
+          type follow their group: the file sits in the group's folder under its home (a component's
+          files in the group chain under its subsystem's folder, a subsystem's folder in the group
+          chain under the specs folder)
         type: local
       - stepNumber: 3
         description: Is the home read-only?
@@ -169,8 +172,14 @@ methods:
         targetMethod: write
       - stepNumber: 8
         description: >-
-          A type given another group was written at its new group's folder: remove the file it left
-          through the file store
+          A type, component or subsystem given another group (or leaving its group) was written at
+          its new folder: remove the file it left through the file store. The save, not the path
+          chooser, decides the move, and only for a file that sat where its stored group placed it:
+          a file already misplaced stays where it is, for GROUP_MISPLACED to name and `wairon doctor
+          --fix` to move. A component whose group changed takes its contract and implementation
+          along: each is written at the new folder and the file it left removed in the same save,
+          and a subsystem takes its whole folder, so a regroup is one write and never leaves a
+          component's files in two folders
         type: call
         targetComponent: spec_file_store
         targetMethod: remove
@@ -280,23 +289,24 @@ methods:
   - name: renameGroup
     narrative: []
     intent: >-
-      Scans the tree for the group's file, the types naming it and its child groups (refusing an id
-      it does not hold), moves the group's folder to the new id beside it (refused when the target
-      folder already holds files, or lies inside the folder), rewrites the group's own document with
-      the new id and then the group key of each such type and the parent key of each child group,
-      each through the file store with every other key kept, drops the cached index and answers the
-      rewritten ids.
+      Scans the tree for the group's file, the members naming it (types, components or subsystems,
+      by what it holds) and its child groups (refusing an id it does not hold), moves the group's
+      folder to the new id beside it (refused when the target folder already holds files, or lies
+      inside the folder), rewrites the group's own document with the new id and then the group key
+      of each such member and the parent key of each child group, each through the file store with
+      every other key kept, drops the cached index and answers the rewritten ids.
     calls:
       - spec_file_store.read
       - spec_file_store.write
   - name: moveGroup
     narrative: []
     intent: >-
-      Writes the group through its typed writer with updatedAt kept: a group given another parent or
-      home takes its whole folder along (its types and child groups), refused when the target folder
-      already holds files or lies inside the folder, and each folder the move empties is pruned.
-      Then, for each group beneath it whose stored home differs from the group's new home, rewrites
-      only that key through the file store; the cached index is dropped.
+      Writes the group through its typed writer with updatedAt kept: a group of any kind given
+      another parent or home takes its whole folder along (its members and child groups: types, a
+      component's files, a subsystem's folder), refused when the target folder already holds files
+      or lies inside the folder, and each folder the move empties is pruned. Then, for each group
+      beneath it whose stored home differs from the group's new home, rewrites only that key through
+      the file store; the cached index is dropped.
     calls:
       - spec_file_store.read
       - spec_file_store.write
@@ -310,4 +320,4 @@ lint:
         behavior contract.
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-07T18:28:58.212Z'
+updatedAt: '2026-12-08T20:59:11.997Z'

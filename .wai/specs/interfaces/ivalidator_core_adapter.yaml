@@ -248,7 +248,7 @@ methods:
     signatureFrom: spec_tree_portal.holdsDesign
     effect: read
   - name: loadGroupSpecs
-    description: 'Forward to spec_tree_portal.loadGroupSpecs: the type group tree the type-groups rule judges'
+    description: 'Forward to spec_tree_portal.loadGroupSpecs: the group tree, every kind, the groups rule judges'
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
   - name: readCatalogue
@@ -267,4 +267,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-02T17:40:46.949Z'
+updatedAt: '2026-12-08T18:08:27.320Z'

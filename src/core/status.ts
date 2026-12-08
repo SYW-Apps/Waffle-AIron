@@ -33,7 +33,8 @@ import {
   scanAllSpecs,
   findOrphanedSpecFiles,
 } from './specs.js';
-import { implementationSourceFiles, statesCalls, type SubsystemSpec } from '../models/specs.js';
+import { implementationSourceFiles, statesCalls, type GroupSpec, type SubsystemSpec } from '../models/specs.js';
+import { holdsOf } from '../models/specs.js';
 import { pathExists, fromProjectRoot } from '../utils/fs.js';
 import { readYamlFile } from '../utils/yaml.js';
 import { describeApprovalParts, type ProjectApproval } from '../models/lock.js';
@@ -344,8 +345,38 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
   // nested groups under their parent with the subtree's total. Shown when the tree has groups,
   // or holds no component at all (a tree of types alone shows what it holds instead of nothing).
   const ownTypes = loadTypeSpecs().filter((t) => !t.id.includes('::'));
-  const ownGroups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  const allOwnGroups = loadGroupSpecs().filter((g) => !g.id.includes('::'));
+  // Types are counted per type group; the groups of components and subsystems list those members below.
+  const ownGroups = allOwnGroups.filter((g) => holdsOf(g) === 'types');
   const showTypeCounts = ownGroups.length > 0 || components.length === 0;
+  /**
+   * Members listed under their groups (step 15): the groups holding them as lines with their counts, nested groups
+   * indented under their parent, each group's members beneath it, the members in no group on their own. A group is a
+   * namespace and changes no score. `trailing` is true when something else follows this list at the same level.
+   */
+  const renderGroupedMembers = <T extends { id: string; group?: string }>(
+    groups: GroupSpec[], members: T[], noun: string, indent: string, trailing: boolean,
+    renderMember: (member: T, indent: string, last: boolean) => void,
+  ): void => {
+    const known = new Set(groups.map((g) => g.id));
+    const grouped = (m: T): boolean => m.group !== undefined && known.has(m.group);
+    const subtree = (g: GroupSpec): number => members.filter((m) => grouped(m) && groupChain(groups.find((x) => x.id === m.group)!, groups).includes(g.id)).length;
+    const byId = (a: GroupSpec, b: GroupSpec): number => (a.id < b.id ? -1 : 1);
+    const walk = (g: GroupSpec, ind: string, last: boolean): void => {
+      const kids = groups.filter((c) => c.parent === g.id && subtree(c) > 0).sort(byId);
+      const own = members.filter((m) => m.group === g.id);
+      const total = subtree(g);
+      const count = kids.length > 0 ? `${own.length} here, ${total} in all` : `${own.length}`;
+      output += `${mark.structure(ind + (last ? '└── ' : '├── '))}${mark.layer('type', `[Group] ${g.id}`)} (${count} ${noun}${total === 1 ? '' : 's'})
+`;
+      const inner = ind + (last ? '    ' : '│   ');
+      const items = [...kids.map((k) => (l: boolean) => walk(k, inner, l)), ...own.map((m) => (l: boolean) => renderMember(m, inner, l))];
+      items.forEach((item, i) => item(i === items.length - 1));
+    };
+    const roots = groups.filter((g) => (g.parent === undefined || !known.has(g.parent)) && subtree(g) > 0).sort(byId);
+    const items = [...roots.map((g) => (l: boolean) => walk(g, indent, l)), ...members.filter((m) => !grouped(m)).map((m) => (l: boolean) => renderMember(m, indent, l))];
+    items.forEach((item, i) => item(i === items.length - 1 && !trailing));
+  };
   /** The type-count lines of one home (a subsystem id, '' for the shared types), already indented; empty when it holds none or the counts are not shown. */
   const typeCountLines = (home: string, indent: string): string[] => {
     const types = ownTypes.filter((t) => (t.subsystem ?? '') === home);
@@ -443,9 +474,7 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
 
     const subComps = components.filter(c => c.subsystem === sub.id);
     const typeLines = typeCountLines(sub.id, subIndent);
-    for (let j = 0; j < subComps.length; j++) {
-      const comp = subComps[j];
-      const isLastComp = j === subComps.length - 1 && typeLines.length === 0;
+    const renderComponent = (comp: (typeof subComps)[number], subIndent: string, isLastComp: boolean): void => {
       const compPrefix = isLastComp ? '└── ' : '├── ';
       const compIndent = isLastComp ? '    ' : '│   ';
 
@@ -496,7 +525,9 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
           ? `${mark.structure(subIndent + compIndent + '└── ')}${mark.structure('Implementation: none of its own — an abstraction, realized by its implementers')}\n`
           : `${mark.structure(subIndent + compIndent + '└── ')}${mark.missing('Implementation: Missing (-30%)')}\n`;
       }
-    }
+    };
+    const componentGroups = allOwnGroups.filter((g) => holdsOf(g) === 'components' && g.subsystem === sub.id);
+    renderGroupedMembers(componentGroups, subComps, 'component', subIndent, typeLines.length > 0, renderComponent);
     for (const line of typeLines) output += `${line}\n`;
   };
 
@@ -510,15 +541,24 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
     const unread = options.subsystem ? [] : (node?.parts ?? []).filter((p) => p.availability === 'unavailable');
     const referenced = options.subsystem ? [] : (node?.externals ?? []).filter((e) => e.role === 'member');
     const extra = unread.length + referenced.length;
-    const total = ownSubs.length + members.length + extra;
-    ownSubs.forEach((sub, i) => {
+    // Step 15: the project's own subsystems list under their groups (the system's groups are the bound project's).
+    const subsystemGroups = ns === '' ? allOwnGroups.filter((g) => holdsOf(g) === 'subsystems') : [];
+    const knownSubGroups = new Set(subsystemGroups.map((g) => g.id));
+    const subGroupRoots = subsystemGroups.filter((g) => (g.parent === undefined || !knownSubGroups.has(g.parent))
+      && ownSubs.some((s) => s.group !== undefined && knownSubGroups.has(s.group) && groupChain(subsystemGroups.find((x) => x.id === s.group)!, subsystemGroups).includes(g.id)));
+    const ownCount = subGroupRoots.length > 0 ? ownSubs.filter((s) => s.group === undefined || !knownSubGroups.has(s.group)).length + subGroupRoots.length : ownSubs.length;
+    const total = ownCount + members.length + extra;
+    const subLabel = (sub: SubsystemSpec): string =>
       // Under a member a subsystem is labelled by its local name: its key
       // stays honest (`billing::billing`), the display does not repeat it.
-      const label = ns !== '' && sub.id.startsWith(`${ns}::`) ? sub.id.slice(ns.length + 2) : sub.id;
-      renderSubsystem(sub, label, indent, i === total - 1);
-    });
+      ns !== '' && sub.id.startsWith(`${ns}::`) ? sub.id.slice(ns.length + 2) : sub.id;
+    if (subGroupRoots.length > 0) {
+      renderGroupedMembers(subsystemGroups, ownSubs, 'subsystem', indent, members.length + extra > 0, (sub, ind, last) => renderSubsystem(sub, subLabel(sub), ind, last));
+    } else {
+      ownSubs.forEach((sub, i) => renderSubsystem(sub, subLabel(sub), indent, i === total - 1));
+    }
     members.forEach((member, j) => {
-      const isLast = ownSubs.length + j === total - 1;
+      const isLast = ownCount + j === total - 1;
       // A member in a `../` sibling checkout is composed like a contained one; its label says where it is stored.
       const top = family.nodes.find((n) => n.namespace === '')?.directory;
       const sibling = top !== undefined && path.relative(top, member.directory).startsWith('..') ? ` · ${storageOf('path', member.directory, undefined, top)}` : '';
@@ -528,7 +568,7 @@ function buildStatusReport(options: StatusOptions, decor?: StatusDecor): Omit<St
       output += `${mark.structure(indent + (isLast ? '└── ' : '├── '))}${mark.layer('project', label)}${approval}\n`;
       renderProject(member.namespace, indent + (isLast ? '    ' : '│   '));
     });
-    const prefix = (k: number): string => mark.structure(indent + (ownSubs.length + members.length + k === total - 1 ? '└── ' : '├── '));
+    const prefix = (k: number): string => mark.structure(indent + (ownCount + members.length + k === total - 1 ? '└── ' : '├── '));
     unread.forEach((part, k) => {
       output += `${prefix(k)}${mark.missing(`[Part] ${part.alias} (unavailable: ${part.reason ?? 'it cannot be read'})`)}\n`;
     });

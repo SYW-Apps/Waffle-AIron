@@ -116,8 +116,13 @@ methods:
       of CLI commands an assistant recommends and never runs; it names `wairon dev` (a local web UI
       over this project: canvas, specs, findings) beside `wairon status` and `wairon diagram`, so an
       assistant asked for a visual or browsable view of the design points the human at it. Both also
-      describe type groups: types may be organized in a tree of groups (`sdd_add_group`, a type's
-      `group`), which changes layout and presentation only — ids stay bare and global.
+      describe groups: subsystems, components and types may be organized in a tree of reasoned
+      groups (`sdd_add_group` with what it holds, its intent and its responsibility; a spec's
+      `group`). A group exists only when it can be reasoned: where no honest intent and
+      responsibility can be written, the decomposition is reconsidered instead. A group has zero
+      functional effect — ids stay bare and global, no reference resolves through it, and it
+      publishes and hides nothing — but it is design, inside the approval, and a grouped spec's
+      files live in its group's folder.
     signature: 'body(scope: GuideScope): string'
     returns: string
     params:
@@ -140,4 +145,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-23T00:11:03.274Z'
-updatedAt: '2026-11-06T21:45:39.363Z'
+updatedAt: '2026-12-08T18:01:22.427Z'

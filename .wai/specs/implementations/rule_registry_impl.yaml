@@ -118,7 +118,7 @@ methods:
         description: Register type-groups
         type: register
         targetComponent: integrity_rules
-        targetMethod: typeGroups
+        targetMethod: groups
       - stepNumber: 23
         description: Register rename-traces
         type: register

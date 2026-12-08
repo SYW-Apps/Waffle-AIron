@@ -630,7 +630,7 @@ methods:
     effect: read
   - name: loadGroupSpecs
     description: >-
-      Forward to spec_tree_portal.loadGroupSpecs: the type group tree, which doctor's
+      Forward to spec_tree_portal.loadGroupSpecs: the group tree, every kind, which doctor's
       group-placement repair reads
     signatureFrom: spec_tree_portal.loadGroupSpecs
     effect: read
@@ -791,6 +791,11 @@ methods:
       - name: apply
         type: bool
         description: Write the rewrite; false plans without writing
+  - name: loadComponentSpecs
+    description: >-
+      Forward to spec_tree_portal.loadComponentSpecs: every component of the bound tree, for
+      doctor's group-placement repair of components
+    signatureFrom: spec_tree_portal.loadComponentSpecs
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-07T07:14:07.080Z'
+updatedAt: '2026-12-08T18:08:18.647Z'

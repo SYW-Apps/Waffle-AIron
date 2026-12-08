@@ -20,6 +20,7 @@ import {
   EnumValueSchema,
   EventBindingSchema,
   ExternalLinkSchema,
+  GroupMemberKindSchema,
   PatternRefSchema,
   DeclaredInvocationSchema as StoredDeclaredInvocationSchema,
   InvariantSchema,
@@ -38,11 +39,13 @@ export const DESIGN_FORMAT = 'wairon-design';
  * One major is emitted at a time, and a design change is never a format change.
  * 2.0 is the reachability model's: listener mounts and portalType removed,
  * transport, abi and the Portal-level invokedBy added, invokedBy kinds
- * narrowed to entry and runtime with a scope. 2.1 added a per-method-body depth flag (now `binding`); 2.2 adds the type group tree (typeGroups) and each type's group; 2.3 adds
+ * narrowed to entry and runtime with a scope. 2.1 added a per-method-body depth flag (now `binding`); 2.2 adds the type group tree and each type's group (since renamed groups, see below); 2.3 adds
  * abstractions: a component's `abstract` mark and a contract's `implements` and `omits`;
  * 2.4 adds typeVocabulary, the type grammar's reading table. 3.0 is the external systems
  * model's: an implementation's technologies are removed, its reaches and the document's
- * externalSystems added.
+ * externalSystems added, and with groups of every kind (typeGroups renamed groups, each group
+ * carrying holds, intent and responsibility, and a group key on each subsystem and component);
+ * 3.0 has shipped in development builds only, so the changes share it.
  */
 export const DESIGN_FORMAT_VERSION = '3.0';
 
@@ -187,6 +190,8 @@ export const DesignSubsystemSchema = z.object({
   lifecycle: z.array(LifecycleEntrypointSchema.passthrough()),
   exports: z.array(DesignExportEntrySchema),
   trustedLinks: z.array(z.string()),
+  /** The key of the group the subsystem sits in (a key of DesignExport.groups, holding subsystems); absent for an ungrouped subsystem. */
+  group: z.string().optional(),
   ext: ExtSchema.optional(),
 }).passthrough();
 export type DesignSubsystem = z.infer<typeof DesignSubsystemSchema>;
@@ -198,6 +203,8 @@ export const DesignComponentSchema = z.object({
   description: z.string(),
   status: z.string(),
   subsystem: z.string(),
+  /** The key of the group the component sits in (a key of DesignExport.groups, holding components of its subsystem); absent for an ungrouped component. */
+  group: z.string().optional(),
   stereotype: z.string(),
   variant: z.string().optional(),
   /** True on an abstraction: a component whose contract other components implement and callers depend on instead of an implementer; absent otherwise. */
@@ -310,20 +317,26 @@ export const DesignTypeSchema = z.object({
   database: z.string().optional(),
   table: z.string().optional(),
   linkedEntity: z.string().optional(),
-  /** The key of the type group this type sits in (a key in DesignExport.typeGroups); absent for an ungrouped type. */
+  /** The key of the group this type sits in (a key in DesignExport.groups, holding types); absent for an ungrouped type. */
   group: z.string().optional(),
   formerly: z.array(z.string()),
   ext: ExtSchema.optional(),
 }).passthrough();
 export type DesignType = z.infer<typeof DesignTypeSchema>;
 
-/** design_type_group — one type group of the layout tree; presentation only, parents named by key. */
+/** design_type_group — one group of any kind with its reasoning; zero functional effect, parents named by key. */
 export const DesignTypeGroupSchema = z.object({
   key: z.string(),
   name: z.string(),
   description: z.string().optional(),
   parent: z.string().optional(),
   subsystem: z.string().optional(),
+  /** What the group holds: types, subsystems or components. */
+  holds: GroupMemberKindSchema,
+  /** Why the segment exists. */
+  intent: z.string().optional(),
+  /** What the group holds together. */
+  responsibility: z.string().optional(),
 }).passthrough();
 export type DesignTypeGroup = z.infer<typeof DesignTypeGroupSchema>;
 
@@ -348,8 +361,8 @@ export const DesignExportSchema = z.object({
   interfaces: z.array(DesignInterfaceSchema),
   implementations: z.array(DesignImplementationSchema),
   types: z.array(DesignTypeSchema),
-  /** The type group tree, sorted by key; omitted when the project has no groups. */
-  typeGroups: z.array(DesignTypeGroupSchema).optional(),
+  /** Every group of the project, of any kind, sorted by key; omitted when the project has no groups. */
+  groups: z.array(DesignTypeGroupSchema).optional(),
   /** The type grammar's reading table the generator read every position with. */
   typeVocabulary: TypeVocabularySchema,
   /** The project's catalogue of external systems as it reads now, ordered by id; what each implementation's reaches name. */
