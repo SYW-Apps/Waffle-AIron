@@ -87,18 +87,70 @@ methods:
           removed and counting the new path as unchanged
         type: local
       - stepNumber: 5
+        label: lockCommit
+        description: >-
+          Find the commit that last wrote the approval: the last commit of the work tree holding the
+          root that changed .wai/lock.json. None when git is missing, the root is in no work tree,
+          the lock was never committed, or the commit found is where a shallow clone's history is
+          cut
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
+      - stepNumber: 6
+        description: With a lock commit, its copies can be read; without one, say why
+        type: branch
+        condition: a lock commit was found
+        onTrueStep: 8
+        onFalseStep: 7
+      - stepNumber: 7
+        description: >-
+          Ask whether the checkout is a shallow clone: historyGap is shallow when it is (fetching
+          the full history restores the lock commit), else absent
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: isShallow
+      - stepNumber: 8
         description: >-
           Pair what is still added with what is still removed by spec identity: read the approved
           design view kept under each removed path's approved digest, and when it names the same
           kind and id as an added path's file, the spec moved AND changed — take both out of added
           and removed and record `<approved path> -> <path now>` as movedAndChanged, with ` (group
-          <before> -> <after>)` appended when the two views' group differs. A removed path whose
-          view is not kept stays removed
+          <before> -> <after>)` appended when the two views' group differs
         type: call
         targetComponent: approved_view_store
         targetMethod: view
-      - stepNumber: 6
-        description: 'Answer with the lists: added, changed, removed, unchanged, moved and movedAndChanged'
+      - stepNumber: 9
+        description: >-
+          A removed path whose view is not kept is read as the lock commit holds it, when one was
+          found, and accepted only when it parses and its design digest equals the approved digest
+          (then kept too); a removed path found neither way stays removed
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fileAt
+      - stepNumber: 10
+        description: >-
+          For each changed spec, when a lock commit was found, tell a spec no one edited from one
+          that moved
+        type: loop
+        loopKind: forEach
+        over: the changed specs
+        endStep: 12
+      - stepNumber: 11
+        description: Read the spec's file as the lock commit holds it, at the path the file has now
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fileAt
+      - stepNumber: 12
+        label: reread
+        description: >-
+          A committed copy byte for byte the file now was not edited since the approval: its digest
+          moved because this build reads keys the approving build ignored, so record it in
+          rereadOnly (it stays changed)
+        type: local
+      - stepNumber: 13
+        description: >-
+          Answer with the lists: added, changed, removed, unchanged, moved, movedAndChanged and
+          rereadOnly, with the historyGap
         type: return
         outcome: compared
   - name: approvalRecord
@@ -186,17 +238,25 @@ methods:
           command that lists them all (`wairon status --all`) — never a cut list that reads as the
           whole account — and `moved` carries every one (`~` changed, `+` added, `-` removed, and
           `~` for a spec moved and changed, written `<path now> (moved from <approved path>)` with
-          its group change when it has one, counted once) for a caller that wants it as data. Report
-          drift when the specs moved or the root's own entry is drifted. When no own spec moved but
-          the entry is drifted, "no spec has changed since" never stands alone: it names the policy
-          parts that moved (partsMoved: the rule tuning, `composition`, the network declaration, the
-          pack selections), else the entry's `owed` sentence (a moved project id), and that one
-          `wairon lock` re-approves — so status never reads approved while `lock-check` refuses on
-          the approval. When the entry's `inputs` is not empty, one more line says the approval
-          holds and what the inputs owe, each debt's sentence with the command that clears it
-          (`wairon externals pin <alias>`, `wairon packs sync`, a member's own lock) — never drift,
-          and never phrased as a change of the design. Members that are merely drifted or never
-          approved are named but are not this project's drift.
+          its group change when it has one, counted once) for a caller that wants it as data. A
+          changed spec in rereadOnly is written `<path> (not edited since the approval: this build
+          reads it differently than <the record's validatorVersion>, which approved it)`, so a
+          reviewer tells a tool move from a design move; it still counts, as a re-lock is owed. When
+          historyGap is set and specs are both added and removed, one more line says some may be one
+          spec moved and changed that cannot be paired here, and why: for shallow, that the
+          checkout's history is cut before the commit that wrote .wai/lock.json and fetching the
+          full history (`fetch-depth: 0` on a CI checkout) pairs them; for absent, that no commit of
+          .wai/lock.json is in this checkout. Report drift when the specs moved or the root's own
+          entry is drifted. When no own spec moved but the entry is drifted, "no spec has changed
+          since" never stands alone: it names the policy parts that moved (partsMoved: the rule
+          tuning, `composition`, the network declaration, the pack selections), else the entry's
+          `owed` sentence (a moved project id), and that one `wairon lock` re-approves — so status
+          never reads approved while `lock-check` refuses on the approval. When the entry's `inputs`
+          is not empty, one more line says the approval holds and what the inputs owe, each debt's
+          sentence with the command that clears it (`wairon externals pin <alias>`, `wairon packs
+          sync`, a member's own lock) — never drift, and never phrased as a change of the design.
+          Members that are merely drifted or never approved are named but are not this project's
+          drift.
         type: return
         outcome: verdict
     symbol: approvalVerdict
@@ -211,6 +271,24 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
+          Find the commit that last wrote .wai/lock.json, as diffAgainstApproval does; none at a
+          shallow cut
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: lastCommitOf
+      - stepNumber: 3
+        description: Without a lock commit, say why
+        type: branch
+        condition: a lock commit was found
+        onTrueStep: 5
+        onFalseStep: 4
+      - stepNumber: 4
+        description: historyGap is shallow when the checkout is a shallow clone, else absent
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: isShallow
+      - stepNumber: 5
+        description: >-
           Pair what is still added with what is still removed by spec identity, exactly as
           diffAgainstApproval does: an approved view kept under the removed path's digest naming the
           same kind and id as an added file is one spec moved and changed (movedAndChanged, with its
@@ -218,8 +296,18 @@ methods:
         type: call
         targetComponent: approved_view_store
         targetMethod: view
-      - stepNumber: 3
-        description: 'Answer with the lists: added, changed, removed, unchanged, moved and movedAndChanged'
+      - stepNumber: 6
+        description: >-
+          A removed path whose view is not kept is read as the lock commit holds it, accepted only
+          when its design digest equals the given digest
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fileAt
+      - stepNumber: 7
+        description: >-
+          Answer with the lists: added, changed, removed, unchanged, moved and movedAndChanged, with
+          the historyGap; rereadOnly is empty, since the lock commit holds the locked copies, not
+          the reviewed ones
         type: return
         outcome: compared
   - name: fieldChanges
@@ -233,8 +321,10 @@ methods:
         label: lockCommit
         description: >-
           Find the commit that last wrote the approval: the last commit of the work tree holding the
-          root that changed .wai/lock.json. None when the root is in no work tree, git is missing or
-          the lock was never committed: then only kept views answer
+          root that changed .wai/lock.json. None when the root is in no work tree, git is missing,
+          the lock was never committed or the commit found is where a shallow clone's history is cut
+          (then the copy there is the tree as cloned, never the approved one): then only kept views
+          answer
         type: call
         targetComponent: git_source_adapter
         targetMethod: lastCommitOf
@@ -303,4 +393,4 @@ lint:
         entries) and loss-safe, and nothing reads it as state.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-08T22:39:43.869Z'
+updatedAt: '2026-12-09T06:35:49.818Z'

@@ -271,7 +271,9 @@ methods:
         targetComponent: approval_comparison
         targetMethod: fieldChanges
       - stepNumber: 9
-        description: Answer the lock as the baseline with the diff and the field changes
+        description: >-
+          Answer the lock as the baseline with the diff and the field changes, and the release that
+          took the lock (the record's validatorVersion) as approvedWith
         type: return
         outcome: changed since the lock
       - stepNumber: 10
@@ -290,4 +292,4 @@ methods:
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-06T19:00:53.541Z'
+updatedAt: '2026-12-09T06:35:19.393Z'
