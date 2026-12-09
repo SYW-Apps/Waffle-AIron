@@ -316,7 +316,7 @@ describe('approval settings and reviews', () => {
   describe('changedSinceReview', () => {
     it('answers no baseline before any approval or lock', () => {
       root = project();
-      expect(portal.changedSinceReview()).toEqual({ since: null, baseline: null, diff: null, fields: null });
+      expect(portal.changedSinceReview()).toEqual({ since: null, baseline: null, diff: null, fields: null, approvedWith: null });
     });
 
     it('carries the changed fields of a changed spec, against the approval and against the lock', () => {

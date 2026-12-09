@@ -39,8 +39,11 @@ methods:
       which were removed, and which are untouched — and which only MOVED: an added path and a
       removed one carrying the same digest are one spec whose storage moved with its content
       unchanged (a part's folder relocating it), named in `moved` and counted among the untouched.
-      Null when the project has no record at all — never approved is not the same as approved and
-      drifted.
+      Which moved AND changed, paired by kind and id from the approved view kept here or the lock
+      commit's copy. Which changed specs no one edited (their file is the lock commit's copy byte
+      for byte, so only this build's reading moved their digest), and, when the lock commit cannot
+      be read here, why (historyGap). Null when the project has no record at all — never approved is
+      not the same as approved and drifted.
     signature: 'diffAgainstApproval(root?: string): ApprovalDiff?'
     returns: ApprovalDiff?
     params:
@@ -102,7 +105,8 @@ methods:
     description: >-
       What differs between the tree as it stands and a given per-spec digest map (a review's),
       compared exactly as diffAgainstApproval compares against the record: added, changed, removed,
-      untouched, and the specs that only moved.
+      untouched, the specs that only moved and those that moved and changed, with the historyGap.
+      rereadOnly stays empty: the lock commit holds the locked copies, not the reviewed ones.
     signature: 'diffAgainstSpecs(approved: map<string, string>, root?: string): ApprovalDiff'
     returns: ApprovalDiff
     params:
@@ -144,4 +148,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-06T19:01:24.418Z'
+updatedAt: '2026-12-09T06:35:23.915Z'

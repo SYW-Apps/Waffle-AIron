@@ -3,7 +3,7 @@ import * as path from 'path';
 import { getProjectRoot } from '../utils/fs.js';
 import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange } from './specs.js';
 import { ApprovedViewStore } from './approved-views.js';
-import { lastCommitOf, fileAt } from './adapters/git-source.js';
+import { lastCommitOf, fileAt, isShallow } from './adapters/git-source.js';
 import { ReviewStore } from './review-store.js';
 import { readLockRecordAt } from './lockfile.js';
 import { approvalStamp, describeApprovalParts, upgradeLine, type ProjectApproval } from '../models/lock.js';
@@ -48,6 +48,9 @@ import type { LockRecord } from './lockfile.js';
 //     (validator_portal.familyApprovals).
 // ---------------------------------------------------------------------------
 
+/** Why the copies the approval was committed with cannot be read in this checkout (history_gap). */
+export type HistoryGap = 'shallow' | 'absent';
+
 export interface ApprovalDiff {
   /** Specs that exist now and did not at approval. */
   added: string[];
@@ -74,6 +77,15 @@ export interface ApprovalDiff {
    * path whose view is not kept stays removed beside its added twin.
    */
   movedAndChanged: string[];
+  /**
+   * The changed specs whose file is the lock commit's copy (line endings aside):
+   * no one edited them since the approval, yet their digest moved, because this
+   * build reads keys the approving build ignored. Each stays in changed.
+   * Empty against a review's digests and when the lock commit cannot be read.
+   */
+  rereadOnly: string[];
+  /** Why the lock commit cannot be read here, or null when it can. */
+  historyGap: HistoryGap | null;
 }
 
 /** One movedAndChanged entry as a line: `<path now> (moved from <approved path>)`, with its group change when it has one. */
@@ -289,6 +301,19 @@ function baselineDigests(root: string): string[] {
 }
 
 /**
+ * The commit that last wrote .wai/lock.json under a root, or why there is none
+ * here: a shallow clone's cut is never named as the lock commit (lastCommitOf).
+ */
+function lockCommitIn(root: string): { commit: string | null; gap: HistoryGap | null } {
+  const commit = lastCommitOf(root, '.wai/lock.json');
+  if (commit) return { commit, gap: null };
+  return { commit: null, gap: isShallow(root) ? 'shallow' : 'absent' };
+}
+
+/** A spec file's text with line endings made one form, so a work tree's CRLF matches the committed LF. */
+const sameText = (a: string, b: string): boolean => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
+
+/**
  * The approved view of a spec read from the lock commit's copy of its file, kept
  * in the store when that copy is the approved one (it parses and its design
  * digest equals the approved digest); null otherwise.
@@ -343,7 +368,19 @@ export function diffAgainstApproval(root: string = getProjectRoot()): ApprovalDi
   const record = approvalRecord(root);
   const approved = record?.specs ?? null;
   if (!approved) return null;
-  return diffAgainstSpecs(approved, root);
+  // Steps 4-9: the comparison, the lock commit and the pairing.
+  const diff = diffAgainstSpecs(approved, root);
+  const { commit } = lockCommitIn(root);
+  if (!commit || diff.changed.length === 0) return diff;
+  // Steps 10-12: a changed spec whose file is the lock commit's copy was not edited; only this build's reading moved it.
+  const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
+  for (const rel of diff.changed) {
+    const file = files.get(rel);
+    if (!file) continue;
+    const committed = fileAt(root, commit, path.relative(root, file.abs).split(path.sep).join('/'));
+    if (committed !== null && sameText(committed, file.content)) diff.rereadOnly.push(rel);
+  }
+  return diff;
 }
 
 /**
@@ -384,8 +421,11 @@ export function diffAgainstSpecs(approved: Record<string, string>, root: string 
   }
 
   // What is still added and still removed may be one spec moved AND changed (a
-  // regroup): pair them by kind and id, read from the approved view kept.
-  const movedAndChanged = pairMovedAndChanged(approved, added, removed, root);
+  // regroup): pair them by kind and id, read from the approved view kept, else
+  // from the lock commit's copy; without a lock commit, say why.
+  // The lock commit is looked for only when something differs: a clean tree costs no git call.
+  const lock = added.length + removed.length + changed.length > 0 ? lockCommitIn(root) : { commit: null, gap: null };
+  const movedAndChanged = pairMovedAndChanged(approved, added, removed, root, lock.commit);
 
   return {
     added: added.sort(),
@@ -394,6 +434,8 @@ export function diffAgainstSpecs(approved: Record<string, string>, root: string 
     unchangedPaths: unchangedPaths.sort(),
     moved,
     movedAndChanged,
+    rereadOnly: [],
+    historyGap: lock.gap,
   };
 }
 
@@ -428,9 +470,22 @@ function pathCanHold(rel: string, kind: LinkedKind): boolean {
  * now>` entry, with ` (group <before> -> <after>)` when the group differs. A
  * removed path whose approved view is not kept is never paired.
  */
-function pairMovedAndChanged(approved: Record<string, string>, added: string[], removed: string[], root: string): string[] {
+function pairMovedAndChanged(approved: Record<string, string>, added: string[], removed: string[], root: string, lockCommit: string | null): string[] {
   if (added.length === 0 || removed.length === 0) return [];
   const store = new ApprovedViewStore();
+  // A removed path's approved view: kept here, else the lock commit's copy when it digests to the approved digest.
+  const committed = new Map<string, Record<string, unknown> | null>();
+  const approvedView = (old: string, kind: LinkedKind): Record<string, unknown> | null => {
+    const kept = store.view(approved[old]);
+    if (kept) return kept;
+    if (!lockCommit) return null;
+    if (!committed.has(old)) {
+      const content = fileAt(root, lockCommit, old);
+      const parsed = content !== null && designDigest(kind, content) === approved[old] ? parsedSpec(content) : null;
+      committed.set(old, parsed);
+    }
+    return committed.get(old) ?? null;
+  };
   const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
   const out: string[] = [];
   for (const rel of [...added].sort()) {
@@ -439,11 +494,11 @@ function pairMovedAndChanged(approved: Record<string, string>, added: string[], 
     if (!file?.kind || !now || typeof now.id !== 'string') continue;
     const at = [...removed].sort().find((old) => {
       if (!pathCanHold(old, file.kind!)) return false;
-      const view = store.view(approved[old]);
+      const view = approvedView(old, file.kind!);
       return view !== null && view.id === now.id;
     });
     if (at === undefined) continue;
-    const before = store.view(approved[at])?.group;
+    const before = approvedView(at, file.kind)?.group;
     const after = now.group;
     const change = before !== after ? ` (group ${String(before ?? 'none')} -> ${String(after ?? 'none')})` : '';
     out.push(`${at} -> ${rel}${change}`);
@@ -564,7 +619,10 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
     // Name every one up to VERDICT_LIST_LIMIT; past it the first ones, the
     // count of the rest and the command that lists them — never a cut list
     // that reads as the whole account.
-    const marked = [...diff.changed.map((p) => `~ ${p}`), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)];
+    const changedLine = (p: string): string => (diff.rereadOnly.includes(p)
+      ? `~ ${p} (not edited since the approval: this build reads it differently than ${approval.validatorVersion ?? 'the release'}, which approved it)`
+      : `~ ${p}`);
+    const marked = [...diff.changed.map(changedLine), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)];
     const named = marked.slice(0, VERDICT_LIST_LIMIT);
     const rest = diffSize(diff) - named.length;
 
@@ -583,16 +641,25 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
         + (rest > 0 ? `\n  … and ${rest} more — \`wairon status --all\` lists every one` : '')
         + (own?.partsMoved && own.partsMoved.length > 0 ? `\nThe approval policy also moved: ${describeApprovalParts(own.partsMoved)}.` : '')
         + (own?.owed !== undefined ? `\nThe approval also owes: ${own.owed}.` : '')
+        + historyGapLine(diff)
         + ignoredNotice(own)
         + inputs
         + notes
         + '\n',
       drifted: true,
-      moved: [...diff.changed.map((p) => `~ ${p}`), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
+      moved: [...diff.changed.map(changedLine), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
     };
   } catch {
     return quiet; // never let a report line break the report
   }
+}
+
+/** The line saying why added and removed specs may be unpaired regroups; empty when the lock commit was read or nothing is both added and removed. */
+function historyGapLine(diff: ApprovalDiff): string {
+  if (!diff.historyGap || diff.added.length === 0 || diff.removed.length === 0) return '';
+  return diff.historyGap === 'shallow'
+    ? '\nSome added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: this checkout\'s history is cut before the commit that wrote .wai/lock.json. Fetch the full history (`fetch-depth: 0` on a CI checkout) to pair them.'
+    : '\nSome added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: no commit of .wai/lock.json is in this checkout.';
 }
 
 /** How many moved specs the verdict names before it counts the rest. */

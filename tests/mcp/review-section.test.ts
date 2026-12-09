@@ -70,6 +70,6 @@ describe('reviewSection field lines', () => {
     updateSpec('component', 'worker', { description: 'a better worker' });
     invalidateSpecCache();
     fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
-    expect(reviewSection()).toContain('(changed as a whole: no approved view kept on this checkout)');
+    expect(reviewSection()).toContain('(changed as a whole: no approved copy is kept here, and no commit of .wai/lock.json is in this checkout)');
   });
 });

@@ -17,12 +17,14 @@ methods:
       - stepNumber: 2
         description: >-
           Emit a cell per visible component in its own box, drawing a retired stereotype as a plain
-          box in the retired colour rather than dropping it
+          box in the retired colour rather than dropping it, and a cell per closed group the model
+          carries at the box the layout gave it, double-bordered and labelled with its name and
+          member count
         type: local
       - stepNumber: 3
         description: >-
-          Emit an edge per dependency between emitted cells, and wrap the whole thing as a draw.io
-          document
+          Emit an edge per dependency between emitted cells, a group's cell standing for an end the
+          model flags as a group, and wrap the whole thing as a draw.io document
         type: return
         outcome: encoded
   - name: buildExcalidrawScene
@@ -33,10 +35,13 @@ methods:
       - stepNumber: 2
         description: >-
           Emit a rectangle and a label per visible component, using the same shape and colour table
-          the draw.io encoding uses so both formats draw the same picture
+          the draw.io encoding uses so both formats draw the same picture, and a double rectangle
+          with a label per closed group the model carries
         type: local
       - stepNumber: 3
-        description: Emit an arrow per dependency and wrap the elements as an Excalidraw scene
+        description: >-
+          Emit an arrow per dependency, a group's rectangle standing for an end the model flags as a
+          group, and wrap the elements as an Excalidraw scene
         type: return
         outcome: encoded
   - name: generateDrawioXml
@@ -63,4 +68,4 @@ methods:
         outcome: exported
 status: complete
 createdAt: '2026-09-20T16:39:30.487Z'
-updatedAt: '2026-09-20T16:39:30.494Z'
+updatedAt: '2026-12-09T06:44:43.686Z'

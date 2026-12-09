@@ -41,8 +41,27 @@ fields:
       entry: it is in none of added, changed and removed, and diffSize counts it once, so a
       restructure of N regrouped components reads as N changes, never as N added plus N removed.
       Paired by the spec's kind and id, read from the approved design view kept under the removed
-      path's approved digest and from the file now; a removed path whose approved view is not kept
-      (a reviewer in another clone) cannot be paired and stays removed beside its added twin.
+      path's approved digest, else from the removed path's file as the commit that last wrote
+      .wai/lock.json holds it (accepted only when its design digest equals the approved one), and
+      from the file now. A removed path found neither way cannot be paired and stays removed beside
+      its added twin; historyGap then says why when the lock commit is what is missing.
+    optional: false
+  - name: rereadOnly
+    type: list<string>
+    description: >-
+      The changed specs whose file is byte for byte the one the commit that last wrote
+      .wai/lock.json holds: no one edited them since the approval, yet their digest moved, because
+      this build reads keys the build that approved them ignored. Each is still in changed (the
+      approval does not cover what this build reads, so a re-lock is owed), and a reader is told it
+      is no design change. Empty against a review's digests (the lock commit holds the locked
+      copies, not the reviewed ones), and when the lock commit cannot be read.
+    optional: false
+  - name: historyGap
+    type: history_gap?
+    description: >-
+      Why the lock commit cannot be read here, or none when it can. While it is set, a regroup whose
+      approved view is not kept reads as added plus removed and rereadOnly stays empty, so a reader
+      is told what is missing and, for a shallow clone, that fetching the full history restores it.
     optional: false
 methods:
   - name: diffSize
@@ -55,4 +74,4 @@ methods:
       have to reach for a service to count it.
 sourcePath: src/core/approval.ts
 createdAt: '2026-09-20T15:19:14.692Z'
-updatedAt: '2026-12-08T22:38:49.421Z'
+updatedAt: '2026-12-09T06:34:07.801Z'

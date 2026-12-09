@@ -729,12 +729,19 @@ function summarize(gate: ValidationResult, members: ProjectApproval[], captured:
     logger.info(`${diffSize(diff)} spec(s) changed since the last approval:`);
     const all = options.all === true;
     const cut = [
-      listPaths('~', diff.changed, all),
+      listPaths('~', diff.changed.map((p) => (diff.rereadOnly.includes(p)
+        ? `${p} (not edited since the approval: this build reads it differently than ${readLockRecord()?.validatorVersion ?? 'the release'}, which approved it)`
+        : p)), all),
       listPaths('~', diff.movedAndChanged.map(describeMovedAndChanged), all),
       listPaths('+', diff.added, all),
       listPaths('-', groupRemovedByComponent(diff.removed), all),
     ].some(Boolean);
     if (cut) logger.info(`  (\`${waironCommand()} lock --all\` lists every one; \`${waironCommand()} status --all\` names them too)`);
+    if (diff.historyGap && diff.added.length > 0 && diff.removed.length > 0) {
+      logger.info(diff.historyGap === 'shallow'
+        ? 'Some added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: this checkout\'s history is cut before the commit that wrote .wai/lock.json. Fetch the full history (`fetch-depth: 0` on a CI checkout) to pair them.'
+        : 'Some added and removed specs may be one spec moved and changed (a regroup) that cannot be paired here: no commit of .wai/lock.json is in this checkout.');
+    }
   }
   // The project's own inputs, when this lock records them for the first time
   // or they moved: the tuning a human approves is shown, never only digested.

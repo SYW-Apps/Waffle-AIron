@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -309,3 +309,33 @@ describe('canvas runtime — groups of subsystems and components', () => {
   });
 });
 
+
+describe('exports of a view with a closed group', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  /** Boot in browser mode with Blob and object URLs captured, open shipping, and click one export button. */
+  function exportOf(button: string): string {
+    const texts: string[] = [];
+    vi.stubGlobal('Blob', class { constructor(parts: string[]) { texts.push(parts.join('')); } });
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    const { cy, fire } = bootCanvas(renderCanvasHtml(groupedModel()), makeBrowserWindow());
+    cy.getElementById('s~shipping').emit('dbltap');
+    fire(button, 'click', {});
+    expect(texts).toHaveLength(1);
+    return texts[0];
+  }
+
+  it('draws the group node in draw.io and folds the edge onto its member into it', () => {
+    const xml = exportOf('expDrawio');
+    expect(xml).toMatch(/<mxCell id="grp_carriers" value="Carriers&#10;2 components|<mxCell id="grp_carriers" value="Carriers\n2 components/);
+    expect(xml).toContain('source="comp_ship-c" target="grp_carriers"');
+    expect(xml).not.toContain('comp_ship-a');
+  });
+
+  it('draws the group node in Excalidraw and binds the folded arrow to it', () => {
+    const scene = JSON.parse(exportOf('expExcalidraw')) as { elements: any[] };
+    expect(scene.elements.some((e) => e.id === 'grp-carriers' && e.type === 'rectangle')).toBe(true);
+    const arrows = scene.elements.filter((e) => e.type === 'arrow');
+    expect(arrows.some((a) => a.endBinding?.elementId === 'grp-carriers' && a.startBinding?.elementId === 'comp-ship-c')).toBe(true);
+  });
+});

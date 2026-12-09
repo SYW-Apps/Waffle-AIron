@@ -76,18 +76,22 @@ export interface ReviewBaselineDiff {
   /** The specs added, changed and removed since the baseline; null when there is no baseline. */
   diff: ApprovalDiff | null;
   /**
-   * For each changed spec whose approved design view is kept on this checkout,
-   * the fields that moved since the baseline; a spec with none kept is absent
-   * (it shows as changed as a whole). Null when there is no baseline.
+   * For each changed spec whose approved design view is kept on this checkout or
+   * held by the lock commit, the fields that moved since the baseline; a spec
+   * found neither way is absent, and fieldLines says why. Null when there is no
+   * baseline.
    */
   fields: Record<string, SpecChange[]> | null;
+  /** The wairon release that took the lock when the baseline is the lock; null otherwise. */
+  approvedWith: string | null;
 }
 
 /**
  * review_baseline_diff.fieldLines — the lines a review surface prints under one
  * changed spec: each changed field's path, its change and a short before/after,
- * the first `limit` of them and then how many more. A changed spec whose
- * approved view is not kept here reads as changed as a whole. The value
+ * the first `limit` of them and then how many more. A changed spec with no
+ * field changes says why — never an empty list a reader would take for "no
+ * field changed": re-read only, history cut, or no approved copy. The value
  * object's own formatting, realized as a free function over the value (as
  * diffSize is over ApprovalDiff), so the CLI and the MCP status print the same
  * lines.
@@ -95,7 +99,18 @@ export interface ReviewBaselineDiff {
 export function fieldLines(d: ReviewBaselineDiff, spec: string, limit = 12): string[] {
   const indent = '    ';
   const changes = d.fields?.[spec];
-  if (!changes) return [`${indent}(changed as a whole: no approved view kept on this checkout)`];
+  if (!changes) {
+    if (d.diff?.rereadOnly.includes(spec)) {
+      return [`${indent}(not edited since the approval: this build reads it differently than ${d.approvedWith ?? 'the release'}, which approved it — a re-lock approves the new reading)`];
+    }
+    if (d.diff?.historyGap === 'shallow') {
+      return [`${indent}(changed as a whole: this checkout's history is cut before the commit that wrote .wai/lock.json — fetch the full history (\`fetch-depth: 0\` on a CI checkout) to see its fields)`];
+    }
+    if (d.diff?.historyGap === 'absent') {
+      return [`${indent}(changed as a whole: no approved copy is kept here, and no commit of .wai/lock.json is in this checkout)`];
+    }
+    return [`${indent}(changed as a whole: no approved copy of it was found, kept here or in the commit that wrote .wai/lock.json)`];
+  }
   const short = (s: string): string => (s.length > 60 ? `${s.slice(0, 57)}...` : s);
   const lines = changes.slice(0, limit).map((c) => {
     const detail = c.before !== undefined && c.after !== undefined
@@ -297,13 +312,13 @@ export class ReviewOrchestrator {
   changedSinceReview(root?: string): ReviewBaselineDiff {
     const human = this.store.latest('human');
     const record = approvalRecord(root);
-    if (!human && !record) return { since: null, baseline: null, diff: null, fields: null };
+    if (!human && !record) return { since: null, baseline: null, diff: null, fields: null, approvedWith: null };
     const lockTime = record ? Date.parse(record.lockedAt) || 0 : -1;
     const approvalTime = human ? Date.parse(human.at) || 0 : -1;
     if (record && (!human || lockTime >= approvalTime)) {
       const diff = diffAgainstApproval(root);
       const fields = record.specs ? fieldChanges(record.specs, root) : {};
-      return { since: approvalStamp(record), baseline: 'lock', diff: diff ?? null, fields };
+      return { since: approvalStamp(record), baseline: 'lock', diff: diff ?? null, fields, approvedWith: record.validatorVersion ?? null };
     }
     const approved = human as DesignReview;
     return {
@@ -311,6 +326,7 @@ export class ReviewOrchestrator {
       baseline: 'approval',
       diff: diffAgainstSpecs(approved.specs, root),
       fields: fieldChanges(approved.specs, root),
+      approvedWith: null,
     };
   }
 

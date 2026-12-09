@@ -15,7 +15,10 @@ export interface ExportModel {
     owner?: string;
     owns: string[];
   }[];
-  edges: { from: string; to: string; cross: boolean; kind?: string }[];
+  /** Closed group nodes the exported view draws, each standing for the members it hides. */
+  groups?: { id: string; name: string; holds: string; members?: number }[];
+  /** An end flagged as a group names a closed group node, onto which edges to the members it hides fold. */
+  edges: { from: string; to: string; cross: boolean; kind?: string; fromGroup?: boolean; toGroup?: boolean }[];
 }
 type LayoutResult = any;
 
@@ -78,9 +81,19 @@ export function buildDrawioXml(model: ExportModel, L: LayoutResult): string {
     vertex('comp_' + comp.id, parentId, label, style, box, parentBox);
   });
 
+  (model.groups || []).forEach(function (g) {
+    const box = L.groups && L.groups[g.id];
+    if (!box) return;
+    vertex('grp_' + g.id, '1', g.name + '\n' + (g.members !== undefined ? g.members + ' ' : '') + g.holds,
+      'rounded=1;shape=ext;double=1;fillColor=#ffffff;strokeColor=#6a737d;fontStyle=1;whiteSpace=wrap;fontSize=11;', box);
+  });
+
+  function endBox(id: string, isGroup?: boolean): { x: number; y: number; w: number; h: number } | undefined {
+    return isGroup ? (L.groups ? L.groups[id] : undefined) : L.boxes[id];
+  }
   let edgeN = 0;
   model.edges.forEach(function (edge) {
-    if (!L.boxes[edge.from] || !L.boxes[edge.to]) return;
+    if (!endBox(edge.from, edge.fromGroup) || !endBox(edge.to, edge.toGroup)) return;
     const style = edge.kind === 'implements'
       ? 'edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8d97a5;dashed=1;endArrow=block;endFill=0;'
       : edge.cross
@@ -88,7 +101,7 @@ export function buildDrawioXml(model: ExportModel, L: LayoutResult): string {
       : 'edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#8d97a5;endArrow=block;endFill=1;';
     cells.push(
       '        <mxCell id="edge_' + (edgeN++) + '" style="' + esc(style) + '" edge="1" parent="1" ' +
-      'source="' + esc('comp_' + edge.from) + '" target="' + esc('comp_' + edge.to) + '">' +
+      'source="' + esc((edge.fromGroup ? 'grp_' : 'comp_') + edge.from) + '" target="' + esc((edge.toGroup ? 'grp_' : 'comp_') + edge.to) + '">' +
       '<mxGeometry relative="1" as="geometry"/></mxCell>',
     );
   });
@@ -191,10 +204,25 @@ export function buildExcalidrawScene(model: ExportModel, L: LayoutResult): strin
     elements.push(boundLabel(rect, label, 11, isPattern ? 'top' : 'middle'));
   });
 
+  (model.groups || []).forEach(function (g) {
+    const box = L.groups && L.groups[g.id];
+    if (!box) return;
+    const outer = base('grp-' + g.id, 'rectangle', box);
+    outer.backgroundColor = '#ffffff';
+    outer.strokeColor = '#6a737d';
+    const inner = base('grp-' + g.id + '-inner', 'rectangle', { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
+    inner.strokeColor = '#6a737d';
+    elements.push(outer);
+    elements.push(inner);
+    rectById['group:' + g.id] = outer;
+    elements.push(boundLabel(outer, g.name + '\n' + (g.members !== undefined ? g.members + ' ' : '') + g.holds, 11, 'middle'));
+  });
+
   let edgeN = 0;
   model.edges.forEach(function (edge) {
-    const a = L.boxes[edge.from], b = L.boxes[edge.to];
-    const src = rectById[edge.from], tgt = rectById[edge.to];
+    const a = edge.fromGroup ? (L.groups ? L.groups[edge.from] : undefined) : L.boxes[edge.from];
+    const b = edge.toGroup ? (L.groups ? L.groups[edge.to] : undefined) : L.boxes[edge.to];
+    const src = rectById[(edge.fromGroup ? 'group:' : '') + edge.from], tgt = rectById[(edge.toGroup ? 'group:' : '') + edge.to];
     if (!a || !b || !src || !tgt) return;
     const leftToRight = b.x >= a.x + a.w;
     const start = leftToRight ? { x: a.x + a.w, y: a.y + a.h / 2 } : { x: a.x, y: a.y + a.h / 2 };

@@ -1,0 +1,21 @@
+kind: enum
+id: history_gap
+name: HistoryGap
+description: >-
+  Why the copies a project's approval was committed with cannot be read in this checkout. A reader
+  told which one knows whether fetching history restores them.
+fields: []
+methods: []
+sourcePath: src/core/approval.ts
+symbol: HistoryGap
+values:
+  - name: shallow
+    description: >-
+      The checkout is a shallow clone and its history is cut after the commit that wrote
+      .wai/lock.json; fetching the full history (fetch-depth: 0 on a CI checkout) restores it
+  - name: absent
+    description: >-
+      No commit wrote .wai/lock.json here: git is not installed, the project is in no work tree, or
+      the lock was never committed
+createdAt: '2026-12-09T06:34:00.736Z'
+updatedAt: '2026-12-09T06:36:44.755Z'
