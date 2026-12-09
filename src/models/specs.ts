@@ -454,6 +454,13 @@ export const LintAllowSchema = z.object({
   while: z.record(z.string(), z.number().int()).optional(),
   /** Why this finding is acceptable here (e.g. "dispatcher — fan-out is the point"). */
   reason: z.string().min(1),
+  /**
+   * What was measured to make the reason true, each entry one check a reader can
+   * repeat (a file and line, a search and its result, a command and its output).
+   * Outside the approval like code linkage: lintAllowDesignView drops it, so
+   * re-measuring never re-opens an approval. Absent: the reason is an unmeasured claim.
+   */
+  evidence: z.array(z.string().min(1)).optional(),
 }).refine(a => !a.covers?.length || !!a.at, {
   message: '`covers` names the units of ONE finding, so it needs the `at` that says which finding — add the site, or drop covers.',
   path: ['covers'],
@@ -2100,7 +2107,30 @@ export const DESIGN_VIEW_FIELDS = {
     readiness: ['status'],
     design: ['id', 'name', 'description', 'component', 'methods', 'previousIds', 'lint', 'ext', 'implements', 'omits'],
   },
+  lintAllow: {
+    linkage: ['evidence'],
+    readiness: [],
+    design: ['code', 'at', 'covers', 'while', 'reason'],
+  },
 } as const;
+
+/**
+ * lint_allow.designView — this allow as the approval sees it: its evidence
+ * left out (what was measured is not what was decided), code, at, covers,
+ * while and reason kept. Pure.
+ */
+export function lintAllowDesignView<T>(allow: T): T {
+  return withoutFields(allow, DESIGN_VIEW_FIELDS.lintAllow.linkage);
+}
+
+/** A view whose `lint.allow` entries are read through lintAllowDesignView; anything malformed passes through. */
+function withLintDesignView<T>(view: T): T {
+  const lint = (view as { lint?: unknown }).lint;
+  if (!lint || typeof lint !== 'object' || Array.isArray(lint)) return view;
+  const allow = (lint as { allow?: unknown }).allow;
+  if (!Array.isArray(allow)) return view;
+  return { ...view, lint: { ...lint, allow: allow.map(lintAllowDesignView) } };
+}
 
 /** What the approval leaves out of one kind's top level: its linkage and its readiness. */
 function outOfApproval(kind: keyof typeof DESIGN_VIEW_FIELDS): readonly string[] {
@@ -2135,7 +2165,7 @@ function eachOf<T>(items: T, project: (item: unknown) => unknown): T {
 export function implementationDesignView<T extends object>(impl: T): T {
   const view = withoutFields(impl, outOfApproval('implementation')) as Record<string, unknown>;
   if ('methods' in view) view.methods = eachOf(view.methods, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.implementationMethod.linkage));
-  return view as T;
+  return withLintDesignView(view) as T;
 }
 
 /**
@@ -2155,7 +2185,7 @@ export function implementationReaches(impl: Pick<ImplementationSpec, 'reaches'>)
 export function typeDesignView<T extends object>(type: T): T {
   const view = withoutFields(type, outOfApproval('type')) as Record<string, unknown>;
   if ('methods' in view) view.methods = eachOf(view.methods, (m) => withoutFields(m, DESIGN_VIEW_FIELDS.typeMethod.linkage));
-  return view as T;
+  return withLintDesignView(view) as T;
 }
 
 /**
@@ -2166,7 +2196,7 @@ export function typeDesignView<T extends object>(type: T): T {
  * as readily as a loaded spec.
  */
 export function componentDesignView<T extends object>(component: T): T {
-  return withoutFields(component, outOfApproval('component'));
+  return withLintDesignView(withoutFields(component, outOfApproval('component')));
 }
 
 /**
@@ -2175,7 +2205,7 @@ export function componentDesignView<T extends object>(component: T): T {
  * Pure, and reads a stored (raw) spec as readily as a loaded one.
  */
 export function subsystemDesignView<T extends object>(subsystem: T): T {
-  return withoutFields(subsystem, outOfApproval('subsystem'));
+  return withLintDesignView(withoutFields(subsystem, outOfApproval('subsystem')));
 }
 
 /**
@@ -2234,7 +2264,7 @@ export function asSchemaReads(kind: keyof typeof SCHEMA_OF_KIND, doc: Record<str
  * save in). Pure, and reads a stored (raw) spec as readily as a loaded one.
  */
 export function interfaceDesignView<T extends object>(contract: T): T {
-  let view = withoutFields(contract, outOfApproval('interface')) as T & { methods?: unknown; implements?: unknown };
+  let view = withLintDesignView(withoutFields(contract, outOfApproval('interface'))) as T & { methods?: unknown; implements?: unknown };
   if (Array.isArray(view.implements)) {
     const entries = view.implements;
     const { implements: _stated, ...rest } = view;

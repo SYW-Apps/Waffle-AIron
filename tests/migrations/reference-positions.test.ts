@@ -104,6 +104,7 @@ const NOT_A_REFERENCE: Record<string, string> = {
   '**.description': 'prose', '*.createdAt': 'a stamp', '*.updatedAt': 'a stamp',
   '*.previousIds': 'a rename trace: names keys that no longer exist, carried verbatim (see the reference-field table)',
   '*.lint.allow.code': 'a finding code', '*.lint.allow.reason': 'prose',
+  '*.lint.allow.evidence': 'prose: what was measured (file:line, a search and its result), as it was found',
   '*.lint.allow.at': 'a finding site, rekeyed by identity renames (rekeyLintAllows); a boundary move leaves a site as the finding names it',
   '*.lint.allow.covers': 'finding units, rekeyed by identity renames (rekeyLintAllows)',
   '*.targetLanguage': 'a language name', '**.sourcePath': 'a code path', '**.symbol': 'a code-level name',

@@ -178,6 +178,18 @@ describe('lock format 4: a linkage-only edit no longer stales the lock, a design
     expect(checkApproval(true).approved).toBe(true);
   });
 
+  it('an allow\'s evidence written or re-measured after the lock keeps it locked; its reason does not', async () => {
+    root = project();
+    const allow = { code: 'UNUSED_METHOD', at: 'run', reason: 'called by the CLI' };
+    resave(root, { lint: { allow: [allow] } } as Partial<ImplementationSpec>);
+    await runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId());
+    resave(root, { lint: { allow: [{ ...allow, evidence: ['src/cli.ts:12 calls run'] }] } } as Partial<ImplementationSpec>);
+    expect(readLockState(computeApprovalId()).state).toBe('locked');
+    expect(diffAgainstApproval()!.changed).toEqual([]);
+    resave(root, { lint: { allow: [{ ...allow, reason: 'called by the daemon', evidence: ['src/cli.ts:12 calls run'] }] } } as Partial<ImplementationSpec>);
+    expect(readLockState(computeApprovalId()).state).toBe('stale');
+  });
+
   it('a design edit stales it and names the spec', async () => {
     root = project();
     await runLock({ yes: true }, { valid: true, issues: [] }, computeApprovalId());
