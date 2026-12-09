@@ -200,7 +200,10 @@ methods:
           calling them: the download buttons run them in the browser, against a layout the reader
           has rearranged, long after this process has exited. The dependency on diagram_codec is
           real and the encoders are genuinely used — just by a different runtime, which is why no
-          call step can name it
+          call step can name it. A download hands them the view as drawn: each closed group node
+          with its box and member count, and each edge onto a member it hides folded onto the group
+          node, one per outside end and kind, so the file shows what the reader sees and loses no
+          edge
         type: local
       - stepNumber: 4
         description: Answer with the complete page
@@ -209,4 +212,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-08T22:40:43.270Z'
+updatedAt: '2026-12-09T06:45:11.550Z'
