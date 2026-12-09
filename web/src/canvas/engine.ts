@@ -3425,15 +3425,16 @@ export function mountCanvas(host, model, opts = {}) {
   }
 
   function harvestLayout() {
-    var boxes = {}, subs = {};
+    var boxes = {}, subs = {}, groups = {};
     cy.nodes().forEach(function (n) {
       var id = n.id();
       var bb = n.boundingBox({ includeLabels: false, includeOverlays: false });
       var box = { x: bb.x1, y: bb.y1, w: bb.w, h: bb.h };
       if (id.indexOf('s~') === 0) subs[id.slice(2)] = { x: box.x, y: box.y, w: box.w, h: box.h, collapsed: true };
       else if (id.indexOf('c~') === 0) boxes[id.slice(2)] = box;
+      else if (id.indexOf('g~') === 0) groups[id.slice(2)] = box;
     });
-    return { boxes: boxes, subs: subs };
+    return { boxes: boxes, subs: subs, groups: groups };
   }
 
   // Resolve a spec reference to whatever node represents it in the CURRENT view:
@@ -4448,7 +4449,32 @@ export function mountCanvas(host, model, opts = {}) {
   }
   function currentExport() {
     if (state.view.kind === 'types') return { model: typesExportModel(), layout: typesHarvestLayout() };
-    return { model: MODEL, layout: harvestLayout() };
+    var layout = harvestLayout();
+    var closed = Object.keys(layout.groups);
+    if (closed.length === 0) return { model: MODEL, layout: layout };
+    // The view as drawn: each closed group node, and each edge onto a member it
+    // hides folded onto it, one per outside end and kind.
+    function endOf(compId) {
+      if (layout.boxes[compId]) return { id: compId, group: false };
+      var n = nodeForRef('component', compId);
+      if (n && n.length && n.id().indexOf('g~') === 0) return { id: n.id().slice(2), group: true };
+      return null;
+    }
+    var seen = {}, edges = [];
+    MODEL.edges.forEach(function (e) {
+      var a = endOf(e.from), b = endOf(e.to);
+      if (!a || !b || (a.group === b.group && a.id === b.id)) return;
+      if (!a.group && !b.group) { edges.push(e); return; }
+      var key = (a.group ? 'g:' : 'c:') + a.id + '|' + (b.group ? 'g:' : 'c:') + b.id + '|' + (e.kind || '');
+      if (seen[key]) return;
+      seen[key] = true;
+      edges.push({ from: a.id, to: b.id, cross: e.cross, kind: e.kind, fromGroup: a.group, toGroup: b.group });
+    });
+    var groups = closed.filter(function (id) { return groupById[id]; }).map(function (id) {
+      var g = groupById[id];
+      return { id: id, name: g.name, holds: g.holds, members: groupKidsOf(g).length };
+    });
+    return { model: Object.assign({}, MODEL, { groups: groups, edges: edges }), layout: layout };
   }
   ROOT.getElementById('expPng').addEventListener('click', function () { downloadPng(cy, fileBase() + '.png'); });
   ROOT.getElementById('expDrawio').addEventListener('click', function () {

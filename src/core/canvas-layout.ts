@@ -34,6 +34,8 @@ export interface LayoutResult {
   boxes: Record<string, LayoutBox>;
   /** Absolute boxes for every subsystem container. */
   subs: Record<string, LayoutBox & { collapsed: boolean }>;
+  /** Absolute boxes for every closed group node a view draws; absent when it draws none. */
+  groups?: Record<string, LayoutBox>;
 }
 
 export function computeLayout(model: LayoutModel, collapsed: Record<string, boolean>): LayoutResult {
