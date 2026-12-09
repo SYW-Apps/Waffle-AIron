@@ -966,6 +966,22 @@ jobs:
       - run: wairon validate --ci
 ```
 
+**The gate itself needs no history; a review does.** `lock-check` and
+`validate --ci` compare digests, so a depth-1 checkout (the default of
+`actions/checkout`) gates as fully as a full one. What reads the commit that
+wrote `.wai/lock.json` is the review: which fields of a changed spec moved, a
+regroup paired as one "moved and changed" line, and a spec no one edited that
+only reads differently under a newer wairon. In a shallow checkout `status` and
+a review say so instead of guessing ("this checkout's history is cut before the
+commit that wrote .wai/lock.json"); set `fetch-depth: 0` on the checkout of a job
+that reviews the design to have them:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the review reads the commit that wrote .wai/lock.json
+```
+
 **A failing job does not block a merge on its own.** A workflow can only fail;
 making a failing job stop a merge is a branch-protection / ruleset setting on
 your repository ("Require status checks to pass" → add this job). No workflow

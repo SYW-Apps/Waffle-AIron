@@ -211,6 +211,6 @@ describe('approved views and field changes', () => {
     const lines = fieldLines(at({ s: many }), 's');
     expect(lines).toHaveLength(13);
     expect(lines[12]).toContain('3 more');
-    expect(fieldLines(at({}), 's')[0]).toContain('changed as a whole: no approved view kept on this checkout');
+    expect(fieldLines(at({}), 's')[0]).toContain('changed as a whole: no approved copy of it was found');
   });
 });

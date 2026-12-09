@@ -194,15 +194,33 @@ export function repositoryRoot(directory: string): string | null {
  * igit_source_adapter.lastCommitOf — the last commit of the work tree holding
  * a directory that changed the file at `pathspec` (relative to the
  * directory), committed at or before `until` when given, or null when none
- * did, the directory is in no work tree or git is not installed. No network.
+ * did, the directory is in no work tree or git is not installed. Null too when
+ * the commit found is where a shallow clone's history is cut (no parent here,
+ * and the clone is shallow): git reports every file as changed there, so the
+ * real last change may lie before the cut. No network.
  */
 export function lastCommitOf(directory: string, pathspec: string, until?: Date): string | null {
   try {
     // Second precision, as git records committer times: a commit at the very moment named still counts.
     const bound = until ? [`--until=${until.toISOString().replace(/\.\d{3}Z$/, 'Z')}`] : [];
-    return git(['log', '-1', '--format=%H', ...bound, '--', pathspec], directory).trim() || null;
+    const [commit, ...parents] = git(['log', '-1', '--format=%H %P', ...bound, '--', pathspec], directory).trim().split(/\s+/).filter(Boolean);
+    if (!commit) return null;
+    return parents.length === 0 && isShallow(directory) ? null : commit;
   } catch {
     return null;
+  }
+}
+
+/**
+ * igit_source_adapter.isShallow — whether the work tree holding a directory is
+ * a shallow clone, its history cut before its first commit; false when the
+ * directory is in no work tree or git is not installed. No network.
+ */
+export function isShallow(directory: string): boolean {
+  try {
+    return git(['rev-parse', '--is-shallow-repository'], directory).trim() === 'true';
+  } catch {
+    return false;
   }
 }
 
