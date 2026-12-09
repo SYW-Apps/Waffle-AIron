@@ -6,7 +6,8 @@ import { ownReachModel } from '../../src/core/validation.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { defineRuleFixture, materializeFixtureProject, runRuleFixture, type FixtureTree } from '../rules-matrix/harness.js';
-import { dispatchBindingsOf, stepEdges } from '../../src/core/rules/narrative-graph-projector.js';
+import { stepEdges } from '../../src/core/rules/narrative-graph-projector.js';
+import { dispatchBindingsOf } from '../../src/models/specs.js';
 import type { RuleContext } from '../../src/core/rules/types.js';
 
 // ---------------------------------------------------------------------------

@@ -10,8 +10,14 @@ import {
   lockReadiness,
   fieldLines,
 } from './adapters/core.js';
-import { describeMovedAndChanged } from './lock.js';
 import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
+
+/** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
+function describeMovedAndChanged(entry: string): string {
+  const group = / \(group (.*) -> (.*)\)$/.exec(entry);
+  const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
+  return `${pair[1] ?? entry} (moved from ${pair[0]})${group ? ` (group ${group[1]} -> ${group[2]})` : ''}`;
+}
 
 // ---------------------------------------------------------------------------
 // `wairon review [approve]` and `wairon approval` (cli_runner runReview /

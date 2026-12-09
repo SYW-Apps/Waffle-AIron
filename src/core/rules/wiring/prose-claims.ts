@@ -1,6 +1,6 @@
 import { ComponentSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
-import { dispatchBindingsOf } from '../narrative-graph-projector.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
 
 // ---------------------------------------------------------------------------
 // Prose-claim linter — durability/side-effect phrases whose step graph has no

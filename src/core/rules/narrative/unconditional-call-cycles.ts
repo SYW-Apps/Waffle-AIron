@@ -1,6 +1,6 @@
 import { ImplementationSpec } from '../../../models/index.js';
 import { SddRule } from '../types.js';
-import { dispatchBindingsOf } from '../narrative-graph-projector.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
 import { isUnavoidable, stronglyConnected } from './completed-step-graph.js';
 
 // ---------------------------------------------------------------------------

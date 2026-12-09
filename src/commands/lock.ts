@@ -582,7 +582,7 @@ export function groupRemovedByComponent(paths: string[]): string[] {
 }
 
 /** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
-export function describeMovedAndChanged(entry: string): string {
+function describeMovedAndChanged(entry: string): string {
   const group = / \(group (.*) -> (.*)\)$/.exec(entry);
   const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
   return `${pair[1] ?? entry} (moved from ${pair[0]})${group ? ` (group ${group[1]} -> ${group[2]})` : ''}`;

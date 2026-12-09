@@ -605,6 +605,19 @@ export const DispatchBindingSchema = z.object({
 });
 export type DispatchBinding = z.infer<typeof DispatchBindingSchema>;
 
+/** The capability of a dispatch step that routes the matched verb through the Portal's whole table. */
+export const WHOLE_TABLE_CAPABILITY = '*';
+
+/**
+ * The bindings of a Portal's dispatch table a dispatch step reaches: the ONE
+ * binding whose capability equals a named capability, or EVERY binding for the
+ * capability "*". Empty when the table has no matching binding.
+ */
+export function dispatchBindingsOf(table: readonly DispatchBinding[] | undefined, capability: string | undefined): DispatchBinding[] {
+  if (!table || capability === undefined) return [];
+  return capability === WHOLE_TABLE_CAPABILITY ? [...table] : table.filter(b => b.capability === capability);
+}
+
 /**
  * Store durability declaration — the orthogonal axis to the access shape
  * (bare Store vs Repository). Every Store should declare one

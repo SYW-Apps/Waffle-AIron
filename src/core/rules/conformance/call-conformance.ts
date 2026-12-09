@@ -20,7 +20,7 @@ import {
   type SourceFileFacts,
 } from '../../../models/index.js';
 import { CodeIndex, ForwardedName, RuleContext, SddRule } from '../types.js';
-import { dispatchBindingsOf } from '../narrative-graph-projector.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
 import { signatureDrifts } from './param-conformance.js';
 
 // ---------------------------------------------------------------------------

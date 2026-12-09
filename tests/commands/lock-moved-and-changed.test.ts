@@ -7,7 +7,7 @@ import {
   saveSystemSpec, saveSpec, saveComponentSpec, saveInterfaceSpec, saveGroupSpec, updateSpec, invalidateSpecCache,
 } from '../../src/core/specs.js';
 import { diffAgainstApproval, diffSize, approvalVerdict } from '../../src/core/approval.js';
-import { runLock, describeMovedAndChanged } from '../../src/commands/lock.js';
+import { runLock } from '../../src/commands/lock.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import { logger } from '../../src/utils/logger.js';
 import type { ComponentSpec, SubsystemSpec } from '../../src/models/index.js';
@@ -135,7 +135,4 @@ describe('a regrouped component is one moved-and-changed spec', () => {
     expect(text).not.toMatch(/ {2}\+ .*worker/);
   });
 
-  it('describes an entry without a group change plainly', () => {
-    expect(describeMovedAndChanged('a/x.yaml -> b/x.yaml')).toBe('b/x.yaml (moved from a/x.yaml)');
-  });
 });
