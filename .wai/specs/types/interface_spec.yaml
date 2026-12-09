@@ -118,18 +118,18 @@ methods:
     returns: InterfaceSpec
     description: >-
       This contract as the approval sees it: its status (authoring readiness, never what the design
-      says) and createdAt/updatedAt left out; every other field stays, the methods, endpoints and
-      findings included. A method that names a signatureFrom is read as authored: its signatureFrom
-      stays, and the params, returns and signature text its source supplies are left out — they are
-      the source's design, digested where the source is, so a producer read live never moves this
-      contract's approval through them. Its effect stays: an effect the method states is its own
-      design. Its implements is read in one canonical form, so a re-save that writes the same
-      entries differently never moves the approval: a one-entry list reads as that entry's plain
-      string and an empty list as absent, which is the form an approval recorded over a string
-      survives a save in. Pure: over the spec's own fields, and a stored (raw) file reads as readily
-      as a loaded spec.
+      says), createdAt/updatedAt and each lint allow's evidence (read through lint_allow.designView)
+      left out; every other field stays, the methods, endpoints and findings included. A method that
+      names a signatureFrom is read as authored: its signatureFrom stays, and the params, returns
+      and signature text its source supplies are left out — they are the source's design, digested
+      where the source is, so a producer read live never moves this contract's approval through
+      them. Its effect stays: an effect the method states is its own design. Its implements is read
+      in one canonical form, so a re-save that writes the same entries differently never moves the
+      approval: a one-entry list reads as that entry's plain string and an empty list as absent,
+      which is the form an approval recorded over a string survives a save in. Pure: over the spec's
+      own fields, and a stored (raw) file reads as readily as a loaded spec.
     sourcePath: src/models/specs.ts
     symbol: interfaceDesignView
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-11-22T02:20:33.603Z'
+updatedAt: '2026-12-09T20:44:24.492Z'

@@ -10,7 +10,9 @@ description: >-
   when every reported unit is listed — a unit nobody decided on surfaces on the day it appears
   instead of inheriting a decision taken about the others. `while` turns the allow into a proven
   shortcut: the reason is true only while the measured condition holds, and the allow lapses the day
-  it stops holding.
+  it stops holding. `evidence` says what was measured to make the reason true, so a reviewer can
+  tell a checked reason from a claimed one; it is outside the approval, so measuring again never
+  re-opens it.
 fields:
   - name: code
     type: string
@@ -45,6 +47,16 @@ fields:
       does not declare, or a limit below zero or above the measure's cap, is refused by the
       lint-allows audit, and such an allow covers nothing.
     optional: true
+  - name: evidence
+    type: list<string>
+    description: >-
+      What was measured to make the reason true, each entry one check a reader can repeat: a file
+      and line looked at, a search and its result, a command and its output. The reason states the
+      design decision; the evidence states what the code showed when someone checked it. Outside the
+      approval like code linkage (designView leaves it out), so writing or re-measuring it never
+      re-opens the approval. Absent means the reason is a claim nobody measured: a review lists such
+      an allow as not checked, never as a fault of its author.
+    optional: true
 methods:
   - name: conditionProblems
     signature: 'conditionProblems(measures?: list<rule_measure>): list<string>'
@@ -77,6 +89,17 @@ methods:
       again when it is non-empty.
     sourcePath: src/core/rules/types.ts
     symbol: lintAllowLapsedMeasures
+  - name: designView
+    signature: 'designView(): LintAllow'
+    params: []
+    returns: LintAllow
+    description: >-
+      This allow as the approval sees it: its evidence left out, and code, at, covers, while and
+      reason kept. Pure. Every spec kind's designView reads its lint through it, so adding, changing
+      or removing evidence never moves an approval digest, while a change to what the allow covers
+      or why does.
+    sourcePath: src/models/specs.ts
+    symbol: lintAllowDesignView
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-23T18:35:14.993Z'
-updatedAt: '2026-12-08T00:24:32.582Z'
+updatedAt: '2026-12-09T20:44:14.342Z'

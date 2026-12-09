@@ -160,14 +160,14 @@ methods:
       This implementation as the approval sees it: the design it states with its CODE LINKAGE, its
       readiness and its volatile metadata left out. Linkage is every field that says where or how
       the design is realized in code rather than what the design is — its own sourcePath and
-      simPath, its router, its injectedParams, its spec-level conformance tier, and on each method
-      the method's sourcePath, symbol, exportedVia and conformance tier; readiness is its status
-      (draft/design/complete says how far authoring is, never what the design says); the volatile
-      metadata is createdAt and updatedAt. Everything else stays: the contract, reaches (which
-      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), each method's narrative,
-      intent and declared calls, the rename trace, lint and ext. Pure: over the spec's own fields;
-      the same spec always gives the same view, so a sourcePath added, moved or removed, or a status
-      promoted, never changes it.
+      simPath, its router, its injectedParams, its spec-level conformance tier, on each method the
+      method's sourcePath, symbol, exportedVia and conformance tier, and each lint allow's evidence
+      (read through lint_allow.designView); readiness is its status (draft/design/complete says how
+      far authoring is, never what the design says); the volatile metadata is createdAt and
+      updatedAt. Everything else stays: the contract, reaches (which external systems it reaches is
+      design: EXTERNAL_LEAKAGE judges it), each method's narrative, intent and declared calls, the
+      rename trace, lint and ext. Pure: over the spec's own fields; the same spec always gives the
+      same view, so a sourcePath added, moved or removed, or a status promoted, never changes it.
     symbol: implementationDesignView
   - name: externalReaches
     signature: 'externalReaches(): list<external_reach>'
@@ -179,4 +179,4 @@ methods:
     symbol: implementationReaches
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-08T22:53:43.922Z'
+updatedAt: '2026-12-09T20:44:21.872Z'
