@@ -60,7 +60,7 @@ const UNREACHED_CODE = 'UNUSED_COMPONENT';
 
 type Contract = ReturnType<typeof loadInterfaceSpecs>[number];
 type Component = ReturnType<typeof loadComponentSpecs>[number];
-type Allow = { code: string; at?: string; covers?: string[]; reason: string };
+type Allow = { code: string; at?: string; covers?: string[]; reason: string; evidence?: string[] };
 /** A stored spec that may carry lint.allow, with the kind its writer is chosen by. */
 interface Allowing { kind: WritableSpecKind; spec: { id: string; lint?: { allow: Allow[] } } }
 
@@ -228,7 +228,7 @@ function writeMoves(moves: Record<string, string[]>, allow: Allow, contracts: Co
     const existing = contract.lint?.allow ?? [];
     const added = methods
       .filter((m) => !existing.some((a) => a.code === CODE && a.at === m))
-      .map((m) => ({ code: CODE, at: m, reason: allow.reason }));
+      .map((m) => ({ code: CODE, at: m, reason: allow.reason, ...(allow.evidence ? { evidence: allow.evidence } : {}) }));
     contract.lint = { allow: [...existing, ...added] };
     touched.set(contractId, contract);
   }

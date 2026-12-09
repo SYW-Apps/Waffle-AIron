@@ -238,9 +238,10 @@ methods:
       This component as the approval sees it: its design with its code linkage, its readiness and
       volatile metadata left out. That means its externalLinks (an implementation link stands in for
       a sourcePath and an informative link is documentation; neither can change a design verdict),
-      its status (draft/design/complete is authoring readiness, never what the design says) and
-      createdAt/updatedAt. Every other field stays, including transport, abi and invokedBy. Pure:
-      over the spec's own fields.
+      its status (draft/design/complete is authoring readiness, never what the design says),
+      createdAt/updatedAt, and each lint allow's evidence (read through lint_allow.designView: what
+      was measured is not what was decided). Every other field stays, including transport, abi and
+      invokedBy. Pure: over the spec's own fields.
     symbol: componentDesignView
   - name: entryFor
     signature: 'entryFor(method: DeclaredInvocation?): DeclaredInvocation?'
@@ -257,4 +258,4 @@ methods:
     symbol: componentEntryFor
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-08T17:52:27.414Z'
+updatedAt: '2026-12-09T20:44:19.015Z'

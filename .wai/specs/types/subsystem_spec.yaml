@@ -106,9 +106,10 @@ methods:
     returns: SubsystemSpec
     description: >-
       This subsystem as the approval sees it: its status (authoring readiness, never what the design
-      says) and createdAt/updatedAt left out; every other field stays. Pure: over the spec's own
-      fields, and a stored (raw) file reads as readily as a loaded spec.
+      says), createdAt/updatedAt and each lint allow's evidence (read through lint_allow.designView)
+      left out; every other field stays. Pure: over the spec's own fields, and a stored (raw) file
+      reads as readily as a loaded spec.
     symbol: subsystemDesignView
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-08T17:52:28.365Z'
+updatedAt: '2026-12-09T20:44:26.695Z'

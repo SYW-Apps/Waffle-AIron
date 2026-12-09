@@ -14,6 +14,8 @@ import {
   componentDesignView,
   implementationDesignView,
   typeDesignView,
+  LintAllowSchema,
+  lintAllowDesignView,
 } from '../../src/models/index.js';
 
 // ---------------------------------------------------------------------------
@@ -33,6 +35,7 @@ const SCHEMAS: Array<[keyof typeof DESIGN_VIEW_FIELDS, z.AnyZodObject]> = [
   ['component', ComponentSpecSchema],
   ['subsystem', SubsystemSpecSchema],
   ['interface', InterfaceSpecSchema],
+  ['lintAllow', LintAllowSchema],
 ];
 
 describe('the design view classifies every schema field', () => {
@@ -102,6 +105,21 @@ describe('the projections drop exactly the linkage', () => {
     const moved = { ...resolved, returns: 'bytes' };
     expect(interfaceDesignView({ id: 'ii', methods: [moved] })).toEqual(interfaceDesignView({ id: 'ii', methods: [resolved] }));
     expect(interfaceDesignView({ id: 'ii', methods: [{ ...resolved, effect: 'io' }] })).not.toEqual(interfaceDesignView({ id: 'ii', methods: [resolved] }));
+  });
+
+  it('an allow\'s evidence never reaches the approval; what it covers and why do', () => {
+    const allow = { code: 'UNUSED_METHOD', at: 'load', reason: 'called by the CLI', evidence: ['src/cli.ts:12 calls load'] };
+    const bare = { code: 'UNUSED_METHOD', at: 'load', reason: 'called by the CLI' };
+    expect(lintAllowDesignView(allow)).toEqual(bare);
+    const views = [implementationDesignView, typeDesignView, componentDesignView, subsystemDesignView, interfaceDesignView] as const;
+    for (const view of views) {
+      const measured = view({ id: 'x', lint: { allow: [allow] } } as Record<string, unknown>);
+      expect(measured).toEqual(view({ id: 'x', lint: { allow: [bare] } } as Record<string, unknown>));
+      expect(measured).toEqual(view({ id: 'x', lint: { allow: [{ ...allow, evidence: ['re-measured'] }] } } as Record<string, unknown>));
+      expect(measured).not.toEqual(view({ id: 'x', lint: { allow: [{ ...allow, reason: 'other' }] } } as Record<string, unknown>));
+    }
+    // The spec itself keeps its evidence.
+    expect(allow.evidence).toEqual(['src/cli.ts:12 calls load']);
   });
 
   it('reads a malformed stored spec without throwing (absent or non-array methods pass through)', () => {
