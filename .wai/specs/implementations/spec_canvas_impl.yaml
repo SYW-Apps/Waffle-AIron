@@ -44,11 +44,14 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 7
         description: >-
-          Load the type groups of the bound tree: the group tree the types view folds by. Each type
-          gets `group` and `groupPath` (group_spec.chain under the loaded groups; a broken or cyclic
-          chain is cut where it breaks, the type-groups rule reports it), and the model gets
-          `typeGroups`, parents before children, with the types each group holds counted directly
-          and through its descendants
+          Load the groups of the bound tree, every kind. The groups that hold types are the group
+          tree the types view folds by: each type gets `group` and `groupPath` (group_spec.chain
+          under the loaded groups; a broken or cyclic chain is cut where it breaks, the groups rule
+          reports it), and the model gets `typeGroups`, parents before children, with the types each
+          group holds counted directly and through its descendants. The groups that hold subsystems
+          or components become the model's `groups` (each with its name, holds, home, parent, chain,
+          intent and responsibility, parents before children), and each subsystem and component gets
+          `group` and `groupPath` the same way
         type: call
         targetComponent: spec_loader
         targetMethod: loadGroupSpecs
@@ -89,6 +92,23 @@ methods:
           label collapses a subsystem whose key repeats its member's alias
         type: local
       - stepNumber: 11
+        label: groupViews
+        description: >-
+          Draw a group of subsystems or components as ONE node on the view that holds it — a
+          subsystems group on the system view (or inside its parent group's view), a components
+          group on its subsystem's view — labelled with its name and the count of members it holds,
+          its intent and responsibility in the side panel. Opening it (double-click, as a subsystem
+          opens) shows the group's own view: its members and its child groups, the breadcrumb naming
+          each group on the path (`system > payments > ledger`), so every view holds a handful of
+          nodes with a stated reason. While a group is closed, an edge from outside it onto a member
+          is drawn into the group node — one edge per outside endpoint and kind, labelled with how
+          many edges it stands for — and an edge between two members stays inside the group's view;
+          a member's findings mark the group node with their highest severity, so no change hides
+          behind a closed group. A shared snapshot draws groups the same way. A group has no effect
+          on what is drawn beyond that: every node and edge exists exactly as without groups, one
+          click deeper
+        type: local
+      - stepNumber: 12
         description: >-
           Draw the data model: an edge from each type to each type a field's parsed expression
           references (type_expression.namedRefs, plus a foreign key's `references`), labelled with
@@ -105,13 +125,13 @@ methods:
           edges are aggregated between the clusters shown, as they are between subsystem clusters
           today. Below the threshold the groups draw as collapsible containers around their types
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Mark each node the passed-in findings name, keeping each finding's severity, so the canvas
           shows a judgement it did not make — and can draw a node holding only notices apart from
           one holding errors or warnings
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: sharedSources
         description: >-
           Mark colocation on the component nodes: for each source file a component's implementations
@@ -121,7 +141,7 @@ methods:
           components living in one file without opening the code. A shared snapshot drops `sources`,
           and sharedWith with them
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Draw the passed-in relation health, without judging it: when relations were passed, turn
           each consumer-to-producer pair the consumption edges connect (the edge's ends lie in
@@ -136,7 +156,7 @@ methods:
           relations at all, so the page says health was not checked rather than drawing anything as
           good
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Answer with the model
         type: return
         outcome: built
@@ -189,4 +209,4 @@ methods:
     symbol: renderCanvasHtml
 status: complete
 createdAt: '2026-09-20T16:38:14.590Z'
-updatedAt: '2026-12-08T13:37:59.248Z'
+updatedAt: '2026-12-08T22:40:43.270Z'

@@ -32,14 +32,27 @@ fields:
       three change lists, its new path counts among unchangedPaths, and diffSize leaves it out, so
       `wairon lock` and `wairon lock-check` agree that a storage move changed nothing.
     optional: false
+  - name: movedAndChanged
+    type: list<string>
+    description: >-
+      Specs whose storage moved AND whose content changed — a component regrouped into another
+      group's folder, its own `group` edited — each written `<approved path> -> <path now>`,
+      followed by ` (group <before> -> <after>)` when its group is what changed. One spec is one
+      entry: it is in none of added, changed and removed, and diffSize counts it once, so a
+      restructure of N regrouped components reads as N changes, never as N added plus N removed.
+      Paired by the spec's kind and id, read from the approved design view kept under the removed
+      path's approved digest and from the file now; a removed path whose approved view is not kept
+      (a reviewer in another clone) cannot be paired and stays removed beside its added twin.
+    optional: false
 methods:
   - name: diffSize
     signature: 'diffSize(): number'
     returns: int
     description: >-
-      How many specs moved: added plus changed plus removed, ignoring what stayed put. Pure
-      arithmetic over the type's own fields, so it lives here rather than on the component that
-      builds it — a caller holding a diff should not have to reach for a service to count it.
+      How many specs moved: added plus changed plus removed plus movedAndChanged, ignoring what
+      stayed put and what only moved storage. Pure arithmetic over the type's own fields, so it
+      lives here rather than on the component that builds it — a caller holding a diff should not
+      have to reach for a service to count it.
 sourcePath: src/core/approval.ts
 createdAt: '2026-09-20T15:19:14.692Z'
-updatedAt: '2026-10-07T06:23:03.441Z'
+updatedAt: '2026-12-08T22:38:49.421Z'

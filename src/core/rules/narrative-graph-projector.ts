@@ -1,4 +1,4 @@
-import { parseDeclaredCall } from '../../models/index.js';
+import { dispatchBindingsOf, parseDeclaredCall } from '../../models/index.js';
 import type { NarrativeStep } from '../../models/index.js';
 import type { RuleContext } from './types.js';
 
@@ -65,6 +65,7 @@ export interface NarrativeEdge {
 // so '::' cannot separate component from method.
 const methodKey = (compId: string, methodName: string): string => `${compId}#${methodName}`;
 
+
 /**
  * Which reachability edges ONE narrative step contributes. `call` steps and
  * `register` handoffs name their target directly; a `dispatch` step reaches the
@@ -92,9 +93,8 @@ export function stepEdges(
   if (step.type === 'dispatch' && step.targetComponent) {
     const edges: NarrativeEdge[] = [{ compId: step.targetComponent }];
     const portal = ctx.componentMap.get(step.targetComponent);
-    const binding = portal?.dispatch?.find(b => b.capability === step.capability);
-    if (binding && ctx.componentMap.has(binding.component)) {
-      edges.push({ compId: binding.component, methodName: binding.method });
+    for (const binding of dispatchBindingsOf(portal?.dispatch, step.capability)) {
+      if (ctx.componentMap.has(binding.component)) edges.push({ compId: binding.component, methodName: binding.method });
     }
     return edges;
   }

@@ -1,5 +1,6 @@
 import { ImplementationSpec } from '../../../models/index.js';
 import { SddRule } from '../types.js';
+import { dispatchBindingsOf } from '../../../models/index.js';
 import { isUnavoidable, stronglyConnected } from './completed-step-graph.js';
 
 // ---------------------------------------------------------------------------
@@ -50,26 +51,25 @@ export const unconditionalCallCyclesRule: SddRule = {
         if (!steps.length) continue;
         const fromKey = `${component.id}::${implMethod.name}`;
         for (const s of steps) {
-          let toComponent: string | undefined;
-          let toMethod: string | undefined;
+          const targets: { component: string; method: string }[] = [];
           if (s.type === 'call' && s.targetComponent && s.targetMethod) {
-            toComponent = s.targetComponent;
-            toMethod = s.targetMethod;
+            targets.push({ component: s.targetComponent, method: s.targetMethod });
           } else if (s.type === 'dispatch' && s.targetComponent && s.capability) {
             const portal = ctx.componentMap.get(s.targetComponent);
-            const binding = portal?.dispatch?.find(b => b.capability === s.capability);
-            if (binding) { toComponent = binding.component; toMethod = binding.method; }
+            for (const binding of dispatchBindingsOf(portal?.dispatch, s.capability)) targets.push({ component: binding.component, method: binding.method });
           }
-          if (!toComponent || !toMethod || !ctx.componentMap.has(toComponent)) continue;
-          callEdges.push({
-            fromKey,
-            toKey: `${toComponent}::${toMethod}`,
-            unconditional: isUnavoidable(steps, s.stepNumber),
-            impl,
-            methodName: implMethod.name,
-            stepNumber: s.stepNumber,
-            toLabel: `${toComponent}.${toMethod}`,
-          });
+          for (const { component: toComponent, method: toMethod } of targets) {
+            if (!ctx.componentMap.has(toComponent)) continue;
+            callEdges.push({
+              fromKey,
+              toKey: `${toComponent}::${toMethod}`,
+              unconditional: isUnavoidable(steps, s.stepNumber),
+              impl,
+              methodName: implMethod.name,
+              stepNumber: s.stepNumber,
+              toLabel: `${toComponent}.${toMethod}`,
+            });
+          }
         }
       }
     }

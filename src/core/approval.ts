@@ -64,6 +64,24 @@ export interface ApprovalDiff {
    * left out of diffSize, so `lock` and `lock-check` agree on a storage move.
    */
   moved: string[];
+  /**
+   * Specs whose storage moved AND whose content changed — a component regrouped
+   * into another group's folder, its own `group` edited — each
+   * `<approved path> -> <path now>`, followed by ` (group <before> -> <after>)`
+   * when its group is what changed. One spec is one entry: it is in none of
+   * added, changed and removed, and diffSize counts it once. Paired by kind and
+   * id from the approved view kept under the removed path's digest; a removed
+   * path whose view is not kept stays removed beside its added twin.
+   */
+  movedAndChanged: string[];
+}
+
+/** One movedAndChanged entry as a line: `<path now> (moved from <approved path>)`, with its group change when it has one. */
+function describeMovedAndChanged(entry: string): string {
+  const group = / \(group (.*) -> (.*)\)$/.exec(entry);
+  const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
+  const groupText = group ? ` (group ${group[1]} -> ${group[2]})` : '';
+  return `${pair[1] ?? entry} (moved from ${pair[0]})${groupText}`;
 }
 
 /**
@@ -77,7 +95,7 @@ export interface ApprovalDiff {
  * real method would mean a class, and a class would buy nothing but the dot.
  */
 export function diffSize(d: ApprovalDiff): number {
-  return d.added.length + d.changed.length + d.removed.length;
+  return d.added.length + d.changed.length + d.removed.length + d.movedAndChanged.length;
 }
 
 /**
@@ -365,13 +383,74 @@ export function diffAgainstSpecs(approved: Record<string, string>, root: string 
     unchangedPaths.push(rel);
   }
 
+  // What is still added and still removed may be one spec moved AND changed (a
+  // regroup): pair them by kind and id, read from the approved view kept.
+  const movedAndChanged = pairMovedAndChanged(approved, added, removed, root);
+
   return {
     added: added.sort(),
     changed: changed.sort(),
     removed: removed.sort(),
     unchangedPaths: unchangedPaths.sort(),
     moved,
+    movedAndChanged,
   };
+}
+
+/** The folder word of a spec kind in a path (the last one the path names), as the kind's plural. */
+const KIND_FOLDERS: Record<LinkedKind, string> = {
+  implementation: 'implementations', type: 'types', component: 'components', subsystem: 'subsystems', interface: 'interfaces',
+};
+
+/**
+ * Whether a spec path can hold a spec of this kind: a component's folder names
+ * its files `.index.yaml`, `.interface.yaml` and `.implementation.yaml` (an
+ * index may be a component's, a subsystem's or a type's); the flat layout names
+ * the kind's folder.
+ */
+function pathCanHold(rel: string, kind: LinkedKind): boolean {
+  const parts = rel.replace(/\\/g, '/').split('/');
+  const base = parts[parts.length - 1];
+  if (base === '.interface.yaml') return kind === 'interface';
+  if (base === '.implementation.yaml') return kind === 'implementation';
+  if (base === '.index.yaml') return kind === 'component' || kind === 'subsystem' || kind === 'type';
+  const folders = parts.slice(0, -1);
+  for (let i = folders.length - 1; i >= 0; i--) {
+    const named = (Object.keys(KIND_FOLDERS) as LinkedKind[]).find((k) => KIND_FOLDERS[k] === folders[i]);
+    if (named) return named === kind;
+  }
+  return false;
+}
+
+/**
+ * Pair the still-added with the still-removed paths by spec identity (kind and
+ * id): both leave their lists, and each pair is one `<approved path> -> <path
+ * now>` entry, with ` (group <before> -> <after>)` when the group differs. A
+ * removed path whose approved view is not kept is never paired.
+ */
+function pairMovedAndChanged(approved: Record<string, string>, added: string[], removed: string[], root: string): string[] {
+  if (added.length === 0 || removed.length === 0) return [];
+  const store = new ApprovedViewStore();
+  const files = new Map(ownSpecFiles(root).map((f) => [f.key, f]));
+  const out: string[] = [];
+  for (const rel of [...added].sort()) {
+    const file = files.get(rel);
+    const now = file?.kind ? parsedSpec(file.content) : null;
+    if (!file?.kind || !now || typeof now.id !== 'string') continue;
+    const at = [...removed].sort().find((old) => {
+      if (!pathCanHold(old, file.kind!)) return false;
+      const view = store.view(approved[old]);
+      return view !== null && view.id === now.id;
+    });
+    if (at === undefined) continue;
+    const before = store.view(approved[at])?.group;
+    const after = now.group;
+    const change = before !== after ? ` (group ${String(before ?? 'none')} -> ${String(after ?? 'none')})` : '';
+    out.push(`${at} -> ${rel}${change}`);
+    added.splice(added.indexOf(rel), 1);
+    removed.splice(removed.indexOf(at), 1);
+  }
+  return out;
 }
 
 /** The lock record governing a root. Always resolved from the root itself, so a
@@ -480,11 +559,12 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
     if (diff.changed.length) parts.push(`${diff.changed.length} changed`);
     if (diff.added.length) parts.push(`${diff.added.length} added`);
     if (diff.removed.length) parts.push(`${diff.removed.length} removed`);
+    if (diff.movedAndChanged.length) parts.push(`${diff.movedAndChanged.length} moved and changed`);
 
     // Name every one up to VERDICT_LIST_LIMIT; past it the first ones, the
     // count of the rest and the command that lists them — never a cut list
     // that reads as the whole account.
-    const marked = [...diff.changed.map((p) => `~ ${p}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)];
+    const marked = [...diff.changed.map((p) => `~ ${p}`), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)];
     const named = marked.slice(0, VERDICT_LIST_LIMIT);
     const rest = diffSize(diff) - named.length;
 
@@ -508,7 +588,7 @@ export function approvalVerdict(approvals?: ProjectApproval[]): ApprovalVerdict 
         + notes
         + '\n',
       drifted: true,
-      moved: [...diff.changed.map((p) => `~ ${p}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
+      moved: [...diff.changed.map((p) => `~ ${p}`), ...diff.movedAndChanged.map((p) => `~ ${describeMovedAndChanged(p)}`), ...diff.added.map((p) => `+ ${p}`), ...diff.removed.map((p) => `- ${p}`)],
     };
   } catch {
     return quiet; // never let a report line break the report

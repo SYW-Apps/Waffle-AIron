@@ -12,10 +12,10 @@ export const dispatchStepRoutingRule: SddRule = {
   name: 'dispatch-step-routing',
   judges: 'design',
   description:
-    'A dispatch narrative step must name the capability it routes and route it through a Portal whose dispatch table actually serves that capability; a guarantee the step asserts must be declared by the contract method the capability resolves to.',
+    'A dispatch narrative step must name the capability it routes and route it through a Portal whose dispatch table actually serves that capability; a guarantee the step asserts must be declared by the contract method the capability resolves to. The capability "*" routes the matched verb through the whole table: it is served whatever the table holds, is never UNSERVED_CAPABILITY, and names no single method, so its asserted guarantees are not judged.',
   codes: [
     { code: 'MALFORMED_DISPATCH_STEP', defaultSeverity: 'error', summary: 'Dispatch step missing its capability (targetComponent presence is narrative-target-references\' finding)' },
-    { code: 'UNSERVED_CAPABILITY', defaultSeverity: 'error', summary: 'Capability has no existing server (bad table binding, or dispatch step routing a capability the target Portal does not serve)' },
+    { code: 'UNSERVED_CAPABILITY', defaultSeverity: 'error', summary: 'Capability has no existing server (bad table binding, or dispatch step routing a named capability the target Portal does not serve; the capability "*" is never unserved)' },
     { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', summary: 'Dispatch step asserts a guarantee the bound capability method does not declare' },
   ],
   check(ctx) {
@@ -42,6 +42,11 @@ export const dispatchStepRoutingRule: SddRule = {
           if (!step.targetComponent) continue;
           const portal = ctx.componentMap.get(step.targetComponent);
           if (!portal) continue;
+
+          // The capability "*" routes the matched verb through the whole table: it names no single
+          // binding, so a Portal serves it whatever its table holds (an empty one included) and the
+          // step's guarantees are left unjudged.
+          if (step.capability === '*' && portal.componentType === 'Portal') continue;
 
           if (portal.componentType !== 'Portal' || !portal.dispatch || portal.dispatch.length === 0) {
             ctx.addIssue(

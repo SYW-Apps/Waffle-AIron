@@ -205,15 +205,18 @@ methods:
         label: dispatchEdge
         description: >-
           Dispatch step: when it declares targetComponent, contribute an edge naming targetComponent
-          (the routed Portal) and no method, then look up its dispatch table for the binding whose
-          capability matches the step's capability; when a binding exists and ctx.componentMap has
-          its bound component, contribute a second edge naming that bound component and its bound
-          method.
+          (the routed Portal) and no method, then look up its dispatch table: for a named
+          capability, the ONE binding whose capability equals the step's; for the capability "*",
+          EVERY binding of the table. For each such binding whose bound component is in
+          ctx.componentMap, contribute an edge naming that bound component and its bound method
+          (none when the table has no matching binding).
         type: local
       - stepNumber: 7
         description: Return the dispatch step's edges
         type: return
-        outcome: the routed Portal's edge, plus the bound capability server's edge when the table binds it
+        outcome: >-
+          the routed Portal's edge, plus the bound server's edge for the one binding a named
+          capability names, or for every binding of the table when the capability is "*"
       - stepNumber: 8
         description: Any other step type carries no reachability edge
         type: return
@@ -222,4 +225,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-09-14T23:13:09.851Z'
-updatedAt: '2026-12-07T07:15:22.944Z'
+updatedAt: '2026-12-08T22:53:06.553Z'

@@ -12,6 +12,13 @@ import {
 } from './adapters/core.js';
 import type { ApprovalApprover, ApprovalSettings, ApprovalSettingsOverride, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
 
+/** One movedAndChanged entry (`<approved> -> <now>[ (group a -> b)]`) as one line: `<now> (moved from <approved>)[ (group a -> b)]`. */
+function describeMovedAndChanged(entry: string): string {
+  const group = / \(group (.*) -> (.*)\)$/.exec(entry);
+  const pair = (group ? entry.slice(0, group.index) : entry).split(' -> ');
+  return `${pair[1] ?? entry} (moved from ${pair[0]})${group ? ` (group ${group[1]} -> ${group[2]})` : ''}`;
+}
+
 // ---------------------------------------------------------------------------
 // `wairon review [approve]` and `wairon approval` (cli_runner runReview /
 // runApproval): the human's review of the design and the settings that say who
@@ -94,9 +101,10 @@ export async function runReview(action?: string): Promise<void> {
   } else {
     logger.info(`Since the ${since.baseline} ${since.since}:`);
     const diff = since.diff;
-    if (diff.added.length + diff.changed.length + diff.removed.length === 0) logger.info('  no spec has changed.');
+    if (diff.added.length + diff.changed.length + diff.removed.length + diff.movedAndChanged.length === 0) logger.info('  no spec has changed.');
     printKind('+', diff.added);
     printKind('~', diff.changed, since);
+    printKind('~', diff.movedAndChanged.map(describeMovedAndChanged));
     printKind('-', diff.removed);
   }
   logger.blank();

@@ -478,7 +478,7 @@ function relockOf(plan: MigrationPlan, changes: FileChange[], rehearsal?: Rehear
       if (!storageMove || !rehearsal) return false;
       try {
         const diff = core.diffAgainstApproval(rehearsalRoot(rehearsal, owner));
-        return diff !== null && diff.added.length + diff.changed.length + diff.removed.length === 0;
+        return diff !== null && diff.added.length + diff.changed.length + diff.removed.length + diff.movedAndChanged.length === 0;
       } catch {
         return false;
       }

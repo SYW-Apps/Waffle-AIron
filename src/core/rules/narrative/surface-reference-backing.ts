@@ -17,7 +17,7 @@ export const surfaceReferenceBackingRule: SddRule = {
   name: 'surface-reference-backing',
   judges: 'design',
   description:
-    "The contract entry a narrative target in another project resolves to — a contained member's live export table, a declared external's pinned snapshot, or a foreign surface snapshot — must back what the step asks of it: the calling component declares the collaborator, the entry exposes the called method (or serves the dispatched capability), and it declares every semantic guarantee the step asserts. These are contract verdicts on a resolved reference, and each carries that resolution.",
+    "The contract entry a narrative target in another project resolves to — a contained member's live export table, a declared external's pinned snapshot, or a foreign surface snapshot — must back what the step asks of it: the calling component declares the collaborator, the entry exposes the called method (or serves the dispatched named capability; the capability \"*\" asks for none in particular), and it declares every semantic guarantee the step asserts. These are contract verdicts on a resolved reference, and each carries that resolution.",
   codes: [
     { code: 'SURFACE_REF_NOT_EXPOSED', defaultSeverity: 'error', summary: "Cross-tree reference resolves to a surface snapshot that does not expose the called method/capability" },
     { code: 'UNDECLARED_DEPENDENCY_CALL', defaultSeverity: 'error', summary: "Call step targets a component the caller does not depend on or own" },
@@ -71,7 +71,7 @@ export const surfaceReferenceBackingRule: SddRule = {
 
           // A dispatch step routes a capability: the DECLARED surface must serve it.
           if (step.type === 'dispatch') {
-            if (step.capability && !(resolved.entry.dispatch ?? []).some(b => b.capability === step.capability)) {
+            if (step.capability && step.capability !== '*' && !(resolved.entry.dispatch ?? []).some(b => b.capability === step.capability)) {
               ctx.addIssue(
                 'error',
                 'SURFACE_REF_NOT_EXPOSED',

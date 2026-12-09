@@ -45,10 +45,11 @@ methods:
       Which reachability edges ONE narrative step contributes. A call step, and a register handoff
       when the walk asked for those, name their target directly and contribute one edge each; a
       dispatch step contributes the routed Portal with no method, plus the component that Portal's
-      dispatch table binds to the step's capability. Every other step type contributes none. Pure:
-      it reads the step, the tree's components and the one option, and returns edges — reaching and
-      enqueueing them is the walk's job, so the same step, context and option always give the same
-      edges.
+      dispatch table binds to the step's capability: the one binding a named capability names, or
+      every binding of the table for the capability "*". Every other step type contributes none.
+      Pure: it reads the step, the tree's components and the one option, and returns edges —
+      reaching and enqueueing them is the walk's job, so the same step, context and option always
+      give the same edges.
     signature: >-
       stepEdges(step: NarrativeStep, ctx: RuleContext, followRegisterEdges: bool):
       list<NarrativeEdge>
@@ -71,4 +72,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-09-14T06:07:00.382Z'
-updatedAt: '2026-11-23T07:01:02.847Z'
+updatedAt: '2026-12-08T22:53:11.266Z'
