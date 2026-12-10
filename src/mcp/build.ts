@@ -20,13 +20,25 @@ export interface BuildStamp {
   path: string;
   mtimeMs: number;
   size: number;
+  /** The stamp is of a packaged executable, which cannot be asked for its fingerprint. */
+  packaged?: boolean;
 }
 
-/** Stamp a build entry file; null when it cannot be stat'd (e.g. pkg snapshot fs). */
+/** Whether this process runs from a packaged executable (its modules in the executable's snapshot). */
+function runsPackaged(): boolean {
+  return typeof (process as { pkg?: unknown }).pkg !== 'undefined';
+}
+
+/**
+ * Stamp a build entry file; null when it cannot be stat'd. In a packaged executable the entry lives in
+ * the snapshot, which never changes however the executable is replaced: the executable is stamped instead.
+ */
 export function captureBuildStamp(entryPath: string): BuildStamp | null {
+  const packaged = runsPackaged();
+  const stamped = packaged ? process.execPath : entryPath;
   try {
-    const s = files.stat(entryPath);
-    return { path: entryPath, mtimeMs: s.mtimeMs, size: s.size };
+    const s = files.stat(stamped);
+    return { path: stamped, mtimeMs: s.mtimeMs, size: s.size, ...(packaged ? { packaged: true } : {}) };
   } catch {
     return null;
   }
@@ -58,6 +70,9 @@ const fingerprintCache = new Map<string, string>();
  * fingerprint itself. The caller decides what an unreadable build means.
  */
 export function readBuildFingerprint(stamp: BuildStamp): string {
+  if (stamp.packaged) {
+    throw new Error(`the executable at ${stamp.path} was replaced, and a packaged executable cannot be asked for its schema fingerprint`);
+  }
   const current = files.stat(stamp.path);
   const key = `${stamp.path}|${current.mtimeMs}|${current.size}`;
   const cached = fingerprintCache.get(key);

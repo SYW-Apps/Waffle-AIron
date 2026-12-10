@@ -26,6 +26,7 @@ export interface ValidationJob {
 }
 
 interface Waiting {
+  job: ValidationJob;
   resolve: (result: ValidationResult) => void;
   reject: (error: Error) => void;
 }
@@ -54,6 +55,23 @@ function workerEntry(): { file: string; execArgv: string[] } | null {
 let entryMissing = false;
 export function simulateMissingWorkerEntry(missing: boolean): void {
   entryMissing = missing;
+}
+
+/**
+ * Set once a thread exited before answering without raising an error — a packaged executable whose
+ * file was replaced on disk after the process started, so the thread loads a build that is not its
+ * own. Every job of this process runs on the calling thread from then on.
+ */
+let threadLost = false;
+
+/**
+ * Test seam: the next thread started exits on its first job without raising an error, as one loading
+ * from a replaced executable does. Turning it off also forgets a thread already lost.
+ */
+let exitOnJob = false;
+export function simulateLostThread(lost: boolean): void {
+  exitOnJob = lost;
+  if (!lost) threadLost = false;
 }
 
 /** One job answered on the calling thread, bound to the job's root. */
@@ -86,9 +104,25 @@ function syncRef(w: Worker): void {
   else w.unref();
 }
 
+/**
+ * Steps 8-10: the thread exited before answering without raising an error. Mark it lost for the life
+ * of the process, say so once on stderr, and run every job still waiting on the calling thread.
+ */
+function threadLostRunHere(code: number): void {
+  if (!threadLost) {
+    threadLost = true;
+    process.stderr.write(`[wairon] the validation thread exited (code ${code}) before answering without raising an error; `
+      + 'validation runs on the server\'s own thread from now on. The wairon build on disk may have changed after this '
+      + 'process started: reconnect to run it.\n');
+  }
+  const all = [...waiting.values()];
+  waiting.clear();
+  for (const w of all) runHere(w.job).then(w.resolve, w.reject);
+}
+
 function startWorker(entry: { file: string; execArgv: string[] }): Worker {
   const { file, execArgv } = entry;
-  const w = new Worker(file, { execArgv, workerData: { validationThread: true } });
+  const w = new Worker(file, { execArgv, workerData: { validationThread: true, exitOnJob } });
   w.on('message', (msg: { id: number; result?: ValidationResult; error?: string }) => {
     const job = waiting.get(msg.id);
     if (!job) return;
@@ -97,12 +131,16 @@ function startWorker(entry: { file: string; execArgv: string[] }): Worker {
     else job.resolve(msg.result as ValidationResult);
     syncRef(w);
   });
-  const lost = (error: Error): void => {
+  // Steps 11-12: a thread that raises an error fails its jobs (re-running an out-of-memory gate here
+  // could take the process down); the next job starts a new thread. The exit that follows finds no job.
+  w.on('error', (e) => {
     if (worker === w) worker = null;
-    settleAll(error);
-  };
-  w.on('error', (e) => lost(e instanceof Error ? e : new Error(String(e))));
-  w.on('exit', (code) => lost(new Error(`the validation thread exited (code ${code})`)));
+    settleAll(e instanceof Error ? e : new Error(String(e)));
+  });
+  w.on('exit', (code) => {
+    if (worker === w) worker = null;
+    if (waiting.size > 0) threadLostRunHere(code);
+  });
   w.unref();
   return w;
 }
@@ -112,12 +150,13 @@ export function runOnThread(job: ValidationJob): Promise<ValidationResult> {
   // On the thread itself: the job's root bound for this run alone, the gate answered through the memo.
   if (onValidationThread()) return runHere(job);
   // Steps 1 and 11-15: no entry to start the thread from — the job runs here instead of failing.
-  const entry = worker ? null : entryMissing ? null : workerEntry();
+  // Step 1 also: a thread already lost is never started again in this process.
+  const entry = worker ? null : entryMissing || threadLost ? null : workerEntry();
   if (!worker && !entry) return runHere(job);
   const w = worker ?? (worker = startWorker(entry as { file: string; execArgv: string[] }));
   const id = nextJob++;
   return new Promise<ValidationResult>((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
+    waiting.set(id, { job, resolve, reject });
     w.ref();
     w.postMessage({ id, job });
   });
@@ -172,6 +211,7 @@ export async function stop(): Promise<void> {
 if (onValidationThread() && parentPort) {
   const port = parentPort;
   port.on('message', (msg: { id: number; job: ValidationJob }) => {
+    if ((workerData as { exitOnJob?: boolean }).exitOnJob) process.exit(1);
     runOnThread(msg.job).then(
       (result) => port.postMessage({ id: msg.id, result }),
       (e: unknown) => port.postMessage({ id: msg.id, error: e instanceof Error ? e.message : String(e) }),

@@ -108,6 +108,23 @@ describe('validation runner', () => {
     }
   }, 120000);
 
+  it('runs the gate on the calling thread once a thread exits before answering (an executable replaced on disk)', async () => {
+    await runner.stop();
+    runner.simulateLostThread(true);
+    try {
+      await runWithProjectRoot(root, async () => {
+        // The thread dies on the job without raising an error: the job still answers, here.
+        const lost = await runner.run('owner');
+        expect(lost.issues.map((i) => i.code)).toEqual(validateProject().issues.map((i) => i.code));
+        // Lost for the life of the process: the next job never starts a thread again.
+        const next = await runner.run('as_complete');
+        expect(next.issues.map((i) => i.code)).toEqual(validateAsComplete().issues.map((i) => i.code));
+      });
+    } finally {
+      runner.simulateLostThread(false);
+    }
+  }, 120000);
+
   it('stops without a running thread', async () => {
     await expect(stopBackground()).resolves.toBeUndefined();
   });
