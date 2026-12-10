@@ -220,9 +220,12 @@ methods:
           review on, an approving agent review of this identity. None of this identity: when the
           latest agent review is of an earlier identity, say so, naming its reviewer, its time and
           its verdict, and that the design changed since, so a new review is owed; only when no
-          agent review was ever recorded say that no agent has reviewed it; either way, hand the
-          sdd-review skill to a subagent, or to a fresh session in this project. One of this
-          identity asking for changes: quoting its findings, fix them and ask for a new review
+          agent review was ever recorded say that no agent has reviewed it; either way, tell the
+          agent to start the reviewer itself without asking the human (the settings are the human's
+          request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review`
+          when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in
+          this project. One of this identity asking for changes: quoting its findings, fix them and
+          start a new reviewer
         type: local
       - stepNumber: 8
         description: >-
@@ -292,4 +295,4 @@ methods:
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-09T06:35:19.393Z'
+updatedAt: '2026-12-10T09:23:03.852Z'
