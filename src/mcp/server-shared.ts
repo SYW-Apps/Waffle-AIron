@@ -31,7 +31,17 @@ export function structured(content: string, data: object): CallToolResult {
  * tool, which is how the doubled prefix survived a fix on the create tools.
  */
 export function errText(message: string): CallToolResult {
-  return { content: [{ type: 'text', text: `Error: ${message.replace(/^(?:\s*Error:\s*)+/, '')}` }], isError: true };
+  return { content: [{ type: 'text', text: `Error: ${withoutErrorPrefixes(message)}` }], isError: true };
+}
+
+/** The message with every leading "Error:" (and the whitespace around each) taken off. */
+export function withoutErrorPrefixes(message: string): string {
+  let rest = message;
+  for (;;) {
+    const trimmed = rest.trimStart();
+    if (!trimmed.startsWith('Error:')) return rest;
+    rest = trimmed.slice('Error:'.length).trimStart();
+  }
 }
 
 /**
