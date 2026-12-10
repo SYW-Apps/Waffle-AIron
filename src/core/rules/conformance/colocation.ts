@@ -17,7 +17,10 @@ import { RuleContext, SddRule } from '../types.js';
 //  - a pattern and the members it owns are ONE module, so a Repository's own
 //    file is not shared;
 //  - a module none of whose methods has a body in the file (a barrel's
-//    re-export, a forward by identity) reads as zero statements and is no guest.
+//    re-export, a forward by identity) reads as zero statements and is no guest;
+//  - a name the facts cannot tie to one module's code (two modules' methods
+//    naming the same function, or a name with several bodies in the file) is
+//    never judged as a guest's: its counts may be another module's code.
 // ---------------------------------------------------------------------------
 
 /** A method outgrows a shared file past this cyclomatic complexity... */
@@ -26,7 +29,7 @@ const COMPLEXITY_LIMIT = 5;
 const STATEMENT_LIMIT = 15;
 
 interface Mapped { impl: ImplementationSpec; component: ComponentSpec }
-interface Realized { name: string; complexity: number; statements: number }
+interface Realized { name: string; anchor: string; complexity: number; statements: number }
 interface ModuleInFile { id: string; impls: ImplementationSpec[]; methods: Realized[]; statements: number; anchor: ImplementationSpec }
 
 export const colocationRule: SddRule = {
@@ -88,11 +91,25 @@ export const colocationRule: SddRule = {
           // A method with no body in the file (a barrel's re-export carries the complexity of the
           // body it republishes, never a statement) reads as zero on both counts.
           const complexity = statements > 0 ? facts.functionComplexity?.[name] ?? 0 : 0;
-          entry.methods.push({ name: method.name, complexity, statements });
+          entry.methods.push({ name: method.name, anchor: name, complexity, statements });
           entry.statements += statements;
         }
         modules.set(id, entry);
       }
+      // An anchor the facts cannot tie to one module's code is never judged as a guest's: one
+      // that several modules' methods name (a collapse by identity: the same function realizes
+      // both), or one the file declares more than one body under (a module forwarder and the
+      // class member it forwards to share a name, and the counts keep the larger body).
+      const claimedBy = new Map<string, Set<string>>();
+      for (const entry of modules.values()) {
+        for (const method of entry.methods) {
+          const set = claimedBy.get(method.anchor) ?? new Set<string>();
+          set.add(entry.id);
+          claimedBy.set(method.anchor, set);
+        }
+      }
+      const unsettled = (anchor: string): boolean =>
+        (claimedBy.get(anchor)?.size ?? 0) > 1 || (facts.functionBodies?.[anchor]?.length ?? 0) > 1;
       const withBodies = [...modules.values()].filter(m => m.statements > 0);
 
       // Step 4: fewer than two modules with bodies is no colocation.
@@ -102,7 +119,8 @@ export const colocationRule: SddRule = {
       const ordered = [...withBodies].sort((a, b) => b.statements - a.statements || a.id.localeCompare(b.id));
       const host = ordered[0];
       for (const guest of ordered.slice(1)) {
-        const outgrown = guest.methods.filter(m => m.complexity > COMPLEXITY_LIMIT || m.statements > STATEMENT_LIMIT);
+        const outgrown = guest.methods.filter(m =>
+          !unsettled(m.anchor) && (m.complexity > COMPLEXITY_LIMIT || m.statements > STATEMENT_LIMIT));
         // Step 6: no guest method has outgrown the file.
         if (outgrown.length === 0) continue;
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 import * as viewCache from '../../src/server/view-cache.js';
-import { findingsWithin, outdateViews, GATE_WAIT_MS } from '../../src/server/web.js';
+import { findingsWithin, outdateViews, GATE_WAIT_MS } from '../../src/server/web-graph.js';
 import { publishChange, publishNudge } from '../../src/server/realtime.js';
 import { sendJsonTagged } from '../../src/server/httpio.js';
 import type { ValidationIssue, ValidationResult } from '../../src/core/validation.js';

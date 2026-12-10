@@ -13,14 +13,16 @@ import {
   listRelations,
   removeRelation,
   generateLandscape,
+} from '../../src/server/landscape.js';
+import {
   listReachableProjectsForMcp,
   listReachableProjectInterfacesForMcp,
   listVisibleSurfaces,
   getProjectSurfaceForMcp,
-  buildLandscapeGraph,
-} from '../../src/server/landscape.js';
+} from '../../src/server/surface-exchange.js';
+import { buildLandscapeGraph } from '../../src/server/landscape-graph.js';
 import { routeAdmin } from '../../src/server/http.js';
-import { getWebGraph } from '../../src/server/web.js';
+import { getWebGraph } from '../../src/server/web-graph.js';
 import { createWebSession } from '../../src/server/websessions.js';
 import { createProject } from '../../src/server/admin.js';
 import { mintUserToken, allow, seedUnit, seedExportedSurface, type SeededExport } from './helpers.js';

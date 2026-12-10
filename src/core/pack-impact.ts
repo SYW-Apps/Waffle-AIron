@@ -5,7 +5,9 @@ import { loadProjectConfig, loadExtensionsFor, packManifest, loadSubsystemSpecs 
 // rule_repository: wairon's own rule set, registered alone.
 import { registerBuiltinRules, knownIssueCodes } from './rules/repository.js';
 // spec_validator: the owner's gate, and the builtin profiles and project kinds.
-import { validateProject, builtinProfileIds, builtinProjectKinds, type ProjectVerdict, type ValidationResult } from './validation.js';
+import type { ProjectVerdict, ValidationResult } from './validation.js';
+import { validateProject } from './validation-memo.js';
+import { builtinProfileIds, builtinProjectKinds } from './spec-validator.js';
 import type { ExtensionPack } from './extensions.js';
 import {
   effectiveProjectId,

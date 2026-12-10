@@ -132,7 +132,7 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
-import { practiceSelection as corePracticeSelection } from './specs.js';
+import { practiceSelection as corePracticeSelection } from './practice-selection.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -354,7 +354,7 @@ export type { GenerateOptions, GenerateSummary } from '../exporters/generate.js'
 // Spec-tree transfer (spec_tree_portal exportSpecTree / spec_maintenance_portal importSpecTree) — pure 1:1
 // forwards to the tree transfer orchestrator, stated explicitly for the same
 // anchored conformance check.
-export { exportSpecTree, importSpecTree } from './treetransfer.js';
+export { exportSpecTree, importSpecTree } from './tree-transfer-orchestrator.js';
 // The demo project's example tree (spec_maintenance_portal seedDemoTree) — a 1:1
 // forward to the demo orchestrator.
 export { seedDemoTree } from './demo-seed.js';

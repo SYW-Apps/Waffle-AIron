@@ -14,13 +14,13 @@ import {
   invalidateSpecCache,
 } from '../../src/core/specs.js';
 import {
-  projectOwnSurface,
   exportSurface,
   importSurface,
   listSnapshots,
-  surfaceRepository,
   removeSnapshot,
 } from '../../src/core/surfaces.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
+import { surfaceRepository } from '../../src/core/surface-repository.js';
 import { computeStateIdAt, loadSystemSpec } from '../../src/core/specs.js';
 import { toOpenApiSet, fromOpenApi, isOpenApiDocument } from '../../src/core/openapi.js';
 import { validateProject, type ValidationResult } from '../../src/core/validation.js';

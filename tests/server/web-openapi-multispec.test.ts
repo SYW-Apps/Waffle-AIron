@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getWebProjectOpenApi } from '../../src/server/web.js';
+import { getWebProjectOpenApi } from '../../src/server/web-graph.js';
 import { allow } from './helpers.js';
 import { createWebSession } from '../../src/server/websessions.js';
 import { createProjectRecord } from '../../src/server/projects.js';

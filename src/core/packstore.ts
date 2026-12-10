@@ -6,7 +6,9 @@ import { readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { isNewerVersion } from '../utils/version.js';
 import { withFileLock } from '../utils/file-lock.js';
-import { findPackDeclaring, globalPacksDir, packDirEntry, packInstallLockFile, readManifest } from './extensions.js';
+import { findPackDeclaring } from './pack-sources.js';
+import { globalPacksDir, packInstallLockFile, readManifest } from './pack-sources.js';
+import { packDirEntry } from './packs-shared.js';
 
 // ---------------------------------------------------------------------------
 // Pack Store Adapter (sdd_core)

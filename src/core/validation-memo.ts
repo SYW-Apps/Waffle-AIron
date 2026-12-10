@@ -29,7 +29,8 @@ import * as contentFingerprint from './content-fingerprint.js';
 import * as codeModelLoader from './lookup/code-model-loader.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { getProjectRoot, declaredMemberDirs, userCacheDir } from '../utils/fs.js';
-import { validateProjectFresh, validateAsCompleteFresh, type ValidationOptions, type ValidationResult } from './validation.js';
+import { validateProjectFresh, validateAsCompleteFresh } from './spec-validator.js';
+import type { ValidationOptions, ValidationResult } from './validation.js';
 
 /** One remembered gate run: its options, the fingerprints of what it read, its result. */
 export interface ValidationMemoEntry {

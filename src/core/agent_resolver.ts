@@ -34,9 +34,9 @@ import {
   // The members this layer declares (stage 3: a member is not a subsystem), each
   // collapsing to one delegating owner.
   graph,
-  // The practice selection with the entries the project's family passes down.
-  practiceSelection,
 } from './specs.js';
+// The practice selection with the entries the project's family passes down.
+import { practiceSelection } from './practice-selection.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
 import { languageOfSourcePath } from '../models/code-model.js';

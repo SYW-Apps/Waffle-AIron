@@ -23,7 +23,7 @@ import {
 } from '../../src/core/specs.js';
 import { renameComponent, renameMethod, renameType } from '../../src/core/provision.js';
 import { applyRestatement, writeSpec, moveMethods as gatedMoveMethods } from '../../src/core/authoring.js';
-import { projectOwnSurface } from '../../src/core/surfaces.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import type { ComponentSpec, ImplementationSpec, InterfaceSpec, SubsystemSpec, TypeSpec } from '../../src/models/index.js';
 
 // ---------------------------------------------------------------------------

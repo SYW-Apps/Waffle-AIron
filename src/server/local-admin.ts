@@ -29,8 +29,10 @@ export {
   commitProject,
   getGitBinding,
   configureGitSync,
-  registerLocalDevProject,
 } from './admin.js';
+
+// The dev server's project registration (local_dev_registration).
+export { registerLocalDevProject } from './local-dev-registration.js';
 
 // Producer targets (hosted_producers), republished under this portal's contract names.
 export {

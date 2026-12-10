@@ -40,8 +40,7 @@ import {
 } from './adapters/surfaces-core.js';
 // surface_orchestrator: the pin a declaration is followed by, the externals
 // listing a removal reads, and the unpin it is followed by.
-import { listExternals, pinExternals } from './surfaces.js';
-import { unpin } from './externals.js';
+import { listExternals, pinExternals, unpin } from './surfaces.js';
 import { ownGet } from '../utils/own.js';
 
 /** Ascending reach rank of an audience level; an unknown level ranks as 'instance'. */

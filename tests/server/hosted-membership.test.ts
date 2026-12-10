@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { listProjectRecords, listFamilyRecords, resolveProjectBinding } from '../../src/server/projects.js';
 import { upgradeMembers as upgradeMemberRecords } from '../../src/server/members.js';
-import { writeVersion } from '../../src/server/upgrade.js';
+import { writeVersion } from '../../src/server/instance-version-store.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 import * as memberRegistration from '../../src/server/members.js';
 import { authorize } from '../../src/server/authorization.js';
@@ -31,7 +31,7 @@ import * as migrationsPortal from '../../src/migrations/index.js';
 import { allow, mintUserToken, seedUnit, subjectOf } from './helpers.js';
 import { buildHostedFamily, writeProject, type HostedFamily } from './hosted-family.js';
 import { system, subsystem, component } from '../helpers/stage8-family.js';
-import { captureSnapshot } from '../../src/server/sharesnapshots.js';
+import { captureSnapshot } from '../../src/server/sharesnapshotcapture.js';
 import type { HostConfig, HostedUserRecord, Principal, RoleBinding } from '../../src/server/types.js';
 
 // ---------------------------------------------------------------------------

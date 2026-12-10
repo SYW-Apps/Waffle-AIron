@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { upgradeLine } from '../../src/models/lock.js';
 import { groupRemovedByComponent, isLocalInstall, waironCommand } from '../../src/commands/lock.js';
-import { weakestFilesNote } from '../../src/core/validation.js';
+import { weakestFilesNote } from '../../src/core/spec-validator.js';
 
 describe('waironCommand', () => {
   it('says npx wairon for a binary inside the project node_modules', () => {

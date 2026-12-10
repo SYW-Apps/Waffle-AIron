@@ -58,7 +58,7 @@ import {
 import { runProduce } from '../commands/produce.js';
 import { runSurface, runExport } from '../commands/surface.js';
 import { runExternals } from '../commands/externals.js';
-import { runRemote, runLogin, runLogout } from '../commands/remote.js';
+import { runRemote, runLogin, runLogout } from '../commands/remote-run.js';
 import {
   runMemberAdd,
   runMemberMove,

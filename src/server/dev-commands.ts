@@ -10,7 +10,7 @@ import { familyApprovals, computeApprovalId } from './adapters/validator.js';
 import type { HostConfig } from './types.js';
 import { gitHead, processes } from '../io/index.js';
 import * as instanceUpgrade from './upgrade.js';
-import { registerLocalDevProject } from './admin.js';
+import { registerLocalDevProject } from './local-dev-registration.js';
 import { WAIRON_MAJOR } from '../config/defaults.js';
 import type { TreeBehind } from './types.js';
 import * as path from 'path';

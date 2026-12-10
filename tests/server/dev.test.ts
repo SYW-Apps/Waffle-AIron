@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { startDevSession, getCurrentContext, serveLegacyApp } from '../../src/server/web.js';
+import { serveLegacyApp } from '../../src/server/web.js';
+import { startDevSession, getCurrentContext } from '../../src/server/web-session.js';
 import { listProjectRecords, resolveProjectRoot } from '../../src/server/projects.js';
-import { registerLocalDevProject } from '../../src/server/admin.js';
+import { registerLocalDevProject } from '../../src/server/local-dev-registration.js';
 import {
   createWebSession,
   getWebSessionById,

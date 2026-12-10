@@ -8,7 +8,8 @@ import { routeData } from '../../src/server/http.js';
 import { invalidateSpecCache, saveSystemSpec, saveSpec } from '../../src/core/specs.js';
 
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { pushTree, pullTree, runRemote } from '../../src/commands/remote.js';
+import { pushTree, pullTree } from '../../src/commands/remote.js';
+import { runRemote } from '../../src/commands/remote-run.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { SubsystemSpec } from '../../src/models/index.js';

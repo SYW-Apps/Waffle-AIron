@@ -4,9 +4,9 @@
 // performs. Published to sdd_migrations only, never on the package's library
 // entry. One-to-one forwards; the caller gates on reach itself.
 // ---------------------------------------------------------------------------
-// The two pin writes of the family migrations live beside the externals
-// repository they edit (surface_orchestrator's renamePin and unpin).
-import * as pinWrites from './externals.js';
+// The two pin writes of the family migrations are surface_orchestrator's
+// renamePin and unpin.
+import * as pinWrites from './surfaces.js';
 
 /** ipin_maintenance_portal.renamePin — carry the bound project's pin of one external to a new alias or producer id, digest unchanged. */
 export function renamePin(alias: string, newAlias: string, project: string): boolean {

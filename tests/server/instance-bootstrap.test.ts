@@ -7,7 +7,7 @@ import { getOrganizationUnit, listProjectPlacements } from '../../src/server/org
 import { registerProjectRecord } from '../../src/server/projects.js';
 import { migratePermissionModel } from '../../src/server/migration.js';
 import { bootstrapInstance, DEV_UNIT_ID } from '../../src/server/instance-bootstrap.js';
-import { readVersion, writeVersion } from '../../src/server/upgrade.js';
+import { readVersion, writeVersion } from '../../src/server/instance-version-store.js';
 import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 import type { HostConfig } from '../../src/server/types.js';
 

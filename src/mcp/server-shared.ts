@@ -1,0 +1,51 @@
+// Helpers the MCP server's modules share: the tool-result builders, the call
+// metadata type, the resource mime type and the session identity. No spec names
+// this file; it holds what src/mcp/server.ts, orchestrator.ts and
+// hosting-portal.ts all use, so none of them has to import another's code.
+import * as crypto from 'crypto';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { computeApprovalId } from './adapters/validator.js';
+
+export const SKILL_RESOURCE_MIME = 'text/markdown';
+
+/** What the SDK hands a tool handler beside its arguments: the cancel signal, the call's metadata and the way to notify the client. */
+export interface ToolExtra {
+  signal?: AbortSignal;
+  _meta?: { progressToken?: string | number };
+  sendNotification?: (notification: { method: string; params?: Record<string, unknown> }) => Promise<void>;
+}
+
+/** The id of this server process's session: made once, sent with every agent review and lock so a review shows which session recorded it. */
+export const SERVER_SESSION_ID = crypto.randomUUID();
+
+/** A result carrying both channels: the sentence, and the same outcome as data. */
+export function structured(content: string, data: object): CallToolResult {
+  return { content: [{ type: 'text', text: content }], structuredContent: data as Record<string, unknown> };
+}
+
+/**
+ * THE one rendering of a tool refusal: a single `Error: ` prefix, whatever the
+ * handler caught. `String(e)` of an Error already reads "Error: …", and a
+ * refusal wrapped by a layer below may carry its own, so every leading
+ * "Error:" is folded into the one this adds — here, once, rather than tool by
+ * tool, which is how the doubled prefix survived a fix on the create tools.
+ */
+export function errText(message: string): CallToolResult {
+  return { content: [{ type: 'text', text: `Error: ${message.replace(/^(?:\s*Error:\s*)+/, '')}` }], isError: true };
+}
+
+/**
+ * A thrown refusal answered as its own sentence. The authoring seam's refusals
+ * (a missing parent, a status a restatement would lower, an unresolved label)
+ * are written to be read as they stand, so they are not wrapped a second time
+ * in the error's own "Error:" prefix.
+ */
+export function errMessage(e: unknown): CallToolResult {
+  return errText(e instanceof Error ? e.message : String(e));
+}
+
+/** The identity of the design as it stands, spelled as the review and the lock compare it (`<algorithm>:<digest>`). */
+export function currentApprovalId(): string {
+  const id = computeApprovalId();
+  return `${id.algorithm}:${id.digest}`;
+}

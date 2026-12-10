@@ -9,7 +9,7 @@ import {
   invalidateSpecCache,
   inspectChainedRoots,
 } from '../../src/core/specs.js';
-import { exportSpecTree, importSpecTree } from '../../src/core/treetransfer.js';
+import { exportSpecTree, importSpecTree } from '../../src/core/tree-transfer-orchestrator.js';
 import { declareMember } from '../../src/core/provision.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import type { SubsystemSpec } from '../../src/models/index.js';

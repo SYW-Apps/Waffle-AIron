@@ -11,9 +11,9 @@ import {
   unbindScope,
   syncScope,
   runPeriodicBackingSync,
-  getBinding,
   backingCredentialKey,
-} from '../../src/server/gitbacking.js';
+} from '../../src/server/git-backing-orchestrator.js';
+import { getBinding } from '../../src/server/gitbacking.js';
 import { resolveSecret, resolveGitToken, setSecret } from '../../src/utils/secrets.js';
 import { ForbiddenError } from '../../src/server/errors.js';
 import { createProjectRecord } from '../../src/server/projects.js';

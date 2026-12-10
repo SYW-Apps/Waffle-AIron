@@ -18,7 +18,7 @@ import {
 } from '../../src/core/specs.js';
 import { diffAgainstApproval } from '../../src/core/approval.js';
 import { writeMemberProject } from '../helpers/member-project.js';
-import { surfaceRepository } from '../../src/core/surfaces.js';
+import { surfaceRepository } from '../../src/core/surface-repository.js';
 import { SurfaceSnapshotSchema } from '../../src/models/index.js';
 import { runLock } from '../../src/commands/lock.js';
 import { readLockRecordAt } from '../../src/core/lockfile.js';

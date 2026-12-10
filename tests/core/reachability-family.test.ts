@@ -18,8 +18,9 @@ import { computeApprovalIdentity } from '../../src/core/rules/approval-identity.
 import { emptyExtensions } from '../../src/core/extensions.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
-import { ownReachModel, reachModel, validateFamily, validateProject } from '../../src/core/validation.js';
-import { projectOwnSurface } from '../../src/core/surfaces.js';
+import { reachModel, validateFamily, validateProject } from '../../src/core/validation.js';
+import { ownReachModel } from '../../src/core/spec-validator.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import { contentDigest, memberDigest, type ProjectFamily, type ReachModel, type StateId } from '../../src/models/index.js';
 import { BASE_FIXTURE_RULES, materializeFixtureProject, type FixtureTree } from '../rules-matrix/harness.js';
 

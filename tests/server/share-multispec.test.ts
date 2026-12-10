@@ -14,10 +14,11 @@ import {
 } from '../../src/core/specs.js';
 import { createProjectRecord } from '../../src/server/projects.js';
 import { createLink } from '../../src/server/sharelinks.js';
-import { captureSnapshot, putSnapshot } from '../../src/server/sharesnapshots.js';
+import { putSnapshot } from '../../src/server/sharesnapshots.js';
+import { captureSnapshot } from '../../src/server/sharesnapshotcapture.js';
 import { downloadArtifact } from '../../src/server/shareaccess.js';
 import { handleShareRequest } from '../../src/server/sharehttp.js';
-import { exportProjectSurface } from '../../src/server/landscape.js';
+import { exportProjectSurface } from '../../src/server/surface-exchange.js';
 import { hashToken } from '../../src/server/credentials.js';
 import { mintUserToken, allow, subjectOf } from './helpers.js';
 import type { ComponentSpec, ImplementationSpec, InterfaceSpec, SubsystemSpec } from '../../src/models/index.js';

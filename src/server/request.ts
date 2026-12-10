@@ -35,7 +35,7 @@ import {
   listReachableProjectInterfacesForMcp,
   listVisibleSurfaces,
   getProjectSurfaceForMcp,
-} from './landscape.js';
+} from './surface-exchange.js';
 import type {
   AuditEvent,
   AuditOutcome,

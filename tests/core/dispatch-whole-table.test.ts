@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ownReachModel } from '../../src/core/validation.js';
+import { ownReachModel } from '../../src/core/spec-validator.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { setProjectRoot } from '../../src/utils/fs.js';
 import { defineRuleFixture, materializeFixtureProject, runRuleFixture, type FixtureTree } from '../rules-matrix/harness.js';

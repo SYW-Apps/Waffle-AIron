@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as admin from '../../src/server/admin.js';
-import * as gitbacking from '../../src/server/gitbacking.js';
+import * as gitbacking from '../../src/server/git-backing-orchestrator.js';
 import { start, stop, sweep } from '../../src/server/backup-schedule.js';
 import type { HostConfig } from '../../src/server/types.js';
 

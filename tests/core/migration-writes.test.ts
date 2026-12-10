@@ -5,7 +5,7 @@ import { setProjectRoot, runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import { declareMember, rewriteReferences } from '../../src/core/provision.js';
-import { renamePin, unpin } from '../../src/core/externals.js';
+import { renamePin, unpin } from '../../src/core/surfaces.js';
 import { projectIdentity } from '../../src/models/project.js';
 import { readYamlFile } from '../../src/utils/yaml.js';
 import { buildContractFamily, type ContractFamily } from '../helpers/reference-family.js';
