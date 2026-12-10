@@ -15,12 +15,9 @@ import {
   signOut,
   signOutEverywhere,
   getCurrentContext,
-  getGraph,
-  getProjectCanvas,
-  getWebProjectCanvasModel,
-  serveApp,
-  serveLegacyApp,
-} from '../../src/server/web.js';
+} from '../../src/server/web-session.js';
+import { getGraph, getProjectCanvas, getWebProjectCanvasModel } from '../../src/server/web-graph.js';
+import { serveApp, serveLegacyApp } from '../../src/server/web.js';
 import { allow, seedUnit } from './helpers.js';
 import { ensureInstanceIdentity } from '../../src/server/instance.js';
 import { signSsoState, verifySsoState, authenticate } from '../../src/server/auth.js';

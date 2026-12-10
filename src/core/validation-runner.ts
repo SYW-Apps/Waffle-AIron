@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// validation_thread + validation_runner (sdd_validator).
+// validation_thread (sdd_validator). validation_runner lives in ./validation-gate-runner.ts.
 //
 // The gates take tens of seconds cold. A serving process hands them to ONE
 // worker thread instead of running them on its own: the worker loads the
@@ -11,7 +11,7 @@ import * as path from 'path';
 import { existsSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
-import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
+import { runWithProjectRoot } from '../utils/fs.js';
 import * as validationMemo from './validation-memo.js';
 import type { ValidationOptions, ValidationResult } from './validation.js';
 
@@ -168,40 +168,6 @@ export async function stopThread(): Promise<void> {
   worker = null;
   settleAll(new Error('the validation thread was stopped'));
   if (w) await w.terminate();
-}
-
-// ---------------------------------------------------------------------------
-// validation_runner
-// ---------------------------------------------------------------------------
-const inFlight = new Map<string, Promise<ValidationResult>>();
-
-function stable(value: unknown): string {
-  return JSON.stringify(value, (_k, v) =>
-    v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : v);
-}
-
-/** validation_runner.run — the gate for the bound project from the validation thread. */
-export function run(gate: ValidationGate, options?: ValidationOptions): Promise<ValidationResult> {
-  if (options?.extensions) {
-    return Promise.reject(new Error('options with loaded extensions cannot run off the thread'));
-  }
-  const root = path.resolve(getProjectRoot());
-  const key = `${root}\u0000${gate}\u0000${stable(options ?? null)}`;
-  const shared = inFlight.get(key);
-  if (shared) return shared;
-  const started = runOnThread({ root, gate, ...(options ? { options } : {}) });
-  const held = started.finally(() => {
-    if (inFlight.get(key) === held) inFlight.delete(key);
-  });
-  inFlight.set(key, held);
-  return held;
-}
-
-/** validation_runner.stop — stop the validation thread. */
-export async function stop(): Promise<void> {
-  await stopThread();
 }
 
 // ---------------------------------------------------------------------------

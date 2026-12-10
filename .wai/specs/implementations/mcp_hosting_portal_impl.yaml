@@ -41,6 +41,7 @@ methods:
         type: return
         outcome: McpServer
   - name: advertiseHostedTools
+    sourcePath: src/mcp/hosting-portal.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -61,6 +62,7 @@ methods:
         description: Done; the tool list now carries what this server can advertise
         type: return
         outcome: advertised
+    symbol: advertiseHostedTools
   - name: serveStdio
     narrative:
       - stepNumber: 1
@@ -109,4 +111,4 @@ lint:
         verbs it installs are reached as mcp_portal's own entries.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-10-31T23:30:46.509Z'
+updatedAt: '2026-12-10T18:39:53.897Z'

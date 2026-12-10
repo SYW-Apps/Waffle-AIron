@@ -23,6 +23,7 @@ dependsOn:
   - spec_validator
   - rule_repository
   - validator_core_adapter
+  - validation_memo
 status: complete
 createdAt: '2026-09-29T15:52:45.933Z'
-updatedAt: '2026-09-29T16:41:33.397Z'
+updatedAt: '2026-12-10T21:38:39.816Z'

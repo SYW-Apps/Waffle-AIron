@@ -12,7 +12,6 @@ import {
   type MemberStorage,
   type PartOf,
   type ProjectConfig,
-  type PracticeSelection,
   type PackSelection,
   type ProjectProfileSelection,
   type ExternalDeclaration,
@@ -120,10 +119,10 @@ import {
 } from './diagram.js';
 // The export index is an owned face of this Repository: the facade forwards
 // its two reads 1:1 (spec_loader resolveSubsystemExports / resolveProjectExports).
-import { resolveProjectExportTable, resolveSubsystemExportTable, exportUsageOf, pinnedUsageOf } from './exports.js';
+import { resolveProjectExportTable, resolveSubsystemExportTable, exportUsageOf, pinnedUsageOf, followProducerRenames } from './export-index.js';
 // The pure export resolver the scan resolves every project's tables through,
 // before it binds any `alias::name` against them.
-import { followProducerRenames, resolveProjectTable, resolveSubsystemTables } from './exports.js';
+import { resolveProjectTable, resolveSubsystemTables } from './exports.js';
 import type { ExportUsage, ExportUse, ResolvedExport, ResolvedExportTable } from '../models/exports.js';
 import {
   keyIn,
@@ -9476,40 +9475,6 @@ export function familyMembers(): FamilyMember[] {
 // config Repository, the only way into .wai/project.yaml. The core portal
 // routes every published configuration write through here.
 // ---------------------------------------------------------------------------
-
-/**
- * icore_orchestrator.practiceSelection — the bound project's practice selection
- * with practices.family filled from the projects above it (each one's
- * practices.use, outermost first) when it is a member of a family. The walk
- * stays within the request's reach: a binding that denies parent reach walks
- * nothing, and the walk never climbs above the request's top root. Only the
- * composers of practice guidance read it; the owner's gate reads the
- * project's own file. Null when the project has no configuration.
- */
-export function practiceSelection(): PracticeSelection | null {
-  const own = projectConfigRepository.load();
-  if (!own) return null;
-  const selection: PracticeSelection = own.practices ?? {};
-  const reach = getRequestParentReach();
-  if (reach && !reach.parentReach) return selection;
-  let inherited: string[] = [];
-  let found = false;
-  let root = getProjectRoot();
-  for (let hops = 0; hops < 32; hops++) {
-    const parent = findChainingParent(root, reach?.topRoot);
-    if (!parent) break;
-    found = true;
-    let held: ProjectConfig | null = null;
-    try {
-      held = projectConfigRepositoryAt(parent.parentRoot).load();
-    } catch {
-      held = null; // a parent whose configuration cannot be read passes nothing down
-    }
-    inherited = [...(held?.practices?.use ?? []), ...inherited];
-    root = parent.parentRoot;
-  }
-  return found ? { ...selection, family: inherited } : selection;
-}
 
 /** Write a fresh configuration for a project that has none; refuses when one exists. */
 export function createProjectConfig(config: ProjectConfig): void {

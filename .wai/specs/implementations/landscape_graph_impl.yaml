@@ -6,7 +6,7 @@ description: >-
   authorization, no project-root or private-spec access — every input is supplied by the
   orchestrator.
 contract: ilandscape_graph
-sourcePath: src/server/landscape.ts
+sourcePath: src/server/landscape-graph.ts
 methods:
   - name: build
     narrative:
@@ -85,4 +85,4 @@ methods:
     symbol: buildLandscapeGraph
 status: complete
 createdAt: '2026-07-09T22:08:53.561Z'
-updatedAt: '2026-12-07T18:27:37.984Z'
+updatedAt: '2026-12-10T18:26:50.224Z'

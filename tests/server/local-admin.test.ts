@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as localAdmin from '../../src/server/local-admin.js';
 import * as cliHostAdapter from '../../src/commands/adapters/host.js';
+import * as localDevRegistration from '../../src/server/local-dev-registration.js';
 import * as admin from '../../src/server/admin.js';
 import * as hostedProducers from '../../src/server/hosted-producers.js';
 import * as packs from '../../src/server/packs.js';
@@ -30,6 +31,7 @@ import { listSecretKeys, resolveSecret } from '../../src/utils/secrets.js';
 
 const OWNERS: Record<string, Record<string, unknown>> = {
   admin,
+  localDevRegistration,
   hostedProducers,
   packs,
   permissionadmin,
@@ -57,7 +59,7 @@ const PORTAL_SOURCES: Record<string, string> = {
   commitProject: 'admin',
   getGitBinding: 'admin',
   configureGitSync: 'admin',
-  registerLocalDevProject: 'admin',
+  registerLocalDevProject: 'localDevRegistration',
   LockValidationError: 'errors',
   listGlobalPacks: 'packs',
   installGlobalPack: 'packs',

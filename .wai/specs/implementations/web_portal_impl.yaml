@@ -15,10 +15,27 @@ methods:
   - name: serveApp
     narrative:
       - stepNumber: 1
+        description: Ask the web graph orchestrator for the built app document (the React single-page bundle)
+        type: call
+        targetComponent: web_graph_orchestrator
+        targetMethod: appDocument
+      - stepNumber: 2
+        description: Is the bundle carried by this build?
+        type: branch
+        condition: the app document was found
+        onFalseStep: 4
+      - stepNumber: 3
         description: >-
-          Return the bundled unified web UI client app shell / static asset for the requested path;
-          the app then drives every feature by calling existing endpoints with the session cookie
-        type: local
+          Return it: the app is route-agnostic and renders the view for the requested path, driving
+          every feature through the existing endpoints with the session cookie
+        type: return
+        outcome: the app document
+      - stepNumber: 4
+        description: >-
+          Return the legacy hand-written shell for the path, so the UI is never broken while the
+          bundle is absent
+        type: return
+        outcome: the legacy app shell
   - name: startSignIn
     narrative:
       - stepNumber: 1
@@ -1129,4 +1146,4 @@ methods:
         targetMethod: setApprovalDefault
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-07T18:29:19.462Z'
+updatedAt: '2026-12-10T21:43:06.271Z'

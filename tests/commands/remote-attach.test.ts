@@ -19,10 +19,8 @@ import {
   validateAttached,
   statusAttached,
   lockAttached,
-  runRemote,
-  runLogin,
-  runLogout,
 } from '../../src/commands/remote.js';
+import { runRemote, runLogin, runLogout } from '../../src/commands/remote-run.js';
 import { readBinding } from '../../src/commands/remotebinding.js';
 import { detectHostedMcpSource } from '../../src/commands/mcp.js';
 import { allow, mintUserToken, createPlacedProject } from '../server/helpers.js';

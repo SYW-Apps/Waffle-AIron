@@ -4465,6 +4465,7 @@ methods:
         type: return
         outcome: ParamDerivationReport
   - name: practiceSelection
+    sourcePath: src/core/practice-selection.ts
     narrative:
       - stepNumber: 1
         description: Read the bound project's own configuration through the Repository
@@ -4628,4 +4629,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T20:59:18.386Z'
+updatedAt: '2026-12-10T21:38:31.216Z'

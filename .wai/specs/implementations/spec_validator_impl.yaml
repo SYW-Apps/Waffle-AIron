@@ -4,7 +4,7 @@ description: >-
   The validation workflow in src/core/validation.ts; its write-gate half,
   validateComponentCandidate, lives in src/core/rules/candidate.ts.
 contract: ispec_validator
-sourcePath: src/core/validation.ts
+sourcePath: src/core/spec-validator.ts
 simPath: tests/core/validation.test.ts
 methods:
   - name: validateRegistry
@@ -888,7 +888,7 @@ methods:
         type: return
         outcome: CandidateVerdict
   - name: resolvedPacks
-    sourcePath: src/core/validation.ts
+    sourcePath: src/core/spec-validator.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -934,4 +934,4 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T18:07:44.457Z'
+updatedAt: '2026-12-10T18:29:03.011Z'

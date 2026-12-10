@@ -4,10 +4,11 @@ description: >-
   Keys each run by root, gate and options; an identical request while one is in flight shares it. A
   thread that exits is replaced on the next job.
 contract: ivalidation_runner
-sourcePath: src/core/validation-runner.ts
+sourcePath: src/core/validation-gate-runner.ts
 simPath: tests/core/validation-runner.test.ts
 methods:
   - name: run
+    sourcePath: src/core/validation-gate-runner.ts
     narrative:
       - stepNumber: 1
         description: Do the options carry loaded extensions?
@@ -46,6 +47,7 @@ methods:
         outcome: the gate's result
     symbol: run
   - name: stop
+    sourcePath: src/core/validation-gate-runner.ts
     narrative:
       - stepNumber: 1
         description: Stop the validation thread
@@ -59,4 +61,4 @@ methods:
     symbol: stop
 status: complete
 createdAt: '2026-11-11T23:26:23.500Z'
-updatedAt: '2026-11-12T00:30:50.668Z'
+updatedAt: '2026-12-10T18:41:05.328Z'

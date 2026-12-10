@@ -535,11 +535,11 @@ describe('the approval, published on core_portal', () => {
   });
 
   it('is how the VALIDATOR reaches it too — sdd_validator does not import the module', () => {
-    // The third instance of the same crossing: validation.ts took
+    // The third instance of the same crossing: the spec validator took
     // settledSpecPaths straight out of ./approval.js, which is sdd_validator
     // reaching into an sdd_core module rather than through the Portal. Same
     // assertion a type-check cannot make - both spellings compile.
-    const source = fs.readFileSync(path.join(REPO_ROOT, 'src/core/validation.ts'), 'utf8');
+    const source = fs.readFileSync(path.join(REPO_ROOT, 'src/core/spec-validator.ts'), 'utf8');
     expect(source).not.toContain("import { settledSpecPaths } from './approval.js'");
     // Through the validator's own client adapter, which re-exports the core
     // portal's forward by identity.

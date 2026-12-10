@@ -37,8 +37,6 @@ import { ExternalSystemSchema, type ExternalSystem } from '../models/external-sy
 import type { SpecDeletion, SpecRestatement, SpecWriteReceipt } from '../core/authoring.js';
 import type { CallersToReview, ProjectSystemRead, SpecChange, SpecChangeReport } from '../core/specs.js';
 import * as pathsModule from '../config/paths.js';
-import { summarize } from '../models/execution.js';
-import type { AgentBrief } from '../models/agent.js';
 import type { ParamDerivationReport } from '../core/param-derivation.js';
 // The server's client adapters, one module per provider subsystem. Every name
 // this server takes from another subsystem lands on one of these modules, which
@@ -74,14 +72,12 @@ import {
   loadProjectConfig,
   practiceSelection,
   loadProjectExtensions,
-  recordAgentReview,
   lockReadiness,
   changedSinceReview,
   fieldLines,
   getStatusReport,
   approvalVerdict,
   composeAgentBrief,
-  resolveAgentTopology,
   loadRegistry,
   resolveDomains,
   loadProjectVariants,
@@ -114,8 +110,10 @@ import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, rev
 import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
-import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, listRules, computeApprovalId } from './adapters/validator.js';
-import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
+import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork } from './adapters/validator.js';
+import { advertiseHostedTools } from './hosting-portal.js';
+import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
+import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
@@ -305,27 +303,6 @@ function json(value: unknown): CallToolResult {
 }
 
 /**
- * THE one rendering of a tool refusal: a single `Error: ` prefix, whatever the
- * handler caught. `String(e)` of an Error already reads "Error: …", and a
- * refusal wrapped by a layer below may carry its own, so every leading
- * "Error:" is folded into the one this adds — here, once, rather than tool by
- * tool, which is how the doubled prefix survived a fix on the create tools.
- */
-function errText(message: string): CallToolResult {
-  return { content: [{ type: 'text', text: `Error: ${message.replace(/^(?:\s*Error:\s*)+/, '')}` }], isError: true };
-}
-
-/**
- * A thrown refusal answered as its own sentence. The authoring seam's refusals
- * (a missing parent, a status a restatement would lower, an unresolved label)
- * are written to be read as they stand, so they are not wrapped a second time
- * in the error's own "Error:" prefix.
- */
-function errMessage(e: unknown): CallToolResult {
-  return errText(e instanceof Error ? e.message : String(e));
-}
-
-/**
  * The refusal of a write naming a spec the bound project does not hold, in the
  * authoring seam's one sentence: its boundary answers another project's spec
  * (a member's, an external's, or a bare id only a member holds) as living in
@@ -381,11 +358,6 @@ const TYPE_REF_GRAMMAR = (what: string): string =>
 // carries no report to structure, and inventing an empty one would be the very
 // "nothing happened, reported as something" this surface exists to end.
 // ---------------------------------------------------------------------------
-
-/** A result carrying both channels: the sentence, and the same outcome as data. */
-function structured(content: string, data: object): CallToolResult {
-  return { content: [{ type: 'text', text: content }], structuredContent: data as Record<string, unknown> };
-}
 
 /**
  * A family-migration tool's answer (mcp_portal's seven migration tools, each a
@@ -2171,201 +2143,6 @@ const statusInput = z.enum(STATUS_VALUES).optional().describe(
 // cross-subsystem hop into the sdd_skills portal.
 // ---------------------------------------------------------------------------
 
-const SKILL_RESOURCE_MIME = 'text/markdown';
-
-/** What the SDK hands a tool handler beside its arguments: the cancel signal, the call's metadata and the way to notify the client. */
-interface ToolExtra {
-  signal?: AbortSignal;
-  _meta?: { progressToken?: string | number };
-  sendNotification?: (notification: { method: string; params?: Record<string, unknown> }) => Promise<void>;
-}
-
-/** How a review wait polls and reports; the defaults are the tool's, a test passes shorter ones. */
-export interface ReviewWaitTiming {
-  /** Milliseconds between two reads of the request. */
-  pollMs: number;
-  /** Milliseconds between two progress notifications. */
-  progressMs: number;
-}
-
-/** The id of this server process's session: made once, sent with every agent review and lock so a review shows which session recorded it. */
-const SERVER_SESSION_ID = crypto.randomUUID();
-
-const REVIEW_WAIT_TIMING: ReviewWaitTiming = { pollMs: 2000, progressMs: 3 * 60 * 1000 };
-
-/** The identity of the design as it stands, spelled as the review and the lock compare it (`<algorithm>:<digest>`). */
-function currentApprovalId(): string {
-  const id = computeApprovalId();
-  return `${id.algorithm}:${id.digest}`;
-}
-
-/**
- * mcp_orchestrator.awaitReview: wait until the design as it stands may be locked.
- * The identity is recomputed on every poll, so an edit made while waiting makes an
- * earlier approval count for nothing. While not ready, read every `pollMs`; every
- * `progressMs` send a progress notification on the call's progress token (when the
- * client sent one) so a long wait is never cut off as idle. `timeoutSeconds` 0
- * reads the readiness once.
- */
-export async function awaitReview(
-  timeoutSeconds: number,
-  session: string = SERVER_SESSION_ID,
-  extra: ToolExtra = {},
-  timing: ReviewWaitTiming = REVIEW_WAIT_TIMING,
-): Promise<CallToolResult> {
-  try {
-    const started = Date.now();
-    let lastProgress = started;
-    let readiness = lockReadiness(currentApprovalId(), session);
-    while (!readiness.ready && Date.now() - started < timeoutSeconds * 1000 && !extra.signal?.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
-      readiness = lockReadiness(currentApprovalId(), session);
-      const token = extra._meta?.progressToken;
-      if (!readiness.ready && token !== undefined && extra.sendNotification && Date.now() - lastProgress >= timing.progressMs) {
-        lastProgress = Date.now();
-        try {
-          await extra.sendNotification({
-            method: 'notifications/progress',
-            params: { progressToken: token, progress: Math.round((lastProgress - started) / 1000), message: 'Still waiting for the design to be approved' },
-          });
-        } catch { /* a notification that cannot be sent never ends the wait */ }
-      }
-    }
-    if (readiness.ready) {
-      return structured('The design as it stands is approved: call sdd_lock now.', readiness);
-    }
-    const lines = [`The design is not ready to lock${timeoutSeconds > 0 ? ` (waited ${timeoutSeconds} seconds)` : ''}:`, ...readiness.missing.map((m) => `- ${m}`), 'Call sdd_await_review again to keep waiting.'];
-    return structured(lines.join('\n'), readiness);
-  } catch (e) {
-    return errMessage(e);
-  }
-}
-
-/**
- * mcp_orchestrator.review: validate as the lock will (design half only), then record
- * this session's verdict and findings as the agent review of the design as it stands.
- */
-export function reviewDesign(client: string, session: string, verdict: 'approved' | 'changes', findings?: string[]): CallToolResult {
-  try {
-    // Step 1: validate as the lock will.
-    const config = loadProjectConfig();
-    if (!config) throw new ProjectNotInitializedError();
-    const result = validateFamily({ rules: config.rules, projectType: config.projectType, treatAllAsComplete: true });
-    // Steps 2-4: the design half — a finding of a rule that judges code never refuses a review, as it never refuses the lock.
-    const codeCodes = new Set(listRules().filter((r) => r.judges === 'code').flatMap((r) => r.codes.map((c) => c.code)));
-    const errors = result.issues.filter((i) => !codeCodes.has(i.code) && i.severity === 'error');
-    if (errors.length > 0) {
-      const listed = errors.map((i) => `- [${i.code}] ${i.message}`).join('\n');
-      return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
-    }
-    // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, verdict, findings);
-    // Step 7: the answer.
-    return structured(
-      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the findings.`,
-      review,
-    );
-  } catch (e) {
-    return errMessage(e);
-  }
-}
-
-/**
- * mcp_orchestrator.lock: read whether the approval settings are satisfied for the
- * design as it stands, and when they are, run the CLI's own lock unattended.
- */
-export function lockDesign(client: string, session: string, run?: LockRunner): CallToolResult {
-  try {
-    // Steps 1-2.
-    const readiness = lockReadiness(currentApprovalId(), session);
-    // Steps 3-4: not ready answers what is missing and runs nothing.
-    if (!readiness.ready) {
-      const answer: AgentLockResult = { locked: false, approver: null, ratified: false, missing: readiness.missing, output: '' };
-      return structured(`Not locked: the design is not approved yet.\n${readiness.missing.map((m) => `- ${m}`).join('\n')}`, answer);
-    }
-    // Steps 5-6.
-    const answer = runAgentLock(client, session, run ? { run } : {});
-    const head = answer.locked
-      ? `Locked${answer.approver ? ` (approver ${answer.approver.id}${answer.ratified ? '' : ', unratified: a human still locks the same design'})` : ''}. Commit .wai/lock.json with the change.`
-      : 'Not locked: the lock refused.';
-    return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
-  } catch (e) {
-    return errMessage(e);
-  }
-}
-
-/** Resolve an MCP resource URI (wairon-skill://<id>) back to its skill id. */
-function skillIdFromResourceUri(uri: string): string {
-  try {
-    const u = new URL(uri);
-    return u.host || u.pathname.replace(/^\/+/, '') || uri;
-  } catch {
-    return uri;
-  }
-}
-
-// ── Live agent-brief resources (wairon-agent://) ────────────────────────────
-
-const AGENT_BRIEF_SCHEME = 'wairon-agent://';
-
-/**
- * One wairon-agent:// descriptor per record in the CURRENT topology, via the
- * core client adapter (statically imported like the other core hops — it reads
- * the request-scoped project root at call time, and a lazy require does not
- * resolve under the test runner). Recomputed on every list call (live, no
- * cache), so a re-lock is visible on the next list. A root with no resolvable
- * project contributes no entries: the skill surface stays listable regardless.
- */
-function listAgentBriefResources(): { uri: string; name: string; description: string; mimeType: string }[] {
-  try {
-    return resolveAgentTopology().map((a) => ({
-      uri: `${AGENT_BRIEF_SCHEME}${a.id}`,
-      name: a.name,
-      description: a.description,
-      mimeType: SKILL_RESOURCE_MIME,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-/** Render an AgentBrief as the wairon-agent:// resource's markdown content. */
-function renderAgentBriefMarkdown(brief: AgentBrief): string {
-  const lines = [
-    `# Agent brief: ${brief.agentId}`,
-    '',
-    `- **Name**: ${brief.name}`,
-    `- **Template**: ${brief.template}`,
-    ...(brief.domainRoot ? [`- **Domain root**: ${brief.domainRoot}`] : []),
-    `- **Owned paths**: ${brief.ownedPaths.join(', ')}`,
-    ...(brief.codeFence?.length ? [`- **Code write fence**: ${brief.codeFence.join(', ')}`] : []),
-    ...(brief.sharedPaths?.length ? [`- **Shared paths**: ${brief.sharedPaths.join(', ')}`] : []),
-    ...(brief.readPaths?.length ? [`- **Read paths**: ${brief.readPaths.join(', ')}`] : []),
-    '',
-    '## Instructions',
-    '',
-    brief.instructions,
-  ];
-  // Variant guidance is normally folded into the rendered instructions by the
-  // template; carry it as its own section only when the template did not.
-  if (brief.variantGuidance && !brief.instructions.includes(brief.variantGuidance)) {
-    lines.push('', '## Variant guidance', '', brief.variantGuidance);
-  }
-  // Present only when the project opted into a budget tier. Advisory: the
-  // caller spawning from this brief is what actually applies it.
-  if (brief.budget && brief.profile) {
-    lines.push(
-      '',
-      '## Execution budget',
-      '',
-      ...summarize(brief.budget, brief.profile),
-      '',
-      'Advisory — apply these when spawning. Map the capability tier onto your host tool\'s models; a tool that cannot express a field should ignore it rather than approximate it.',
-    );
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 /**
  * Register the resources/list + resources/read endpoints on the SDK server so
  * both the stdio server and the hosted per-project scoped server (which reuse
@@ -2389,51 +2166,11 @@ function registerSkillResources(server: McpServer, listChanged: boolean): void {
 }
 
 /**
- * mcp_orchestrator.listResources — everything the server publishes as a
- * read-only resource: the built-in SDD skills, then one live agent-brief
- * resource per agent in the current topology.
- */
-function listPublishedResources(): { uri: string; name: string; description: string; mimeType: string }[] {
-  return [
-    ...listResources().map((d) => ({
-      uri: d.resourceUri,
-      name: d.name,
-      description: d.description,
-      mimeType: SKILL_RESOURCE_MIME,
-    })),
-    ...listAgentBriefResources(),
-  ];
-}
-
-/**
  * mcp_portal.readResource — the MCP resources/read request for one resource id,
  * answered by the resource workflow. The SDK request handler above calls it.
  */
 function serveResourceRead(resourceId: string): string {
   return readPublishedResource(resourceId);
-}
-
-/**
- * Read one published resource by its URI, routing on the scheme: a
- * wairon-agent:// id composes that agent's live brief as markdown; anything
- * else is a skill resource. Either failure surfaces as an MCP InvalidParams
- * error carrying the underlying message (an unknown agent names the known ids).
- */
-function readPublishedResource(resourceId: string): string {
-  if (resourceId.startsWith(AGENT_BRIEF_SCHEME)) {
-    try {
-      return renderAgentBriefMarkdown(composeAgentBrief(resourceId.slice(AGENT_BRIEF_SCHEME.length)));
-    } catch (e) {
-      // UnknownAgentError names the known ids — surface that message as-is.
-      throw new McpError(ErrorCode.InvalidParams, e instanceof Error ? e.message : String(e));
-    }
-  }
-  try {
-    return readResource(skillIdFromResourceUri(resourceId));
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    throw new McpError(ErrorCode.InvalidParams, message);
-  }
 }
 
 /**
@@ -4951,122 +4688,9 @@ function mountMcpPortal(server: McpServer, options: McpServerOptions): McpServer
   registerSkillPrompts(server, !options.hostedTools);
 
   // ── Hosted data-plane tool ADVERTISEMENT (discovery only) ─────────────────
-  advertiseHostedTools(server, options);
+  advertiseHostedTools(server, options, reg);
 
   return server;
-}
-
-// ---------------------------------------------------------------------------
-// mcp_hosting_portal.advertiseHostedTools — ONE method for the seventeen sdd_host_* and
-// sdd_landscape_* entries, because publishing a discovery list is one job.
-// Execution is intercepted upstream by the hosting request orchestrator, which
-// owns their contracts; these registrations exist so an MCP client can FIND the
-// tools, and the stub handler only fires outside a hosted request, where they
-// are unsupported by design. The local stdio server advertises none of them.
-// ---------------------------------------------------------------------------
-function advertiseHostedTools(server: McpServer, options: McpServerOptions): void {
-  if (options.hostedTools) {
-    const hostedStub = (): CallToolResult =>
-      errText('This hosted tool is dispatched by the hosting data plane before reaching the MCP server; it is unavailable outside a hosted request.');
-
-    reg<Record<string, never>>(server, 'sdd_host_lock_project', {
-      description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). A lock is the project\'s approval: it executes directly when your approval:decide over the project is yes and returns the completed outcome; when you may write the project but not approve it, a pending approval request is created instead for someone holding approval:decide (await it with sdd_host_await_approval).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ id: string; ownerUnitId: string }>(server, 'sdd_host_initialize_project', {
-      description: 'Hosted project lifecycle (execute-primary): initialize a new hosted project into its REQUIRED owner organization unit (with an optional profile selection). Executes directly when your resolved permission is yes; when it is approval, a pending approval request is created instead.',
-      inputSchema: {
-        id: z.string().describe('Requested project id'),
-        displayName: z.string().optional().describe("Human-readable project name, written as `name` into the new project's .wai/project.yaml"),
-        description: z.string().optional().describe("Short project description, written into the new project's .wai/project.yaml"),
-        ownerUnitId: z.string().describe('REQUIRED organization unit that owns the new project (every project is placed at creation)'),
-      },
-    }, hostedStub);
-    reg<{ requestId: string }>(server, 'sdd_host_get_approval_status', {
-      description: 'Hosted project lifecycle: read the status of one of your approval requests.',
-      inputSchema: { requestId: z.string() },
-    }, hostedStub);
-    reg<{ requestId: string; timeoutSeconds?: number }>(server, 'sdd_host_await_approval', {
-      description: 'Hosted project lifecycle: long-poll one of YOUR approval requests until it is decided (approved requests auto-execute, so an approval resolves as completed) or the timeout elapses. Returns the request in its current state.',
-      inputSchema: {
-        requestId: z.string(),
-        timeoutSeconds: z.number().optional().describe('How long to wait server-side (clamped; 0 returns the current state immediately)'),
-      },
-    }, hostedStub);
-    reg<{ requestId: string; reason?: string }>(server, 'sdd_host_withdraw_request', {
-      description: 'Hosted project lifecycle: WITHDRAW one of YOUR approval requests while it is still pending (for example a lock requested about a tree you then changed). The request becomes cancelled and is never decided or executed; only its requester may withdraw it, and a request already decided, completed or expired is refused. Ask again for a fresh one.',
-      inputSchema: {
-        requestId: z.string(),
-        reason: z.string().optional().describe('Why you withdraw it; recorded on the cancelled request'),
-      },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_landscape_list_reachable_projects', {
-      description: 'Hosted landscape: the projects reachable from the BOUND project through ACTIVE cross-project relations (directional, relations-only), each with the relation ids/kinds and target public interface ids.',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ projectId: string }>(server, 'sdd_landscape_list_reachable_project_interfaces', {
-      description: 'Hosted landscape: redacted, audience-filtered public interface summaries of one reachable target project (Forbidden outside the reachable set; private by default).',
-      inputSchema: { projectId: z.string().describe('The reachable target project id') },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_landscape_list_visible_surfaces', {
-      description: 'Hosted landscape: the visibility-resolved discovery catalog for the BOUND project — every target the organization unit graph exposes to it (open-within-tenant, closed groups hidden, exposeTo grants honored), with audience distance and audience-filtered summaries. No relation required.',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ projectId: string }>(server, 'sdd_landscape_get_project_surface', {
-      description: 'Hosted landscape: fetch a visible target project\'s CONTRACT-GRADE surface snapshot (full method contracts, dispatch tables, type closure) at your audience-distance ceiling, origin "exchanged" — save it under .wai/surfaces/ (wairon surface import) so your adapters validate against the declared contract.',
-      inputSchema: { projectId: z.string().describe('The visible target project id') },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_pack_list', {
-      description: 'Hosted project ops: list the BOUND project\'s registered extension packs (requires project:read over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ name: string; content: string }>(server, 'sdd_host_pack_install', {
-      description: 'Hosted project ops: install a DECLARATIVE extension pack (profiles + language/platform tables — never rule/code packs) into the BOUND project (requires project:admin over it).',
-      inputSchema: {
-        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen)'),
-        content: z.string().describe('The declarative pack YAML content'),
-      },
-    }, hostedStub);
-    reg<{ name: string; content?: string }>(server, 'sdd_host_pack_impact', {
-      description: "Hosted project ops: measure, writing nothing, what installing a DECLARATIVE pack (content given) or adopting the server-global pack of that name (content omitted) would change on the BOUND project — the pack's doctrine against wairon's defaults (rules loosened, raised, turned off or added; profiles and concepts added, redefined or removed), which of its profiles would govern, and the findings that change. Show it to your human before sdd_host_pack_install, which applies without it. Nothing in it is a finding: packs exist to adjust wairon's checks. Requires project:read over the project.",
-      inputSchema: {
-        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen); the server-global pack to adopt when content is omitted'),
-        content: z.string().optional().describe('The declarative pack YAML an install would upload; omitted, the server-global pack an adoption would vendor'),
-      },
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_policy_evaluate', {
-      description: 'Hosted project ops: evaluate the BOUND project\'s packs and profile selection against the instance pack policy — compliance without side effects (requires project:write over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<Record<string, never>>(server, 'sdd_host_policy_reconcile', {
-      description: 'Hosted project ops: reconcile the BOUND project against the instance pack policy — under auto_reconcile enforcement the missing required/default declarative packs are applied (requires project:write over it).',
-      inputSchema: {},
-    }, hostedStub);
-    reg<{ target: string }>(server, 'sdd_host_produce', {
-      description: 'Hosted project ops: run a configured producer projection (Notion/Miro) of the BOUND project to the named target (requires project:admin over it).',
-      inputSchema: { target: z.string().describe('The configured producer target (e.g. notion, miro)') },
-    }, hostedStub);
-    reg<{ subsystem?: string; message?: string }>(server, 'sdd_host_commit_project', {
-      description: 'Hosted project ops: publish a DELIBERATE, .wai/-scoped commit+push of the BOUND project\'s specs to its bound repository (commit = local save, push = the actual backup; a clean scope publishes nothing). The data plane binds ONE project, so there is no project argument. Requires project:write over it.',
-      inputSchema: {
-        subsystem: z.string().optional().describe('Narrow staging to .wai/specs/<subsystem>/ (a convenience — git history stays per-repo)'),
-        message: z.string().optional().describe('Commit message; defaults to a timestamped wairon message'),
-      },
-    }, hostedStub);
-    reg<{ allowPartial?: boolean }>(server, 'sdd_host_export_tree', {
-      description: 'Hosted spec-tree transfer: pack the BOUND project\'s WHOLE spec tree — its own .wai plus every chained subproject — into a .waitree archive, returned as base64 with its roots, file count and state id. The migration counterpart of an import: use it to take a hosted project local, or to move it to another instance. Requires project:read over the project. Bounded by the data-plane body cap; a very large tree exports through the web download route instead. Refuses when a chained mount cannot be packed (escaping, missing, cyclic, too deep, or holding no .wai), naming every one and why, unless allowPartial is set — then the archive is built anyway and the result lists what was skipped.',
-      inputSchema: {
-        allowPartial: z.boolean().optional().describe('Build the archive even when some members cannot be packed, listing them as skipped; default false (refuse and name them)'),
-      },
-    }, hostedStub);
-    reg<{ archiveBase64: string; replaceExisting?: boolean }>(server, 'sdd_host_import_tree', {
-      description: 'Hosted spec-tree transfer: REPLACE the BOUND project\'s spec tree from a base64 .waitree archive. Requires project:admin over the project (strictly above project:write — this replaces the whole design, not one spec). Refuses an occupied destination unless replaceExisting is set, always refuses executable entries (rule/code packs install only through the trusted filesystem), and moves the previous tree aside to a backup whose path is returned.',
-      inputSchema: {
-        archiveBase64: z.string().describe('The .waitree archive bytes, base64-encoded'),
-        replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
-      },
-    }, hostedStub);
-  }
 }
 
 // ---------------------------------------------------------------------------

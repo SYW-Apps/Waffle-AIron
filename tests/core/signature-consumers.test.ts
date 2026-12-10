@@ -11,7 +11,7 @@ import {
   saveSystemSpec,
   saveTypeSpec,
 } from '../../src/core/specs.js';
-import { projectOwnSurface } from '../../src/core/surfaces.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import { fromOpenApi, toOpenApiSet } from '../../src/core/openapi.js';
 import { buildCanvasModel } from '../../src/core/canvas.js';
 import { project } from '../../src/producers/projection.js';

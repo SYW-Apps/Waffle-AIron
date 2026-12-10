@@ -2,11 +2,12 @@ id: instance_version_store_impl
 name: Data Dir Version Store Implementation
 description: 'src/server/upgrade.ts: version.json in the data directory, `{ "major": n }`.'
 contract: iinstance_version_store
-sourcePath: src/server/upgrade.ts
+sourcePath: src/server/instance-version-store.ts
 injectedParams:
   - dataDir
 methods:
   - name: read
+    sourcePath: src/server/instance-version-store.ts
     narrative: []
     intent: >-
       Read version.json and answer its integer major. No file answers nothing; a file that does not
@@ -14,6 +15,7 @@ methods:
       major wrote the data.
     symbol: readVersion
   - name: write
+    sourcePath: src/server/instance-version-store.ts
     narrative: []
     intent: 'Write `{ "major": n }` to a temporary file beside it and rename it over version.json.'
     symbol: writeVersion
@@ -21,4 +23,4 @@ previousIds:
   - data_dir_version_store_impl
 status: draft
 createdAt: '2026-10-18T14:27:46.095Z'
-updatedAt: '2026-12-07T18:27:36.220Z'
+updatedAt: '2026-12-10T18:26:40.517Z'

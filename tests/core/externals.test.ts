@@ -8,8 +8,9 @@ import { invalidateSpecCache, scanAllSpecs, graph, exportUsage, listProjectRoots
 import { resolveDeclared } from '../../src/core/external-producers.js';
 import { externalsRepository, externalsFileAdapter } from '../../src/core/externals.js';
 import {
-  pinExternals, getExternalsStatus, listExternals, projectOwnSurface, UnknownExternalAliasError,
+  pinExternals, getExternalsStatus, listExternals, UnknownExternalAliasError,
 } from '../../src/core/surfaces.js';
+import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import { validateProject, type ValidationResult } from '../../src/core/validation.js';
 import { consumedContractInputs } from '../../src/core/specs.js';
 import { contentDigest, ownerOf, producerOf, declares, familyNode } from '../../src/models/index.js';

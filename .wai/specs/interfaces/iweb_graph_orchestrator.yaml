@@ -173,8 +173,17 @@ methods:
         The server's realtime change publication: each time it publishes a change of a project, the
         externals or the projects list to the open pages (the dev server's watcher, an applied MCP
         write, a successful web mutation), it first outdates the kept views
+  - name: appDocument
+    description: >-
+      The built web application document (the React single-page bundle the build embeds as
+      webapp.html), read from where the running build keeps it, or null when this build does not
+      carry it.
+    signature: 'appDocument(): string?'
+    returns: string?
+    params: []
+    effect: io
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-11T11:33:03.119Z'
-updatedAt: '2026-11-13T16:02:08.952Z'
+updatedAt: '2026-12-10T21:41:50.870Z'

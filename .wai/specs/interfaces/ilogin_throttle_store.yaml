@@ -1,0 +1,43 @@
+id: ilogin_throttle_store
+name: Login Throttle Store Interface
+description: Counts failed password sign-ins per username and answers whether one is locked out.
+component: login_throttle_store
+methods:
+  - name: lockedOut
+    description: >-
+      Whether the username is locked out at this time. A lockout that has lapsed is dropped, so the
+      next attempt starts a fresh count.
+    signature: 'lockedOut(user: string, now: int): bool'
+    returns: bool
+    params:
+      - name: user
+        type: string
+        description: The presented username.
+      - name: now
+        type: int
+        description: The time of the attempt, in milliseconds since the epoch.
+    effect: write
+  - name: recordFailure
+    description: Count one more consecutive failure for the username; the fifth starts a five-minute lockout.
+    signature: 'recordFailure(user: string, now: int): void'
+    returns: void
+    params:
+      - name: user
+        type: string
+        description: The presented username.
+      - name: now
+        type: int
+        description: The time of the attempt, in milliseconds since the epoch.
+    effect: write
+  - name: clear
+    description: Forget the username's failures after a successful sign-in.
+    signature: 'clear(user: string): void'
+    returns: void
+    params:
+      - name: user
+        type: string
+        description: The presented username.
+    effect: write
+status: complete
+createdAt: '2026-12-10T21:44:01.347Z'
+updatedAt: '2026-12-10T21:44:03.805Z'

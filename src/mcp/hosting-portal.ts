@@ -1,0 +1,130 @@
+// mcp_hosting_portal's hosted-tool advertisement: the discovery entries for the
+// sdd_host_* and sdd_landscape_* tools. The registration helper (the build-
+// freshness and standing guard every tool goes through) stays with the MCP server
+// supervisor in server.ts and is handed in, so this file imports none of it.
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import type { McpServerOptions } from './server.js';
+import { errText, type ToolExtra } from './server-shared.js';
+
+/** The server's guarded tool registration (server.ts reg), handed in by the caller. */
+export type RegisterTool = <Args extends Record<string, unknown>>(
+  server: McpServer,
+  name: string,
+  config: { description: string; inputSchema?: Record<string, z.ZodTypeAny>; outputSchema?: Record<string, z.ZodTypeAny> },
+  cb: (args: Args, extra: ToolExtra) => CallToolResult | Promise<CallToolResult>,
+) => void;
+
+// ---------------------------------------------------------------------------
+// mcp_hosting_portal.advertiseHostedTools — ONE method for the seventeen sdd_host_* and
+// sdd_landscape_* entries, because publishing a discovery list is one job.
+// Execution is intercepted upstream by the hosting request orchestrator, which
+// owns their contracts; these registrations exist so an MCP client can FIND the
+// tools, and the stub handler only fires outside a hosted request, where they
+// are unsupported by design. The local stdio server advertises none of them.
+// ---------------------------------------------------------------------------
+export function advertiseHostedTools(server: McpServer, options: McpServerOptions, reg: RegisterTool): void {
+  if (options.hostedTools) {
+    const hostedStub = (): CallToolResult =>
+      errText('This hosted tool is dispatched by the hosting data plane before reaching the MCP server; it is unavailable outside a hosted request.');
+
+    reg<Record<string, never>>(server, 'sdd_host_lock_project', {
+      description: 'Hosted project lifecycle (execute-primary): LOCK the bound project (validate-as-complete gate + commit-scoped lock record). A lock is the project\'s approval: it executes directly when your approval:decide over the project is yes and returns the completed outcome; when you may write the project but not approve it, a pending approval request is created instead for someone holding approval:decide (await it with sdd_host_await_approval).',
+      inputSchema: {},
+    }, hostedStub);
+    reg<{ id: string; ownerUnitId: string }>(server, 'sdd_host_initialize_project', {
+      description: 'Hosted project lifecycle (execute-primary): initialize a new hosted project into its REQUIRED owner organization unit (with an optional profile selection). Executes directly when your resolved permission is yes; when it is approval, a pending approval request is created instead.',
+      inputSchema: {
+        id: z.string().describe('Requested project id'),
+        displayName: z.string().optional().describe("Human-readable project name, written as `name` into the new project's .wai/project.yaml"),
+        description: z.string().optional().describe("Short project description, written into the new project's .wai/project.yaml"),
+        ownerUnitId: z.string().describe('REQUIRED organization unit that owns the new project (every project is placed at creation)'),
+      },
+    }, hostedStub);
+    reg<{ requestId: string }>(server, 'sdd_host_get_approval_status', {
+      description: 'Hosted project lifecycle: read the status of one of your approval requests.',
+      inputSchema: { requestId: z.string() },
+    }, hostedStub);
+    reg<{ requestId: string; timeoutSeconds?: number }>(server, 'sdd_host_await_approval', {
+      description: 'Hosted project lifecycle: long-poll one of YOUR approval requests until it is decided (approved requests auto-execute, so an approval resolves as completed) or the timeout elapses. Returns the request in its current state.',
+      inputSchema: {
+        requestId: z.string(),
+        timeoutSeconds: z.number().optional().describe('How long to wait server-side (clamped; 0 returns the current state immediately)'),
+      },
+    }, hostedStub);
+    reg<{ requestId: string; reason?: string }>(server, 'sdd_host_withdraw_request', {
+      description: 'Hosted project lifecycle: WITHDRAW one of YOUR approval requests while it is still pending (for example a lock requested about a tree you then changed). The request becomes cancelled and is never decided or executed; only its requester may withdraw it, and a request already decided, completed or expired is refused. Ask again for a fresh one.',
+      inputSchema: {
+        requestId: z.string(),
+        reason: z.string().optional().describe('Why you withdraw it; recorded on the cancelled request'),
+      },
+    }, hostedStub);
+    reg<Record<string, never>>(server, 'sdd_landscape_list_reachable_projects', {
+      description: 'Hosted landscape: the projects reachable from the BOUND project through ACTIVE cross-project relations (directional, relations-only), each with the relation ids/kinds and target public interface ids.',
+      inputSchema: {},
+    }, hostedStub);
+    reg<{ projectId: string }>(server, 'sdd_landscape_list_reachable_project_interfaces', {
+      description: 'Hosted landscape: redacted, audience-filtered public interface summaries of one reachable target project (Forbidden outside the reachable set; private by default).',
+      inputSchema: { projectId: z.string().describe('The reachable target project id') },
+    }, hostedStub);
+    reg<Record<string, never>>(server, 'sdd_landscape_list_visible_surfaces', {
+      description: 'Hosted landscape: the visibility-resolved discovery catalog for the BOUND project — every target the organization unit graph exposes to it (open-within-tenant, closed groups hidden, exposeTo grants honored), with audience distance and audience-filtered summaries. No relation required.',
+      inputSchema: {},
+    }, hostedStub);
+    reg<{ projectId: string }>(server, 'sdd_landscape_get_project_surface', {
+      description: 'Hosted landscape: fetch a visible target project\'s CONTRACT-GRADE surface snapshot (full method contracts, dispatch tables, type closure) at your audience-distance ceiling, origin "exchanged" — save it under .wai/surfaces/ (wairon surface import) so your adapters validate against the declared contract.',
+      inputSchema: { projectId: z.string().describe('The visible target project id') },
+    }, hostedStub);
+    reg<Record<string, never>>(server, 'sdd_host_pack_list', {
+      description: 'Hosted project ops: list the BOUND project\'s registered extension packs (requires project:read over it).',
+      inputSchema: {},
+    }, hostedStub);
+    reg<{ name: string; content: string }>(server, 'sdd_host_pack_install', {
+      description: 'Hosted project ops: install a DECLARATIVE extension pack (profiles + language/platform tables — never rule/code packs) into the BOUND project (requires project:admin over it).',
+      inputSchema: {
+        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen)'),
+        content: z.string().describe('The declarative pack YAML content'),
+      },
+    }, hostedStub);
+    reg<{ name: string; content?: string }>(server, 'sdd_host_pack_impact', {
+      description: "Hosted project ops: measure, writing nothing, what installing a DECLARATIVE pack (content given) or adopting the server-global pack of that name (content omitted) would change on the BOUND project — the pack's doctrine against wairon's defaults (rules loosened, raised, turned off or added; profiles and concepts added, redefined or removed), which of its profiles would govern, and the findings that change. Show it to your human before sdd_host_pack_install, which applies without it. Nothing in it is a finding: packs exist to adjust wairon's checks. Requires project:read over the project.",
+      inputSchema: {
+        name: z.string().describe('Pack name (letters, digits, dot, underscore, hyphen); the server-global pack to adopt when content is omitted'),
+        content: z.string().optional().describe('The declarative pack YAML an install would upload; omitted, the server-global pack an adoption would vendor'),
+      },
+    }, hostedStub);
+    reg<Record<string, never>>(server, 'sdd_host_policy_evaluate', {
+      description: 'Hosted project ops: evaluate the BOUND project\'s packs and profile selection against the instance pack policy — compliance without side effects (requires project:write over it).',
+      inputSchema: {},
+    }, hostedStub);
+    reg<Record<string, never>>(server, 'sdd_host_policy_reconcile', {
+      description: 'Hosted project ops: reconcile the BOUND project against the instance pack policy — under auto_reconcile enforcement the missing required/default declarative packs are applied (requires project:write over it).',
+      inputSchema: {},
+    }, hostedStub);
+    reg<{ target: string }>(server, 'sdd_host_produce', {
+      description: 'Hosted project ops: run a configured producer projection (Notion/Miro) of the BOUND project to the named target (requires project:admin over it).',
+      inputSchema: { target: z.string().describe('The configured producer target (e.g. notion, miro)') },
+    }, hostedStub);
+    reg<{ subsystem?: string; message?: string }>(server, 'sdd_host_commit_project', {
+      description: 'Hosted project ops: publish a DELIBERATE, .wai/-scoped commit+push of the BOUND project\'s specs to its bound repository (commit = local save, push = the actual backup; a clean scope publishes nothing). The data plane binds ONE project, so there is no project argument. Requires project:write over it.',
+      inputSchema: {
+        subsystem: z.string().optional().describe('Narrow staging to .wai/specs/<subsystem>/ (a convenience — git history stays per-repo)'),
+        message: z.string().optional().describe('Commit message; defaults to a timestamped wairon message'),
+      },
+    }, hostedStub);
+    reg<{ allowPartial?: boolean }>(server, 'sdd_host_export_tree', {
+      description: 'Hosted spec-tree transfer: pack the BOUND project\'s WHOLE spec tree — its own .wai plus every chained subproject — into a .waitree archive, returned as base64 with its roots, file count and state id. The migration counterpart of an import: use it to take a hosted project local, or to move it to another instance. Requires project:read over the project. Bounded by the data-plane body cap; a very large tree exports through the web download route instead. Refuses when a chained mount cannot be packed (escaping, missing, cyclic, too deep, or holding no .wai), naming every one and why, unless allowPartial is set — then the archive is built anyway and the result lists what was skipped.',
+      inputSchema: {
+        allowPartial: z.boolean().optional().describe('Build the archive even when some members cannot be packed, listing them as skipped; default false (refuse and name them)'),
+      },
+    }, hostedStub);
+    reg<{ archiveBase64: string; replaceExisting?: boolean }>(server, 'sdd_host_import_tree', {
+      description: 'Hosted spec-tree transfer: REPLACE the BOUND project\'s spec tree from a base64 .waitree archive. Requires project:admin over the project (strictly above project:write — this replaces the whole design, not one spec). Refuses an occupied destination unless replaceExisting is set, always refuses executable entries (rule/code packs install only through the trusted filesystem), and moves the previous tree aside to a backup whose path is returned.',
+      inputSchema: {
+        archiveBase64: z.string().describe('The .waitree archive bytes, base64-encoded'),
+        replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
+      },
+    }, hostedStub);
+  }
+}

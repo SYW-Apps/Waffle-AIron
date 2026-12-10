@@ -5,15 +5,14 @@ import * as path from 'path';
 import { getHostedLookup, getProjectRoot, getRequestParentReach, runWithProjectBinding, runWithProjectRoot, type HostedRecordLookup } from '../utils/fs.js';
 // spec_validator: the owner's gate every selected project runs, and the gate
 // identity a member's lock is compared with.
-import {
-  validateProject,
-  ownReachModel,
-  computeApprovalId,
-  type ProjectVerdict,
-  type ValidationIssue,
-  type ValidationOptions,
-  type ValidationResult,
+import type {
+  ProjectVerdict,
+  ValidationIssue,
+  ValidationOptions,
+  ValidationResult,
 } from './validation.js';
+import { validateProject } from './validation-memo.js';
+import { ownReachModel, computeApprovalId } from './spec-validator.js';
 // validator_core_adapter and validator_surfaces_adapter: every name this
 // workflow takes from another subsystem lands on the adapter's own module.
 import {

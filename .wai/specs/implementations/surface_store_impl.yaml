@@ -4,7 +4,7 @@ description: >-
   src/core/surfaces.ts. A read-through Store: each method is one file operation through the surface
   fs adapter; nothing is held in memory.
 contract: isurface_store
-sourcePath: src/core/surfaces.ts
+sourcePath: src/core/surface-repository.ts
 methods:
   - name: put
     narrative: []
@@ -38,4 +38,4 @@ methods:
     exportedVia: surfaceStore
 status: complete
 createdAt: '2026-07-10T23:15:30.692Z'
-updatedAt: '2026-12-07T18:29:03.526Z'
+updatedAt: '2026-12-10T18:39:23.203Z'

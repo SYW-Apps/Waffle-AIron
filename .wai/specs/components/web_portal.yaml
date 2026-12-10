@@ -42,6 +42,22 @@ transport: HTTP
 invokedBy:
   kind: entry
   caller: Clients served through the listener host_http_portal under "/web", "/"
+lint:
+  allow:
+    - code: GOD_COMPONENT
+      reason: >-
+        The web portal is the browser's one HTTP boundary on the data plane, by design: each
+        dependency is the orchestrator behind one route family the served app calls (session and
+        SSO, graph and canvas, user and instance admin, projects, project ops, sharing, landscape,
+        operations health and usage, project lifecycle requests, the dev cockpit), plus the host
+        server that serves it. It holds no logic of its own and forwards each route; splitting it
+        would mint one portal per route family on the same listener and cookie, separating no
+        responsibility.
+    - code: EXCESSIVE_DEPENDENCIES
+      reason: >-
+        Same deliberate shape as the GOD_COMPONENT allow: twelve dependencies, eleven of them the
+        orchestrators behind the route families the web app calls and one the host server. The count
+        tracks how many route families the browser reaches, not how much this portal knows.
 status: complete
 createdAt: '2026-07-11T11:31:55.624Z'
-updatedAt: '2026-11-07T02:42:49.038Z'
+updatedAt: '2026-12-10T21:48:31.862Z'

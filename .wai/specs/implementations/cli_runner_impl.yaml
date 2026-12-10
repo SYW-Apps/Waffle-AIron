@@ -1318,7 +1318,7 @@ methods:
         type: throw
         error: unknown agent action (expected brief | customize)
   - name: runRemote
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -1416,7 +1416,7 @@ methods:
           checkout now addresses and where that answer came from.
         type: local
   - name: runLogin
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -1440,7 +1440,7 @@ methods:
         description: Confirm which instance is now reachable, without echoing the credential.
         type: local
   - name: runLogout
-    sourcePath: src/commands/remote.ts
+    sourcePath: src/commands/remote-run.ts
     narrative:
       - stepNumber: 1
         description: Was an instance named?
@@ -4867,4 +4867,4 @@ lint:
         the adapter hops, and each new check adds a step, which is the point.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T18:00:48.096Z'
+updatedAt: '2026-12-10T18:43:07.593Z'

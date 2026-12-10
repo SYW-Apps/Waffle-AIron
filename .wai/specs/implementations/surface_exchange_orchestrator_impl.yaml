@@ -6,7 +6,7 @@ description: >-
   export. Realized in src/server/landscape.ts alongside the administration orchestrator — the split
   is a responsibility split, not a file split.
 contract: isurface_exchange_orchestrator
-sourcePath: src/server/landscape.ts
+sourcePath: src/server/surface-exchange.ts
 injectedParams:
   - cfg
 methods:
@@ -340,4 +340,4 @@ methods:
         outcome: SurfaceArtifact (native snapshot)
 status: complete
 createdAt: '2026-07-11T12:03:31.491Z'
-updatedAt: '2026-12-07T18:29:00.890Z'
+updatedAt: '2026-12-10T18:26:43.924Z'

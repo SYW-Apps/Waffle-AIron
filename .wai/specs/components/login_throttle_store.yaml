@@ -1,0 +1,15 @@
+id: login_throttle_store
+name: Login Throttle Store
+description: >-
+  The failed password sign-in count per presented username, and the short lockout it starts: five
+  consecutive failures lock the username out for five minutes. Held in memory only and lost on
+  restart on purpose: it is an anti-bruteforce speed bump, not authoritative state, so losing it
+  only resets the count.
+subsystem: sdd_host
+componentType: Store
+owns: []
+dependsOn: []
+durability: cache
+status: complete
+createdAt: '2026-12-10T21:43:57.479Z'
+updatedAt: '2026-12-10T21:43:58.383Z'

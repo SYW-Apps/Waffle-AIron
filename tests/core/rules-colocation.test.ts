@@ -76,7 +76,7 @@ describe('functionStatements — the fact', () => {
 });
 
 // A shared file: each module is a component whose methods are written into one source file.
-interface Mod { id: string; type?: string; owns?: string[]; methods: { name: string; body: string[] }[]; reexport?: boolean }
+interface Mod { id: string; type?: string; owns?: string[]; methods: { name: string; body: string[] }[]; reexport?: boolean; unwritten?: boolean; extra?: string }
 const FILE = 'src/scheduling/visit-planner.ts';
 
 function tree(mods: Mod[]): FixtureTree {
@@ -92,7 +92,10 @@ function tree(mods: Mod[]): FixtureTree {
       methods: m.methods.map((x) => ({ name: x.name, narrative: [{ stepNumber: 1, type: 'local', description: `Run ${x.name}.` }] })),
     })),
     files: {
-      [FILE]: mods.filter((m) => !m.reexport).flatMap((m) => m.methods.map((x) => [`export function ${x.name}(a: number, b: number): number {`, ...x.body.map((l) => `  ${l}`), '}'].join('\n'))).join('\n\n') + '\n',
+      [FILE]: [
+        ...mods.filter((m) => !m.reexport && !m.unwritten).flatMap((m) => m.methods.map((x) => [`export function ${x.name}(a: number, b: number): number {`, ...x.body.map((l) => `  ${l}`), '}'].join('\n'))),
+        ...mods.flatMap((m) => (m.extra ? [m.extra] : [])),
+      ].join('\n\n') + '\n',
       'src/scheduling/index.ts': mods.filter((m) => m.reexport).map((m) => `export { ${m.methods.map((x) => x.name).join(', ')} } from './visit-planner.js';`).join('\n') + '\n',
     },
   };
@@ -149,6 +152,32 @@ describe('COLOCATION_OUTGROWN', () => {
     const found = colocation([
       { id: 'visit-planner', methods: [{ name: 'planVisit', body: BRANCHY }] },
       { id: 'visit-portal', type: 'Portal', reexport: true, methods: [{ name: 'planVisit', body: [] }] },
+    ]);
+    expect(found).toHaveLength(0);
+  });
+
+  it('judges no guest by a function two modules realize alike (a collapse by identity)', () => {
+    const found = colocation([
+      { id: 'visit-planner', methods: [{ name: 'planVisit', body: [...lines(6).slice(0, -1), ...BRANCHY] }] },
+      { id: 'visit-portal', type: 'Portal', unwritten: true, methods: [{ name: 'planVisit', body: [] }] },
+    ]);
+    expect(found).toHaveLength(0);
+  });
+
+  it('judges no guest by a name the file declares two bodies under', () => {
+    // The guest's scoreSlot is a one-line forwarder; the class member it forwards to shares its
+    // name and carries the logic, and the statement count keeps the larger of the two.
+    const found = colocation([
+      HOST,
+      {
+        id: 'slot-scorer', unwritten: true, methods: [{ name: 'scoreSlot', body: [] }],
+        extra: [
+          'class Scorer { scoreSlot(a: number, b: number): number {',
+          `  ${lines(20).join('\n  ')}`,
+          '} }',
+          'export function scoreSlot(a: number, b: number): number { return new Scorer().scoreSlot(a, b); }',
+        ].join('\n'),
+      },
     ]);
     expect(found).toHaveLength(0);
   });

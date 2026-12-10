@@ -4,7 +4,7 @@ import * as admin from './admin.js';
 import * as hostedProducers from './hosted-producers.js';
 import * as identity from './identity.js';
 import * as operations from './operations.js';
-import * as gitbacking from './gitbacking.js';
+import * as gitbacking from './git-backing-orchestrator.js';
 import * as approvalPolicy from './approval-policy.js';
 import type { GitBackingStatus, GitPublish } from '../git/index.js';
 import type { ProducerConfig } from '../producers/index.js';

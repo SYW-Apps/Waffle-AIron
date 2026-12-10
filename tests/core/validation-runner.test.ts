@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { validateProject, validateAsComplete, validateProjectAsync, validateAsCompleteAsync, stopBackground } from '../../src/core/validation.js';
-import * as runner from '../../src/core/validation-runner.js';
+import * as threadHost from '../../src/core/validation-runner.js';
+import * as gateRunner from '../../src/core/validation-gate-runner.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, saveSystemSpec, saveSpec, saveComponentSpec } from '../../src/core/specs.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
@@ -63,65 +64,65 @@ describe('validation runner', () => {
 
   it('shares one job among identical concurrent runs', async () => {
     await runWithProjectRoot(root, async () => {
-      const a = runner.run('owner');
-      const b = runner.run('owner');
-      expect(b).toBe(a);
-      const other = runner.run('as_complete');
-      expect(other).not.toBe(a);
-      await Promise.all([a, b, other]);
+      const a = gateRunner.run('owner');
+      const b = gateRunner.run('owner');
+      const other = gateRunner.run('as_complete');
+      const [resultA, resultB, resultOther] = await Promise.all([a, b, other]);
+      // One job answered both identical runs: they resolve to the very same result object.
+      expect(resultB).toBe(resultA);
+      expect(resultOther).not.toBe(resultA);
       // The key is released once the run settles.
-      const next = runner.run('owner');
-      expect(next).not.toBe(a);
-      await next;
+      const next = await gateRunner.run('owner');
+      expect(next).not.toBe(resultA);
     });
   }, 120000);
 
   it('refuses options carrying loaded extensions', async () => {
     await runWithProjectRoot(root, async () => {
-      await expect(runner.run('owner', { extensions: {} as LoadedExtensions })).rejects.toThrow(/loaded extensions/);
+      await expect(gateRunner.run('owner', { extensions: {} as LoadedExtensions })).rejects.toThrow(/loaded extensions/);
     });
   });
 
   it('replaces a thread that exited on the next run', async () => {
     await runWithProjectRoot(root, async () => {
-      await runner.run('owner');
-      const pending = expect(runner.run('as_complete')).rejects.toThrow();
-      await runner.stop();
+      await gateRunner.run('owner');
+      const pending = expect(gateRunner.run('as_complete')).rejects.toThrow();
+      await gateRunner.stop();
       await pending;
-      const again = await runner.run('owner');
+      const again = await gateRunner.run('owner');
       expect(again.issues.length).toBeGreaterThan(0);
     });
   }, 120000);
 
   it('runs the gate on the calling thread when the worker entry is missing (a packaged executable)', async () => {
-    await runner.stop();
-    runner.simulateMissingWorkerEntry(true);
+    await gateRunner.stop();
+    threadHost.simulateMissingWorkerEntry(true);
     try {
       await runWithProjectRoot(root, async () => {
-        const here = await runner.run('owner');
+        const here = await gateRunner.run('owner');
         expect(here.issues.map((i) => i.code)).toEqual(validateProject().issues.map((i) => i.code));
-        const complete = await runner.run('as_complete');
+        const complete = await gateRunner.run('as_complete');
         expect(complete.issues.map((i) => i.code)).toEqual(validateAsComplete().issues.map((i) => i.code));
       });
     } finally {
-      runner.simulateMissingWorkerEntry(false);
+      threadHost.simulateMissingWorkerEntry(false);
     }
   }, 120000);
 
   it('runs the gate on the calling thread once a thread exits before answering (an executable replaced on disk)', async () => {
-    await runner.stop();
-    runner.simulateLostThread(true);
+    await gateRunner.stop();
+    threadHost.simulateLostThread(true);
     try {
       await runWithProjectRoot(root, async () => {
         // The thread dies on the job without raising an error: the job still answers, here.
-        const lost = await runner.run('owner');
+        const lost = await gateRunner.run('owner');
         expect(lost.issues.map((i) => i.code)).toEqual(validateProject().issues.map((i) => i.code));
         // Lost for the life of the process: the next job never starts a thread again.
-        const next = await runner.run('as_complete');
+        const next = await gateRunner.run('as_complete');
         expect(next.issues.map((i) => i.code)).toEqual(validateAsComplete().issues.map((i) => i.code));
       });
     } finally {
-      runner.simulateLostThread(false);
+      threadHost.simulateLostThread(false);
     }
   }, 120000);
 

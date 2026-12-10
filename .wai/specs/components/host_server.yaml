@@ -22,8 +22,9 @@ dependsOn:
   - project_repository
   - dev_cockpit_orchestrator
   - host_validator_adapter
+  - web_session_orchestrator
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:33:41.732Z'
-updatedAt: '2026-11-11T23:27:21.563Z'
+updatedAt: '2026-12-10T21:37:20.705Z'

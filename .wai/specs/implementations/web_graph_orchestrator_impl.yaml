@@ -5,11 +5,12 @@ description: >-
   Principal, then reshapes the already-scoped hosted landscape or projects one authorized project's
   spec tree at the requested detail level with validator issues overlaid.
 contract: iweb_graph_orchestrator
-sourcePath: src/server/web.ts
+sourcePath: src/server/web-graph.ts
 injectedParams:
   - cfg
 methods:
   - name: get
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -157,6 +158,7 @@ methods:
         error: unsupported graph tier
     symbol: getGraph
   - name: getProjectCanvas
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -212,6 +214,7 @@ methods:
         type: return
         outcome: project canvas html
   - name: getProjectCanvasModel
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -362,6 +365,7 @@ methods:
         outcome: kept canvas model
     symbol: getWebProjectCanvasModel
   - name: getProjectOpenApi
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -415,6 +419,7 @@ methods:
         outcome: api explorer html
     symbol: getWebProjectOpenApi
   - name: getProjectExternals
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -456,6 +461,7 @@ methods:
         outcome: ExternalStatus[]
     symbol: getWebProjectExternals
   - name: getProjectNetwork
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -494,6 +500,7 @@ methods:
         outcome: NetworkViewModel
     symbol: getWebProjectNetwork
   - name: getProjectMembers
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -527,6 +534,7 @@ methods:
         outcome: FamilyMember[]
     symbol: getWebProjectMembers
   - name: outdate
+    sourcePath: src/server/web-graph.ts
     narrative:
       - stepNumber: 1
         description: Mark every kept view as no longer current, keeping each view and its findings
@@ -538,6 +546,49 @@ methods:
         type: return
         outcome: outdated
     symbol: outdateViews
+  - name: appDocument
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the places the build keeps the app document, in order: beside the bundled entry, one
+          folder up (the CLI entry), and the web build output (a development run from source).
+        type: local
+      - stepNumber: 2
+        description: Try each place in order.
+        type: loop
+        loopKind: forEach
+        over: the candidate places
+        endStep: 7
+      - stepNumber: 3
+        description: Ask whether the document exists there.
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 4
+        description: Is it there?
+        type: branch
+        condition: the document exists at this place
+        onFalseStep: 7
+      - stepNumber: 5
+        description: Read it; a read that fails moves on to the next place.
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+        catches:
+          - error: the read failed
+            step: 7
+      - stepNumber: 6
+        description: Answer the document read.
+        type: return
+        outcome: the app document
+      - stepNumber: 7
+        label: next
+        description: Move on to the next place.
+        type: local
+      - stepNumber: 8
+        description: 'No place holds it: this build does not carry the app.'
+        type: return
+        outcome: 'null'
 lint:
   allow:
     - code: CALL_NOT_AWAITED
@@ -551,4 +602,4 @@ lint:
         the step detach would be untrue: the method does wait, for a bounded time.
 status: complete
 createdAt: '2026-07-11T11:36:12.720Z'
-updatedAt: '2026-12-07T18:47:15.244Z'
+updatedAt: '2026-12-10T21:42:30.129Z'

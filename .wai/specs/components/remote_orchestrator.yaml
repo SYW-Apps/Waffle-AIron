@@ -20,6 +20,7 @@ dependsOn:
   - cli_core_adapter
   - remote_binding_store
   - cli_mcp_adapter
+  - files_adapter
 status: complete
 createdAt: '2026-08-12T18:31:45.498Z'
-updatedAt: '2026-09-11T23:03:01.397Z'
+updatedAt: '2026-12-10T21:37:11.582Z'

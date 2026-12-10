@@ -11,9 +11,9 @@ import {
   completeSignIn,
   signInWithPassword,
   getCurrentContext,
-  serveLegacyApp,
-  __resetLoginThrottle,
-} from '../../src/server/web.js';
+} from '../../src/server/web-session.js';
+import { __resetLoginThrottle } from '../../src/server/login-throttle.js';
+import { serveLegacyApp } from '../../src/server/web.js';
 import { authenticateSession, verifyBuiltinAdmin } from '../../src/server/auth.js';
 import * as identity from '../../src/server/identity.js';
 import { UnauthenticatedError } from '../../src/server/identity.js';

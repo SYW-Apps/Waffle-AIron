@@ -115,7 +115,7 @@ methods:
           Run the owner's gate under the stored configuration — its own rules and projectType, never
           the family run
         type: call
-        targetComponent: spec_validator
+        targetComponent: validation_memo
         targetMethod: validateProject
       - stepNumber: 18
         description: >-
@@ -130,7 +130,7 @@ methods:
           its projectType, its by-name pack selections and the extensions just loaded. Nothing is
           written: the candidate exists only in the options
         type: call
-        targetComponent: spec_validator
+        targetComponent: validation_memo
         targetMethod: validateProject
       - stepNumber: 20
         description: >-
@@ -185,4 +185,4 @@ methods:
         outcome: PackDoctrine
 status: complete
 createdAt: '2026-09-29T15:53:20.337Z'
-updatedAt: '2026-09-29T16:52:55.734Z'
+updatedAt: '2026-12-10T21:38:44.540Z'

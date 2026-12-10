@@ -6,7 +6,7 @@ import { authenticateSession } from './auth.js';
 import { authorize, isInstanceAdmin } from './authorization.js';
 import { sessionCookieValue } from './httpio.js';
 import type { HostConfig, Principal } from './types.js';
-import { outdateViews } from './web.js';
+import { outdateViews } from './web-graph.js';
 
 // ---------------------------------------------------------------------------
 // Realtime channel hub (sdd_host) — live invalidation over WebSocket.
