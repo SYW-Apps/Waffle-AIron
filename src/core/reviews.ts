@@ -363,7 +363,7 @@ export class ReviewOrchestrator {
 
   /** The sentence for a missing or non-approving agent review; none when it approves. */
   private agentMissing(review: DesignReview | undefined, bySession: boolean, latest?: DesignReview): string | undefined {
-    const handOff = 'hand the sdd-review skill to a subagent, or to a fresh session in this project, to record an approving review through sdd_review.';
+    const handOff = 'start the reviewer yourself, without asking the human (the approval settings are their request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review` when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in this project, to record an approving review through sdd_review.';
     if (!review && latest) {
       return `The latest agent review, by ${latest.reviewer.id} at ${latest.at} (${latest.verdict === 'approved' ? 'approved' : 'asked for changes'}), is of an earlier design: the design changed since, so a new review is owed: ${handOff}`;
     }
@@ -373,7 +373,7 @@ export class ReviewOrchestrator {
     if (review.verdict === 'approved') return undefined;
     const findings = review.findings && review.findings.length > 0 ? ` Its findings: ${review.findings.join(' ')}` : '';
     const own = bySession ? ' (recorded by the session asking to lock)' : '';
-    return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and ask for a new review.`;
+    return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and start a new reviewer.`;
   }
 }
 
