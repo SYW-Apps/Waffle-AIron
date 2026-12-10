@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "c02a07f31ac36f0027e3060abe891a1fd20b8f2aafc66f4c3b57b58ee5dcd7e2"
+    "digest": "1732d36e54c5dc0882ce2e05942193b4af4f38e1f04c41cbc7e71bdc2abbad25"
   },
-  "lockedAt": "2026-12-09T20:48:23.586Z",
+  "lockedAt": "2026-12-10T01:05:13.969Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.45",
+  "validatorVersion": "7.0.0-dev.46",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -548,7 +548,7 @@
     ".wai/specs/implementations/mcp_network_orchestrator_impl.yaml": "11af7256fd2d74d584ebda13a8f47cb589ef6c968a7bfd9cc4ffbfdcbfd02ce8",
     ".wai/specs/implementations/mcp_orchestrator_impl.yaml": "7bd906774fc3beb6ecf12d595f2f1c9e0ce36583f035dd4f43f22bed7f57bf40",
     ".wai/specs/implementations/mcp_portal_impl.yaml": "2bd73a6d3229babfa7b5432a56421e26d702a3a936c13468f5a1a618ec3a0d71",
-    ".wai/specs/implementations/mcp_server_impl.yaml": "3c566ba41f4a495ac3868d4b80750521f4bc6c5307d1b136c6a97c31047fbebb",
+    ".wai/specs/implementations/mcp_server_impl.yaml": "9e4093bc62985169a9b3ceba0b0941746ad00829ee31d24904c259496c69d6be",
     ".wai/specs/implementations/mcp_skills_adapter_impl.yaml": "57b5d678df899ff27f37f323fed2c70522f53f4bf49f7edf4d52ca2327caa69f",
     ".wai/specs/implementations/mcp_surfaces_adapter_impl.yaml": "cf9bf77921d829fd1d1fe3d6869f959498772e9eafedc4a639bd234c0a52e33b",
     ".wai/specs/implementations/mcp_upgrade_adapter_impl.yaml": "0ca1289bcc9f3157d4339a70d2b95a0f217ba1db50e9e71451b05b386b8ce885",
@@ -726,7 +726,7 @@
     ".wai/specs/implementations/validation_memo_impl.yaml": "87d4281403fbdec06ca3243485abf82283c8b032947fa4772e33c8a70aab18e1",
     ".wai/specs/implementations/validation_result_file_impl.yaml": "366ced35bf1c9c42f6e761270c39a95c1f74058625432d2d09d3b3c706053ee4",
     ".wai/specs/implementations/validation_runner_impl.yaml": "d65be476fead62aa8144fe04358233e11b9dcb4bd248a1668bbbe1e38ff057dd",
-    ".wai/specs/implementations/validation_thread_impl.yaml": "d7ba08097f96e79312929c0754fb416f87ea0f146e110e6b9a3b0c54e1651ff5",
+    ".wai/specs/implementations/validation_thread_impl.yaml": "655181026449d8251a5fdad69a18c16886ec6d578f6f782255690ffe18a72932",
     ".wai/specs/implementations/validator_core_adapter_impl.yaml": "ea69af852c5448767b5145707d716fb56ebf602f05f859fa3a6f0b5cfddf6aaa",
     ".wai/specs/implementations/validator_portal_impl.yaml": "9c6469d1f41747f27697d2259d84b76a50b73127191b2d04a8b5af231a076f08",
     ".wai/specs/implementations/validator_surfaces_adapter_impl.yaml": "43d0326886497b3e39ab9f800099068129cb95ba891bac7e58a0aba4e006e387",
@@ -1929,18 +1929,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "2ea63239ae9dfec323160f08a7792db6fbf4e05152ea07b166b90621e0c90df8",
+    "design": "80f60ee3af4d01b1ab33b9f716edc372697ed017a9149a2810a939bd568bd16a",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.45",
+      "validatorVersion": "7.0.0-dev.46",
       "doctrineDigest": "1208d629cb18627d19fc58cc4494401ec926167c463f45ad10e31cc58411596b",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 2,
+    "warnings": 0,
     "notices": 130
   }
 }

@@ -4,7 +4,12 @@ description: >-
   One Node worker thread, started on the first job, loading the validator once and keeping its memo
   warm between jobs. Jobs run in arrival order; each binds its root only for its own run. A process
   that does not hold the thread's entry (a packaged executable built without it) runs each job on
-  its own thread instead, so the gate is slower there but always answers.
+  its own thread instead, so the gate is slower there but always answers. So does a process whose
+  thread exited before answering without raising an error — a packaged executable whose file on disk
+  was replaced after the process started, so the thread loads from a build that is not its own: the
+  thread is then lost for the life of the process, logged once on stderr, and every job from then on
+  runs on the calling thread. A thread that raises an error (out of memory, say) still fails its
+  jobs: running that gate again on the calling thread could take the process down with it.
 contract: ivalidation_thread
 sourcePath: src/core/validation-runner.ts
 simPath: tests/core/validation-runner.test.ts
@@ -14,10 +19,11 @@ methods:
       - stepNumber: 1
         description: >-
           Can the thread be started here: is its entry at hand, the built worker file beside this
-          module or, under a source run, the TypeScript source with its loader?
+          module or, under a source run, the TypeScript source with its loader, and has no thread of
+          this process been lost?
         type: branch
-        condition: the worker's entry is found
-        onFalseStep: 11
+        condition: the worker's entry is found and no thread was lost
+        onFalseStep: 14
       - stepNumber: 2
         description: Start the worker thread when none runs
         type: local
@@ -46,44 +52,60 @@ methods:
         targetMethod: validateAsComplete
       - stepNumber: 8
         label: answer
-        description: Did the thread fail the job?
+        description: 'Was the thread lost: did it exit before answering without raising an error?'
         type: branch
-        condition: the thread answered an error, or exited before answering
-        onFalseStep: 10
+        condition: the thread exited before answering without raising an error
+        onFalseStep: 11
       - stepNumber: 9
+        description: >-
+          Mark the thread lost for the life of the process and log that once on stderr: the jobs
+          still waiting on it, this one included, run on the calling thread from here on
+        type: local
+      - stepNumber: 10
+        description: Run this job here instead
+        type: jump
+        toStep: 14
+      - stepNumber: 11
+        label: failed
+        description: 'Did the thread fail the job: answer an error, or raise one?'
+        type: branch
+        condition: the thread answered or raised an error
+        onFalseStep: 13
+      - stepNumber: 12
         description: Fail the caller with the thread's error
         type: throw
         error: the validation thread failed the job
-      - stepNumber: 10
+      - stepNumber: 13
         label: done
         description: Answer the result the thread handed back
         type: return
         outcome: the gate's result
-      - stepNumber: 11
+      - stepNumber: 14
         label: inline
         description: >-
-          No entry to start the thread from: run the job here, on the calling thread, bound to the
-          job's root. The process waits for the gate instead of serving beside it, and the gate
-          still answers rather than failing on a loader the process does not have
+          No entry to start the thread from, or the thread was lost: run the job here, on the
+          calling thread, bound to the job's root. The process waits for the gate instead of serving
+          beside it, and the gate still answers rather than failing on a loader the process does not
+          have or a thread that cannot load
         type: branch
         condition: the job's gate is owner
-        onFalseStep: 14
-      - stepNumber: 12
+        onFalseStep: 17
+      - stepNumber: 15
         description: 'Here, bound to the job''s root: the owner''s gate through the memo'
         type: call
         targetComponent: validation_memo
         targetMethod: validateProject
-      - stepNumber: 13
+      - stepNumber: 16
         description: Answer the owner's gate
         type: return
         outcome: the gate's result
-      - stepNumber: 14
+      - stepNumber: 17
         label: inlineAsComplete
         description: 'Here, bound to the job''s root: the as-complete gate through the memo'
         type: call
         targetComponent: validation_memo
         targetMethod: validateAsComplete
-      - stepNumber: 15
+      - stepNumber: 18
         description: Answer the as-complete gate
         type: return
         outcome: the gate's result
@@ -100,4 +122,4 @@ methods:
     symbol: stopThread
 status: complete
 createdAt: '2026-11-11T23:26:18.619Z'
-updatedAt: '2026-11-27T13:32:23.476Z'
+updatedAt: '2026-12-10T01:02:04.241Z'
