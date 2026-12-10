@@ -465,7 +465,7 @@ methods:
         type: return
         outcome: PinnedExternal[]
   - name: renamePin
-    sourcePath: src/core/externals.ts
+    sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
         description: Read the current externals lock (none yet reads as empty)
@@ -522,7 +522,7 @@ methods:
         type: return
         outcome: 'true'
   - name: unpin
-    sourcePath: src/core/externals.ts
+    sourcePath: src/core/surfaces.ts
     narrative:
       - stepNumber: 1
         description: Read the current externals lock
@@ -1075,4 +1075,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-07T18:29:02.655Z'
+updatedAt: '2026-12-10T18:36:41.552Z'

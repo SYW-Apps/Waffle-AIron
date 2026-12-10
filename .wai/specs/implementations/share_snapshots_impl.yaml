@@ -2,11 +2,12 @@ id: share_snapshots_impl
 name: Share Snapshots Implementation
 description: Freezes a project view into an immutable snapshot payload set via the core + surfaces adapters.
 contract: ishare_snapshots
-sourcePath: src/server/sharesnapshots.ts
+sourcePath: src/server/sharesnapshotcapture.ts
 injectedParams:
   - dataDir
 methods:
   - name: capture
+    sourcePath: src/server/sharesnapshotcapture.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -65,4 +66,4 @@ methods:
     symbol: captureSnapshot
 status: complete
 createdAt: '2026-07-18T09:30:49.067Z'
-updatedAt: '2026-12-07T07:21:03.201Z'
+updatedAt: '2026-12-10T18:25:02.619Z'

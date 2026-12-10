@@ -4,11 +4,12 @@ description: >-
   src/server/upgrade.ts: a recursive copy beside the data directory, and the removal of a disposable
   development data directory with its backups.
 contract: iinstance_backup_adapter
-sourcePath: src/server/upgrade.ts
+sourcePath: src/server/instance-backup.ts
 injectedParams:
   - dataDir
 methods:
   - name: copy
+    sourcePath: src/server/instance-backup.ts
     narrative: []
     intent: >-
       Copy every file of the data directory, recursively and keeping its layout, to
@@ -20,6 +21,7 @@ methods:
       - files_adapter.remove
     symbol: copyDataDir
   - name: discard
+    sourcePath: src/server/instance-backup.ts
     narrative: []
     intent: >-
       Remove the data directory recursively, then every sibling named `<the directory's
@@ -33,4 +35,4 @@ previousIds:
   - data_dir_backup_adapter_impl
 status: draft
 createdAt: '2026-10-18T14:27:59.122Z'
-updatedAt: '2026-12-07T18:27:29.643Z'
+updatedAt: '2026-12-10T18:26:01.708Z'

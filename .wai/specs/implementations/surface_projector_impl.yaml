@@ -4,7 +4,7 @@ description: >-
   Contract-grade projection over the resolved export table, with audience filtering and type-closure
   computation.
 contract: isurface_projector
-sourcePath: src/core/surfaces.ts
+sourcePath: src/core/surface-projector.ts
 methods:
   - name: projectOwnSurface
     narrative:
@@ -100,4 +100,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-10-09T11:24:36.079Z'
+updatedAt: '2026-12-10T18:38:46.021Z'

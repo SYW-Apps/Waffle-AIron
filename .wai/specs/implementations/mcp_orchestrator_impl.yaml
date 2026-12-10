@@ -165,6 +165,7 @@ methods:
         targetMethod: moveMember
     symbol: sdd_move_member
   - name: listResources
+    sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
         description: List the built-in SDD skill resources via the skills client adapter.
@@ -181,6 +182,7 @@ methods:
         targetMethod: resolveAgentTopology
     symbol: listPublishedResources
   - name: readResource
+    sourcePath: src/mcp/orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Route on the resource URI scheme
@@ -1388,4 +1390,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-08T18:07:47.368Z'
+updatedAt: '2026-12-10T18:43:11.292Z'

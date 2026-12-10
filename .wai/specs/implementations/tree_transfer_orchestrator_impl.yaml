@@ -5,9 +5,10 @@ description: >-
   provenance then hands off to the archive adapter; import inspects before touching disk, stages,
   and only then swaps into place with a backup.
 contract: itree_transfer_orchestrator
-sourcePath: src/core/treetransfer.ts
+sourcePath: src/core/tree-transfer-orchestrator.ts
 methods:
   - name: exportSpecTree
+    sourcePath: src/core/tree-transfer-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Load the bound project's L0 system spec — its name is the exported tree's identity.
@@ -62,6 +63,7 @@ methods:
         type: return
         outcome: success
   - name: importSpecTree
+    sourcePath: src/core/tree-transfer-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -183,4 +185,4 @@ methods:
         error: the original extraction failure
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-10-17T14:48:24.959Z'
+updatedAt: '2026-12-10T18:25:04.633Z'

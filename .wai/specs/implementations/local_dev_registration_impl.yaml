@@ -5,11 +5,12 @@ description: >-
   register the working directory as the dev project and every readable member of its family, and
   answer what could not be registered with its reason.
 contract: ilocal_dev_registration
-sourcePath: src/server/admin.ts
+sourcePath: src/server/local-dev-registration.ts
 injectedParams:
   - cfg
 methods:
   - name: register
+    sourcePath: src/server/local-dev-registration.ts
     narrative:
       - stepNumber: 1
         description: Admit only a development-mode host configuration
@@ -65,4 +66,4 @@ methods:
     symbol: registerLocalDevProject
 status: complete
 createdAt: '2026-10-23T22:31:21.357Z'
-updatedAt: '2026-10-23T22:32:15.600Z'
+updatedAt: '2026-12-10T18:25:07.207Z'

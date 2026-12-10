@@ -58,7 +58,7 @@ methods:
           Run the project's own gate with its own configuration and the run's scope and strictness —
           the same call its own `validate` makes, so its verdict here is its verdict everywhere
         type: call
-        targetComponent: spec_validator
+        targetComponent: validation_memo
         targetMethod: validateProject
       - stepNumber: 7
         description: Compose the project's externals against their live producers in reach
@@ -698,7 +698,7 @@ methods:
           Run its own gate there — the same call its own validate makes — for the findings it raises
           on those references
         type: call
-        targetComponent: spec_validator
+        targetComponent: validation_memo
         targetMethod: validateProject
       - stepNumber: 12
         description: >-
@@ -1127,4 +1127,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-07T07:17:41.082Z'
+updatedAt: '2026-12-10T21:38:40.879Z'

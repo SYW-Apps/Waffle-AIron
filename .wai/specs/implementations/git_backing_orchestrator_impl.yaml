@@ -5,11 +5,12 @@ description: >-
   and the instance-structure backup repo, plus the pre-authorized periodic sweep. Mirror syncs never
   touch the secret store.
 contract: igit_backing_orchestrator
-sourcePath: src/server/gitbacking.ts
+sourcePath: src/server/git-backing-orchestrator.ts
 injectedParams:
   - cfg
 methods:
   - name: listBindings
+    sourcePath: src/server/git-backing-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Authenticate the caller credential
@@ -52,6 +53,7 @@ methods:
         outcome: scoped bindings
     symbol: listBackingBindings
   - name: bindScope
+    sourcePath: src/server/git-backing-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Authenticate the caller credential
@@ -135,6 +137,7 @@ methods:
         type: return
         outcome: stored binding
   - name: unbindScope
+    sourcePath: src/server/git-backing-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Authenticate the caller credential
@@ -202,6 +205,7 @@ methods:
         type: return
         outcome: binding removed
   - name: syncScope
+    sourcePath: src/server/git-backing-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: Authenticate the caller credential
@@ -307,6 +311,7 @@ methods:
         outcome: published flag
     symbol: syncScope
   - name: runPeriodicBackingSync
+    sourcePath: src/server/git-backing-orchestrator.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -354,4 +359,4 @@ methods:
         outcome: sweep completed
 status: complete
 createdAt: '2026-07-16T15:40:54.973Z'
-updatedAt: '2026-12-07T18:27:15.094Z'
+updatedAt: '2026-12-10T18:26:04.710Z'

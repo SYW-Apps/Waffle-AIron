@@ -31,10 +31,9 @@ dependsOn:
   - web_session_repository
   - audit_repository
   - identity_orchestrator
-  - operations_orchestrator
-  - project_lifecycle_orchestrator
+  - login_throttle_store
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-11T11:31:49.793Z'
-updatedAt: '2026-09-18T16:54:45.216Z'
+updatedAt: '2026-12-10T21:44:09.163Z'

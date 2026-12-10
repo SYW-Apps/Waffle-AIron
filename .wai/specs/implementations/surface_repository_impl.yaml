@@ -2,7 +2,7 @@ id: surface_repository_impl
 name: Surface Repository Implementation
 description: 'src/core/surfaces.ts: facade forwarding, each method one call to the Surface Store.'
 contract: isurface_repository
-sourcePath: src/core/surfaces.ts
+sourcePath: src/core/surface-repository.ts
 methods:
   - name: saveSnapshot
     narrative:
@@ -38,4 +38,4 @@ methods:
     exportedVia: surfaceRepository
 status: complete
 createdAt: '2026-07-10T23:14:40.814Z'
-updatedAt: '2026-10-04T22:34:30.658Z'
+updatedAt: '2026-12-10T18:38:52.845Z'

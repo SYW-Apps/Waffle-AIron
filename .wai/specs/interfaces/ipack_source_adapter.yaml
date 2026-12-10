@@ -68,6 +68,27 @@ methods:
     signature: 'builtinPacksDir(): string'
     returns: string
     params: []
+  - name: findPackDeclaring
+    description: >-
+      The install entry (the file or folder directly in packsDir) of a pack there declaring the
+      name, or null. A ref at or under one of except is skipped, so a reinstall over the same file
+      or folder, a versioned folder's versions included, is no clash; a pack that does not load
+      declares nothing.
+    signature: 'findPackDeclaring(packsDir: string, name: string, except: list<string>): string?'
+    returns: string?
+    params:
+      - name: packsDir
+        type: string
+        description: The packs folder to look in.
+      - name: name
+        type: string
+        description: The name the pack being installed declares.
+      - name: except
+        type: list<string>
+        description: >-
+          Paths whose packs are not another pack: the install's own target, its source or staging
+          folder.
+    effect: io
 status: complete
 createdAt: '2026-07-14T18:59:04.313Z'
-updatedAt: '2026-12-06T13:14:12.898Z'
+updatedAt: '2026-12-10T21:40:39.812Z'

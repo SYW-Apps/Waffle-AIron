@@ -2752,7 +2752,11 @@ methods:
           implementation's), read through facts.functionStatements and facts.functionComplexity
           under the method's anchor (method.symbol ?? method.name). A method with no body in the
           file (a re-export, a forward by identity) reads as zero; a module all of whose methods
-          read zero is no guest
+          read zero is no guest. An anchor the facts cannot tie to one module's code is unsettled:
+          one that methods of more than one module name (a collapse by identity, the same function
+          realizing both), or one the file declares more than one body under (facts.functionBodies:
+          a module forwarder and the class member it forwards to share a name, and the counts keep
+          the larger body)
         type: local
       - stepNumber: 4
         description: >-
@@ -2764,8 +2768,9 @@ methods:
       - stepNumber: 5
         description: >-
           host = the module with the most statements realized in the file (ties broken by module
-          id); every other module with a body is a guest. outgrown = each guest method whose
-          complexity exceeds 5 or whose statements exceed 15
+          id); every other module with a body is a guest. outgrown = each guest method, its anchor
+          not unsettled, whose complexity exceeds 5 or whose statements exceed 15: an unsettled
+          anchor is never judged as a guest's, since its counts may be another module's code
         type: local
       - stepNumber: 6
         description: 'No guest has outgrown the file: continue with the next file'
@@ -2792,4 +2797,4 @@ lint:
         share them, and is released with the run, so no state survives it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-08T22:52:35.883Z'
+updatedAt: '2026-12-10T21:46:20.277Z'

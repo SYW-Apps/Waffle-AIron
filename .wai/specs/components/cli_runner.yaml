@@ -29,24 +29,27 @@ dependsOn:
   - http_client_adapter
   - process_adapter
   - agent_plugin_adapter
+  - remote_binding_store
 lint:
   allow:
     - code: GOD_COMPONENT
       reason: >-
         The runner is the terminal's workflow layer behind the one CLI portal, by design: almost
-        every dependency is a thin per-concern CLI adapter, one per subsystem or command family,
-        with no domain logic of its own. The two that are not — `remote_orchestrator` and
-        `user_config_store` — are sdd_cli's own workflows and its own held state, which belong to
-        this subsystem rather than behind an adapter onto another (the family migrations live in
-        sdd_migrations and are reached through `cli_migration_adapter`). Splitting the workflows by
-        command family, or hiding adapters behind a synthetic facade, would add a hop without
-        separating any real responsibility.
+        every dependency is a thin per-concern CLI adapter, one per subsystem or command family, or
+        a shared I/O adapter, with no domain logic of its own. The three that are not —
+        `remote_orchestrator`, `user_config_store` and `remote_binding_store` (the stored remote
+        credential the login report reads) — are sdd_cli's own workflows and its own held state,
+        which belong to this subsystem rather than behind an adapter onto another (the family
+        migrations live in sdd_migrations and are reached through `cli_migration_adapter`).
+        Splitting the workflows by command family, or hiding adapters behind a synthetic facade,
+        would add a hop without separating any real responsibility.
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        Same deliberate shape as the GOD_COMPONENT allow: seventeen dependencies fanned out from the
-        one workflow layer cli_portal dispatches to, of which fifteen are thin command adapters and
-        two are sdd_cli's own workflow and held state. The count tracks how many command families
-        and subsystem hops the terminal exposes, not how much this component knows.
+        Same deliberate shape as the GOD_COMPONENT allow: twenty dependencies fanned out from the
+        one workflow layer cli_portal dispatches to, of which fifteen are thin command adapters, two
+        are the shared file and HTTP adapters, and three are sdd_cli's own workflow and held state.
+        The count tracks how many command families and subsystem hops the terminal exposes, not how
+        much this component knows.
     - code: INCOHESIVE_METHODS
       reason: >-
         NOT the pure forwarder the rule now exempts, and this allow does not claim to be one: most
@@ -58,4 +61,4 @@ lint:
         responsibility.
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-11-21T16:12:35.348Z'
+updatedAt: '2026-12-10T21:48:28.880Z'

@@ -26,8 +26,9 @@ dependsOn:
   - project_repository
   - audit_repository
   - secret_repository
+  - files_adapter
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T15:38:36.519Z'
-updatedAt: '2026-10-03T17:50:35.401Z'
+updatedAt: '2026-12-10T21:37:14.017Z'

@@ -8,11 +8,12 @@ description: >-
   unauthenticated (trust anchored by the signed SSO state and provider code exchange); audit appends
   are best-effort and never fail the primary action.
 contract: iweb_session_orchestrator
-sourcePath: src/server/web.ts
+sourcePath: src/server/web-session.ts
 injectedParams:
   - cfg
 methods:
   - name: startSignIn
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -80,6 +81,7 @@ methods:
         type: return
         outcome: authorization URL
   - name: signOut
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: Remove the browser session by id through the web session repository
@@ -105,6 +107,7 @@ methods:
         type: return
         outcome: signed out
   - name: completeSignIn
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: Verify the signed SSO state (rejects tampered or expired state) and return its payload.
@@ -248,6 +251,7 @@ methods:
         type: return
         outcome: new session id
   - name: signOutEverywhere
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -293,6 +297,7 @@ methods:
         type: return
         outcome: all sessions revoked
   - name: startDevSession
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -358,67 +363,80 @@ methods:
         type: return
         outcome: new dev session id
   - name: signInWithPassword
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
-          If the transient in-memory throttle holds an active lockout for this username (~5
-          consecutive failures start a short lockout), reject outright
-        type: branch
-        condition: the in-memory throttle holds an active lockout for this username
-        onTrueStep: 2
-        onFalseStep: 3
+          Ask the login throttle whether this username is locked out now (~5 consecutive failures
+          start a short lockout; a lapsed one is dropped)
+        type: call
+        targetComponent: login_throttle_store
+        targetMethod: lockedOut
       - stepNumber: 2
+        description: If the username is locked out, reject outright
+        type: branch
+        condition: the login throttle answered locked out
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
         description: Reject the locked-out attempt without consulting the credentials
         type: throw
         error: Unauthenticated — too many failed attempts (short lockout)
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Verify BOTH the username and the password constant-time via the authentication component
           (unset env = password login disabled → always null)
         type: call
         targetComponent: authentication
         targetMethod: verifyBuiltinAdmin
-      - stepNumber: 4
+      - stepNumber: 5
         description: If verification returned no subject (mismatch or disabled), record and reject
         type: branch
         condition: verification returned no subject
-        onTrueStep: 5
-        onFalseStep: 7
-      - stepNumber: 5
-        description: >-
-          Record the failed attempt in the transient module-level throttle map (~5 consecutive
-          failures start a short lockout; never persisted)
-        type: local
+        onTrueStep: 6
+        onFalseStep: 8
       - stepNumber: 6
+        description: >-
+          Record the failed attempt in the login throttle (~5 consecutive failures start a short
+          lockout; never persisted)
+        type: call
+        targetComponent: login_throttle_store
+        targetMethod: recordFailure
+      - stepNumber: 7
         description: Reject the sign-in
         type: throw
         error: Unauthenticated — invalid credentials
-      - stepNumber: 7
-        description: >-
-          Clear the username's throttle entry and build the WebSession bound to the stable built-in
-          super-admin subject; the session carries NO grants — the authentication component resolves
-          the built-in super-admin's permissionSubject with instanceAdmin = true (the ONLY
-          instance-admin, env-anchored, hard-reserved away from user records and minted tokens).
-          expiresAt = now + 7 days; it also ends after 12 hours without a request (authentication's
-          idle window).
-        type: local
       - stepNumber: 8
+        description: Clear the username's failures in the login throttle
+        type: call
+        targetComponent: login_throttle_store
+        targetMethod: clear
+      - stepNumber: 9
+        description: >-
+          Build the WebSession bound to the stable built-in super-admin subject; the session carries
+          NO grants — the authentication component resolves the built-in super-admin's
+          permissionSubject with instanceAdmin = true (the ONLY instance-admin, env-anchored,
+          hard-reserved away from user records and minted tokens). expiresAt = now + 7 days; it also
+          ends after 12 hours without a request (authentication's idle window).
+        type: local
+      - stepNumber: 10
         description: Persist the new super-admin browser session through the web session repository
         type: call
         targetComponent: web_session_repository
         targetMethod: create
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Record the web.signin.password event (security) for the built-in admin subject,
           best-effort through the identity orchestrator
         type: call
         targetComponent: identity_orchestrator
         targetMethod: auditSignIn
-      - stepNumber: 10
+      - stepNumber: 12
         description: Return the new session id (the portal sets it as the browser session cookie)
         type: return
         outcome: new session id
   - name: getLoginOptions
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -448,6 +466,7 @@ methods:
         type: return
         outcome: login options
   - name: getCurrentContext
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -476,6 +495,7 @@ methods:
         type: return
         outcome: web context
   - name: renewDueSessions
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: List the SSO sessions due for renewal within the next two minutes
@@ -503,6 +523,7 @@ methods:
         type: return
         outcome: the number of sessions ended
   - name: renew
+    sourcePath: src/server/web-session.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -623,4 +644,4 @@ lint:
         impossible.)
 status: complete
 createdAt: '2026-07-11T11:36:44.225Z'
-updatedAt: '2026-12-07T18:29:22.197Z'
+updatedAt: '2026-12-10T21:44:49.044Z'
