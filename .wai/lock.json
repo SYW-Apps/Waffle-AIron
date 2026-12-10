@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "1732d36e54c5dc0882ce2e05942193b4af4f38e1f04c41cbc7e71bdc2abbad25"
+    "digest": "032e9cb5752fbe5a55ee93fdd4d32a0a4ddf83843e16198ed579359af09d7fa3"
   },
-  "lockedAt": "2026-12-10T01:05:13.969Z",
+  "lockedAt": "2026-12-10T01:19:29.238Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.46",
+  "validatorVersion": "7.0.0-dev.47",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -536,7 +536,7 @@
     ".wai/specs/implementations/local_dev_registration_impl.yaml": "aaaeeb1e8890804bec6480e4e82ce6978e35def95dd554e970aec6c498b5b64f",
     ".wai/specs/implementations/lock_store_impl.yaml": "905e4101183f2c96ebabd9fe743d67cac6b6d20b3edc8a67a7157bb820a7ab84",
     ".wai/specs/implementations/mcp_authoring_adapter_impl.yaml": "4df18e1940c9d7edd07865851a891f1d84d518784752fc61a980c21e147ccc06",
-    ".wai/specs/implementations/mcp_build_adapter_impl.yaml": "e279dffaa3cfff2b5f48c6c36c8e916d846514ea642a45cdbdde1dcac35e80eb",
+    ".wai/specs/implementations/mcp_build_adapter_impl.yaml": "a8566b53175dbad714ffd4af54f23943e204a9c7df7688a02e5a774d08ed8ab0",
     ".wai/specs/implementations/mcp_configuration_orchestrator_impl.yaml": "f80b1aed35bab2dd0a13875341ae21f3a46f162886c401dc4300aa197e7dd1fd",
     ".wai/specs/implementations/mcp_core_adapter_impl.yaml": "3756ebc352ceeb861bf21b8ad1c08626c09b6f3e247fce4b494d5dea8b2a6b7d",
     ".wai/specs/implementations/mcp_externals_orchestrator_impl.yaml": "c599d12189ae86ad3537679317cacafb818247c2dc4d36f49849984e78926992",
@@ -899,7 +899,7 @@
     ".wai/specs/interfaces/ilocal_dev_registration.yaml": "f40151e17629e22f3b59d1fd5f1a965e1bcdb0013f718b18bd88215de06c5954",
     ".wai/specs/interfaces/ilock_store.yaml": "9d05efeb34d1f7be134772086455dd2ab53fd2f3b20948a3e1ecc67856da3b70",
     ".wai/specs/interfaces/imcp_authoring_adapter.yaml": "18c05376333191e2808f116ca8c70ddaa085e3a709a15bb01642d0f7808b4867",
-    ".wai/specs/interfaces/imcp_build_adapter.yaml": "4ec591a054f1ce398392d6c286e8d784377180c61de64f382c23724f69f414c5",
+    ".wai/specs/interfaces/imcp_build_adapter.yaml": "406d4bae6ae614f642d7db9b19802cfd62fb6b809067a6de928be991f0535698",
     ".wai/specs/interfaces/imcp_configuration_orchestrator.yaml": "15c7d23393814611496fe8f0da143a9f3363bb2854aa724d483cce979492c9a1",
     ".wai/specs/interfaces/imcp_core_adapter.yaml": "50deeea664a28a973f21e6df6b46888ed2230fd0a6c09090203db97d70792044",
     ".wai/specs/interfaces/imcp_externals_orchestrator.yaml": "a1e5544d761d4acc3a3059e7166b643fa632cf73dd107b4cbff43dff1ae6e4e5",
@@ -1172,7 +1172,7 @@
     ".wai/specs/types/budget_tier.yaml": "394e4f4fcf295132ab46171129753d210a105da337db72d3ea2af2f2d935501b",
     ".wai/specs/types/build_freshness.yaml": "fd0befe1b5430b4ae5c9a042df51e92fe8e91eaf696c8ef20725d51abcade52d",
     ".wai/specs/types/build_freshness_state.yaml": "ee1188021b39eabae935a1095cc129b9106f8a2ac2a98e55557c4bdded5a7463",
-    ".wai/specs/types/build_stamp.yaml": "b2ca2995e6c94f895365bf2d3a249c9ff977488a17ef5817fe9835d51d04e6ab",
+    ".wai/specs/types/build_stamp.yaml": "f9c3d058c978b23ef061d148f8cb18ee652c931ea52a486f3d945d7d0c2bb771",
     ".wai/specs/types/cached_code_model.yaml": "37d2781a2712cca0e137378d50d66d23ae2a1a309c9da33c63556739bd2c92f3",
     ".wai/specs/types/cached_view.yaml": "61d132ba995227e66083fc3b8042ff282a05c7882d6622befe88f7788170fabb",
     ".wai/specs/types/call_claim.yaml": "27726bb215b815b02f893663aae1550732e07e73594ed74eb9622d1ab6e31bf4",
@@ -1929,13 +1929,13 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "80f60ee3af4d01b1ab33b9f716edc372697ed017a9149a2810a939bd568bd16a",
+    "design": "c0b0ad3a931e2e212b63ae9fefa7502f16f325aa772a43a1803d923ce1de4f58",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.46",
+      "validatorVersion": "7.0.0-dev.47",
       "doctrineDigest": "1208d629cb18627d19fc58cc4494401ec926167c463f45ad10e31cc58411596b",
       "grade": "exact"
     },
