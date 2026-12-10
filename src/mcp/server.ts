@@ -2040,6 +2040,24 @@ function standingRefusal(name: string): string | null {
   return `${name} refused — the project at ${root} cannot be served by this wairon (major ${tree.runningMajor}; the tree was written by major ${tree.writtenMajor}). ${tree.advice ?? ''}`.trim();
 }
 
+/**
+ * A handler's answer, with a throw or a rejection answered as the tool's error result, so the guard
+ * marks it like any other answer: a stale build is most often the cause of exactly those failures.
+ * As the SDK does, a URL elicitation is handed back as thrown.
+ */
+export function answerThrown(handler: () => CallToolResult | Promise<CallToolResult>): CallToolResult | Promise<CallToolResult> {
+  const thrown = (e: unknown): CallToolResult => {
+    if (e instanceof McpError && e.code === ErrorCode.UrlElicitationRequired) throw e;
+    return errText(e instanceof Error ? e.message : String(e));
+  };
+  try {
+    const answered = handler();
+    return answered instanceof Promise ? answered.catch(thrown) : answered;
+  } catch (e) {
+    return thrown(e);
+  }
+}
+
 function reg<Args extends Record<string, unknown>>(
   server: McpServer,
   name: string,
@@ -2078,7 +2096,7 @@ function reg<Args extends Record<string, unknown>>(
     // A spec write is a read-modify-write of the tree: serialized across
     // processes by the tree's write lock (which also re-reads the tree), so two
     // sessions writing one spec land both writes instead of losing one.
-    const answered = SPEC_WRITE_TOOLS.has(name) ? underTreeLock(() => cb(args, extra) as CallToolResult) : cb(args, extra);
+    const answered = answerThrown(() => (SPEC_WRITE_TOOLS.has(name) ? underTreeLock(() => cb(args, extra) as CallToolResult) : cb(args, extra)));
     if (answered instanceof Promise) return answered.then((r) => finish(r, freshness));
     return finish(answered, freshness);
   };

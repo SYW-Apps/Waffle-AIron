@@ -46,7 +46,10 @@ methods:
           refusal and never runs, so nothing is written; every other answer from a stale server
           carries the staleness in both channels — the banner on the text and staleServer (with
           writesRefused when writes are refused) on the structured content — appended to the answer,
-          except sdd_get_status, which LEADS with it so the first call of a session surfaces it.
+          except sdd_get_status, which LEADS with it so the first call of a session surfaces it. A
+          handler that throws, or whose promise rejects, is answered as the tool's error result
+          first and then marked like any other answer, so an error from a stale server carries the
+          staleness too: a stale build is most often the cause of exactly those failures.
         type: register
         targetComponent: mcp_server
         targetMethod: assessBuildFreshness
@@ -320,4 +323,4 @@ lint:
         create makes. Remove once the registry is split into per-group registration methods.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T18:38:06.663Z'
+updatedAt: '2026-12-10T01:00:54.501Z'
