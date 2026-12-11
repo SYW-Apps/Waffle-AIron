@@ -751,11 +751,13 @@ methods:
         targetMethod: identity
       - stepNumber: 8
         description: >-
-          Record the verdict with its report, the reviewer's label and the session (each one passed
-          empty is the caller's token id), passing the hosted settings in force: the core review
-          refuses with AGENT_REVIEW_NOT_ENABLED while they ask for no agent review, and refuses a
-          verdict of changes with no open finding (one without a ruling) or a report naming no claim
-          as checked and none as unchecked
+          Record the verdict with its report, the reviewer's label and the session, passing the
+          hosted settings in force. A label passed empty is the caller's token (agent token <id>, or
+          agent when the caller holds no token); a session passed empty is the caller's token id
+          (unknown session when the caller holds no token). The core review refuses with
+          AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review, and refuses a verdict
+          of changes with no open finding (one without a ruling) or a report naming no claim as
+          checked and none as unchecked
         type: call
         targetComponent: host_core_adapter
         targetMethod: recordAgentReview
@@ -996,4 +998,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-11T20:03:46.532Z'
+updatedAt: '2026-12-11T20:13:06.388Z'
