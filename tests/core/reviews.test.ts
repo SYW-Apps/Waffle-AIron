@@ -370,6 +370,20 @@ describe('approval settings and reviews', () => {
       agentLock();
       expect(portal.lockReadiness(identity())).toMatchObject({ ready: false, approval: null });
     });
+
+    it('says the design is locked, and by whom, while the lock certifies exactly it', () => {
+      root = project();
+      lock();
+      expect(portal.lockReadiness(identity()).locked).toBe('2026-09-12T08:00:00Z by locker <l@example.com>');
+      changeDesign();
+      expect(portal.lockReadiness(identity()).locked).toBeUndefined();
+    });
+
+    it('says an agent\'s lock is not yet ratified, and how to ratify it', () => {
+      root = project();
+      agentLock();
+      expect(portal.lockReadiness(identity()).locked).toContain("an agent's lock, not yet ratified by a human: their `wairon lock` on this design ratifies it");
+    });
   });
 
   describe('changedSinceReview baselines', () => {
