@@ -1012,3 +1012,40 @@ describe('a router named through a module that only imports it is read where it 
     expect(missing.map(f => f.split(':')[0])).toEqual(['UNREADABLE_ROUTER']);
   });
 });
+
+// ---- a claimed call on a component whose code is planned ------------------
+
+describe('a call step on a component whose code has not begun', () => {
+  const CALL_CODES = ['CALL_STEP_UNREALIZED', 'CALL_TARGET_PLANNED'];
+  /** The dispatch tree with the tracking store's file not written yet. */
+  const plannedStore = (orchestrator: string): FixtureTree => {
+    const tree = dispatchWith(orchestrator);
+    delete tree.files!['src/dispatch/tracking_store.py'];
+    return tree;
+  };
+
+  it('is judged all the same: a call the caller does not make is missing', () => {
+    const found = codes(plannedStore([
+      'class DispatchOrchestrator:',
+      '    async def dispatch_parcel(self, parcel_id: str) -> str:',
+      '        return "route-" + parcel_id',
+      '',
+    ].join('\n')), CALL_CODES);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/^CALL_STEP_UNREALIZED: .*step 2 → tracking-store\.record/);
+  });
+
+  it('is realized by a call the caller makes by the target\'s name', () => {
+    expect(codes(plannedStore([
+      'class DispatchOrchestrator:',
+      '    def __init__(self, store) -> None:',
+      '        self._store = store',
+      '',
+      '    async def dispatch_parcel(self, parcel_id: str) -> str:',
+      '        route_id = "route-" + parcel_id',
+      '        self._store.record(parcel_id, route_id)',
+      '        return route_id',
+      '',
+    ].join('\n')), CALL_CODES)).toEqual([]);
+  });
+});
