@@ -6,6 +6,7 @@ import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { ProjectNotInitializedError } from '../utils/errors.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
+import type { ReviewReport } from '../core/index.js';
 import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource } from './adapters/skills.js';
@@ -68,7 +69,7 @@ export async function awaitReview(
  * mcp_orchestrator.review: validate as the lock will (design half only), then record
  * this session's verdict and findings as the agent review of the design as it stands.
  */
-export function reviewDesign(client: string, session: string, verdict: 'approved' | 'changes', findings?: string[]): CallToolResult {
+export function reviewDesign(client: string, session: string, verdict: 'approved' | 'changes', report: ReviewReport): CallToolResult {
   try {
     // Step 1: validate as the lock will.
     const config = loadProjectConfig();
@@ -82,10 +83,10 @@ export function reviewDesign(client: string, session: string, verdict: 'approved
       return errText(`sdd_review refused: the design has ${errors.length} error(s), so it is not reviewed as lockable. Fix them and review again; nothing was recorded.\n${listed}`);
     }
     // Steps 5-6: the identity, and the review recorded for it.
-    const review = recordAgentReview(currentApprovalId(), client, session, verdict, findings);
+    const review = recordAgentReview(currentApprovalId(), client, session, verdict, report);
     // Step 7: the answer.
     return structured(
-      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the findings.`,
+      `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.`,
       review,
     );
   } catch (e) {

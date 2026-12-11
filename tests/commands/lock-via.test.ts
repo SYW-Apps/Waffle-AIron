@@ -41,6 +41,12 @@ function project(): void {
   setProjectRoot(root);
 }
 
+const OK_REPORT: portal.ReviewReport = {
+  findings: [],
+  checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }],
+  unchecked: [],
+};
+
 const identity = (): string => { const id = computeApprovalId(); return `${id.algorithm}:${id.digest}`; };
 
 beforeEach(() => {
@@ -97,11 +103,15 @@ describe('lock --via: an agent carries out an approval', () => {
   it('under approver agent with agent review on, counts the own-session subagent review and records an unratified agent lock', async () => {
     project();
     portal.configureApproval('project', { approver: 'agent', agentReview: true });
-    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved');
+    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved', OK_REPORT);
     const record = (await runLock({ via: 'claude', session: 'reviewer-session' }, gate, computeApprovalId()))!;
     expect(record.lockedBy).toEqual({ id: 'claude', source: 'agent' });
     expect(record.lockedVia).toBe('claude');
     expect(record.review).toMatchObject({ verdict: 'approved', reviewer: { id: 'reviewer-bot' }, session: 'reviewer-session' });
+    // The review carried into the lock record is the verdict without its report.
+    expect(record.review).not.toHaveProperty('report');
+    expect(readLockRecordAt(root)?.review).not.toHaveProperty('report');
+    expect(fs.readFileSync(path.join(root, '.wai', 'lock.json'), 'utf8')).not.toContain('the worker exists');
     expect(lockRatified(record)).toBe(false);
   });
 
@@ -118,7 +128,7 @@ describe('lock-check --require-human', () => {
   it('fails an approval an agent made, naming the agent and the remedy, until a human locks the same design', async () => {
     project();
     portal.configureApproval('project', { approver: 'agent', agentReview: true });
-    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved');
+    portal.recordAgentReview(identity(), 'reviewer-bot', 'reviewer-session', 'approved', OK_REPORT);
     await runLock({ via: 'claude', session: 'locker-session' }, gate, computeApprovalId());
 
     expect(checkApproval(false).approved).toBe(true);

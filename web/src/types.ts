@@ -541,8 +541,25 @@ export interface DesignReview {
   reviewer: { id: string; name?: string; source: string };
   session?: string;
   verdict: 'approved' | 'changes';
-  findings?: string[];
+  report?: ReviewReport;
   at: string;
+}
+
+/** A claim an agent reviewer found wrong; `ruling` is the human's answer when they overruled it. */
+export interface ReviewFinding {
+  ref: string;
+  text: string;
+  origin: 'new' | 'recurrence';
+  ruling?: string;
+}
+
+/** What an agent review found and covered: known false, known true, known unchecked, and the code read. */
+export interface ReviewReport {
+  findings: ReviewFinding[];
+  checked: { ref: string; claim: string; evidence: string }[];
+  unchecked: { ref: string; claim: string; reason?: string }[];
+  codeExamined?: string[];
+  codeNotExamined?: string[];
 }
 
 /** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */

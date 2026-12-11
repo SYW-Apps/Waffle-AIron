@@ -26,6 +26,14 @@ import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
 
 const now = '2026-09-11T10:00:00Z';
 
+/** An accounted report: one claim checked with its evidence, none open. */
+const REPORT = {
+  findings: [] as { ref: string; text: string; origin: 'new' | 'recurrence'; ruling?: string }[],
+  checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }],
+  unchecked: [] as { ref: string; claim: string; reason?: string }[],
+  codeExamined: ['worker'],
+};
+
 function project(brokenDependency = false): string {
   invalidateSpecCache();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-review-tools-'));
@@ -109,7 +117,7 @@ describe('approval tools', () => {
       root = project();
       const client = await connect(createMcpServer());
       try {
-        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved' } });
+        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved', report: REPORT } });
         expect(result.isError).toBe(true);
         expect(textOf(result)).toContain('AGENT_REVIEW_NOT_ENABLED');
       } finally { await client.close(); }
@@ -120,7 +128,7 @@ describe('approval tools', () => {
       portal.configureApproval('project', { agentReview: true });
       const client = await connect(createMcpServer());
       try {
-        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved' } });
+        const result = await client.callTool({ name: 'sdd_review', arguments: { verdict: 'approved', report: REPORT } });
         expect(result.isError).toBe(true);
         expect(textOf(result)).toContain('nothing was recorded');
         expect(portal.lockReadiness(identity(), 'someone-else').agentReview).toBeNull();
@@ -134,12 +142,17 @@ describe('approval tools', () => {
       try {
         const result = await client.callTool({
           name: 'sdd_review',
-          arguments: { verdict: 'changes', findings: ['worker is too wide'] },
+          arguments: { verdict: 'changes', report: { ...REPORT, findings: [{ ref: 'dom/worker', text: 'worker is too wide', origin: 'new' }] } },
         });
         expect(result.isError ?? false).toBe(false);
         const review = portal.lockReadiness(identity(), 'someone-else').agentReview;
         expect(review?.verdict).toBe('changes');
-        expect(review?.findings).toEqual(['worker is too wide']);
+        expect(review?.report?.findings).toEqual([{ ref: 'dom/worker', text: 'worker is too wide', origin: 'new' }]);
+        // The status summary carries the whole report for the next reviewer.
+        const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));
+        expect(status).toContain('[new] dom/worker: worker is too wide');
+        expect(status).toContain('evidence: src/worker.ts:1');
+        expect(status).toContain('Code examined: worker');
         expect(review?.reviewer.id).toBe('review-test');
         expect(review?.reviewer.source).toBe('agent');
       } finally { await client.close(); }
@@ -216,7 +229,7 @@ describe('approval tools', () => {
       root = project();
       portal.configureApproval('project', { agentReview: true });
       portal.approveDesign(identity());
-      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', 'approved');
+      portal.recordAgentReview(identity(), 'reviewer', 'sess-1', 'approved', REPORT);
       let ran = false;
       lockDesign('review-test', 'sess-1', () => { ran = true; return ''; });
       expect(ran).toBe(true);

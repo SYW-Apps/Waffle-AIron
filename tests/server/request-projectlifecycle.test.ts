@@ -334,7 +334,7 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     allow('u-review', 'approval:decide', 'project', 'demo', 'yes');
 
     // The default settings ask for no agent review: it is refused, nothing recorded.
-    const refused = (await (await post(call('sdd_review', { verdict: 'approved' }), token)).json()) as RpcResponse;
+    const refused = (await (await post(call('sdd_review', { verdict: 'approved', report: { findings: [], checked: [{ ref: 'demo/x', claim: 'x holds', evidence: 'src/x.ts:1' }], unchecked: [] } }), token)).json()) as RpcResponse;
     expect(refused.result?.isError).toBe(true);
     expect(toolText(refused)).toContain('AGENT_REVIEW_NOT_ENABLED');
 

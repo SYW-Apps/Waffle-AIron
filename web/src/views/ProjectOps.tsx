@@ -21,7 +21,7 @@ import {
 } from '../ui';
 import { GitCredentialCard, GitPatSummary } from '../components/GitCredentialCard';
 import { SharingTab } from './Sharing';
-import { CopyRef, FieldChanges } from './DevCockpit';
+import { CopyRef, FieldChanges, ReviewFindings } from './DevCockpit';
 import {
   agentReviewLine,
   baselineLine,
@@ -1065,11 +1065,7 @@ function AgentReviewSection(props: { review: DevReviewState }) {
       </p>
       {r && r.verdict === 'changes' && <Badge tone="warn">changes requested</Badge>}
       {r && r.verdict === 'approved' && <Badge tone="ok">approved</Badge>}
-      {(r?.findings ?? []).map((f, n) => (
-        <div key={n} className="review-finding">
-          <div className="finding-msg">{f}</div>
-        </div>
-      ))}
+      {r && <ReviewFindings r={r} />}
     </section>
   );
 }

@@ -97,7 +97,7 @@ export interface LockRecord {
    */
   lockedVia?: string;
   /** The agent review the lock carried, when the settings required one. */
-  review?: DesignReview;
+  review?: Omit<DesignReview, 'report'>;
   /** For git-backed projects: the pushed commit the PR is at. */
   commitSha?: string;
   /** For git-backed projects: the compare/PR URL a human opens to merge. */

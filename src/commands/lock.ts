@@ -1042,7 +1042,9 @@ function assertAgentMayLock(via: string, session: string | undefined, captured: 
   const approver: ApproverIdentity = readiness.settings.approver === 'human' && readiness.approval
     ? readiness.approval.reviewer
     : { id: via, source: 'agent' };
-  return { approver, ...(readiness.settings.agentReview && readiness.agentReview ? { review: readiness.agentReview } : {}) };
+  // The review carried into the lock record is the verdict without its report: the report stays in the review store.
+  const { report: _report, ...carried } = readiness.agentReview ?? { report: undefined };
+  return { approver, ...(readiness.settings.agentReview && readiness.agentReview ? { review: carried as NonNullable<LockRecord['review']> } : {}) };
 }
 
 /**

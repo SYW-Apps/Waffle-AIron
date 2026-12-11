@@ -656,5 +656,5 @@ export {
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
-  ReviewVerdict, DesignReview, LockReadiness, ReviewBaselineDiff, AllowCensus,
+  ReviewVerdict, DesignReview, FindingOrigin, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
 } from './reviews.js';

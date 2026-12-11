@@ -15,7 +15,7 @@ import * as approvalPolicy from './approval-policy.js';
 import * as hostCore from './adapters/core.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
-import type { DesignReview, LockReadiness, ReviewVerdict } from '../core/index.js';
+import type { DesignReview, LockReadiness, ReviewReport, ReviewVerdict } from '../core/index.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateInitRequest, executeApprovedInit } from './policy.js';
@@ -551,7 +551,7 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
 /**
  * Record an agent reviewer's verdict on the hosted design as it stands (what
  * sdd_review does on the data plane): project:write over the project, then the
- * verdict, findings, the reviewer's label and the session are recorded through
+ * verdict, report, the reviewer's label and the session are recorded through
  * the core review under the project's hosted settings, which refuse with
  * AGENT_REVIEW_NOT_ENABLED while they ask for no agent review. Audited.
  */
@@ -560,7 +560,7 @@ export function recordAgentReview(
   credential: string | null,
   projectId: string,
   verdict: ReviewVerdict,
-  findings: string[] | undefined = undefined,
+  report: ReviewReport,
   reviewerLabel: string,
   session: string,
 ): DesignReview {
@@ -579,7 +579,7 @@ export function recordAgentReview(
   const stateId = hostedLock.identity(cfg, projectId);
   // Step 8: refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
   const review = runWithProjectRoot(root, () =>
-    hostCore.recordAgentReview(stateId, reviewerLabel, session || sessionOf(principal) || 'unknown session', verdict, findings, root, settings));
+    hostCore.recordAgentReview(stateId, reviewerLabel, session || sessionOf(principal) || 'unknown session', verdict, report, root, settings));
   // Steps 9-12.
   tryAppendAudit(
     cfg,

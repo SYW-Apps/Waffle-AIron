@@ -913,14 +913,38 @@ export function ApprovalToggles() {
 
 // ── Review screen ────────────────────────────────────────────────────────────
 
-function ReviewFindings(props: { r: DesignReview }) {
+/** An agent review's report: findings with reference, origin and ruling; claims checked and unchecked folded under their counts; code examined. */
+export function ReviewFindings(props: { r: DesignReview }) {
+  const report = props.r.report;
+  if (!report) return null;
   return (
     <>
-      {(props.r.findings ?? []).map((f, n) => (
+      {report.findings.map((f, n) => (
         <div key={n} className="review-finding">
-          <div className="finding-msg">{f}</div>
+          <div className="finding-msg">
+            <strong>{f.ref}</strong> <span className="dim">[{f.origin}]</span> {f.text}
+            {f.ruling ? <span className="dim"> Ruling: {f.ruling}</span> : null}
+          </div>
         </div>
       ))}
+      <details>
+        <summary>Checked ({report.checked.length})</summary>
+        {report.checked.map((c, n) => (
+          <div key={n} className="review-finding">
+            <div className="finding-msg"><strong>{c.ref}</strong> {c.claim} <span className="dim">Evidence: {c.evidence}</span></div>
+          </div>
+        ))}
+      </details>
+      <details>
+        <summary>Unchecked ({report.unchecked.length})</summary>
+        {report.unchecked.map((u, n) => (
+          <div key={n} className="review-finding">
+            <div className="finding-msg"><strong>{u.ref}</strong> {u.claim}{u.reason ? <span className="dim"> {u.reason}</span> : null}</div>
+          </div>
+        ))}
+      </details>
+      {report.codeExamined?.length ? <p className="hint">Code examined: {report.codeExamined.join(', ')}</p> : null}
+      {report.codeNotExamined?.length ? <p className="hint">Code not examined: {report.codeNotExamined.join(', ')}</p> : null}
     </>
   );
 }

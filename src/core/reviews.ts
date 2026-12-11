@@ -34,6 +34,45 @@ export type {
 /** What a review concluded about the design it reviewed. */
 export type ReviewVerdict = 'approved' | 'changes';
 
+/** Whether a finding is new or a recurrence of a claim an earlier round fixed. */
+export type FindingOrigin = 'new' | 'recurrence';
+
+/** One claim an agent reviewer found wrong (the known-false list); a finding the human overruled carries the ruling. */
+export interface ReviewFinding {
+  /** A spec reference or, for code, a file and line. */
+  ref: string;
+  /** What is wrong and why it matters, in one sentence. */
+  text: string;
+  origin: FindingOrigin;
+  /** The human's ruling on a finding they overruled; absent while it is open. */
+  ruling?: string;
+}
+
+/** A claim checked and found true, with what it was checked against. */
+export interface CheckedClaim {
+  ref: string;
+  claim: string;
+  evidence: string;
+}
+
+/** A claim of the changed specs nobody verified. */
+export interface UncheckedClaim {
+  ref: string;
+  claim: string;
+  reason?: string;
+}
+
+/** What an agent review found and covered: known false, known true, known unchecked, and the code examined. */
+export interface ReviewReport {
+  findings: ReviewFinding[];
+  checked: CheckedClaim[];
+  unchecked: UncheckedClaim[];
+  /** After implementation: the component ids whose code was read. */
+  codeExamined?: string[];
+  /** After implementation: the component ids the change touches whose code was not read. */
+  codeNotExamined?: string[];
+}
+
 /** One review of the bound project's design, bound to the approval identity it reviewed. */
 export interface DesignReview {
   /** The approval identity digest reviewed, exactly as a lock would certify it. */
@@ -48,8 +87,8 @@ export interface DesignReview {
   session?: string;
   /** approved, or (an agent review only) changes. */
   verdict: ReviewVerdict;
-  /** An agent reviewer's findings, one sentence each. */
-  findings?: string[];
+  /** An agent reviewer's report: findings, claims checked and unchecked, code examined. */
+  report?: ReviewReport;
   /** ISO-8601 time of the review. */
   at: string;
 }
@@ -273,7 +312,7 @@ export class ReviewOrchestrator {
 
   /** Record an agent reviewer's verdict on the design as it stands; refused while the settings ask for no agent review. */
   recordAgentReview(
-    stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, findings?: string[], root?: string,
+    stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, report: ReviewReport, root?: string,
     settings?: ApprovalSettings,
   ): DesignReview {
     const inForce = settings ?? this.settings(root);
@@ -284,6 +323,22 @@ export class ReviewOrchestrator {
           + 'only the human turns it on (`wairon approval --agent-review on` in this project or its family root, or the dev page).',
       );
     }
+    // Steps 4-5: a verdict of changes names at least one open finding.
+    if (verdict === 'changes' && !report.findings.some((f) => !f.ruling)) {
+      throw new CodedError(
+        'REVIEW_FINDINGS_MISSING',
+        'REVIEW_FINDINGS_MISSING: a verdict of changes names what to change: at least one open finding with its reference '
+          + '(a finding the human overruled is answered and asks for no change).',
+      );
+    }
+    // Steps 6-7: the report accounts for the claims of the change.
+    if (report.checked.length === 0 && report.unchecked.length === 0) {
+      throw new CodedError(
+        'REVIEW_UNACCOUNTED',
+        'REVIEW_UNACCOUNTED: the report names no claim as checked and none as unchecked: list what was checked, each with its evidence, '
+          + 'and what was not, so no claim of the change reads as checked by silence.',
+      );
+    }
     const specs = captureApprovedSpecs(root);
     const review: DesignReview = {
       stateId,
@@ -292,7 +347,7 @@ export class ReviewOrchestrator {
       reviewer: { id: reviewer, source: 'agent' },
       session,
       verdict,
-      ...(findings && findings.length > 0 ? { findings } : {}),
+      report,
       at: new Date().toISOString(),
     };
     this.store.save(review);
@@ -411,7 +466,8 @@ export class ReviewOrchestrator {
       return `No agent has reviewed this design: ${handOff}`;
     }
     if (review.verdict === 'approved') return undefined;
-    const findings = review.findings && review.findings.length > 0 ? ` Its findings: ${review.findings.join(' ')}` : '';
+    const open = (review.report?.findings ?? []).filter((f) => !f.ruling);
+    const findings = open.length > 0 ? ` Its findings: ${open.map((f) => `${f.ref}: ${f.text}`).join(' ')}` : '';
     const own = bySession ? ' (recorded by the session asking to lock)' : '';
     return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and start a new reviewer.`;
   }
@@ -424,9 +480,9 @@ export const configureApproval = (
 ): ApprovalSettings => new ReviewOrchestrator().configure(level, change, reset, root);
 export const approveDesign = (stateId: string, root?: string, reviewer?: ApproverIdentity): DesignReview => new ReviewOrchestrator().approve(stateId, root, reviewer);
 export const recordAgentReview = (
-  stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, findings?: string[], root?: string,
+  stateId: string, reviewer: string, session: string, verdict: ReviewVerdict, report: ReviewReport, root?: string,
   settings?: ApprovalSettings,
-): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, findings, root, settings);
+): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, report, root, settings);
 export const lockReadiness = (stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness => new ReviewOrchestrator().readiness(stateId, session, root, settings);
 export const changedSinceReview = (root?: string): ReviewBaselineDiff => new ReviewOrchestrator().changedSinceReview(root);
 export const allowCensus = (): AllowCensus => new ReviewOrchestrator().allowCensus();

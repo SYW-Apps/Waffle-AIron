@@ -29,6 +29,7 @@ import {
   readiness,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
+import { z } from 'zod';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -166,6 +167,17 @@ const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
 ]);
+
+/** The report sdd_review takes on the data plane: the shape the in-process tool's schema states. */
+const reviewReportSchema = z.object({
+  findings: z.array(z.object({
+    ref: z.string().min(1), text: z.string().min(1), origin: z.enum(['new', 'recurrence']), ruling: z.string().min(1).optional(),
+  })),
+  checked: z.array(z.object({ ref: z.string().min(1), claim: z.string().min(1), evidence: z.string().min(1) })),
+  unchecked: z.array(z.object({ ref: z.string().min(1), claim: z.string().min(1), reason: z.string().min(1).optional() })),
+  codeExamined: z.array(z.string().min(1)).optional(),
+  codeNotExamined: z.array(z.string().min(1)).optional(),
+});
 
 /** The three approval tools: on the hosted data plane an agent's sdd_lock is the hosted lock (an action,
  *  refused until the design is approved on its review page), its sdd_await_review waits until the lock may
@@ -577,7 +589,7 @@ export async function dispatchProjectLifecycleTool(
           credential,
           projectId,
           String(args.verdict ?? '') as ReviewVerdict,
-          Array.isArray(args.findings) ? args.findings.map(String) : undefined,
+          reviewReportSchema.parse(args.report),
           typeof args.reviewer === 'string' && args.reviewer ? args.reviewer : 'unknown agent',
           '',
         );
