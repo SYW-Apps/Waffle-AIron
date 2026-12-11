@@ -140,12 +140,13 @@ methods:
         description: >-
           Lock the BOUND record - a member's own record when a member is bound, so its review page,
           readiness and status are its own; the qualifier argument is no longer passed (a member is
-          never reached through its parent). sdd_lock is the agent's tool: the agent's label (the
-          one its call names, else its token id: the hosted data plane carries no MCP client name)
-          is passed as the agent, and the lock is refused until the design is approved as the
-          project's settings require. sdd_host_lock_project is the human CLI's remote `wairon lock`
-          and passes no agent, so a credential holding approval:decide approves as it locks, as the
-          local `wairon lock` does. Neither creates a request
+          never reached through its parent). sdd_lock is the agent's tool: the agent's label is the
+          one its call names, else the caller's token (agent token <id>, or agent when the caller
+          holds no token: the hosted data plane carries no MCP client name), and the lock is refused
+          until the design is approved as the project's settings require. sdd_host_lock_project is
+          the human CLI's remote `wairon lock` and passes no agent, so a credential holding
+          approval:decide approves as it locks, as the local `wairon lock` does. Neither creates a
+          request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: lockProject
@@ -786,4 +787,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-11T20:03:43.357Z'
+updatedAt: '2026-12-11T20:21:03.054Z'
