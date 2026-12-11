@@ -730,15 +730,23 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         dispatchProjectLifecycleTool lists its steps because it IS the hosted data plane's tool
-        table: one guard, one switch, and sixteen arms of two steps each — a call to the
-        orchestrator that owns the tool, then the jump back to the one envelope-shaping step. Its
-        cognitive score is 18 and every arm is flat. The count is the length of a closed list of
-        tool names, not the size of a job: splitting it by owning orchestrator would invent three
-        sub-dispatchers where src/server/request.ts has one switch, and would have to invent a
-        default arm for each of them — today the single default IS sdd_host_get_approval_status, so
-        two of the three new defaults would be unreachable code deciding what an impossible tool
-        name does. Same shape and same reasoning as cli_runner.runPack and
+        table: one guard, one switch over 21 tool names, and one flat arm per tool — a call to the
+        orchestrator that owns it, then the jump back to the one envelope-shaping step (sdd_review
+        alone shapes its own envelope, and sdd_lock shares sdd_host_lock_project's arm). The count
+        is the length of a closed list of tool names, not the size of a job: splitting it by owning
+        orchestrator would invent sub-dispatchers where src/server/request.ts has one switch, and
+        each would need a default arm of its own — today the single default is the
+        sdd_host_initialize_project arm, so the new defaults would be unreachable code deciding what
+        an impossible tool name does. Same shape and same reasoning as cli_runner.runPack and
         rule_registry.registerBuiltinRules.
+      evidence:
+        - >-
+          dispatchProjectLifecycleTool narrative: 46 steps; guard branch at step 2, switch at step 4
+          with 21 case values and defaultStep 5 (initializeProject)
+        - >-
+          20 call steps, 18 jumps back to the shaping local at step 42; sdd_review's arm (steps
+          44-46) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
+          7
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: handle
       reason: >-
@@ -750,6 +758,12 @@ lint:
         change, and audit. Each stage gates the next, and the status codes it returns (401, 400,
         403) belong to this one entry; splitting it would move a stage behind a call that only this
         method makes.
+      evidence:
+        - 'handle narrative: 40 steps (16 calls, 10 branches, 6 locals, 4 returns, 3 jumps, 1 throw)'
+        - >-
+          Stages in order: authenticate (steps 2-3, 401 at 5), binding (9, 400 at 8, 403 at 12),
+          family and reach (13-16), recover migrations (17), lifecycle dispatch (18), authorize
+          (21-23), membership screen (24-34), scoped server (35-36), reconcile (37-38), audit (39)
     - code: NARRATIVE_COMPLEXITY
       at: dispatchProjectLifecycleTool
       reason: >-
@@ -760,6 +774,11 @@ lint:
         owning orchestrator would invent sub-dispatchers src/server/request.ts does not have, each
         with an unreachable default; the same reasoning as this method's EXCESSIVE_NARRATIVE_STEPS
         allow.
+      evidence:
+        - >-
+          dispatchProjectLifecycleTool narrative: 46 steps; one guard branch (step 2), one switch
+          (step 4) with 21 case values, 20 call steps, 18 jump steps back to the one
+          envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-07T07:17:47.525Z'
+updatedAt: '2026-12-11T12:05:51.041Z'

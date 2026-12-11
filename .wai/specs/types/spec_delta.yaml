@@ -38,5 +38,9 @@ lint:
         No named declaration: the code takes a delta as an open Record<string, any> (updateSpec in
         src/core/specs.ts) and interprets its markers in the merge, deliberately leaving the shape
         untyped below the top level, so there is no symbol a sourcePath could bind.
+      evidence:
+        - >-
+          src/core/specs.ts:9737-9740 `export function updateSpec(kind: WritableSpecKind, id:
+          string, delta: Record<string, any>, ...)`: the delta is an open Record, no named shape.
 createdAt: '2026-09-18T21:41:16.851Z'
-updatedAt: '2026-10-07T06:30:30.310Z'
+updatedAt: '2026-12-11T12:03:12.853Z'

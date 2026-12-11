@@ -80,5 +80,9 @@ lint:
         No named declaration: the shape is the inline type of RuleContext's `ext` property in
         src/core/rules/types.ts (code reaches it as RuleContext['ext']), so there is no symbol a
         sourcePath could bind.
+      evidence:
+        - >-
+          src/core/rules/types.ts:797 `ext: {` is an inline object type on `export interface
+          RuleContext` (:515), holding profiles, languages, patterns; no named alias.
 createdAt: '2026-07-14T18:56:56.419Z'
-updatedAt: '2026-12-02T17:36:50.853Z'
+updatedAt: '2026-12-11T12:03:12.121Z'

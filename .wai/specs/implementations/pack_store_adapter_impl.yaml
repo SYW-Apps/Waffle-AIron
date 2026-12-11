@@ -79,12 +79,22 @@ lint:
         every holder must follow. Like src/utils/fs.ts it is shared infrastructure below the
         subsystems; a second copy would be two implementations of one protocol that can drift apart,
         and routing a lock through sdd_host's portal would make core depend on the hosted server.
+      evidence:
+        - src/core/packstore.ts:8 imports withFileLock from ../utils/file-lock.js.
+        - >-
+          Imports of utils/file-lock.js in src: about 25 holders (src/server/* stores,
+          src/core/spec-files.ts:5, src/migrations/transaction.ts:7, src/commands/*): one shared
+          primitive.
     - code: IMPORT_BYPASSES_PORTAL
       at: src/core/packstore.ts -> src/utils/file-lock.ts
       reason: >-
         Same import as the UNDECLARED_DEPENDENCY allow: the pack store uses the shared generation
         lock primitive directly, which no sdd_host portal publishes because it is not a capability
         of the hosted server.
+      evidence:
+        - >-
+          src/core/packstore.ts:8 imports withFileLock directly; it is defined at
+          src/utils/file-lock.ts:329 as a plain exported function, not behind any server portal.
 status: complete
 createdAt: '2026-07-29T17:42:12.283Z'
-updatedAt: '2026-12-07T18:27:56.606Z'
+updatedAt: '2026-12-11T12:03:53.178Z'

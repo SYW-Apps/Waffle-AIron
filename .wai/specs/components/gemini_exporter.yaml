@@ -14,6 +14,13 @@ lint:
         Reached polymorphically through `exporter_resolver.getExporter`, same seam as
         claude_exporter. No call step can name which exporter a given target resolves to; that is
         what makes adding a target a new Adapter rather than a change to the generator.
+      evidence:
+        - >-
+          code: src/exporters/registry.ts maps 'gemini' and 'agy' to new GeminiExporter();
+          getExporter (registry.ts:35) returns it by target type
+        - >-
+          code: src/exporters/generate.ts:80 and :123 call
+          getExporter(targetConfig).export/outputPath without naming a concrete exporter
 status: complete
 createdAt: '2026-09-20T19:45:10.345Z'
-updatedAt: '2026-09-20T19:50:54.002Z'
+updatedAt: '2026-12-11T12:04:06.684Z'

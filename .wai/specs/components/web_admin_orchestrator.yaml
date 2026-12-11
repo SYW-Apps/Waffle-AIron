@@ -26,6 +26,19 @@ lint:
         admin orchestrators (identity, permission admin). The web portal depends only on its web_*
         bridges, never on a control-plane orchestrator, and this bridge is where reshaping a
         control-plane answer for the browser goes when it is needed.
+      evidence:
+        - >-
+          code: src/server/webadmin.ts:63 listUsers forwards to identity.listUsers(cfg, sessionId,
+          project); its imports (lines 1-10) are identity, organization, permissionadmin, audit,
+          authorization, projects
+        - >-
+          code: src/server/web.ts imports ./webadmin.js (line 2) and has no import of ./identity,
+          ./organization, ./permissionadmin or ./admin (grep of web.ts: 0 matches), so the web
+          portal reaches control-plane admin only through this bridge
+        - >-
+          code: webadmin.ts is not a pure 1:1 forwarder everywhere (it also imports remapScope,
+          removeAssignmentsForScopes, remapUnitReferences, appendAuditEvent), i.e. it already
+          carries some browser-side reshaping beyond the forwards
 status: complete
 createdAt: '2026-07-13T18:27:33.510Z'
-updatedAt: '2026-10-16T17:24:42.429Z'
+updatedAt: '2026-12-11T12:04:38.748Z'

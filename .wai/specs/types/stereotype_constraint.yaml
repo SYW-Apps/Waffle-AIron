@@ -19,7 +19,12 @@ lint:
     - code: MISSING_TYPE_SOURCE_PATH
       reason: >-
         No named declaration: the shape is the inline zod object of ProfileDefSchema's
-        forbiddenStereotypes and discouragedStereotypes arrays in src/core/extensions.ts, so there
+        forbiddenStereotypes and discouragedStereotypes arrays in src/core/packs-shared.ts, so there
         is no symbol a sourcePath could bind.
+      evidence:
+        - >-
+          src/core/packs-shared.ts:38-39 `forbiddenStereotypes` / `discouragedStereotypes:
+          z.array(z.object({ types: ..., reason: ... }))` are inline zod objects, no named alias.
+        - The schema now lives in src/core/packs-shared.ts, not extensions.ts as the reason says.
 createdAt: '2026-07-14T18:56:11.004Z'
-updatedAt: '2026-10-07T06:30:04.765Z'
+updatedAt: '2026-12-11T12:06:26.385Z'

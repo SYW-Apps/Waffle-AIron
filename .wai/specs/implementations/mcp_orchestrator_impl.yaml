@@ -1399,6 +1399,13 @@ lint:
         jump back to the one found-check — followed by the shared not-found, variant and narrowing
         answer path. Its steps are that table plus one shared tail; every arm is the same two-step
         shape, so splitting it would only move the switch into a helper that the tool calls once.
+      evidence:
+        - 'getSpec narrative: 27 steps (12 calls, 4 branches, 3 returns, 6 jumps, 1 switch, 1 local)'
+        - >-
+          Inference is steps 1-4 (kind asked, local infer, exactly-one branch, refusal); switch at
+          step 5 has 7 arms (system, subsystem, component, interface, implementation, type, group)
+          at steps 6-18, each a loader call and a jump to the shared found-check at step 19 (the
+          group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T09:01:52.038Z'
+updatedAt: '2026-12-11T12:04:40.731Z'

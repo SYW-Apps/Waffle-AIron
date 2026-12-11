@@ -187,6 +187,15 @@ lint:
         rules/types.ts). Their callers inside src import them from ./rules directly, and
         composeRuleSequence is also part of the embedding API docs/extending-wairon.md names on the
         library entry.
+      evidence:
+        - >-
+          src/core/index.ts:45 `export * from './rules/index.js';` is the one star re-export kept
+          (the other star lines were removed, see the comment at :27).
+        - >-
+          src/core/rules/index.ts:73 composeRuleSequence, :189 makeScopeFilter, :311
+          buildRuleContext are exported there, so the star republishes them; :59 imports
+          lintAllowConditionProblems/lintAllowLapsedMeasures from ./types.js.
+        - docs/extending-wairon.md:752 names composeRuleSequence as part of the embedding API.
 status: complete
 createdAt: '2026-09-25T17:33:15.144Z'
-updatedAt: '2026-12-08T00:27:39.508Z'
+updatedAt: '2026-12-11T12:02:57.042Z'

@@ -517,6 +517,16 @@ lint:
         web admin orchestrator unchanged, and it is one function in src/server/webadmin.ts —
         splitting the narrative would mean inventing a component the code does not have, which is
         the pretence this allow exists instead of.
+      evidence:
+        - >-
+          removeUnit narrative: 41 steps (16 calls, 6 branches, 5 throws, 4 loops, 4 locals, 3
+          jumps, 1 switch, 1 try, 1 return); switch at step 8 has 4 dispositions (cascade,
+          alternative, migrate, absorb)
+        - >-
+          Re-homing path steps 9-27 (reparent children, re-point placements, remap permissions and
+          user scopes, delete emptied unit), cascade path steps 28-35, best-effort audit try at
+          steps 36-39
+        - 'Code: removeUnit is one function at src/server/webadmin.ts:327-429'
 status: complete
 createdAt: '2026-09-18T16:57:28.238Z'
-updatedAt: '2026-12-07T18:29:18.558Z'
+updatedAt: '2026-12-11T12:04:48.239Z'

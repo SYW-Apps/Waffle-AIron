@@ -4818,23 +4818,41 @@ lint:
         them one-to-one onto mcp_install_options (hostedUrl, hostedProject, hostedToken) before the
         command adapter runs — the CLI counterpart of a router unpacking a request, with the flag
         names as the wire names.
+      evidence:
+        - >-
+          src/cli/runner.ts:442 mcpInstallCommand takes an inline opts object {global, configDir,
+          backend, hosted, project, token}; src/cli/program.ts:578 passes it as the commander
+          .action handler.
+        - >-
+          src/cli/runner.ts:456-462 calls runMcpInstall with hostedUrl: opts.hosted, hostedProject:
+          opts.project, hostedToken (from opts.token or the stored credential).
     - code: HIDDEN_STATE
       reason: >-
         src/commands/host.ts holds the dev commands' capture guard: a process-local flag set while
         one handed command's console output is captured and cleared when it ends, so two runs never
         interleave their output. No domain state: nothing to store, list or recover.
+      evidence:
+        - >-
+          src/commands/host.ts:403 `let capturing = false`; :411 throws 'another command is running'
+          if set, :412 sets it, :440 clears it (in the end of the run).
+        - 'grep capturing in src/commands/host.ts: only that guard; it holds no domain data.'
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: runPack
       reason: >-
-        runPack is the `wairon pack` family's action dispatcher: a flat twelve-arm if-chain in
-        src/cli/runner.ts, one adapter call per subcommand, cognitive score 1. Its steps are two per
-        subcommand (the call and its return) plus the switch and the unknown-action refusal, so the
-        count tracks how many subcommands `pack` has, not what the method does — the same shape sits
-        at every size in this runner: runPacks (8), runAgent (9), runSurface (12), runRemote (14).
-        There is no seam to split on: all twelve arms call one module (src/commands/packs.ts), and
-        every `pack` subcommand's endpoint dispatches to runPack directly, so scope-based
-        sub-dispatchers would be invented here rather than named in the code. Adding a pack
-        subcommand adds two steps, which is the point.
+        runPack is the `wairon pack` family's action dispatcher: a flat fourteen-arm switch in
+        src/cli/runner.ts, one adapter call per subcommand. Its steps are two per subcommand (the
+        call and its return) plus the switch and the unknown-action refusal, so the count tracks how
+        many subcommands `pack` has, not what the method does — the same shape sits at every size in
+        this runner: runAgent (10), runSurface (13), runRemote (15). There is no seam to split on:
+        every arm calls one module (src/commands/packs.ts), and every `pack` subcommand's endpoint
+        dispatches to runPack directly, so scope-based sub-dispatchers would be invented here rather
+        than named in the code. Adding a pack subcommand adds two steps, which is the point.
+      evidence:
+        - >-
+          runPack narrative: 30 steps = 1 switch with 14 case values (init, build, add, list,
+          remove, install, uninstall, which, use, unuse, bundle, sync, impact, publish), 14 calls,
+          14 returns, 1 throw
+        - 'sibling dispatchers in cli_runner_impl: runAgent 10 steps, runSurface 13, runRemote 15'
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: runHostPacks
       reason: >-
@@ -4844,6 +4862,14 @@ lint:
         pack change asks for (measure the impact, print it, ask, or skip the question on an
         unattended run). The count is three actions times two scopes plus that confirmation, not a
         job to split: each arm is one call and its return.
+      evidence:
+        - >-
+          runHostPacks narrative: 29 steps (9 calls, 7 branches, 8 returns, 3 locals, 1 switch, 1
+          throw); switch over list, install, remove at step 2
+        - >-
+          install (steps 8-18) and remove (steps 19-28) each hold a project arm with preview call
+          (11 / 21), printed impact plus ask (12 / 22), confirm branch (13 / 23) and an instance arm
+          (17 / 27); list is steps 3-7
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: runInit
       reason: >-
@@ -4854,6 +4880,12 @@ lint:
         the skills, the MCP registration and the guides — each through the adapter that owns that
         file. The count tracks how many artifacts a new project gets; folding the calls into prose
         would hide the adapter hops the narrative exists to show.
+      evidence:
+        - 'runInit narrative: 29 steps (15 calls, 5 branches, 4 returns, 4 locals, 1 throw)'
+        - >-
+          Bootstrap path steps 15-29: one adapter call each for the .wai structure (local, 15),
+          configuration (19-20), context files (21), L0 system spec (22), skills (23), MCP
+          registration (24), guides (25-28), then the report (29); member path is steps 4-14
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: runDoctor
       reason: >-
@@ -4865,6 +4897,13 @@ lint:
         the MCP server). Every repair and check is one call on the adapter that owns it, so the
         count is the number of things doctor checks and repairs; folding them into prose would hide
         the adapter hops, and each new check adds a step, which is the point.
+      evidence:
+        - 'runDoctor narrative: 81 steps (62 calls, 8 locals, 7 branches, 2 returns, 1 loop, 1 jump)'
+        - >-
+          Repairs are steps 1-50 (migration recover, context, skills, guides, 5 stored-form repairs,
+          allow relocation, group folders, per-member loop 24-40, MCP registrations); the report is
+          steps 51-81, one check per step (config, major, transactions, write lock, spec tree, 5
+          repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-10T18:43:07.593Z'
+updatedAt: '2026-12-11T12:05:57.670Z'

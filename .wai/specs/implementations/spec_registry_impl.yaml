@@ -318,6 +318,15 @@ lint:
         pipeline; its branching is per-kind dispatch and per-spec error collection — the semantics
         live in the writer pipeline it exercises, and ROUNDTRIP_SERIALIZATION findings carry the
         behavior contract.
+      evidence:
+        - >-
+          dryRunSerializeSpecs has narrative []; the working method is src/core/specs.ts:5464-5504
+          (the module function at 9368 is a one-line forward)
+        - >-
+          Body: one check closure (if result.success return, else collect a ROUNDTRIP_SERIALIZATION
+          issue) and six for-loops, one per kind (subsystems, components, interfaces,
+          implementations, types, groups), each starting with an inScope(id) continue and calling a
+          prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-08T20:59:11.997Z'
+updatedAt: '2026-12-11T12:04:55.606Z'

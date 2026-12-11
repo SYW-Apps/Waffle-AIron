@@ -38,6 +38,14 @@ lint:
         its own that forwards to the read-back (or letting the facade doctrine carry a
         hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
         would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references approval_store.load: 0 design refs; only a syntactic code import
+          (projectlifecycle.ts)
+        - >-
+          code: src/server/approvals.ts:334 and :347 (getApprovalRequestById, listApprovalRequests)
+          do new ApprovalStore(dataDir); store.load(); return new ApprovalIndex(store)... - the
+          facade function calls load() then forwards to the index
 status: complete
 createdAt: '2026-07-09T19:30:32.368Z'
-updatedAt: '2026-10-23T22:18:11.836Z'
+updatedAt: '2026-12-11T12:04:45.030Z'

@@ -642,6 +642,14 @@ lint:
         design-ahead, not stale. (The previous, spec-wide allow also named policy_repository; that
         edge stopped firing and the prose kept claiming it, which is what a site-precise allow makes
         impossible.)
+      evidence:
+        - >-
+          src/server/web-session.ts imports only auditSignIn from ./identity.js (:15); grep audit in
+          that file finds no import of src/server/audit.ts (the audit store module) and no
+          audit_repository call.
+        - >-
+          src/server/audit.ts exists, so the audit store is built; the session orchestrator does not
+          yet use it.
 status: complete
 createdAt: '2026-07-11T11:36:44.225Z'
-updatedAt: '2026-12-10T21:44:49.044Z'
+updatedAt: '2026-12-11T12:04:01.661Z'

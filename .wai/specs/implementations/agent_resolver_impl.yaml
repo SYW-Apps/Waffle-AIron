@@ -445,6 +445,13 @@ lint:
         projectFilesCache memoizes the project's source file listing within one resolveLayer call,
         which clears it first: it lives for one composition and is never read across calls, so it is
         a loss-safe memo, not held state.
+      evidence:
+        - >-
+          grep -rn projectFilesCache src: all hits in src/core/agent_resolver.ts (:54 declaration,
+          :88 get, :101/:111 set, :291 clear).
+        - >-
+          src/core/agent_resolver.ts:291 projectFilesCache.clear() is the first statement of
+          resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T18:00:00.261Z'
+updatedAt: '2026-12-11T12:02:59.748Z'

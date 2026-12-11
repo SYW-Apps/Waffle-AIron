@@ -463,9 +463,17 @@ lint:
     - code: UNDECLARED_DEPENDENCY
       at: src/core/diagram.ts -> src/core/validation.ts
       reason: >-
-        The canvas issue overlay invokes validateSddTree directly (diagramIssues); the proper shape
+        The canvas issue overlay invokes validateProject directly (diagramIssues); the proper shape
         is issues passed in by the caller, which removes this edge — cross-subsystem refactor
         candidate (architecture_diagrams is sdd_core, the validator is sdd_validator).
+      evidence:
+        - >-
+          src/core/diagram.ts:32 imports validateProject from ./validation.js; diagramIssues() at
+          :75 calls it at :79 and feeds buildCanvasModel (:53, :72). The edge exists; the function
+          called is validateProject, not validateSddTree as the reason words it.
+        - >-
+          src/core/diagram.ts:72 uses `issues ?? diagramIssues()`: the validator runs inside
+          diagram.ts unless the caller passes issues.
 status: complete
 createdAt: '2026-07-04T15:59:34.318Z'
-updatedAt: '2026-12-07T18:41:05.840Z'
+updatedAt: '2026-12-11T12:06:15.797Z'

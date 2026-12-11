@@ -17,12 +17,22 @@ lint:
       reason: >-
         Known debt under the 6.x data-block standard: this Index walks the project family on disk
         itself. In 7.0 the read moves to its Store and the Index projects what the Store holds.
+      evidence:
+        - >-
+          code: src/server/projects.ts:148,169,424,450,460 call files.exists on project roots, and
+          :490-504 walk() recurses the member tree on disk, all inside project_index_impl's own
+          sourcePath
     - code: INDEX_DOES_IO
       at: host_core_adapter
       reason: >-
         Known debt under the 6.x data-block standard: this Index reads each project's configuration
         through the core client itself. In 7.0 the read moves to its Store and the Index projects
         what the Store holds.
+      evidence:
+        - >-
+          code: src/server/projects.ts:6 imports loadProjectConfig from ./adapters/core.js; :451 and
+          :464 call runWithProjectRoot(root, () => loadProjectConfig()) to read each project's
+          configuration
 status: complete
 createdAt: '2026-07-19T08:59:51.799Z'
-updatedAt: '2026-11-14T19:08:45.649Z'
+updatedAt: '2026-12-11T12:04:14.916Z'

@@ -26,6 +26,16 @@ lint:
         behind its guards and holdsTree reads the bound root, while the build-freshness guards stand
         beside them. Each method stays a thin hand-off to adapters; splitting the guard pair from
         the registration would only scatter one entry point.
+      evidence:
+        - >-
+          mcp_server_impl has 4 methods: create (15 steps: 7 calls, 3 locals, 5 register steps, no
+          branch), schemaFingerprint (4 steps, calls mcp_server.create), assessBuildFreshness (10
+          steps: 3 calls to mcp_build_adapter and schemaFingerprint, 2 branches, 1 try), holdsTree
+          (3 steps, 2 files_adapter.exists calls)
+        - >-
+          create's calls go only to adapters (mcp_skills_adapter, mcp_core_adapter,
+          mcp_validator_adapter, files_adapter); 3 of the 4 methods hold no flow beyond straight
+          calls, 1 (assessBuildFreshness) holds branches and a try
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-07T07:26:40.499Z'
+updatedAt: '2026-12-11T12:04:21.151Z'

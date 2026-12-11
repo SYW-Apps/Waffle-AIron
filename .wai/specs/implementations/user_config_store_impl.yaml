@@ -194,12 +194,21 @@ lint:
         the subsystems; a second copy in sdd_cli would be two implementations of one protocol that
         can drift apart, and routing a lock through sdd_host's portal would make the CLI depend on
         the hosted server.
+      evidence:
+        - src/config/userconfig.ts:4 imports withFileLock from ../utils/file-lock.js.
+        - >-
+          Imports of utils/file-lock.js in src: about 25 holders (src/server/* stores,
+          src/core/spec-files.ts:5, src/commands/remotebinding.ts:5): one shared primitive.
     - code: IMPORT_BYPASSES_PORTAL
       at: src/config/userconfig.ts -> src/utils/file-lock.ts
       reason: >-
         Same import as the UNDECLARED_DEPENDENCY allow: the settings store uses the shared
         generation lock primitive directly, which no sdd_host portal publishes because it is not a
         capability of the hosted server.
+      evidence:
+        - >-
+          src/config/userconfig.ts:4 imports withFileLock directly; defined at
+          src/utils/file-lock.ts:329 as a plain exported function, not behind any server portal.
 status: complete
 createdAt: '2026-09-22T21:18:19.297Z'
-updatedAt: '2026-12-07T07:25:00.736Z'
+updatedAt: '2026-12-11T12:03:58.382Z'
