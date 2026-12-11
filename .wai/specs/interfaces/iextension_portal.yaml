@@ -266,6 +266,14 @@ lint:
         — deciding whether it has the declarative-pack shape is that method's whole job, so typing
         the parameter as that shape would assert the answer before the check runs. The finding names
         no site, so this allow is spec-wide; it is the only untyped parameter on this contract.
+      evidence:
+        - >-
+          src/core/extensions.ts:156 declares `checkDeclarativePack(manifest: unknown): string |
+          null`; its caller src/server/packs.ts:84 passes the freshly parsed document straight in.
+        - >-
+          The contract's two manifest params (.wai/specs/interfaces/iextension_portal.yaml:124
+          checkDeclarativePack, :222 parseDeclarativePack) are the `any` positions;
+          checkDeclarativePack is the one whose job is to judge the shape.
 status: complete
 createdAt: '2026-09-25T17:33:10.144Z'
-updatedAt: '2026-11-03T14:59:23.011Z'
+updatedAt: '2026-12-11T12:02:06.939Z'

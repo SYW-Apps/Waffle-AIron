@@ -109,6 +109,13 @@ lint:
         needs a dependency of this Portal on mcp_portal, which a Portal may not have
         (ARCHITECTURE_VIOLATION_PORTAL_DEP). Step 2 of createMcpServer describes the mount; the
         verbs it installs are reached as mcp_portal's own entries.
+      evidence:
+        - >-
+          src/mcp/server.ts:2249 createMcpServer returns
+          mountMcpPortal(createBareMcpServer(options), options) (:2250).
+        - >-
+          src/mcp/server.ts:4693-4695 mountMcpPortal calls registerSkillResources(server, ...),
+          which is defined at :2167 and installs the resources handlers on the server it is handed.
 status: complete
 createdAt: '2026-10-06T19:01:08.253Z'
-updatedAt: '2026-12-10T18:39:53.897Z'
+updatedAt: '2026-12-11T12:03:40.112Z'

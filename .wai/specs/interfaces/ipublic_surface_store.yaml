@@ -38,6 +38,14 @@ lint:
         predates it. Modelling the hydration that way (or letting the facade doctrine carry a
         hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
         would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references public_surface_store.load: 0 design refs; only syntactic code imports
+          of src/server/surfaces.ts
+        - >-
+          code: src/server/surfaces.ts:179 (getPublicSurface) and :190 (findPublicInterface) do new
+          PublicSurfaceStore(dataDir); store.load(); return new PublicSurfaceIndex(store)... -
+          facade calls load() then forwards
 status: complete
 createdAt: '2026-07-09T22:06:03.875Z'
-updatedAt: '2026-10-23T22:22:05.985Z'
+updatedAt: '2026-12-11T12:04:54.929Z'

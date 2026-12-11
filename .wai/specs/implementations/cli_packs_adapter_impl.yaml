@@ -1227,12 +1227,22 @@ lint:
         src/utils/fs.ts it is shared infrastructure below the subsystems; a second copy in sdd_cli
         would be two implementations of one protocol that can drift apart, and routing a lock
         through sdd_host's portal would make the CLI depend on the hosted server.
+      evidence:
+        - src/commands/packs.ts:14 imports withFileLock from ../utils/file-lock.js.
+        - >-
+          Imports of utils/file-lock.js in src: about 25 holders (src/server/* stores,
+          src/core/spec-files.ts:5, src/core/packstore.ts:8, src/migrations/transaction.ts:7,
+          src/commands/remotebinding.ts:5, src/config/userconfig.ts:4): one shared primitive.
     - code: IMPORT_BYPASSES_PORTAL
       at: src/commands/packs.ts -> src/utils/file-lock.ts
       reason: >-
         Same import as the UNDECLARED_DEPENDENCY allow: pack add uses the shared generation lock
         primitive directly, which no sdd_host portal publishes because it is not a capability of the
         hosted server.
+      evidence:
+        - >-
+          src/commands/packs.ts:14 imports withFileLock directly; src/utils/file-lock.ts:329 defines
+          it as a plain exported function in src/utils, not behind any server portal.
 status: complete
 createdAt: '2026-07-14T20:10:02.916Z'
-updatedAt: '2026-12-07T18:26:52.552Z'
+updatedAt: '2026-12-11T12:03:10.701Z'

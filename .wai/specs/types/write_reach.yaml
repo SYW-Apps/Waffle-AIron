@@ -43,5 +43,12 @@ lint:
         rather than passed as a parameter: the host request orchestrator binds it, and the spec
         registry's save/delete and the family migration's rehearse read it through its permits and
         denials methods, named in their narratives.
+      evidence:
+        - >-
+          src/utils/fs.ts:503 `runWithProjectBinding` binds it; :457 write_reach.permits and :468
+          write_reach.denials are the read methods.
+        - >-
+          Spec references are prose only: spec_registry_impl.yaml:153,201 and
+          family_migration_orchestrator_impl.yaml:294-295.
 createdAt: '2026-10-03T13:35:37.708Z'
-updatedAt: '2026-10-07T06:29:41.775Z'
+updatedAt: '2026-12-11T12:03:21.508Z'

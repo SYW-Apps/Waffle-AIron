@@ -600,6 +600,14 @@ lint:
         short timer (GATE_WAIT_MS) so a cold gate never holds up the read; the checker reads only
         the call statement, which takes the promise as a value, not the await in the helper. Marking
         the step detach would be untrue: the method does wait, for a bounded time.
+      evidence:
+        - >-
+          src/server/web-graph.ts:270 `const gate = runWithProjectRoot(root, () =>
+          hostValidator.validateProjectAsync());` (step 11, no await) and :272 `await
+          findingsWithin(gate, kept, 'none')` (step 12).
+        - >-
+          src/server/web-graph.ts:297 GATE_WAIT_MS = 1500; :310-314 findingsWithin races the gate
+          against a setTimeout of GATE_WAIT_MS.
 status: complete
 createdAt: '2026-07-11T11:36:12.720Z'
-updatedAt: '2026-12-10T21:42:30.129Z'
+updatedAt: '2026-12-11T12:04:00.135Z'

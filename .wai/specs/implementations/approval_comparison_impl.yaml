@@ -391,6 +391,13 @@ lint:
         designDigestMemo caches a pure function: the design digest of a spec file, keyed by its kind
         and whole content, so an entry can never be stale; it is bounded (cleared past 20,000
         entries) and loss-safe, and nothing reads it as state.
+      evidence:
+        - >-
+          src/core/approval.ts:137 designDigestMemo = new Map<string, string>(); :150 read by key,
+          :156 set.
+        - >-
+          src/core/approval.ts:155 `if (designDigestMemo.size > 20000) designDigestMemo.clear();`
+          bounds it.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-09T06:35:49.818Z'
+updatedAt: '2026-12-11T12:03:05.229Z'

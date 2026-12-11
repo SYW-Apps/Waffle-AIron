@@ -1079,6 +1079,11 @@ lint:
         release of owned members, its judgement and its report. The rehearsal is one copy-bound
         region whose findings feed the result; splitting it into a helper would only move that
         region behind a call the tools make with different writes.
+      evidence:
+        - >-
+          deleteSpec narrative: 31 steps (16 calls, 5 branches, 3 throws, 2 loops); rehearsal region
+          is steps 15-22: copy (15), rule set (16), judge (17), delete on copy (18), drop owns on
+          copy (19), judge (20), discard (21), compare findings (22)
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: writeSpec
       reason: >-
@@ -1087,6 +1092,11 @@ lint:
         restatement it applies, its judgement and its report. The rehearsal is one copy-bound region
         whose findings feed the result; splitting it into a helper would only move that region
         behind a call the tools make with different writes.
+      evidence:
+        - >-
+          writeSpec narrative: 33 steps (19 calls, 6 branches, 4 throws); rehearsal region is steps
+          19-25: copy (19), rule set (20), judge (21), persist on copy (22), judge (23), discard
+          (24), compare findings (25)
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: updateSpecGated
       reason: >-
@@ -1095,6 +1105,14 @@ lint:
         delta it applies, its judgement and its report. The rehearsal is one copy-bound region whose
         findings feed the result; splitting it into a helper would only move that region behind a
         call the tools make with different writes.
+      evidence:
+        - >-
+          updateSpecGated narrative: 31 steps (18 calls, 7 branches, 2 throws); rehearsal region is
+          steps 14-20: copy (14), rule set (15), judge (16), apply delta on copy (17), judge (18),
+          discard (19), compare findings (20)
+        - >-
+          moveSpec runs the same region at steps 13-19 (25 steps total) and moveMethods is a 20-step
+          narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-08T20:59:27.293Z'
+updatedAt: '2026-12-11T12:04:31.093Z'

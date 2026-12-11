@@ -43,13 +43,26 @@ lint:
         migrations live in sdd_migrations and are reached through `cli_migration_adapter`).
         Splitting the workflows by command family, or hiding adapters behind a synthetic facade,
         would add a hop without separating any real responsibility.
+      evidence:
+        - >-
+          cli_runner dependsOn has 22 entries: 16 per-concern cli_*/agent_plugin adapters, 3 shared
+          I/O adapters (files_adapter, http_client_adapter, process_adapter), and 3 own
+          workflow/state components (remote_orchestrator, user_config_store, remote_binding_store)
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
-        Same deliberate shape as the GOD_COMPONENT allow: twenty dependencies fanned out from the
-        one workflow layer cli_portal dispatches to, of which fifteen are thin command adapters, two
-        are the shared file and HTTP adapters, and three are sdd_cli's own workflow and held state.
-        The count tracks how many command families and subsystem hops the terminal exposes, not how
-        much this component knows.
+        Same deliberate shape as the GOD_COMPONENT allow: twenty-two dependencies fanned out from
+        the one workflow layer cli_portal dispatches to, of which sixteen are thin per-concern
+        command adapters, three are the shared file, HTTP and process adapters, and three are
+        sdd_cli's own workflow and held state. The count tracks how many command families and
+        subsystem hops the terminal exposes, not how much this component knows.
+      evidence:
+        - 'cli_runner dependsOn: 22 entries'
+        - >-
+          16 per-concern adapters (cli_core, cli_validator, cli_lock, cli_host, cli_producer,
+          cli_packs, cli_skills, cli_rules, cli_patterns, cli_variants, cli_surfaces_client,
+          cli_mcp, cli_migration, cli_network, cli_upgrade, agent_plugin); 3 shared (files_adapter,
+          http_client_adapter, process_adapter); 3 own (remote_orchestrator, user_config_store,
+          remote_binding_store)
     - code: INCOHESIVE_METHODS
       reason: >-
         NOT the pure forwarder the rule now exempts, and this allow does not claim to be one: most
@@ -59,6 +72,14 @@ lint:
         one portal, and its dependencies are thin per-concern command adapters. Splitting it along
         the call groups would mint one workflow component per command family and separate no
         responsibility.
+      evidence:
+        - >-
+          cli_runner_impl narrates 82 methods; 49 hold flow of their own (branch, switch, loop, try,
+          jump or throw) and 33 are flow-free, so single hand-offs are a minority
+        - >-
+          Only 12 methods are 2 steps or fewer (runList, runShow, runRules, runPatterns,
+          runVariants, runDomainsList, runDomainsAdd, runNetworkFlows, runNetworkDiagram,
+          runNetworkWhy, runNetworkUndeclare, runMcpInstall)
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-10T21:48:28.880Z'
+updatedAt: '2026-12-11T12:06:01.873Z'

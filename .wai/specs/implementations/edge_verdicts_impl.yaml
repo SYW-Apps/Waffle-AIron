@@ -86,6 +86,10 @@ lint:
       reason: >-
         lookupsByRun is a WeakMap keyed by the validation run's RuleContext: it memoizes the
         maintained registries for one run and is released with it, so no state survives the run.
+      evidence:
+        - >-
+          src/core/rules/doctrine/direct-edge.ts:31 lookupsByRun = new WeakMap<RuleContext,
+          Map<string, string[]>>(); :33-34 get-or-set maintainedRegistries(ctx) per context.
 status: complete
 createdAt: '2026-10-16T17:41:15.281Z'
-updatedAt: '2026-12-08T00:24:58.641Z'
+updatedAt: '2026-12-11T12:03:31.234Z'

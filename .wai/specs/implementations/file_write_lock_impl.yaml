@@ -87,6 +87,14 @@ lint:
         into it; declaring the halves as contract methods would leave them reported unused for the
         same reason. They are the same protocol as run, documented in run's intent, not a second
         capability.
+      evidence:
+        - >-
+          src/utils/file-lock.ts:205 inspectFileLock, :237 acquireFileLock, :305 assertLockHeld,
+          :315 releaseFileLock, :329 withFileLock (run) are exported.
+        - >-
+          acquireFileLock/releaseFileLock are imported only by src/core/spec-files.ts:5 (used :199,
+          :255) and src/migrations/transaction.ts:7; inspectFileLock only by spec-files.ts:5 (used
+          :282).
 status: complete
 createdAt: '2026-10-23T22:17:04.361Z'
-updatedAt: '2026-12-07T18:27:11.388Z'
+updatedAt: '2026-12-11T12:03:36.028Z'

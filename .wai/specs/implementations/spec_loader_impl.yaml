@@ -383,6 +383,14 @@ lint:
         specChanges is a recursive structural comparison of two values: its branches choose by value
         shape (array with identities, narrative, plain object, scalar) and call no collaborator, so
         a step narrative would restate the type switch, not choreography.
+      evidence:
+        - >-
+          specChanges has narrative []; src/core/specs.ts:2794-2875 is one recursive function that
+          branches by value shape: array (with an identity branch, a plain-list branch and a
+          narrative branch), plain object, scalar and string windowing
+        - >-
+          Only helpers it calls are pure: summarizeValue, itemExcerpt, reorderOf, differingWindow,
+          keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-07T18:28:57.368Z'
+updatedAt: '2026-12-11T12:04:53.128Z'

@@ -53,11 +53,19 @@ lint:
         server that serves it. It holds no logic of its own and forwards each route; splitting it
         would mint one portal per route family on the same listener and cookie, separating no
         responsibility.
+      evidence:
+        - >-
+          web_portal dependsOn has 12 entries: host_server plus 11 orchestrators (web_session,
+          web_graph, web_admin, web_instance_admin, web_project, project_ops, share_admin,
+          landscape, operations, project_lifecycle, dev_cockpit)
+        - componentType Portal, owns [] - no held state
     - code: EXCESSIVE_DEPENDENCIES
       reason: >-
         Same deliberate shape as the GOD_COMPONENT allow: twelve dependencies, eleven of them the
         orchestrators behind the route families the web app calls and one the host server. The count
         tracks how many route families the browser reaches, not how much this portal knows.
+      evidence:
+        - 'dependsOn count is 12: host_server and 11 *_orchestrator components, one per route family'
 status: complete
 createdAt: '2026-07-11T11:31:55.624Z'
-updatedAt: '2026-12-10T21:48:31.862Z'
+updatedAt: '2026-12-11T12:04:23.169Z'

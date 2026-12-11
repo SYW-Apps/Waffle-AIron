@@ -168,12 +168,23 @@ lint:
         infrastructure below both subsystems; a second copy in sdd_core would be two implementations
         of one protocol that can drift apart, and routing a lock through sdd_host's portal would
         make the spec tree depend on the hosted server.
+      evidence:
+        - >-
+          src/core/spec-files.ts:5 imports acquireFileLock, inspectFileLock, releaseFileLock from
+          ../utils/file-lock.js; used at :199, :255, :282.
+        - >-
+          Imports of utils/file-lock.js in src: about 25 holders including src/server/* stores and
+          src/migrations/transaction.ts:7: one shared primitive.
     - code: IMPORT_BYPASSES_PORTAL
       at: src/core/spec-files.ts -> src/utils/file-lock.ts
       reason: >-
         Same import as the UNDECLARED_DEPENDENCY allow: src/core/spec-files.ts uses the shared
         generation lock primitive in src/utils/file-lock.ts directly, as shared infrastructure, not
         a capability of the hosted server's surface.
+      evidence:
+        - >-
+          src/core/spec-files.ts:5 imports the lock primitive directly from src/utils/file-lock.ts
+          (:205, :237, :315), a plain utils module, not a server portal.
 status: complete
 createdAt: '2026-07-18T22:57:53.471Z'
-updatedAt: '2026-12-07T18:28:55.554Z'
+updatedAt: '2026-12-11T12:03:56.577Z'

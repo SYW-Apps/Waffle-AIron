@@ -741,6 +741,14 @@ lint:
         SDD_RULES (integrity_rules alone in three), so per-family registration would reorder the run
         sequence the registry preserves and ruleSequence reads. A new rule adds one step here, which
         is the point.
+      evidence:
+        - >-
+          registerBuiltinRules narrative: 139 steps = 1 call (step 1, rule_store.clear) + 136
+          register steps (2-137) + 1 loop (138) + 1 call (139, rule_store.add)
+        - >-
+          src/core/rules/repository.ts:153-425 holds the SDD_RULES array;
+          tests/core/rule-catalog.test.ts line 63 compares the catalog methods to SDD_RULES; the
+          spec's own register list is in SDD_RULES order
 status: complete
 createdAt: '2026-07-14T19:17:45.532Z'
-updatedAt: '2026-12-08T13:39:39.612Z'
+updatedAt: '2026-12-11T12:04:42.016Z'

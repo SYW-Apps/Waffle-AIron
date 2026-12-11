@@ -30,6 +30,16 @@ lint:
         the running major, while upgradeTrees and behind act on and read the served trees' standing
         that run decides about. run calls both of the latter, so the concern is one; splitting the
         trees into their own orchestrator would leave run a forwarder.
+      evidence:
+        - >-
+          instance_upgrade_impl has 4 methods: run (22 steps), upgradeTrees (16), resetDevDataDir
+          (8), behind (7)
+        - >-
+          run's narrative calls instance_upgrade.behind at step 12 and instance_upgrade.upgradeTrees
+          at step 14, plus instance_version_store (1, 21), instance_backup_adapter (8),
+          permission_model_migration (9), retired_value_migration (10) and member_registration (18);
+          behind and upgradeTrees both read project_repository.list, isRetiredPart and
+          files_adapter.exists, behind ending at host_upgrade_adapter.standing
 status: complete
 createdAt: '2026-10-18T14:29:20.735Z'
-updatedAt: '2026-11-27T22:52:54.573Z'
+updatedAt: '2026-12-11T12:06:53.009Z'

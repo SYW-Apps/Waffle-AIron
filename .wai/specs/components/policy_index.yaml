@@ -16,6 +16,11 @@ lint:
       reason: >-
         Known debt under the 6.x data-block standard: this Index reads the policy files itself. In
         7.0 the read moves to its Store and the Index projects what the Store holds.
+      evidence:
+        - >-
+          code: src/server/policy.ts:78 and :187 (and :329) read the policy JSON via
+          files.readText(p) inside storeLoadPackPolicy / getExposurePolicyRecord, i.e. the
+          policy_index_impl sourcePath does its own file reads
 status: complete
 createdAt: '2026-07-08T21:59:13.986Z'
-updatedAt: '2026-11-14T19:08:42.990Z'
+updatedAt: '2026-12-11T12:04:10.715Z'

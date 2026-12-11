@@ -318,10 +318,17 @@ lint:
       at: plan
       reason: >-
         plan is one rehearsal workflow: stand each root, copy the family, run every kept step on the
-        copy, stamp it, foretell the new major's findings on that same copy, diff it, and drop it on
-        a refusal. The foretelling must judge the copy the steps and stamps just wrote, inside the
-        region that drops the copy on failure, so moving it behind another call would only split one
-        copy-bound region in two.
+        copy (a step's refusal drops the copy), stamp it, foretell the new major's findings on that
+        same copy, diff it, and answer. The foretelling must judge the copy the steps and stamps
+        just wrote, and the diff the answer carries is taken of that same copy after it, so moving
+        the foretelling behind another call would only split one copy-bound workflow in two.
+      evidence:
+        - >-
+          plan narrative: 31 steps; rehearse at step 12, try over the kept steps at 13-19 (catch
+          StepRefused at 30 drops the copy), stamps at 20-22
+        - >-
+          foretelling at 23-26 (listRules, then validateProject on each older project's copy) sits
+          between the stamps and the diff at 27; the answer at 29
 status: draft
 createdAt: '2026-10-18T14:14:37.637Z'
-updatedAt: '2026-12-07T07:25:09.891Z'
+updatedAt: '2026-12-11T12:05:54.079Z'

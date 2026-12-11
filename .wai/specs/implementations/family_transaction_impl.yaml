@@ -517,12 +517,24 @@ lint:
         follow. Like src/utils/fs.ts it is shared infrastructure below the subsystems; a second copy
         would be two implementations of one protocol that can drift apart, and routing a lock
         through sdd_host's portal would make the migrations depend on the hosted server.
+      evidence:
+        - >-
+          src/migrations/transaction.ts:7 imports acquireFileLock, releaseFileLock from
+          ../utils/file-lock.js; :142 releases the store locks in reverse.
+        - >-
+          Imports of utils/file-lock.js in src: about 25 holders, including src/server/* stores and
+          src/core/spec-files.ts:5: one shared primitive.
     - code: IMPORT_BYPASSES_PORTAL
       at: src/migrations/transaction.ts -> src/utils/file-lock.ts
       reason: >-
         Same import as the UNDECLARED_DEPENDENCY allow: the transaction uses the shared lock
         primitive directly, which no sdd_host portal publishes because it is not a capability of the
         hosted server.
+      evidence:
+        - >-
+          src/migrations/transaction.ts:7 imports the lock functions directly from
+          src/utils/file-lock.ts, a plain utils module (acquireFileLock :237, releaseFileLock :315),
+          not behind any server portal.
 status: complete
 createdAt: '2026-09-30T20:29:10.401Z'
-updatedAt: '2026-10-24T11:33:12.340Z'
+updatedAt: '2026-12-11T12:03:32.017Z'

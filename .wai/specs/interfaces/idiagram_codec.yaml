@@ -67,17 +67,34 @@ lint:
       reason: >-
         The finding is correct and accepted, not disputed: no narrative calls this, and none
         honestly can. `spec_canvas.render` embeds this function by SERIALIZING ITS SOURCE into the
-        rendered page (`canvas.ts:447`, `buildDrawioXml.toString()`), so the download button runs it
-        in the reader's browser, against a layout they rearranged, long after the rendering process
-        exited. The dependency on this component is real and declared; the caller is simply a
-        different runtime. A call step would claim an in-process call that does not happen, which is
-        the one thing worse than this allow.
+        rendered page (`buildDrawioXml.toString()` in src/core/canvas.ts), so the download button
+        runs it in the reader's browser, against a layout they rearranged, long after the rendering
+        process exited. The dependency on this component is real and declared; the caller is simply
+        a different runtime. A call step would claim an in-process call that does not happen, which
+        is the one thing worse than this allow.
+      evidence:
+        - >-
+          sdd_find_references diagram_codec.buildDrawioXml: 0 design call refs; code:
+          src/core/canvas.ts:937 .replace('__DRAWIO_FN__', () => buildDrawioXml.toString())
+          serializes the source into the page; the page then calls it in the browser
+          (canvas.ts:5769, :6351). The reason's cited line canvas.ts:447 is stale: the toString call
+          is now at canvas.ts:937
+        - >-
+          code: src/core/diagram.ts imports from diagram-export but does not reference
+          buildDrawioXml (grep: 0 hits), so no in-process caller
     - code: UNUSED_METHOD
       at: buildExcalidrawScene
       reason: >-
         Same seam as buildDrawioXml: serialized into the page rather than called, and run by the
         browser for the Excalidraw download. See `spec_canvas_impl.render` step 3, which states the
         mechanism rather than inventing a call to hide it.
+      evidence:
+        - >-
+          code: src/core/canvas.ts:938 .replace('__EXCALIDRAW_FN__', () =>
+          buildExcalidrawScene.toString()); browser-side calls at canvas.ts:5773 and :6354
+        - >-
+          code: src/core/diagram.ts has 0 references to buildExcalidrawScene; its Excalidraw path
+          uses generateExcalidrawScene (architecture_diagrams_impl), a different function
 status: complete
 createdAt: '2026-09-20T16:39:20.510Z'
-updatedAt: '2026-09-20T18:50:00.671Z'
+updatedAt: '2026-12-11T12:06:21.131Z'

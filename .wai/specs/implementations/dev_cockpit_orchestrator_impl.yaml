@@ -567,6 +567,10 @@ lint:
         The one-command-at-a-time guard: a process-local in-flight flag set and cleared around one
         command run, never read after it ends, and meaningless across processes. No domain state:
         nothing to store, list or recover.
+      evidence:
+        - >-
+          src/server/dev-commands.ts:128 `let running = false`; set true at :146 and :444, reset at
+          :153 and :452, and tested at :143, :311, :429, :484 to refuse a second command.
 status: complete
 createdAt: '2026-11-07T02:41:56.569Z'
-updatedAt: '2026-12-03T18:10:42.783Z'
+updatedAt: '2026-12-11T12:03:25.877Z'

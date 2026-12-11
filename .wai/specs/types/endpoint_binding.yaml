@@ -98,5 +98,9 @@ lint:
         No named declaration: the shape is the inline zod input schema (and generic argument) of the
         sdd_set_endpoints registration in src/mcp/server.ts, so there is no symbol a sourcePath
         could bind.
+      evidence:
+        - >-
+          src/mcp/server.ts:1891 registers 'sdd_set_endpoints' with an inline zod input schema; no
+          named EndpointBinding declaration found by grep in src.
 createdAt: '2026-09-19T22:58:35.555Z'
-updatedAt: '2026-10-18T19:09:37.356Z'
+updatedAt: '2026-12-11T12:02:11.930Z'

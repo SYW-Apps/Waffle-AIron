@@ -932,6 +932,16 @@ lint:
         and the export usages. Folding calls into prose would hide exactly the cross-subsystem hops
         those adapters exist to make visible; the count tracks how many inputs a project's own gate
         has, and stage 4 removed the parent walk rather than adding to it.
+      evidence:
+        - >-
+          validateProject narrative: 57 steps (40 calls, 7 locals, 4 loops, 3 branches, 3 returns),
+          all rule-context inputs gathered in steps 1-50 before the rule loop at step 52
+        - >-
+          Inputs named: recursion depth and loader reset (1-2), six spec reads (14-19), groups (20),
+          foreign snapshots and pins (21-22), binding modules (23-24), code model (25), settled
+          files and index (26-27), loader diagnostics (28), packs (30), round-trip (31), four
+          rule-repository reads (32-35), config and lock (36-37), variants (39), external systems
+          (40), export tables (42-43, 46), project graph (44), export usages (47-48)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-10T18:29:03.011Z'
+updatedAt: '2026-12-11T12:04:45.711Z'

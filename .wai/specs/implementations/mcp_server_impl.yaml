@@ -307,6 +307,11 @@ lint:
         narrative summarizes the registrations by group; narrating every handler's calls would
         exceed the step limit. Remove once the registry is split into per-group registration
         methods.
+      evidence:
+        - >-
+          src/mcp/server.ts:2258 createBareMcpServer (create's symbol) runs to :4686; the tools are
+          registered by reg(server, 'sdd_...', {...}, handler) calls inside it, each handler a
+          closure run on tool call (e.g. :4573 sdd_use_practices, :4636 sdd_review).
     - code: UNDECLARED_WRITE_CALL
       at: create
       covers:
@@ -321,6 +326,14 @@ lint:
         sdd_set_external_system and sdd_remove_external_system handlers write the catalogue
         (mcp_orchestrator.setExternalSystem and removeExternalSystem narrate them) — not calls
         create makes. Remove once the registry is split into per-group registration methods.
+      evidence:
+        - >-
+          src/mcp/server.ts:3013 `setExternalSystem(entry, dryRun === true)` and :3032
+          `removeExternalSystem(id, dryRun === true)` are inside the sdd_set_external_system (:3002)
+          / sdd_remove_external_system (:3021) handlers.
+        - >-
+          src/mcp/server.ts:4636-4646 sdd_review handler calls reviewDesign(...); :4562-4566
+          sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-10T01:00:54.501Z'
+updatedAt: '2026-12-11T12:03:52.464Z'

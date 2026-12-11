@@ -82,6 +82,16 @@ lint:
         readManifest's branching is format dispatch plus defensive parse fallbacks (YAML pack file
         vs required JS module); behavior is fully stated in the L3 contract and every failure
         propagates to EXTENSION_LOAD_ERROR — a narrative would restate a parser, not add spec.
+      evidence:
+        - >-
+          readManifest has narrative [] and an intent stating the YAML-vs-module split and that
+          failures propagate to EXTENSION_LOAD_ERROR
+        - >-
+          src/core/pack-sources.ts:154-187: isYamlPath branch (155), null-file throw (157), require
+          of a module (160-161), 12 `??` fallbacks in the DeclarativePackSchema.parse call
+          (162-180), a loop over mod.rules with an isRuleShaped throw (182-183); no collaborator
+          beyond the file read, require and schema parse
+        - src/core/spec-validator.ts:715 records the thrown error as EXTENSION_LOAD_ERROR
 status: complete
 createdAt: '2026-07-14T19:00:52.644Z'
-updatedAt: '2026-12-10T21:40:42.974Z'
+updatedAt: '2026-12-11T12:04:50.817Z'

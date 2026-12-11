@@ -37,6 +37,14 @@ lint:
         its own that forwards to the read-back (or letting the facade doctrine carry a
         hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
         would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references organization_store.load: 0 design refs; only syntactic code imports of
+          src/server/organization.ts
+        - >-
+          code: src/server/organization.ts:561, :572, :579 (listOrganizationUnits,
+          listProjectPlacements, getOrganizationUnit) do new OrganizationStore(dataDir);
+          store.load(); return new OrganizationIndex(store)... - facade calls load() then forwards
 status: complete
 createdAt: '2026-07-09T22:05:39.438Z'
-updatedAt: '2026-10-23T22:21:46.156Z'
+updatedAt: '2026-12-11T12:04:50.228Z'

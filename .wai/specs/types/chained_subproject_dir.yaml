@@ -21,5 +21,9 @@ lint:
         No named declaration: the shape is the inline element type `{ dir; alias }` of
         listDirectChainedSubprojects' return in src/core/provision.ts, so there is no symbol a
         sourcePath could bind.
+      evidence:
+        - >-
+          src/core/provision.ts:278 `listDirectChainedSubprojects(projectRoot: string): { dir:
+          string; alias: string }[]` declares the element type inline, no named alias.
 createdAt: '2026-09-13T22:56:07.350Z'
-updatedAt: '2026-11-21T16:11:38.494Z'
+updatedAt: '2026-12-11T12:02:11.340Z'

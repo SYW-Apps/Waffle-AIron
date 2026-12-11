@@ -35,6 +35,14 @@ lint:
         its own that forwards to the read-back (or letting the facade doctrine carry a
         hydrate-then-forward pair) is the decision owed; declaring a call from the registry or index
         would be declaring one the code does not make.
+      evidence:
+        - >-
+          sdd_find_references web_session_store.load: 0 design refs; only syntactic code imports
+          (web-session.ts, auth.ts, identity.ts)
+        - >-
+          code: src/server/websessions.ts:296, :303 (getWebSessionById, listWebSessionsBySubject)
+          and :315 (listDueWebSessions) do new WebSessionStore(dataDir); store.load(); return new
+          WebSessionIndex(store)... - facade calls load() then forwards
 status: complete
 createdAt: '2026-07-11T11:32:40.618Z'
-updatedAt: '2026-10-23T22:22:27.458Z'
+updatedAt: '2026-12-11T12:04:57.660Z'

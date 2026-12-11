@@ -270,6 +270,16 @@ lint:
         rootDir and answers the facade over them. There is no member method it could forward 1:1 to,
         because what it returns IS the Repository; every other method of this facade forwards 1:1,
         and this allow is held to `at` alone.
+      evidence:
+        - >-
+          code: src/config/project-config.ts:1830-1832 projectConfigRepositoryAt(rootDir) returns
+          projectConfigRepositoryOver(projectConfigFsAdapterAt(rootDir), rootDir); :1789-1794 Over
+          composes storeOver(adapter, root), indexOver(store, root), registryOver(store, root) and
+          returns the facade object over them
+        - >-
+          code: every other facade method in that object is a one-line forward to index.* or
+          registry.* (:1795-1826, e.g. load() { return index.load(); }, create(config) {
+          registry.create(config); })
 status: complete
 createdAt: '2026-09-13T11:19:36.287Z'
-updatedAt: '2026-11-14T16:09:55.605Z'
+updatedAt: '2026-12-11T12:04:40.027Z'

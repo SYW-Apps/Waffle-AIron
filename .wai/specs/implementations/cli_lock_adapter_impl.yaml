@@ -694,6 +694,13 @@ lint:
         the project's local install, else `wairon`); the upgrade command's refusal and confirmation
         hints name the same command the lock hints do, which a second copy of the install check
         would let drift.
+      evidence:
+        - >-
+          src/commands/lock.ts:355 exports NOTHING_TO_APPROVE, used at lock.ts:312 and
+          src/cli/runner.ts:109 (`${NOTHING_TO_APPROVE} Nothing was written.`).
+        - >-
+          src/commands/lock.ts:1147 exports waironCommand; also imported by
+          src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-07T18:26:50.900Z'
+updatedAt: '2026-12-11T12:03:09.294Z'
