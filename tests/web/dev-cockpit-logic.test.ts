@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   agentApproves, agentReviewLine, diffSummary, diffWords, formatValue, reviewPrompt, bannerState, barState, baselineLine, branchChipText, changeCount, changeMarks, designApproved, groupMoved, isUnratified, levelLabel,
-  approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
+  approveBody, canvasRefs, lockBody, markedSpecs, memberName, membersToLock, memberReason, memberReviewOffer, movedKind, offersLockInPlace, parseMoved, refComponent, refEdge, refMethod, refStep, reviewMoved, reviewQuery, reviewableMembers,
   fieldChangeRow, fieldChangesOf, missingLine, offersApprove, settingsBody, specRoute, subsystemOfRoute, subsystemOfSpec, toggled,
   projectActionsFor, type DevApprovalData, type ScopeNode,
 } from '../../web/src/views/devCockpitLogic.js';
@@ -241,6 +241,12 @@ describe('dev cockpit changes and member projects', () => {
     expect(membersToLock(withMembers(clean, [member('approved'), member('drifted'), { ...member('never'), key: 'x', alias: undefined, approvable: false }]))).toHaveLength(1);
     expect(membersToLock(undefined)).toEqual([]);
     expect(memberName({ key: 'k' })).toBe('k');
+  });
+  it('offers one review button for one member and one menu for several, never a row per member', () => {
+    expect(memberReviewOffer([])).toEqual({ kind: 'none' });
+    expect(memberReviewOffer([member('drifted') as any])).toEqual({ kind: 'single', label: 'Review svc' });
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...member('drifted'), key: `m${i}`, alias: `m${i}` })) as any[];
+    expect(memberReviewOffer(many)).toEqual({ kind: 'menu', label: 'Review members (12)' });
   });
   it('shows the bar for a drifted member of an approved design', () => {
     const s = barState(withMembers(clean, [member('drifted')]));

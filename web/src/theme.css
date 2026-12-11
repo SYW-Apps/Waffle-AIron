@@ -941,6 +941,13 @@ button.change-item:hover { background: var(--hover); }
 .tree-change { margin-left: auto; padding-left: 6px; font-size: 12px; }
 .tree-filter { display: flex; align-items: center; gap: 6px; padding: 2px 6px 6px; font-size: 12px; color: var(--ink-dim); cursor: pointer; }
 .change-member { display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-size: 12.5px; }
+/* Member projects to review: one button, a menu of them when there are several. */
+.member-review-wrap { position: relative; flex: none; }
+.member-review-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 395; width: min(380px, calc(100vw - 60px));
+  max-height: 50vh; overflow: auto; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.member-review-pop.opens-up { top: auto; bottom: calc(100% + 10px); }
 .change-member .dim { margin-right: auto; }
 .approval-banner-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .approval-banner-text { font-weight: 600; }

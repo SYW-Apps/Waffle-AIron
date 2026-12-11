@@ -5,8 +5,9 @@ import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinne
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
-import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus } from '../types';
+import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, MemberApproval } from '../types';
 import {
+  memberReviewOffer,
   agentApproves,
   agentReviewLine,
   diffSummary,
@@ -188,11 +189,12 @@ export function CockpitProvider(props: { children: ReactNode }) {
               {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
             </Button>
           )}
-          {membersToLock(approval).map((m) => (
-            <Button key={m.key} size="sm" variant={bar.action === 'none' ? 'primary' : undefined} onClick={() => ctx.openReview(memberName(m))}>
-              Review {memberName(m)}
-            </Button>
-          ))}
+          <MemberReviewMenu
+            members={membersToLock(approval)}
+            primary={bar.action === 'none'}
+            opensUp
+            onReview={(name) => ctx.openReview(name)}
+          />
         </div>
       )}
       {reviewOpen && <ReviewScreen initialMember={reviewOpen.member} onClose={() => setReviewOpen(null)} />}
@@ -463,6 +465,76 @@ function ChangesButton(props: { approval?: DevApprovalData; nodes: ScopeNode[] }
 }
 
 /**
+ * Review for the member projects whose own approval is owed: one member is its own "Review <member>" button; more
+ * are one "Review members (N)" button opening a menu of them, each with why it is owed, so the bar and the banner
+ * stay one row however many members a family has.
+ */
+function MemberReviewMenu(props: { members: MemberApproval[]; primary: boolean; opensUp?: boolean; onReview: (member: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const offer = memberReviewOffer(props.members);
+  if (offer.kind === 'none') return null;
+  const variant = props.primary ? 'primary' : undefined;
+  if (offer.kind === 'single') {
+    const m = props.members[0];
+    return (
+      <Button size="sm" variant={variant} title={memberReason(m)} onClick={() => props.onReview(memberName(m))}>
+        {offer.label}
+      </Button>
+    );
+  }
+  return (
+    <div className="member-review-wrap" ref={rootRef}>
+      <button
+        type="button"
+        className={`syw-button btn-sm ${props.primary ? 'syw-button--primary' : ''}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {offer.label} ▾
+      </button>
+      {open && (
+        <div className={`syw-popover member-review-pop ${props.opensUp ? 'opens-up' : ''}`} role="menu" aria-label="Member projects to review">
+          {props.members.map((m) => (
+            <div key={m.key} className="change-member" role="none">
+              <span className="change-name">{memberName(m)}</span>
+              <span className="dim">{memberReason(m)}</span>
+              <button
+                type="button"
+                className="syw-button syw-button--primary btn-sm"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  props.onReview(memberName(m));
+                }}
+              >
+                Review
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * The specs page's approval banner: nothing while the design is approved, ratified and unchanged; otherwise one
  * row with what changed, a Show changes toggle, and Review (not approved yet) or Lock.
  */
@@ -494,11 +566,7 @@ export function ApprovalBanner() {
             {bar.action === 'ratify' ? 'Lock to ratify' : 'Lock'}
           </Button>
         )}
-        {b.members.map((m) => (
-          <Button key={m.key} size="sm" variant={bar.action === 'none' ? 'primary' : undefined} title={memberReason(m)} onClick={() => openReview(memberName(m))}>
-            Review {memberName(m)}
-          </Button>
-        ))}
+        <MemberReviewMenu members={b.members} primary={bar.action === 'none'} onReview={(name) => openReview(name)} />
       </div>
       {showList && moved.length > 0 && (
         <ChangeList moved={moved} nodes={nodes} onOpen={(kind, id) => nav(specRoute(kind, id))} />
