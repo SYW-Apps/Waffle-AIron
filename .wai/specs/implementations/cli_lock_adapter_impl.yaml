@@ -175,13 +175,14 @@ methods:
           parts = the captured identity's five parts (design, rules, composition, network,
           selections, each digested on its own so a later check names the part that moved),
           lockedAt, lockedBy = the approver resolved, lockedVia = the agent's label when an agent
-          ran the lock, review = the agent review the readiness carried when the settings required
-          one, without its report (the report is review working data kept with the review in the
-          checkout, never committed in the lock file), validatorVersion (provenance only),
-          validationResult = the design half's counts (gate.designOnly()), status ready, projectId
-          when there is one, specs = the per-spec design digests, and `code` = gate.analysis without
-          its codes list. No members (each member's own lock is its approval) and no `upgraded`
-          (only `wairon upgrade` writes that)
+          ran the lock, review = the summary of the agent review the readiness carried when the
+          settings required one, without its report (DesignReview.summary with withoutReport:
+          neither the report, which is review working data kept with the review in the checkout, nor
+          the review's per-spec digests is committed in the lock file), validatorVersion (provenance
+          only), validationResult = the design half's counts (gate.designOnly()), status ready,
+          projectId when there is one, specs = the per-spec design digests, and `code` =
+          gate.analysis without its codes list. No members (each member's own lock is its approval)
+          and no `upgraded` (only `wairon upgrade` writes that)
         type: local
       - stepNumber: 20
         description: >-
@@ -705,4 +706,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-11T17:54:07.001Z'
+updatedAt: '2026-12-11T18:37:35.868Z'

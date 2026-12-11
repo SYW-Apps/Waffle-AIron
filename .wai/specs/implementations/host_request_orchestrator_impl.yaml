@@ -367,9 +367,9 @@ methods:
         targetMethod: recordAgentReview
       - stepNumber: 45
         description: >-
-          Shape the recorded review, without the per-spec digests the store keeps beside it (as the
-          local sdd_review answers it), into the JSON-RPC tool response envelope, as the common tail
-          does
+          Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
+          the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
+          response envelope, as the common tail does
         type: local
       - stepNumber: 46
         description: Return the JSON-RPC tool response envelope the caller sends
@@ -785,4 +785,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-11T18:27:56.989Z'
+updatedAt: '2026-12-11T18:37:33.443Z'

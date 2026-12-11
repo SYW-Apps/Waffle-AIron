@@ -1353,9 +1353,10 @@ methods:
         targetMethod: recordAgentReview
       - stepNumber: 7
         description: >-
-          Answer the review recorded (its identity, verdict, reviewer, session, report and time,
-          never the per-spec digests the store keeps beside it, which would swamp the answer), and
-          that it counts only for the design as it stands: a change after it needs a new review
+          Answer the review recorded as its summary (DesignReview.summary: identity, verdict,
+          reviewer, session, report and time, never the per-spec digests the store keeps beside it,
+          which would swamp the answer), and that it counts only for the design as it stands: a
+          change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1416,4 +1417,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T18:07:53.387Z'
+updatedAt: '2026-12-11T18:37:31.230Z'
