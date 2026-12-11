@@ -2,7 +2,10 @@ import * as path from 'path';
 import {
   approvalRecord, captureApprovedSpecs, diffAgainstApproval, diffAgainstSpecs, fieldChanges, type ApprovalDiff,
 } from './approval.js';
-import { findChainingParent, type SpecChange } from './specs.js';
+import {
+  findChainingParent, loadComponentSpecs, loadImplementationSpecs, loadInterfaceSpecs, loadSubsystemSpecs, loadTypeSpecs,
+  type SpecChange,
+} from './specs.js';
 import { localApprover } from './approver.js';
 import { ReviewStore } from './review-store.js';
 import {
@@ -71,6 +74,16 @@ export interface LockReadiness {
    * neither ready nor missing.
    */
   locked?: string;
+}
+
+/**
+ * How many lint.allow entries the bound project's own specs hold, split by
+ * whether each records what was measured. A reviewer's count, never a gate
+ * result: an allow without evidence is not a failure.
+ */
+export interface AllowCensus {
+  withEvidence: number;
+  withoutEvidence: number;
 }
 
 /** What changed since a human last looked at the design. */
@@ -339,6 +352,24 @@ export class ReviewOrchestrator {
     };
   }
 
+  /** The bound project's own lint.allow entries, counted with evidence and without. */
+  allowCensus(): AllowCensus {
+    // Steps 1-5: every spec kind that may carry lint.allow.
+    const specs: { id: string; lint?: { allow?: { evidence?: string[] }[] } }[] = [
+      ...loadSubsystemSpecs(), ...loadComponentSpecs(), ...loadInterfaceSpecs(), ...loadImplementationSpecs(), ...loadTypeSpecs(),
+    ];
+    // Step 6: an alias::name spec is another project's to count.
+    const census: AllowCensus = { withEvidence: 0, withoutEvidence: 0 };
+    for (const spec of specs) {
+      if (spec.id.includes('::')) continue;
+      for (const allow of spec.lint?.allow ?? []) {
+        if ((allow.evidence ?? []).length > 0) census.withEvidence += 1;
+        else census.withoutEvidence += 1;
+      }
+    }
+    return census;
+  }
+
   /** The lock record under the root, or null when there is none or it cannot be read. */
   private safeRecord(root?: string): LockRecord | null {
     try {
@@ -398,5 +429,6 @@ export const recordAgentReview = (
 ): DesignReview => new ReviewOrchestrator().recordAgentReview(stateId, reviewer, session, verdict, findings, root, settings);
 export const lockReadiness = (stateId: string, session?: string, root?: string, settings?: ApprovalSettings): LockReadiness => new ReviewOrchestrator().readiness(stateId, session, root, settings);
 export const changedSinceReview = (root?: string): ReviewBaselineDiff => new ReviewOrchestrator().changedSinceReview(root);
+export const allowCensus = (): AllowCensus => new ReviewOrchestrator().allowCensus();
 export const announceDevServer = (url: string, pid: number): void => new ReviewOrchestrator().announceDevServer(url, pid);
 export const withdrawDevServer = (pid: number): void => new ReviewOrchestrator().withdrawDevServer(pid);

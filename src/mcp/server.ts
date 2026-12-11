@@ -74,6 +74,7 @@ import {
   loadProjectExtensions,
   lockReadiness,
   changedSinceReview,
+  allowCensus,
   fieldLines,
   getStatusReport,
   approvalVerdict,
@@ -1283,6 +1284,11 @@ export function reviewSection(withFields = true): string {
       lines.push('  Read each with sdd_get_spec.');
     } else {
       lines.push('- Baseline: none (no human approval and no lock yet): the whole design is new to a reviewer.');
+    }
+    // getStatus step 11: a count beside the work list, never a finding.
+    const allows = allowCensus();
+    if (allows.withEvidence + allows.withoutEvidence > 0) {
+      lines.push(`- Allows: ${allows.withEvidence} with evidence, ${allows.withoutEvidence} without (an allow counts as checked only while its evidence holds; one without evidence is not a failure)`);
     }
     const review = readiness.agentReview;
     if (review) {
