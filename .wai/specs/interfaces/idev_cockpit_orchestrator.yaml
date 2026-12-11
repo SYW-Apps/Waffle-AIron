@@ -122,8 +122,8 @@ methods:
     description: >-
       What the human reviewing the served project's design (or a direct member project's, at its own
       root) is shown: the specs changed since they last approved or locked, the components those
-      changes touch, the approval settings, the latest agent review with its findings, and whether
-      the design as it stands is approved. Refused outside the local development server.
+      changes touch, the approval settings, the latest agent review with its report, and whether the
+      design as it stands is approved. Refused outside the local development server.
     signature: 'review(sessionId: string, member?: string): dev_review_state'
     returns: dev_review_state
     params:
@@ -189,4 +189,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-03T17:03:37.125Z'
+updatedAt: '2026-12-11T17:46:08.145Z'

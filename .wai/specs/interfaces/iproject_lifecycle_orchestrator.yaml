@@ -209,11 +209,13 @@ methods:
       Record an agent reviewer's verdict on the hosted design as it stands (what sdd_review does on
       the data plane): authenticate the caller and require project:write over the project; read the
       project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
-      no agent review; capture the approval identity and record the verdict, findings, the
-      reviewer's label and the session through the core review under those settings. Audited.
+      no agent review; capture the approval identity and record the verdict, the report, the
+      reviewer's label and the session through the core review under those settings (which refuses a
+      verdict of changes with no finding, and a report naming no claim as checked and none as
+      unchecked). Audited.
     signature: >-
-      recordAgentReview(credential: string, projectId: string, verdict: ReviewVerdict, findings?:
-      list<string>, reviewerLabel: string, session: string): DesignReview
+      recordAgentReview(credential: string, projectId: string, verdict: ReviewVerdict, report:
+      ReviewReport, reviewerLabel: string, session: string): DesignReview
     returns: DesignReview
     params:
       - name: credential
@@ -223,10 +225,9 @@ methods:
       - name: verdict
         type: ReviewVerdict
         description: approved or changes
-      - name: findings
-        type: list<string>
-        description: The reviewer's findings, one sentence each
-        optional: true
+      - name: report
+        type: ReviewReport
+        description: The review's findings, what it checked and what it left unchecked
       - name: reviewerLabel
         type: string
         description: The reviewing agent's own label
@@ -263,4 +264,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-03T23:29:59.244Z'
+updatedAt: '2026-12-11T17:41:45.933Z'

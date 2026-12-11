@@ -1014,11 +1014,13 @@ methods:
     description: >-
       `wairon review [approve]`: the human's review of the design. Without an action it shows what
       changed since the human last approved or locked (the specs added, changed and removed), the
-      approval settings in force, the latest agent review of the design as it stands with its
-      findings, and whether it is approved; `approve` records the human's approval of the design as
-      it stands, in a moment (nothing is validated or written to .wai/lock.json), and says whether
-      the agent may now lock it (sdd_lock) or what is still missing. A human who disagrees tells the
-      agent: no rejection is recorded.
+      approval settings in force, the latest agent review of the design as it stands with its report
+      (each finding with its reference, new or recurrence, and its ruling when kept; how many claims
+      were checked and left unchecked; the components whose code was and was not examined), and
+      whether it is approved; `approve` records the human's approval of the design as it stands, in
+      a moment (nothing is validated or written to .wai/lock.json), and says whether the agent may
+      now lock it (sdd_lock) or what is still missing. A human who disagrees tells the agent: no
+      rejection is recorded.
     signature: 'runReview(action?: string): async void'
     returns: async void
     params:
@@ -1041,4 +1043,4 @@ methods:
         description: The flags; none shows the settings
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-03T16:58:46.033Z'
+updatedAt: '2026-12-11T17:46:00.585Z'

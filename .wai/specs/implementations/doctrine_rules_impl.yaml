@@ -42,10 +42,11 @@ methods:
         description: >-
           Classify the method's narrative steps: an empty narrative is not judged (where a design
           stops above its steps is its author's choice); otherwise problem = 'has N steps (their
-          types)' when there is not exactly one step, else 'is a single <type> step, not a call'
-          when that step is not a call, else 'forwards outside the pattern' naming the target when
-          the call's targetComponent is set and not in owned; a single call to an owned member has
-          no problem
+          types)' when there is not exactly one step, marked a trailing return when there are
+          exactly two, the first a call whose targetComponent is unset or in owned and the second a
+          return; else 'is a single <type> step, not a call' when that step is not a call, else
+          'forwards outside the pattern' naming the target when the call's targetComponent is set
+          and not in owned; a single call to an owned member has no problem
         type: local
       - stepNumber: 6
         description: Is the facade method anything but pure 1:1 forwarding?
@@ -58,7 +59,8 @@ methods:
           Report FACADE_FORWARDING (warning, on impl.id; draft context isDraftCtx) naming the
           method, comp's componentType and id, the implementation, the owned members (comp.owns
           joined, or none declared) and the problem: move the logic into a member block, or
-          lint.allow a deliberate exception
+          lint.allow a deliberate exception; for a problem marked a trailing return, say instead to
+          drop the return step, since a facade's single call already answers
         type: local
     symbol: check
     exportedVia: facadeForwardingRule
@@ -1994,4 +1996,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-07T18:27:02.237Z'
+updatedAt: '2026-12-11T17:56:23.780Z'

@@ -133,8 +133,9 @@ fields:
   - name: review
     type: DesignReview
     description: >-
-      The agent review the lock carried, when the settings required one: its reviewer, verdict,
-      findings and time. Absent when no agent review was required.
+      The agent review the lock carried, when the settings required one: its reviewer, session,
+      verdict and time, without its report (working data kept with the review in the checkout, never
+      committed here). Absent when no agent review was required.
     optional: true
 methods:
   - name: approvalStamp
@@ -203,4 +204,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/core/lockfile.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-03T16:52:40.443Z'
+updatedAt: '2026-12-11T17:54:08.668Z'

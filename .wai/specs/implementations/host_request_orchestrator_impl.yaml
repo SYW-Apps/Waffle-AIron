@@ -356,9 +356,11 @@ methods:
         label: review_record
         description: >-
           Record the agent reviewer's verdict on the BOUND record's design as it stands: the verdict
-          and findings from the tool arguments, the reviewer's label from the MCP client's name and
+          and report from the tool arguments, the reviewer's label from the MCP client's name and
           the session id of the caller's session; refused with AGENT_REVIEW_NOT_ENABLED when the
-          project's hosted approval settings ask for no agent review
+          project's hosted approval settings ask for no agent review, and by the core review for a
+          verdict of changes with no finding or a report naming no claim as checked and none as
+          unchecked
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
@@ -781,4 +783,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-11T12:05:51.041Z'
+updatedAt: '2026-12-11T17:42:24.474Z'

@@ -1,0 +1,34 @@
+kind: value-object
+id: review_finding
+name: ReviewFinding
+description: >-
+  One claim an agent reviewer found wrong: the known-false list of a review. A finding the human
+  overruled (they heard it and decided the design stands as it is) carries that ruling, so no entry
+  in the list is left without an answer and a ruled finding never reads as an open one.
+subsystem: sdd_core
+fields:
+  - name: ref
+    type: string
+    description: >-
+      Where the wrong claim is: a spec reference (`<subsystem>/<component>`,
+      `<implementation>.<method> step <n>`) or, for code, a file and line
+    optional: false
+  - name: text
+    type: string
+    description: What is wrong and why it matters, in one sentence
+    optional: false
+  - name: origin
+    type: FindingOrigin
+    description: new, or a recurrence of a claim an earlier round fixed
+    optional: false
+  - name: ruling
+    type: string
+    description: >-
+      The human's ruling on a finding they overruled: that the design stands despite it, with their
+      reason; absent while the finding is open
+    optional: true
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: ReviewFinding
+createdAt: '2026-12-11T17:39:46.036Z'
+updatedAt: '2026-12-11T17:53:48.314Z'

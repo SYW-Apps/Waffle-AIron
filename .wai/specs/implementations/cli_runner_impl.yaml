@@ -4765,7 +4765,9 @@ methods:
         description: >-
           Print the baseline and the specs added, changed and removed since it (past a dozen per
           kind the first few and a count), the settings with where each came from, the agent review
-          with its verdict and findings when there is one, and whether this design is approved
+          with its verdict and report when there is one (each finding with its reference, new or
+          recurrence, and its ruling when kept; how many claims were checked and left unchecked; the
+          components whose code was and was not examined), and whether this design is approved
           already or how to approve it (`wairon review approve`, or the dev page)
         type: return
         outcome: shown
@@ -4906,4 +4908,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T12:05:57.670Z'
+updatedAt: '2026-12-11T17:51:08.619Z'

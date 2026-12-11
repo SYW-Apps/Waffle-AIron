@@ -92,13 +92,15 @@ methods:
     effect: write
   - name: recordAgentReview
     description: >-
-      Record an agent reviewer's verdict on the design as it stands, with its findings, its own
-      label and the session that recorded it, replacing the previous agent review. Refused while the
+      Record an agent reviewer's verdict on the design as it stands, with its report, its own label
+      and the session that recorded it, replacing the previous agent review. Refused while the
       settings in force do not ask for an agent review: this machine's for the project, unless the
-      caller passes the settings in force (a hosted instance passes its project's).
+      caller passes the settings in force (a hosted instance passes its project's). Refused when a
+      verdict of changes carries no finding, and when the report names no claim as checked and none
+      as unchecked: a review leaves nothing in an unknown state.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      findings?: list<string>, root?: string, settings?: ApprovalSettings): DesignReview
+      report: ReviewReport, root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -113,10 +115,9 @@ methods:
       - name: verdict
         type: ReviewVerdict
         description: approved or changes
-      - name: findings
-        type: list<string>
-        description: The reviewer's findings, one sentence each
-        optional: true
+      - name: report
+        type: ReviewReport
+        description: The review's findings, what it checked and what it left unchecked
       - name: root
         type: string
         description: The project root; the bound project when omitted
@@ -130,6 +131,16 @@ methods:
       - code: AGENT_REVIEW_NOT_ENABLED
         severity: error
         summary: An agent review was offered while the approval settings in force ask for none
+      - code: REVIEW_FINDINGS_MISSING
+        severity: error
+        summary: >-
+          A verdict of changes named no open finding (none, or every one overruled by the human):
+          the author cannot fix what nobody named
+      - code: REVIEW_UNACCOUNTED
+        severity: error
+        summary: >-
+          The report names no claim as checked and none as unchecked, so every claim of the change
+          would read as unknown
   - name: readiness
     description: >-
       Whether the lock may run for the design as it stands: under approver human, a human approval
@@ -189,4 +200,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-11T09:01:24.962Z'
+updatedAt: '2026-12-11T17:56:30.190Z'

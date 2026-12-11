@@ -1788,10 +1788,13 @@ methods:
       this on start and on every `reviews` realtime nudge (a review recorded anywhere, or the tree
       changing). The review screen lists the specs changed since the last approval, marks the
       components they touch on the canvas, shows the approval settings, the agent review's verdict
-      and findings when there is one, and one Approve button while the design as it stands is not
-      approved; every node, edge, method and step offers a copy button giving its reference
-      (`<subsystem>/<component>`, `<from> -> <to> (dependsOn)`, `<implementation>.<method> step <n>
-      -> <component>.<method>`) to paste into the agent conversation.
+      and report when there is one (each finding with its reference, new or recurrence, and its
+      ruling when kept; the checked claims with their evidence and the unchecked claims, folded
+      under their counts; the components whose code was and was not examined), and one Approve
+      button while the design as it stands is not approved; every node, edge, method and step offers
+      a copy button giving its reference (`<subsystem>/<component>`, `<from> -> <to> (dependsOn)`,
+      `<implementation>.<method> step <n> -> <component>.<method>`) to paste into the agent
+      conversation.
     signature: 'getDevReview(sessionId: string, member?: string): dev_review_state'
     returns: dev_review_state
     params:
@@ -1868,11 +1871,12 @@ methods:
       web_project_orchestrator.review (project:read over the project). CLIENT CONTRACT: the review
       page reads this on open and after every approve; it lists the specs changed since the last
       approval, marks the components they touch on the canvas, shows the approval settings and where
-      each came from (project, instance or default), the agent review's verdict and findings when
-      there is one, what is still missing for the lock, and one Approve button while the design as
-      it stands is not approved and the caller may approve it (approval:decide over the project);
-      every node, edge, method and step offers a copy button giving its reference to paste into the
-      agent conversation. The page offers Lock only once the design is approved.
+      each came from (project, instance or default), the agent review's verdict and report when
+      there is one (as the dev page shows it), what is still missing for the lock, and one Approve
+      button while the design as it stands is not approved and the caller may approve it
+      (approval:decide over the project); every node, edge, method and step offers a copy button
+      giving its reference to paste into the agent conversation. The page offers Lock only once the
+      design is approved.
     signature: 'getProjectReview(sessionId: string, projectId: string): DevReviewState'
     returns: DevReviewState
     params:
@@ -1982,4 +1986,4 @@ methods:
       path: /web/admin/approval-default
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-03T20:12:30.672Z'
+updatedAt: '2026-12-11T17:46:05.070Z'
