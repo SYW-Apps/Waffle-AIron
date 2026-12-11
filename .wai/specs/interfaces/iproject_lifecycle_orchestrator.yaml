@@ -230,10 +230,14 @@ methods:
         description: The review's findings, what it checked and what it left unchecked
       - name: reviewerLabel
         type: string
-        description: The reviewing agent's own label
+        description: >-
+          The reviewing agent's own label; empty, the caller's token (agent token <id>, or agent
+          when the caller holds no token)
       - name: session
         type: string
-        description: The id of the MCP session recording it
+        description: >-
+          The id of the session recording it; empty, the caller's token id (unknown session when the
+          caller holds no token)
     effect: write
     findings: []
   - name: readiness
@@ -264,4 +268,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-11T18:07:50.704Z'
+updatedAt: '2026-12-11T20:25:06.205Z'
