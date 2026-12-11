@@ -295,6 +295,42 @@ methods:
         description: Answer the approval as the baseline with the diff and the field changes
         type: return
         outcome: changed since the approval
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Read the subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 2
+        description: Read the components
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 3
+        description: Read the contracts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 4
+        description: Read the implementations
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 5
+        description: Read the types
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 6
+        description: >-
+          Keep the bound project's own specs (an id naming another project, alias::name, is that
+          project's to count) and count each lint.allow they hold by whether it carries evidence
+        type: local
+      - stepNumber: 7
+        description: Answer the two counts
+        type: return
+        outcome: census
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-10T23:48:01.578Z'
+updatedAt: '2026-12-11T09:01:42.289Z'

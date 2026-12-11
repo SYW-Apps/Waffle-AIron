@@ -158,6 +158,13 @@ methods:
         type: call
         targetComponent: review_orchestrator
         targetMethod: changedSinceReview
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Forward to the review orchestrator
+        type: call
+        targetComponent: review_orchestrator
+        targetMethod: allowCensus
 status: complete
 createdAt: '2026-09-25T17:32:26.946Z'
-updatedAt: '2026-12-03T17:04:31.304Z'
+updatedAt: '2026-12-11T09:01:45.665Z'

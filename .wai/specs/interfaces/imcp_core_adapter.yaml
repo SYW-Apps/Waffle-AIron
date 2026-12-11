@@ -515,6 +515,12 @@ methods:
       its family passes down, read by sdd_get_status (Practices in force) and sdd_use_practices
     signatureFrom: project_config_portal.practiceSelection
     effect: read
+  - name: allowCensus
+    description: Forward the allow census read to the core approval portal.
+    signature: 'allowCensus(): AllowCensus'
+    returns: AllowCensus
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:23.037Z'
+updatedAt: '2026-12-11T09:04:32.735Z'
