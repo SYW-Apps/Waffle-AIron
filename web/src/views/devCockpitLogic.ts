@@ -199,6 +199,16 @@ export function membersToLock(approval: Pick<DevApprovalData, 'members'> | undef
   return (approval?.members ?? []).filter((m) => m.state !== 'approved' && m.approvable !== false);
 }
 
+/**
+ * How the member projects owing a review are offered: none at all; one as its own "Review <member>" button; more
+ * as one "Review members (N)" menu, so a family with many members never grows a row of buttons off the screen.
+ */
+export function memberReviewOffer(members: MemberApproval[]): { kind: 'none' } | { kind: 'single'; label: string } | { kind: 'menu'; label: string } {
+  if (members.length === 0) return { kind: 'none' };
+  if (members.length === 1) return { kind: 'single', label: `Review ${memberName(members[0])}` };
+  return { kind: 'menu', label: `Review members (${members.length})` };
+}
+
 /** Why a member project's own approval is owed, in its own terms: a never-locked one says so; a drifted one names what moved. */
 export function memberReason(m: MemberApproval): string {
   if (m.state === 'never') return 'never locked';
