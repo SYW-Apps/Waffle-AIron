@@ -298,6 +298,36 @@ describe('approval settings and reviews', () => {
       expect(r.missing[0]).toContain('dom/worker: The store holds state in the orchestrator.');
     });
 
+    it('quotes only the open findings, leaving out the ones the human ruled on', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      portal.recordAgentReview(id, 'reviewer-bot', 'r', 'changes', okReport([
+        { ref: 'dom/ruled', text: 'An overruled claim.', origin: 'new', ruling: 'The design stands.' },
+        { ref: 'dom/open', text: 'An open claim.', origin: 'new' },
+      ]));
+      const missing = portal.lockReadiness(id, 'x').missing.join(' ');
+      expect(missing).toContain('Its open findings: dom/open: An open claim.');
+      expect(missing).not.toContain('dom/ruled');
+      expect(missing).not.toContain('not kept');
+    });
+
+    it('says the findings of a review recorded before reports existed were not kept', () => {
+      root = project();
+      portal.configureApproval('project', { approver: 'agent', agentReview: true });
+      const id = identity();
+      fs.mkdirSync(path.join(root, '.wai', '.local', 'reviews'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.wai', '.local', 'reviews', 'agent.yaml'), [
+        `stateId: ${id}`, 'specs: {}', 'by: agent', 'reviewer:', '  id: old-bot', '  source: agent',
+        'verdict: changes', 'findings:', '  - an old sentence', `at: '${now}'`, '',
+      ].join('\n'));
+      const missing = portal.lockReadiness(id, 'x').missing.join(' ');
+      expect(missing).toContain('The agent review by old-bot asked for changes.');
+      expect(missing).toContain('Its findings were not kept');
+      expect(missing).toContain("the reviewer's own answer names them, or a new review lists them again");
+      expect(missing).not.toContain('an old sentence');
+    });
+
     it('refuses changes with no open finding (none, or every one ruled), and a report that accounts for nothing', () => {
       root = project();
       portal.configureApproval('project', { approver: 'agent', agentReview: true });
@@ -507,5 +537,61 @@ describe('approval settings and reviews', () => {
       portal.withdrawDevServer(process.pid);
       expect(fs.existsSync(file)).toBe(false);
     });
+  });
+});
+
+describe('design_review.summary and review_report.fromInput', () => {
+  const report: portal.ReviewReport = {
+    findings: [{ ref: 'dom/worker', text: 'A wrong claim.', origin: 'new' }],
+    checked: [{ ref: 'dom/worker', claim: 'the worker exists', evidence: 'src/worker.ts:1' }],
+    unchecked: [{ ref: 'dom/other', claim: 'not read' }],
+  };
+  const review: portal.DesignReview = {
+    stateId: 'sha256:abc', specs: { 'components/worker': 'd1', 'types/t': 'd2' }, by: 'agent',
+    reviewer: { id: 'bot', source: 'agent' }, session: 's1', verdict: 'changes', report, at: now,
+  };
+
+  it('summary drops the per-spec digests and keeps everything else, the report included', () => {
+    const summary = portal.summarizeReview(review);
+    expect(summary).not.toHaveProperty('specs');
+    expect(summary).toEqual({
+      stateId: 'sha256:abc', by: 'agent', reviewer: { id: 'bot', source: 'agent' }, session: 's1', verdict: 'changes', report, at: now,
+    });
+    expect(review.specs).toEqual({ 'components/worker': 'd1', 'types/t': 'd2' });
+  });
+
+  it('summary withoutReport drops the report too, as a lock record carries it', () => {
+    const summary = portal.summarizeReview(review, true);
+    expect(summary).not.toHaveProperty('specs');
+    expect(summary).not.toHaveProperty('report');
+    expect(summary).toMatchObject({ stateId: 'sha256:abc', verdict: 'changes', session: 's1' });
+  });
+
+  it('fromInput accepts a valid report and keeps only its own fields', () => {
+    const full = {
+      ...report,
+      findings: [{ ...report.findings[0], ruling: 'stands', extra: 1 }],
+      codeExamined: ['worker'], codeNotExamined: ['other'], stray: true,
+    };
+    expect(portal.reviewReportFromInput(full)).toEqual({
+      findings: [{ ref: 'dom/worker', text: 'A wrong claim.', origin: 'new', ruling: 'stands' }],
+      checked: report.checked, unchecked: report.unchecked, codeExamined: ['worker'], codeNotExamined: ['other'],
+    });
+    expect(portal.reviewReportFromInput(report)).toEqual(report);
+  });
+
+  it('fromInput refuses a malformed report, naming the field', () => {
+    const refusal = (v: unknown): string => {
+      try { portal.reviewReportFromInput(v); } catch (e) { return (e as Error).message; }
+      return 'accepted';
+    };
+    expect(refusal(undefined)).toContain('report is missing');
+    expect(refusal({ ...report, checked: undefined })).toContain('report.checked');
+    expect(refusal({ ...report, findings: [{ ref: 'a', text: 'b', origin: 'old' }] })).toContain('report.findings[0].origin');
+    expect(refusal({ ...report, findings: [{ ref: '', text: 'b', origin: 'new' }] })).toContain('report.findings[0].ref');
+    expect(refusal({ ...report, checked: [{ ref: 'a', claim: 'b' }] })).toContain('report.checked[0].evidence');
+    expect(refusal({ ...report, unchecked: [{ ref: 'a', claim: 'b', reason: 3 }] })).toContain('report.unchecked[0].reason');
+    expect(refusal({ ...report, codeExamined: 'worker' })).toContain('report.codeExamined');
+    expect(refusal({ ...report, codeNotExamined: [''] })).toContain('report.codeNotExamined[0]');
   });
 });

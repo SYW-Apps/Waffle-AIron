@@ -29,7 +29,6 @@ import {
   readiness,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
-import { z } from 'zod';
 import * as projectops from './projectops.js';
 import {
   listReachableProjectsForMcp,
@@ -167,17 +166,6 @@ const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
 ]);
-
-/** The report sdd_review takes on the data plane: the shape the in-process tool's schema states. */
-const reviewReportSchema = z.object({
-  findings: z.array(z.object({
-    ref: z.string().min(1), text: z.string().min(1), origin: z.enum(['new', 'recurrence']), ruling: z.string().min(1).optional(),
-  })),
-  checked: z.array(z.object({ ref: z.string().min(1), claim: z.string().min(1), evidence: z.string().min(1) })),
-  unchecked: z.array(z.object({ ref: z.string().min(1), claim: z.string().min(1), reason: z.string().min(1).optional() })),
-  codeExamined: z.array(z.string().min(1)).optional(),
-  codeNotExamined: z.array(z.string().min(1)).optional(),
-});
 
 /** The three approval tools: on the hosted data plane an agent's sdd_lock is the hosted lock (an action,
  *  refused until the design is approved on its review page), its sdd_await_review waits until the lock may
@@ -398,7 +386,7 @@ export type ToolScope = 'tree' | 'record';
 const TREE_SCOPED_HOST_TOOLS = new Set<string>([
   'sdd_host_lock_project',
   'sdd_lock',
-  'sdd_review', // refused on the hosted data plane, classified on purpose all the same
+  'sdd_review', // records an agent review on the bound record's design
   ...TREE_TRANSFER_TOOLS,
 ]);
 
@@ -574,25 +562,28 @@ export async function dispatchProjectLifecycleTool(
         value = lockProject(cfg, credential, projectId);
         break;
       case 'sdd_lock':
-        // The agent's lock on the BOUND record: its label (the one it names, else its token
-        // id) runs it, and it is refused naming what is missing until the design is approved
+        // The agent's lock on the BOUND record: its label (the one it names, else agent token
+        // <id>, or agent without a token) runs it, and it is refused naming what is missing until the design is approved
         // as the project's settings require. sdd_host_lock_project above is the human CLI's
         // remote `wairon lock`: a credential holding approval:decide approves as it locks.
         value = lockProject(cfg, credential, projectId, typeof args.agent === 'string' ? args.agent : '');
         break;
       case 'sdd_review':
-        // An agent reviewer's verdict on the BOUND record's design as it stands: the label from
-        // the arguments, the session the lifecycle resolves from the caller's credential; refused
+        // An agent reviewer's verdict on the BOUND record's design as it stands: no label and no
+        // session, so the lifecycle takes both from the caller's token (the hosted data plane
+        // carries no MCP client name); refused
         // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
-        value = recordAgentReview(
+        // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the field).
+        // Step 45: answered as the review's summary, without the per-spec digests the store keeps.
+        value = hostCore.summarizeReview(recordAgentReview(
           cfg,
           credential,
           projectId,
           String(args.verdict ?? '') as ReviewVerdict,
-          reviewReportSchema.parse(args.report),
-          typeof args.reviewer === 'string' && args.reviewer ? args.reviewer : 'unknown agent',
+          hostCore.reviewReportFromInput(args.report),
           '',
-        );
+          '',
+        ));
         break;
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout

@@ -145,8 +145,14 @@ describe('approval tools', () => {
           arguments: { verdict: 'changes', report: { ...REPORT, findings: [{ ref: 'dom/worker', text: 'worker is too wide', origin: 'new' }] } },
         });
         expect(result.isError ?? false).toBe(false);
+        // The answer is the review's summary: its report, never the per-spec digests the store keeps.
+        const answered = dataOf<Record<string, unknown>>(result);
+        expect(answered).not.toHaveProperty('specs');
+        expect(answered).toMatchObject({ verdict: 'changes', by: 'agent', reviewer: { id: 'review-test' } });
+        expect((answered.report as { findings: unknown[] }).findings).toHaveLength(1);
         const review = portal.lockReadiness(identity(), 'someone-else').agentReview;
         expect(review?.verdict).toBe('changes');
+        expect(Object.keys(review?.specs ?? {}).length).toBeGreaterThan(0);
         expect(review?.report?.findings).toEqual([{ ref: 'dom/worker', text: 'worker is too wide', origin: 'new' }]);
         // The status summary carries the whole report for the next reviewer.
         const status = textOf(await client.callTool({ name: 'sdd_get_status', arguments: {} }));

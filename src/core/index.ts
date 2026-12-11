@@ -653,8 +653,11 @@ export {
   withdrawDevServer,
   // review_baseline_diff.fieldLines: the value's own formatting travels with the type, as diffSize does.
   fieldLines,
+  // design_review.summary and review_report.fromInput: the types' own methods travel with them.
+  summarizeReview,
+  reviewReportFromInput,
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
-  ReviewVerdict, DesignReview, FindingOrigin, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
+  ReviewVerdict, DesignReview, ReviewSummary, FindingOrigin, ReviewFinding, CheckedClaim, UncheckedClaim, ReviewReport, LockReadiness, ReviewBaselineDiff, AllowCensus,
 } from './reviews.js';

@@ -332,8 +332,9 @@ function approverOf(subject?: PrincipalSubject): ApproverIdentity {
 }
 
 /**
- * The label an agent's lock runs under: the one its call names, else its token
- * id (the hosted data plane carries no MCP client name).
+ * The label an agent's lock or review runs under: the one its call names, else
+ * its token (agent token <id>, or agent without one; the hosted data plane
+ * carries no MCP client name).
  */
 function agentLabelOf(principal: Principal, named: string): string {
   if (named.trim()) return named.trim();
@@ -577,16 +578,19 @@ export function recordAgentReview(
   const root = rootOf(cfg, projectId);
   // Step 7.
   const stateId = hostedLock.identity(cfg, projectId);
-  // Step 8: refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+  // Step 8: a label passed empty is the caller's token (agent token <id>, or agent without
+  // one), a session passed empty its token id (unknown session without one); refused with
+  // AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+  const label = agentLabelOf(principal, reviewerLabel);
   const review = runWithProjectRoot(root, () =>
-    hostCore.recordAgentReview(stateId, reviewerLabel, session || sessionOf(principal) || 'unknown session', verdict, report, root, settings));
+    hostCore.recordAgentReview(stateId, label, session || sessionOf(principal) || 'unknown session', verdict, report, root, settings));
   // Steps 9-12.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'design.reviewed', 'security', {
       target: projectId,
       projectId,
-      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: reviewerLabel }),
+      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: label }),
     }),
   );
   // Step 13.

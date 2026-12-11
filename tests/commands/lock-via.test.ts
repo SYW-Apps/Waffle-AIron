@@ -111,6 +111,10 @@ describe('lock --via: an agent carries out an approval', () => {
     // The review carried into the lock record is the verdict without its report.
     expect(record.review).not.toHaveProperty('report');
     expect(readLockRecordAt(root)?.review).not.toHaveProperty('report');
+    // Nor its per-spec digests: they are the record's own (DesignReview.summary withoutReport).
+    expect(record.review).not.toHaveProperty('specs');
+    expect(readLockRecordAt(root)?.review).not.toHaveProperty('specs');
+    expect(Object.keys(record.specs ?? {}).length).toBeGreaterThan(0);
     expect(fs.readFileSync(path.join(root, '.wai', 'lock.json'), 'utf8')).not.toContain('the worker exists');
     expect(lockRatified(record)).toBe(false);
   });

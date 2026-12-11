@@ -93,6 +93,73 @@ export interface DesignReview {
   at: string;
 }
 
+/**
+ * A review as it is answered and committed: a DesignReview without the per-spec
+ * digests the review store keeps beside it. Derived, never restated, so a field
+ * added to DesignReview reaches every answer and lock record.
+ */
+export type ReviewSummary = Omit<DesignReview, 'specs'>;
+
+/** design_review.summary: the review without its per-spec digests; with withoutReport, also without its report (a lock record). */
+export function summarizeReview(review: DesignReview, withoutReport?: boolean): ReviewSummary {
+  const { specs: _specs, report, ...rest } = review;
+  return withoutReport || report === undefined ? rest : { ...rest, report };
+}
+
+/** review_report.fromInput: read a report from untyped input, refusing a malformed one by naming the field. */
+export function reviewReportFromInput(value: unknown): ReviewReport {
+  const report = record(value, 'report');
+  const findings = list(report.findings, 'report.findings').map((v, i): ReviewFinding => {
+    const at = `report.findings[${i}]`;
+    const f = record(v, at);
+    const origin = text(f.origin, `${at}.origin`);
+    if (origin !== 'new' && origin !== 'recurrence') throw new Error(`${at}.origin must be "new" or "recurrence"`);
+    const ruling = optionalText(f.ruling, `${at}.ruling`);
+    return { ref: text(f.ref, `${at}.ref`), text: text(f.text, `${at}.text`), origin, ...(ruling !== undefined ? { ruling } : {}) };
+  });
+  const checked = list(report.checked, 'report.checked').map((v, i): CheckedClaim => {
+    const at = `report.checked[${i}]`;
+    const c = record(v, at);
+    return { ref: text(c.ref, `${at}.ref`), claim: text(c.claim, `${at}.claim`), evidence: text(c.evidence, `${at}.evidence`) };
+  });
+  const unchecked = list(report.unchecked, 'report.unchecked').map((v, i): UncheckedClaim => {
+    const at = `report.unchecked[${i}]`;
+    const u = record(v, at);
+    const reason = optionalText(u.reason, `${at}.reason`);
+    return { ref: text(u.ref, `${at}.ref`), claim: text(u.claim, `${at}.claim`), ...(reason !== undefined ? { reason } : {}) };
+  });
+  const codeExamined = optionalIds(report.codeExamined, 'report.codeExamined');
+  const codeNotExamined = optionalIds(report.codeNotExamined, 'report.codeNotExamined');
+  return {
+    findings, checked, unchecked,
+    ...(codeExamined ? { codeExamined } : {}),
+    ...(codeNotExamined ? { codeNotExamined } : {}),
+  };
+}
+
+function record(value: unknown, at: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${at} is missing or not an object`);
+  return value as Record<string, unknown>;
+}
+
+function list(value: unknown, at: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`${at} is missing or not a list`);
+  return value;
+}
+
+function text(value: unknown, at: string): string {
+  if (typeof value !== 'string' || value.length === 0) throw new Error(`${at} is missing or not a non-empty string`);
+  return value;
+}
+
+function optionalText(value: unknown, at: string): string | undefined {
+  return value === undefined ? undefined : text(value, at);
+}
+
+function optionalIds(value: unknown, at: string): string[] | undefined {
+  return value === undefined ? undefined : list(value, at).map((v, i) => text(v, `${at}[${i}]`));
+}
+
 /** Whether an agent may lock the design as it stands under the settings in force, and what is still missing. */
 export interface LockReadiness {
   ready: boolean;
@@ -466,11 +533,16 @@ export class ReviewOrchestrator {
       return `No agent has reviewed this design: ${handOff}`;
     }
     if (review.verdict === 'approved') return undefined;
-    const open = (review.report?.findings ?? []).filter((f) => !f.ruling);
-    const findings = open.length > 0 ? ` Its findings: ${open.map((f) => `${f.ref}: ${f.text}`).join(' ')}` : '';
+    const findings = review.report ? openFindings(review.report) : ' Its findings were not kept (it was recorded before reviews carried a report): the reviewer\'s own answer names them, or a new review lists them again.';
     const own = bySession ? ' (recorded by the session asking to lock)' : '';
     return `The agent review by ${review.reviewer.id}${own} asked for changes.${findings} Fix them and start a new reviewer.`;
   }
+}
+
+/** The readiness sentence's quote of a report's open findings (those without a ruling), each with its reference. */
+function openFindings(report: ReviewReport): string {
+  const open = report.findings.filter((f) => !f.ruling);
+  return open.length > 0 ? ` Its open findings: ${open.map((f) => `${f.ref}: ${f.text}`).join(' ')}` : '';
 }
 
 // approval_portal: the approval settings and reviews, forwarded to the review orchestrator.

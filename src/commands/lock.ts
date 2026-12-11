@@ -23,6 +23,7 @@ import {
   readLockRecord,
   loadProjectConfig,
   lockReadiness,
+  summarizeReview,
   projectFamily,
   getLoaderIssues,
   type LockRecord,
@@ -1042,9 +1043,12 @@ function assertAgentMayLock(via: string, session: string | undefined, captured: 
   const approver: ApproverIdentity = readiness.settings.approver === 'human' && readiness.approval
     ? readiness.approval.reviewer
     : { id: via, source: 'agent' };
-  // The review carried into the lock record is the verdict without its report: the report stays in the review store.
-  const { report: _report, ...carried } = readiness.agentReview ?? { report: undefined };
-  return { approver, ...(readiness.settings.agentReview && readiness.agentReview ? { review: carried as NonNullable<LockRecord['review']> } : {}) };
+  // Step 19: the review carried into the lock record is its summary without the report: neither the report
+  // (kept with the review in the checkout) nor the per-spec digests (the record's own) is committed.
+  return {
+    approver,
+    ...(readiness.settings.agentReview && readiness.agentReview ? { review: summarizeReview(readiness.agentReview, true) } : {}),
+  };
 }
 
 /**

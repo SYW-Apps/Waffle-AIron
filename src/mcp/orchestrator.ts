@@ -6,8 +6,8 @@ import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { ProjectNotInitializedError } from '../utils/errors.js';
 import { summarize } from '../models/execution.js';
 import type { AgentBrief } from '../models/agent.js';
-import type { ReviewReport } from '../core/index.js';
-import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology } from './adapters/core.js';
+import type { ReviewReport, ReviewSummary } from '../core/index.js';
+import { loadProjectConfig, recordAgentReview, lockReadiness, composeAgentBrief, resolveAgentTopology, summarizeReview } from './adapters/core.js';
 import { validateFamily, listRules } from './adapters/validator.js';
 import { listResources, readResource } from './adapters/skills.js';
 import { runAgentLock, type AgentLockResult, type LockRunner } from './agent-lock.js';
@@ -84,10 +84,11 @@ export function reviewDesign(client: string, session: string, verdict: 'approved
     }
     // Steps 5-6: the identity, and the review recorded for it.
     const review = recordAgentReview(currentApprovalId(), client, session, verdict, report);
-    // Step 7: the answer.
+    // Step 7: the answer, the review's summary: never the per-spec digests the store keeps beside it.
+    const summary: ReviewSummary = summarizeReview(review);
     return structured(
       `Recorded your review (${verdict}) of the design as it stands. It counts for this design only: a change after it needs a new review. The human sees which session recorded it beside the report.`,
-      review,
+      summary,
     );
   } catch (e) {
     return errMessage(e);
