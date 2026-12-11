@@ -231,7 +231,9 @@ methods:
         description: >-
           Return ready when nothing is missing, with the settings, the reviews kept, the latest
           agent review whatever identity it names (so a reader sees the last verdict even after the
-          design moved), and the missing sentences
+          design moved), the missing sentences, and, when the lock record certifies exactly this
+          identity, when and by whom it was locked (marked as an agent's lock not yet ratified by a
+          human when an agent took it)
         type: return
         outcome: the readiness
   - name: changedSinceReview
@@ -295,4 +297,4 @@ methods:
         outcome: changed since the approval
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-10T09:23:03.852Z'
+updatedAt: '2026-12-10T23:48:01.578Z'

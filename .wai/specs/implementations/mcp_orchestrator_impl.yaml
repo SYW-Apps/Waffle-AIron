@@ -780,7 +780,9 @@ methods:
           reviewer's work list, each spec read with sdd_get_spec), under each changed spec the paths
           of its changed fields with their change (a long list cut with a count of the rest; a spec
           without kept fields says it changed as a whole), the agent review's verdict and findings
-          when there is one, and what the lock still needs; in the summary too, without the field
+          when there is one, and what the lock still needs, or, when the lock already certifies this
+          identity, that the design is locked (when and by whom, an agent's unratified lock naming
+          `wairon lock` to ratify it) and nothing is owed; in the summary too, without the field
           lines
         type: call
         targetComponent: mcp_core_adapter
@@ -1390,4 +1392,4 @@ lint:
         shape, so splitting it would only move the switch into a helper that the tool calls once.
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-10T18:43:11.292Z'
+updatedAt: '2026-12-10T23:48:14.996Z'
