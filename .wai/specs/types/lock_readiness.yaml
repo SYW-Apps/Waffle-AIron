@@ -42,8 +42,17 @@ fields:
       and its findings instead of reading that no agent ever reviewed. It never counts toward ready:
       only agentReview, of this identity, does
     optional: true
+  - name: locked
+    type: string
+    description: >-
+      When the lock record already certifies exactly this identity: `<time> by <who>` of that lock,
+      followed by ` (an agent's lock, not yet ratified by a human: their `wairon lock` on this
+      design ratifies it)` when an agent took it. Absent when no lock certifies this identity. It
+      changes neither ready nor missing: those say what an agent's lock would need, and a reader
+      says the design is locked instead of listing them
+    optional: true
 methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-06T19:00:58.894Z'
+updatedAt: '2026-12-10T23:49:12.701Z'

@@ -7,6 +7,8 @@ import { saveSystemSpec, saveSpec, saveComponentSpec, updateSpec, invalidateSpec
 import { approveDesign } from '../../src/core/reviews.js';
 import { computeApprovalId } from '../../src/core/validation.js';
 import { reviewSection } from '../../src/mcp/server.js';
+import { writeLockRecord } from '../../src/core/lockfile.js';
+import { captureApprovedSpecs } from '../../src/core/approval.js';
 import type { SubsystemSpec, ComponentSpec } from '../../src/models/index.js';
 
 // sdd_get_status' Review section: the changed field paths under each changed spec.
@@ -71,5 +73,18 @@ describe('reviewSection field lines', () => {
     invalidateSpecCache();
     fs.rmSync(path.join(root, '.wai', '.local', 'approved-views'), { recursive: true, force: true });
     expect(reviewSection()).toContain('(changed as a whole: no approved copy is kept here, and no commit of .wai/lock.json is in this checkout)');
+  });
+
+  it('says a locked design is locked instead of listing what a lock would need', () => {
+    fixture();
+    writeLockRecord({
+      stateId: computeApprovalId(), lockedAt: '2026-09-12T08:00:00Z', lockedBy: { id: 'locker', source: 'git' },
+      validatorVersion: 'test', validationResult: { valid: true, errors: 0, warnings: 0 }, status: 'ready',
+      specs: captureApprovedSpecs(), format: 4, parts: {},
+    });
+    invalidateSpecCache();
+    const text = reviewSection(false);
+    expect(text).toContain('- Locked: this design is locked, 2026-09-12T08:00:00Z by locker; no review or approval is owed for it.');
+    expect(text).not.toContain('The lock still needs');
   });
 });

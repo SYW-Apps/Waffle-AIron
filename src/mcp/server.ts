@@ -1291,7 +1291,11 @@ export function reviewSection(withFields = true): string {
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
     }
-    lines.push(readiness.ready ? '- The lock needs nothing more: sdd_lock may run.' : `- The lock still needs: ${readiness.missing.join(' ')}`);
+    if (readiness.locked) {
+      lines.push(`- Locked: this design is locked, ${readiness.locked}; no review or approval is owed for it.`);
+    } else {
+      lines.push(readiness.ready ? '- The lock needs nothing more: sdd_lock may run.' : `- The lock still needs: ${readiness.missing.join(' ')}`);
+    }
     return `\n${lines.join('\n')}\n`;
   } catch {
     return '';

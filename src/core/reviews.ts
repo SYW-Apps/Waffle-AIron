@@ -65,6 +65,12 @@ export interface LockReadiness {
   lastAgentReview?: DesignReview;
   /** One sentence per missing piece, naming how to supply it; empty when ready. */
   missing: string[];
+  /**
+   * `<time> by <who>` of the lock record when it already certifies exactly this
+   * identity (an agent's unratified lock says so); absent otherwise. It changes
+   * neither ready nor missing.
+   */
+  locked?: string;
 }
 
 /** What changed since a human last looked at the design. */
@@ -305,6 +311,9 @@ export class ReviewOrchestrator {
       agentReview: agentReview ?? null,
       ...(agent ? { lastAgentReview: agent } : {}),
       missing,
+      ...(record && sameIdentity(record.stateId.digest, stateId)
+        ? { locked: `${approvalStamp(record)}${lockRatified(record) ? '' : " (an agent's lock, not yet ratified by a human: their `wairon lock` on this design ratifies it)"}` }
+        : {}),
     };
   }
 
