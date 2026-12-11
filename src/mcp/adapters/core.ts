@@ -66,6 +66,8 @@ export {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  // The Review section's count of allows with evidence and without.
+  allowCensus,
   // review_baseline_diff.fieldLines: the Review section's lines under a changed spec.
   fieldLines,
   approvalRecord,

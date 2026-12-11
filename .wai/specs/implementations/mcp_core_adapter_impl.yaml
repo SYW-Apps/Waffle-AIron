@@ -365,7 +365,14 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: practiceSelection
+  - name: allowCensus
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: allowCensus
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-06T19:39:15.473Z'
+updatedAt: '2026-12-11T09:01:48.845Z'

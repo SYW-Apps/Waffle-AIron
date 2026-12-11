@@ -87,4 +87,15 @@ describe('reviewSection field lines', () => {
     expect(text).toContain('- Locked: this design is locked, 2026-09-12T08:00:00Z by locker; no review or approval is owed for it.');
     expect(text).not.toContain('The lock still needs');
   });
+
+  it('counts the allows with evidence and without, and says nothing when there are none', () => {
+    fixture();
+    expect(reviewSection(false)).not.toContain('- Allows:');
+    updateSpec('component', 'worker', { lint: { allow: [
+      { code: 'UNUSED_COMPONENT', reason: 'a measured reason', evidence: ['grep worker: 0 callers'] },
+      { code: 'GOD_COMPONENT', reason: 'an unmeasured reason' },
+    ] } });
+    invalidateSpecCache();
+    expect(reviewSection(false)).toContain('- Allows: 1 with evidence, 1 without');
+  });
 });

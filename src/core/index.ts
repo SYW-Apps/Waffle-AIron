@@ -648,6 +648,7 @@ export {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  allowCensus,
   announceDevServer,
   withdrawDevServer,
   // review_baseline_diff.fieldLines: the value's own formatting travels with the type, as diffSize does.
@@ -655,5 +656,5 @@ export {
 } from './reviews.js';
 export type {
   ApprovalApprover, ApprovalSettings, ApprovalSettingsFile, ApprovalSettingsLevel, ApprovalSettingsOverride,
-  ReviewVerdict, DesignReview, LockReadiness, ReviewBaselineDiff,
+  ReviewVerdict, DesignReview, LockReadiness, ReviewBaselineDiff, AllowCensus,
 } from './reviews.js';

@@ -262,6 +262,12 @@ methods:
         description: The project root; the bound project when omitted
         optional: true
     effect: read
+  - name: allowCensus
+    description: >-
+      The bound project's lint.allow entries counted with evidence and without
+      (review_orchestrator.allowCensus).
+    signatureFrom: review_orchestrator.allowCensus
+    effect: read
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-03T20:11:23.371Z'
+updatedAt: '2026-12-11T09:01:29.490Z'
