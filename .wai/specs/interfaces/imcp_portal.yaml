@@ -1716,12 +1716,13 @@ methods:
       subagent the author started and handed only the review, or a fresh session opened in this
       project where the AI tool has no subagents — never the author reviewing its own work in its
       own context. Accepted only while the approval settings ask for an agent review; otherwise
-      refused, naming the settings. Refused too for `changes` with no finding
-      (REVIEW_FINDINGS_MISSING), and for a report naming no claim as checked and none as unchecked
-      (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. A review counts for
-      the design exactly as it stands: any change after it needs a new review. The human sees the
-      report, and which session recorded it, beside their Approve button; the next reviewer reads it
-      in sdd_get_status.
+      refused, naming the settings. Refused too for `changes` with no open finding, one without a
+      ruling (REVIEW_FINDINGS_MISSING), and for a report naming no claim as checked and none as
+      unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It
+      answers the review recorded, without the per-spec digests. A review counts for the design
+      exactly as it stands: any change after it needs a new review. The human sees the report, and
+      which session recorded it, beside their Approve button; the next reviewer reads it in
+      sdd_get_status.
     signatureFrom: mcp_orchestrator.review
     endpoint:
       transport: JSONRPC
@@ -1745,4 +1746,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T17:54:18.669Z'
+updatedAt: '2026-12-11T18:08:00.888Z'

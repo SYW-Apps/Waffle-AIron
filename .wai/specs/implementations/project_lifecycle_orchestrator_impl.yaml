@@ -753,8 +753,8 @@ methods:
         description: >-
           Record the verdict with its report, the reviewer's label and the session, passing the
           hosted settings in force: the core review refuses with AGENT_REVIEW_NOT_ENABLED while they
-          ask for no agent review, and refuses a verdict of changes with no finding or a report
-          naming no claim as checked and none as unchecked
+          ask for no agent review, and refuses a verdict of changes with no open finding (one
+          without a ruling) or a report naming no claim as checked and none as unchecked
         type: call
         targetComponent: host_core_adapter
         targetMethod: recordAgentReview
@@ -995,4 +995,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-11T17:42:26.032Z'
+updatedAt: '2026-12-11T18:07:55.542Z'

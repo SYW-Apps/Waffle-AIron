@@ -37,7 +37,7 @@ fields:
   - name: session
     type: string
     description: >-
-      For an agent review: the id of the session that recorded it, shown beside its findings so a
+      For an agent review: the id of the session that recorded it, shown beside its report so a
       review recorded in the authoring session (a subagent's) reads as such
     optional: true
   - name: verdict
@@ -60,4 +60,4 @@ componentClass: review_store
 sourcePath: src/core/reviews.ts
 symbol: DesignReview
 createdAt: '2026-12-03T16:52:18.064Z'
-updatedAt: '2026-12-11T17:40:06.202Z'
+updatedAt: '2026-12-11T18:03:15.723Z'

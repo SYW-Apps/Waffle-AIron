@@ -96,8 +96,8 @@ methods:
       and the session that recorded it, replacing the previous agent review. Refused while the
       settings in force do not ask for an agent review: this machine's for the project, unless the
       caller passes the settings in force (a hosted instance passes its project's). Refused when a
-      verdict of changes carries no finding, and when the report names no claim as checked and none
-      as unchecked: a review leaves nothing in an unknown state.
+      verdict of changes carries no open finding (one without a ruling), and when the report names
+      no claim as checked and none as unchecked: a review leaves nothing in an unknown state.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
       report: ReviewReport, root?: string, settings?: ApprovalSettings): DesignReview
@@ -200,4 +200,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-11-07T02:37:33.473Z'
-updatedAt: '2026-12-11T17:56:30.190Z'
+updatedAt: '2026-12-11T18:07:32.197Z'

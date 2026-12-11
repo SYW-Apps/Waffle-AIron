@@ -716,8 +716,9 @@ methods:
     description: >-
       The sdd_review tool workflow: validate the design as the lock will, refuse one with design
       errors, and record this session's verdict and report on the design as it stands as the agent
-      review (refused for a verdict of changes with no finding, or a report naming no claim as
-      checked and none as unchecked).
+      review (refused for a verdict of changes with no open finding, one without a ruling, or a
+      report naming no claim as checked and none as unchecked), answering the review recorded
+      without the per-spec digests the store keeps.
     signature: 'review(verdict: ReviewVerdict, report: ReviewReport): DesignReview'
     returns: DesignReview
     params:
@@ -742,4 +743,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T17:41:28.402Z'
+updatedAt: '2026-12-11T18:07:46.827Z'

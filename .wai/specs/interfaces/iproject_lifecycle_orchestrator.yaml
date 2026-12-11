@@ -211,8 +211,8 @@ methods:
       project's hosted approval settings and refuse with AGENT_REVIEW_NOT_ENABLED when they ask for
       no agent review; capture the approval identity and record the verdict, the report, the
       reviewer's label and the session through the core review under those settings (which refuses a
-      verdict of changes with no finding, and a report naming no claim as checked and none as
-      unchecked). Audited.
+      verdict of changes with no open finding, one without a ruling, and a report naming no claim as
+      checked and none as unchecked). Audited.
     signature: >-
       recordAgentReview(credential: string, projectId: string, verdict: ReviewVerdict, report:
       ReviewReport, reviewerLabel: string, session: string): DesignReview
@@ -264,4 +264,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-11T17:41:45.933Z'
+updatedAt: '2026-12-11T18:07:50.704Z'

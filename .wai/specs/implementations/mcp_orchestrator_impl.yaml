@@ -1346,15 +1346,16 @@ methods:
         description: >-
           Record the verdict and report as the agent review, with this client's name as the
           reviewer's label and this server session's id (refused, naming the settings, while they
-          ask for no agent review; refused for a verdict of changes with no finding, or a report
-          naming no claim as checked and none as unchecked)
+          ask for no agent review; refused for a verdict of changes with no open finding, one
+          without a ruling, or a report naming no claim as checked and none as unchecked)
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: recordAgentReview
       - stepNumber: 7
         description: >-
-          Answer the review recorded, and that it counts only for the design as it stands: a change
-          after it needs a new review
+          Answer the review recorded (its identity, verdict, reviewer, session, report and time,
+          never the per-spec digests the store keeps beside it, which would swamp the answer), and
+          that it counts only for the design as it stands: a change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1415,4 +1416,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T17:51:11.050Z'
+updatedAt: '2026-12-11T18:07:53.387Z'
