@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "39b29e95bf99089918ef08c69ae4069b1f0cd4587465527f27aaff9e25dc6a74"
+    "digest": "a05896943f5afa26a5c1198bc1cab649dfb7e9bded29841e85ffb17d495205a5"
   },
-  "lockedAt": "2026-12-11T00:06:54.057Z",
+  "lockedAt": "2026-12-11T01:12:56.089Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -437,7 +437,7 @@
     ".wai/specs/implementations/cli_variants_adapter_impl.yaml": "2ea7b48050806818fce1eda3177f6fa90c27d18b7ff6a8351b8d6f0c6a60d6f1",
     ".wai/specs/implementations/code_model_cache_impl.yaml": "26b407bead2fdfc7a1614489b11ddee9edb428b81612cb6c49c22fde5b745d08",
     ".wai/specs/implementations/code_model_loader_impl.yaml": "0fd5310de08645b3918f12fe64388aa6ce1f141420f3e875821f2435932f314a",
-    ".wai/specs/implementations/conformance_rules_impl.yaml": "39e269d9d7504a206da738424365a9f38bd209dcecdb30d7f6e5549e50c21a3b",
+    ".wai/specs/implementations/conformance_rules_impl.yaml": "773bddd4475f713727194cff744f693a77bc98f791bec3ada3b246ba77cff10f",
     ".wai/specs/implementations/content_fingerprint_impl.yaml": "79ac129cc58d3885908274143ec5dcfdf5bd86f32b4e8c20a3653ac42af1b26d",
     ".wai/specs/implementations/context_composer_impl.yaml": "189b528098635bcdd7676f090bb15db02cf9dbf5160b2d30daac7c0b51be5cab",
     ".wai/specs/implementations/context_store_impl.yaml": "b8de786be17e816b1c1e2fd070f56ca7a85df41a87d389d5efbba5b2a7f9b252",
@@ -801,7 +801,7 @@
     ".wai/specs/interfaces/icli_variants_adapter.yaml": "4645c78004d68793b5db845ac138a62ed07c790896328bfc3a41f33241531d43",
     ".wai/specs/interfaces/icode_model_cache.yaml": "4f5e7412195596d416dbec5ebb9b26116c67947ce48d727b15aed5f9f658a5b2",
     ".wai/specs/interfaces/icode_model_loader.yaml": "effbadb2af54eb8dc017d6618ede2e35773dab3f36a7bf95634fb2eaf31dc512",
-    ".wai/specs/interfaces/iconformance_rules.yaml": "55d7ce97340dad18ab3e90008771b398ede76a3b7ea521742bf23b726d7fa233",
+    ".wai/specs/interfaces/iconformance_rules.yaml": "dac407253ce96ea92ef8966dcd68dfe900170ad2a9e30280bce1043476752f89",
     ".wai/specs/interfaces/icontent_fingerprint.yaml": "59ab844b295e91c6ccbd4bdc5edd8bd042419ffb897a2ef5e698e10f9be9452f",
     ".wai/specs/interfaces/icontext_composer.yaml": "320f063aca26c26decc7de0fa9815407ce244a70954cec47f580b047ec8a925d",
     ".wai/specs/interfaces/icontext_store.yaml": "12bc62a612fca3b89632fa23223eaf7089013d9bd41cd1645be15ab188432a3a",
@@ -1932,7 +1932,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "894ba597c4cdf282501535944cec231179b834ad5550257f39d7f6a842b73ba0",
+    "design": "e0d89d1425c29df5773cb47ab2b4c676433a7e0a9f6a8ae437532d5bce6d4792",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
