@@ -12,8 +12,17 @@
  */
 import { z } from 'zod';
 
-/** external_system_kind — what kind of software a catalogue entry is; every kind is built by someone else. */
-export const ExternalSystemKindSchema = z.enum(['library', 'api', 'partner', 'tool']);
+/**
+ * external_system_kind — what kind of software a catalogue entry is; every kind
+ * is built by someone else. Every kind but `runtime` is a swap seam the
+ * leakage, contract-name and binding checks keep behind its reachers; a
+ * `runtime` entry records a working library the whole codebase uses and never
+ * swaps (an async runtime, serialization), documented and never policed.
+ */
+export const ExternalSystemKindSchema = z.enum(['library', 'api', 'partner', 'tool', 'runtime']);
+
+/** Whether an entry is a runtime entry: reached from any component, its tokens and packages policed nowhere. */
+export const isRuntimeSystem = (entry: Pick<ExternalSystem, 'kind'> | undefined): boolean => entry?.kind === 'runtime';
 export type ExternalSystemKind = z.infer<typeof ExternalSystemKindSchema>;
 
 /** external_system_version_status — where one version stands, as the entry's owner records it. */

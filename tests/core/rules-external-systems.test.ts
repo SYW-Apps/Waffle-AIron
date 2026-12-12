@@ -528,3 +528,189 @@ componentType: Orchestrator`);
     } finally { proj.cleanup(); }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Runtime entries and whole-word matching, on the shape a Rust design takes:
+// the language's working libraries (tokio, serde_json, async-trait) are
+// catalogued as runtime and reached from logic, while a vendor stays policed.
+// ---------------------------------------------------------------------------
+
+/** A small Rust-shaped tree: runtime entries reached by Orchestrators, a vendor and a clock library behind Adapters. */
+function writeRustTree(proj: ReturnType<typeof createTempProject>) {
+  for (const id of ['tokio', 'serde_json', 'async-trait']) proj.writeCatalogueFile(`${id}.yaml`, `id: ${id}\nname: ${id}\nkind: runtime\n`);
+  proj.writeCatalogueFile('postnl.yaml', 'id: postnl\nname: PostNL\nkind: api\n');
+  proj.catalogue('chrono');
+  // The vendor behind its Adapter.
+  proj.component('courier-adapter', 'Adapter');
+  proj.writeSpec('interface', 'icourier-adapter', `schemaVersion: 1.0.0
+id: icourier-adapter
+name: ICourierAdapter
+description: Books parcels with the carrier.
+component: courier-adapter
+methods:
+  - name: book
+    description: Books one parcel.
+    signature: "book(id: string): async string"
+    returns: "async string"`);
+  proj.writeSpec('implementation', 'impl-courier-adapter', `schemaVersion: 1.0.0
+id: impl-courier-adapter
+name: ImplCourierAdapter
+description: Calls the PostNL API.
+contract: icourier-adapter
+reaches: [postnl, tokio, serde_json]
+methods:
+  - name: book
+    detail: intent
+    intent: Posts the booking to the carrier and answers its barcode, failing when the carrier refuses it.`);
+  // The clock library behind its Adapter.
+  proj.component('clock-adapter', 'Adapter');
+  proj.writeSpec('interface', 'iclock-adapter', `schemaVersion: 1.0.0
+id: iclock-adapter
+name: IClockAdapter
+description: Tells the time.
+component: clock-adapter
+methods:
+  - name: now
+    description: The current instant.
+    signature: "now(): string"
+    returns: "string"`);
+  proj.writeSpec('implementation', 'impl-clock-adapter', `schemaVersion: 1.0.0
+id: impl-clock-adapter
+name: ImplClockAdapter
+description: Reads the system clock.
+contract: iclock-adapter
+reaches: [chrono]
+methods:
+  - name: now
+    detail: intent
+    intent: Reads the system clock and answers the instant in UTC; it cannot fail.`);
+  // Logic reaching only runtime entries, its contract async, its prose naming them.
+  proj.component('claim-orch', 'Orchestrator', 'dependsOn: [courier-adapter, clock-adapter]');
+  proj.writeSpec('interface', 'iclaim-orch', `schemaVersion: 1.0.0
+id: iclaim-orch
+name: IClaimOrch
+description: Claims deliveries.
+component: claim-orch
+methods:
+  - name: claimDelivery
+    description: Claims one delivery, synchronous with the booking.
+    signature: "claimDelivery(id: string): async string"
+    returns: "async string"`);
+  proj.writeSpec('implementation', 'impl-claim-orch', `schemaVersion: 1.0.0
+id: impl-claim-orch
+name: ImplClaimOrch
+description: Spawns the claim on tokio and serializes it with serde_json through an async-trait object.
+contract: iclaim-orch
+reaches: [tokio, serde_json, async-trait]
+methods:
+  - name: claimDelivery
+    narrative:
+      - { stepNumber: 1, description: Run the synchronous checks on the claim, type: local }
+      - { stepNumber: 2, description: Book the parcel, type: call, targetComponent: courier-adapter, targetMethod: book }`);
+  proj.component('notify-orch', 'Orchestrator');
+  proj.writeSpec('interface', 'inotify-orch', `schemaVersion: 1.0.0
+id: inotify-orch
+name: INotifyOrch
+description: Notifies recipients.
+component: notify-orch
+methods:
+  - name: notify
+    description: Notifies one recipient.
+    signature: "notify(id: string): async void"
+    returns: "async void"`);
+  proj.writeSpec('implementation', 'impl-notify-orch', `schemaVersion: 1.0.0
+id: impl-notify-orch
+name: ImplNotifyOrch
+description: Sends the notice on a tokio task.
+contract: inotify-orch
+reaches: [tokio]
+methods:
+  - name: notify
+    narrative:
+      - { stepNumber: 1, description: Send the notice, type: local }`);
+}
+
+const EXTERNAL = (res: { issues: { code: string; specId?: string; message: string }[] }) =>
+  res.issues.filter((i) => i.code.startsWith('EXTERNAL_'));
+
+describe('runtime entries and whole-word matching (a Rust-shaped design)', () => {
+  it('never polices a runtime entry, never reads chrono in synchronous, and still polices the vendor', () => {
+    const proj = createTempProject();
+    writeRustTree(proj);
+    // The vendor leaks: logic prose naming it, and a contract identifier spelling it in camel case.
+    proj.writeSpec('component', 'notify-orch', `schemaVersion: 1.0.0
+id: notify-orch
+name: notify-orch
+description: Tells the recipient the PostNL barcode.
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.writeSpec('interface', 'icourier-adapter', `schemaVersion: 1.0.0
+id: icourier-adapter
+name: ICourierAdapter
+description: Books parcels with the carrier.
+component: courier-adapter
+methods:
+  - name: printPostNLLabel
+    description: Prints one label.
+    signature: "printPostNLLabel(id: string): async string"
+    returns: "async string"`);
+    proj.activate();
+    try {
+      const issues = EXTERNAL(validateProject());
+      for (const runtime of ['tokio', 'serde_json', 'async-trait']) {
+        expect(issues.filter((i) => i.message.includes(`"${runtime}"`) || i.message.includes(`(${runtime}`))).toEqual([]);
+      }
+      expect(issues.filter((i) => i.code === 'EXTERNAL_ON_LOGIC_COMPONENT')).toEqual([]);
+      expect(issues.filter((i) => i.message.includes('chrono'))).toEqual([]);
+      expect(issues.some((i) => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'notify-orch' && i.message.includes('postnl'))).toBe(true);
+      expect(issues.some((i) => i.code === 'EXTERNAL_NAME_IN_CONTRACT' && i.specId === 'icourier-adapter')).toBe(true);
+    } finally { proj.cleanup(); }
+  });
+
+  it('judges the vendor on logic as before: a runtime reach beside it does not hide it, and counts toward no reachers', () => {
+    const proj = createTempProject();
+    writeRustTree(proj);
+    proj.writeSpec('implementation', 'impl-notify-orch', `schemaVersion: 1.0.0
+id: impl-notify-orch
+name: ImplNotifyOrch
+description: Sends the notice on a tokio task.
+contract: inotify-orch
+reaches: [tokio, postnl]
+methods:
+  - name: notify
+    narrative:
+      - { stepNumber: 1, description: Send the notice, type: local }`);
+    proj.activate();
+    try {
+      const logic = EXTERNAL(validateProject()).filter((i) => i.code === 'EXTERNAL_ON_LOGIC_COMPONENT');
+      expect(logic.map((i) => i.specId)).toEqual(['impl-notify-orch']);
+      expect(logic[0].message).toContain('(postnl)');
+      expect(logic[0].message).not.toContain('tokio');
+      // postnl: the Adapter and this Orchestrator; tokio (four reachers) is not counted.
+      expect(logic[0].message).toContain('reachers 2');
+    } finally { proj.cleanup(); }
+  });
+
+  it('matches whole words: postgresql never hits postgres, PostgresClient hits it', () => {
+    const proj = createTempProject();
+    proj.catalogue('postgres');
+    writeReachingAdapter(proj, ['postgres']);
+    proj.writeSpec('component', 'report-orch', `schemaVersion: 1.0.0
+id: report-orch
+name: report-orch
+description: Reads the PostgreSQL reports.
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.writeSpec('component', 'stats-orch', `schemaVersion: 1.0.0
+id: stats-orch
+name: stats-orch
+description: Wraps a PostgresClient for the stats.
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.activate();
+    try {
+      const leaks = EXTERNAL(validateProject()).filter((i) => i.code === 'EXTERNAL_LEAKAGE').map((i) => i.specId);
+      expect(leaks).toEqual(['stats-orch']);
+    } finally { proj.cleanup(); }
+  });
+});

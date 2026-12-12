@@ -1,6 +1,6 @@
 import { SddRule } from '../types.js';
 import {
-  externalSystemTokens, implementationReaches, implementationSourceFiles, isDraftSubsystem,
+  externalSystemTokens, implementationReaches, implementationSourceFiles, isDraftSubsystem, isRuntimeSystem, MIN_TOKEN_LENGTH,
   type ComponentSpec, type ImplementationSpec, type MethodSignature,
 } from '../../../models/index.js';
 
@@ -24,27 +24,41 @@ import {
  */
 
 /**
- * Identifier-aware matcher for one technology token. The token normalizes to
- * its fused alphanumeric form ("js-yaml" → "jsyaml"); text splits into
- * alphanumeric words. Single-part tokens hit when a word contains them
- * ("MySqlCustomerStore" hits "mysql"; "my sql notes" does not). Multi-part
- * tokens additionally hit when that many CONSECUTIVE words fuse to contain
- * them, so prose "Google Sheets" / "google-sheets" hits token
- * "google-sheets". Returns null for tokens under 3 chars — too noisy to
+ * The words of a text, lower-cased: split at every character that is not a
+ * letter or digit, where a lower-case letter or digit meets an upper-case one
+ * (MySqlStore is my, sql, store), and before the last upper-case letter of an
+ * upper-case run a lower-case letter follows (POSTNLClient is postnl, client).
+ */
+function catalogueWords(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, '$1 ')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
+ * Whole-word matcher for one catalogue token. The token's parts fuse
+ * ("js-yaml" → "jsyaml"); a text hits when a run of its consecutive words
+ * (catalogueWords) fuses to exactly that: "MySqlCustomerStore" and "my sql"
+ * hit "mysql", prose "Google Sheets" hits "google-sheets", while
+ * "synchronous" never hits "chrono" and "postgresql" never hits "postgres".
+ * Returns null for a token under 3 significant characters — too noisy to
  * police.
  */
 function makeMatcher(tech: string): ((text: string | undefined | null) => boolean) | null {
-  const parts = tech.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const joined = parts.join('');
-  if (joined.length < 3) return null;
-  const n = parts.length;
+  const joined = tech.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('');
+  if (joined.length < MIN_TOKEN_LENGTH) return null;
   return (text) => {
     if (!text) return false;
-    const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    if (words.some(w => w.includes(joined))) return true;
-    if (n < 2) return false;
-    for (let i = 0; i + n <= words.length; i++) {
-      if (words.slice(i, i + n).join('').includes(joined)) return true;
+    const words = catalogueWords(text);
+    for (let i = 0; i < words.length; i++) {
+      let fused = '';
+      for (let j = i; j < words.length && fused.length < joined.length; j++) {
+        fused += words[j];
+        if (fused === joined) return true;
+      }
     }
     return false;
   };
@@ -100,7 +114,7 @@ interface TechHome {
 export const externalBoundariesRule: SddRule = {
   name: 'external-boundaries',
   judges: 'design',
-  description: "An external system stays behind the boundary that reaches it: in each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership tree the system's home in that project. A home is per project: another project's declaration never widens or narrows it, so a family run judges each project against its own declarations only, and a spec is judged only against the homes of its own project. References outside the home are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the system's name is wrong even on the owning component's own interface. A word in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the system about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices nothing (external-reaches reports it), and a word no entry names is policed nowhere. Two reaches of one entry in a project, whatever versions they name, are one home. The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.",
+  description: "An external system stays behind the boundary that reaches it: in each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership tree the system's home in that project. A home is per project: another project's declaration never widens or narrows it, so a family run judges each project against its own declarations only, and a spec is judged only against the homes of its own project. References outside the home are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the system's name is wrong even on the owning component's own interface. A word in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the system about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token matches whole words only: text splits into words at every character that is not a letter or digit, where a lower-case letter or digit meets an upper-case one, and before the last upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is postnl and client), lower-cased, and a token, its parts fused, hits when a run of consecutive words fuses to exactly it. So MySqlCustomerStore hits mysql and the prose \"Google Sheets\" hits google-sheets, while synchronous never hits chrono and postgresql never hits postgres: an entry lists every spelling its system goes by in its matches. Tokens under 3 characters are not policed. Two reaches of one entry in a project, whatever versions they name, are one home. The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.",
   codes: [
     { code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning', summary: 'An external system referenced outside the boundary that reaches it', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] },
     { code: 'EXTERNAL_NAME_IN_CONTRACT', defaultSeverity: 'warning', summary: 'An external system\'s name in L3 contract identifiers', recodedFrom: [{ code: 'VENDOR_NAME_IN_CONTRACT', since: '7.0.0' }] },
@@ -152,6 +166,8 @@ export const externalBoundariesRule: SddRule = {
       if (!comp || comp.abstract === true) continue;
       for (const reach of implementationReaches(impl)) {
         const entry = ctx.externalSystemOf(impl.id, reach.system);
+        // A runtime entry declares nothing: it is never a home, its tokens policed nowhere.
+        if (isRuntimeSystem(entry)) continue;
         declarations.push({ comp, project: ctx.projectOf(impl.id), name: reach.system, tokens: entry ? externalSystemTokens(entry) : [] });
       }
     }

@@ -25,7 +25,7 @@ const SOURCES: Record<string, string> = {
   'tests/ledger.test.ts': "import { record } from '../src/ledger.js';\n\nrecord('x');\n",
 };
 
-interface FixtureMethod { name: string; calls?: [string, string] }
+interface FixtureMethod { name: string; calls?: [string, string]; step?: string }
 interface FixtureComponent { id: string; subsystem: string; dependsOn?: string[]; methods: FixtureMethod[]; sourcePath?: string }
 
 const COMPONENTS: FixtureComponent[] = [
@@ -77,7 +77,7 @@ export function lookupProject(): {
         name: m.name,
         narrative: [m.calls
           ? { stepNumber: 1, description: `Record through ${m.calls[0]}`, type: 'call', targetComponent: m.calls[0], targetMethod: m.calls[1] }
-          : { stepNumber: 1, description: `Do ${m.name}`, type: 'local' }],
+          : { stepNumber: 1, description: m.step ?? `Do ${m.name}`, type: 'local' }],
       })),
     } as never);
     invalidateSpecCache();

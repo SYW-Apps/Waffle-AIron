@@ -48,6 +48,8 @@ interface Entry {
   /** Where the element is realized, for display and the planned mark. */
   realizes: string[];
   endpoints: string[];
+  /** The design's prose the element holds, each with the site a match names (`description`, `intent`, `prose step 7`). */
+  prose: { site: string; text: string }[];
   briefId?: string;
 }
 
@@ -76,6 +78,34 @@ function endpointTexts(endpoint: unknown): string[] {
     case 'Custom': return [text(e.address)];
     default: return [];
   }
+}
+
+/**
+ * The words of a text for the prose match, lower-cased: a word ends where a
+ * letter or digit meets a character that is neither. A case change is no
+ * boundary here (`timeoutMs` is one word), unlike the catalogue matcher's.
+ */
+function proseWords(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** Whether the phrase's words occur in the text's words in order, consecutively. */
+function holdsPhrase(textWords: string[], phrase: string[]): boolean {
+  if (phrase.length === 0) return false;
+  for (let i = 0; i + phrase.length <= textWords.length; i++) {
+    let j = 0;
+    while (j < phrase.length && textWords[i + j] === phrase[j]) j++;
+    if (j === phrase.length) return true;
+  }
+  return false;
+}
+
+/** The prose of one spec: its description and intent. */
+function specProse(spec: { description?: string; intent?: string }): { site: string; text: string }[] {
+  const out: { site: string; text: string }[] = [];
+  if (spec.description) out.push({ site: 'description', text: spec.description });
+  if (spec.intent) out.push({ site: 'intent', text: spec.intent });
+  return out;
 }
 
 function unique<T>(values: T[]): T[] {
@@ -151,11 +181,22 @@ export function find(query: string, limit?: number): LookupSearchResult {
     if (q.length > 0 && entry.symbols.includes(q)) keep(entry, { evidence: 'declared', matchedOn: `symbol ${q}` });
   }
 
-  // Step 5: the code model, current for the files on disk.
+  // Step 5: the design's prose a whole id or name did not already match — the
+  // query's words in order as one phrase of whole words, without regard to
+  // case; text evidence on the element whose prose holds it.
+  const phrase = proseWords(q);
+  if (phrase.length > 0) {
+    for (const entry of entries) {
+      const site = entry.prose.find((p) => holdsPhrase(proseWords(p.text), phrase));
+      if (site) keep(entry, { evidence: 'text', matchedOn: site.site });
+    }
+  }
+
+  // Step 6: the code model, current for the files on disk.
   const cached = current();
   const model = cached.model;
 
-  // Step 6: the declarations and walked files no spec already claimed.
+  // Step 7: the declarations and walked files no spec already claimed.
   const claimedBy = new Map<string, Entry[]>();
   for (const entry of entries) {
     for (const link of entry.links) {
@@ -188,10 +229,10 @@ export function find(query: string, limit?: number): LookupSearchResult {
     m.planned = realized.length > 0 && realized.every((r) => factsFor(model, r)?.status === 'missing');
   }
 
-  // Step 7: what changed since the lock.
+  // Step 8: what changed since the lock.
   const diff = diffAgainstApproval();
 
-  // Step 8: approval, rank, limit, snapshot.
+  // Step 9: approval, rank, limit, snapshot.
   const rel = (abs: string | undefined): string | undefined => (abs === undefined ? undefined : path.relative(root, abs).split(path.sep).join('/'));
   const added = new Set(diff?.added ?? []);
   const changed = new Set(diff?.changed ?? []);
@@ -232,7 +273,7 @@ function snapshotOf(fingerprint: string, builtAt: string, model: CodeModel, memb
     codeGrade: weakest < 0 ? 'none' : order[weakest],
     builtAt,
     searched: [
-      'spec tree: specs, methods, fields, types, groups and endpoints of the bound project',
+      'spec tree: specs, methods, fields, types, groups and endpoints of the bound project, with their prose (descriptions, intents and narrative step text)',
       `projects in reach: ${members.join(', ')}`,
       `source files walked: ${model.files.length}`,
     ],
@@ -274,24 +315,33 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
   const componentOfContract = new Map(index.interfaces.map((i) => [i.id, i.component]));
 
   for (const s of index.subsystems) {
-    out.push({ id: s.id, kind: 'subsystem', name: s.name, place: { ...at(s.id), subsystem: s.id }, specFile: index.paths.subsystem[s.id], links: [], symbols: [], realizes: [], endpoints: [] });
+    out.push({ id: s.id, kind: 'subsystem', name: s.name, place: { ...at(s.id), subsystem: s.id }, specFile: index.paths.subsystem[s.id], links: [], symbols: [], realizes: [], endpoints: [], prose: specProse(s) });
   }
   for (const c of index.components) {
     const realizes = unique(index.interfaces.filter((i) => i.component === c.id).flatMap((i) => implsOf(i.id)).map((i) => i.sourcePath).filter((p): p is string => !!p));
-    out.push({ id: c.id, kind: 'component', name: c.name, place: { ...at(c.id), subsystem: c.subsystem, component: c.id }, specFile: index.paths.component[c.id], links: [], symbols: [], realizes, endpoints: [], briefId: c.id });
+    out.push({ id: c.id, kind: 'component', name: c.name, place: { ...at(c.id), subsystem: c.subsystem, component: c.id }, specFile: index.paths.component[c.id], links: [], symbols: [], realizes, endpoints: [], prose: specProse(c), briefId: c.id });
   }
   for (const i of index.interfaces) {
     const impls = implsOf(i.id);
     const place: LookupPlace = { ...at(i.id), subsystem: subsystemOf.get(i.component), component: i.component };
-    out.push({ id: i.id, kind: 'interface', name: i.name, place, specFile: index.paths.interface[i.id], links: [], symbols: [], realizes: unique(impls.map((m) => m.sourcePath).filter((p): p is string => !!p)), endpoints: [], briefId: i.component });
+    out.push({ id: i.id, kind: 'interface', name: i.name, place, specFile: index.paths.interface[i.id], links: [], symbols: [], realizes: unique(impls.map((m) => m.sourcePath).filter((p): p is string => !!p)), endpoints: [], prose: specProse(i), briefId: i.component });
     for (const m of i.methods) {
       const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol })));
+      // A method's prose: its description, then each implementation's intent and step text for it (a step's match lands on this method).
+      const prose: { site: string; text: string }[] = m.description ? [{ site: 'description', text: m.description }] : [];
+      for (const impl of impls) {
+        const of = impls.length > 1 ? ` of ${impl.id}` : '';
+        for (const im of impl.methods.filter((x) => x.name === m.name)) {
+          if (im.intent) prose.push({ site: `intent${of}`, text: im.intent });
+          for (const step of im.narrative ?? []) if (step.description) prose.push({ site: `prose step ${step.stepNumber}${of}`, text: step.description });
+        }
+      }
       out.push({
         id: `${i.component}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: i.id }, specFile: index.paths.interface[i.id],
         links: unique(own.map((o) => o.own).filter((p): p is string => !!p)),
         symbols: unique(own.map((o) => o.symbol).filter((s): s is string => !!s)),
         realizes: unique(own.map((o) => o.file).filter((p): p is string => !!p)),
-        endpoints: endpointTexts(m.endpoint), briefId: i.component,
+        endpoints: endpointTexts(m.endpoint), prose, briefId: i.component,
       });
     }
   }
@@ -302,23 +352,23 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
       place: { ...at(impl.id), subsystem: comp ? subsystemOf.get(comp) : undefined, component: comp, container: impl.contract },
       specFile: index.paths.implementation[impl.id],
       links: impl.sourcePath ? [impl.sourcePath] : [], symbols: [],
-      realizes: impl.sourcePath ? [impl.sourcePath] : [], endpoints: [], briefId: comp,
+      realizes: impl.sourcePath ? [impl.sourcePath] : [], endpoints: [], prose: specProse(impl), briefId: comp,
     });
   }
   for (const t of index.types) {
     const place: LookupPlace = { ...at(t.id), subsystem: t.subsystem, container: t.group };
     const sp = t.sourcePath ? [t.sourcePath] : [];
-    out.push({ id: t.id, kind: 'type', name: t.name, place, specFile: index.paths.type[t.id], links: sp, symbols: t.symbol ? [t.symbol] : [], realizes: sp, endpoints: [] });
+    out.push({ id: t.id, kind: 'type', name: t.name, place, specFile: index.paths.type[t.id], links: sp, symbols: t.symbol ? [t.symbol] : [], realizes: sp, endpoints: [], prose: specProse(t) });
     for (const f of t.fields ?? []) {
-      out.push({ id: `${t.id}.${f.name}`, kind: 'field', name: f.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: [], symbols: [], realizes: sp, endpoints: [] });
+      out.push({ id: `${t.id}.${f.name}`, kind: 'field', name: f.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: [], symbols: [], realizes: sp, endpoints: [], prose: specProse(f) });
     }
     for (const m of t.methods ?? []) {
       const own = m.sourcePath ? [m.sourcePath] : [];
-      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], realizes: own.length ? own : sp, endpoints: [] });
+      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
     }
   }
   for (const g of index.groups) {
-    out.push({ id: g.id, kind: 'group', name: g.name, place: { ...at(g.id), subsystem: g.subsystem }, specFile: index.paths.group[g.id], links: [], symbols: [], realizes: [], endpoints: [] });
+    out.push({ id: g.id, kind: 'group', name: g.name, place: { ...at(g.id), subsystem: g.subsystem }, specFile: index.paths.group[g.id], links: [], symbols: [], realizes: [], endpoints: [], prose: specProse(g) });
   }
   return out;
 }

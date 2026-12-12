@@ -15,7 +15,7 @@
  * `packages` add to it, and a loaded pack contributes packages per entry id
  * (an extension pack's `externalSystemPackages`).
  */
-import { externalSystemTokens, type ExternalSystem } from './external-systems.js';
+import { externalSystemTokens, isRuntimeSystem, type ExternalSystem } from './external-systems.js';
 
 /** The common packages of one technology. */
 interface TechnologyPackageEntry {
@@ -46,10 +46,12 @@ const lookupKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9
  * external_system.packages — the entry's tokens and its own `packages`, then the
  * built-in table's packages for its id or name, then the packages `contributed`
  * lists under its id (what loaded packs contribute, keyed by entry id),
- * lower-cased and de-duplicated in that order. Pure: the contributions are
- * handed in.
+ * lower-cased and de-duplicated in that order. A runtime entry answers none: a
+ * working library the whole codebase uses is policed nowhere, in code as in the
+ * design. Pure: the contributions are handed in.
  */
 export function externalSystemPackages(entry: ExternalSystem, contributed: Readonly<Record<string, readonly string[]>> = {}): string[] {
+  if (isRuntimeSystem(entry)) return [];
   const keys = new Set([lookupKey(entry.id), lookupKey(entry.name)]);
   const out = new Set<string>([...externalSystemTokens(entry), ...(entry.packages ?? [])].map((t) => t.toLowerCase()));
   for (const known of TECHNOLOGY_PACKAGES) {

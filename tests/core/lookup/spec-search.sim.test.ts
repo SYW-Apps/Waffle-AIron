@@ -83,7 +83,22 @@ describe('sim: spec_search.find', () => {
     expect(snapshot.codeFingerprint).toMatch(/^[0-9a-f]{16,}$/);
     expect(Number.isNaN(Date.parse(snapshot.builtAt))).toBe(false);
     expect(snapshot.searched.join(' ')).toContain('source files walked');
+    expect(snapshot.searched.join(' ')).toContain('prose');
     expect(snapshot.notSearched.join(' ')).toContain('prose outside the repository');
+  });
+
+  it('finds a setting name in a step description at text evidence, naming the step', () => {
+    fixture.addComponent({ id: 'courier', subsystem: 'shop', methods: [{ name: 'dispatch', step: 'Wait for the request timeout (rules.courier.requestTimeout) before giving up' }], sourcePath: 'src/courier.ts' });
+    const bySetting = find('rules.courier.requestTimeout').matches.find((m) => m.id === 'courier.dispatch');
+    expect(bySetting).toMatchObject({ kind: 'method', evidence: 'text', matchedOn: 'prose step 1', briefId: 'courier' });
+    expect(find('Request Timeout').matches.find((m) => m.id === 'courier.dispatch')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
+  });
+
+  it('matches prose on whole words only: timeout never finds timeouts or timeoutMs', () => {
+    fixture.addComponent({ id: 'poller', subsystem: 'shop', methods: [{ name: 'poll', step: 'Retry until the timeouts pass, reading timeoutMs from the settings' }], sourcePath: 'src/poller.ts' });
+    expect(find('timeout').matches.some((m) => m.id === 'poller.poll')).toBe(false);
+    expect(find('timeouts').matches.find((m) => m.id === 'poller.poll')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
+    expect(find('timeoutMs').matches.find((m) => m.id === 'poller.poll')).toMatchObject({ evidence: 'text' });
   });
 
   it('answers no matches for nothing', () => {
