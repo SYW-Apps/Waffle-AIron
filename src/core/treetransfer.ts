@@ -80,6 +80,8 @@ export interface TreeImportResult {
   approvalsDropped?: string[];
   /** The restored roots that are contained parts; absent when the archive carried none. */
   parts?: string[];
+  /** The staging directory a successful commit could not remove; absent when it was removed. */
+  stagingLeftBehind?: string;
 }
 
 /** Directory names the transfer machinery owns inside a project root. */
@@ -173,7 +175,9 @@ export function createStagingDir(destDir: string): string {
 
 /**
  * Swap a fully extracted staging tree into place, all or nothing within the
- * process: every root whose destination holds a tree has it set aside into one
+ * process. Only roots the staged copy holds a .wai for take part; any other is
+ * skipped and its destination left as it is. Every taking-part root whose
+ * destination holds a tree has it set aside into one
  * timestamped backup inside the destination (.wai-backups/<ts>/), then each
  * staged root's .wai is moved into position. A failed move undoes what was done
  * (undoMoves) and raises a CommitFailure carrying the original failure and
@@ -188,11 +192,15 @@ export function commitStagedTree(stagingDir: string, destDir: string, roots: str
   const committed: string[] = [];
   const created: string[] = [];
   // Step 2: every move below is undone if a later one fails.
+  // Only a root the staged copy holds a .wai for takes part: one the archive
+  // lists without (its .wai held only machine-local or derived files) has
+  // nothing to commit, and its destination is left as it is.
+  const taking = stagedRootsOf(stagingDir, roots);
   try {
     // Steps 3-6: first set aside every existing tree, decided per root.
-    for (const rootRel of roots) setAsideRoot(root, backupDir, rootRel, created, setAside);
+    for (const rootRel of taking) setAsideRoot(root, backupDir, rootRel, created, setAside);
     // Steps 7-9: then move each staged root into place.
-    for (const rootRel of roots) moveStagedRoot(stagingDir, root, rootRel, created, committed);
+    for (const rootRel of taking) moveStagedRoot(stagingDir, root, rootRel, created, committed);
     // Step 10: every root is in place.
   } catch (cause) {
     // Step 12 (rollback): undo what was done, best effort, never raising.
@@ -202,6 +210,11 @@ export function commitStagedTree(stagingDir: string, destDir: string, roots: str
   }
   // Step 11: the backup directory path, or '' when nothing was set aside.
   return setAside.length > 0 ? backupDir : '';
+}
+
+/** The roots, in order, whose staged copy holds a .wai: the ones a commit moves in. */
+function stagedRootsOf(stagingDir: string, roots: string[]): string[] {
+  return roots.filter((rootRel) => files.exists(path.join(stagingDir, relativeOf(rootRel), '.wai')));
 }
 
 /** Steps 4-6 for one root: move its existing tree (.wai or a legacy .wairon) into the backup. */

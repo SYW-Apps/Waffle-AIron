@@ -212,6 +212,10 @@ function report(outcome: RemoteTransferOutcome): void {
   if (outcome.backupPath) {
     logger.info(`The replaced tree was backed up to ${chalk.cyan(outcome.backupPath)} — restore it by moving it back.`);
   }
+  if (outcome.stagingLeftBehind) {
+    const place = outcome.direction === 'push' ? ' in the hosted project' : '';
+    logger.warn(`The import's staging directory could not be removed${place}: ${chalk.cyan(outcome.stagingLeftBehind)} — remove it by hand.`);
+  }
   if (outcome.approvalsDropped && outcome.approvalsDropped.length > 0) {
     logger.warn(
       `The approval was not carried over (${outcome.approvalsDropped.join(', ')}): approving the hosted project `

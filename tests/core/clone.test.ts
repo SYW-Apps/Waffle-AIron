@@ -16,7 +16,11 @@ import * as YAML from 'yaml';
 // the real filesystem.
 // ---------------------------------------------------------------------------
 
-const injected = vi.hoisted(() => ({ failMove: null as null | ((from: string, to: string) => boolean) }));
+const injected = vi.hoisted(() => ({
+  failMove: null as null | ((from: string, to: string) => boolean),
+  failRemove: null as null | ((target: string) => boolean),
+  failRemoveFile: null as null | ((target: string) => boolean),
+}));
 
 vi.mock('../../src/io/files.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/io/files.js')>();
@@ -25,6 +29,14 @@ vi.mock('../../src/io/files.js', async (importOriginal) => {
     rename: (from: string, to: string): void => {
       if (injected.failMove?.(from, to)) throw new Error(`injected move failure: ${to}`);
       real.rename(from, to);
+    },
+    remove: (target: string): void => {
+      if (injected.failRemove?.(target)) throw new Error(`injected remove failure: ${target}`);
+      real.remove(target);
+    },
+    removeFileIfPresent: (target: string): void => {
+      if (injected.failRemoveFile?.(target)) throw new Error(`injected remove-file failure: ${target}`);
+      real.removeFileIfPresent(target);
     },
   };
 });
@@ -42,6 +54,8 @@ const cleanups: string[] = [];
 
 afterEach(() => {
   injected.failMove = null;
+  injected.failRemove = null;
+  injected.failRemoveFile = null;
   setProjectRoot(null);
   invalidateSpecCache();
   for (const dir of cleanups.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -266,5 +280,62 @@ describe('copyInto — rollback', () => {
     injected.failMove = (from, to) => from.includes('.wai-staging-') && to === path.join(dest, 'billing', '.wai');
     expect(() => copyInto(dest, { id: 'cloned' })).toThrow(CommitFailure);
     expect(fs.existsSync(dest)).toBe(false);
+  });
+});
+
+describe('copyInto — machine-local state and what it leaves', () => {
+  it('leaves no tree write lock, review record or transaction journal in the destination', () => {
+    const { parent } = family();
+    const dest = path.join(parent, 'clone');
+    copyInto(dest, { id: 'cloned' });
+    const landed = listing(dest);
+    expect(landed.filter((p) => p.split('/').some((s) => s.startsWith('.spec-write.lock')))).toEqual([]);
+    expect(landed.filter((p) => p.split('/').some((s) => s === '.local' || s === 'transactions'))).toEqual([]);
+    expect(landed.filter((p) => p.startsWith('.wai-staging-'))).toEqual([]);
+  });
+
+  it('clones a project whose contained part holds only machine-local state in its .wai', () => {
+    const parent = mkTmp('wai-clone-localonly-');
+    const src = path.join(parent, 'src');
+    initProject(src, 'src', 'Src', 'members:\n  vendor: vendor/parts\n');
+    authorSubsystem('core', 'Src');
+    write(path.join(src, 'vendor', 'parts', '.wai', '.local', 'x.json'), '{}');
+    bind(src);
+    const dest = path.join(parent, 'clone');
+    const report = copyInto(dest, { id: 'cloned' });
+    expect(report.roots).toEqual(['.']);
+    expect(report.stagingLeftBehind).toBeUndefined();
+    expect(fs.existsSync(path.join(dest, '.wai', 'project.yaml'))).toBe(true);
+    expect(fs.existsSync(path.join(dest, 'vendor'))).toBe(false);
+  });
+
+  it('names a staging directory the commit could not remove', () => {
+    const { parent } = family();
+    const dest = path.join(parent, 'clone');
+    injected.failRemove = (target) => path.basename(target).startsWith('.wai-staging-');
+    const report = copyInto(dest, { id: 'cloned' });
+    expect(report.stagingLeftBehind).toBeDefined();
+    expect(path.dirname(report.stagingLeftBehind!)).toBe(path.resolve(dest));
+  });
+
+  it('a failed stage never names a staging directory inside a destination the clone removed', () => {
+    const { src, parent } = family();
+    // An approval record the stage drops: its removal fails, and so does the discard of the staging directory.
+    write(path.join(src, '.wai', 'lock.json'), '{}');
+    bind(src);
+    const dest = path.join(parent, 'clone');
+    injected.failRemoveFile = (target) => target.includes('.wai-staging-') && path.basename(target) === 'lock.json';
+    injected.failRemove = (target) => path.basename(target).startsWith('.wai-staging-');
+    let caught: unknown;
+    try {
+      copyInto(dest, { id: 'cloned' });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/injected remove-file failure/);
+    expect(fs.existsSync(dest)).toBe(false);
+    expect((caught as Error).message).not.toMatch(/staging directory left behind/);
+    expect((caught as Error).message).not.toMatch(/left behind/);
   });
 });

@@ -72,6 +72,8 @@ export interface RemoteTransferOutcome {
   skipped?: { mount: string; projectPath: string; reason: string }[];
   /** Push only: roots whose approval record the instance left out, because the caller may not approve there. */
   approvalsDropped?: string[];
+  /** The staging directory the destination's import could not remove after it succeeded: a local folder on pull, a project-relative folder of the hosted project on push; absent when it was removed. */
+  stagingLeftBehind?: string;
 }
 
 // ── remote_orchestrator: the two migration workflows ────────────────────────
@@ -117,6 +119,7 @@ export async function pushTree(
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
   if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }
 
@@ -157,6 +160,7 @@ export async function pullTree(
   if (imported.backupPath) result.backupPath = imported.backupPath;
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }
 

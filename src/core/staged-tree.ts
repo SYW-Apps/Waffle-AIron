@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { getProjectRoot } from '../utils/fs.js';
+import { getProjectRoot, pathExists } from '../utils/fs.js';
 import { invalidateSpecCache } from './specs.js';
 import {
   buildTreeArchive,
@@ -38,7 +38,7 @@ export interface StagedSpecTree {
   roots: string[];
   /** The number of files extracted. */
   fileCount: number;
-  /** Whether any root's destination already holds a spec tree (set aside by the commit, per root). */
+  /** Whether any taking-part root's destination already holds a spec tree (set aside by the commit, per root). */
   replacing: boolean;
   /** The content state the archive's envelope stamps. */
   stateId: string | null;
@@ -64,8 +64,9 @@ export function stageSpecTree(archive: Uint8Array, options: TreeImportOptions): 
   }
   // Step 4: resolve the destination project root.
   const destDir = path.resolve(options.destDir ?? getProjectRoot());
-  // Steps 5-7: judge every root the envelope declares.
-  const { replacing, authored } = judgeRoots(destDir, info.manifest.roots);
+  // Steps 5-7: judge every root the archive carries .wai files for; a root the
+  // manifest lists with none takes no part, exactly as the commit skips it.
+  const { replacing, authored } = judgeRoots(destDir, info.rootsWithFiles);
   // Step 8: authored design the caller did not ask to replace?
   if (authored.length > 0 && options.replaceExisting !== true) {
     // Step 9: refuse, naming each root.
@@ -108,6 +109,22 @@ function judgeRoots(destDir: string, roots: string[]): { replacing: boolean; aut
   return { replacing, authored };
 }
 
+/**
+ * What a failed stage records on its failure beside the message naming the
+ * staging directory it left behind: the directory and the exact text appended,
+ * so a caller that later removes that directory (a clone removing the
+ * destination it created) can take the name back out.
+ */
+interface StagingLeftNote {
+  stagingLeftBehind?: string;
+  stagingLeftNote?: string;
+}
+
+/** The roots, in order, whose staged copy holds a .wai: the ones the commit moves in. */
+function stagedRootsOf(stagingDir: string, roots: string[]): string[] {
+  return roots.filter((rootRel) => pathExists(path.join(stagingDir, rootRel === '.' ? '' : rootRel, '.wai')));
+}
+
 /** Steps 11-13 and 16-17: extract into staging and drop approvals; a failure removes staging and re-raises. */
 function extractStaged(archive: Uint8Array, stagingDir: string, options: TreeImportOptions) {
   try {
@@ -120,7 +137,11 @@ function extractStaged(archive: Uint8Array, stagingDir: string, options: TreeImp
     // Step 16 (cleanupAndRethrow): discard the staging directory, best effort.
     const gone = discardStagingDir(stagingDir);
     // Step 17: re-raise the original failure, naming a staging directory left behind.
-    if (!gone && err instanceof Error) err.message += ` (staging directory left behind: ${stagingDir})`;
+    if (!gone && err instanceof Error) {
+      const note = ` (staging directory left behind: ${stagingDir})`;
+      err.message += note;
+      Object.assign(err, { stagingLeftBehind: stagingDir, stagingLeftNote: note } satisfies StagingLeftNote);
+    }
     throw err;
   }
 }
@@ -133,6 +154,8 @@ function extractStaged(archive: Uint8Array, stagingDir: string, options: TreeImp
  */
 export function commitStagedSpecTree(staged: StagedSpecTree): TreeImportResult {
   let backupPath: string;
+  // The roots the commit moves in: the staged roots that hold a staged .wai.
+  const moved = stagedRootsOf(staged.stagingDir, staged.roots);
   // Step 1: a failed commit still drops the cached spec index.
   try {
     // Step 2: swap the staged tree into place.
@@ -143,22 +166,22 @@ export function commitStagedSpecTree(staged: StagedSpecTree): TreeImportResult {
     // Step 8: re-raise the CommitFailure unchanged.
     throw failure;
   }
-  // Step 3: remove the now-empty staging directory (best effort).
-  discardStagingDir(staged.stagingDir);
+  // Step 3: remove the now-empty staging directory (best effort); answers whether it is gone.
+  const gone = discardStagingDir(staged.stagingDir);
   // Step 4: drop the cached index — the tree arrived as a directory swap.
   invalidateSpecCache();
   // Step 5: assemble the import result.
-  const result = importResultOf(staged, backupPath);
+  const result = importResultOf(staged, moved, backupPath, gone ? undefined : staged.stagingDir);
   // Step 6: return what was written and where the backup went.
   return result;
 }
 
-/** Step 5: the TreeImportResult of a committed staged tree. */
-function importResultOf(staged: StagedSpecTree, backupPath: string): TreeImportResult {
+/** Step 5: the TreeImportResult of a committed staged tree: only the roots it moved in, and a staging directory left behind. */
+function importResultOf(staged: StagedSpecTree, moved: string[], backupPath: string, stagingLeftBehind: string | undefined): TreeImportResult {
   const result: TreeImportResult = {
     destDir: staged.destDir,
     projectName: staged.projectName,
-    roots: staged.roots,
+    roots: moved,
     fileCount: staged.fileCount,
     replaced: staged.replacing,
   };
@@ -166,6 +189,7 @@ function importResultOf(staged: StagedSpecTree, backupPath: string): TreeImportR
   if (staged.stateId) result.stateId = staged.stateId;
   if (staged.approvalsDropped.length > 0) result.approvalsDropped = staged.approvalsDropped;
   if (staged.parts.length > 0) result.parts = staged.parts;
+  if (stagingLeftBehind !== undefined) result.stagingLeftBehind = stagingLeftBehind;
   return result;
 }
 

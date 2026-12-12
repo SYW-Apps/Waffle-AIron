@@ -171,6 +171,30 @@ describe('derive — members, parts and relocations', () => {
     expect(() => plan({}, { cfg: memberCfg, parts, inspection, src: { destination: other, realDestination: other } })).toThrow(/relocation-not-relative/);
   });
 
+  it('compares a taken <alias> path as the file system compares names', () => {
+    const taken = () => plan({}, { cfg: memberCfg, parts, inspection: { ...inspection, roots: ['Part'] } });
+    if (process.platform === 'win32' || process.platform === 'darwin') expect(taken).toThrow(/part-path-taken: "part"/);
+    else expect(taken).not.toThrow();
+  });
+
+  it('refuses a location resolving to the destination itself', () => {
+    const named = config({ externals: { self: { source: '../clone' } } });
+    expect(() => plan({}, { cfg: named })).toThrow('relocation-not-relative — externals "self" (../clone) resolves to the destination itself');
+    const catalogued = config({ catalogue: '../clone' });
+    expect(() => plan({}, { cfg: catalogued })).toThrow('catalogue "catalogue" (../clone) resolves to the destination itself');
+  });
+
+  it('keeps a location as written only inside a carried .wai, never one beneath a left-out project member', () => {
+    // vendor/parts is a contained part, but beneath members/inner, which the copy leaves out.
+    const nested: ChainedRootsInspection = { roots: ['members/inner'], skipped: [], parts: ['members/inner/vendor'] };
+    const cfg = config({ members: { inner: 'members/inner' }, catalogue: 'members/inner/vendor/.wai/catalogue' });
+    const p = plan({}, { cfg, inspection: nested });
+    expect(p.config.catalogue).toBe('../src/members/inner/vendor/.wai/catalogue');
+    // A contained part the copy does carry keeps its location as written.
+    const carried = plan({}, { cfg: config({ catalogue: 'vendor/.wai/catalogue' }), inspection: { roots: [], skipped: [], parts: ['vendor'] } });
+    expect(carried.config.catalogue).toBeNull();
+  });
+
   it('records clonedFrom and drops linkage and the debt register unless kept', () => {
     const p = plan();
     expect(p.config.clonedFrom).toEqual({ project: 'src', stateId: 'sha256:abc', at: now });

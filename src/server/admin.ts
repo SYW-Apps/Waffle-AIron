@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import * as path from 'path';
 import type { DiagramFormat } from '../core/diagram.js';
 import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 
@@ -482,15 +483,94 @@ export function importProjectTree(
   // An archive may carry approval records; only someone who may approve the
   // project brings one in. Anyone else imports the design unapproved.
   const mayApprove = authorize(cfg.dataDir, principal, 'approval:decide', 'project', project).value === 'yes';
+  // Step 6: the project's root — a member's own root when it is a member record.
   const root = boundLifecycleRoot(cfg, project);
-  return runWithProjectRoot(root, () =>
-    hostCore.importSpecTree(archive, {
-      destDir: root,
-      replaceExisting: replaceExisting === true,
-      refuseExecutableEntries: true,
-      dropApprovals: !mayApprove,
-    }),
-  );
+  let result: TreeImportResult;
+  try {
+    // Step 7: import within that scope, executable entries always refused.
+    result = runWithProjectRoot(root, () =>
+      hostCore.importSpecTree(archive, {
+        destDir: root,
+        replaceExisting: replaceExisting === true,
+        refuseExecutableEntries: true,
+        dropApprovals: !mayApprove,
+      }),
+    );
+  } catch (failure) {
+    // Step 8: a failed import raises its failure with every path restated relative to the project's root.
+    throw failureRelativeTo(root, failure);
+  }
+  // Step 8: every path in the answer restated relative to the project's root.
+  return importResultRelativeTo(root, result);
+}
+
+/**
+ * A path restated relative to a hosted project's root, in forward slashes:
+ * the root itself is `.`. No hosted door answers an instance path.
+ */
+function pathRelativeTo(root: string, target: string): string {
+  const rel = path.relative(root, target);
+  return rel === '' ? '.' : rel.split(path.sep).join('/');
+}
+
+/** Text with every spelling of a hosted project's root taken out: a path beneath it reads relative, the root itself as `.`. */
+function textRelativeTo(root: string, text: string): string {
+  const resolved = path.resolve(root);
+  const spellings = [...new Set([resolved, resolved.split(path.sep).join('/'), resolved.split(path.sep).join('\\')])]
+    .sort((a, b) => b.length - a.length);
+  const fold = process.platform === 'win32' || process.platform === 'darwin';
+  let out = text;
+  for (const spelling of spellings) {
+    out = replaceSpelling(out, `${spelling}/`, '', fold);
+    out = replaceSpelling(out, `${spelling}\\`, '', fold);
+    out = replaceSpelling(out, spelling, '.', fold);
+  }
+  return out;
+}
+
+/** Every occurrence of a spelling replaced, compared case-folded where the volume folds case. */
+function replaceSpelling(text: string, spelling: string, replacement: string, fold: boolean): string {
+  const haystack = fold ? text.toLowerCase() : text;
+  const needle = fold ? spelling.toLowerCase() : spelling;
+  let out = '';
+  let from = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, from)) {
+    out += text.slice(from, at) + replacement;
+    from = at + needle.length;
+  }
+  return out + text.slice(from);
+}
+
+/** Step 8: an import result whose every path is relative to the project's root. */
+function importResultRelativeTo(root: string, result: TreeImportResult): TreeImportResult {
+  const relative: TreeImportResult = { ...result, destDir: pathRelativeTo(root, result.destDir) };
+  if (result.backupPath !== undefined) relative.backupPath = pathRelativeTo(root, result.backupPath);
+  if (result.stagingLeftBehind !== undefined) relative.stagingLeftBehind = pathRelativeTo(root, result.stagingLeftBehind);
+  return relative;
+}
+
+/**
+ * Step 8: a failed import's failure with every path relative to the project's
+ * root: a CommitFailure's leftovers and its cause's text, and any other
+ * failure's message. The failure keeps its identity (name, class), so each
+ * door still answers a CommitFailure as COMMIT_FAILED.
+ */
+function failureRelativeTo(root: string, failure: unknown): unknown {
+  if (!(failure instanceof Error)) return failure;
+  const commit = failure as Error & { cause?: unknown; leftovers?: unknown };
+  if (failure.name === 'CommitFailure' && Array.isArray(commit.leftovers)) {
+    const original = commit.cause;
+    if (original instanceof Error) {
+      const cause = new Error(textRelativeTo(root, original.message));
+      cause.name = original.name;
+      commit.cause = cause;
+    } else if (original !== undefined) {
+      commit.cause = textRelativeTo(root, String(original));
+    }
+    commit.leftovers = commit.leftovers.map((p) => pathRelativeTo(root, String(p)));
+  }
+  failure.message = textRelativeTo(root, failure.message);
+  return failure;
 }
 
 // ── Diagrams ──────────────────────────────────────────────────────────────

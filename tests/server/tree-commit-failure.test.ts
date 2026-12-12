@@ -16,14 +16,18 @@ import * as path from 'node:path';
 // everything else — the hosted data plane over HTTP included — is real.
 // ---------------------------------------------------------------------------
 
-const injected = vi.hoisted(() => ({ failMove: null as null | ((from: string, to: string) => boolean) }));
+const injected = vi.hoisted(() => ({
+  failMove: null as null | ((from: string, to: string) => boolean),
+  /** Name both paths in the injected failure's message, as a real fs error does. */
+  namePaths: false,
+}));
 
 vi.mock('../../src/io/files.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/io/files.js')>();
   return {
     ...real,
     rename: (from: string, to: string): void => {
-      if (injected.failMove?.(from, to)) throw new Error('injected move failure');
+      if (injected.failMove?.(from, to)) throw new Error(injected.namePaths ? `injected move failure: ${from} -> ${to}` : 'injected move failure');
       real.rename(from, to);
     },
   };
@@ -97,6 +101,7 @@ describe('a failed import reports COMMIT_FAILED on every surface', () => {
 
   afterEach(async () => {
     injected.failMove = null;
+    injected.namePaths = false;
     vi.restoreAllMocks();
     server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -134,6 +139,58 @@ describe('a failed import reports COMMIT_FAILED on every surface', () => {
     expect(json.result.content[0].text).toMatch(/injected move failure/);
     // Undone: the bootstrap tree is back in place.
     expect(fs.readFileSync(path.join(hostedRoot, '.wai', 'project.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('the hosted COMMIT_FAILED answer names no absolute path: its cause and leftovers are project-relative', async () => {
+    createPlacedProject(cfg, MASTER, 'target');
+    const token = adminToken('target');
+    const { archive } = localArchive('Incoming');
+    const hostedRoot = path.join(dataDir, 'projects', 'target');
+    // The staged move fails naming both paths, and the undo cannot move the
+    // set-aside tree back, so the backup is a leftover.
+    injected.namePaths = true;
+    injected.failMove = (from, to) => stagedMoveInto(hostedRoot)(from, to) || from.includes('.wai-backups');
+
+    const { json } = await post(
+      '/mcp?project=target',
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'sdd_host_import_tree', arguments: { archiveBase64: Buffer.from(archive).toString('base64') } },
+      }),
+    );
+    expect(json.result.isError).toBe(true);
+    const content = json.result.structuredContent as { code: string; cause: string; leftovers: string[] };
+    expect(content.code).toBe('COMMIT_FAILED');
+    expect(content.cause.startsWith('injected move failure: .wai-staging-')).toBe(true);
+    expect(content.leftovers.length).toBeGreaterThan(0);
+    for (const leftover of content.leftovers) {
+      expect(path.isAbsolute(leftover)).toBe(false);
+      expect(leftover === '.wai-backups' || leftover.startsWith('.wai-backups/'), JSON.stringify(content.leftovers)).toBe(true);
+    }
+    // Neither the data nor the text names the instance's folder layout.
+    const everything = [content.cause, ...content.leftovers, json.result.content[0].text as string].join('\n');
+    expect(everything).not.toContain(path.basename(dataDir));
+  });
+
+  it('a hosted import answers its success with every path relative to the project root', async () => {
+    createPlacedProject(cfg, MASTER, 'target');
+    const token = adminToken('target');
+    const { archive } = localArchive('Incoming');
+    const { json } = await post(
+      '/mcp?project=target',
+      { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'sdd_host_import_tree', arguments: { archiveBase64: Buffer.from(archive).toString('base64') } },
+      }),
+    );
+    expect(json.result.isError ?? false).toBe(false);
+    const text = json.result.content[0].text as string;
+    const result = JSON.parse(text) as { destDir: string; backupPath?: string };
+    expect(result.destDir).toBe('.');
+    if (result.backupPath !== undefined) expect(path.isAbsolute(result.backupPath)).toBe(false);
+    expect(text).not.toContain(path.basename(dataDir));
   });
 
   it('the web import route answers the COMMIT_FAILED JSON body', async () => {

@@ -266,11 +266,17 @@ export function inspectTreeArchive(archive: Uint8Array): TreeArchiveInfo {
   const manifest = treecodec.parseTreeManifest(decode(envelopeBytes));
   // Step 6: compute compatibility against the running wairon version.
   const compatible = treecodec.checkTreeCompatibility(manifest, SDK_VERSION);
-  // Step 7: assemble TreeArchiveInfo from the manifest + archive stats.
+  // Step 7: assemble TreeArchiveInfo from the manifest + archive stats, and the
+  // roots the entry listing carries files for: an entry belongs to root R only
+  // when it starts with R's own `.wai/` prefix, so '.' never claims a nested root's files.
   const fileEntries = entries.filter((entry) => entry.kind === 'file');
   const totalUncompressedBytes = entries.reduce((sum, entry) => sum + entry.uncompressedSize, 0);
+  const rootsWithFiles = manifest.roots.filter((root) => {
+    const prefix = treeRootPrefix(root);
+    return fileEntries.some((entry) => entry.path.startsWith(prefix));
+  });
   // Step 8: return the TreeArchiveInfo (no extraction performed).
-  return { manifest, entryCount: fileEntries.length, totalUncompressedBytes, compatible };
+  return { manifest, entryCount: fileEntries.length, totalUncompressedBytes, compatible, rootsWithFiles };
 }
 
 /** Safely extract a .waitree archive into a destination project root under enforced limits. */

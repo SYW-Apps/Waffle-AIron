@@ -255,9 +255,15 @@ describe('hosted spec-tree transfer', () => {
     const result = JSON.parse(replaced.text);
     expect(result.replaced).toBe(true);
     expect(result.backupPath).toBeTruthy();
+    // Every path is stated relative to the project's root: no instance path leaks.
+    expect(result.destDir).toBe('.');
+    expect(path.isAbsolute(result.backupPath)).toBe(false);
+    expect(replaced.text).not.toContain(dataDir);
+    expect(replaced.text.toLowerCase()).not.toContain(dataDir.split(path.sep).join('/').toLowerCase());
     expect(fs.readFileSync(targetConfig, 'utf8')).toContain('Incoming');
     // Recoverable: the previous tree sits intact under the backup.
-    expect(fs.readFileSync(path.join(result.backupPath, '.wai', 'project.yaml'), 'utf8')).toContain('Existing');
+    const targetRoot = path.join(dataDir, 'projects', 'target');
+    expect(fs.readFileSync(path.join(targetRoot, result.backupPath, '.wai', 'project.yaml'), 'utf8')).toContain('Existing');
   });
 
   it('ALWAYS refuses executable content arriving over the wire', async () => {

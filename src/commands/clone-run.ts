@@ -117,6 +117,7 @@ function printClone(report: CloneReport): void {
   logger.info(`roots carried: ${report.roots.join(', ')}`);
   if (report.approvalsDropped.length > 0) logger.info(`locks left out: ${report.approvalsDropped.join(', ')}`);
   if (report.backupPath) logger.info(`an unauthored tree the destination held was set aside in ${report.backupPath}`);
+  if (report.stagingLeftBehind) logger.warn(`the staging directory could not be removed: ${report.stagingLeftBehind} — remove it by hand`);
 }
 
 /** Step 11: the clone's findings, grouped by code, as its to-do list; they never change the exit code. */

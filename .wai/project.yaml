@@ -296,34 +296,6 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
-      - kind: owed
-        why: "Unjudged allows and the clone review fixes: the lint-allows audit keeps an allow its code cannot judge at the spec's design depth or without narratives; a successful import names a staging directory it could not remove. The code follows this lock."
-        findings:
-          - code: UNREALIZED_TYPE_FIELD
-            spec: rule_code
-            at: RuleCode
-            covers:
-              - judgedFromNarratives
-          - code: UNREALIZED_TYPE_FIELD
-            spec: clone_report
-            at: CloneReport
-            covers:
-              - stagingLeftBehind
-          - code: UNREALIZED_TYPE_FIELD
-            spec: tree_import_result
-            at: TreeImportResult
-            covers:
-              - stagingLeftBehind
-          - code: UNREALIZED_TYPE_FIELD
-            spec: remote_transfer_outcome
-            at: RemoteTransferOutcome
-            covers:
-              - stagingLeftBehind
-          - code: UNREALIZED_TYPE_FIELD
-            spec: tree_archive_info
-            at: TreeArchiveInfo
-            covers:
-              - rootsWithFiles
 execution:
   tier: off
   overrides: {}

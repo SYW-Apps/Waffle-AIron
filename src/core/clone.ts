@@ -34,7 +34,13 @@ import { loadProjectExtensions } from './extensions.js';
 import { computeStateId } from './statehash.js';
 import { hasAuthoredSpecs } from './treetransfer.js';
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
-import { addStagedPart, commitStagedSpecTree, discardStagedSpecTree, stageSpecTree, type StagedSpecTree } from './staged-tree.js';
+import {
+  addStagedPart,
+  commitStagedSpecTree,
+  discardStagedSpecTree,
+  stageSpecTree,
+  type StagedSpecTree,
+} from './staged-tree.js';
 import { CommitFailure } from './commit-failure.js';
 import { derive, type ClonePlan, type CloneReport, type CloneRequest, type CloneSource } from './clone-plan.js';
 
@@ -75,11 +81,15 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
       // Step 9: copy its .wai into the staged copy at `<alias>`, without its lock or parent pin.
       staged = addStagedPart(staged, copy.from, copy.to);
     }
-    // Steps 10-12: bind the staging directory, apply the plan, restore the source binding.
-    runWithProjectRoot(staged.stagingDir, () => rewriteStaged(plan));
-    // Step 13: swap the staged copy into the destination, all or nothing within the process.
-    const result = commitStagedSpecTree(staged);
-    // Step 14: assemble the report.
+    // Steps 10-11: bind the staging directory and apply the plan.
+    const bound = staged;
+    runWithProjectRoot(bound.stagingDir, () => rewriteStaged(plan));
+    // Step 12: remove the tree write-lock files the rewrite left in each staged .wai.
+    removeStagedWriteLocks(bound);
+    // Step 13: the source binding is restored — the staged copy is complete.
+    // Step 14: swap the staged copy into the destination, all or nothing within the process.
+    const result = commitStagedSpecTree(bound);
+    // Step 15: assemble the report.
     const report: CloneReport = {
       destination: destDir,
       plan,
@@ -88,11 +98,30 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
       dryRun: false,
       backupPath: result.backupPath ?? null,
     };
-    // Step 15: return the report.
+    if (result.stagingLeftBehind !== undefined) report.stagingLeftBehind = result.stagingLeftBehind;
+    // Step 16: return the report.
     return report;
   } catch (failure) {
-    // Steps 16-21: discard, remove a created destination, re-raise naming what remains.
+    // Steps 17-22: discard, remove a created destination, re-raise naming what remains.
     throw cloneFailure(failure, staged, plan, destDir);
+  }
+}
+
+/** The prefix of the tree write-lock entries a spec write leaves in a .wai (`.spec-write.lock`, its generations and holder files). */
+const SPEC_WRITE_LOCK = '.spec-write.lock';
+
+/**
+ * Step 12: remove the tree write-lock entries (`.spec-write.lock*`) the
+ * rewrite left in each staged root's .wai: machine-local state, which no
+ * archive carries and the clone must not carry either.
+ */
+function removeStagedWriteLocks(staged: StagedSpecTree): void {
+  for (const rel of staged.roots) {
+    const wai = path.join(staged.stagingDir, rel === '.' ? '' : rel, '.wai');
+    if (!files.exists(wai)) continue;
+    for (const name of files.list(wai)) {
+      if (name.startsWith(SPEC_WRITE_LOCK)) files.remove(path.join(wai, name));
+    }
   }
 }
 
@@ -107,28 +136,45 @@ function withoutLeftOutRoots(staged: StagedSpecTree, leftOutRoots: string[]): St
   };
 }
 
-/** Steps 16-21: undo what the clone wrote and answer the original failure, naming only what remains. */
+/** Steps 17-22: undo what the clone wrote and answer the original failure, naming only what remains. */
 function cloneFailure(failure: unknown, staged: StagedSpecTree | undefined, plan: ClonePlan, destDir: string): unknown {
-  // Step 16 (discard): the staged copy discarded, best effort (a failed stage removed its own).
+  // Step 17 (discard): the staged copy discarded, best effort (a failed stage removed its own).
   const stagingLeft = staged !== undefined && !discardStagedSpecTree(staged) ? [staged.stagingDir] : [];
   let removed = false;
-  // Step 17: did the clone create the destination folder?
+  // Step 18: did the clone create the destination folder?
   if (plan.createsDestination) {
-    // Step 18: remove it, best effort.
+    // Step 19: remove it, best effort.
     try {
       files.remove(destDir);
-      // Step 19: removed — nothing inside it is named any more.
+      // Step 20: removed — nothing inside it is named any more.
       removed = !files.exists(destDir);
     } catch {
-      // Step 20 (destinationLeft): not removed — the folder itself is named.
+      // Step 21 (destinationLeft): not removed — the folder itself is named.
       removed = false;
     }
   }
-  // Step 21 (reraise): the original failure, naming only what remains.
-  const leftovers = [...(failure instanceof CommitFailure ? failure.leftovers : []), ...stagingLeft]
+  // Step 22 (reraise): the original failure, naming only what remains — a
+  // staging directory a failed stage named in its message is taken back out
+  // when the destination it lay in is gone.
+  const original = removed ? withoutStagingInside(failure, destDir) : failure;
+  const leftovers = [...(original instanceof CommitFailure ? original.leftovers : []), ...stagingLeft]
     .filter((p) => !removed || !isWithin(p, destDir));
   if (plan.createsDestination && !removed) leftovers.push(destDir);
-  return withLeftovers(failure, leftovers);
+  return withLeftovers(original, leftovers);
+}
+
+/** What a failed stage records beside its message naming a staging directory it left behind (staged-tree.ts): the directory and the exact text appended. */
+type StagingLeftNote = { stagingLeftBehind?: string; stagingLeftNote?: string };
+
+/** The failure with a failed stage's "staging directory left behind" note taken out of its message, when that directory lay inside the removed destination. */
+function withoutStagingInside(failure: unknown, destDir: string): unknown {
+  if (!(failure instanceof Error)) return failure;
+  const noted = failure as Error & StagingLeftNote;
+  if (noted.stagingLeftBehind === undefined || noted.stagingLeftNote === undefined || !isWithin(noted.stagingLeftBehind, destDir)) return failure;
+  failure.message = failure.message.replace(noted.stagingLeftNote, '');
+  delete noted.stagingLeftBehind;
+  delete noted.stagingLeftNote;
+  return failure;
 }
 
 /** Whether `inner` is `outer` or lies beneath it. */

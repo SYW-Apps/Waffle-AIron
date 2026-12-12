@@ -246,6 +246,12 @@ export interface TreeArchiveInfo {
   totalUncompressedBytes: number;
   /** Whether formatVersion + minWaironVersion are compatible with the running wairon. */
   compatible: boolean;
+  /**
+   * The manifest's roots the archive carries .wai file entries for, read from
+   * the entry listing. A root listed with none (its .wai held only
+   * machine-local or derived files) takes no part in an import.
+   */
+  rootsWithFiles: string[];
 }
 
 /** The output of packing a spec tree: bytes, sealed envelope, suggested name. */

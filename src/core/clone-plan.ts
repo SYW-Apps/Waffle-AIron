@@ -122,6 +122,8 @@ export interface CloneReport {
   approvalsDropped: string[];
   dryRun: boolean;
   backupPath: string | null;
+  /** The staging directory inside the destination the commit could not remove after the clone was made; absent when it was removed, and under dryRun. */
+  stagingLeftBehind?: string;
 }
 
 /** The design depths, shallowest first. */
@@ -188,13 +190,13 @@ export function derive(
     throw new WaironError(`Refusing the clone: a part the clone cannot bring into its copy — ${partProblems.join('; ')}.`);
   }
   // Step 15: the remaining relocations, one rule for every relative location resolved against the root.
-  const carried = carriedWaiDirs(source.root, inspection.parts);
+  const carried = carriedWaiDirs(source.root, inspection.parts, leftOutRoots);
   const located = relocate(source, config, carried, copiedParts, memberRelocations);
   // Step 16: can every rewritten location be expressed relative to the destination?
   const unreachable = located.unreachable;
   if (unreachable.length > 0) {
     // Step 17: refuse, naming each such location and its field.
-    throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')} cannot be expressed relative to ${source.destination} (another drive or root), and an absolute location is a problem in the clone.`);
+    throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')}: a location must be expressed relative to ${source.destination} as a folder other than the destination itself — an absolute location is a problem in the clone, and one naming the clone itself is no location at all.`);
   }
   // Step 18: assemble the configuration write, and the allow codes that go with the linkage.
   const change: CloneConfigChange = {
@@ -338,6 +340,14 @@ function partCopies(parts: ScannedPart[]): ClonePartCopy[] {
     .map((part) => ({ alias: part.alias, from: part.directory ?? '', to: part.alias }));
 }
 
+/**
+ * A project-relative path as the file system compares names: case folded
+ * where the volume folds case (Windows and macOS by default), as written elsewhere.
+ */
+function nameKey(rel: string): string {
+  return process.platform === 'win32' || process.platform === 'darwin' ? rel.toLowerCase() : rel;
+}
+
 /** Each reason a part cannot be brought into the copy. */
 function partRefusals(
   parts: ScannedPart[],
@@ -348,7 +358,7 @@ function partRefusals(
 ): string[] {
   const reasons: string[] = [];
   const copied = new Set(copiedParts.map((copy) => copy.alias));
-  const taken = ['.', ...inspection.roots, ...inspection.parts];
+  const taken = ['.', ...inspection.roots, ...inspection.parts].map(nameKey);
   for (const part of parts) {
     if (copied.has(part.alias) && (part.availability === 'unavailable' || part.directory === undefined)) {
       reasons.push(`part-unavailable: "${part.alias}" (${part.reason ?? 'its folder cannot be read'}); the clone fetches nothing over the network`);
@@ -363,7 +373,8 @@ function partRefusals(
       reasons.push(`part-specs-outside: "${part.alias}" — its specs folder ${specsDir} lies outside its .wai, and the copy carries a part only through its .wai`);
       continue;
     }
-    if (copied.has(part.alias) && taken.some((root) => root === part.alias || root.startsWith(`${part.alias}/`))) {
+    const alias = nameKey(part.alias);
+    if (copied.has(part.alias) && taken.some((root) => root === alias || root.startsWith(`${alias}/`))) {
       reasons.push(`part-path-taken: "${part.alias}" — a root of the copy already takes the path "${part.alias}"`);
     }
   }
@@ -372,9 +383,14 @@ function partRefusals(
 
 // ── step 15: relocations ────────────────────────────────────────────────────
 
-/** Every .wai the copy carries at the same relative path: the project's own and each contained part's. */
-function carriedWaiDirs(root: string, containedParts: string[]): string[] {
-  return ['.', ...containedParts].map((rel) => path.join(path.resolve(root, rel), '.wai'));
+/**
+ * Every .wai the copy carries at the same relative path: the project's own and
+ * each contained part's — never a part beneath a contained project member the
+ * copy leaves out, since that member's folder is not in the copy.
+ */
+function carriedWaiDirs(root: string, containedParts: string[], leftOutRoots: string[]): string[] {
+  const leftOut = (rel: string): boolean => leftOutRoots.some((member) => rel === member || rel.startsWith(`${member}/`));
+  return ['.', ...containedParts.filter((rel) => !leftOut(rel))].map((rel) => path.join(path.resolve(root, rel), '.wai'));
 }
 
 /** Whether a location resolved against the source root lands inside a carried .wai, outside its uncarried folders. */
@@ -417,7 +433,8 @@ function relocate(
     return fromDestination(source.destination, target);
   };
   const record = (field: string, list: CloneRelocation[], alias: string, from: string, to: string): void => {
-    if (path.isAbsolute(to) || /^[A-Za-z]:/.test(to)) out.unreachable.push(`${field} "${alias}" (${from})`);
+    if (path.isAbsolute(to) || /^[A-Za-z]:/.test(to)) out.unreachable.push(`${field} "${alias}" (${from}) cannot be expressed relative to the destination (another drive or root)`);
+    else if (to === '' || to === '.') out.unreachable.push(`${field} "${alias}" (${from}) resolves to the destination itself`);
     else if (to !== from) list.push({ alias, from, to });
   };
   for (const relocation of memberRelocations) record('members', out.members, relocation.alias, relocation.from, relocation.to);

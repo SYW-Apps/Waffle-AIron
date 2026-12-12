@@ -270,4 +270,33 @@ describe('machine-local state and parts', () => {
     expect(() => parseTreeManifest(['formatVersion: 1', 'projectName: x', 'roots: ["."]', 'parts: ["a"]'].join('\n'))).toThrow(/parts names/);
     expect(() => parseTreeManifest(['formatVersion: 1', 'projectName: x', 'roots: [".", "a"]', 'parts: [1]'].join('\n'))).toThrow(/parts must be/);
   });
+  it('names the roots the entry listing carries .wai files for, never letting "." claim a nested root', () => {
+    const src = mkTmp();
+    const topWai = seedTree(src, 'top');
+    const partWai = path.join(src, 'services', 'billing', '.wai');
+    write(path.join(partWai, 'specs', 'subsystems', 'billing.yaml'), 'id: billing');
+    // A root whose .wai holds only machine-local state: listed, but no file travels.
+    const localWai = path.join(src, 'members', 'inner', '.wai');
+    write(path.join(localWai, '.local', 'x.json'), '{}');
+    const build = buildTreeArchive(
+      [
+        { relativePath: '.', waiDir: topWai },
+        { relativePath: 'services/billing', waiDir: partWai, part: true },
+        { relativePath: 'members/inner', waiDir: localWai },
+      ],
+      'Top',
+    );
+    const info = inspectTreeArchive(build.archive);
+    expect(info.manifest.roots).toEqual(['.', 'services/billing', 'members/inner']);
+    expect(info.rootsWithFiles).toEqual(['.', 'services/billing']);
+    // A nested root alone: '.' carries no file of its own, so it is not listed.
+    const nestedOnly = buildTreeArchive(
+      [
+        { relativePath: '.', waiDir: localWai },
+        { relativePath: 'services/billing', waiDir: partWai, part: true },
+      ],
+      'Nested',
+    );
+    expect(inspectTreeArchive(nestedOnly.archive).rootsWithFiles).toEqual(['services/billing']);
+  });
 });

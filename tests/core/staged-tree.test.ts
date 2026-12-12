@@ -13,7 +13,10 @@ import * as path from 'path';
 // per rename, whether it throws. Everything else is the real filesystem.
 // ---------------------------------------------------------------------------
 
-const injected = vi.hoisted(() => ({ failMove: null as null | ((from: string, to: string) => boolean) }));
+const injected = vi.hoisted(() => ({
+  failMove: null as null | ((from: string, to: string) => boolean),
+  failRemove: null as null | ((target: string) => boolean),
+}));
 
 vi.mock('../../src/io/files.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/io/files.js')>();
@@ -22,6 +25,10 @@ vi.mock('../../src/io/files.js', async (importOriginal) => {
     rename: (from: string, to: string): void => {
       if (injected.failMove?.(from, to)) throw new Error(`injected move failure: ${to}`);
       real.rename(from, to);
+    },
+    remove: (target: string): void => {
+      if (injected.failRemove?.(target)) throw new Error(`injected remove failure: ${target}`);
+      real.remove(target);
     },
   };
 });
@@ -36,7 +43,7 @@ import {
   stageSpecTree,
 } from '../../src/core/staged-tree.js';
 import { CommitFailure } from '../../src/core/commit-failure.js';
-import { commitStagedTree, removeCreatedFolders, undoMoves, dropStagedPartInputs } from '../../src/core/treetransfer.js';
+import { commitStagedTree, removeCreatedFolders, undoMoves, dropStagedPartInputs, inspectTreeArchive } from '../../src/core/treetransfer.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import type { SubsystemSpec } from '../../src/models/index.js';
 
@@ -98,6 +105,7 @@ function listing(dir: string): string[] {
 
 afterEach(() => {
   injected.failMove = null;
+  injected.failRemove = null;
   setProjectRoot(null);
   invalidateSpecCache();
   for (const dir of cleanups.splice(0)) {
@@ -142,6 +150,66 @@ describe('contained parts travel with the export', () => {
     expect(landed.some((p) => p.startsWith('.local'))).toBe(false);
     expect(landed.some((p) => p.startsWith('.spec-write.lock'))).toBe(false);
     expect(landed.some((p) => p.startsWith('transactions'))).toBe(false);
+  });
+});
+
+describe('a root whose .wai holds only machine-local state', () => {
+  /** A project whose contained part at services/billing holds only .wai/.local/x.json. */
+  function projectWithLocalOnlyPart(): string {
+    const src = mkTmp('wai-localonly-src-');
+    initProject(src, 'Local Only');
+    write(path.join(src, 'services', 'billing', '.wai', '.local', 'x.json'), '{}');
+    projectConfigRepositoryAt(src).declareMember('billing', { source: 'services/billing' });
+    setProjectRoot(src);
+    invalidateSpecCache();
+    return src;
+  }
+
+  it('the archive lists the root but carries no files for it, and inspection says so', () => {
+    projectWithLocalOnlyPart();
+    const exported = exportSpecTree();
+    expect(exported.roots).toContain('services/billing');
+    const info = inspectTreeArchive(exported.archive);
+    expect(info.manifest.roots).toContain('services/billing');
+    expect(info.rootsWithFiles).toEqual(['.']);
+  });
+
+  it('imports fine: the root takes no part, and the result lists only the roots moved in', () => {
+    projectWithLocalOnlyPart();
+    const archive = exportSpecTree().archive;
+    const dest = mkTmp('wai-localonly-dest-');
+    const result = importSpecTree(archive, { destDir: dest });
+    expect(result.roots).toEqual(['.']);
+    expect(result.stagingLeftBehind).toBeUndefined();
+    expect(fs.existsSync(path.join(dest, 'services'))).toBe(false);
+    expect(fs.readdirSync(dest).filter((e) => e.startsWith('.wai-staging-'))).toEqual([]);
+  });
+
+  it('never judges, refuses or replaces what the destination holds at that root', () => {
+    projectWithLocalOnlyPart();
+    const archive = exportSpecTree().archive;
+    const dest = mkTmp('wai-localonly-occupied-');
+    write(path.join(dest, 'services', 'billing', '.wai', 'specs', 'subsystems', 'old.yaml'), 'id: old\n');
+    const staged = stageSpecTree(archive, { destDir: dest });
+    expect(staged.replacing).toBe(false);
+    const result = commitStagedSpecTree(staged);
+    expect(result.roots).toEqual(['.']);
+    expect(result.backupPath).toBeUndefined();
+    expect(fs.readFileSync(path.join(dest, 'services', 'billing', '.wai', 'specs', 'subsystems', 'old.yaml'), 'utf8')).toContain('old');
+  });
+});
+
+describe('the staging directory a successful commit could not remove', () => {
+  it('is named in the import result', () => {
+    const src = mkTmp('wai-src-');
+    initProject(src, 'Src');
+    const archive = exportSpecTree().archive;
+    const dest = mkTmp('wai-left-');
+    injected.failRemove = (target) => path.basename(target).startsWith('.wai-staging-');
+    const result = importSpecTree(archive, { destDir: dest });
+    expect(result.stagingLeftBehind).toBeDefined();
+    expect(path.basename(result.stagingLeftBehind!).startsWith('.wai-staging-')).toBe(true);
+    expect(fs.existsSync(result.stagingLeftBehind!)).toBe(true);
   });
 });
 
