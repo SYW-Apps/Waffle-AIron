@@ -323,14 +323,18 @@ methods:
           Is any write not in place — one save would place in another file or follow with a move of
           any spec's folder? That is a new spec, another id, another group, or a component whose
           subsystem or `owns` differs from the one the index holds (save's layout pass would move
-          its folder, its contract and implementation, or its owned members' folders). Or is any
-          delete the L0? The rewrite never runs save's layout pass, so it also never repairs a
-          folder that was misplaced before the call
+          its folder, its contract and implementation, or its owned members' folders). Is any delete
+          one whose removal changes where another spec belongs — a subsystem or a component (a
+          component's removal frees the members it owned, which save's layout pass would then move)
+          — or the L0, a spec the index does not hold, or a spec the call also writes or names
+          twice? The rewrite never runs save's layout pass, so it also never repairs a folder that
+          was misplaced before the call
         type: branch
         condition: >-
           a write's kind and id name no spec the index holds, or its home differs from the file the
           index read it from, or it is a component whose subsystem, group or owns differs from the
-          held component's; or a delete names the system
+          held component's; or a delete names the system, a subsystem or a component, or a spec the
+          index does not hold; or one spec is named twice in the call
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -413,4 +417,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-12T16:02:40.943Z'
+updatedAt: '2026-12-12T16:23:36.872Z'
