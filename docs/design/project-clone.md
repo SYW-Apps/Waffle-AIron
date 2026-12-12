@@ -1,0 +1,205 @@
+# Project clone: one design, several realizations
+
+Status: agreed, 2026-12-12 (decisions at the end). The specs follow on feat/v7-doctrine-drift.
+
+## Why
+
+A team builds the same system in more than one stack, or moves it to a new one: .NET with Entity
+Framework today, Rust later. The design above the code is meant to carry over. The contracts (L3),
+the types, and the orchestration (an Orchestrator's L4 and its L5 steps) do not depend on the stack.
+What does depend on it sits behind a contract: a Store realized on Entity Framework, a Portal bound
+to ASP.NET. The contract is the swap point. A clone should keep everything above it and leave the
+stack-bound realizations behind, so the new project starts with its design and a list of what to
+realize again.
+
+## What exists today
+
+- **`.waitree` export and import** (`src/core/tree-transfer-orchestrator.ts`, hosted
+  `sdd_host_export_tree` / `sdd_host_import_tree`, `wairon remote push/pull`) copy a whole `.wai/`
+  tree.
+  - The copy is verbatim: `project.yaml` keeps its `id`.
+  - The lock is kept, except when `dropApprovals` is set (hosted: for a caller without
+    `approval:decide`).
+  - Nothing records where the tree came from.
+- **Code linkage is one table.** `DESIGN_VIEW_FIELDS` (`src/models/specs.ts:2063`) lists, per schema,
+  the fields outside the approval: `sourcePath`, `symbol`, `exportedVia`, `simPath`, `bindings`,
+  `router`, `injectedParams`, `conformance`, timestamps, and a `lint.allow`'s `evidence`.
+- **The design-depth ladder** (`rules.designDepth`, L1 `designDepth`:
+  `components | interfaces | implementations`) already gates what a tree is expected to hold. A tree
+  at `interfaces` is not asked for L4s.
+- **`reaches` on an L4** names the catalogue systems it uses (`<id>` or `<id>@<version>`). A
+  catalogue entry has a `kind`: `library | api | partner | tool`. A `library` may name the
+  `packages` that realize it.
+- **The language** is the L0 `targetLanguage`, which an L1 may override. It decides:
+  - method casing (`methodCasingFor`): camelCase, snake_case or PascalCase;
+  - reserved words;
+  - the narrative constructs a step may use;
+  - the type mapping in briefs.
+
+  The specs use a neutral type grammar, so types carry over unchanged.
+- **Hosted** keeps one tree per project record. `sdd_host_initialize_project` creates an empty one
+  through the execute-or-request flow (`project:create` over a unit).
+
+## Proposal
+
+### One core operation
+
+`clone(source, destination, options)`, the same operation locally and hosted. It runs in five steps:
+
+1. **Export.** Export the source as a `.waitree`, without derived outputs.
+2. **Transform the staged copy:**
+   - new id;
+   - no lock;
+   - depth applied;
+   - language applied;
+   - code linkage and allow evidence dropped;
+   - `clonedFrom` recorded.
+3. **Import.** Import into a destination that holds no authored specs.
+4. **Validate.** The answer lists:
+   - what was dropped;
+   - what was renamed;
+   - the findings that are now the to-do list.
+5. **No lock.** The clone starts never approved. Its first approval is the human's, as for any new
+   project.
+
+`clonedFrom: { project: <source id>, stateId: <source stateId>, at: <time> }` goes in the new
+`project.yaml`. It documents the family, like a member's `description`, so it sits outside the
+approval.
+
+### Origin diff
+
+The clone keeps `.wai/origin.json`, written once at clone time and never approved (like
+`lock.json`, it records rather than designs). For every spec the clone kept, it holds two design
+digests:
+
+- `start`: the digest of the clone's spec as the clone wrote it, after depth, recasing and linkage
+  were applied.
+- `source`: the digest of the source spec at the cloned `stateId`.
+
+It also lists the specs the clone dropped, each with its reason: depth, stack-bound (with the
+library it reaches), or a recased name left for the human.
+
+The origin diff answers per spec:
+
+- **Diverged here:** the clone's current digest differs from `start`. The clone changed it.
+- **Moved at the source:** the source's current digest differs from `source`. This needs the source
+  in reach: a local path, or a hosted project the caller may read. When the source is out of reach,
+  the diff says so and lists only what moved in the clone.
+- **Both:** the spec changed on both sides since the clone. These are the specs to reconcile by
+  hand.
+- **Dropped:** carried from `origin.json`, so the realization work stays visible after the
+  findings are fixed.
+
+A field-level view uses the same field diff the review cockpit uses, when both sides are readable.
+The diff never writes anything. Merging a change from the source is the author's work, done
+through the usual tools.
+
+### Depth
+
+`depth: interfaces | portable | implementations` (default `implementations`):
+
+| depth | keeps | sets `rules.designDepth` |
+|---|---|---|
+| `interfaces` | L0-L3 and the types; every L4 and its L5 are dropped | `interfaces` |
+| `portable` | as `implementations`, minus every stack-bound L4 (see below) | unchanged |
+| `implementations` | everything | unchanged |
+
+Under `interfaces`, the clone validates cleanly at once, because the ladder stops expecting L4s.
+Under `portable`, each component whose L4 was dropped is reported by the usual L4 expectations,
+such as a missing implementation method. Those findings are the realization work left in the new
+stack.
+
+`components` depth (L0-L2 only) is left out: no one has asked for it. The ladder makes it a
+one-line addition if someone does.
+
+### Which L4 is stack-bound: derived from `reaches`
+
+**Proposed rule:** an L4 is stack-bound when it reaches a catalogue system of kind `library`.
+Everything else is portable.
+
+- A library is code linked into the process, so it belongs to one language's ecosystem. Examples:
+  Entity Framework, ASP.NET Core, serde, tokio.
+- An `api`, a `partner` or a `tool` is reached over a boundary that any language can cross.
+
+This means a stack-bound L4 says what binds it, which the leakage rules already ask for
+(`EXTERNAL_LEAKAGE` and related findings). One fact stays in one place. The alternative is a
+declared `platform:` field on the L4, which states a second fact that can drift from `reaches`: an
+L4 marked portable that reaches Entity Framework.
+
+What the rule asks of authors: a framework that shapes the code without being called through one
+method (ASP.NET routing, an ORM's entity base classes) is reached all the same. It is listed as a
+`library` in the catalogue and named in `reaches`. A Portal's framework handles are already code
+linkage (`router`, `injectedParams`), and code linkage is dropped on a language change anyway.
+
+An earlier conversation leaned towards declaring the binding. Deriving it is proposed instead
+because the catalogue now exists (v7) and `reaches` is design inside the approval. A declared flag
+would be the second spelling of one fact that the review checklist warns about.
+
+### Language
+
+`language: <name>`, optional. When it differs from the source language:
+
+- The clone's L0 `targetLanguage` is set to the new language, and any L1 overrides are cleared.
+- **Code linkage is dropped on every spec**, because no file it names exists in the new project.
+  With the language unchanged, linkage is dropped as well when the destination is a different
+  folder; with `keepLinkage` it is kept for a clone that is meant to share the code.
+- **Methods are recased** to the new language's casing through the rename machinery, so every
+  reference follows: narrative call steps, dispatch tables, `implements`. A wire name stays on its
+  method's `endpoint`, so an HTTP path or a CLI command does not change. A recased name that
+  collides with a reserved word of the new language, or with another method, is not renamed. It is
+  reported, and the human picks the name.
+- Narrative steps that use a construct the new language lacks already raise their finding. The clone
+  reports them and does not rewrite them.
+
+### What else travels
+
+- **Parts** travel with the project: they are its own subsystems in other folders.
+- **Project members** and **externals** keep pointing at the same producers. Relative locations are
+  rewritten for the destination folder, and externals keep their pins.
+- **The catalogue** travels. A shared catalogue folder named in `project.yaml` keeps pointing at the
+  same folder.
+- **Rules, practices, packs and `context/`** travel.
+- **`lint.allow` entries** travel with their specs and lose their `evidence`, which was measured
+  against the old code.
+- **Never copied:** the lock, derived outputs (`generated/`, `docs/`), review records, and
+  `.wai/jobs`.
+
+### Surfaces
+
+- **Local:** `wairon clone <destination> --id <id> [--depth …] [--language …] [--keep-linkage]
+  [--report]`. It is the human's command, run from the source project. `--report` prints the plan
+  without writing anything. There is no MCP tool locally, because a session's tools are rooted at
+  one project and a clone writes outside it.
+- **Hosted:** `sdd_host_clone_project { sourceProjectId, id, ownerUnitId, depth?, language? }`.
+  - The caller needs `project:read` over the source.
+  - The new project goes through the same execute-or-request flow as `sdd_host_initialize_project`
+    (`project:create` over the unit, pack policy).
+  - On approval, the transformed tree is imported into the new record, and the lock is never
+    carried over.
+  - It is audited as `project.cloned`, naming the source.
+- **Origin diff:**
+  - `wairon origin diff [--fields]` for the human;
+  - `sdd_origin_diff` for the agent, locally and on the hosted data plane, read-only.
+- **Web UI:**
+  - The hosted project page gets a **Clone** action on `sdd_host_clone_project`'s call, with id, unit,
+    depth and language.
+  - The dev page and the hosted project page show an **Origin** panel with the origin diff when the
+    project has `clonedFrom`.
+
+## Decisions (2026-12-12)
+
+1. **A stack-bound L4 is derived from `reaches`**: it reaches a catalogue system of kind
+   `library`. There is no declared field.
+2. **A language change recases methods** through the rename machinery, so every reference follows.
+3. **The first release is complete:**
+   - depth and language;
+   - the local command and the hosted tool;
+   - `clonedFrom` and the origin diff;
+   - the web UI's Clone action and Origin panel.
+
+## Not proposed
+
+- Translating narrative prose or code. A clone carries the design, and code is realized again from
+  briefs.
+- Keeping a clone in sync with its source. That is a family relation (an external, or a shared
+  abstraction published with role `implement`), not a copy.
