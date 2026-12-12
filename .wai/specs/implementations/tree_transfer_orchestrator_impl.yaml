@@ -112,10 +112,10 @@ methods:
         targetMethod: discardStagedSpecTree
       - stepNumber: 6
         description: >-
-          Re-raise the original commit failure — which already names anything the commit could not
-          undo — naming the staging directory too when it could not be removed
+          Re-raise the CommitFailure — its cause and leftovers unchanged — adding the staging
+          directory to what it names when the discard could not remove it
         type: throw
-        error: the original commit failure
+        error: the CommitFailure
   - name: stageSpecTree
     sourcePath: src/core/staged-tree.ts
     narrative:
@@ -287,9 +287,11 @@ methods:
         targetComponent: spec_loader
         targetMethod: invalidateCache
       - stepNumber: 8
-        description: Re-raise the commit's failure, which names anything it could not undo
+        description: >-
+          Re-raise the commit's CommitFailure unchanged — its cause and its leftovers list pass
+          through as they are
         type: throw
-        error: the original commit failure
+        error: the CommitFailure, unchanged
   - name: discardStagedSpecTree
     sourcePath: src/core/staged-tree.ts
     narrative:
@@ -365,4 +367,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T02:19:53.831Z'
+updatedAt: '2026-12-12T02:24:27.188Z'

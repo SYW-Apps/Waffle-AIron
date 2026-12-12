@@ -149,11 +149,11 @@ methods:
       - stepNumber: 21
         label: reraise
         description: >-
-          Re-raise the original failure, never a cleanup failure, naming only what remains: when the
-          created destination folder was removed, nothing inside it is named; otherwise the
-          destination folder (when the clone created it and could not remove it) and every earlier
-          leftover — what the commit could not undo, a staging directory the discard could not
-          remove. With nothing named, the destination is as it was
+          Re-raise the original failure, never a cleanup failure (a CommitFailure's cause when the
+          commit failed), naming only what remains, read as data: the CommitFailure's leftovers list
+          and a staging directory the discard could not remove, each dropped when it lies inside a
+          created destination folder that was removed; plus the destination folder itself when the
+          clone created it and could not remove it. With nothing named, the destination is as it was
         type: throw
         error: the original failure
   - name: prepare
@@ -430,4 +430,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:22:10.201Z'
+updatedAt: '2026-12-12T02:24:29.136Z'

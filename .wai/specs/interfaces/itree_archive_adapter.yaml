@@ -83,14 +83,17 @@ methods:
       root's target — checked before it is created, so only folders it created are recorded). When
       any move fails, what was done is undone (undoMoves), every undo action best effort: each
       committed root removed, each set-aside tree moved back, the recorded folders removed deepest
-      first, each only when empty. Then the ORIGINAL move failure is always raised, naming
-      everything that could not be undone — each root left in .wai-backups/<ts>/ with that path,
-      each committed root not removed, each folder left behind; with nothing named the destination
-      is as it was. A process killed mid-commit is not covered: what was set aside then stays in the
-      backup folder. Returns the backup directory path, or an empty string when nothing was set
-      aside. The last step of an import and the only one that mutates the live tree.
-    signature: 'commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): string'
-    returns: string
+      first, each only when empty. Then a CommitFailure is always raised: its cause is the ORIGINAL
+      move failure, and its leftovers list, as data, every path that could not be undone — each root
+      left in .wai-backups/<ts>/ with that path, each committed root not removed, each folder left
+      behind (named in its message too); with no leftovers the destination is as it was. A process
+      killed mid-commit is not covered: what was set aside then stays in the backup folder. Returns
+      the backup directory path, or an empty string when nothing was set aside. The last step of an
+      import and the only one that mutates the live tree.
+    signature: >-
+      commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): result<string,
+      commit_failure>
+    returns: result<string, commit_failure>
     params:
       - name: stagingDir
         type: string
@@ -200,4 +203,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T02:14:59.713Z'
+updatedAt: '2026-12-12T02:24:55.784Z'

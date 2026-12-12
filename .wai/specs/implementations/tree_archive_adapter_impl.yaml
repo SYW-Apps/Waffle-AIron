@@ -245,12 +245,13 @@ methods:
         targetMethod: undoMoves
       - stepNumber: 13
         description: >-
-          Raise the ORIGINAL move failure, always, naming everything not undone: each root left in
-          .wai-backups/<ts>/ with that path, each committed root not removed, each folder left
-          behind. With nothing named, the destination is as it was before the commit. A process
-          killed mid-commit is not covered — what was set aside then stays in the backup folder
+          Raise a CommitFailure: its cause the ORIGINAL move failure, always, and its leftovers the
+          paths undoMoves answered — each root left in .wai-backups/<ts>/ with that path, each
+          committed root not removed, each folder left behind — as data, named in its message too.
+          With no leftovers the destination is as it was before the commit. A process killed
+          mid-commit is not covered — what was set aside then stays in the backup folder
         type: throw
-        error: the original move failure
+        error: 'CommitFailure { cause: the original move failure, leftovers }'
   - name: removeCreatedFolders
     narrative:
       - stepNumber: 1
@@ -344,4 +345,4 @@ methods:
         outcome: undone
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T02:14:55.268Z'
+updatedAt: '2026-12-12T02:24:25.361Z'
