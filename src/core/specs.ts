@@ -32,7 +32,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
 import { readYamlFile } from '../utils/yaml.js';
-import { inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -83,6 +83,8 @@ import {
   isTypeVocabulary,
   nameKey,
   typeMatchesRef,
+  qualifiedTypeId,
+  refTail,
   methodTypeRefs,
   methodGenericParameters,
   interfaceGenericParameters,
@@ -2032,7 +2034,7 @@ function storedUnder(storedId: unknown, askedId: string): boolean {
   return typeof storedId !== 'string' || storedId === askedId.split('::').pop();
 }
 
-function computeSpecTreeSignature(dirs: string[], files: string[] = []): string {
+function computeSpecTreeSignature(dirs: string[], files: string[] = [], known?: ReadonlyMap<string, string>): string {
   const parts: string[] = [];
   // Each walked root's .wai/project.yaml: an edit to a root's externals re-scans.
   for (const f of files) {
@@ -2049,6 +2051,12 @@ function computeSpecTreeSignature(dirs: string[], files: string[] = []): string 
       continue;
     }
     for (const f of listSpecFiles(dir)) {
+      // A document the scan read is signed as it stood when it was read.
+      const identity = known?.get(f);
+      if (identity !== undefined) {
+        parts.push(`${f}:${identity}`);
+        continue;
+      }
       try {
         const st = ioFiles.stat(f);
         parts.push(`${f}:${st.mtimeMs}:${st.size}`);
@@ -3424,6 +3432,16 @@ export class SpecWorkspace {
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
+  /**
+   * Each spec document the last scan read, with its identity as read
+   * (`<mtimeMs>:<size>`): what the cached signature signs it by. Null after a
+   * full invalidation.
+   */
+  private cachedIdentities: Map<string, string> | null = null;
+  /** The identities the running scan may serve kept parses by (null: verify every document on disk). */
+  private trustedIdentities: ReadonlyMap<string, string> | null = null;
+  /** The identities the running scan read. */
+  private scanIdentities = new Map<string, string>();
   private scanVisitedSpecDirs: string[] = [];
   private scanVisitedConfigFiles: string[] = [];
   private cachedConfigFiles: string[] = [];
@@ -3461,6 +3479,27 @@ export class SpecWorkspace {
   }
 
   invalidate(): void {
+    this.dropIndex();
+    this.cachedIdentities = null;
+    this.cachedSignature = null;
+    this.lastSignatureCheckMs = 0;
+  }
+
+  /**
+   * After a save through this process: drop the scanned index, so the next
+   * read rescans and sees the save, but keep the freshness window and the
+   * identities the tree was last verified by. Inside that window the rescan
+   * serves each unchanged document from its kept parse without asking the disk
+   * again — the window in which the index itself is served unverified — and a
+   * document the save wrote, moved or removed was forgotten as it was written,
+   * so it is read afresh.
+   */
+  dropIndexAfterSave(): void {
+    this.dropIndex();
+    this.cachedSignature = null;
+  }
+
+  private dropIndex(): void {
     this.cachedIndex = null;
     this.cachedDepth = null;
     this.cachedSpecDirs = [];
@@ -3472,8 +3511,6 @@ export class SpecWorkspace {
     this.cachedReadables = [];
     this.cachedOwners = null;
     this.carryIndex = null;
-    this.cachedSignature = null;
-    this.lastSignatureCheckMs = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -3499,8 +3536,20 @@ export class SpecWorkspace {
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
+    // Inside the freshness window (only a save of this process dropped the
+    // index) the documents are served by the identities last verified; else
+    // every document is verified on disk and the window starts again.
+    const scanStartMs = Date.now();
+    const trusting = this.cachedIdentities !== null && scanStartMs - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS;
+    this.trustedIdentities = trusting ? this.cachedIdentities : null;
+    this.scanIdentities = new Map();
 
-    const scan = this.scanFamily(maxDepth);
+    let scan: ReturnType<SpecWorkspace['scanFamily']>;
+    try {
+      scan = this.scanFamily(maxDepth);
+    } finally {
+      this.trustedIdentities = null;
+    }
     this.cachedIndex = scan.index;
     this.cachedRoots = scan.raws.map((raw) => raw.record);
     this.cachedReadables = scan.readables;
@@ -3509,10 +3558,11 @@ export class SpecWorkspace {
     this.cachedOwners = null;
     this.cachedSpecDirs = this.scanVisitedSpecDirs;
     this.cachedConfigFiles = this.scanVisitedConfigFiles;
-    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles);
+    this.cachedIdentities = this.scanIdentities;
+    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
     this.cachedInputFiles = this.scanVisitedInputFiles;
     this.cachedInputSignature = computeSpecTreeSignature([], this.cachedInputFiles);
-    this.lastSignatureCheckMs = Date.now();
+    if (!trusting) this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
   }
 
@@ -4112,7 +4162,9 @@ export class SpecWorkspace {
       let rawId: string | undefined;
       let rawComponent: string | undefined;
       try {
-        const doc = readSpecFile(file);
+        const doc = readSpecFile(file, this.trustedIdentities?.get(file));
+        const identity = specFileIdentity(file);
+        if (identity !== undefined) this.scanIdentities.set(file, identity);
         if (doc === null || typeof doc !== 'object') {
           this.loaderIssues.push({
             severity: 'error',
@@ -4222,6 +4274,21 @@ export class SpecWorkspace {
       ...index.implementations, ...index.types, ...index.groups,
     ].map((s) => nameKey(s.id.split('::').pop()!)));
     const rawTypes = index.types;
+    // The root's types by the last segment of their qualified id: a reference
+    // matches a type only when their last segments are equal, so each bare type
+    // name is compared with that one bucket, never with every type of the root.
+    const typesByTail = new Map<string, TypeSpec[]>();
+    for (const t of rawTypes) {
+      const tail = refTail(qualifiedTypeId(t));
+      if (tail === undefined) continue;
+      const bucket = typesByTail.get(tail);
+      if (bucket) bucket.push(t);
+      else typesByTail.set(tail, [t]);
+    }
+    const localTypeMatches = (ref: string): boolean => {
+      const tail = refTail(ref);
+      return tail !== undefined && (typesByTail.get(tail)?.some((t) => typeMatchesRef(t, ref)) ?? false);
+    };
     // A signatureFrom's head binds as a component only when it names one: local
     // first, then `alias::component` through phase three. Anything else is a
     // type reference (`billing.change_listener`), which stays as written.
@@ -4244,7 +4311,7 @@ export class SpecWorkspace {
       // matches, and a bare declared-call target no local spec names.
       for (const r of bareRawReferences(kind, spec)) {
         if (r.position === 'type') {
-          if (r.value.includes('.') || rawTypes.some((t) => typeMatchesRef(t, r.value))) continue;
+          if (r.value.includes('.') || localTypeMatches(r.value)) continue;
         } else if (localKeys.has(nameKey(r.value))) continue;
         raw.pendingImports.push({ kind, specKey, position: r.position, authored: r.value, raw: true });
       }
@@ -5111,7 +5178,7 @@ export class SpecWorkspace {
       renamePath(recorded, target);
       this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'components'));
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     this.placeContractFiles(spec.id, this.groupSegments(spec.group));
   }
 
@@ -5153,7 +5220,7 @@ export class SpecWorkspace {
       renamePath(move.from, move.to);
       this.pruneEmptyFolders(path.dirname(move.from), move.stop);
     }
-    if (moves.length > 0) registryInvalidateCache();
+    if (moves.length > 0) dropScannedIndexes();
   }
 
   /** Move a subsystem's file to a new placement: its whole folder (nested), or its file (flat). */
@@ -5173,7 +5240,7 @@ export class SpecWorkspace {
       renamePath(recorded, target);
       this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'subsystems'));
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   getTypePath(id: string, subsystemId?: string, group?: string): string {
@@ -5358,7 +5425,7 @@ export class SpecWorkspace {
     refuseV5Forms('system', spec);
     ensureDir(path.dirname(p));
     writeSpecFile(p, parseOrThrow(SystemSpecSchema, spec, 'system', spec.name));
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
@@ -5574,13 +5641,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(SubsystemSpecSchema, specToWrite, 'subsystem', spec.id), 'subsystem');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteSubsystemSpec(id: string): boolean {
     const p = this.getSubsystemPath(id);
     if (!this.removeHome(p, 'subsystem')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5654,7 +5721,7 @@ export class SpecWorkspace {
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     const componentOut = parseOrThrow(ComponentSpecSchema, specToWrite, 'component', spec.id);
     this.writeHome(p, componentOut, 'component');
-    registryInvalidateCache();
+    dropScannedIndexes();
     // Keep the physical layout in sync with ownership: nest owned members under
     // their pattern, and move anything an `owns` change has displaced.
     this.normalizeComponentLayout();
@@ -5664,7 +5731,7 @@ export class SpecWorkspace {
   deleteComponentSpec(id: string): boolean {
     const p = this.getComponentPath(id);
     if (!this.removeHome(p, 'component')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5731,7 +5798,7 @@ export class SpecWorkspace {
       if (!desiredDir) continue;
       if (moveComponentFolder(path.dirname(currentPath), desiredDir)) moved.push(comp.id);
     }
-    if (moved.length) registryInvalidateCache();
+    if (moved.length) dropScannedIndexes();
     return moved;
   }
 
@@ -5845,14 +5912,14 @@ export class SpecWorkspace {
     }
     const interfaceOut = keepsString ? { ...parsedOut, implements: parsedOut.implements![0] } : parsedOut;
     this.writeHome(p, interfaceOut as typeof parsedOut, 'interface');
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
   deleteInterfaceSpec(id: string): boolean {
     const p = this.getInterfacePath(id);
     if (!this.removeHome(p, 'interface')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5915,14 +5982,14 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(ImplementationSpecSchema, specToWrite, 'implementation', spec.id), 'implementation');
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
   deleteImplementationSpec(id: string): boolean {
     const p = this.getImplementationPath(id);
     if (!this.removeHome(p, 'implementation')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6036,7 +6103,7 @@ export class SpecWorkspace {
         ? `type "${spec.id}" left group "${existing!.group}": its file is now ${path.relative(this.rootDir, p)}.`
         : `type "${spec.id}" moved to group "${spec.group}": its file is now ${path.relative(this.rootDir, p)}.`);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
@@ -6044,7 +6111,7 @@ export class SpecWorkspace {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
     if (!this.removeHome(p, 'type')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6081,13 +6148,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(GroupSpecSchema, specToWrite, 'group', spec.id), 'group');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteGroupSpec(id: string): boolean {
     const p = this.getGroupPath(id);
     if (!this.removeHome(p, 'group')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6165,7 +6232,7 @@ export class SpecWorkspace {
       ioFiles.removeEmptyDir(at);
       at = path.dirname(at);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -6184,7 +6251,7 @@ export class SpecWorkspace {
       else doc.subsystem = subsystem;
       this.writeHome(file, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -6220,7 +6287,7 @@ export class SpecWorkspace {
       doc.id = newId;
       this.writeHome(newIndex, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     const after = this.scanAll();
     const retargeted: string[] = [];
     for (const member of members) {
@@ -6231,7 +6298,7 @@ export class SpecWorkspace {
       retarget(after.paths.group[childId], 'parent', 'group');
       retargeted.push(childId);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     // A components group's flat contract files follow its new chain.
     this.settleGroupMembers(new Set([...below].map((g) => (g === id ? newId : g))));
     return retargeted;
@@ -6261,7 +6328,7 @@ export class SpecWorkspace {
       doc.subsystem = subsystem;
       this.writeHome(file, doc, 'component');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
@@ -6445,7 +6512,7 @@ export class SpecWorkspace {
     // type moves the text with it, as any save writes it.
     if (kind === 'interface' || kind === 'type') deriveMergedTexts(kind, document);
     this.writeHome(file, document, kind as SpecDocumentKind);
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -9127,12 +9194,25 @@ function current(): SpecWorkspace {
  * must rescan rather than serve its stale index.
  */
 function registryInvalidateCache(): void {
+  for (const ws of workspaces.values()) ws.invalidate();
+  // A tree changed outside the save paths: no kept parse is trusted either.
+  forgetSpecDocuments();
+}
+
+/**
+ * What every save path does after its write: drop every workspace's scanned
+ * index, so the next read rescans. The documents the save wrote, moved or
+ * removed were forgotten by the file store as it wrote them; every other
+ * document keeps its parse while its file is unchanged, so the rescan after a
+ * save reads only what changed.
+ */
+function dropScannedIndexes(): void {
   // Invalidate IN PLACE — never clear the registry. A caller holding a
   // workspaceFor() reference (tests, the hosted server's per-project scopes)
   // must keep receiving invalidations; evicting the instance orphaned such
   // references on a permanently-stale index whose path lookups then
   // mis-routed writes into specs/default fallbacks.
-  for (const ws of workspaces.values()) ws.invalidate();
+  for (const ws of workspaces.values()) ws.dropIndexAfterSave();
 }
 
 /** spec_loader.invalidateCache — forwarded 1:1 to the registry write face. */

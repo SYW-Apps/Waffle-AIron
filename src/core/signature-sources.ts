@@ -1,5 +1,7 @@
 import {
   deriveMethodSignature,
+  qualifiedTypeId,
+  refTail,
   typeMatchesRef,
   type AuthoredReference,
   type ComponentSpec,
@@ -107,6 +109,14 @@ interface ResolutionTables {
   methodsOf: Map<string, MethodSignature[]>;
   componentKeys: Set<string>;
   types: TypeSpec[];
+  /**
+   * The types by the last segment of their qualified id, each bucket in the
+   * types' order: a reference matches a type only when their last segments are
+   * equal, so a reading compares one bucket, never every type.
+   */
+  typesByTail: Map<string, TypeSpec[]>;
+  /** Each type's position in `types`, to keep a reading's matches in that order. */
+  typeOrder: Map<TypeSpec, number>;
   /** `<interface key>|<authored text>` → the key the scan bound that type reference to. */
   boundTypes: Map<string, string>;
   /** Component key → the subsystem it belongs to: where a contract's type references are read from first. */
@@ -154,7 +164,17 @@ function tablesOf(
     if (ref.position !== 'type' || ref.binding === 'outside' || ref.binding === 'unresolved') continue;
     boundTypes.set(`${ref.specId}|${ref.authored}`, ref.resolved);
   }
-  return { methodsOf, componentKeys: new Set(components.map((c) => c.id)), types, boundTypes, exportMethods, subsystemOf: new Map(components.map((c) => [c.id, c.subsystem])) };
+  const typesByTail = new Map<string, TypeSpec[]>();
+  const typeOrder = new Map<TypeSpec, number>();
+  types.forEach((t, i) => {
+    typeOrder.set(t, i);
+    const tail = refTail(qualifiedTypeId(t));
+    if (tail === undefined) return;
+    const bucket = typesByTail.get(tail);
+    if (bucket) bucket.push(t);
+    else typesByTail.set(tail, [t]);
+  });
+  return { methodsOf, componentKeys: new Set(components.map((c) => c.id)), types, typesByTail, typeOrder, boundTypes, exportMethods, subsystemOf: new Map(components.map((c) => [c.id, c.subsystem])) };
 }
 
 /** Step 3, the method reading: the head a component in the owning interface's namespace, the tail a method on its contracts. */
@@ -194,7 +214,7 @@ function typeReading(tables: ResolutionTables, intf: InterfaceSpec, value: strin
   const bound = value.includes('::') ? tables.boundTypes.get(`${intf.id}|${value}`) : undefined;
   const named = bound !== undefined
     ? tables.types.filter((t) => t.id === bound)
-    : tables.types.filter((t) => t.id === value || typeMatchesRef(t, value));
+    : namedTypes(tables, value);
   // The referrer's own subsystem first (type_ref_resolution.resolve): its types settle a bare name.
   const from = tables.subsystemOf.get(intf.component);
   const own = bound === undefined && from !== undefined ? named.filter((t) => t.subsystem === from) : [];
@@ -203,6 +223,18 @@ function typeReading(tables: ResolutionTables, intf: InterfaceSpec, value: strin
   const local = (t: TypeSpec): number => (namespaceOf(t.id) === ns ? 0 : 1);
   const ranked = [...candidates].sort((a, b) => local(a) - local(b));
   return { signature: ranked.find((t) => t.kind === 'signature'), other: ranked.find((t) => t.kind !== 'signature') };
+}
+
+/**
+ * The types a written value names, in the types' order: those whose id is the
+ * value, and those the value matches as a type reference — read from the
+ * value's tail bucket, the only types it can match.
+ */
+function namedTypes(tables: ResolutionTables, value: string): TypeSpec[] {
+  const tail = refTail(value);
+  const matched = new Set(tail === undefined ? [] : (tables.typesByTail.get(tail) ?? []).filter((t) => typeMatchesRef(t, value)));
+  for (const t of tables.types) if (t.id === value) matched.add(t);
+  return [...matched].sort((a, b) => tables.typeOrder.get(a)! - tables.typeOrder.get(b)!);
 }
 
 /** The qualified id a fact names a signature type by. */
