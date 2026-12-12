@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { listFilesRecursive, setProjectRoot } from '../../src/utils/fs.js';
-import { writeSpecFile, readSpecFile, forgetSpecDocuments } from '../../src/core/spec-files.js';
+import { writeSpecFile, readSpecFile, forgetSpecDocuments, forgetSpecDocumentsUnder, isSpecDocumentKept, setKeptParseBudget } from '../../src/core/spec-files.js';
 import {
   getLoaderIssues, invalidateSpecCache, listProjectRoots, loadComponentSpec, loadTypeSpec, saveSpec, scanAllSpecs,
 } from '../../src/core/specs.js';
@@ -192,5 +192,75 @@ describe('the file store keeps a parse only while the file is unchanged', () => 
     const first = readSpecFile(file) as { fields: { name: string }[] };
     first.fields[0].name = 'changed';
     expect(readSpecFile(file)).toEqual({ id: 'slot', fields: [{ name: 'value' }] });
+  });
+});
+
+describe('a save never serves another process\'s rewrite stale', () => {
+  it('an outside rewrite of one spec right before this process saves another is seen by the next read, and saving it then succeeds', () => {
+    const { root } = clinic();
+    setProjectRoot(root);
+    invalidateSpecCache();
+    view();
+    const deskFile = specs(root, 'frontdesk', 'check-in-desk', '.index.yaml');
+    const stamp = fs.statSync(deskFile).mtime;
+    // Another process rewrites the desk: the same length, its modification time put back as it was.
+    const text = fs.readFileSync(deskFile, 'utf8');
+    const rewritten = text.replace('The check-in-desk component', 'THE CHECK-IN-DESK COMPONENT');
+    expect(rewritten).not.toBe(text);
+    expect(rewritten.length).toBe(text.length);
+    fs.writeFileSync(deskFile, rewritten);
+    fs.utimesSync(deskFile, stamp, stamp);
+    // This process saves another spec a moment later.
+    const planner = loadComponentSpec('appointment-planner')!;
+    saveSpec('component', { ...planner, description: 'Plans the appointments, saved right after' });
+    // The next read of the desk sees the other process's rewrite ...
+    expect(loadComponentSpec('check-in-desk')?.description).toBe('THE CHECK-IN-DESK COMPONENT');
+    expect(view()).toEqual(fullRescan());
+    // ... and a save of it, made from what was read, is no conflict.
+    const desk = loadComponentSpec('check-in-desk')!;
+    expect(() => saveSpec('component', { ...desk, description: 'Checks the patients in, after the rewrite' })).not.toThrow();
+    expect(readSpecFile(deskFile)).toMatchObject({ description: 'Checks the patients in, after the rewrite' });
+  });
+});
+
+describe('the kept parses are bounded by the text they were parsed from', () => {
+  afterEach(() => { setKeptParseBudget(undefined); });
+
+  it('forgets the least recently read parse first once the budget is passed, and a forgotten one reads the same', () => {
+    const dir = tempDirIn(cleanups, 'wairon-kept-budget-');
+    const at = (n: string): string => specs(dir, 'frontdesk', 'types', `${n}.yaml`);
+    fs.mkdirSync(path.dirname(at('a')), { recursive: true });
+    // Each document is 100 characters; the budget holds two.
+    for (const n of ['a', 'b', 'c']) fs.writeFileSync(at(n), `id: ${n}\ndescription: ${'x'.repeat(100 - 'id: a\ndescription: \n'.length)}\n`);
+    setKeptParseBudget(200);
+    readSpecFile(at('a'));
+    readSpecFile(at('b'));
+    // A read of a makes b the least recently read.
+    readSpecFile(at('a'));
+    readSpecFile(at('c'));
+    expect(isSpecDocumentKept(at('a'))).toBe(true);
+    expect(isSpecDocumentKept(at('b'))).toBe(false);
+    expect(isSpecDocumentKept(at('c'))).toBe(true);
+    expect(readSpecFile(at('b'))).toMatchObject({ id: 'b' });
+    // A tighter budget forgets at once; a document larger than the whole budget is read but never kept.
+    setKeptParseBudget(100);
+    expect([at('a'), at('b'), at('c')].filter(isSpecDocumentKept)).toEqual([at('b')]);
+    setKeptParseBudget(50);
+    expect(readSpecFile(at('a'))).toMatchObject({ id: 'a' });
+    expect([at('a'), at('b'), at('c')].filter(isSpecDocumentKept)).toEqual([]);
+  });
+
+  it('forgets every parse under a removed folder', () => {
+    const dir = tempDirIn(cleanups, 'wairon-kept-budget-');
+    const inside = specs(dir, 'staging', 'types', 'slot.yaml');
+    const outside = specs(dir, 'kept', 'types', 'slot.yaml');
+    for (const f of [inside, outside]) {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, 'id: slot\n');
+      readSpecFile(f);
+    }
+    forgetSpecDocumentsUnder(specs(dir, 'staging'));
+    expect(isSpecDocumentKept(inside)).toBe(false);
+    expect(isSpecDocumentKept(outside)).toBe(true);
   });
 });

@@ -47,31 +47,25 @@ const SPEC_FILE_EXTENSION = '.yaml';
  * before its identity was taken that a later change could share its timestamp
  * (within PARSE_RACY_MS — the coarse timestamps of some filesystems) is
  * "racy": its bytes are read again and compared before the kept parse is
- * trusted. Every write, rename and delete through the file helper forgets the
- * documents it touched, and forgetSpecDocuments() forgets them all.
- *
- * `trustedIdentity` is the identity (specFileIdentity) a caller verified on
- * disk a moment ago — the workspace scan, inside the freshness window in which
- * it serves its index unverified anyway. A kept parse of exactly that identity
- * is answered without asking the disk again.
+ * trusted. Every read asks the disk for the file's identity: a file another
+ * process rewrote is never answered from a kept parse. Every write, rename and
+ * delete through the file helper forgets the documents it touched,
+ * forgetSpecDocumentsUnder() forgets a removed folder's and
+ * forgetSpecDocuments() forgets them all. The kept parses are bounded by the
+ * length of the text they were parsed from (KEPT_TEXT_BUDGET), the least
+ * recently read forgotten first.
  */
-export function readSpecFile(specPath: string, trustedIdentity?: string): unknown {
+export function readSpecFile(specPath: string): unknown {
   const key = normalized(specPath);
   const kept = parsedDocuments.get(key);
-  if (kept && trustedAs(kept, trustedIdentity)) return servedKept(specPath, key, kept);
   const statAt = Date.now();
   const before = fileStatOrNull(specPath);
   if (!before) {
-    parsedDocuments.delete(key);
+    if (kept) dropKept(key);
     return readYamlFile(specPath);
   }
   if (kept && sameIdentity(kept, before)) return readUnchanged(specPath, key, kept, before, statAt);
   return readAndKeep(specPath, key, before, statAt);
-}
-
-/** Whether a kept parse stands for the identity the caller verified (a racy one never does). */
-function trustedAs(kept: ParsedDocument, trustedIdentity: string | undefined): boolean {
-  return !kept.racy && trustedIdentity !== undefined && identityOf(kept) === trustedIdentity;
 }
 
 /** The file's identity on disk, or undefined when it is not a file. */
@@ -84,9 +78,10 @@ function fileStatOrNull(specPath: string): files.FileStat | undefined {
   }
 }
 
-/** A copy of the kept parse, its read remembered as a fresh read of the same bytes would be. */
+/** A copy of the kept parse, its read remembered as a fresh read of the same bytes would be; the most recently read now. */
 function servedKept(specPath: string, key: string, kept: ParsedDocument): unknown {
   if (isSpecDocument(specPath)) rememberDigest(key, kept.digest);
+  touchKept(key, kept);
   return copyDocument(kept.document);
 }
 
@@ -97,9 +92,10 @@ function readUnchanged(specPath: string, key: string, kept: ParsedDocument, befo
   const text = readFileOrNull(specPath);
   if (text !== null && digestOf(text) === kept.digest) {
     kept.racy = isRacy(before, statAt);
+    touchKept(key, kept);
     return copyDocument(kept.document);
   }
-  parsedDocuments.delete(key);
+  dropKept(key);
   return text === null ? null : keepParse(key, before, statAt, text, specPath);
 }
 
@@ -107,15 +103,15 @@ function readUnchanged(specPath: string, key: string, kept: ParsedDocument, befo
 function readAndKeep(specPath: string, key: string, before: files.FileStat, statAt: number): unknown {
   const text = readFileOrNull(specPath);
   if (text === null) {
-    parsedDocuments.delete(key);
+    dropKept(key);
     return null;
   }
   return keepParse(key, before, statAt, text, specPath);
 }
 
 /**
- * The identity (`<mtimeMs>:<size>`, as the workspace's tree signature spells a
- * file) of the kept parse of `specPath` — the file as it stood when it was
+ * The identity (inode, size, mtime and ctime, spelled as statIdentity spells
+ * them) of the kept parse of `specPath` — the file as it stood when it was
  * last read — or undefined when no parse is kept.
  */
 export function specFileIdentity(specPath: string): string | undefined {
@@ -123,7 +119,17 @@ export function specFileIdentity(specPath: string): string | undefined {
   return kept ? identityOf(kept) : undefined;
 }
 
-/** One kept parse: the file's identity before it was read, the digest of the bytes read, and the parsed document (never handed out itself). */
+/**
+ * A file's whole identity on disk as one string — inode, size, mtime and
+ * ctime — the way the workspace's tree signature spells a file and the kept
+ * parses are compared: a rewrite that keeps the size and the modification
+ * time still moves the inode or the change time.
+ */
+export function statIdentity(stat: { ino: number; size: number; mtimeMs: number; ctimeMs: number }): string {
+  return `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+}
+
+/** One kept parse: the file's identity before it was read, the digest of the bytes read, the length of that text, and the parsed document (never handed out itself). */
 interface ParsedDocument {
   ino: number;
   size: number;
@@ -131,13 +137,23 @@ interface ParsedDocument {
   ctimeMs: number;
   racy: boolean;
   digest: string;
+  /** The length of the text parsed: what this parse counts against KEPT_TEXT_BUDGET. */
+  weight: number;
   document: unknown;
 }
 
-/** The kept parses, by normalized path. */
+/** The kept parses, by normalized path, the least recently read first (a Map keeps insertion order). */
 const parsedDocuments = new Map<string, ParsedDocument>();
-/** Past this many kept parses the memory is cleared: forgetting only ever costs a read. */
-const PARSED_LIMIT = 50_000;
+/** The summed weight of the kept parses. */
+let keptWeight = 0;
+/**
+ * The text, in characters, whose parses are kept at most: past it the least
+ * recently read parse is forgotten first. A parse takes several times its
+ * text's length in memory; forgetting only ever costs a read. This
+ * repository's own tree is about 13 million characters.
+ */
+const DEFAULT_KEPT_TEXT_BUDGET = 32 * 1024 * 1024;
+let keptTextBudget = DEFAULT_KEPT_TEXT_BUDGET;
 /**
  * A file modified within this long before its identity was taken could be
  * modified again without its timestamp moving (FAT keeps 2 s, ext4 under a
@@ -146,8 +162,26 @@ const PARSED_LIMIT = 50_000;
  */
 const PARSE_RACY_MS = 2_000;
 
+/**
+ * Set the kept parses' text budget (characters), forgetting the least recently
+ * read past it at once; answers the budget it replaced. Undefined restores the
+ * default. For tests that measure eviction, and a host that must bound memory
+ * more tightly.
+ */
+export function setKeptParseBudget(characters: number | undefined): number {
+  const before = keptTextBudget;
+  keptTextBudget = characters ?? DEFAULT_KEPT_TEXT_BUDGET;
+  evictPastBudget();
+  return before;
+}
+
+/** Whether a parse of `specPath` is kept right now (for tests of the budget). */
+export function isSpecDocumentKept(specPath: string): boolean {
+  return parsedDocuments.has(normalized(specPath));
+}
+
 function identityOf(kept: ParsedDocument): string {
-  return `${kept.mtimeMs}:${kept.size}`;
+  return statIdentity(kept);
 }
 
 function sameIdentity(kept: ParsedDocument, now: files.FileStat): boolean {
@@ -159,10 +193,34 @@ function isRacy(stat: files.FileStat, statAt: number): boolean {
   return statAt - stat.mtimeMs < PARSE_RACY_MS;
 }
 
+/** Mark a kept parse the most recently read: re-inserted at the end of the map. */
+function touchKept(key: string, kept: ParsedDocument): void {
+  parsedDocuments.delete(key);
+  parsedDocuments.set(key, kept);
+}
+
+/** Forget one kept parse, its weight with it. */
+function dropKept(key: string): void {
+  const kept = parsedDocuments.get(key);
+  if (!kept) return;
+  parsedDocuments.delete(key);
+  keptWeight -= kept.weight;
+}
+
+/** Forget the least recently read parses until the kept text fits the budget. */
+function evictPastBudget(): void {
+  for (const key of parsedDocuments.keys()) {
+    if (keptWeight <= keptTextBudget) return;
+    dropKept(key);
+  }
+}
+
 /** Parse the bytes just read and keep the parse under the identity the file had before the read. */
 function keepParse(key: string, before: files.FileStat, statAt: number, text: string, specPath: string): unknown {
   const document = parseYaml(text, specPath);
-  if (parsedDocuments.size >= PARSED_LIMIT) parsedDocuments.clear();
+  dropKept(key);
+  // A text larger than the whole budget is parsed but never kept.
+  if (text.length > keptTextBudget) return document;
   parsedDocuments.set(key, {
     ino: before.ino,
     size: before.size,
@@ -170,8 +228,11 @@ function keepParse(key: string, before: files.FileStat, statAt: number, text: st
     ctimeMs: before.ctimeMs,
     racy: isRacy(before, statAt),
     digest: digestOf(text),
+    weight: text.length,
     document: copyDocument(document),
   });
+  keptWeight += text.length;
+  evictPastBudget();
   return document;
 }
 
@@ -198,15 +259,26 @@ function copyDocument(value: unknown): unknown {
 /** Forget every kept parse: the next read of each document reads its bytes again. */
 export function forgetSpecDocuments(): void {
   parsedDocuments.clear();
+  keptWeight = 0;
+}
+
+/**
+ * Forget every kept parse, and every remembered read, of a document under
+ * `dir`: a folder removed outside the file helper (a project's tree deleted, a
+ * clone's staging directory taken away) keeps nothing in memory.
+ */
+export function forgetSpecDocumentsUnder(dir: string): void {
+  forgetParsed(dir, true);
+  remember(dir, null);
 }
 
 /** Forget the kept parse of `file`, and with `under` every one beneath it (a folder renamed or removed). */
 function forgetParsed(file: string, under: boolean): void {
   const key = normalized(file);
-  parsedDocuments.delete(key);
+  dropKept(key);
   if (!under) return;
-  const prefix = `${key}${path.sep}`;
-  for (const kept of [...parsedDocuments.keys()]) if (kept.startsWith(prefix)) parsedDocuments.delete(kept);
+  const prefix = key.endsWith(path.sep) ? key : `${key}${path.sep}`;
+  for (const kept of [...parsedDocuments.keys()]) if (kept.startsWith(prefix)) dropKept(kept);
 }
 
 /**

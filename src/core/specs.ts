@@ -32,7 +32,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
 import { readYamlFile } from '../utils/yaml.js';
-import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -2057,7 +2057,7 @@ function computeSpecTreeSignature(dirs: string[], files: string[] = [], known?: 
   for (const f of files) {
     try {
       const st = ioFiles.stat(f);
-      parts.push(`${f}:${st.mtimeMs}:${st.size}`);
+      parts.push(`${f}:${statIdentity(st)}`);
     } catch {
       parts.push(`${f}:missing`);
     }
@@ -2076,7 +2076,7 @@ function computeSpecTreeSignature(dirs: string[], files: string[] = [], known?: 
       }
       try {
         const st = ioFiles.stat(f);
-        parts.push(`${f}:${st.mtimeMs}:${st.size}`);
+        parts.push(`${f}:${statIdentity(st)}`);
       } catch {
         parts.push(`${f}:gone`);
       }
@@ -3450,13 +3450,11 @@ export class SpecWorkspace {
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
   /**
-   * Each spec document the last scan read, with its identity as read
-   * (`<mtimeMs>:<size>`): what the cached signature signs it by. Null after a
-   * full invalidation.
+   * Each spec document the last scan read, with its identity as read (inode,
+   * size, mtime and ctime, as statIdentity spells them): what the cached
+   * signature signs it by. Null after a full invalidation.
    */
   private cachedIdentities: Map<string, string> | null = null;
-  /** The identities the running scan may serve kept parses by (null: verify every document on disk). */
-  private trustedIdentities: ReadonlyMap<string, string> | null = null;
   /** The identities the running scan read. */
   private scanIdentities = new Map<string, string>();
   private scanVisitedSpecDirs: string[] = [];
@@ -3511,12 +3509,11 @@ export class SpecWorkspace {
 
   /**
    * After a save through this process: drop the scanned index, so the next
-   * read rescans and sees the save, but keep the freshness window and the
-   * identities the tree was last verified by. Inside that window the rescan
-   * serves each unchanged document from its kept parse without asking the disk
-   * again — the window in which the index itself is served unverified — and a
-   * document the save wrote, moved or removed was forgotten as it was written,
-   * so it is read afresh.
+   * read rescans and sees the save. The rescan verifies every document on disk
+   * again by its whole identity (a racy one by its bytes), so a file another
+   * process rewrote a moment before the save is read afresh; an unchanged one
+   * is answered from its kept parse without being read or parsed again, and a
+   * document the save wrote, moved or removed was forgotten as it was written.
    */
   dropIndexAfterSave(): void {
     // An in-place rewrite drops its held index once, at its end.
@@ -3564,20 +3561,11 @@ export class SpecWorkspace {
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
-    // Inside the freshness window (only a save of this process dropped the
-    // index) the documents are served by the identities last verified; else
-    // every document is verified on disk and the window starts again.
+    // Every scan verifies every document on disk, and the freshness window starts again.
     const scanStartMs = Date.now();
-    const trusting = this.cachedIdentities !== null && scanStartMs - this.lastSignatureCheckMs <= SIGNATURE_TTL_MS;
-    this.trustedIdentities = trusting ? this.cachedIdentities : null;
     this.scanIdentities = new Map();
 
-    let scan: ReturnType<SpecWorkspace['scanFamily']>;
-    try {
-      scan = this.scanFamily(maxDepth);
-    } finally {
-      this.trustedIdentities = null;
-    }
+    const scan = this.scanFamily(maxDepth);
     this.cachedIndex = scan.index;
     this.cachedRoots = scan.raws.map((raw) => raw.record);
     this.cachedReadables = scan.readables;
@@ -3590,7 +3578,7 @@ export class SpecWorkspace {
     this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
     this.cachedInputFiles = this.scanVisitedInputFiles;
     this.cachedInputSignature = computeSpecTreeSignature([], this.cachedInputFiles);
-    if (!trusting) this.lastSignatureCheckMs = scanStartMs;
+    this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
   }
 
@@ -4190,7 +4178,7 @@ export class SpecWorkspace {
       let rawId: string | undefined;
       let rawComponent: string | undefined;
       try {
-        const doc = readSpecFile(file, this.trustedIdentities?.get(file));
+        const doc = readSpecFile(file);
         const identity = specFileIdentity(file);
         if (identity !== undefined) this.scanIdentities.set(file, identity);
         if (doc === null || typeof doc !== 'object') {
