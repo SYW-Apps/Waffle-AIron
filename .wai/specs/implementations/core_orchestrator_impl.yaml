@@ -1107,10 +1107,12 @@ methods:
           Guard: the new name must be an identifier (identifier.problemAs method: at most 64
           characters, no leading digit, never __proto__), never a word the subsystem's effective
           targetLanguage reserves for a method (identifier.reservedIn — constructor in TypeScript,
-          fn or type in Rust), and in the method casing of the tree's language:
-          naming_rule_config.methodCasingFor(the subsystem's effective targetLanguage), the casing
-          the naming-conventions rule and the define tools judge by, so define and rename accept the
-          same names (snake_case in a Rust tree, camelCase in a TypeScript one). A contract of the
+          fn or type in Rust), and in the project's method casing:
+          naming_rule_config.methodCasingFor over the project's own contract method names (the
+          configured methods casing when set, else the casing most of them already use; the target
+          language plays no part), the casing the naming-conventions rule and the define tools judge
+          by, so define and rename accept the same names (snake_case in a project whose contracts
+          are snake_case, camelCase in one whose contracts are camelCase). A contract of the
           component that implements another project's extension point (an `alias::name` entry of
           `implements`) takes its method names from the producer, in the producer's language, so for
           such a component any identifier the language allows is accepted — IMPLEMENTS_MISMATCH
@@ -1128,7 +1130,7 @@ methods:
         description: Refuse a new name outside the grammar
         type: throw
         error: >-
-          invalid-name: the new name must be an identifier in the tree's method casing that the
+          invalid-name: the new name must be an identifier in the project's method casing that the
           target language allows (naming the casing, or the language and an alternative)
       - stepNumber: 6
         description: >-
@@ -4389,19 +4391,22 @@ methods:
       - stepNumber: 1
         description: >-
           Read the bound project's components, to resolve the scope (a subsystem id names its
-          components) and the method casing of each component's subsystem
+          components)
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
       - stepNumber: 2
-        description: Read every contract, before the first write
+        description: >-
+          Read every contract, before the first write; the project's own contract method names
+          decide its method casing
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
       - stepNumber: 3
         description: >-
-          Read the project configuration for its naming rules, which with each subsystem's language
-          decide the method casing a param name must fit
+          Read the project configuration for its naming rules, which with the project's own contract
+          method names decide the method casing a param name must fit
+          (naming_rule_config.methodCasingFor; the target language plays no part)
         type: call
         targetComponent: project_config_repository
         targetMethod: load
@@ -4430,7 +4435,8 @@ methods:
           Read each type under the grammar (type_expression.parse, aliases respelled), replacing a
           legacy builtin the replacement map names, ignoring case, at any depth; record a block for
           an entry with no type, a type that does not read, an unmapped builtin, a name that is no
-          identifier in the method casing, or a duplicate name; record each map key a position used
+          identifier in the project's method casing, or a duplicate name; record each map key a
+          position used
         type: local
       - stepNumber: 8
         description: Was the write asked for, and is there anything to write?
@@ -4629,4 +4635,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-10T21:38:31.216Z'
+updatedAt: '2026-12-12T23:43:20.954Z'

@@ -334,11 +334,11 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage) — any identifier for a component
-          one of whose contracts implements another project's extension point (an `alias::name`
-          entry), whose producer names those methods; a local abstraction's methods are this
-          project's own and follow the casing
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names) — any identifier
+          for a component one of whose contracts implements another project's extension point (an
+          `alias::name` entry), whose producer names those methods; a local abstraction's methods
+          are this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
@@ -1752,4 +1752,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T20:10:38.913Z'
+updatedAt: '2026-12-12T23:43:51.871Z'

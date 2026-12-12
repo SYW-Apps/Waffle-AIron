@@ -42,12 +42,13 @@ methods:
       only implementers declare, named with who raises them, to relay rather than to branch on), the
       optional user-owned project guidance file (.wai/agents/<agentId>.md, read live) and, when a
       type dialect is shipped for the language the agent's implementations are written in, the type
-      mapping (how the contracts' neutral types are spelled in that language), and return the
-      structured AgentBrief — rendered instructions plus ownedPaths/readPaths/codeFence/sharedPaths
-      and typeMapping. Always reflects the CURRENT spec tree and guidance, so a re-lock or a
-      guidance edit changes the next call's result with no session restart; an unknown agentId (or
-      an alias that names no direct member) throws. A hosted caller must gate on reach itself before
-      asking for a member's brief.
+      mapping (how the contracts' neutral types are spelled in that language, and how the contracts'
+      neutral method names are written in its code: naming_rule_config.methodCodeName, so contract
+      method addParcel is add_parcel in Rust code), and return the structured AgentBrief — rendered
+      instructions plus ownedPaths/readPaths/codeFence/sharedPaths and typeMapping. Always reflects
+      the CURRENT spec tree and guidance, so a re-lock or a guidance edit changes the next call's
+      result with no session restart; an unknown agentId (or an alias that names no direct member)
+      throws. A hosted caller must gate on reach itself before asking for a member's brief.
     signature: 'composeAgentBrief(agentId: string, sessionPractices?: list<string>): AgentBrief'
     returns: AgentBrief
     params:
@@ -73,4 +74,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-22T15:12:13.584Z'
+updatedAt: '2026-12-12T23:48:55.002Z'

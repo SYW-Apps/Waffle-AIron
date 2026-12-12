@@ -72,25 +72,27 @@ methods:
     description: >-
       Rule method-realization. Code↔spec Level 1: every L3 contract method must be realized in its
       own source file (the method's sourcePath, else the implementation's) at its conformance tier —
-      declared | anchored | off; Portals default to anchored, everything else to declared, and a
-      per-method `symbol` maps an intent-language name onto the code name. The anchored default is
-      for a Portal written as a route table; a Portal whose file declares its own class
-      (ingest_portal as IngestPortal) holds its verbs as that class's members, so there a verb found
-      only as a word (a call of it, a route entry still naming it) is unrealized, unless anchored is
-      set on purpose on the method or the implementation. A method realized by a DECLARATION owes a
-      function BODY as well: at exact grade one must be reachable under the symbol, here or through
-      the imports and republications this file forwards it by, so a signature, an ambient or
-      interface declaration or a plain value binding stops reading as an implementation
-      (METHOD_BODY_NOT_FOUND) — except on an abstraction, whose methods are the interface, trait or
-      Protocol members its file declares and which is never asked for a body. Findings carry the
-      analysis grade (exact AST | pattern table | generic scan) so weaker analysis is visible. A
-      dial turned off is said once per implementation as a notice (REALIZATION_UNCHECKED) naming the
-      methods it covers: the dial is code linkage, outside the approval, so without it one line in
-      an implementation spec would switch the realization checks off — method, parameters, async,
-      whether narrated calls are found — with no surface saying so; the doctrine checks still run.
-      Methods whose file escapes the root, is missing or could not be analyzed are left to
-      source-file-linkage, and implementations under chained subsystems (projectPath) validate
-      standalone in their own project run.
+      declared | anchored | off; Portals default to anchored, everything else to declared. The
+      method is looked up under its code name, naming_rule_config.methodCodeName: a per-method
+      `symbol` when set, else the contract name's words joined in the file's language convention
+      (from the code model), so a neutral contract name addParcel is found as add_parcel in a Rust
+      file and AddParcel in a C# one. The anchored default is for a Portal written as a route table;
+      a Portal whose file declares its own class (ingest_portal as IngestPortal) holds its verbs as
+      that class's members, so there a verb found only as a word (a call of it, a route entry still
+      naming it) is unrealized, unless anchored is set on purpose on the method or the
+      implementation. A method realized by a DECLARATION owes a function BODY as well: at exact
+      grade one must be reachable under the symbol, here or through the imports and republications
+      this file forwards it by, so a signature, an ambient or interface declaration or a plain value
+      binding stops reading as an implementation (METHOD_BODY_NOT_FOUND) — except on an abstraction,
+      whose methods are the interface, trait or Protocol members its file declares and which is
+      never asked for a body. Findings carry the analysis grade (exact AST | pattern table | generic
+      scan) so weaker analysis is visible. A dial turned off is said once per implementation as a
+      notice (REALIZATION_UNCHECKED) naming the methods it covers: the dial is code linkage, outside
+      the approval, so without it one line in an implementation spec would switch the realization
+      checks off — method, parameters, async, whether narrated calls are found — with no surface
+      saying so; the doctrine checks still run. Methods whose file escapes the root, is missing or
+      could not be analyzed are left to source-file-linkage, and implementations under chained
+      subsystems (projectPath) validate standalone in their own project run.
     signature: 'methodRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -150,15 +152,16 @@ methods:
       its collaborators through. They assert the same thing, and the step number is no part of the
       claim — this check never reads order, so it is only how a finding points at one. Forward:
       every claim must be realized by a call whose callee RESOLVES TO one of the target method's own
-      source files — the target's contract name or a per-method `symbol` override, closed
-      transitively over the named helpers the realized function calls, and resolved against every
-      file the call CAN have reached: a `this.<field>.<method>()` receiver followed through the
-      field's DECLARED TYPE, a `new Class(...).<method>()` receiver through the module its CLASS
-      NAME came from, a plain `<name>.<method>()` receiver through the type the file ANNOTATES that
-      name with — a parameter's, or an annotated variable's, which is how a module that wires its
-      collaborators as closures writes every one of its calls — a `fn(...).<method>()` receiver
-      through the type fn RETURNS where the code settles it, and a `this.<method>()` receiver
-      through the class whose own method it sits in, and a receiver CHAIN
+      source files — the target method's code name (naming_rule_config.methodCodeName: a per-method
+      `symbol` override when set, else the contract name's words joined in that file's language
+      convention), closed transitively over the named helpers the realized function calls, and
+      resolved against every file the call CAN have reached: a `this.<field>.<method>()` receiver
+      followed through the field's DECLARED TYPE, a `new Class(...).<method>()` receiver through the
+      module its CLASS NAME came from, a plain `<name>.<method>()` receiver through the type the
+      file ANNOTATES that name with — a parameter's, or an annotated variable's, which is how a
+      module that wires its collaborators as closures writes every one of its calls — a
+      `fn(...).<method>()` receiver through the type fn RETURNS where the code settles it, and a
+      `this.<method>()` receiver through the class whose own method it sits in, and a receiver CHAIN
       (`this.<field>.<property>.<method>()`, `<name>.<property>.<method>()`) link by link through
       each link's declared type — a declared type read through a member-preserving utility (Pick,
       Omit, Partial, Required, Readonly) and one alias hop; a package specifier naming a package of
@@ -519,37 +522,38 @@ methods:
       source and any file of the target realizes it — an import of a package's `__init__.py` that no
       component realizes reaching every file in that package's folder — and so does a call one of
       the source's files makes, through a field or a name, of a method the target's contract
-      declares (its code name: the verb in snake_case, or the method's symbol), which is all a
-      collaborator injected through a Protocol writes down; an edge between a component read in one
-      language and one read in the other is not judged. And a declared edge whose target's own code
-      drifted from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's:
-      PARAM_TYPE_MISMATCH, UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as
-      UNREALIZED_DEPENDENCY: a port typed after the contract no longer matches the class, so the
-      edge only looks stale — the drift's consequence, held under that one finding and judged again
-      once it is fixed. The one reverse import a declared edge justifies is a MOUNT: a Portal or
-      Observer that depends on a component of its own subsystem without calling it — no narrative
-      call or dispatch step, declared call or dispatch-table binding of the Portal names it — whose
-      file imports the Portal's to dispatch inward (a server mounting its Portals). A component the
-      Portal calls is its downstream collaborator, so that component importing the Portal back runs
-      against the declared edge — an import cycle, UNDECLARED_DEPENDENCY on the importer, the
-      finding naming the edge it inverts — and such a reverse import realizes no edge of a Portal
-      that calls. An abstraction's interface file stands for it, and a chain of abstractions is read
-      transitively through ctx.abstractionsOf and ctx.implementersOf: a call or edge through the
-      declared interface type of an abstraction the caller depends on that lands on the class of any
-      transitive implementer, abstract or concrete, is justified by the caller's dependsOn on that
-      abstraction, never UNDECLARED_DEPENDENCY on the implementer, and the caller's import of that
-      interface file, type-only included, realizes its dependsOn on the abstraction. Only a landing
-      made through the interface type is justified: a direct import of an implementer's file, or a
-      direct call on an implementer's class, is judged as any other edge and is not excused by the
-      abstraction, and a direct call on an implementer's class never realizes a dependsOn on the
-      abstraction: only the import of the interface file, or a call made through the interface type
-      that the checker lands in a file of a transitive implementer, does. An implementer's own file
-      is held to no such rule towards its abstractions: a local implements entry is itself the
-      declared relation, so a runtime import, re-export or call from an implementer's file to the
-      file of any abstraction it implements, at any depth of the chain (a plain import beside
-      `implements`, an `extends` of an abstract class declaring the abstraction, a Python base class
-      imported from the abstraction's module), is justified and never UNDECLARED_DEPENDENCY. The
-      reverse is not: an abstraction's file importing an implementer's is judged as any other edge.
+      declares (its code name, naming_rule_config.methodCodeName: the method's symbol when set, else
+      its name's words in snake_case), which is all a collaborator injected through a Protocol
+      writes down; an edge between a component read in one language and one read in the other is not
+      judged. And a declared edge whose target's own code drifted from its contract's signature
+      (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM,
+      UNREALIZED_PARAM) is not reported as UNREALIZED_DEPENDENCY: a port typed after the contract no
+      longer matches the class, so the edge only looks stale — the drift's consequence, held under
+      that one finding and judged again once it is fixed. The one reverse import a declared edge
+      justifies is a MOUNT: a Portal or Observer that depends on a component of its own subsystem
+      without calling it — no narrative call or dispatch step, declared call or dispatch-table
+      binding of the Portal names it — whose file imports the Portal's to dispatch inward (a server
+      mounting its Portals). A component the Portal calls is its downstream collaborator, so that
+      component importing the Portal back runs against the declared edge — an import cycle,
+      UNDECLARED_DEPENDENCY on the importer, the finding naming the edge it inverts — and such a
+      reverse import realizes no edge of a Portal that calls. An abstraction's interface file stands
+      for it, and a chain of abstractions is read transitively through ctx.abstractionsOf and
+      ctx.implementersOf: a call or edge through the declared interface type of an abstraction the
+      caller depends on that lands on the class of any transitive implementer, abstract or concrete,
+      is justified by the caller's dependsOn on that abstraction, never UNDECLARED_DEPENDENCY on the
+      implementer, and the caller's import of that interface file, type-only included, realizes its
+      dependsOn on the abstraction. Only a landing made through the interface type is justified: a
+      direct import of an implementer's file, or a direct call on an implementer's class, is judged
+      as any other edge and is not excused by the abstraction, and a direct call on an implementer's
+      class never realizes a dependsOn on the abstraction: only the import of the interface file, or
+      a call made through the interface type that the checker lands in a file of a transitive
+      implementer, does. An implementer's own file is held to no such rule towards its abstractions:
+      a local implements entry is itself the declared relation, so a runtime import, re-export or
+      call from an implementer's file to the file of any abstraction it implements, at any depth of
+      the chain (a plain import beside `implements`, an `extends` of an abstract class declaring the
+      abstraction, a Python base class imported from the abstraction's module), is justified and
+      never UNDECLARED_DEPENDENCY. The reverse is not: an abstraction's file importing an
+      implementer's is judged as any other edge.
     signature: 'dependencyConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -1574,4 +1578,4 @@ methods:
           it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-12T20:10:17.343Z'
+updatedAt: '2026-12-12T23:47:46.636Z'

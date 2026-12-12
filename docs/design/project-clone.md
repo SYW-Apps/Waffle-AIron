@@ -31,7 +31,9 @@ realize again.
   catalogue entry has a `kind`: `library | api | partner | tool | runtime`. A `library` may name the
   `packages` that realize it.
 - **The language** is the L0 `targetLanguage`, which an L1 may override. It decides:
-  - method casing (`methodCasingFor`): camelCase, snake_case or PascalCase;
+  - how a contract method is written in code (`methodCodeName`): add_parcel in Rust, AddParcel in
+    C#, addParcel in TypeScript (the stored name's casing is the project's own, never the
+    language's);
   - reserved words;
   - the narrative constructs a step may use;
   - the type mapping in briefs.
@@ -146,11 +148,11 @@ would be the second spelling of one fact that the review checklist warns about.
 - **Code linkage is dropped on every spec**, because no file it names exists in the new project.
   With the language unchanged, linkage is dropped as well when the destination is a different
   folder; with `keepLinkage` it is kept for a clone that is meant to share the code.
-- **Methods are recased** to the new language's casing through the rename machinery, so every
-  reference follows: narrative call steps, dispatch tables, `implements`. A wire name stays on its
-  method's `endpoint`, so an HTTP path or a CLI command does not change. A recased name that
-  collides with a reserved word of the new language, or with another method, is not renamed. It is
-  reported, and the human picks the name.
+- **Method names are kept.** A contract's method names are neutral: the project keeps its own
+  casing (`rules.naming.methods`, else the casing its methods already use), whatever language
+  realizes it, and code is matched by the name rendered in each source file's language
+  (`methodCodeName`: add_parcel in Rust, AddParcel in C#). So a language change renames nothing.
+  A name that is a reserved word in the new language is reported, and the human picks the name.
 - Narrative steps that use a construct the new language lacks already raise their finding. The clone
   reports them and does not rewrite them.
 
@@ -238,8 +240,11 @@ recorded here.
 
 1. **A stack-bound L4 is derived from `reaches`**: it reaches a catalogue system of kind
    `library`. There is no declared field. Phase 2 tests this rule before it becomes design.
-2. **A language change recases methods** through the rename machinery, so every reference follows.
-   Phase 3 tests it on a real casing change.
+2. ~~A language change recases methods through the rename machinery.~~ **Changed 2026-12-13:**
+   measured on the sibling trees, the Rust projects store about 1,750 snake_case method names, so
+   any forced casing meant mass renames. Contract names are neutral instead: the project keeps its
+   own casing, and code is matched by the name rendered per language. A language change renames
+   nothing.
 3. **Everything listed above is in v7.**
 
 ## Phases
@@ -263,8 +268,9 @@ recorded here.
    - a declared field on the L4;
    - a `stack` tag on catalogue entries;
    - a mix of both.
-3. **Language.** The `language` option, recasing through renames, and reserved-word and collision
-   reports. It is tested on a clone that changes casing (camelCase to snake_case and to PascalCase).
+3. **Language.** The `language` option and reserved-word reports; names are neutral (no recasing).
+   It is tested on clones from TypeScript to Rust and to C#: the clone validates the same as the
+   source, and its briefs render each method in the new language.
 4. **Origin.** `.wai/origin.json`, and the origin diff through `wairon origin diff` and
    `sdd_origin_diff`.
 5. **Hosted and web.** `sdd_host_clone_project`, the hosted Clone action, and the Origin panel on

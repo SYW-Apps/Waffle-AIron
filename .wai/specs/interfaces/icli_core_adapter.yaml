@@ -582,7 +582,7 @@ methods:
         description: The method name as it stands
       - name: newName
         type: string
-        description: Its new name, an identifier in the tree's method casing
+        description: Its new name, an identifier in the project's method casing
       - name: pinSymbol
         type: bool
         description: >-
@@ -805,4 +805,4 @@ methods:
     signatureFrom: spec_maintenance_portal.cloneProject
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T02:28:39.058Z'
+updatedAt: '2026-12-12T23:44:00.998Z'

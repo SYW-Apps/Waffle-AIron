@@ -125,8 +125,8 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage)
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names)
       - name: pinSymbol
         type: bool
         description: >-
@@ -410,4 +410,4 @@ methods:
           (codeFindingCodes), whose allows go with the linkage
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-12T13:11:59.777Z'
+updatedAt: '2026-12-12T23:43:56.262Z'

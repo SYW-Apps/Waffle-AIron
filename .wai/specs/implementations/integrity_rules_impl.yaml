@@ -1444,7 +1444,8 @@ methods:
         label: holders
         description: >-
           For each interface and each type in scope, with the effective target language of its
-          subsystem (ctx.targetLanguageFor) and that subsystem's method casing
+          subsystem (ctx.targetLanguageFor, for reserved words) and the method casing of the project
+          that owns it (ctx.methodCasingOf)
         type: loop
         loopKind: forEach
         over: the interfaces and types in scope
@@ -2221,4 +2222,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-12T21:07:58.484Z'
+updatedAt: '2026-12-12T23:42:47.056Z'

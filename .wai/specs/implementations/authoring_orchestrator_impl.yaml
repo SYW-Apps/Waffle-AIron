@@ -106,13 +106,14 @@ methods:
           and a position the delta itself WROTE that is not canonical is refused, naming the
           replacement; a stored one the delta leaves alone is not judged. It refuses a method,
           parameter or field name the delta introduces that breaks the identifier grammar, is
-          reserved in the target language, repeats one in its place, or breaks the method casing
-          (invalid-name). For a component or a type it refuses an owning subsystem the delta sets to
-          one the tree does not have. For a component it judges the merged spec against the
-          spec-scoped rules (validateComponentCandidate), and for a component or an interface it
-          asks which design findings the merged spec introduces in the bound tree
-          (introducedFindings): an error refuses the write, a warning or notice joins the report's
-          notices
+          reserved in the target language, repeats one in its place, or breaks the project's method
+          casing (naming_rule_config.methodCasingFor over its own contract method names; the target
+          language plays no part) (invalid-name). For a component or a type it refuses an owning
+          subsystem the delta sets to one the tree does not have. For a component it judges the
+          merged spec against the spec-scoped rules (validateComponentCandidate), and for a
+          component or an interface it asks which design findings the merged spec introduces in the
+          bound tree (introducedFindings): an error refuses the write, a warning or notice joins the
+          report's notices
         type: local
       - stepNumber: 13
         label: rehearse
@@ -672,7 +673,9 @@ methods:
           already hold that breaks the identifier grammar, is reserved in the target language,
           repeats one in its place, or — a contract method on a contract that implements no other
           project's extension point (an `alias::name` entry; a local abstraction's methods are this
-          project's own and are never exempt) — breaks the tree's method casing
+          project's own and are never exempt) — breaks the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names, never the target
+          language)
         type: local
       - stepNumber: 11
         description: Decide whether the restatement may be written at all
@@ -1115,4 +1118,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-11T12:04:31.093Z'
+updatedAt: '2026-12-12T23:44:15.192Z'

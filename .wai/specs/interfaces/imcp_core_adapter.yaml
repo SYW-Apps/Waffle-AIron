@@ -100,8 +100,8 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage)
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names)
       - name: pinSymbol
         type: bool
         description: >-
@@ -523,4 +523,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T09:04:32.735Z'
+updatedAt: '2026-12-12T23:43:42.301Z'
