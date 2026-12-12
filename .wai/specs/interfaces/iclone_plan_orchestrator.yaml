@@ -9,21 +9,25 @@ methods:
     description: >-
       Derive the plan a clone applies, from the source alone: the configuration write (the clone's
       id replacing the source's, clonedFrom from the source's id and state and the clone's time,
-      rules.designDepth set to interfaces at depth interfaces, the debt register emptied when
-      linkage goes, and the rewritten locations: each contained project member pointed at the
-      source's member folder, each non-contained part pointed at its contained path `<alias>`, each
-      sibling project member, and each external path source and catalogue folder that does not
-      resolve to a folder the copy carries, rewritten relative to the destination), the contained
-      project members' roots left out of the copy, the non-contained parts brought into it, the
-      implementations the depth leaves out (all of the project's own at interfaces, none at
-      implementations), and whether code linkage is dropped (unless keepLinkage). Refuses a clone id
-      outside the project-id grammar, naming the grammar's sentence; the source's own id, since a
-      clone is a new project; a part that cannot be copied — a git part not fetched locally or a
-      sibling part whose folder is absent — naming it (the clone fetches nothing); and a part whose
-      `<alias>` path is already taken by a root of the copy.
+      rules.designDepth set to interfaces at depth interfaces when the source's is deeper, the debt
+      register emptied when linkage goes, and the rewritten locations: each contained project member
+      pointed at the source's member folder, each non-contained part pointed at its contained path
+      `<alias>`, and each relative location the configuration resolves against the project root — a
+      sibling project member's source, an external path source, a legacy pack path entry of
+      extensions.packs, globalTemplatesDir and the catalogue folder — that does not land inside a
+      root the copy carries, rewritten relative to the destination), the contained project members'
+      roots left out of the copy, the non-contained parts brought into it, the implementations the
+      depth leaves out (all of the project's own at interfaces, none at implementations), and
+      whether code linkage is dropped (unless keepLinkage). Refuses, naming what it refuses: a clone
+      id outside the project-id grammar or the source's own; a mount the export would refuse — one
+      the chained-roots inspection skipped (escaping, missing, cyclic, too deep) or a root without a
+      .wai — since the clone takes no partial tree; a part it cannot copy (a git part not fetched
+      locally, an absent sibling folder) or whose `<alias>` path a root of the copy takes; and a
+      location to relocate that cannot be expressed relative to the destination (another drive).
     signature: >-
-      derive(request: clone_request, source: clone_source, config: project_config, memberRoots:
-      list<string>, parts: list<ScannedPart>, implementationIds: list<string>): clone_plan
+      derive(request: clone_request, source: clone_source, config: project_config, inspection:
+      chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
+      implementationIds: list<string>): clone_plan
     returns: clone_plan
     params:
       - name: request
@@ -35,11 +39,16 @@ methods:
       - name: config
         type: project_config
         description: The source's configuration
-      - name: memberRoots
+      - name: inspection
+        type: chained_roots_inspection
+        description: >-
+          The source's chained-roots inspection: its contained project members' roots (nested ones
+          included), its contained parts and the mounts it skipped
+      - name: rootsWithoutTree
         type: list<string>
         description: >-
-          The project-relative roots of the source's contained project members, nested ones included
-          (the roots of its chained-roots inspection, '.' excluded)
+          The inspected roots that hold no .wai, which the export would count as skipped
+          (no-spec-tree)
       - name: parts
         type: list<ScannedPart>
         description: >-
@@ -53,4 +62,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-12T01:31:47.242Z'
+updatedAt: '2026-12-12T01:41:11.042Z'

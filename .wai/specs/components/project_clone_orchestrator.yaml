@@ -2,15 +2,16 @@ id: project_clone_orchestrator
 name: Project Clone Orchestrator
 description: >-
   The clone workflow: makes a new project in another folder from the bound project's design. It
-  first prepares the plan from the source alone — its configuration, its contained project members'
-  roots, its parts as the scan read them and its own implementations — after checking, read-only,
-  that the destination holds no authored design; under dryRun it answers that plan and writes
-  nothing anywhere, the destination included, refusing exactly what a real run refuses. A real clone
-  then exports the source tree without derived outputs (contained parts included), stages it inside
-  the destination with its approval records left out, takes the contained project members and every
-  root beneath them out of what will be committed, copies each non-contained part (sibling or
-  fetched git) into the staged copy as a contained part, applies the plan to the staged copy —
-  project.yaml made the clone's with one write, each copied part's partOf set to the clone, the
+  first prepares the plan from the source alone — its configuration, its chained-roots inspection
+  (and which inspected roots hold no .wai), its parts as the scan read them and its own
+  implementations — after checking, read-only, that the destination holds no authored design; under
+  dryRun it answers that plan and writes nothing anywhere, the destination included, refusing
+  exactly what a real run refuses. A real clone then exports the source tree without derived outputs
+  (contained parts included), stages it inside the destination with its approval records left out,
+  takes the contained project members and every root beneath them out of what will be committed,
+  copies each non-contained part (sibling or fetched git) into the staged copy as a contained part
+  with the export's own file selection, applies the plan to the staged copy — project.yaml made the
+  clone's with one write, each copied part's partOf removed (a contained part declares none), the
   implementations the depth leaves out deleted, every L1 deeper than the clone's depth brought to
   it, every kept spec rewritten without its code linkage unless linkage is kept, every read, delete
   and save limited to the bound root's own keys — and only then commits the staged tree into the
@@ -28,6 +29,7 @@ dependsOn:
   - project_config_repository
   - state_hash
   - tree_archive_adapter
+  - files_adapter
 status: complete
 createdAt: '2026-12-12T01:14:33.761Z'
-updatedAt: '2026-12-12T01:32:08.477Z'
+updatedAt: '2026-12-12T01:41:31.003Z'

@@ -203,35 +203,6 @@ methods:
         description: Return the roots whose lock or review records were removed
         type: return
         outcome: the roots
-  - name: copyIntoStaging
-    narrative:
-      - stepNumber: 1
-        description: Resolve relativePath inside the staging directory and refuse one that escapes it
-        type: local
-      - stepNumber: 2
-        description: Does the target already hold a .wai?
-        type: call
-        targetComponent: files_adapter
-        targetMethod: exists
-      - stepNumber: 3
-        description: Refuse when it does, or when the source folder holds no .wai
-        type: branch
-        condition: the target .wai exists, or fromDir/.wai does not
-        onTrueStep: 4
-        onFalseStep: 5
-      - stepNumber: 4
-        description: Refuse, writing nothing
-        type: throw
-        error: the staged copy already holds a tree at that path, or the source folder holds none
-      - stepNumber: 5
-        description: Copy fromDir/.wai to relativePath/.wai inside the staging directory, recursively
-        type: call
-        targetComponent: files_adapter
-        targetMethod: copy
-      - stepNumber: 6
-        description: Return the number of files copied
-        type: return
-        outcome: copied
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T01:31:12.359Z'
+updatedAt: '2026-12-12T01:40:05.059Z'

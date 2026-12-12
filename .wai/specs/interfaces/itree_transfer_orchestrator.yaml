@@ -85,11 +85,13 @@ methods:
       - idempotent
   - name: addStagedPart
     description: >-
-      Bring a part the archive did not carry into a staged tree: copy the folder's .wai into the
-      staging directory at relativePath, and answer the staged tree with that path added to its
-      roots and its parts, so the commit restores it like any carried part. Refuses a path that
-      escapes the staging directory or already holds a tree, and a folder holding no .wai; never
-      touches the folder it copies from.
+      Bring a part the archive did not carry into a staged tree: pack the folder's .wai as one root
+      with the export's own file selection (derived generated/ and docs/ left out), extract it into
+      the staging directory at relativePath, leave its approval records out (lock.json,
+      .local/reviews), and answer the staged tree with that path added to its roots and its parts,
+      so the commit restores it like any carried part and nothing an export never carries is copied.
+      Refuses a path that escapes the staging directory and a folder holding no .wai; never writes
+      to the folder it copies from.
     signature: >-
       addStagedPart(staged: staged_spec_tree, fromDir: string, relativePath: string):
       staged_spec_tree
@@ -105,4 +107,4 @@ methods:
         description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T01:31:21.843Z'
+updatedAt: '2026-12-12T01:40:44.698Z'

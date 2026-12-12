@@ -248,19 +248,36 @@ methods:
     sourcePath: src/core/staged-tree.ts
     narrative:
       - stepNumber: 1
-        description: >-
-          Copy the folder's .wai into the staging directory at relativePath; a path that escapes
-          staging or already holds a tree, or a folder without a .wai, is refused there with nothing
-          written
-        type: call
-        targetComponent: tree_archive_adapter
-        targetMethod: copyIntoStaging
+        description: Resolve relativePath inside the staging directory; refuse one that escapes it, naming it
+        type: local
       - stepNumber: 2
         description: >-
-          Answer the staged tree with relativePath added to its roots and its parts and the copied
-          files counted
+          Pack the folder's .wai as one root at relativePath with the export's own file selection,
+          without derived outputs (generated/, docs/), so exactly what an export would carry is
+          copied; a folder holding no .wai is refused here (no spec-tree files)
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: buildTreeArchive
+      - stepNumber: 3
+        description: >-
+          Extract it into the staging directory, where it lands at relativePath; the source folder
+          is only read
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: extractTreeArchive
+      - stepNumber: 4
+        description: >-
+          Leave its approval records out (a lock.json, the .local/reviews records), as for every
+          staged root of a clone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: dropStagedApprovals
+      - stepNumber: 5
+        description: >-
+          Answer the staged tree with relativePath added to its roots and its parts and the
+          extracted files counted
         type: return
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T01:31:23.547Z'
+updatedAt: '2026-12-12T01:40:38.370Z'

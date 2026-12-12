@@ -106,7 +106,7 @@ through the usual tools.
 
 Under `interfaces`, the clone validates cleanly at once, because the ladder stops expecting L4s.
 A subsystem's own `designDepth` takes precedence over the project's, so each L1 that states a
-deeper depth has it unset in the clone.
+deeper depth has it unset in the clone. A source already at `components` keeps that depth.
 Under `portable`, each component whose L4 was dropped is reported by the usual L4 expectations,
 such as a missing implementation method. Those findings are the realization work left in the new
 stack.
@@ -160,7 +160,7 @@ would be the second spelling of one fact that the review checklist warns about.
   `remote push`, `remote pull` and hosted import lose them. Phase 1 fixes the export to pack them.
   A part kept outside the project (a sibling folder, or a git part) is brought into the clone as a
   contained part at `<alias>/`:
-  - its `partOf` names the clone;
+  - it declares no `partOf`, because a contained part may not;
   - its linkage is dropped like the rest;
   - it never shares the source's folder.
 

@@ -2,7 +2,7 @@ id: clone_plan_orchestrator_impl
 name: Clone Plan Orchestrator Implementation
 description: >-
   src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts, the
-  source's configuration and its scanned parts.
+  source's configuration, its chained-roots inspection and its scanned parts.
 contract: iclone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 methods:
@@ -38,64 +38,94 @@ methods:
         error: 'id-taken: the clone needs an id of its own, not the source''s'
       - stepNumber: 6
         description: >-
-          Resolve the depth (request.depth, else implementations) and the implementations it leaves
-          out: every id of implementationIds at interfaces, none at implementations; at interfaces
-          the configuration write sets rules.designDepth to interfaces; at implementations it names
-          no depth and the source's rules stay as they are
-        type: local
+          Would the export refuse the tree? The clone takes no partial tree: there is no
+          allowPartial
+        type: branch
+        condition: inspection.skipped is not empty, or rootsWithoutTree is not empty
+        onTrueStep: 7
+        onFalseStep: 8
       - stepNumber: 7
+        description: >-
+          Refuse, naming each skipped mount and its reason (escapes, missing, cyclic, too-deep) and
+          each root without a .wai (no-spec-tree), exactly as exportSpecTree would
+        type: throw
+        error: 'unpackable-mount: the source holds mounts the export cannot pack'
+      - stepNumber: 8
+        description: >-
+          Resolve the depth (request.depth, else implementations) and the implementations it leaves
+          out: every id of implementationIds at interfaces, none at implementations. At interfaces
+          the configuration write sets rules.designDepth to interfaces only when the source's is
+          deeper (unset, or implementations); a source at components keeps its depth. At
+          implementations it names no depth
+        type: local
+      - stepNumber: 9
         description: >-
           Decide whether code linkage goes: dropped unless request.keepLinkage, since no file it
           names exists in the destination; the debt register is emptied with it, because every
           carried entry was measured against the source's code
         type: local
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
-          Leave every contained project member out of the copy: leftOutRoots is memberRoots. Each
-          member the configuration declares (project_config.declaredMembers) whose contained path
-          resolves to one of those roots is relocated to the path from source.destination to
+          Leave every contained project member out of the copy: leftOutRoots is inspection.roots.
+          Each member the configuration declares (project_config.declaredMembers) whose contained
+          path resolves to one of those roots is relocated to the path from source.destination to
           source.root joined with that path, in forward slashes: the clone reaches the same producer
           as a referenced member. A member nested in a left-out member goes with it and needs no
           relocation of its own
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Bring every non-contained part into the copy: for each of parts whose storage is path or
           git, a part copy from the folder the scan read it from to `<alias>`, and its member entry
           relocated to that contained path. Contained parts travel with the export and are left
           alone
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         description: Can every part be copied, and is every `<alias>` path free?
         type: branch
         condition: >-
           a non-contained part is unavailable (a git part not fetched locally, a sibling folder
           absent), or its alias names a path a root of the copy already takes
-        onTrueStep: 11
-        onFalseStep: 12
-      - stepNumber: 11
+        onTrueStep: 13
+        onFalseStep: 14
+      - stepNumber: 13
         description: >-
           Refuse, naming the part and why: the clone fetches nothing over the network and never
           shares or overwrites a folder
         type: throw
         error: 'part-unavailable or part-path-taken: a part the clone cannot bring into its copy'
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
-          Collect the remaining relocations from the declarations (project_config.declaredMembers
-          and declaredExternals) and the catalogue key. Each relative sibling project member source
-          is rewritten as the path from source.destination to the folder it names. Each relative
-          external path source and the catalogue folder is resolved against source.root: one that
-          lands inside a root the copy carries keeps its path, any other is rewritten as the path
-          from source.destination to that folder, in forward slashes. Absolute paths, git and hosted
-          sources are left alone
+          Collect the remaining relocations, one rule for every relative location the configuration
+          resolves against the project root: a sibling project member's relative source
+          (project_config.declaredMembers), each relative external path source (declaredExternals),
+          each legacy string entry of extensions.packs read as a relative path rather than a module
+          name, globalTemplatesDir and the catalogue key. Each is resolved against source.root: one
+          that lands inside a root the copy carries keeps its path; any other is rewritten as the
+          path from source.destination to that folder, in forward slashes. Absolute paths, git and
+          hosted sources and module names are left alone
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
+        description: Can every rewritten location be expressed relative to the destination?
+        type: branch
+        condition: >-
+          a location to relocate sits where no relative path from source.destination reaches it
+          (another drive or root), so the rewrite would come out absolute
+        onTrueStep: 16
+        onFalseStep: 17
+      - stepNumber: 16
+        description: >-
+          Refuse, naming each such location and its field: an absolute member or external source is
+          a problem in the clone, so none is written
+        type: throw
+        error: 'relocation-not-relative: a location cannot be expressed relative to the destination'
+      - stepNumber: 17
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
-          stateId: source.stateId, at: source.at }, the depth's designDepth, dropCarriedDebt, and
-          the relocations
+          stateId: source.stateId, at: source.at }, the designDepth step 8 decided, dropCarriedDebt,
+          and the relocations by field
         type: local
-      - stepNumber: 14
+      - stepNumber: 18
         description: >-
           Return the plan: the configuration write, the depth, the roots left out, the parts copied
           in, the implementations left out and whether linkage is dropped
@@ -103,4 +133,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T01:31:53.458Z'
+updatedAt: '2026-12-12T01:41:20.400Z'

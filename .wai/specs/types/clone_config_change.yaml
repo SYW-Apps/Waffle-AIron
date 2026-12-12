@@ -16,7 +16,10 @@ fields:
     optional: false
   - name: designDepth
     type: design_depth?
-    description: The rules.designDepth the clone sets; none leaves the source's rules as they are
+    description: >-
+      The rules.designDepth the clone sets: interfaces at depth interfaces when the source's is
+      deeper (unset, or implementations); none otherwise — a source at components keeps its depth,
+      and at depth implementations the rules stay as they are
     optional: false
   - name: dropCarriedDebt
     type: bool
@@ -46,7 +49,20 @@ fields:
       root, does not land inside a root the copy carries; none leaves the key as it is (the default
       .wai/catalogue travels with the copy)
     optional: false
+  - name: packPaths
+    type: list<clone_relocation>
+    description: >-
+      The legacy path entries of extensions.packs (a string entry read as a relative path, not a
+      module name) that, resolved against the source root, do not land inside a root the copy
+      carries, each rewritten relative to the destination (alias holds the entry as written)
+    optional: false
+  - name: globalTemplatesDir
+    type: string?
+    description: >-
+      The rewritten globalTemplatesDir, when the source names a relative one that, resolved against
+      the source root, does not land inside a root the copy carries; none leaves the key as it is
+    optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T01:31:06.043Z'
+updatedAt: '2026-12-12T01:39:49.873Z'

@@ -134,24 +134,6 @@ methods:
       - name: roots
         type: list<string>
     effect: write
-  - name: copyIntoStaging
-    description: >-
-      Copy a folder's .wai into a staging directory at a project-relative path (relativePath/.wai),
-      so a spec tree the archive did not carry joins the staged copy before the commit. Refuses a
-      relativePath that escapes the staging directory or already holds a .wai, writing nothing;
-      never touches the folder it copies from. Answers the number of files copied.
-    signature: 'copyIntoStaging(stagingDir: string, fromDir: string, relativePath: string): int'
-    returns: int
-    params:
-      - name: stagingDir
-        type: string
-      - name: fromDir
-        type: string
-        description: The absolute folder whose .wai is copied
-      - name: relativePath
-        type: string
-        description: Where the copy sits inside the staging directory
-    effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T01:31:09.937Z'
+updatedAt: '2026-12-12T01:40:42.062Z'

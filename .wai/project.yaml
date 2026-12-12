@@ -367,9 +367,6 @@ rules:
             at: TreeRootSource
             covers:
               - part
-          - code: UNREALIZED_METHOD
-            spec: tree_archive_adapter_impl
-            at: copyIntoStaging
 execution:
   tier: off
   overrides: {}
