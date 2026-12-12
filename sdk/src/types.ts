@@ -215,6 +215,12 @@ export interface TreeArchiveManifest {
   generatedBy?: string;
   /** ISO-8601 export timestamp. */
   generatedAt?: string;
+  /**
+   * The packed roots that are contained parts (each also listed in roots).
+   * Written only when the tree has parts, so an archive without parts is
+   * unchanged and formatVersion stays 1.
+   */
+  parts?: string[];
 }
 
 /**
@@ -228,6 +234,8 @@ export interface TreeRootSource {
   relativePath: string;
   /** Absolute path of this root's .wai/ directory. */
   waiDir: string;
+  /** True for a contained part's root (recorded in the envelope's parts); omitted or false for a project root. */
+  part?: boolean;
 }
 
 /** What a `.waitree` declares about itself, read WITHOUT extracting anything. */

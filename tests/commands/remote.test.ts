@@ -44,12 +44,15 @@ describe('wairon remote (push/pull against a live hosted instance)', () => {
 
   /** Every file under a .wai directory as sorted relative POSIX paths — the
    *  layout-agnostic way to assert a tree arrived intact (spec placement is the
-   *  workspace's business, and differs between flat and nested layouts). */
+   *  workspace's business, and differs between flat and nested layouts).
+   *  Machine-local state (.local/, the spec write lock, transactions/) never
+   *  travels, so it is left out of the comparison. */
   function specFiles(waiDir: string): string[] {
     const out: string[] = [];
     const walk = (dir: string, prefix: string): void => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
         const rel = prefix ? `${prefix}/${e.name}` : e.name;
+        if (!prefix && (e.name === '.local' || e.name === 'transactions' || e.name.startsWith('.spec-write.lock'))) continue;
         if (e.isDirectory()) walk(path.join(dir, e.name), rel);
         else out.push(rel);
       }

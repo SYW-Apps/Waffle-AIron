@@ -201,6 +201,7 @@ export function buildTreeArchive(
   // Step 1: initialize an empty archive file map and an empty packed-roots list.
   const files: PackFile[] = [];
   const packedRoots: string[] = [];
+  const parts: string[] = [];
   // Step 2: pack each supplied root.
   for (const root of roots) {
     // Step 3: read this root's .wai directory recursively into a file map.
@@ -211,6 +212,7 @@ export function buildTreeArchive(
     const prefix = treeRootPrefix(root.relativePath);
     for (const file of portable) files.push({ path: `${prefix}${file.path}`, contents: file.contents });
     packedRoots.push(normalizeRootPath(root.relativePath));
+    if (root.part === true) parts.push(normalizeRootPath(root.relativePath));
   }
   // Step 6: did the roots yield no files at all?
   if (files.length === 0) {
@@ -225,6 +227,7 @@ export function buildTreeArchive(
     waironVersion: SDK_VERSION,
     includesDerived: includeDerived === true,
   };
+  if (parts.length > 0) manifest.parts = parts;
   if (stateId !== undefined) manifest.stateId = stateId;
   // Step 9: seal integrity (entryDigests + digest + generatedBy/generatedAt).
   const sealed = treecodec.sealTreeIntegrity(

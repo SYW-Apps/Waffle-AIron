@@ -245,9 +245,17 @@ async function parse<T>(res: Response, path: string): Promise<T> {
     const t = await res.text();
     const j = t ? JSON.parse(t) : null;
     if (j && typeof j.error === 'string') message = j.error;
+    else if (j && j.code === 'COMMIT_FAILED') message = commitFailedMessage(j);
     else if (t) message = t;
   } catch {
     /* keep the default */
   }
   throw new ApiError(message, res.status);
+}
+
+/** A failed tree import's { code: COMMIT_FAILED, cause, leftovers } body, as one message naming what was left. */
+function commitFailedMessage(j: { cause?: unknown; leftovers?: unknown }): string {
+  const leftovers = Array.isArray(j.leftovers) ? j.leftovers.map(String) : [];
+  const head = `The import failed and was undone: ${String(j.cause ?? 'unknown cause')}`;
+  return leftovers.length > 0 ? `${head}. Not undone: ${leftovers.join(', ')}` : head;
 }

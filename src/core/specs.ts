@@ -778,6 +778,12 @@ export interface ChainedRootsInspection {
   roots: string[];
   /** Members that cannot be followed: the member's key, its alias and form (always `members`), its path as declared, and why. */
   skipped: { mount: string; alias: string; form: 'members'; projectPath: string; reason: ChainedRootSkipReason }[];
+  /**
+   * Project-relative POSIX folders of every contained part in walk order: a
+   * contained member holding no project content whose folder holds a .wai.
+   * Apart from roots, because a part is not a project root.
+   */
+  parts: string[];
 }
 
 /**
@@ -790,7 +796,7 @@ export interface ChainedRootsInspection {
  */
 export function inspectChainedRoots(rootDir: string = getProjectRoot()): ChainedRootsInspection {
   const root = path.resolve(rootDir);
-  const inspection: ChainedRootsInspection = { roots: [], skipped: [] };
+  const inspection: ChainedRootsInspection = { roots: [], skipped: [], parts: [] };
   const listed = new Set<string>();
 
   const walk = (projectDir: string, prefix: string, ancestors: ReadonlySet<string>, depth: number): void => {
@@ -814,9 +820,17 @@ export function inspectChainedRoots(rootDir: string = getProjectRoot()): Chained
         inspection.skipped.push({ mount: key, alias: member.alias, form: 'members', projectPath: member.path, reason });
         continue;
       }
-      // A part is its declaring project's own subsystems, not a root of its own (stage 8).
-      if (!projectContentAt(childDir)) continue;
       const dirKey = chainDirKey(childDir);
+      // A part is its declaring project's own subsystems, not a root of its own
+      // (stage 8): listed apart when its folder holds a .wai, never walked into
+      // (a part declares no members).
+      if (!projectContentAt(childDir)) {
+        if (!listed.has(dirKey) && ioFiles.exists(aiPathsAt(childDir).root())) {
+          listed.add(dirKey);
+          inspection.parts.push(path.relative(root, childDir).split(path.sep).join('/'));
+        }
+        continue;
+      }
       if (listed.has(dirKey)) continue;
       listed.add(dirKey);
       inspection.roots.push(path.relative(root, childDir).split(path.sep).join('/'));

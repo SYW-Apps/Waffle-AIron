@@ -1,20 +1,12 @@
 import * as path from 'path';
-import type { TreeExtractionResult, TreeRootSource } from '@wairon/sdk';
+import type { TreeRootSource } from '@wairon/sdk';
 import { aiPathsAt } from '../config/paths.js';
 import { getProjectRoot, pathExists } from '../utils/fs.js';
-import { loadSystemSpec, inspectChainedRoots, invalidateSpecCache } from './specs.js';
+import { loadSystemSpec, inspectChainedRoots } from './specs.js';
 import { computeStateId } from './statehash.js';
-import {
-  buildTreeArchive,
-  commitStagedTree,
-  createStagingDir,
-  discardStagingDir,
-  dropStagedApprovals,
-  extractTreeArchive,
-  hasAuthoredSpecs,
-  hasSpecTree,
-  inspectTreeArchive,
-} from './treetransfer.js';
+import { buildTreeArchive } from './treetransfer.js';
+import { CommitFailure } from './commit-failure.js';
+import { commitStagedSpecTree, discardStagedSpecTree, stageSpecTree } from './staged-tree.js';
 import type {
   SkippedTreeMount,
   TreeExportResult,
@@ -47,8 +39,8 @@ export function exportSpecTree(includeDerived?: boolean, allowPartial?: boolean)
     throw new Error('no spec tree to export at this project root');
   }
   // Step 4: inspect every chained subproject root beneath this project — the
-  // roots to pack, and the mounts that cannot be (escaping, missing, cyclic,
-  // too deep).
+  // roots to pack, the contained parts to pack with them, and the mounts that
+  // cannot be (escaping, missing, cyclic, too deep).
   const inspection = inspectChainedRoots();
   // Step 5: assemble the root set — the top project at '.' first, then each
   // chained root, every entry paired with the absolute .wai directory it
@@ -68,6 +60,12 @@ export function exportSpecTree(includeDerived?: boolean, allowPartial?: boolean)
     } else {
       skipped.push({ mount: rel, projectPath: rel, reason: 'no-spec-tree' });
     }
+  }
+  // Then each contained part, marked part: a project's parts are its own
+  // subsystems, so leaving one out would lose design. (The inspection lists
+  // only part folders that hold a .wai.)
+  for (const rel of inspection.parts) {
+    roots.push({ relativePath: rel, waiDir: aiPathsAt(path.resolve(root, rel)).root(), part: true });
   }
   // When a mount is skipped and allowPartial is not set, refuse, naming each
   // skipped mount and why, rather than pack an archive that looks complete.
@@ -91,74 +89,35 @@ export function exportSpecTree(includeDerived?: boolean, allowPartial?: boolean)
     stateId: stateId.digest,
     skipped,
   };
+  if (built.manifest.parts && built.manifest.parts.length > 0) result.parts = built.manifest.parts;
   // Step 9: return the archive and its provenance.
   return result;
 }
 
 /**
- * Import a .waitree archive into a project root: inspect before touching disk,
- * refuse an incompatible archive or an occupied destination the caller did not
- * ask to replace, extract into staging, then swap into place with a backup.
+ * Import a .waitree archive into a project root: stage it (inspect, refuse an
+ * incompatible archive or — per root — authored design the caller did not ask
+ * to replace, extract into staging), then commit it all or nothing within the
+ * process. A failed commit is undone, the staged copy discarded best effort,
+ * and the CommitFailure re-raised with its cause unchanged — the staging
+ * directory added to its leftovers when the discard could not remove it.
  */
 export function importSpecTree(archive: Uint8Array, options: TreeImportOptions): TreeImportResult {
-  // Step 1: read what the archive declares BEFORE anything touches disk.
-  const info = inspectTreeArchive(archive);
-  // Step 2: is the archive incompatible with this wairon?
-  if (!info.compatible) {
-    // Step 3: refuse an archive this wairon cannot faithfully read.
-    throw new Error('incompatible .waitree archive (format or minimum wairon version)');
-  }
-  // Step 4: resolve the destination project root.
-  const destDir = path.resolve(options.destDir ?? getProjectRoot());
-  // Step 5: does the destination already hold a spec tree? (Drives the BACKUP:
-  // whatever is there is preserved, bootstrap or not.)
-  const occupied = hasSpecTree(destDir);
-  // Step 6: does it hold authored design? (Drives the REFUSAL: a freshly
-  // provisioned project carries only an empty L0 spec, which is not a design.)
-  const authored = hasAuthoredSpecs(destDir);
-  // Step 7: is authored design present that the caller did not ask to replace?
-  if (authored && options.replaceExisting !== true) {
-    // Step 8: refuse to overwrite an existing design silently.
-    throw new Error(
-      'the destination already holds an authored spec tree; pass replaceExisting to move it aside and import over it',
-    );
-  }
-  // Step 8 (stage): allocate a staging directory beside the destination.
-  const stagingDir = createStagingDir(destDir);
-  let extraction: TreeExtractionResult;
-  // Step 9: extract into staging. A rejected, corrupt, or oversized archive
-  // fails HERE, leaving the destination untouched.
+  // Step 1: stage the archive; a refusal or failed extraction leaves the destination untouched.
+  const staged = stageSpecTree(archive, options);
+  // Step 2: a failed commit leaves the staged copy to discard.
   try {
-    // Step 10: extract the archive into the staging directory.
-    extraction = extractTreeArchive(archive, stagingDir, options.refuseExecutableEntries);
-  } catch (err) {
-    // Step 17 (cleanupAndRethrow): discard staging, then re-raise — a failed
-    // import leaves neither a half-written tree nor litter.
-    discardStagingDir(stagingDir);
-    // Step 18: re-raise the extraction failure to the caller.
-    throw err;
+    // Step 3: commit the staged tree, all or nothing within the process.
+    const result = commitStagedSpecTree(staged);
+    // Step 4: return what was written and where the backup went.
+    return result;
+  } catch (failure) {
+    // Step 5 (discardStaged): discard the staged tree, best effort.
+    const gone = discardStagedSpecTree(staged);
+    // Step 6: re-raise, naming a staging directory the discard could not remove.
+    if (!gone && failure instanceof CommitFailure) {
+      throw new CommitFailure(failure.cause, [...failure.leftovers, staged.stagingDir]);
+    }
+    throw failure;
   }
-  // Step 11: an importer who may not approve the destination carries in no
-  // approval: the staged roots' records are left out before anything moves.
-  const approvalsDropped = options.dropApprovals === true ? dropStagedApprovals(stagingDir, extraction.roots) : [];
-  // Step 12: swap the staged tree into place, moving any previous tree aside.
-  const backupPath = commitStagedTree(stagingDir, destDir, extraction.roots, occupied);
-  // Step 13: remove the now-empty staging directory (best effort).
-  discardStagingDir(stagingDir);
-  // Step 14: drop the spec repository's cached index — this tree arrived as a
-  // directory swap, bypassing every save path the cache observes.
-  invalidateSpecCache();
-  // Step 15: assemble the import result.
-  const result: TreeImportResult = {
-    destDir,
-    projectName: extraction.manifest.projectName,
-    roots: extraction.roots,
-    fileCount: extraction.writtenPaths.length,
-    replaced: occupied,
-  };
-  if (backupPath) result.backupPath = backupPath;
-  if (extraction.manifest.stateId) result.stateId = extraction.manifest.stateId;
-  if (approvalsDropped.length > 0) result.approvalsDropped = approvalsDropped;
-  // Step 16: return what was written and where the backup went.
-  return result;
 }

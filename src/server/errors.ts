@@ -50,3 +50,17 @@ export class ProviderGrantRefused extends Error {
     this.name = 'ProviderGrantRefused';
   }
 }
+
+/**
+ * The structured content of a staged-tree commit failure — { code:
+ * COMMIT_FAILED, cause, leftovers } — or undefined for any other error.
+ * Matched by name, as the web plane matches LockRefusedError, so a plane
+ * takes no edge onto the core's tree transfer.
+ */
+export function commitFailureContent(err: unknown): Record<string, unknown> | undefined {
+  if (!(err instanceof Error) || err.name !== 'CommitFailure') return undefined;
+  const failure = err as Error & { cause?: unknown; leftovers?: unknown };
+  const cause = failure.cause instanceof Error ? failure.cause.message : String(failure.cause ?? err.message);
+  const leftovers = Array.isArray(failure.leftovers) ? failure.leftovers.map(String) : [];
+  return { code: 'COMMIT_FAILED', cause, leftovers };
+}

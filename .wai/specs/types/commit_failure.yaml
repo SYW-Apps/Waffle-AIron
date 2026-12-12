@@ -19,6 +19,6 @@ fields:
     optional: false
 methods: []
 componentClass: tree_archive_adapter
-sourcePath: src/core/staged-tree.ts
+sourcePath: src/core/commit-failure.ts
 createdAt: '2026-12-12T02:24:19.015Z'
-updatedAt: '2026-12-12T02:24:19.426Z'
+updatedAt: '2026-12-12T11:59:14.207Z'
