@@ -1054,7 +1054,8 @@ methods:
       what was dropped, what was rewritten and the clone's findings as its to-do list; the findings
       never fail the command, which exits 0 once the clone is made. A refusal (no project here, a
       destination holding authored design, an id outside the grammar or the source's own, a part
-      that cannot be copied, an unknown depth) writes nothing and exits 1.
+      that cannot be copied, an unknown depth) writes nothing in the source or the destination and
+      exits 1. Reading the source, as every command does, may fill the shared git cache.
     signature: 'runClone(destination: string, options: clone_command_options): async void'
     returns: async void
     params:
@@ -1065,4 +1066,4 @@ methods:
         type: clone_command_options
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T13:05:11.081Z'
+updatedAt: '2026-12-12T13:14:44.855Z'

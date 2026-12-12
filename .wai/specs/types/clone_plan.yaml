@@ -4,7 +4,8 @@ name: ClonePlan
 description: >-
   What a clone does, derived from the source before anything is staged: the configuration write, the
   implementations it drops, the contained project members it leaves out of the copy, and whether
-  code linkage is dropped. The same plan is what --report prints, and deriving it writes nothing.
+  code linkage is dropped. The same plan is what --report prints; deriving it is pure and writes
+  nothing (preparing its inputs writes nothing in the source or the destination).
 fields:
   - name: config
     type: clone_config_change
@@ -72,4 +73,4 @@ methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T13:09:44.183Z'
+updatedAt: '2026-12-12T13:14:29.125Z'

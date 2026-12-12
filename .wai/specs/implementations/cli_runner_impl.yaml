@@ -4836,7 +4836,8 @@ methods:
       - stepNumber: 5
         description: >-
           Clone this project into the destination, or under --report derive the plan alone. A
-          refusal raises a WaironError the portal prints, exiting 1, with nothing written
+          refusal raises a WaironError the portal prints, exiting 1, with nothing written in the
+          source or the destination
         type: call
         targetComponent: cli_core_adapter
         targetMethod: cloneProject
@@ -4980,4 +4981,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T13:05:03.387Z'
+updatedAt: '2026-12-12T13:14:38.049Z'
