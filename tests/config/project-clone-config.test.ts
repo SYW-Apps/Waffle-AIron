@@ -96,6 +96,21 @@ describe('recordClone', () => {
     expect(doc.extensions.packs).toEqual(['../src/packs/x.yaml', 'some-module']);
   });
 
+  it('drops ref and dir from a git part relocated to a contained path, and keeps them on a git location', () => {
+    const git = SOURCE.replace(
+      'billing:\n    source: ../sib-part\n    description: the billing part',
+      'billing:\n    source: git@host:acme/billing.git#abc123\n    ref: main\n    dir: sub\n    description: the billing part',
+    );
+    expect(git).not.toBe(SOURCE);
+    const dir = project(git);
+    projectConfigRepositoryAt(dir).recordClone(change({ members: [{ alias: 'billing', from: 'git@host:acme/billing.git#abc123', to: 'billing' }] }));
+    expect(YAML.parse(fs.readFileSync(path.join(dir, '.wai', 'project.yaml'), 'utf8')).members.billing).toEqual({ source: 'billing', description: 'the billing part' });
+    const kept = project(git);
+    projectConfigRepositoryAt(kept).recordClone(change({ members: [{ alias: 'billing', from: 'git@host:acme/billing.git#abc123', to: 'git@host:acme/billing.git#def456' }] }));
+    expect(YAML.parse(fs.readFileSync(path.join(kept, '.wai', 'project.yaml'), 'utf8')).members.billing)
+      .toEqual({ source: 'git@host:acme/billing.git#def456', ref: 'main', dir: 'sub', description: 'the billing part' });
+  });
+
   it('refuses a bad id, an undeclared alias and an unheld pack entry, writing nothing', () => {
     const dir = project(SOURCE);
     const before = fs.readFileSync(path.join(dir, '.wai', 'project.yaml'), 'utf8');

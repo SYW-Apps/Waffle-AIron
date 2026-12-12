@@ -87,7 +87,10 @@ function authorEngine(subsystem: string, id: string): void {
   const impl = {
     id: `${id}_impl`, name: `${id} impl`, description: 'the realization', contract: `i${id}`, sourcePath: `src/${id}.ts`, status: 'complete', createdAt: now, updatedAt: now,
     methods: [{ name: 'run', intent: 'runs once', narrative: [], symbol: 'runIt', sourcePath: `src/${id}-run.ts` }],
-    lint: { allow: [{ code: 'UNUSED_COMPONENT', reason: 'a fixture', evidence: ['measured against the source'] }] },
+    lint: { allow: [
+      { code: 'UNUSED_COMPONENT', reason: 'a fixture', evidence: ['measured against the source'] },
+      { code: 'UNREALIZED_METHOD', at: 'run', reason: 'a code fixture', evidence: ['measured against the source'] },
+    ] },
   } as unknown as ImplementationSpec;
   saveSpec('implementation', impl);
 }
@@ -141,8 +144,9 @@ describe('copyInto — a family clone', () => {
   it('clones the project with its part copied in and its project member referenced, records clonedFrom and drops linkage', () => {
     const { src, parent } = family();
     const dest = path.join(parent, 'clone');
-    const report = copyInto(dest, { id: 'cloned' });
+    const report = copyInto(dest, { id: 'cloned', codeFindingCodes: new Set(['UNREALIZED_METHOD']) });
     expect(report.dryRun).toBe(false);
+    expect([...report.plan.droppedAllowCodes]).toEqual(['UNREALIZED_METHOD']);
     expect(report.roots).toEqual(['.', 'billing']);
     expect(report.plan.leftOutRoots).toEqual(['members/inner']);
     // The configuration is the clone's own.
@@ -165,6 +169,8 @@ describe('copyInto — a family clone', () => {
     expect(impl.sourcePath).toBeUndefined();
     expect(impl.methods[0].symbol).toBeUndefined();
     expect(impl.methods[0].sourcePath).toBeUndefined();
+    // The allow of a code finding goes with the linkage; the design-code allow stays, without evidence.
+    expect(impl.lint?.allow?.map((a) => a.code)).toEqual(['UNUSED_COMPONENT']);
     expect(impl.lint?.allow?.[0].evidence).toBeUndefined();
     expect(impl.lint?.allow?.[0].reason).toBe('a fixture');
     // The source is untouched.
@@ -176,12 +182,15 @@ describe('copyInto — a family clone', () => {
   it('keeps linkage and the debt register with keepLinkage', () => {
     const { parent } = family();
     const dest = path.join(parent, 'clone');
-    copyInto(dest, { id: 'cloned', keepLinkage: true });
+    const report = copyInto(dest, { id: 'cloned', keepLinkage: true, codeFindingCodes: new Set(['UNREALIZED_METHOD']) });
+    expect(report.plan.droppedAllowCodes.size).toBe(0);
     expect(readYaml(path.join(dest, '.wai', 'project.yaml')).rules.conformance.carried).toHaveLength(1);
     bind(dest);
     const impl = loadImplementationSpecs().find((i) => i.id === 'engine_impl')!;
     expect(impl.sourcePath).toBe('src/engine.ts');
-    expect(impl.lint?.allow?.[0].evidence).toEqual(['measured against the source']);
+    // Every allow kept, each with its evidence.
+    expect(impl.lint?.allow?.map((a) => a.code)).toEqual(['UNUSED_COMPONENT', 'UNREALIZED_METHOD']);
+    expect(impl.lint?.allow?.every((a) => a.evidence?.[0] === 'measured against the source')).toBe(true);
   });
 
   it('cuts at depth interfaces: no implementations, rules.designDepth interfaces, and the clone validates', () => {

@@ -296,28 +296,6 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
-      - kind: owed
-        why: "Clone phase 1 follow-up: the design drops allows of code findings with the linkage and reads
-          the rule set through the CLI validator adapter; the code follows this lock."
-        findings:
-          - code: UNREALIZED_METHOD
-            spec: cli_validator_adapter_impl
-            at: listRules
-          - code: CALL_STEP_UNREALIZED
-            spec: cli_runner_impl
-            at: runClone
-            covers:
-              - 4:cli_validator_adapter.listRules
-          - code: UNREALIZED_TYPE_FIELD
-            spec: clone_plan
-            at: ClonePlan
-            covers:
-              - droppedAllowCodes
-          - code: UNREALIZED_TYPE_FIELD
-            spec: clone_request
-            at: CloneRequest
-            covers:
-              - codeFindingCodes
 execution:
   tier: off
   overrides: {}

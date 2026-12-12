@@ -31,10 +31,16 @@ export interface CloneRequest {
   id: string;
   /** How much of the design the clone keeps; omitted, implementations. */
   depth?: CloneDepth;
-  /** Keep every spec's code linkage and every allow's evidence. */
+  /** Keep every spec's code linkage, every allow's evidence and the allows of code findings. */
   keepLinkage?: boolean;
-  /** Answer the plan and write nothing anywhere. */
+  /** Answer the plan and write nothing in the source or the destination. */
   dryRun?: boolean;
+  /**
+   * The issue codes of the active rules that judge code, given by the caller
+   * from its rule set (the clone's core reads no rules of its own). Read only
+   * when linkage is dropped; omitted, no allow is dropped for its code.
+   */
+  codeFindingCodes?: Set<string> | null;
 }
 
 /** clone_source — the facts about the source and where the clone goes, gathered before the plan. */
@@ -104,6 +110,8 @@ export interface ClonePlan {
   copiedParts: ClonePartCopy[];
   createsDestination: boolean;
   subsystemDepths: Record<string, DesignDepth>;
+  /** The issue codes whose lint allows every kept spec loses: the request's codeFindingCodes when linkage is dropped, else empty. */
+  droppedAllowCodes: Set<string>;
 }
 
 /** clone_report — what a clone did, or under dryRun would do. */
@@ -188,7 +196,7 @@ export function derive(
     // Step 17: refuse, naming each such location and its field.
     throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')} cannot be expressed relative to ${source.destination} (another drive or root), and an absolute location is a problem in the clone.`);
   }
-  // Step 18: assemble the configuration write.
+  // Step 18: assemble the configuration write, and the allow codes that go with the linkage.
   const change: CloneConfigChange = {
     id: request.id,
     clonedFrom: { project: source.projectId, stateId: source.stateId, at: source.at },
@@ -209,6 +217,7 @@ export function derive(
     copiedParts,
     createsDestination: !source.destinationExists,
     subsystemDepths: depths.subsystemDepths,
+    droppedAllowCodes: dropLinkage ? new Set(request.codeFindingCodes ?? []) : new Set<string>(),
   };
 }
 

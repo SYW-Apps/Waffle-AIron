@@ -182,4 +182,11 @@ describe('derive — members, parts and relocations', () => {
     expect(kept.config.dropCarriedDebt).toBe(false);
     expect(kept.createsDestination).toBe(false);
   });
+
+  it('drops the allow codes of code findings only when linkage is dropped', () => {
+    const codes = new Set(['UNREALIZED_METHOD', 'METHOD_SOURCE_PATH_MISSING']);
+    expect([...plan({ codeFindingCodes: codes }).droppedAllowCodes].sort()).toEqual(['METHOD_SOURCE_PATH_MISSING', 'UNREALIZED_METHOD']);
+    expect(plan({ codeFindingCodes: codes, keepLinkage: true }).droppedAllowCodes.size).toBe(0);
+    expect(plan().droppedAllowCodes.size).toBe(0);
+  });
 });

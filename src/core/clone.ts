@@ -335,17 +335,43 @@ function stagedFileOf(spec: StagedSpec): string {
   }
 }
 
-/** Step 14: a staged spec's clone form: its L1 depth, and without its linkage when the plan drops it. */
+/**
+ * Step 14: a staged spec's clone form: its L1 depth, and when the plan drops
+ * linkage, without its linkage and without every allow whose code
+ * plan.droppedAllowCodes names.
+ */
 function cloneFormOf(spec: StagedSpec, plan: ClonePlan): StagedSpec {
+  const codes = plan.droppedAllowCodes;
   switch (spec.kind) {
     case 'subsystem': {
       const depth = Object.prototype.hasOwnProperty.call(plan.subsystemDepths, spec.value.id) ? plan.subsystemDepths[spec.value.id] : undefined;
       const pinned = depth !== undefined ? { ...spec.value, designDepth: depth } : spec.value;
-      return { kind: 'subsystem', value: plan.dropLinkage ? subsystemWithoutLinkage(pinned) : pinned };
+      return { kind: 'subsystem', value: plan.dropLinkage ? withoutAllowsOf(subsystemWithoutLinkage(pinned), codes) : pinned };
     }
-    case 'component': return plan.dropLinkage ? { kind: 'component', value: componentWithoutLinkage(spec.value) } : spec;
-    case 'interface': return plan.dropLinkage ? { kind: 'interface', value: interfaceWithoutLinkage(spec.value) } : spec;
-    case 'implementation': return plan.dropLinkage ? { kind: 'implementation', value: implementationWithoutLinkage(spec.value) } : spec;
-    case 'type': return plan.dropLinkage ? { kind: 'type', value: typeWithoutLinkage(spec.value) } : spec;
+    case 'component': return plan.dropLinkage ? { kind: 'component', value: withoutAllowsOf(componentWithoutLinkage(spec.value), codes) } : spec;
+    case 'interface': return plan.dropLinkage ? { kind: 'interface', value: withoutAllowsOf(interfaceWithoutLinkage(spec.value), codes) } : spec;
+    case 'implementation': return plan.dropLinkage ? { kind: 'implementation', value: withoutAllowsOf(implementationWithoutLinkage(spec.value), codes) } : spec;
+    case 'type': return plan.dropLinkage ? { kind: 'type', value: withoutAllowsOf(typeWithoutLinkage(spec.value), codes) } : spec;
   }
+}
+
+/**
+ * Step 14: a spec without every lint allow whose code the set names. Allows of
+ * other codes stay; a spec left with no allow and nothing else in its lint
+ * block loses the block. Anything malformed passes through.
+ */
+function withoutAllowsOf<T>(spec: T, codes: ReadonlySet<string>): T {
+  if (codes.size === 0) return spec;
+  const lint = (spec as { lint?: unknown }).lint;
+  if (!lint || typeof lint !== 'object' || Array.isArray(lint)) return spec;
+  const allow = (lint as { allow?: unknown }).allow;
+  if (!Array.isArray(allow)) return spec;
+  const kept = allow.filter((entry) => !(entry && typeof entry === 'object' && codes.has((entry as { code?: unknown }).code as string)));
+  if (kept.length === allow.length) return spec;
+  const rest = { ...(lint as Record<string, unknown>), allow: kept };
+  if (kept.length === 0 && Object.keys(rest).length === 1) {
+    const { lint: _dropped, ...withoutLint } = spec as Record<string, unknown>;
+    return withoutLint as T;
+  }
+  return { ...spec, lint: rest };
 }

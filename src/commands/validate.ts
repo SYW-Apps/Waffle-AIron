@@ -13,7 +13,7 @@ import { isCiDraftWaivable as waivable, missingTreeSentence } from '../models/lo
 import { WAIRON_VERSION } from '../config/defaults.js';
 import {
   validateRegistry as registryRules, validateProjectConfig as configRules, validateAsComplete, validateProject as ownersGate, validateFamily as familyRun, computeApprovalId, familyApprovals, familyRelations,
-  adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive,
+  adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive, listRules as activeRules,
   type ValidationIssue, type ValidationResult, type ValidationOptions,
 } from '../core/validation.js';
 
@@ -52,6 +52,15 @@ export { validateAsComplete, computeApprovalId, familyApprovals };
 // cli_validator_adapter.familyRelations — the bound family's relation health,
 // for `wairon diagram` to colour the canvas's consumption edges.
 export { familyRelations };
+
+/**
+ * cli_validator_adapter.listRules — the active rule set (built-ins plus loaded
+ * pack rules), forwarded to the validator portal: `wairon clone` reads which
+ * codes the rules that judge code report.
+ */
+export function listRules(): ReturnType<typeof activeRules> {
+  return activeRules();
+}
 
 /** cli_validator_adapter.validateProject — the owner's gate, forwarded to the validator portal. */
 export function validateProject(options?: ValidationOptions, projectType?: string): ValidationResult {

@@ -2,7 +2,7 @@ import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import { cloneProject, loadProjectConfig } from './adapters/core.js';
-import { validateProject } from './validate.js';
+import { listRules, validateProject } from './validate.js';
 import type { ClonePlan, CloneReport, CloneRequest } from '../core/index.js';
 import type { ValidationIssue } from '../core/validation.js';
 
@@ -17,7 +17,7 @@ export interface CloneCommandOptions {
   id: string;
   /** --depth <depth>: interfaces or implementations (default implementations). */
   depth?: string;
-  /** --keep-linkage: keep code linkage and allow evidence. */
+  /** --keep-linkage: keep code linkage, allow evidence and the allows of code findings. */
   keepLinkage?: boolean;
   /** --report: print the plan and write nothing. */
   report?: boolean;
@@ -39,27 +39,30 @@ export async function runClone(destination: string, options: CloneCommandOptions
     // Step 3: refuse, naming the two depths, before anything is read.
     throw new WaironError(`Unknown depth "${depth}": --depth takes interfaces or implementations.`);
   }
+  // Step 4: the codes of every rule that judges code, whose allows go with the linkage.
+  const codeFindingCodes = new Set(listRules().filter((rule) => rule.judges === 'code').flatMap((rule) => rule.codes.map((c) => c.code)));
   const request: CloneRequest = {
     id: options.id,
     depth: depth as CloneRequest['depth'],
     keepLinkage: options.keepLinkage === true,
     dryRun: options.report === true,
+    codeFindingCodes,
   };
-  // Step 4: clone this project, or under --report derive the plan alone.
+  // Step 5: clone this project, or under --report derive the plan alone.
   const report = cloneProject(destination, request);
-  // Step 5: was only the plan asked for?
+  // Step 6: was only the plan asked for?
   if (options.report === true) {
-    // Step 6: print the plan.
+    // Step 7: print the plan.
     printPlan(report);
-    // Step 7: done; nothing was written.
+    // Step 8: done; nothing was written in the source or the destination.
     return;
   }
-  // Steps 8-9: validate the new project with the owner's gate, bound to the destination.
+  // Steps 9-10: validate the new project with the owner's gate, bound to the destination.
   const issues = runWithProjectRoot(report.destination, () => validateProject(cloneGateOptions()).issues);
-  // Step 10: print what the clone did, then its findings as the to-do list.
+  // Step 11: print what the clone did, then its findings as the to-do list.
   printClone(report);
   printFindings(issues);
-  // Step 11: done.
+  // Step 12: done.
 }
 
 /** The owner's gate over the bound clone, under its own rules and type. */
@@ -80,7 +83,13 @@ function planLines(plan: ClonePlan): string[] {
   }
   lines.push(plan.dropLinkage
     ? 'code linkage, allow evidence and the debt register: dropped (no file they name exists in the clone)'
-    : 'code linkage and allow evidence: kept (--keep-linkage); the debt register stays');
+    : 'code linkage, allow evidence and the allows of code findings: kept (--keep-linkage); the debt register stays');
+  if (plan.dropLinkage) {
+    const codes = [...plan.droppedAllowCodes].sort();
+    lines.push(codes.length > 0
+      ? `allows of code findings: dropped (${codes.length} code${codes.length === 1 ? '' : 's'} judged on code: ${codes.join(', ')})`
+      : 'allows of code findings: none named, every allow travels');
+  }
   for (const root of plan.leftOutRoots) lines.push(`project member left out (referenced from the source): ${root}`);
   for (const part of plan.copiedParts) lines.push(`part copied in: ${part.alias} from ${part.from} to ${part.to}/`);
   const relocations: [string, { alias: string; from: string; to: string }[]][] = [
@@ -95,13 +104,13 @@ function planLines(plan: ClonePlan): string[] {
   return lines;
 }
 
-/** Step 6: the plan, written nothing. */
+/** Step 7: the plan, written nothing. */
 function printPlan(report: CloneReport): void {
-  logger.header(`Clone plan for ${report.destination} (--report: nothing was written)`);
+  logger.header(`Clone plan for ${report.destination} (--report: nothing was written in the source or the destination)`);
   for (const line of planLines(report.plan)) logger.info(line);
 }
 
-/** Step 10: what the clone did. */
+/** Step 11: what the clone did. */
 function printClone(report: CloneReport): void {
   logger.success(`Cloned into ${report.destination}: a new project, never approved — its first approval is yours.`);
   for (const line of planLines(report.plan)) logger.info(line);
@@ -110,7 +119,7 @@ function printClone(report: CloneReport): void {
   if (report.backupPath) logger.info(`an unauthored tree the destination held was set aside in ${report.backupPath}`);
 }
 
-/** Step 10: the clone's findings, grouped by code, as its to-do list; they never change the exit code. */
+/** Step 11: the clone's findings, grouped by code, as its to-do list; they never change the exit code. */
 function printFindings(issues: ValidationIssue[]): void {
   const counted = issues.filter((issue) => issue.severity !== 'notice');
   if (counted.length === 0) {
