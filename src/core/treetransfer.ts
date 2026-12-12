@@ -10,7 +10,6 @@ import type {
 } from '@wairon/sdk';
 import { aiPathsAt } from '../config/paths.js';
 import { pathExists, listFilesRecursive } from '../utils/fs.js';
-import { forgetSpecDocumentsUnder } from './spec-files.js';
 import type { ChainedRootSkipReason } from './specs.js';
 import { CommitFailure } from './commit-failure.js';
 
@@ -286,8 +285,6 @@ export function dropStagedPartInputs(stagingDir: string, relativePath: string): 
 
 /** Remove a staging directory and everything under it; never throws. Answers whether it is gone. */
 export function discardStagingDir(stagingDir: string): boolean {
-  // The parses kept of its documents go with it, removed or not: nothing reads them again.
-  forgetSpecDocumentsUnder(stagingDir);
   try {
     // Step 1: remove it and everything under it.
     files.remove(stagingDir);
