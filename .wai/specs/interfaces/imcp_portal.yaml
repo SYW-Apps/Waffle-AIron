@@ -1460,8 +1460,9 @@ methods:
   - name: searchSpecs
     description: >-
       Tool (scope: tree, a read): find design elements from whatever the agent holds (an id or part
-      of one, a name, a method, a type, an endpoint, a code file or symbol), ranked by evidence,
-      each with its place, approval, realization and the component whose brief covers it.
+      of one, a name, a method, a type, an endpoint, a code file or symbol, or a phrase the design's
+      prose uses: a setting name, a header, a message text), ranked by evidence, each with its
+      place, approval, realization and the component whose brief covers it.
     signatureFrom: mcp_lookup_orchestrator.search
     endpoint:
       transport: JSONRPC
@@ -1665,13 +1666,18 @@ methods:
     description: >-
       Tool: add or replace one entry of the project's catalogue of external systems — something the
       design reaches but does not build (a library, a service, a partner's system, a program it
-      runs): its id (the name a reach declares), name, kind (library | api | partner | tool), docs
-      link, matches (the distinctive tokens the leakage checks police; the id when omitted),
-      packages (the package names its code is imported by) and versions (each a label with an
-      optional status and docs link; when any is listed, a reach names one, `postnl@v5`). Never the
-      project's own code: an id naming one of its subsystems, members or externals is refused. The
-      catalogue is outside every approval, so nothing re-opens. The answer is the receipt: added,
-      updated or unchanged, the file, and the implementations that reach the entry.
+      runs, a runtime library the whole codebase uses): its id (the name a reach declares), name,
+      kind (library | api | partner | tool | runtime; a runtime entry is never policed and any
+      component may reach it), docs link, matches (the distinctive tokens the leakage checks police,
+      matched as whole words; the id when omitted), packages (the package names its code is imported
+      by) and versions (each a label with an optional status and docs link; when any is listed, a
+      reach names one, `postnl@v5`). Never the project's own code: an id naming one of its
+      subsystems, members or externals is refused. The answer is the receipt: added, updated or
+      unchanged, the file, and the implementations that reach the entry. For an entry of the
+      project's own catalogue that an implementation reaches, a change of its tokens (a non-runtime
+      entry's: a runtime entry polices none), or of its kind to or from runtime, re-opens the
+      approval, since they decide which design findings are raised; its name, docs, versions and
+      packages never do, and neither does an entry nothing reaches or a shared catalogue.
     signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
     returns: external_system_change
     params:
@@ -1746,4 +1752,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T18:08:00.888Z'
+updatedAt: '2026-12-12T20:10:38.913Z'

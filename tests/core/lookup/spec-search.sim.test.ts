@@ -83,7 +83,43 @@ describe('sim: spec_search.find', () => {
     expect(snapshot.codeFingerprint).toMatch(/^[0-9a-f]{16,}$/);
     expect(Number.isNaN(Date.parse(snapshot.builtAt))).toBe(false);
     expect(snapshot.searched.join(' ')).toContain('source files walked');
+    expect(snapshot.searched.join(' ')).toContain('prose');
     expect(snapshot.notSearched.join(' ')).toContain('prose outside the repository');
+  });
+
+  it('finds a setting name in a step description at text evidence, naming the step', () => {
+    fixture.addComponent({ id: 'courier', subsystem: 'shop', methods: [{ name: 'dispatch', step: 'Wait for the request timeout (rules.courier.requestTimeout) before giving up' }], sourcePath: 'src/courier.ts' });
+    const bySetting = find('rules.courier.requestTimeout').matches.find((m) => m.id === 'courier.dispatch');
+    expect(bySetting).toMatchObject({ kind: 'method', evidence: 'text', matchedOn: 'prose step 1', briefId: 'courier' });
+    expect(find('Request Timeout').matches.find((m) => m.id === 'courier.dispatch')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
+  });
+
+  it('matches prose on whole words only: timeout never finds timeouts or timeoutMs', () => {
+    fixture.addComponent({ id: 'poller', subsystem: 'shop', methods: [{ name: 'poll', step: 'Retry until the timeouts pass, reading timeoutMs from the settings' }], sourcePath: 'src/poller.ts' });
+    expect(find('timeout').matches.some((m) => m.id === 'poller.poll')).toBe(false);
+    expect(find('timeouts').matches.find((m) => m.id === 'poller.poll')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
+    expect(find('timeoutMs').matches.find((m) => m.id === 'poller.poll')).toMatchObject({ evidence: 'text' });
+  });
+
+  it('ranks a match on part of a name above a prose match of the same evidence', () => {
+    fixture.addComponent({ id: 'fulfilment', subsystem: 'shop', methods: [{ name: 'ship' }], sourcePath: 'src/fulfilment.ts' });
+    fixture.addComponent({ id: 'packer', subsystem: 'shop', methods: [{ name: 'pack', step: 'Fulfil the order from the shelf' }], sourcePath: 'src/packer.ts' });
+    const ids = find('fulfil', 50).matches.map((m) => m.id);
+    expect(ids).toContain('packer.pack');
+    expect(ids.indexOf('fulfilment')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('fulfilment')).toBeLessThan(ids.indexOf('packer.pack'));
+  });
+
+  it('matches prose only for a query of 3 or more letters or digits', () => {
+    fixture.addComponent({ id: 'relay', subsystem: 'shop', methods: [{ name: 'hand', step: 'Hand it to the queue' }], sourcePath: 'src/relay.ts' });
+    const prose = (q: string) => find(q, 100).matches.filter((m) => m.id === 'relay.hand' && m.matchedOn.startsWith('prose'));
+    expect(prose('to')).toEqual([]);
+    expect(prose('queue')).toHaveLength(1);
+  });
+
+  it('compares prose NFC-normalized: a composed query finds a decomposed spelling', () => {
+    fixture.addComponent({ id: 'menu', subsystem: 'shop', methods: [{ name: 'serve', step: 'Serve the café menu' }], sourcePath: 'src/menu.ts' });
+    expect(find('café').matches.find((m) => m.id === 'menu.serve')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
   });
 
   it('answers no matches for nothing', () => {

@@ -504,48 +504,52 @@ methods:
       exactly with an import's package name. A package of the built-in table or of a loaded pack
       whose system NO implementation of the project reaches is reported too, since the design never
       says where that system lives: declare the reach on the data-layer component that owns the
-      vendor call, with its catalogue entry. Only exact-grade analyzed files participate; chained
-      subprojects validate standalone. Python files are judged for UNDECLARED_DEPENDENCY too, from
-      the imports the analyzer's signature reader read (source_file_facts.reads): `from .sibling
-      import X`, `from ..pkg.mod import X`, `import pkg.mod` and `from . import sibling`, resolved
-      from the importing file's package or any folder above it to a module or a package's
-      `__init__.py` — a Python import resolves only to a Python module, so the two languages' graphs
-      never cross. A declared edge between two components realized in Python is judged for
-      realization on that graph: an import between any file of the source and any file of the target
-      realizes it — an import of a package's `__init__.py` that no component realizes reaching every
-      file in that package's folder — and so does a call one of the source's files makes, through a
-      field or a name, of a method the target's contract declares (its code name: the verb in
-      snake_case, or the method's symbol), which is all a collaborator injected through a Protocol
-      writes down; an edge between a component read in one language and one read in the other is not
-      judged. And a declared edge whose target's own code drifted from its contract's signature
-      (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM,
-      UNREALIZED_PARAM) is not reported as UNREALIZED_DEPENDENCY: a port typed after the contract no
-      longer matches the class, so the edge only looks stale — the drift's consequence, held under
-      that one finding and judged again once it is fixed. The one reverse import a declared edge
-      justifies is a MOUNT: a Portal or Observer that depends on a component of its own subsystem
-      without calling it — no narrative call or dispatch step, declared call or dispatch-table
-      binding of the Portal names it — whose file imports the Portal's to dispatch inward (a server
-      mounting its Portals). A component the Portal calls is its downstream collaborator, so that
-      component importing the Portal back runs against the declared edge — an import cycle,
-      UNDECLARED_DEPENDENCY on the importer, the finding naming the edge it inverts — and such a
-      reverse import realizes no edge of a Portal that calls. An abstraction's interface file stands
-      for it, and a chain of abstractions is read transitively through ctx.abstractionsOf and
-      ctx.implementersOf: a call or edge through the declared interface type of an abstraction the
-      caller depends on that lands on the class of any transitive implementer, abstract or concrete,
-      is justified by the caller's dependsOn on that abstraction, never UNDECLARED_DEPENDENCY on the
-      implementer, and the caller's import of that interface file, type-only included, realizes its
-      dependsOn on the abstraction. Only a landing made through the interface type is justified: a
-      direct import of an implementer's file, or a direct call on an implementer's class, is judged
-      as any other edge and is not excused by the abstraction, and a direct call on an implementer's
-      class never realizes a dependsOn on the abstraction: only the import of the interface file, or
-      a call made through the interface type that the checker lands in a file of a transitive
-      implementer, does. An implementer's own file is held to no such rule towards its abstractions:
-      a local implements entry is itself the declared relation, so a runtime import, re-export or
-      call from an implementer's file to the file of any abstraction it implements, at any depth of
-      the chain (a plain import beside `implements`, an `extends` of an abstract class declaring the
-      abstraction, a Python base class imported from the abstraction's module), is justified and
-      never UNDECLARED_DEPENDENCY. The reverse is not: an abstraction's file importing an
-      implementer's is judged as any other edge.
+      vendor call, with its catalogue entry. A system the project's catalogue holds as a runtime
+      entry (external_system_kind runtime) is policed nowhere, reached or not: a built-in row is
+      that entry's when the entry's id or name names the row, exactly as external_system.packages
+      links them, and a pack's contribution when the pack lists it under the entry's id; where a
+      non-runtime entry the project reaches claims the same row, that entry's home stands. Only
+      exact-grade analyzed files participate; chained subprojects validate standalone. Python files
+      are judged for UNDECLARED_DEPENDENCY too, from the imports the analyzer's signature reader
+      read (source_file_facts.reads): `from .sibling import X`, `from ..pkg.mod import X`, `import
+      pkg.mod` and `from . import sibling`, resolved from the importing file's package or any folder
+      above it to a module or a package's `__init__.py` — a Python import resolves only to a Python
+      module, so the two languages' graphs never cross. A declared edge between two components
+      realized in Python is judged for realization on that graph: an import between any file of the
+      source and any file of the target realizes it — an import of a package's `__init__.py` that no
+      component realizes reaching every file in that package's folder — and so does a call one of
+      the source's files makes, through a field or a name, of a method the target's contract
+      declares (its code name: the verb in snake_case, or the method's symbol), which is all a
+      collaborator injected through a Protocol writes down; an edge between a component read in one
+      language and one read in the other is not judged. And a declared edge whose target's own code
+      drifted from its contract's signature (RETURN_TYPE_MISMATCH, or a parameter's:
+      PARAM_TYPE_MISMATCH, UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as
+      UNREALIZED_DEPENDENCY: a port typed after the contract no longer matches the class, so the
+      edge only looks stale — the drift's consequence, held under that one finding and judged again
+      once it is fixed. The one reverse import a declared edge justifies is a MOUNT: a Portal or
+      Observer that depends on a component of its own subsystem without calling it — no narrative
+      call or dispatch step, declared call or dispatch-table binding of the Portal names it — whose
+      file imports the Portal's to dispatch inward (a server mounting its Portals). A component the
+      Portal calls is its downstream collaborator, so that component importing the Portal back runs
+      against the declared edge — an import cycle, UNDECLARED_DEPENDENCY on the importer, the
+      finding naming the edge it inverts — and such a reverse import realizes no edge of a Portal
+      that calls. An abstraction's interface file stands for it, and a chain of abstractions is read
+      transitively through ctx.abstractionsOf and ctx.implementersOf: a call or edge through the
+      declared interface type of an abstraction the caller depends on that lands on the class of any
+      transitive implementer, abstract or concrete, is justified by the caller's dependsOn on that
+      abstraction, never UNDECLARED_DEPENDENCY on the implementer, and the caller's import of that
+      interface file, type-only included, realizes its dependsOn on the abstraction. Only a landing
+      made through the interface type is justified: a direct import of an implementer's file, or a
+      direct call on an implementer's class, is judged as any other edge and is not excused by the
+      abstraction, and a direct call on an implementer's class never realizes a dependsOn on the
+      abstraction: only the import of the interface file, or a call made through the interface type
+      that the checker lands in a file of a transitive implementer, does. An implementer's own file
+      is held to no such rule towards its abstractions: a local implements entry is itself the
+      declared relation, so a runtime import, re-export or call from an implementer's file to the
+      file of any abstraction it implements, at any depth of the chain (a plain import beside
+      `implements`, an `extends` of an abstract class declaring the abstraction, a Python base class
+      imported from the abstraction's module), is justified and never UNDECLARED_DEPENDENCY. The
+      reverse is not: an abstraction's file importing an implementer's is judged as any other edge.
     signature: 'dependencyConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -646,9 +650,10 @@ methods:
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
       transitively over the analyzed module set, exact grade only — must reach at least one of the
       component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (a dependency whose implementations declare
-      reaches is exempt: its contract-faithful fake stands in for the external system and is
-      sanctioned). Execution is CI's job — this proves wiring, never that the sim passes.
+      module of each direct dependsOn/owns component (a dependency whose implementations reach an
+      external system that is not a runtime entry is exempt: its contract-faithful fake stands in
+      for the external system and is sanctioned; a reach of a runtime entry documents the stack and
+      exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1569,4 +1574,4 @@ methods:
           it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-11T00:40:07.602Z'
+updatedAt: '2026-12-12T20:10:17.343Z'

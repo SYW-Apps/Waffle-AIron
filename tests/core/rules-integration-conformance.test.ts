@@ -182,6 +182,32 @@ describe('integration conformance — subsystem adoption + wiring proof', () => 
     } finally { proj.cleanup(); }
   });
 
+  for (const kind of ['runtime', 'api'] as const) {
+    it(`a dependency reaching only a ${kind} entry is ${kind === 'runtime' ? 'NOT' : ''} exempt`.replace('  ', ' '), () => {
+      const proj = createTempProject();
+      proj.component('orch-a', 'Orchestrator', 'dependsOn: [orch-b]');
+      proj.component('orch-b', 'Orchestrator', 'dependencyClass: pure');
+      proj.wire('orch-a', 'src/a.ts', 'simPath: tests/integration/a.sim.ts\n');
+      fs.mkdirSync(path.join(proj.tempDir, '.wai', 'catalogue'), { recursive: true });
+      fs.writeFileSync(path.join(proj.tempDir, '.wai', 'catalogue', 'tokio.yaml'), `id: tokio\nname: tokio\nkind: ${kind}\n`);
+      // orch-b reaches tokio: a runtime entry documents the stack, it is no external system a fake may stand in for.
+      proj.wire('orch-b', 'src/b.ts', 'reaches: [tokio]\n');
+      proj.source('src/a.ts', body('orcha'));
+      proj.source('src/b.ts', body('orchb'));
+      proj.source('tests/integration/a.sim.ts', "import { runorcha } from '../../src/a.js';\nrunorcha();\n");
+      proj.activate();
+      try {
+        const found = simIssues(validateProject()).filter(i => i.code === 'UNWIRED_INTEGRATION_SIM');
+        if (kind === 'runtime') {
+          expect(found).toHaveLength(1);
+          expect(found[0].message).toContain('"orch-b"');
+        } else {
+          expect(found).toEqual([]);
+        }
+      } finally { proj.cleanup(); }
+    });
+  }
+
   // A narrated orchestrator with a labeled error path, wired to a real dep —
   // the §4.5 path-coverage fixture (orch-a validates via orch-b, then throws
   // on rejection through the labeled path).

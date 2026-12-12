@@ -75,7 +75,7 @@ export function read(folder: string, required = false): CatalogueRead {
     }
     const parsed = ExternalSystemSchema.safeParse(doc);
     if (!parsed.success) {
-      problem(`it is not a catalogue entry (${refusal(parsed.error)}): write id, name and kind (library, api, partner or tool), and only the keys docs, matches, packages and versions besides`);
+      problem(`it is not a catalogue entry (${refusal(parsed.error)}): write id, name and kind (library, api, partner, tool or runtime), and only the keys docs, matches, packages and versions besides`);
       continue;
     }
     const entry = parsed.data;

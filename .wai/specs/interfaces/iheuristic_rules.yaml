@@ -61,18 +61,20 @@ methods:
       external system an Adapter, Store, Registry, Index or Observer of the same project also
       reaches is reaching past its own seam into theirs, and is reported. Reaches are compared by
       catalogue entry id, the version set aside. No hardcoded vendor lists — only declared reaches
-      are judged, so the rule never fires on a tree that declares none. The catalogue declares the
-      findings contract the code keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from
-      TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site. A finding on a logic component is the
-      one a small design may take as a proven shortcut, so it carries two measures a lint allow's
-      `while` may name: reachers — how many components of the project reach the same external
-      system, the largest over the systems this implementation reaches (cap 1: the seam earns its
-      place the day a second component reaches the system) — and callSites — how many calls the
-      component's own source files make through an import of one of those systems' packages
-      (external_system.packages), a chained call counted once, taken only where every file the
-      component names was read at exact grade (cap 8: past that, the logic file has become the
-      system's client). The finding's message names the proven shortcut beside the seam to extract.
-      The Portal finding carries no measures.
+      are judged, so the rule never fires on a tree that declares none. A reach of a runtime entry
+      (external_system_kind runtime: a working library the whole codebase uses and never swaps, such
+      as an async runtime or serialization) is never judged: any component may reach one, and it
+      counts toward no reachers measure. The catalogue declares the findings contract the code
+      keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from TECH_ON_LOGIC_COMPONENT since 7.0.0, at the
+      same site. A finding on a logic component is the one a small design may take as a proven
+      shortcut, so it carries two measures a lint allow's `while` may name: reachers — how many
+      components of the project reach the same external system, the largest over the systems this
+      implementation reaches (cap 1: the seam earns its place the day a second component reaches the
+      system) — and callSites — how many calls the component's own source files make through an
+      import of one of those systems' packages (external_system.packages), a chained call counted
+      once, taken only where every file the component names was read at exact grade (cap 8: past
+      that, the logic file has become the system's client). The finding's message names the proven
+      shortcut beside the seam to extract. The Portal finding carries no measures.
     signature: 'externalBinding(ctx: RuleContext): void'
     returns: void
     params:
@@ -104,10 +106,26 @@ methods:
       call target, a source file) still are, and every surface of any other stereotype still is.
       Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its
       id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices
-      nothing (external-reaches reports it), and a word no entry names is policed nowhere. Two
-      reaches of one entry in a project, whatever versions they name, are one home. The catalogue
-      declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE
-      and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.
+      nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime
+      entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token
+      matches whole words only. A token splits into parts only at characters that are not Unicode
+      letters or digits (google-sheets is two parts, readValue and oauth2 one each), its parts fused
+      being what it matches. Text splits into identifiers at every character that is not a Unicode
+      letter, a digit, `_` or `-`, and each identifier into parts at `_` and `-`, where a lower-case
+      letter meets an upper-case one, where a letter meets a digit or a digit a letter, and before
+      the last capital of an upper-case run a lower-case letter follows (POSTNLClient: postnl,
+      client; Postgres14Store: postgres, 14, store; put_dynamo_db_item: put, dynamo, db, item),
+      lower-cased. A token hits when a run of consecutive parts of one identifier fuses to exactly
+      it or to it followed by a plural s (MySqlCustomerStore and my_sql_client hit mysql,
+      validateJWTs hits jwt); a token of two or more parts also hits when as many consecutive
+      identifiers equal its parts in order, the last allowing a plural s (the prose "Google Sheets"
+      hits google-sheets). A fusion never crosses identifiers otherwise, and each surface is matched
+      on its own: `the user's entry` never hits sentry, `a WS link` never hits aws, synchronous
+      never hits chrono and postgresql never hits postgres — an entry lists every spelling its
+      system goes by in its matches. Tokens under 3 characters are not policed. Two reaches of one
+      entry in a project, whatever versions they name, are one home. The catalogue declares the
+      findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and
+      EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.
     signature: 'externalBoundaries(ctx: RuleContext): void'
     returns: void
     params:
@@ -327,4 +345,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-08T14:54:11.912Z'
+updatedAt: '2026-12-12T20:16:06.797Z'

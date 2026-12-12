@@ -830,7 +830,9 @@ methods:
         description: >-
           Count, per project and catalogue entry id (external_reach.read, the version set aside),
           the distinct components whose implementations reach that system: the reachers measure's
-          source, read once for the run
+          source, read once for the run. A reach of a runtime entry (the project's catalogue holds
+          its id with kind runtime, ctx.externalSystemOf) is never counted: a working library the
+          whole codebase uses is no seam
         type: local
       - stepNumber: 2
         label: impl_loop
@@ -852,13 +854,16 @@ methods:
         description: >-
           Branch on whether this implementation reaches an external system on a component that may
           not reach one. A dangling contract is the hierarchy rule's finding, not this one's, and an
-          abstraction's reaches are abstraction-shape's ABSTRACTION_HAS_BEHAVIOUR, so it is never
+          abstraction's reaches are never judged here: a non-runtime one is abstraction-shape's
+          ABSTRACTION_HAS_BEHAVIOUR, and a runtime one is allowed on any component, so it is never
           judged twice.
         type: branch
         condition: >-
-          impl.reaches is non-empty, comp resolves, comp.abstract is not true, and
-          comp.componentType is not one of the seam stereotypes (Adapter, Store, Registry, Index,
-          Observer, Portal) — or comp is a Portal reaching an external system (by catalogue entry
+          the reaches of impl that are not runtime entries (ctx.externalSystemOf(impl.id, id).kind
+          is not runtime; a reach the catalogue lacks counts as policed, external-reaches reporting
+          it) are non-empty, comp resolves, comp.abstract is not true, and comp.componentType is not
+          one of the seam stereotypes (Adapter, Store, Registry, Index, Observer, Portal) — or comp
+          is a Portal reaching an external system that is not a runtime entry (by catalogue entry
           id, external_reach.read, the version set aside) that an implementation of an Adapter,
           Store, Registry, Index or Observer of the same project (ctx.projectOf) also reaches
         onFalseStep: 6
@@ -866,17 +871,17 @@ methods:
         label: report_binding
         description: >-
           Report EXTERNAL_ON_LOGIC_COMPONENT (warning; draft context
-          ctx.isImplementationDraft(impl)) naming impl.id, each reach as written, comp.id and
-          comp.componentType: for a Portal, the external systems it reaches that a data-layer
-          component reaches too, and that a Portal is the transport seam, reaching only the
-          framework that serves its endpoints (no measures); for any other stereotype, the
-          data-layer seam to extract, or, where this component is the system's only reacher and its
-          calls into it are few, a proven shortcut: a lint allow whose `while` names reachers and
-          callSites. The logic finding carries measured: reachers = the largest count over the
-          systems impl reaches; callSites = the calls the component's own source files make through
-          an import binding of one of those systems' packages (external_system.packages, read
-          through ctx.catalogueOf), a chained call counted once — left out when any file the
-          component names was not read at exact grade
+          ctx.isImplementationDraft(impl)) naming impl.id, each reach as written that is not a
+          runtime entry, comp.id and comp.componentType: for a Portal, the external systems it
+          reaches that a data-layer component reaches too, and that a Portal is the transport seam,
+          reaching only the framework that serves its endpoints (no measures); for any other
+          stereotype, the data-layer seam to extract, or, where this component is the system's only
+          reacher and its calls into it are few, a proven shortcut: a lint allow whose `while` names
+          reachers and callSites. The logic finding carries measured: reachers = the largest count
+          over the non-runtime systems impl reaches; callSites = the calls the component's own
+          source files make through an import binding of one of those systems' packages
+          (external_system.packages, read through ctx.catalogueOf), a chained call counted once —
+          left out when any file the component names was not read at exact grade
         type: local
       - stepNumber: 6
         label: impl_done
@@ -901,12 +906,14 @@ methods:
         description: >-
           Gather the declarations: for every implementation that declares at least one reach and
           whose contract's component resolves and is not abstract (a dangling contract declares
-          nothing - the hierarchy rule reports it; an abstraction reaches nothing, abstraction-shape
-          reporting it), one entry per reach, carrying that component, its project
-          (ctx.projectOf(impl.id)), the entry id (external_reach.read) and the tokens of the
-          catalogue entry its project's catalogue holds under that id (ctx.externalSystemOf(impl.id,
-          id), external_system.tokens). A reach whose entry the catalogue lacks carries no tokens:
-          external-reaches reports it.
+          nothing - the hierarchy rule reports it; an abstraction declares no home: its non-runtime
+          reaches are abstraction-shape's finding and its runtime reaches police nothing), one entry
+          per reach, carrying that component, its project (ctx.projectOf(impl.id)), the entry id
+          (external_reach.read) and the tokens of the catalogue entry its project's catalogue holds
+          under that id (ctx.externalSystemOf(impl.id, id), external_system.tokens). A reach whose
+          entry the catalogue lacks carries no tokens: external-reaches reports it. A reach of a
+          runtime entry (kind runtime) declares nothing: it is never a home and its tokens are
+          policed nowhere.
         type: local
       - stepNumber: 3
         label: scope_of
@@ -933,13 +940,29 @@ methods:
         label: record_home
         description: >-
           matchers = makeMatcher(token) for each of the declaration's tokens, keeping the non-null
-          ones (a token that normalizes to 3+ significant characters is policeable); key = the
-          declaration's project and entry id, so two reaches of one entry in one project share a
-          home whatever versions they name, and one project's reach never widens another's home;
-          fetch or create homes.get(key) as {label: the entry id, project, match: a text matches
-          when any of the home's matchers does, ownerComponents: [], scope: []}, add this
-          declaration's matchers to the home, add comp.id to its ownerComponents and merge
-          scopeOf(comp) into its scope, and homes.set(key, home).
+          ones (a token whose parts fuse to 3+ significant characters is policeable). A token splits
+          into its parts only at characters that are not Unicode letters or digits (google-sheets:
+          google, sheets; serde_json: serde, json; readValue and oauth2 are one part each),
+          lower-cased, and its parts fused are what it matches. Text splits into identifiers at
+          every character that is not a Unicode letter, a digit, `_` or `-` (a space, an apostrophe,
+          a dot, a slash, a quote), and each identifier into parts at `_` and `-`, where a
+          lower-case letter meets an upper-case one, where a letter meets a digit or a digit a
+          letter, and before the last capital of an upper-case run that a lower-case letter follows
+          (POSTNLClient: postnl, client; Postgres14Store: postgres, 14, store; put_dynamo_db_item:
+          put, dynamo, db, item), all lower-cased. A token hits when a run of consecutive parts of
+          ONE identifier fuses to exactly it or to it followed by a plural s (MySqlCustomerStore and
+          my_sql_client hit mysql, dynamo-db-store hits dynamodb, validateJWTs hits jwt); a token of
+          two or more parts also hits when as many consecutive identifiers equal its parts in order,
+          the last one allowing a plural s (the prose Google Sheets hits google-sheets; the prose
+          read value never hits the one-part token readValue). A fusion never crosses identifiers
+          otherwise, so `the user's entry` never hits sentry and `a WS link` never hits aws, and
+          surfaces joined for matching are matched one surface at a time. key = the declaration's
+          project and entry id, so two reaches of one entry in one project share a home whatever
+          versions they name, and one project's reach never widens another's home; fetch or create
+          homes.get(key) as {label: the entry id, project, match: a text matches when any of the
+          home's matchers does, ownerComponents: [], scope: []}, add this declaration's matchers to
+          the home, add comp.id to its ownerComponents and merge scopeOf(comp) into its scope, and
+          homes.set(key, home).
         type: local
       - stepNumber: 7
         label: homes_empty_guard
@@ -1187,4 +1210,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-08T14:52:53.999Z'
+updatedAt: '2026-12-12T21:08:06.139Z'

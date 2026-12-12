@@ -282,7 +282,7 @@ The project's catalogue as it reads now (one file per entry under `.wai/catalogu
 `project.yaml` names): what each implementation's `reaches` name. The catalogue is live and outside
 the approval. Sorted by `id`; each entry carries:
 
-- `id`, the name a reach declares, `name` and `kind` (`library`, `api`, `partner` or `tool`);
+- `id`, the name a reach declares, `name` and `kind` (`library`, `api`, `partner`, `tool` or `runtime`);
 - `docs`, a link, when the entry has one;
 - `matches`, the distinctive tokens the leakage checks police, and `packages`, the package names its
   code is imported by;

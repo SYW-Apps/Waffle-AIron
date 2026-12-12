@@ -58,7 +58,7 @@ A catalogue entry, sketched:
 ```yaml
 id: postnl
 name: PostNL Shipping API
-kind: api                     # library | api | partner
+kind: api                     # library | api | partner | tool | runtime
 docs: https://developer.postnl.nl/
 matches: [postnl]             # tokens that mark it; distinctive identifiers only
 versions:

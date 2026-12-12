@@ -1,5 +1,5 @@
 import { SddRule, type RuleContext } from '../types.js';
-import { externalSystemPackages, implementationReaches, methodSourceFile, pathKey, type CallSiteFact, type ImplementationSpec, type SourceFileFacts } from '../../../models/index.js';
+import { externalSystemPackages, implementationReaches, isRuntimeSystem, readReach, methodSourceFile, pathKey, type CallSiteFact, type ImplementationSpec, type SourceFileFacts } from '../../../models/index.js';
 
 /**
  * Who may reach an external system at all. An L4 that declares `reaches` (e.g.
@@ -80,7 +80,7 @@ function callSitesOf(ctx: RuleContext, impl: ImplementationSpec): number | undef
 export const externalBindingRule: SddRule = {
   name: 'external-binding',
   judges: 'design',
-  description: "Only the stereotypes that sit at a seam (Adapter/Store/Registry/Index, Observer — the edge block that subscribes to a messaging system — and a Portal, the transport seam, which reaches the framework that serves its endpoints) should reach an external system directly: an L4 that declares `reaches` on logic has no swap seam. A Portal reaching an external system an Adapter, Store, Registry, Index or Observer of the same project also reaches is reaching past its own seam into theirs, and is reported. Reaches are compared by catalogue entry id, the version set aside. No hardcoded vendor lists — only declared reaches are judged, so the rule never fires on a tree that declares none. The catalogue declares the findings contract the code keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site. A finding on a logic component is the one a small design may take as a proven shortcut, so it carries two measures a lint allow's `while` may name: reachers — how many components of the project reach the same external system, the largest over the systems this implementation reaches (cap 1: the seam earns its place the day a second component reaches the system) — and callSites — how many calls the component's own source files make through an import of one of those systems' packages (external_system.packages), a chained call counted once, taken only where every file the component names was read at exact grade (cap 8: past that, the logic file has become the system's client). The finding's message names the proven shortcut beside the seam to extract. The Portal finding carries no measures.",
+  description: "Only the stereotypes that sit at a seam (Adapter/Store/Registry/Index, Observer — the edge block that subscribes to a messaging system — and a Portal, the transport seam, which reaches the framework that serves its endpoints) should reach an external system directly: an L4 that declares `reaches` on logic has no swap seam. A Portal reaching an external system an Adapter, Store, Registry, Index or Observer of the same project also reaches is reaching past its own seam into theirs, and is reported. Reaches are compared by catalogue entry id, the version set aside. No hardcoded vendor lists — only declared reaches are judged, so the rule never fires on a tree that declares none. A reach of a runtime entry (external_system_kind runtime: a working library the whole codebase uses and never swaps, such as an async runtime or serialization) is never judged: any component may reach one, and it counts toward no reachers measure. The catalogue declares the findings contract the code keeps: EXTERNAL_ON_LOGIC_COMPONENT is recoded from TECH_ON_LOGIC_COMPONENT since 7.0.0, at the same site. A finding on a logic component is the one a small design may take as a proven shortcut, so it carries two measures a lint allow's `while` may name: reachers — how many components of the project reach the same external system, the largest over the systems this implementation reaches (cap 1: the seam earns its place the day a second component reaches the system) — and callSites — how many calls the component's own source files make through an import of one of those systems' packages (external_system.packages), a chained call counted once, taken only where every file the component names was read at exact grade (cap 8: past that, the logic file has become the system's client). The finding's message names the proven shortcut beside the seam to extract. The Portal finding carries no measures.",
   codes: [
     { code: 'EXTERNAL_ON_LOGIC_COMPONENT', defaultSeverity: 'warning', summary: 'An external system reached by a stereotype that sits at no seam, or a Portal reaching an external system a data-layer stereotype reaches', recodedFrom: [{ code: 'TECH_ON_LOGIC_COMPONENT', since: '7.0.0' }], measures: MEASURES },
   ],
@@ -89,13 +89,19 @@ export const externalBindingRule: SddRule = {
       const intf = ctx.interfaceMap.get(contract);
       return intf ? ctx.componentMap.get(intf.component) : undefined;
     };
+    // The reaches the rule judges, as written and by entry id: every one but a
+    // runtime entry's. A reach the catalogue lacks counts as policed
+    // (external-reaches reports it).
+    const policed = (impl: ImplementationSpec) => (impl.reaches ?? [])
+      .map((text) => ({ text, system: readReach(text).system }))
+      .filter((r) => !isRuntimeSystem(ctx.externalSystemOf(impl.id, r.system)));
     // How many distinct components of each project reach each system (by
     // catalogue entry id, the version set aside): the reachers measure.
     const reachers = new Map<string, Set<string>>();
     for (const impl of ctx.implementations) {
       const owner = componentOf(impl.contract);
       if (!owner) continue;
-      for (const reach of implementationReaches(impl)) {
+      for (const reach of policed(impl)) {
         const key = `${ctx.projectOf(impl.id)}\u0000${reach.system}`;
         reachers.set(key, (reachers.get(key) ?? new Set<string>()).add(owner.id));
       }
@@ -104,15 +110,16 @@ export const externalBindingRule: SddRule = {
     const dataLayer = new Set<string>();
     for (const impl of ctx.implementations) {
       if (!DATA_LAYER.has(componentOf(impl.contract)?.componentType ?? '')) continue;
-      for (const reach of implementationReaches(impl)) dataLayer.add(`${ctx.projectOf(impl.id)}\u0000${reach.system}`);
+      for (const reach of policed(impl)) dataLayer.add(`${ctx.projectOf(impl.id)}\u0000${reach.system}`);
     }
     for (const impl of ctx.implementations) {
       const comp = componentOf(impl.contract);
       // A dangling contract is the hierarchy rule's finding, not this one's.
-      if (!impl.reaches?.length || !comp || comp.abstract === true || DATA_LAYER.has(comp.componentType)) continue; // an abstraction's reaches are abstraction-shape's finding
+      const judged = policed(impl);
+      if (judged.length === 0 || !comp || comp.abstract === true || DATA_LAYER.has(comp.componentType)) continue; // an abstraction's non-runtime reaches are abstraction-shape's finding (its runtime ones are never judged)
       if (comp.componentType === 'Portal') {
         const project = ctx.projectOf(impl.id);
-        const reached = impl.reaches.filter((text) => dataLayer.has(`${project}\u0000${implementationReaches({ reaches: [text] })[0].system}`));
+        const reached = judged.filter((r) => dataLayer.has(`${project}\u0000${r.system}`)).map((r) => r.text);
         if (reached.length === 0) continue;
         ctx.addIssue(
           'warning',
@@ -125,14 +132,14 @@ export const externalBindingRule: SddRule = {
       }
       const project = ctx.projectOf(impl.id);
       const measured: Record<string, number> = {
-        reachers: Math.max(...implementationReaches(impl).map((r) => reachers.get(`${project}\u0000${r.system}`)?.size ?? 0)),
+        reachers: Math.max(...judged.map((r) => reachers.get(`${project}\u0000${r.system}`)?.size ?? 0)),
       };
       const callSites = callSitesOf(ctx, impl);
       if (callSites !== undefined) measured.callSites = callSites;
       ctx.addIssue(
         'warning',
         'EXTERNAL_ON_LOGIC_COMPONENT',
-        `Implementation "${impl.id}" reaches an external system (${impl.reaches.join(', ')}) on component "${comp.id}" (${comp.componentType}). An external system belongs behind a data-layer seam — extract an Adapter (or Store/Registry/Index) behind an intent interface and let this component depend on that. Where this component is the system's only reacher and its calls into it are few, a small design may keep it as a proven shortcut instead: a lint.allow of EXTERNAL_ON_LOGIC_COMPONENT on this implementation whose \`while\` names reachers and callSites, with a reason that is true (measured now: ${Object.entries(measured).map(([name, value]) => `${name} ${value}`).join(', ')}) — the allow lapses the day a measure grows past its limit.`,
+        `Implementation "${impl.id}" reaches an external system (${judged.map((r) => r.text).join(', ')}) on component "${comp.id}" (${comp.componentType}). An external system belongs behind a data-layer seam — extract an Adapter (or Store/Registry/Index) behind an intent interface and let this component depend on that. Where this component is the system's only reacher and its calls into it are few, a small design may keep it as a proven shortcut instead: a lint.allow of EXTERNAL_ON_LOGIC_COMPONENT on this implementation whose \`while\` names reachers and callSites, with a reason that is true (measured now: ${Object.entries(measured).map(([name, value]) => `${name} ${value}`).join(', ')}) — the allow lapses the day a measure grows past its limit.`,
         impl.id,
         ctx.isImplementationDraft(impl),
         undefined,

@@ -15,10 +15,10 @@
  * `packages` add to it, and a loaded pack contributes packages per entry id
  * (an extension pack's `externalSystemPackages`).
  */
-import { externalSystemTokens, type ExternalSystem } from './external-systems.js';
+import { externalSystemTokens, isRuntimeSystem, type ExternalSystem } from './external-systems.js';
 
 /** The common packages of one technology. */
-interface TechnologyPackageEntry {
+export interface TechnologyPackageEntry {
   /** The names a design writes the technology under, lower-case. */
   names: readonly string[];
   /** The packages importing which means that technology. */
@@ -42,21 +42,33 @@ export const TECHNOLOGY_PACKAGES: readonly TechnologyPackageEntry[] = [
 /** The fused, lower-case form an entry id or name is looked up by ("PostgreSQL" and "postgre-sql" alike). */
 const lookupKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
+/** Whether a row of the built-in table is the entry's: the entry's id or name names the row, fused and lower-cased. */
+export function claimsTechnologyRow(entry: Pick<ExternalSystem, 'id' | 'name'>, row: TechnologyPackageEntry): boolean {
+  const keys = new Set([lookupKey(entry.id), lookupKey(entry.name)]);
+  return row.names.some((n) => keys.has(lookupKey(n)));
+}
+
+/** Whether packages a loaded pack contributes under this id are the entry's: the id names the entry, fused and lower-cased. */
+export function claimsContribution(entry: Pick<ExternalSystem, 'id'>, contributedId: string): boolean {
+  return lookupKey(contributedId) === lookupKey(entry.id);
+}
+
 /**
  * external_system.packages — the entry's tokens and its own `packages`, then the
  * built-in table's packages for its id or name, then the packages `contributed`
  * lists under its id (what loaded packs contribute, keyed by entry id),
- * lower-cased and de-duplicated in that order. Pure: the contributions are
- * handed in.
+ * lower-cased and de-duplicated in that order. A runtime entry answers none: a
+ * working library the whole codebase uses is policed nowhere, in code as in the
+ * design. Pure: the contributions are handed in.
  */
 export function externalSystemPackages(entry: ExternalSystem, contributed: Readonly<Record<string, readonly string[]>> = {}): string[] {
-  const keys = new Set([lookupKey(entry.id), lookupKey(entry.name)]);
+  if (isRuntimeSystem(entry)) return [];
   const out = new Set<string>([...externalSystemTokens(entry), ...(entry.packages ?? [])].map((t) => t.toLowerCase()));
   for (const known of TECHNOLOGY_PACKAGES) {
-    if (known.names.some((n) => keys.has(lookupKey(n)))) for (const p of known.packages) out.add(p);
+    if (claimsTechnologyRow(entry, known)) for (const p of known.packages) out.add(p);
   }
   for (const [id, packages] of Object.entries(contributed)) {
-    if (lookupKey(id) === lookupKey(entry.id)) for (const p of packages) out.add(p.toLowerCase());
+    if (claimsContribution(entry, id)) for (const p of packages) out.add(p.toLowerCase());
   }
   return [...out];
 }

@@ -397,7 +397,8 @@ two implementations of one Portal abstraction.
 pattern or a UI block (`ABSTRACT_NOT_ALLOWED`). Its L3 contract declares the
 methods; its L4 carries code linkage only — the file that declares the interface,
 trait or Protocol — and no narrative, intent, calls or reaches
-(`ABSTRACTION_HAS_BEHAVIOUR`). An abstraction no concrete component implements,
+(`ABSTRACTION_HAS_BEHAVIOUR`), except a reach of a runtime catalogue entry the declaration itself
+uses (`async-trait` on a Rust trait), which documents the stack and is no behaviour. An abstraction no concrete component implements,
 directly or down a chain, is `ABSTRACTION_UNIMPLEMENTED` unless it, or one below it,
 is exported with role `implement`; one with a single concrete implementer is the
 notice `ABSTRACTION_SINGLE_IMPLEMENTER` — one engine behind a component needs

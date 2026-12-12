@@ -555,17 +555,51 @@ vendor SDK, a service, a partner's API, a program it runs. The project lists eac
 `reaches: [mysql]`, or `reaches: [postnl@v5]` when the entry lists versions. Add an entry with
 `sdd_set_external_system` (or by writing the file); `sdd_remove_external_system` removes one that
 no implementation reaches. The reaches are design. Of the catalogue, the approval holds the
-match tokens of the entries the project reaches (narrowing them re-opens it) and the name of a
+match tokens of the entries the project reaches (narrowing them re-opens it), whether such an
+entry is a `runtime` entry (switching to or from it re-opens it too) and the name of a
 shared folder `catalogue:` points at; names, docs links, versions and a shared folder's entries
 are read live, so marking a version deprecated warns without a re-lock. The entries' `packages`
 feed only code findings and are recorded with the analyzer, beside the approval.
 
-An entry has an `id` (the name a reach declares), a `name`, a `kind` (`library`, `api`, `partner`
-or `tool`), an optional `docs` link, `matches` (the distinctive tokens the leakage checks police;
+An entry has an `id` (the name a reach declares), a `name`, a `kind` (`library`, `api`, `partner`,
+`tool` or `runtime`), an optional `docs` link, `matches` (the distinctive tokens the leakage checks police;
 the id when omitted, each at least 3 significant characters), `packages` (the package names its
 code is imported by) and `versions` (each a label with an optional `status` of `current`,
 `deprecated` or `retired` and a `docs` link). An id naming one of the project's own subsystems,
 members or externals is refused: own code is never an external system.
+
+A token matches whole words only. A token splits into parts only at characters that are not
+letters or digits (`google-sheets` is two parts, `readValue` and `oauth2` one each), and its parts
+fused are what it matches. Text splits into identifiers at every character that is not a letter, a
+digit, `_` or `-`, and each identifier into parts at `_` and `-`, where a lower-case letter meets
+an upper-case one, where a letter meets a digit or a digit a letter, and before the last capital of
+a capital run a lower-case letter follows (`POSTNLClient` is `postnl` and `client`,
+`Postgres14Store` is `postgres`, `14` and `store`). A token hits when consecutive parts of one
+identifier fuse to exactly it, or to it followed by a plural s (`MySqlCustomerStore` and
+`my_sql_client` hit `mysql`, `validateJWTs` hits `jwt`); a token of two or more parts also hits as
+many consecutive identifiers equal to its parts (the prose "Google Sheets" hits `google-sheets`). A
+fusion never crosses identifiers otherwise, and each surface (an id, a name, a description, a
+dependency) is matched on its own: "the user's entry" never hits `sentry`, `synchronous` never
+hits `chrono` and `postgresql` never hits `postgres`, so list every spelling a system goes by in
+its `matches`. Text and tokens are compared after Unicode NFC normalization.
+
+The matcher has two blind spots, both closed the same way, by listing the spelling in `matches`.
+Adjacent acronyms fuse into one part, because nothing marks where one capital run ends and the next
+begins: `AWSSQSQueue` is `awssqs` and `queue`, so it never hits `sqs`, and `AWSEC2Client` is
+`awsec`, `2` and `client`, so it never hits `ec2` (nor `aws`). And the last part of a token of
+several parts that the text glues to another word with a hyphen is no identifier of its own:
+`socket.io-client` never hits `socket.io`. An entry whose code is spelled that way lists
+`awssqs`, `awsec2` or `socket.io-client` in its `matches`.
+
+Every kind but `runtime` is a swap seam. A `runtime` entry records a working library the whole
+codebase uses and never swaps — an async runtime, serialization, date and time, logging, a test
+framework (`tokio`, `serde`, `async-trait`, `System.Text.Json`). Any component may reach one,
+and it is never policed: no `EXTERNAL_LEAKAGE`, `EXTERNAL_NAME_IN_CONTRACT`,
+`EXTERNAL_ON_LOGIC_COMPONENT` or `EXTERNAL_LEAKAGE_IN_CODE` finding names it, and it counts toward
+no `reachers` measure. Listing it in `reaches` documents the stack. That holds on an
+abstraction too: a runtime library the declaration itself uses (`async-trait` on a Rust trait) may
+stand in the abstraction's `reaches` and is no behaviour, while any other reach there, and one the
+catalogue lacks, is `ABSTRACTION_HAS_BEHAVIOUR`.
 
 `EXTERNAL_LEAKAGE_IN_CODE` compares each import's package with the packages of the systems an
 implementation reaches. A design names the system the way people say it (`postgres`) while the

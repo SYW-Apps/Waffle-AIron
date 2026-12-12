@@ -3,13 +3,14 @@ id: external_system
 name: ExternalSystem
 description: >-
   One catalogue entry: something the design reaches but does not build — a library, a service, a
-  partner's system, a program it runs — defined once, so every implementation that reaches it names
-  the same entry. Stored one file per entry, `<id>.yaml`, in the project's catalogue folder. wairon
-  records what the system is and who reaches it, never its insides: nothing is fetched, pinned or
-  diffed. Its tokens are what the leakage and contract checks police, defined here once instead of
-  on each implementation, and they must be distinctive identifiers — a package or crate name, one of
-  its API's own identifiers — never an intent word the design uses anyway. Never this project's own
-  code: a subsystem or a wairon project is never a catalogue entry.
+  partner's system, a program it runs, a runtime library the whole codebase uses — defined once, so
+  every implementation that reaches it names the same entry. Stored one file per entry, `<id>.yaml`,
+  in the project's catalogue folder. wairon records what the system is and who reaches it, never its
+  insides: nothing is fetched, pinned or diffed. Its tokens are what the leakage and contract checks
+  police, defined here once instead of on each implementation, and they must be distinctive
+  identifiers — a package or crate name, one of its API's own identifiers — never an intent word the
+  design uses anyway; a runtime entry's tokens are policed nowhere. Never this project's own code: a
+  subsystem or a wairon project is never a catalogue entry.
 fields:
   - name: id
     type: string
@@ -33,8 +34,12 @@ fields:
     type: list<string>
     description: >-
       The tokens that mark it in design text, at least one when given, each distinctive of the
-      system. Absent, the id is the one token. Each is matched identifier-aware, 3+ significant
-      characters, a multi-word token matching consecutive words
+      system. Absent, the id is the one token. Each is matched as whole words (external-boundaries:
+      a token splits only at non-letters and non-digits; it hits consecutive parts of one identifier
+      fused, an identifier's parts split at `_`, `-`, case and letter/digit changes, or for a token
+      of several parts that many consecutive words, either way optionally followed by a plural s;
+      never fused across identifiers otherwise), 3+ significant characters, so every spelling the
+      system goes by is listed (postgres and postgresql). Never policed for a runtime entry
     optional: true
   - name: packages
     type: list<string>
@@ -70,7 +75,9 @@ methods:
       (src/models/technology-packages.ts — the common Node drivers of postgres, mysql, redis,
       mongodb, sqlite, kafka and rabbitmq, each named by the system's usual spellings; an HTTP
       client is never an external system), then the packages `contributed` lists under its id (what
-      loaded packs contribute). Pure: the contributions are handed in.
+      loaded packs contribute). A runtime entry (kind runtime) answers none: a working library the
+      whole codebase uses is policed nowhere, in code as in the design. Pure: the contributions are
+      handed in.
     sourcePath: src/models/technology-packages.ts
     symbol: externalSystemPackages
   - name: version
@@ -87,4 +94,4 @@ methods:
 sourcePath: src/models/external-systems.ts
 symbol: ExternalSystem
 createdAt: '2026-12-02T17:33:07.220Z'
-updatedAt: '2026-12-02T17:33:07.871Z'
+updatedAt: '2026-12-12T20:17:29.320Z'

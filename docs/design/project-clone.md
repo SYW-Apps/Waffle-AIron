@@ -28,7 +28,7 @@ realize again.
   `components | interfaces | implementations`) already gates what a tree is expected to hold. A tree
   at `interfaces` is not asked for L4s.
 - **`reaches` on an L4** names the catalogue systems it uses (`<id>` or `<id>@<version>`). A
-  catalogue entry has a `kind`: `library | api | partner | tool`. A `library` may name the
+  catalogue entry has a `kind`: `library | api | partner | tool | runtime`. A `library` may name the
   `packages` that realize it.
 - **The language** is the L0 `targetLanguage`, which an L1 may override. It decides:
   - method casing (`methodCasingFor`): camelCase, snake_case or PascalCase;

@@ -134,6 +134,9 @@ describe('packContents', () => {
   });
 });
 
+/** The approval digest of GATE reaching POSTNL, taken from the identity function before runtime entries existed. */
+const PINNED_POSTNL_DIGEST = '0cec04e8baa2f65cc4edfb12fe8b664eaeeea89da76798d3eb53de0a30a74dea';
+
 describe('the catalogue in the approval', () => {
   const POSTNL = { id: 'postnl', name: 'PostNL', kind: 'api' as const, matches: ['postnl'], packages: ['@postnl/sdk'] };
   const withEntry = (entry: Record<string, unknown>): GateConfig => ({ ...GATE, externalSystems: [entry as never] });
@@ -162,6 +165,21 @@ describe('the catalogue in the approval', () => {
     const shared = identity({ gate: { ...GATE, catalogueFolder: '../catalogue' } });
     expect(stateIdEquals(shared, identity())).toBe(false);
     expect(stateIdEquals(identity({ gate: { ...GATE, catalogueFolder: '../other' } }), shared)).toBe(false);
+  });
+
+  it('keeps the identity of every entry that is not a runtime entry exactly as it was', () => {
+    // Pinned before runtime entries existed: a non-runtime entry projects to {id, tokens} as it always did.
+    expect(identity({ gate: withEntry(POSTNL) }).digest).toBe(PINNED_POSTNL_DIGEST);
+  });
+
+  it('moves when an entry switches to or from runtime, never with a runtime entry\'s tokens or packages', () => {
+    const TOKIO = { id: 'tokio', name: 'Tokio', kind: 'runtime' as const, matches: ['tokio'], packages: ['tokio'] };
+    const runtime = identity({ gate: withEntry(TOKIO) });
+    expect(stateIdEquals(runtime, identity({ gate: withEntry({ ...TOKIO, kind: 'library' }) }))).toBe(false);
+    expect(stateIdEquals(runtime, identity())).toBe(false);
+    expect(stateIdEquals(identity({ gate: withEntry({ ...TOKIO, matches: ['tokio-rt'] }) }), runtime)).toBe(true);
+    expect(analyzerDigest(builtinRules(), withEntry(TOKIO))).toBe(analyzerDigest(builtinRules(), withEntry({ ...TOKIO, packages: undefined })));
+    expect(analyzerDigest(builtinRules(), withEntry(TOKIO))).toBe(analyzerDigest(builtinRules(), GATE));
   });
 
   it('puts the entries\' own packages in the analyzer digest, not the approval', () => {

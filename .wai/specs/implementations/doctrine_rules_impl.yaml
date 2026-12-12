@@ -1707,13 +1707,17 @@ methods:
       - stepNumber: 9
         description: Does it carry behaviour?
         type: branch
-        condition: the implementation has a method with a narrative, an intent or calls, or declares reaches
+        condition: >-
+          the implementation has a method with a narrative, an intent or calls, or declares a reach
+          of anything but a runtime entry (ctx.externalSystemOf: a runtime library the declaration
+          itself uses, such as async-trait on a Rust trait, documents the stack and is no behaviour;
+          a reach the catalogue lacks counts)
         onFalseStep: 11
       - stepNumber: 10
         description: >-
           Report ABSTRACTION_HAS_BEHAVIOUR (error, on the implementation id; draft context
-          ctx.isImplementationDraft(impl)) naming each narrative, intent, call or reach: an
-          abstraction's implementation names only the file declaring the interface, trait or
+          ctx.isImplementationDraft(impl)) naming each narrative, intent, call or non-runtime reach:
+          an abstraction's implementation names only the file declaring the interface, trait or
           Protocol and, per method, the symbol of its member, and its methods are realized by
           declaration
         type: local
@@ -1996,4 +2000,4 @@ methods:
     exportedVia: abstractionFindingsRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-11T17:56:23.780Z'
+updatedAt: '2026-12-12T21:04:54.209Z'

@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import { canonicalize, compareOrdinal } from '../../utils/canonical-json.js';
 import type { CompositionConfig, NetworkDeclaration, RulesConfig } from '../../models/project.js';
-import { externalSystemTokens, type ExternalSystem } from '../../models/external-systems.js';
+import { externalSystemTokens, isRuntimeSystem, type ExternalSystem } from '../../models/external-systems.js';
 import type { LoadedExtensions } from '../extensions.js';
 import type { StateId } from '../statehash.js';
 import { judgesCode, type SddRule } from './types.js';
@@ -67,24 +67,32 @@ export interface GateConfig {
   externalSystems?: ExternalSystem[];
 }
 
-/** The catalogue policy: a named folder, or each reached own entry by id with its tokens. Undefined when there is none to state. */
-function cataloguePolicy(gate: GateConfig): { folder: string | null; systems: { id: string; tokens: string[] }[] } | undefined {
+/**
+ * The catalogue policy: a named folder, or each reached own entry by id with
+ * its tokens — a runtime entry, which polices nothing, by id with its kind and
+ * no tokens, so switching an entry to or from runtime re-opens the approval
+ * while every other entry keeps the projection it always had. Undefined when
+ * there is none to state.
+ */
+function cataloguePolicy(gate: GateConfig): { folder: string | null; systems: ({ id: string; tokens: string[] } | { id: string; kind: 'runtime' })[] } | undefined {
   const systems = byKey(
-    (gate.externalSystems ?? []).map((entry) => ({
-      id: entry.id,
-      tokens: [...new Set(externalSystemTokens(entry).map((token) => token.toLowerCase()))].sort(compareOrdinal),
-    })),
+    (gate.externalSystems ?? []).map((entry) => isRuntimeSystem(entry)
+      ? { id: entry.id, kind: 'runtime' as const }
+      : {
+        id: entry.id,
+        tokens: [...new Set(externalSystemTokens(entry).map((token) => token.toLowerCase()))].sort(compareOrdinal),
+      }),
     (s) => s.id,
   );
   if (gate.catalogueFolder === undefined && systems.length === 0) return undefined;
   return { folder: gate.catalogueFolder ?? null, systems };
 }
 
-/** The packages the reached own entries declare themselves, by entry id; none when no entry declares one. */
+/** The packages the reached own entries declare themselves, by entry id; none when no entry declares one, and never a runtime entry's (the code check polices none of them). */
 function cataloguePackages(gate: GateConfig): { id: string; packages: string[] }[] {
   return byKey(
     (gate.externalSystems ?? [])
-      .filter((entry) => (entry.packages ?? []).length > 0)
+      .filter((entry) => !isRuntimeSystem(entry) && (entry.packages ?? []).length > 0)
       .map((entry) => ({ id: entry.id, packages: [...new Set(entry.packages!.map((p) => p.toLowerCase()))].sort(compareOrdinal) })),
     (s) => s.id,
   );
@@ -136,7 +144,7 @@ function policyIdentity(builtinRules: SddRule[], gate: GateConfig): {
   composition: CompositionConfig | null;
   network?: NetworkDeclaration;
   selections: { name: string; version: string | null; scope: string | null }[];
-  catalogue?: { folder: string | null; systems: { id: string; tokens: string[] }[] };
+  catalogue?: ReturnType<typeof cataloguePolicy>;
 } {
   const catalogue = cataloguePolicy(gate);
   return {

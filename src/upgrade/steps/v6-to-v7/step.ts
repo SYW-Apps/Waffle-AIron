@@ -263,7 +263,7 @@ function technologyChanges(changes: UpgradeChange[], reported: string[]): void {
       design: true,
     });
     if (tech.outcome === 'moved') {
-      reported.push(`technologies: "${tech.name}" becomes the catalogue entry "${tech.entryId}" with kind library, which only its author can confirm (api, partner or tool): set it with \`sdd_set_external_system\`${retirement.sharedCatalogue ? ` — the shared catalogue "${retirement.catalogueFolder}" is its owner's to change` : ` or in ${retirement.catalogueFolder}`}.`);
+      reported.push(`technologies: "${tech.name}" becomes the catalogue entry "${tech.entryId}" with kind library, which only its author can confirm (api, partner, tool or runtime): set it with \`sdd_set_external_system\`${retirement.sharedCatalogue ? ` — the shared catalogue "${retirement.catalogueFolder}" is its owner's to change` : ` or in ${retirement.catalogueFolder}`}.`);
     }
   }
 }
