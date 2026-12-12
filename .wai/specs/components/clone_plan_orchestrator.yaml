@@ -16,15 +16,16 @@ description: >-
   design depth, the emptied debt register, and these relocated fields — `members` (a left-out
   contained project member pointed at the source's member folder, a copied-in part at `<alias>`, a
   sibling project member's relative source), `externals` (each relative path source),
-  `extensions.packs` (each legacy relative path entry), `globalTemplatesDir` and `catalogue`. The
-  copy carries only each root's .wai, never the root folder, so every such relative location,
-  resolved against the source root, is kept as written only when it lands inside a .wai the copy
-  carries, outside its machine-local and derived folders; any other is rewritten relative to the
-  destination so it still names the source's folder, and refused by name when it cannot be expressed
-  relative to the destination. `paths.specsDir`, the one other location resolved against the project
-  root, travels unchanged inside .wai or is refused. It reads no disk and no clock, so --report
-  derives the plan without writing anything, a real clone applies the same plan, and the plan can be
-  tested without a tree.
+  `extensions.packs` (each legacy relative path entry) and `catalogue`. The copy carries only each
+  root's .wai, never the root folder, so every such relative location, resolved against the source
+  root, is kept as written only when it lands inside a .wai the copy carries, outside its
+  machine-local and derived folders; any other is rewritten relative to the destination so it still
+  names the source's folder, and refused by name when it cannot be expressed relative to the
+  destination. `paths.specsDir`, the one other location resolved against the project root, travels
+  unchanged inside .wai or is refused; `globalTemplatesDir` (resolved against the working directory,
+  not the project root) and `targets[].outputDir` (generated inside the clone) stay as written. It
+  reads no disk and no clock, so --report derives the plan without writing anything, a real clone
+  applies the same plan, and the plan can be tested without a tree.
 subsystem: sdd_core
 componentType: Orchestrator
 owns: []
@@ -32,4 +33,4 @@ dependsOn: []
 dependencyClass: pure
 status: complete
 createdAt: '2026-12-12T01:14:29.893Z'
-updatedAt: '2026-12-12T02:43:26.661Z'
+updatedAt: '2026-12-12T02:50:49.512Z'

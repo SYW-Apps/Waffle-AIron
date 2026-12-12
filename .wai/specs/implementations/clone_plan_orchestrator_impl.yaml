@@ -137,17 +137,20 @@ methods:
           resolves against the project root: a sibling project member's relative source
           (project_config.declaredMembers), each relative external path source (declaredExternals),
           each legacy string entry of extensions.packs read as a relative path rather than a module
-          name, globalTemplatesDir and the catalogue key. The copy carries only each root's .wai,
-          never the root folder: each location resolved against source.root is kept as written only
-          when it lands inside a .wai the copy carries at the same relative path — the project's own
-          .wai or a contained part's, outside its machine-local and derived folders (.local/,
-          transactions/, generated/, docs/). Any other is rewritten as the path from
-          source.destination to that folder, in forward slashes, so it still names the source's
-          folder: `catalogue: catalogue` at the project root, a legacy pack `./packs/x`, a path
-          external `./libs/foo`, a globalTemplatesDir, and a location inside a left-out project
-          member's .wai or inside a copied-in part's source .wai (carried at `<alias>/.wai`, not at
-          the same relative path). paths.specsDir lies inside .wai (step 6) and travels unchanged.
-          Absolute paths, git and hosted sources and module names are left alone
+          name, and the catalogue key. The copy carries only each root's .wai, never the root
+          folder: each location resolved against source.root is kept as written only when it lands
+          inside a .wai the copy carries at the same relative path — the project's own .wai or a
+          contained part's, outside its machine-local and derived folders (.local/, transactions/,
+          generated/, docs/). Any other is rewritten as the path from source.destination to that
+          folder, in forward slashes, so it still names the source's folder: `catalogue: catalogue`
+          at the project root, a legacy pack `./packs/x`, a path external `./libs/foo`, and a
+          location inside a left-out project member's .wai or inside a copied-in part's source .wai
+          (carried at `<alias>/.wai`, not at the same relative path). Stay as written, by design:
+          globalTemplatesDir, which is not resolved against the project root but returned as given
+          and resolved against the working directory (src/config/defaults.ts:61-71,
+          src/core/templates.ts:36-40); targets[].outputDir, the generated outputs, which belong
+          inside the clone's own folder and are regenerated there; and paths.specsDir, inside .wai
+          (step 6). Absolute paths, git and hosted sources and module names are left alone
         type: local
       - stepNumber: 16
         description: Can every rewritten location be expressed relative to the destination?
@@ -179,4 +182,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T02:46:02.864Z'
+updatedAt: '2026-12-12T02:50:23.023Z'

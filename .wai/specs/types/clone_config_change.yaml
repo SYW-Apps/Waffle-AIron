@@ -62,14 +62,7 @@ fields:
       rewritten relative to the destination so it still names the source's folder (alias holds the
       entry as written)
     optional: false
-  - name: globalTemplatesDir
-    type: string?
-    description: >-
-      The rewritten globalTemplatesDir, when the source names a relative one that does not land
-      inside a .wai the copy carries; rewritten relative to the destination so it still names the
-      source's folder. None leaves the key as it is
-    optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T02:43:09.553Z'
+updatedAt: '2026-12-12T02:50:18.671Z'
