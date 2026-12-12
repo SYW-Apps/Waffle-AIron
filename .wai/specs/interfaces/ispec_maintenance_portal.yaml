@@ -61,8 +61,10 @@ methods:
     description: >-
       Imports a .waitree archive into a project root under an explicit import policy, backing up any
       tree it replaces
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -403,4 +405,4 @@ methods:
         description: The clone's id, depth, linkage choice and dryRun
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-12T01:18:03.082Z'
+updatedAt: '2026-12-12T02:28:31.374Z'

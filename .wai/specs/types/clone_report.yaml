@@ -28,8 +28,15 @@ fields:
     type: bool
     description: True when nothing was written
     optional: false
+  - name: backupPath
+    type: string?
+    description: >-
+      Where the import set aside a tree the destination already held at a root of the copy (an
+      unauthored one, such as a bootstrap L0: an authored one refuses the clone), under
+      .wai-backups/<ts>/; none when nothing was set aside, and under dryRun
+    optional: false
 methods: []
 componentClass: project_clone_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:32.876Z'
-updatedAt: '2026-12-12T01:48:08.540Z'
+updatedAt: '2026-12-12T02:28:08.990Z'

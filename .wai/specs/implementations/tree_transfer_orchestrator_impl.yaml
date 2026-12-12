@@ -112,8 +112,8 @@ methods:
         targetMethod: discardStagedSpecTree
       - stepNumber: 6
         description: >-
-          Re-raise the CommitFailure — its cause and leftovers unchanged — adding the staging
-          directory to what it names when the discard could not remove it
+          Re-raise the CommitFailure with its cause unchanged, adding the staging directory to its
+          leftovers list (data) when the discard could not remove it
         type: throw
         error: the CommitFailure
   - name: stageSpecTree
@@ -367,4 +367,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T02:24:27.188Z'
+updatedAt: '2026-12-12T02:28:26.348Z'

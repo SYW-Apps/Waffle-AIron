@@ -4862,10 +4862,12 @@ methods:
         targetMethod: validateProject
       - stepNumber: 10
         description: >-
-          Print what the clone did — where it is, its id and clonedFrom, what was dropped
-          (implementations, code linkage, allow evidence, the debt register, approval records), what
-          was relocated — and then the findings, grouped by code, as the clone's to-do list. The
-          findings never change the exit code: the clone was made
+          Print what the clone did, read from the report — where it is, its id and clonedFrom, the
+          roots it carries and the parts it copied in, what was dropped (implementations, code
+          linkage, allow evidence, the debt register, locks) and the project members it left out,
+          what was relocated, and the backup path when the import set an unauthored tree aside — and
+          then the findings, grouped by code, as the clone's to-do list. The findings never change
+          the exit code: the clone was made
         type: local
       - stepNumber: 11
         description: Done
@@ -4971,4 +4973,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T01:50:34.625Z'
+updatedAt: '2026-12-12T02:28:15.745Z'

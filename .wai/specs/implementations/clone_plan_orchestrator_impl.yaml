@@ -27,16 +27,21 @@ methods:
         error: 'invalid-id or id-taken: the clone needs a valid id of its own'
       - stepNumber: 4
         description: >-
-          Does the destination's parent folder exist? The clone only ever creates the destination
-          folder itself, never its parents
+          Is the destination somewhere a clone cannot go? Its parent folder must exist — the clone
+          only ever creates the destination folder itself — and it must lie outside the source: not
+          the source root, not inside the source's folder, not an ancestor of it
         type: branch
-        condition: source.destinationParentExists is false
+        condition: >-
+          source.destinationParentExists is false, or source.destination equals source.root, lies
+          inside it, or contains it
         onTrueStep: 5
         onFalseStep: 6
       - stepNumber: 5
-        description: Refuse, naming the missing parent folder
+        description: >-
+          Refuse, naming the destination and why: a missing parent folder, or the source project's
+          own folder (the root, a folder inside it, or an ancestor of it)
         type: throw
-        error: 'destination-parent-missing: the destination''s parent folder does not exist'
+        error: 'destination-parent-missing or destination-in-source: the clone cannot be made there'
       - stepNumber: 6
         description: >-
           Would the export refuse the tree, or leave design out? The clone takes no partial tree:
@@ -165,4 +170,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T02:19:34.939Z'
+updatedAt: '2026-12-12T02:28:45.920Z'

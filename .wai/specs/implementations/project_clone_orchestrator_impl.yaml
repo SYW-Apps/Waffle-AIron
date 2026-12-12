@@ -101,8 +101,9 @@ methods:
         targetMethod: commitStagedSpecTree
       - stepNumber: 14
         description: >-
-          Assemble the report: the destination, the plan applied, the roots carried and the roots
-          whose lock was left out
+          Assemble the report: the destination, the plan applied, the roots carried, the roots whose
+          lock was left out, and the backup path the commit's import result names when it set an
+          unauthored tree aside
         type: local
       - stepNumber: 15
         description: Return the report; the caller validates the destination for the clone's findings
@@ -430,4 +431,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:24:29.136Z'
+updatedAt: '2026-12-12T02:28:10.444Z'

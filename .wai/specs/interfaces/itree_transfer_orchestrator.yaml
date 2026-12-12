@@ -33,15 +33,19 @@ methods:
   - name: importSpecTree
     description: >-
       Import a .waitree archive into a project root: stage it (inspect before touching disk, refuse
-      an incompatible archive or a root whose destination holds authored design the caller did not
-      ask to replace, extract into staging) and commit it (all or nothing within the process: set
-      aside every existing root tree into a backup, swap in, invalidate the spec repository's cached
-      index); a failed commit is undone and the staged copy discarded. Every root, a contained
-      part's included, is restored at its relative path inside the destination root — on a hosted
-      import inside the bound project's own root, as a local part sits. Returns what was written and
-      where the backup went.
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+      an incompatible archive or — judged per root — a root whose destination holds authored design
+      the caller did not ask to replace, extract into staging) and commit it (all or nothing within
+      the process: set aside every existing root tree into a backup, swap in, invalidate the spec
+      repository's cached index). A failed commit is undone, the staged copy discarded best effort,
+      and the commit's CommitFailure raised with its cause unchanged and, in its leftovers, the
+      staging directory too when the discard could not remove it. Every root, a contained part's
+      included, is restored at its relative path inside the destination root — on a hosted import
+      inside the bound project's own root, as a local part sits. Returns what was written and where
+      the backup went.
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -121,4 +125,4 @@ methods:
         description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T02:25:03.402Z'
+updatedAt: '2026-12-12T02:28:19.439Z'
