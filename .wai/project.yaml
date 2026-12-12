@@ -401,6 +401,11 @@ rules:
             at: discardStagingDir
             covers:
               - returns
+          - code: CALL_NOT_CAUGHT
+            spec: remote_orchestrator_impl
+            at: pullTree
+            covers:
+              - 4:cli_core_adapter.importSpecTree
 execution:
   tier: off
   overrides: {}

@@ -817,7 +817,9 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: importSpecTree
       - stepNumber: 8
-        description: Return what was written and where the replaced tree was backed up
+        description: >-
+          Return what was written and where the replaced tree was backed up; a failed import raises
+          the CommitFailure unchanged, so the caller reports its cause and its leftovers
         type: return
         outcome: imported tree
   - name: lockProject
@@ -875,4 +877,4 @@ methods:
         outcome: lock record
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-07T18:26:32.482Z'
+updatedAt: '2026-12-12T02:33:00.405Z'

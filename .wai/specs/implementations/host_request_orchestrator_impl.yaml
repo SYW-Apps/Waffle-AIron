@@ -314,7 +314,9 @@ methods:
       - stepNumber: 37
         description: >-
           Import a base64-decoded .waitree archive into the BOUND record's tree — project:admin
-          gated upstream, executable entries always refused, and the replaced tree backed up.
+          gated upstream, executable entries always refused, and the replaced tree backed up. A
+          failed import's CommitFailure is reported in the tool's error result with its cause and
+          its leftovers list
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: importProjectTree
@@ -787,4 +789,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-11T20:21:03.054Z'
+updatedAt: '2026-12-12T02:33:30.442Z'

@@ -184,22 +184,28 @@ methods:
         type: throw
         error: 'no-project: the bound root holds no project with an id and an L0 to clone from'
       - stepNumber: 5
-        description: Resolve the destination to an absolute folder, take the source root and the clone's time
+        description: >-
+          Resolve the destination to an absolute folder, take the source root, the clone's time, and
+          whether the filesystem compares paths without case (Windows): source.caseInsensitivePaths
         type: local
       - stepNumber: 6
         description: >-
-          Does the destination folder exist? Recorded as source.destinationExists, so a failed clone
-          removes a folder it created and nothing else; a read only
+          Do the destination folder and its parent folder exist? Recorded as
+          source.destinationExists (a failed clone removes a folder it created and nothing else) and
+          source.destinationParentExists (the plan refuses a missing parent, so --report refuses it
+          too); reads only
         type: call
         targetComponent: files_adapter
         targetMethod: exists
       - stepNumber: 7
         description: >-
-          Does the destination's parent folder exist? Recorded as source.destinationParentExists;
-          the plan refuses a missing parent, so --report refuses it too; a read only
+          Resolve real paths, read-only: the source root's, and the destination's nearest existing
+          ancestor's with the rest appended (source.realRoot, source.realDestination), symlinks and
+          junctions resolved, so the plan's destination-in-source check cannot be passed by a
+          different spelling or a link
         type: call
         targetComponent: files_adapter
-        targetMethod: exists
+        targetMethod: realPath
       - stepNumber: 8
         description: >-
           Inspect the source's chained roots: its roots are the contained project members the clone
@@ -311,11 +317,12 @@ methods:
           - idempotent
       - stepNumber: 24
         description: >-
-          Derive the plan from the request, the source facts (its id, that state, the roots, whether
-          the destination and its parent folder exist, the time), the configuration, the inspection,
-          the roots without a .wai, the parts, those without a .wai and their specs folders, the
-          L1s, the profile depths and the implementation ids; whatever the plan cannot take — a
-          missing destination parent included — raises here, before anything is written
+          Derive the plan from the request, the source facts (its id, that state, the roots and
+          their real paths, whether the destination and its parent folder exist, whether paths
+          compare without case, the time), the configuration, the inspection, the roots without a
+          .wai, the parts, those without a .wai and their specs folders, the L1s, the profile depths
+          and the implementation ids; whatever the plan cannot take — a missing destination parent
+          or a destination in the source included — raises here, before anything is written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
@@ -431,4 +438,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:28:10.444Z'
+updatedAt: '2026-12-12T02:34:12.827Z'

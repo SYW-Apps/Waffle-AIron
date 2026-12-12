@@ -330,11 +330,13 @@ methods:
     description: >-
       Replace a project's spec tree from a .waitree archive carried as base64 in the JSON body,
       backing up the previous tree. The admin plane is uniformly JSON; the raw-stream upload path is
-      the web portal's /web/projects/tree/import.
+      the web portal's /web/projects/tree/import. A failed import answers the CommitFailure: its
+      cause and its leftovers list (paths the commit could not undo, a staging directory not
+      removed).
     signature: >-
       importProjectTree(credential: string, project: string, archiveBase64: string,
-      replaceExisting?: bool): TreeImportResult
-    returns: TreeImportResult
+      replaceExisting?: bool): result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: credential
         type: string
@@ -396,4 +398,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-07-04T12:50:05.545Z'
-updatedAt: '2026-12-03T20:14:52.889Z'
+updatedAt: '2026-12-12T02:33:10.748Z'

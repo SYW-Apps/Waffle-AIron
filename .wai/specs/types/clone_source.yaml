@@ -37,7 +37,24 @@ fields:
       Whether the destination's parent folder exists; the clone refuses when it does not, so the
       only folder a clone ever creates is the destination itself
     optional: false
+  - name: realRoot
+    type: string
+    description: The source root with every symlink and junction resolved (its real path)
+    optional: false
+  - name: realDestination
+    type: string
+    description: >-
+      The destination's real path: its nearest existing ancestor with every symlink and junction
+      resolved, the rest of the path appended, so a different spelling or a link cannot disguise
+      where it is
+    optional: false
+  - name: caseInsensitivePaths
+    type: bool
+    description: >-
+      Whether the filesystem compares paths without case (Windows), so the destination checks
+      compare real paths case-insensitively there
+    optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:08.183Z'
-updatedAt: '2026-12-12T02:19:22.211Z'
+updatedAt: '2026-12-12T02:33:43.582Z'
