@@ -84,9 +84,10 @@ methods:
       Abandon a staged tree: remove its staging directory and everything in it, leaving every tree
       at the destination exactly as it was before stageSpecTree (a destination folder the stage
       itself created is left, empty, for the caller that wanted it to decide). Best effort and never
-      raises, so a caller can discard on its own failure path.
-    signature: 'discardStagedSpecTree(staged: staged_spec_tree): void'
-    returns: void
+      raises, so a caller can discard on its own failure path without replacing that failure;
+      answers whether the staging directory is gone, so such a caller names one left behind.
+    signature: 'discardStagedSpecTree(staged: staged_spec_tree): bool'
+    returns: bool
     params:
       - name: staged
         type: staged_spec_tree
@@ -118,4 +119,4 @@ methods:
         description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T02:08:23.433Z'
+updatedAt: '2026-12-12T02:15:06.286Z'

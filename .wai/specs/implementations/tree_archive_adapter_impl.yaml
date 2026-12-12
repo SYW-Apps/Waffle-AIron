@@ -69,11 +69,24 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the staging directory and everything under it, swallowing any failure — tidying
-          must never fail an import that already succeeded.
+          Remove the staging directory and everything under it; a failure is caught here and never
+          raised — tidying must never fail an import that already succeeded, nor replace a failure
+          being cleaned up after
         type: call
         targetComponent: files_adapter
         targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 3
+      - stepNumber: 2
+        description: 'Removed: the directory is gone'
+        type: return
+        outcome: removed
+      - stepNumber: 3
+        label: left
+        description: 'Not removed: answer false, so a caller on a failure path names the directory left behind'
+        type: return
+        outcome: left behind
   - name: hasAuthoredSpecs
     narrative:
       - stepNumber: 1
@@ -201,7 +214,9 @@ methods:
         over: roots
         endStep: 9
       - stepNumber: 8
-        description: Make sure the target's parent folder exists, recording each missing folder this creates
+        description: >-
+          Make sure the target's parent folder exists: the commit checks whether each missing
+          ancestor exists before creating it, so it records only the folders it created itself
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
@@ -221,40 +236,19 @@ methods:
         outcome: committed
       - stepNumber: 12
         label: rollback
-        description: 'Undo, newest first: for each root already committed'
-        type: loop
-        loopKind: forEach
-        over: the committed roots
-        endStep: 13
-      - stepNumber: 13
-        description: Remove the .wai moved into place for it
-        type: call
-        targetComponent: files_adapter
-        targetMethod: remove
-      - stepNumber: 14
-        description: For each root set aside
-        type: loop
-        loopKind: forEach
-        over: the set-aside roots
-        endStep: 15
-      - stepNumber: 15
-        description: Move its tree back from the backup into place
-        type: call
-        targetComponent: files_adapter
-        targetMethod: rename
-      - stepNumber: 16
         description: >-
-          Remove the recorded folders, deepest first, each only when empty, best effort: a cleanup
-          failure never replaces the move failure, and the folders that could not be removed are
-          answered
+          Undo what was done, every action best effort and never raising: remove each committed
+          root, move each set-aside tree back, remove the recorded folders deepest first, each only
+          when empty; collect what could not be undone
         type: call
         targetComponent: tree_archive_adapter
-        targetMethod: removeCreatedFolders
-      - stepNumber: 17
+        targetMethod: undoMoves
+      - stepNumber: 13
         description: >-
-          Raise the original move failure, always, naming any recorded folder that could not be
-          removed: otherwise the destination is as it was before the commit. A process killed
-          mid-commit is not covered — what was set aside then stays in the backup folder
+          Raise the ORIGINAL move failure, always, naming everything not undone: each root left in
+          .wai-backups/<ts>/ with that path, each committed root not removed, each folder left
+          behind. With nothing named, the destination is as it was before the commit. A process
+          killed mid-commit is not covered — what was set aside then stays in the backup folder
         type: throw
         error: the original move failure
   - name: removeCreatedFolders
@@ -287,6 +281,67 @@ methods:
         description: Return the folders that could not be removed (empty when all were)
         type: return
         outcome: cleaned
+  - name: undoMoves
+    narrative:
+      - stepNumber: 1
+        description: For each root moved into place, newest first
+        type: loop
+        loopKind: forEach
+        over: committedRoots, newest first
+        endStep: 4
+      - stepNumber: 2
+        description: Remove the .wai moved into place for it; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next root'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: notRemoved
+        description: 'Not removed: note the root and its path as not undone, and go on'
+        type: local
+      - stepNumber: 5
+        description: For each root set aside
+        type: loop
+        loopKind: forEach
+        over: setAsideRoots
+        endStep: 8
+      - stepNumber: 6
+        description: Move its tree back from the backup into place; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+        catches:
+          - error: any move failure
+            step: 8
+      - stepNumber: 7
+        description: 'Moved back: go on with the next root'
+        type: jump
+        toStep: 5
+      - stepNumber: 8
+        label: leftInBackup
+        description: >-
+          Not moved back: note the root as left in the backup, with its path under
+          .wai-backups/<ts>/, and go on
+        type: local
+      - stepNumber: 9
+        description: >-
+          Remove the folders the commit created, deepest first, each only when empty, best effort;
+          it answers those left behind
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: removeCreatedFolders
+      - stepNumber: 10
+        description: >-
+          Answer everything not undone: committed roots not removed, roots left in the backup with
+          their paths, folders left behind (empty when all was undone)
+        type: return
+        outcome: undone
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T02:11:54.540Z'
+updatedAt: '2026-12-12T02:14:55.268Z'

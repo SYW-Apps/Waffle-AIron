@@ -103,13 +103,15 @@ methods:
       - stepNumber: 5
         label: discardStaged
         description: >-
-          Discard the staged tree, so a failed import leaves neither a changed destination nor
-          litter
+          Discard the staged tree, best effort (it never raises), so a failed import leaves neither
+          a changed destination nor litter
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
       - stepNumber: 6
-        description: Re-raise the commit failure to the caller
+        description: >-
+          Re-raise the original commit failure — which already names anything the commit could not
+          undo — naming the staging directory too when it could not be removed
         type: throw
         error: the original commit failure
   - name: stageSpecTree
@@ -221,13 +223,15 @@ methods:
       - stepNumber: 16
         label: cleanupAndRethrow
         description: >-
-          Discard the staging directory, then re-raise — a failed stage leaves neither a
-          half-written tree nor litter.
+          Discard the staging directory, best effort (the adapter never raises), so a failed stage
+          leaves neither a half-written tree nor litter
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
       - stepNumber: 17
-        description: Re-raise the failure to the caller.
+        description: >-
+          Re-raise the original failure, never a cleanup failure, naming the staging directory when
+          it could not be removed
         type: throw
         error: the original failure
   - name: commitStagedSpecTree
@@ -268,16 +272,17 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the staging directory and everything under it; the adapter never raises. Every tree
-          at the destination is as it was before the stage; a destination folder the stage itself
-          created is left, empty — a caller that created it (a clone) removes it
+          Remove the staging directory and everything under it; the adapter never raises and answers
+          whether it is gone. Every tree at the destination is as it was before the stage; a
+          destination folder the stage itself created is left, empty — a caller that created it (a
+          clone) removes it
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
       - stepNumber: 2
-        description: Done.
+        description: Answer whether the staging directory is gone
         type: return
-        outcome: discarded
+        outcome: discarded or left behind
   - name: addStagedPart
     sourcePath: src/core/staged-tree.ts
     narrative:
@@ -337,4 +342,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T02:08:20.651Z'
+updatedAt: '2026-12-12T02:15:13.157Z'

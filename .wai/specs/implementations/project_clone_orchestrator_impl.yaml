@@ -111,8 +111,9 @@ methods:
       - stepNumber: 16
         label: discard
         description: >-
-          Restore the source binding and discard the staged copy when the stage produced one (a
-          failed stage already removed its own staging directory)
+          Restore the source binding and discard the staged copy when the stage produced one, best
+          effort: the discard never raises and answers whether the staging directory is gone (a
+          failed stage already removed its own)
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
@@ -121,18 +122,32 @@ methods:
         type: branch
         condition: plan.createsDestination is true
         onTrueStep: 18
-        onFalseStep: 19
+        onFalseStep: 21
       - stepNumber: 18
         description: >-
-          Remove the destination folder the clone created, so a failed clone leaves the destination
-          as it was — absent
+          Remove the destination folder the clone created, best effort: a failure is caught here and
+          never replaces the original failure
         type: call
         targetComponent: files_adapter
         targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 20
       - stepNumber: 19
+        description: 'Removed: the destination is absent again'
+        type: jump
+        toStep: 21
+      - stepNumber: 20
+        label: destinationLeft
+        description: 'Not removed: note the destination folder as left behind'
+        type: local
+      - stepNumber: 21
+        label: reraise
         description: >-
-          Re-raise the failure to the caller: for every failure the process sees, the destination is
-          as it was
+          Re-raise the original failure, never a cleanup failure, naming anything left behind — what
+          the commit could not undo (its own failure names it), a staging directory the discard
+          could not remove, a destination folder the clone created and could not remove; with
+          nothing named, the destination is as it was
         type: throw
         error: the original failure
   - name: prepare
@@ -402,4 +417,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:03:33.839Z'
+updatedAt: '2026-12-12T02:15:21.631Z'

@@ -380,14 +380,27 @@ rules:
               - 6:files_adapter.rename
               - 8:files_adapter.ensureDir
               - 9:files_adapter.rename
+          - code: UNREALIZED_METHOD
+            spec: tree_archive_adapter_impl
+            at: removeCreatedFolders
           - code: CALL_STEP_UNREALIZED
             spec: tree_archive_adapter_impl
             at: commitStagedTree
             covers:
-              - 16:tree_archive_adapter.removeCreatedFolders
+              - 12:tree_archive_adapter.undoMoves
           - code: UNREALIZED_METHOD
             spec: tree_archive_adapter_impl
-            at: removeCreatedFolders
+            at: undoMoves
+          - code: UNNARRATED_CALL
+            spec: tree_archive_adapter_impl
+            at: commitStagedTree
+            covers:
+              - files_adapter.remove
+          - code: RETURN_TYPE_MISMATCH
+            spec: tree_archive_adapter_impl
+            at: discardStagingDir
+            covers:
+              - returns
 execution:
   tier: off
   overrides: {}
