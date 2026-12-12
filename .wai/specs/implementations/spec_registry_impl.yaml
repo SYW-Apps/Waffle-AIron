@@ -315,17 +315,19 @@ methods:
       - stepNumber: 1
         description: >-
           Resolve every write's and delete's home from the index as it stands now — one scan for the
-          whole call — exactly as save resolves a home (save step 2) and delete resolves a document
-          path
+          whole call, held until step 11 so the writes never trigger a rescan part way through —
+          exactly as save resolves a home (save step 2) and delete resolves a document path
         type: local
       - stepNumber: 2
         description: >-
           Is any write not a spec the index holds at that home (a new spec, another id, or another
-          group and so another folder), or is any delete the L0?
+          group and so another folder), or a component whose `owns` differs from the one the index
+          holds (save would move its owned members' folders under it), or is any delete the L0?
         type: branch
         condition: >-
           a write's kind and id name no spec the index holds, or its home differs from the file the
-          index read it from; or a delete names the system
+          index read it from, or it is a component whose owns differs from the held component's; or
+          a delete names the system
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -407,4 +409,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-12T15:03:16.105Z'
+updatedAt: '2026-12-12T15:10:50.022Z'
