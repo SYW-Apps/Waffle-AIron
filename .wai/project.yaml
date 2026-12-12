@@ -296,14 +296,6 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
-      - kind: owed
-        why: "Runtime libraries: catalogue kind runtime, never policed; the code follows this lock."
-        findings:
-          - code: UNREALIZED_ENUM_VALUE
-            spec: external_system_kind
-            at: ExternalSystemKind
-            covers:
-              - runtime
 execution:
   tier: off
   overrides: {}
