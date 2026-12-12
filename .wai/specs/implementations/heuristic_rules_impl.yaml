@@ -854,7 +854,8 @@ methods:
         description: >-
           Branch on whether this implementation reaches an external system on a component that may
           not reach one. A dangling contract is the hierarchy rule's finding, not this one's, and an
-          abstraction's reaches are abstraction-shape's ABSTRACTION_HAS_BEHAVIOUR, so it is never
+          abstraction's reaches are never judged here: a non-runtime one is abstraction-shape's
+          ABSTRACTION_HAS_BEHAVIOUR, and a runtime one is allowed on any component, so it is never
           judged twice.
         type: branch
         condition: >-
@@ -905,13 +906,14 @@ methods:
         description: >-
           Gather the declarations: for every implementation that declares at least one reach and
           whose contract's component resolves and is not abstract (a dangling contract declares
-          nothing - the hierarchy rule reports it; an abstraction reaches nothing, abstraction-shape
-          reporting it), one entry per reach, carrying that component, its project
-          (ctx.projectOf(impl.id)), the entry id (external_reach.read) and the tokens of the
-          catalogue entry its project's catalogue holds under that id (ctx.externalSystemOf(impl.id,
-          id), external_system.tokens). A reach whose entry the catalogue lacks carries no tokens:
-          external-reaches reports it. A reach of a runtime entry (kind runtime) declares nothing:
-          it is never a home and its tokens are policed nowhere.
+          nothing - the hierarchy rule reports it; an abstraction declares no home: its non-runtime
+          reaches are abstraction-shape's finding and its runtime reaches police nothing), one entry
+          per reach, carrying that component, its project (ctx.projectOf(impl.id)), the entry id
+          (external_reach.read) and the tokens of the catalogue entry its project's catalogue holds
+          under that id (ctx.externalSystemOf(impl.id, id), external_system.tokens). A reach whose
+          entry the catalogue lacks carries no tokens: external-reaches reports it. A reach of a
+          runtime entry (kind runtime) declares nothing: it is never a home and its tokens are
+          policed nowhere.
         type: local
       - stepNumber: 3
         label: scope_of
@@ -1208,4 +1210,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-12T20:15:57.772Z'
+updatedAt: '2026-12-12T21:08:06.139Z'

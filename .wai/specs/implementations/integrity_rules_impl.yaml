@@ -2128,8 +2128,10 @@ methods:
       - stepNumber: 3
         label: impls
         description: >-
-          For each implementation that declares reaches, its contract's component resolving and not
-          abstract (an abstraction's reaches are abstraction-shape's finding)
+          For each implementation that declares reaches, its contract's component resolving: every
+          reach of a concrete component, and of an abstraction only the reaches of runtime entries
+          its project's catalogue holds (an abstraction's other reaches, and one the catalogue
+          lacks, are abstraction-shape's finding as behaviour)
         type: loop
         loopKind: forEach
         over: ctx.implementations
@@ -2219,4 +2221,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-12T14:05:14.867Z'
+updatedAt: '2026-12-12T21:07:58.484Z'

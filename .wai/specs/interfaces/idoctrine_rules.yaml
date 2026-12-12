@@ -603,8 +603,8 @@ methods:
       - code: ABSTRACTION_HAS_BEHAVIOUR
         severity: error
         summary: >-
-          An abstraction's L4 carries a narrative, an intent, calls or reaches: it carries code
-          linkage only
+          An abstraction's L4 carries a narrative, an intent, calls or a reach of anything but a
+          runtime entry: it carries code linkage only
   - name: abstractions
     description: >-
       Rule abstractions. Judges an abstraction against what implements it. A contract realizes an
@@ -725,4 +725,4 @@ methods:
           code only an implementer declares is its own and is never reported
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-12T21:05:06.465Z'
+updatedAt: '2026-12-12T21:08:02.897Z'
