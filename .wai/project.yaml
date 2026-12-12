@@ -319,6 +319,11 @@ rules:
             at: RemoteTransferOutcome
             covers:
               - stagingLeftBehind
+          - code: UNREALIZED_TYPE_FIELD
+            spec: tree_archive_info
+            at: TreeArchiveInfo
+            covers:
+              - rootsWithFiles
 execution:
   tier: off
   overrides: {}

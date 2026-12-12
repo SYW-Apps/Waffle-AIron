@@ -143,14 +143,15 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          For each root the envelope declares that the archive carries .wai files for: the decision
-          is per root, because an archive restores roots below the destination root (chained
-          members, contained parts) whose folders may already hold a tree. A root listed with none
-          (its .wai held only machine-local or derived files) takes no part here, exactly as the
-          commit skips it, so it never makes the stage a replacement or a refusal
+          For each root the archive carries .wai files for (the inspected info's rootsWithFiles,
+          read in step 1 before anything is extracted): the decision is per root, because an archive
+          restores roots below the destination root (chained members, contained parts) whose folders
+          may already hold a tree. A root the manifest lists with none (its .wai held only
+          machine-local or derived files) takes no part here, exactly as the commit skips it, so it
+          never makes the stage a replacement or a refusal
         type: loop
         loopKind: forEach
-        over: the envelope's roots the archive carries .wai files for
+        over: info.rootsWithFiles
         endStep: 7
       - stepNumber: 6
         description: >-
@@ -375,4 +376,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T14:16:35.599Z'
+updatedAt: '2026-12-12T14:19:09.165Z'
