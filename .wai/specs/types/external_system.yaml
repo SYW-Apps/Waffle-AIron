@@ -35,9 +35,11 @@ fields:
     description: >-
       The tokens that mark it in design text, at least one when given, each distinctive of the
       system. Absent, the id is the one token. Each is matched as whole words (external-boundaries:
-      parts of one identifier fused, or for a token of several parts that many consecutive words;
-      never fused across identifiers otherwise), 3+ significant characters, so every spelling the
-      system goes by is listed (postgres and postgresql). Never policed for a runtime entry
+      a token splits only at non-letters and non-digits; it hits consecutive parts of one identifier
+      fused, an identifier's parts split at `_`, `-`, case and letter/digit changes, or for a token
+      of several parts that many consecutive words; never fused across identifiers otherwise), 3+
+      significant characters, so every spelling the system goes by is listed (postgres and
+      postgresql). Never policed for a runtime entry
     optional: true
   - name: packages
     type: list<string>
@@ -92,4 +94,4 @@ methods:
 sourcePath: src/models/external-systems.ts
 symbol: ExternalSystem
 createdAt: '2026-12-02T17:33:07.220Z'
-updatedAt: '2026-12-12T20:10:07.663Z'
+updatedAt: '2026-12-12T20:14:14.624Z'
