@@ -188,14 +188,46 @@ would be the second spelling of one fact that the review checklist warns about.
 
 ## Decisions (2026-12-12)
 
+All of this ships in the v7 stable release, delivered in phases. Each phase is designed, reviewed,
+locked and implemented before the next one starts.
+
+The first two choices below are the preferred starting points, not settled answers. Each is tested
+in its phase. When the test shows a choice does not hold, the phase changes it, and the change is
+recorded here.
+
 1. **A stack-bound L4 is derived from `reaches`**: it reaches a catalogue system of kind
-   `library`. There is no declared field.
+   `library`. There is no declared field. Phase 2 tests this rule before it becomes design.
 2. **A language change recases methods** through the rename machinery, so every reference follows.
-3. **The first release is complete:**
-   - depth and language;
-   - the local command and the hosted tool;
-   - `clonedFrom` and the origin diff;
-   - the web UI's Clone action and Origin panel.
+   Phase 3 tests it on a real casing change.
+3. **Everything listed above is in v7.**
+
+## Phases
+
+1. **Core clone (local).**
+   - Depth `interfaces | implementations`.
+   - New id, no lock, code linkage and allow evidence dropped.
+   - `clonedFrom` recorded.
+   - The `wairon clone` command.
+2. **Portable depth.** First, measure the derive rule: classify every L4 in at least three trees by
+   hand as portable or stack-bound, then compare the rule's answers with that classification. The
+   trees:
+   - wairon's own tree;
+   - a waffler tree;
+   - a sample design of one service built on .NET with Entity Framework, with its persistence behind
+     a contract.
+
+   The rule holds when it has no wrong answers, or when every wrong answer is fixed by a catalogue
+   entry the author would add anyway. Otherwise the alternatives are weighed on the same trees and
+   the best one is designed:
+   - a declared field on the L4;
+   - a `stack` tag on catalogue entries;
+   - a mix of both.
+3. **Language.** The `language` option, recasing through renames, and reserved-word and collision
+   reports. It is tested on a clone that changes casing (camelCase to snake_case and to PascalCase).
+4. **Origin.** `.wai/origin.json`, and the origin diff through `wairon origin diff` and
+   `sdd_origin_diff`.
+5. **Hosted and web.** `sdd_host_clone_project`, the hosted Clone action, and the Origin panel on
+   the dev page and the hosted project page.
 
 ## Not proposed
 
