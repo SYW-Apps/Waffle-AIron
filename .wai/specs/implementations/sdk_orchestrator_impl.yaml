@@ -256,7 +256,10 @@ methods:
       - stepNumber: 7
         description: >-
           Assemble TreeArchiveInfo from the manifest plus the enumerated entry count and total
-          inflated size.
+          inflated size, and rootsWithFiles: each manifest root that at least one enumerated file
+          entry belongs to, where an entry belongs to root R only when its path starts with R's own
+          `.wai/` prefix in the archive layout, so the root `.` never claims a nested root's files
+          (a member's or part's `<R>/.wai/` entries belong to R alone)
         type: local
       - stepNumber: 8
         description: Return the TreeArchiveInfo (no extraction performed).
@@ -461,4 +464,4 @@ methods:
         outcome: success
 status: complete
 createdAt: '2026-07-21T18:23:59.148Z'
-updatedAt: '2026-12-12T01:21:28.322Z'
+updatedAt: '2026-12-12T14:21:17.644Z'
