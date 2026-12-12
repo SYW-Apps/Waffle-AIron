@@ -7,6 +7,7 @@ import { ExecutionConfigSchema } from './execution.js';
 import { isNewerVersion } from '../utils/version.js';
 import { ownGet } from '../utils/own.js';
 import { identifierProblem, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
+import { ClonedFromSchema } from './clone-origin.js';
 
 // ---------------------------------------------------------------------------
 // Project configuration — lives at .wai/project.yaml
@@ -808,6 +809,15 @@ export const ProjectConfigSchema = z.object({
    * its project's.
    */
   catalogue: z.string().min(1).optional(),
+
+  /**
+   * Set only in a project made by a clone (cloned_from): the source project's
+   * id, the content state it was cloned from and when. Written once by the
+   * clone (project_config_registry.recordClone), never by an author. It
+   * documents the project's origin, like a member's description, and is not
+   * part of the approval identity.
+   */
+  clonedFrom: ClonedFromSchema.optional(),
 
   /**
    * The type/profile of the project, which configures targeted guidelines, rules,
