@@ -35,11 +35,21 @@ methods:
           query's path or symbol, is evidence declared
         type: local
       - stepNumber: 5
+        description: >-
+          Match the design's prose a whole id or name did not already match: every spec's
+          description and intent, each method's and field's description, each implementation
+          method's intent and each narrative step's description, compared without regard to case,
+          the query's words in order as one phrase. A match is evidence text on the element whose
+          prose holds it (a step's match on its method, its matchedOn naming the step, as `prose
+          step 7`), so a search for a setting name, a header or a message text finds where the
+          design writes it
+        type: local
+      - stepNumber: 6
         description: Take the code model, current for the files on disk
         type: call
         targetComponent: code_model_loader
         targetMethod: current
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Match the code model's declarations and walked files a spec did not already claim: a
           declaration whose name is the query, resolved to the spec whose sourcePath holds it, is
@@ -47,25 +57,25 @@ methods:
           evidence syntactic. Mark every match whose sourcePath the model classifies missing as
           planned
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Read what changed since the lock
         type: call
         targetComponent: validator_core_adapter
         targetMethod: diffAgainstApproval
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Give each match its approval (approved, changed, added, unlocked when no lock is held,
           not-applicable for a file or another project's element), its place and the component whose
           brief covers it. Rank by evidence, then by the narrowest place; count all, keep the limit
           (10 when omitted). Write the snapshot: the fingerprint, the weakest grade read (none when
-          nothing was walked), the build time, what was searched (the tree, the members in reach,
-          the source roots) and what was not (members out of reach, git members not checked out,
-          files outside the roots, prose outside the repository)
+          nothing was walked), the build time, what was searched (the tree with its prose, the
+          members in reach, the source roots) and what was not (members out of reach, git members
+          not checked out, files outside the roots, prose outside the repository)
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Answer the ranked matches
         type: return
         outcome: matches
 status: complete
 createdAt: '2026-10-25T19:16:04.553Z'
-updatedAt: '2026-10-25T20:56:41.006Z'
+updatedAt: '2026-12-12T19:14:14.711Z'

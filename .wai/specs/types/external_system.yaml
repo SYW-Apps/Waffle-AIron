@@ -70,7 +70,9 @@ methods:
       (src/models/technology-packages.ts — the common Node drivers of postgres, mysql, redis,
       mongodb, sqlite, kafka and rabbitmq, each named by the system's usual spellings; an HTTP
       client is never an external system), then the packages `contributed` lists under its id (what
-      loaded packs contribute). Pure: the contributions are handed in.
+      loaded packs contribute). A runtime entry (kind runtime) answers none: a working library the
+      whole codebase uses is policed nowhere, in code as in the design. Pure: the contributions are
+      handed in.
     sourcePath: src/models/technology-packages.ts
     symbol: externalSystemPackages
   - name: version
@@ -87,4 +89,4 @@ methods:
 sourcePath: src/models/external-systems.ts
 symbol: ExternalSystem
 createdAt: '2026-12-02T17:33:07.220Z'
-updatedAt: '2026-12-02T17:33:07.871Z'
+updatedAt: '2026-12-12T19:13:04.974Z'
