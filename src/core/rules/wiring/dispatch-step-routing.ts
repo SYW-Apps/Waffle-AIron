@@ -16,7 +16,7 @@ export const dispatchStepRoutingRule: SddRule = {
   codes: [
     { code: 'MALFORMED_DISPATCH_STEP', defaultSeverity: 'error', summary: 'Dispatch step missing its capability (targetComponent presence is narrative-target-references\' finding)' },
     { code: 'UNSERVED_CAPABILITY', defaultSeverity: 'error', summary: 'Capability has no existing server (bad table binding, or dispatch step routing a named capability the target Portal does not serve; the capability "*" is never unserved)' },
-    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', summary: 'Dispatch step asserts a guarantee the bound capability method does not declare' },
+    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Dispatch step asserts a guarantee the bound capability method does not declare' },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {

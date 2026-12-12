@@ -9,11 +9,23 @@ function reasonHead(reason: string): string {
 type Allow = RuleContext['lintAllows'][number];
 type Reported = ReturnType<RuleContext['sitesReported']>;
 
-/** The code, among those a.code's catalogue entry says leave it unjudged, that fired at the allow's site on its spec. */
+/**
+ * The code, among those any catalogue entry of a.code says leave it unjudged,
+ * that fired at the allow's site on its spec. A code several rules register
+ * is judged by all its entries, whichever registered first.
+ */
 function unjudgedBy(ctx: RuleContext, a: Allow): string | undefined {
   if (a.at === undefined) return undefined;
-  const entry = ctx.ruleCodes.find((rc) => rc.code === a.code);
-  return (entry?.unjudgedBy ?? []).find((code) => ctx.sitesReported(a.specId, code).sites.includes(a.at!));
+  const blockers = [...new Set(ctx.ruleCodes.filter((rc) => rc.code === a.code).flatMap((rc) => rc.unjudgedBy ?? []))];
+  return blockers.find((code) => ctx.sitesReported(a.specId, code).sites.includes(a.at!));
+}
+
+/**
+ * Whether a code is judged only from narratives: when ANY of its registered
+ * catalogue entries says so, in whatever order the rules registered it.
+ */
+export function judgedFromNarratives(ruleCodes: RuleContext['ruleCodes'], code: string): boolean {
+  return ruleCodes.some((rc) => rc.code === code && rc.judgedFromNarratives === true);
 }
 
 /** The component an allow's spec belongs to: the component itself, a contract's component, an implementation's contract's component; undefined for any other spec. */
@@ -48,8 +60,7 @@ function unjudgedCause(ctx: RuleContext, a: Allow, at: string): string | undefin
   if (needs) {
     return `Keep the allow of "${a.code}"${at} on spec "${a.specId}" until the design is taken to depth ${needs} again — never remove it: "${a.code}" is judged only at design depth ${needs}, and the depth in force there is shallower, so it is judged again once the design goes that deep.`;
   }
-  const entry = ctx.ruleCodes.find((rc) => rc.code === a.code);
-  const component = entry?.judgedFromNarratives ? componentOfSpec(ctx, a.specId) : undefined;
+  const component = judgedFromNarratives(ctx.ruleCodes, a.code) ? componentOfSpec(ctx, a.specId) : undefined;
   if (component !== undefined && !hasNarratives(ctx, component)) {
     return `Keep the allow of "${a.code}"${at} on spec "${a.specId}" until component "${component}" has narratives again — never remove it: "${a.code}" is judged only from implementation narratives, and no implementation of that component has narrative steps, so it is judged again once they are written.`;
   }
