@@ -191,12 +191,14 @@ methods:
       Rewrite many specs where they stand and delete others, under ONE scan of the tree instead of
       one per spec: every home is resolved from the index read before the first change, each delete
       and write goes through the file store as delete and save would, and the index is dropped once
-      at the end. Only specs the index already holds may be written, at their current home and
-      without moving any other spec: a write that is not one (a new spec, another id, another group
-      and so another folder, or a component whose `owns` changes, which save would follow by moving
-      its owned members' folders) is refused before anything changes, naming each — such a write
-      goes through save, one at a time. The same judgements as save and delete refuse the whole call
-      before anything changes: a home in the git fetch cache (PartReadOnly), a spec outside a hosted
+      at the end. Only writes in place are taken: a spec the index already holds, written to the
+      file it was read from, that save would neither place elsewhere nor follow with a move of any
+      folder. A write that is not (a new spec, another id, another group, or a component whose
+      subsystem or `owns` changes, which save follows by moving its folder or its owned members'
+      folders) is refused before anything changes, naming each — such a write goes through save, one
+      at a time. The rewrite never runs save's layout pass, so it never repairs a folder misplaced
+      before the call either. The same judgements as save and delete refuse the whole call before
+      anything changes: a home in the git fetch cache (PartReadOnly), a spec outside a hosted
       request's write reach (SubsystemWriteDenied), a delete of the L0. Not all or nothing: a
       failure part way leaves the changes made before it, exactly as the same saves and deletes made
       one at a time would, and the index is dropped anyway; a caller that needs all or nothing works
@@ -214,4 +216,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-18T22:57:53.350Z'
-updatedAt: '2026-12-12T15:10:54.015Z'
+updatedAt: '2026-12-12T15:12:32.496Z'
