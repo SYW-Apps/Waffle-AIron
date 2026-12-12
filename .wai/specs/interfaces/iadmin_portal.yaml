@@ -333,7 +333,8 @@ methods:
       the web portal's /web/projects/tree/import. A failed import answers an error whose JSON body
       is { code: COMMIT_FAILED, cause, leftovers }: the CommitFailure's cause and its leftovers list
       (paths the commit could not undo, a staging directory not removed); every other failure
-      answers as before.
+      answers as before. Every path the answer names is stated relative to the project's root, so no
+      client learns the instance's folder layout.
     signature: >-
       importProjectTree(credential: string, project: string, archiveBase64: string,
       replaceExisting?: bool): result<TreeImportResult, commit_failure>
@@ -399,4 +400,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-07-04T12:50:05.545Z'
-updatedAt: '2026-12-12T02:39:38.327Z'
+updatedAt: '2026-12-12T14:06:32.260Z'

@@ -43,10 +43,10 @@ methods:
           Everything from the stage through the commit is undone on failure: the staged copy is
           discarded and a destination folder the clone created is removed
         type: try
-        endStep: 13
+        endStep: 14
         catches:
           - error: any failure from the stage through the commit
-            step: 16
+            step: 17
       - stepNumber: 6
         description: >-
           Stage the archive inside the destination (resolved to an absolute folder) with
@@ -91,26 +91,34 @@ methods:
         targetComponent: project_clone_orchestrator
         targetMethod: rewriteStaged
       - stepNumber: 12
+        description: >-
+          Remove the tree write-lock files the rewrite left in the staged copy (`.spec-write.lock*`
+          in each staged .wai): machine-local state, which no archive carries and the clone must not
+          carry either
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 13
         description: 'Restore the source binding: the staged copy is complete'
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Swap the staged copy (the project and every part it carries) into the destination, all or
           nothing within the process: a failed move is undone by the commit and then raised here
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedSpecTree
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Assemble the report: the destination, the plan applied, the roots carried, the roots whose
-          lock was left out, and the backup path the commit's import result names when it set an
-          unauthored tree aside
+          lock was left out, the backup path the commit's import result names when it set an
+          unauthored tree aside, and the staging directory when the commit could not remove it
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Return the report; the caller validates the destination for the clone's findings
         type: return
         outcome: cloned
-      - stepNumber: 16
+      - stepNumber: 17
         label: discard
         description: >-
           Restore the source binding and discard the staged copy when the stage produced one, best
@@ -119,13 +127,13 @@ methods:
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
-      - stepNumber: 17
+      - stepNumber: 18
         description: Did the clone create the destination folder (it did not exist before)?
         type: branch
         condition: plan.createsDestination is true
-        onTrueStep: 18
-        onFalseStep: 21
-      - stepNumber: 18
+        onTrueStep: 19
+        onFalseStep: 22
+      - stepNumber: 19
         description: >-
           Remove the destination folder the clone created, best effort: a failure is caught here and
           never replaces the original failure
@@ -134,21 +142,21 @@ methods:
         targetMethod: remove
         catches:
           - error: any removal failure
-            step: 20
-      - stepNumber: 19
+            step: 21
+      - stepNumber: 20
         description: >-
           Removed: the destination is absent again, and with it everything an earlier cleanup left
           inside it (a staging directory, a committed root the commit could not undo), so none of
           that is named any more
         type: jump
-        toStep: 21
-      - stepNumber: 20
+        toStep: 22
+      - stepNumber: 21
         label: destinationLeft
         description: >-
           Not removed: note the destination folder as left behind; the earlier leftovers inside it
           stay named
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         label: reraise
         description: >-
           Re-raise the original failure, never a cleanup failure (a CommitFailure's cause when the
@@ -439,4 +447,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T13:14:36.082Z'
+updatedAt: '2026-12-12T14:05:47.741Z'

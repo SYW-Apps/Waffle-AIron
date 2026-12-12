@@ -44,8 +44,14 @@ fields:
       The restored roots that are contained parts, each at its relative path inside the destination
       root; absent when the archive carried none
     optional: true
+  - name: stagingLeftBehind
+    type: string?
+    description: >-
+      The staging directory a successful commit could not remove (a lock held by another process,
+      say), so the caller can name it; absent when it was removed
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:45.971Z'
-updatedAt: '2026-12-12T01:21:30.508Z'
+updatedAt: '2026-12-12T14:05:53.570Z'

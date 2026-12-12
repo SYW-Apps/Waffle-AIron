@@ -256,15 +256,18 @@ methods:
           fires there — a type position that does not parse cannot be judged neutral — or the design
           holds nothing it is judged from there: the depth gate skips the code at the spec's
           effective design depth, or the code is judged only from narratives
-          (RuleCode.judgedFromNarratives) and the component the spec belongs to (the spec itself, a
-          contract's component, an implementation's contract's component) has no implementation with
-          narrative steps (ctx.interfacesByComponent, ctx.implementationsByContract). The allow is
-          then unjudged, not unused
+          (RuleCode.judgedFromNarratives) and the allow sits on a component, a contract or an
+          implementation whose component (the spec itself, a contract's component, an
+          implementation's contract's component) has no implementation with narrative steps
+          (ctx.interfacesByComponent, ctx.implementationsByContract). An allow on any other spec (a
+          subsystem, a type, the L0) is never unjudged for want of narratives. The allow is then
+          unjudged, not unused
         type: branch
         condition: >-
           some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId; or
-          ctx.depthUnjudged(a.code, a.specId) names a depth; or a.code is judgedFromNarratives and
-          no implementation of the spec's component has narrative steps
+          ctx.depthUnjudged(a.code, a.specId) names a depth; or a.code is judgedFromNarratives,
+          a.specId is a component, contract or implementation, and no implementation of its
+          component has narrative steps
         onFalseStep: 17
       - stepNumber: 15
         description: >-
@@ -2216,4 +2219,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-12T14:00:08.498Z'
+updatedAt: '2026-12-12T14:05:14.867Z'

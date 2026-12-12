@@ -1357,7 +1357,8 @@ methods:
       project:admin over the project upstream, refuses executable entries, and reports where the
       replaced tree was backed up. A failed import answers an error whose JSON body is { code:
       COMMIT_FAILED, cause, leftovers }, the CommitFailure's cause and its leftovers list; every
-      other failure answers as before.
+      other failure answers as before. Every path the answer names is stated relative to the
+      project's root, so no client learns the instance's folder layout.
     signature: >-
       projectTreeImport(sessionId: string, project: string, archive: bytes, replaceExisting?: bool):
       result<TreeImportResult, commit_failure>
@@ -1988,4 +1989,4 @@ methods:
       path: /web/admin/approval-default
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-12T02:39:41.244Z'
+updatedAt: '2026-12-12T14:06:37.157Z'

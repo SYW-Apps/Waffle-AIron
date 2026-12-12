@@ -35,8 +35,14 @@ fields:
       unauthored one, such as a bootstrap L0: an authored one refuses the clone), under
       .wai-backups/<ts>/; none when nothing was set aside, and under dryRun
     optional: false
+  - name: stagingLeftBehind
+    type: string?
+    description: >-
+      The staging directory inside the destination that the commit could not remove after the clone
+      was made; absent when it was removed, and under dryRun
+    optional: true
 methods: []
 componentClass: project_clone_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:32.876Z'
-updatedAt: '2026-12-12T13:09:42.746Z'
+updatedAt: '2026-12-12T14:05:54.377Z'

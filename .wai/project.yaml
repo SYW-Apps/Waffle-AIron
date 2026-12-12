@@ -297,14 +297,23 @@ rules:
             covers:
               - 'SUBPROJECT_SEPARATOR'
       - kind: owed
-        why: "Unjudged allows: the lint-allows audit keeps an allow its code cannot judge at the spec's
-          design depth or without narratives; the rule catalogue field follows this lock."
+        why: "Unjudged allows and the clone review fixes: the lint-allows audit keeps an allow its code cannot judge at the spec's design depth or without narratives; a successful import names a staging directory it could not remove. The code follows this lock."
         findings:
           - code: UNREALIZED_TYPE_FIELD
             spec: rule_code
             at: RuleCode
             covers:
               - judgedFromNarratives
+          - code: UNREALIZED_TYPE_FIELD
+            spec: clone_report
+            at: CloneReport
+            covers:
+              - stagingLeftBehind
+          - code: UNREALIZED_TYPE_FIELD
+            spec: tree_import_result
+            at: TreeImportResult
+            covers:
+              - stagingLeftBehind
 execution:
   tier: off
   overrides: {}

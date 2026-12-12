@@ -180,10 +180,14 @@ methods:
           - error: any move failure
             step: 12
       - stepNumber: 3
-        description: First set aside every existing tree
+        description: >-
+          First set aside every existing tree whose root the staged copy holds a .wai for. A root
+          the archive lists with no staged .wai (its .wai held only machine-local or derived files,
+          which no archive carries) has nothing to commit: it is skipped here and below, and its
+          destination is left as it is
         type: loop
         loopKind: forEach
-        over: roots
+        over: roots with a staged .wai
         endStep: 6
       - stepNumber: 4
         description: >-
@@ -208,10 +212,10 @@ methods:
         targetComponent: files_adapter
         targetMethod: rename
       - stepNumber: 7
-        description: Then move each staged root into place
+        description: Then move each staged root that holds a staged .wai into place
         type: loop
         loopKind: forEach
-        over: roots
+        over: roots with a staged .wai
         endStep: 9
       - stepNumber: 8
         description: >-
@@ -345,4 +349,4 @@ methods:
         outcome: undone
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T02:24:25.361Z'
+updatedAt: '2026-12-12T14:05:19.098Z'

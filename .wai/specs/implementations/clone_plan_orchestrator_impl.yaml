@@ -153,19 +153,26 @@ methods:
           (step 6). Absolute paths, git and hosted sources and module names are left alone
         type: local
       - stepNumber: 16
-        description: Can every rewritten location be expressed relative to the destination?
+        description: >-
+          Can every rewritten location be expressed relative to the destination, as a folder other
+          than the destination itself?
         type: branch
         condition: >-
           a location to relocate sits where no relative path from source.destination reaches it
-          (another drive or root), so the rewrite would come out absolute
+          (another drive or root), so the rewrite would come out absolute; or it resolves to
+          source.destination itself, so the rewrite would come out empty and the clone would name
+          itself
         onTrueStep: 17
         onFalseStep: 18
       - stepNumber: 17
         description: >-
           Refuse, naming each such location and its field: an absolute member or external source is
-          a problem in the clone, so none is written
+          a problem in the clone, and a member, external or catalogue that would point at the clone
+          itself is no location at all, so none is written
         type: throw
-        error: 'relocation-not-relative: a location cannot be expressed relative to the destination'
+        error: >-
+          relocation-not-relative: a location cannot be expressed relative to the destination, or
+          names the destination itself
       - stepNumber: 18
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
@@ -183,4 +190,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T13:04:13.449Z'
+updatedAt: '2026-12-12T14:06:43.630Z'

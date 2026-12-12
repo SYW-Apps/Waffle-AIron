@@ -4873,9 +4873,10 @@ methods:
           Print what the clone did, read from the report — where it is, its id and clonedFrom, the
           roots it carries and the parts it copied in, what was dropped (implementations, code
           linkage, allow evidence, allows of code findings, the debt register, locks) and the
-          project members it left out, what was relocated, and the backup path when the import set
-          an unauthored tree aside — and then the findings, grouped by code, as the clone's to-do
-          list. The findings never change the exit code: the clone was made
+          project members it left out, what was relocated, the backup path when the import set an
+          unauthored tree aside, and the staging directory when the commit could not remove it — and
+          then the findings, grouped by code, as the clone's to-do list. The findings never change
+          the exit code: the clone was made
         type: local
       - stepNumber: 12
         description: Done
@@ -4981,4 +4982,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T13:16:40.743Z'
+updatedAt: '2026-12-12T14:07:00.628Z'
