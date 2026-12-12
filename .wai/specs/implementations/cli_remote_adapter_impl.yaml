@@ -27,13 +27,39 @@ methods:
       - stepNumber: 1
         description: >-
           POST a tools/call for sdd_host_import_tree carrying the base64-encoded archive and the
-          replace choice; surface a hosted refusal (isError) as a CLI error.
+          replace choice
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
         auth:
           from: remote_target.token
           note: The bearer credential the caller resolved; the hosted side gates on project:admin.
+      - stepNumber: 2
+        description: Is the answer the hosted commit failure?
+        type: branch
+        condition: the result is an error (isError) whose structured content carries code COMMIT_FAILED
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer the CommitFailure built from exactly that structured content: its cause and its
+          leftovers list (paths on the instance)
+        type: return
+        outcome: commit failure
+      - stepNumber: 4
+        description: Any other hosted refusal (isError)?
+        type: branch
+        condition: the result is an error without code COMMIT_FAILED
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Surface it as a CLI error, as before
+        type: throw
+        error: the hosted refusal, as a CLI error
+      - stepNumber: 6
+        description: Answer the import result
+        type: return
+        outcome: imported
   - name: initializeRemoteProject
     narrative:
       - stepNumber: 1
@@ -103,4 +129,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-07T07:13:37.742Z'
+updatedAt: '2026-12-12T02:39:28.417Z'

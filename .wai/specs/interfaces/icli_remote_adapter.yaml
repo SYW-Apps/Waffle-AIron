@@ -24,9 +24,10 @@ methods:
   - name: importRemoteTree
     description: >-
       Call sdd_host_import_tree on the bound hosted project with the base64-encoded archive.
-      Requires project:admin on the far side; executable content is refused there, not here. A
-      failed hosted import comes back as the CommitFailure the instance reported — its cause and its
-      leftovers list, paths on the instance — read from the tool's error result.
+      Requires project:admin on the far side; executable content is refused there, not here. A tool
+      error result whose structured content carries { code: COMMIT_FAILED, cause, leftovers } comes
+      back as the CommitFailure, built from exactly that content (leftovers are paths on the
+      instance); every other error result is a CLI error, as before.
     signature: >-
       importRemoteTree(target: remote_target, archive: bytes, replaceExisting: bool): async
       result<TreeImportResult, commit_failure>
@@ -96,4 +97,4 @@ methods:
         type: remote_target
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-12-12T02:36:27.898Z'
+updatedAt: '2026-12-12T02:39:44.236Z'

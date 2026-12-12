@@ -1355,8 +1355,9 @@ methods:
       application/zip body (the same raw-body route shape as the pack upload). Forwards to
       project_ops_orchestrator.importProjectTree with the session as the credential; requires
       project:admin over the project upstream, refuses executable entries, and reports where the
-      replaced tree was backed up — or, when the import fails, the CommitFailure's cause and its
-      leftovers list.
+      replaced tree was backed up. A failed import answers an error whose JSON body is { code:
+      COMMIT_FAILED, cause, leftovers }, the CommitFailure's cause and its leftovers list; every
+      other failure answers as before.
     signature: >-
       projectTreeImport(sessionId: string, project: string, archive: bytes, replaceExisting?: bool):
       result<TreeImportResult, commit_failure>
@@ -1987,4 +1988,4 @@ methods:
       path: /web/admin/approval-default
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-12T02:33:18.740Z'
+updatedAt: '2026-12-12T02:39:41.244Z'

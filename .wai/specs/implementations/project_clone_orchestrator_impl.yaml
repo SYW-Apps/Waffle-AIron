@@ -197,15 +197,14 @@ methods:
         targetMethod: exists
       - stepNumber: 7
         description: >-
-          Resolve real paths, read-only: the source root's, and the destination's nearest existing
-          ancestor's with the rest appended (source.realRoot, source.realDestination), symlinks and
-          junctions resolved, so the plan's destination-in-source check cannot be passed by a
-          different spelling or a link. Probe the destination's filesystem the same way: whether
-          that ancestor, spelled in another case, resolves to the same real path
-          (source.caseInsensitivePaths) — a property of the volume, not of the platform
+          Resolve native real paths, read-only: the source root's, and the destination's nearest
+          existing ancestor's with the remaining segments appended as given (source.realRoot,
+          source.realDestination) — links resolved and existing folders in their canonical on-disk
+          spelling, so the plan's exact destination-in-source check cannot be passed by a different
+          spelling or a link
         type: call
         targetComponent: files_adapter
-        targetMethod: realPath
+        targetMethod: realPathNative
       - stepNumber: 8
         description: >-
           Inspect the source's chained roots: its roots are the contained project members the clone
@@ -318,11 +317,11 @@ methods:
       - stepNumber: 24
         description: >-
           Derive the plan from the request, the source facts (its id, that state, the roots and
-          their real paths, whether the destination and its parent folder exist, whether paths
-          compare without case, the time), the configuration, the inspection, the roots without a
-          .wai, the parts, those without a .wai and their specs folders, the L1s, the profile depths
-          and the implementation ids; whatever the plan cannot take — a missing destination parent
-          or a destination in the source included — raises here, before anything is written
+          their native real paths, whether the destination and its parent folder exist, the time),
+          the configuration, the inspection, the roots without a .wai, the parts, those without a
+          .wai and their specs folders, the L1s, the profile depths and the implementation ids;
+          whatever the plan cannot take — a missing destination parent or a destination in the
+          source included — raises here, before anything is written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
@@ -438,4 +437,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:36:37.353Z'
+updatedAt: '2026-12-12T02:39:22.747Z'

@@ -315,8 +315,9 @@ methods:
         description: >-
           Import a base64-decoded .waitree archive into the BOUND record's tree — project:admin
           gated upstream, executable entries always refused, and the replaced tree backed up. A
-          failed import's CommitFailure is reported in the tool's error result with its cause and
-          its leftovers list
+          failed import's CommitFailure answers as the tool's error result (isError) carrying
+          structured content { code: COMMIT_FAILED, cause, leftovers } beside its text, so a client
+          reads the cause and the leftovers list as data; every other failure answers as before
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: importProjectTree
@@ -789,4 +790,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-12T02:33:30.442Z'
+updatedAt: '2026-12-12T02:39:24.823Z'

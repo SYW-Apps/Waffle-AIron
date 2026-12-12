@@ -29,15 +29,15 @@ methods:
         description: >-
           Is the destination somewhere a clone cannot go? Its parent folder must exist — the clone
           only ever creates the destination folder itself — and it must lie outside the source: not
-          the source root, not inside the source's folder, not an ancestor of it. Compared on real
-          paths (source.realDestination against source.realRoot, symlinks and junctions resolved),
-          case-insensitively when source.caseInsensitivePaths, so neither a different spelling nor a
-          link gets past it
+          the source root, not inside the source's folder, not an ancestor of it. Compared exactly
+          on native real paths (source.realDestination against source.realRoot): links resolved and
+          existing folders in their canonical on-disk spelling, so a destination inside the source,
+          which must pass through the source's existing folders, is caught whatever spelling or link
+          names it, on every filesystem
         type: branch
         condition: >-
           source.destinationParentExists is false, or source.realDestination equals source.realRoot,
-          lies inside it, or contains it (compared case-insensitively when
-          source.caseInsensitivePaths)
+          lies inside it, or contains it
         onTrueStep: 5
         onFalseStep: 6
       - stepNumber: 5
@@ -174,4 +174,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T02:33:46.086Z'
+updatedAt: '2026-12-12T02:39:19.868Z'

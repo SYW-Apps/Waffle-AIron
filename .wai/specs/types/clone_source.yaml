@@ -39,25 +39,20 @@ fields:
     optional: false
   - name: realRoot
     type: string
-    description: The source root with every symlink and junction resolved (its real path)
+    description: >-
+      The source root's native real path (files_adapter.realPathNative): every symlink and junction
+      resolved and every segment in its canonical on-disk spelling
     optional: false
   - name: realDestination
     type: string
     description: >-
-      The destination's real path: its nearest existing ancestor with every symlink and junction
-      resolved, the rest of the path appended, so a different spelling or a link cannot disguise
-      where it is
-    optional: false
-  - name: caseInsensitivePaths
-    type: bool
-    description: >-
-      Whether the destination's filesystem compares paths without case — a property of the volume,
-      never of the platform (a macOS case-insensitive volume is covered, a case-sensitive Windows
-      folder too): probed read-only by prepare, by checking whether the destination's nearest
-      existing ancestor, spelled in another case, resolves to the same real path. The destination
-      checks compare real paths case-insensitively when it does
+      The destination's real path: its nearest existing ancestor resolved natively
+      (files_adapter.realPathNative: links resolved, canonical on-disk spelling), the remaining
+      segments appended as given. A destination inside the source must pass through the source's
+      existing folders, which come back in canonical spelling, so an exact comparison with realRoot
+      is right on every filesystem, case-insensitive ones included, with no probe
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:08.183Z'
-updatedAt: '2026-12-12T02:36:36.921Z'
+updatedAt: '2026-12-12T02:39:17.266Z'
