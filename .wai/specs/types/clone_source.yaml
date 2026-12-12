@@ -25,7 +25,13 @@ fields:
     type: datetime
     description: The time the clone is made, recorded in clonedFrom
     optional: false
+  - name: destinationExists
+    type: bool
+    description: >-
+      Whether the destination folder existed before the clone; when it did not, a failed clone
+      removes the folder it created, so the destination is left as it was
+    optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:08.183Z'
-updatedAt: '2026-12-12T01:11:08.688Z'
+updatedAt: '2026-12-12T01:55:41.846Z'

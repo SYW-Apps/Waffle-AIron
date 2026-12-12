@@ -39,31 +39,35 @@ fields:
   - name: externals
     type: list<clone_relocation>
     description: >-
-      The externals whose relative path source, resolved against the source root, does not land
-      inside a root the copy carries, each rewritten relative to the destination; one that lands
-      inside a carried root keeps its path. Producer id, use and pin are kept
+      The externals whose relative path source does not land inside a .wai the copy carries (outside
+      its machine-local and derived folders), each rewritten relative to the destination so it still
+      names the source's folder; one that lands inside a carried .wai keeps its path. Producer id,
+      use and pin are kept
     optional: false
   - name: catalogue
     type: string?
     description: >-
-      The rewritten catalogue folder, when the source names one that, resolved against the source
-      root, does not land inside a root the copy carries; none leaves the key as it is (the default
-      .wai/catalogue travels with the copy)
+      The rewritten catalogue folder, when the source names a relative one that does not land inside
+      a .wai the copy carries (for example `catalogue` at the project root): rewritten relative to
+      the destination so it still names the source's folder. None leaves the key as it is: absent
+      (the default .wai/catalogue travels with the copy) or inside a carried .wai
     optional: false
   - name: packPaths
     type: list<clone_relocation>
     description: >-
       The legacy path entries of extensions.packs (a string entry read as a relative path, not a
-      module name) that, resolved against the source root, do not land inside a root the copy
-      carries, each rewritten relative to the destination (alias holds the entry as written)
+      module name) that do not land inside a .wai the copy carries (for example `./packs/x`), each
+      rewritten relative to the destination so it still names the source's folder (alias holds the
+      entry as written)
     optional: false
   - name: globalTemplatesDir
     type: string?
     description: >-
-      The rewritten globalTemplatesDir, when the source names a relative one that, resolved against
-      the source root, does not land inside a root the copy carries; none leaves the key as it is
+      The rewritten globalTemplatesDir, when the source names a relative one that does not land
+      inside a .wai the copy carries; rewritten relative to the destination so it still names the
+      source's folder. None leaves the key as it is
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T01:49:10.369Z'
+updatedAt: '2026-12-12T01:55:49.747Z'

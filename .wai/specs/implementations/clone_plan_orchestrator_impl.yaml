@@ -84,13 +84,14 @@ methods:
         type: branch
         condition: >-
           a non-contained part is unavailable (a git part not fetched locally, a sibling folder
-          absent), or its alias names a path a root of the copy already takes
+          absent), its folder holds no .wai (partsWithoutTree), or its alias names a path a root of
+          the copy already takes
         onTrueStep: 12
         onFalseStep: 13
       - stepNumber: 12
         description: >-
-          Refuse, naming the part and why: the clone fetches nothing over the network and never
-          shares or overwrites a folder
+          Refuse, naming the part and why: the clone fetches nothing over the network, copies no
+          folder without a .wai, and never shares or overwrites a folder
         type: throw
         error: 'part-unavailable or part-path-taken: a part the clone cannot bring into its copy'
       - stepNumber: 13
@@ -99,11 +100,15 @@ methods:
           resolves against the project root: a sibling project member's relative source
           (project_config.declaredMembers), each relative external path source (declaredExternals),
           each legacy string entry of extensions.packs read as a relative path rather than a module
-          name, globalTemplatesDir and the catalogue key. Each is resolved against source.root: one
-          that lands inside a root the copy carries keeps its path; any other is rewritten as the
-          path from source.destination to that folder, in forward slashes. paths.specsDir lies
-          inside .wai (step 4) and travels unchanged. Absolute paths, git and hosted sources and
-          module names are left alone
+          name, globalTemplatesDir and the catalogue key. The copy carries only each root's .wai,
+          never the root folder: each location resolved against source.root is kept as written only
+          when it lands inside a .wai the copy carries, outside its machine-local and derived
+          folders (.local/, transactions/, generated/, docs/); any other — `catalogue: catalogue` at
+          the project root, a legacy pack `./packs/x`, a path external `./libs/foo`, a
+          globalTemplatesDir — is rewritten as the path from source.destination to that folder, in
+          forward slashes, so it still names the source's folder. paths.specsDir lies inside .wai
+          (step 4) and travels unchanged. Absolute paths, git and hosted sources and module names
+          are left alone
         type: local
       - stepNumber: 14
         description: Can every rewritten location be expressed relative to the destination?
@@ -123,14 +128,16 @@ methods:
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
           stateId: source.stateId, at: source.at }, the designDepth step 7 decided, dropCarriedDebt,
-          and the relocations by field
+          and the relocations by field; and createsDestination, true when source.destinationExists
+          is false
         type: local
       - stepNumber: 17
         description: >-
           Return the plan: the configuration write, the depth, the L1s set to interfaces, the roots
-          left out, the parts copied in, the implementations left out and whether linkage is dropped
+          left out, the parts copied in, the implementations left out, whether linkage is dropped
+          and whether the clone creates the destination folder
         type: return
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T01:49:36.811Z'
+updatedAt: '2026-12-12T01:56:08.908Z'

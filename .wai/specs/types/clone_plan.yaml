@@ -50,8 +50,14 @@ fields:
       type's, else implementations) is still deeper than interfaces: each is set to designDepth
       interfaces. Empty at depth implementations, and for an L1 already at interfaces or components
     optional: false
+  - name: createsDestination
+    type: bool
+    description: >-
+      True when the destination folder did not exist before the clone (from
+      clone_source.destinationExists): a real clone creates it, and a failed one removes it again
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T01:49:08.813Z'
+updatedAt: '2026-12-12T01:55:43.141Z'

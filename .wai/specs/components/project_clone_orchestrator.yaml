@@ -3,23 +3,26 @@ name: Project Clone Orchestrator
 description: >-
   The clone workflow: makes a new project in another folder from the bound project's design. It
   first prepares the plan from the source alone — its configuration and L0, its chained-roots
-  inspection (and which inspected roots hold no .wai), its parts as the scan read them, its own L1s,
-  the loaded profiles' design depths and its own implementations — after checking, read-only, that
-  the destination holds no authored design; under dryRun it answers that plan and writes nothing
-  anywhere, the destination included, refusing exactly what a real run refuses. A real clone then
-  exports the source tree without derived outputs or machine-local state (contained parts included),
-  stages it inside the destination with its lock left out, takes the contained project members and
-  every root beneath them out of what will be committed, copies each non-contained part (sibling or
-  fetched git) into the staged copy as a contained part with the export's own file selection and
-  without its parent pin, applies the plan to the staged copy — project.yaml made the clone's with
-  one write, each copied part's partOf removed (a contained part declares none), the implementations
-  the depth leaves out deleted, each L1 the plan names set to interfaces, every kept spec rewritten
-  without its code linkage unless linkage is kept, every read, delete and save limited to the bound
-  root's own keys — and only then commits the staged tree into the destination. Nothing outside the
-  staged copy is ever written. A failure anywhere before the commit discards the staged copy, so the
-  destination is left as it was. The clone is never locked: its first approval is the human's, as
-  for any new project. Holds no state; the staged copy lives in the destination's staging directory
-  for the length of one call.
+  inspection (and which inspected roots hold no .wai), its parts as the scan read them (and which
+  non-contained ones hold no .wai), its own L1s, the loaded profiles' design depths and its own
+  implementations — after checking, read-only, whether the destination folder exists and that it
+  holds no authored design; under dryRun it answers that plan and writes nothing anywhere, the
+  destination included, refusing exactly what a real run refuses. A real clone then exports the
+  source tree without derived outputs or machine-local state (contained parts included), stages it
+  inside the destination with its lock left out, takes the contained project members and every root
+  beneath them out of what will be committed, copies each non-contained part (sibling or fetched
+  git) into the staged copy as a contained part with the export's own file selection and without its
+  parent pin, applies the plan to the staged copy — project.yaml made the clone's with one write,
+  each copied part's partOf removed (a contained part declares none), the implementations the depth
+  leaves out deleted, each L1 the plan names set to interfaces, every kept spec rewritten without
+  its code linkage unless linkage is kept, every read, delete and save limited to the bound root's
+  own keys inside the staged copy, so no relocated location is resolved while the staging directory
+  is bound — and only then commits the staged tree into the destination. Nothing outside the staged
+  copy is ever written. A failure anywhere before the commit leaves the destination as it was: the
+  staged copy is discarded, and when the clone created the destination folder (it did not exist
+  before) that folder is removed too. The clone is never locked: its first approval is the human's,
+  as for any new project. Holds no state; the staged copy lives in the destination's staging
+  directory for the length of one call.
 subsystem: sdd_core
 componentType: Orchestrator
 owns: []
@@ -34,4 +37,4 @@ dependsOn:
   - extension_orchestrator
 status: complete
 createdAt: '2026-12-12T01:14:33.761Z'
-updatedAt: '2026-12-12T01:49:49.184Z'
+updatedAt: '2026-12-12T01:56:52.319Z'

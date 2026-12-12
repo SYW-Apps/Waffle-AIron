@@ -8,16 +8,20 @@ methods:
       Make a new project at destination from the bound project's design. The plan is prepared from
       the source first; under dryRun it is answered and nothing is written anywhere, the destination
       included, and it refuses exactly what a real run refuses. Otherwise: export the tree without
-      derived outputs (contained parts included), stage it inside the destination without approval
-      records, leave the contained project members (and every root beneath one) out of what is
-      committed, copy each non-contained part into the staged copy at `<alias>/`, apply the plan to
-      the staged copy, and commit it. The clone carries no lock and no review records, and nothing
-      outside the staged copy is written. Refuses, writing nothing in the destination: no project at
-      the bound root, a destination holding authored design, a clone id the plan refuses (outside
-      the grammar, or the source's own), a part the clone cannot copy (a git part not fetched
-      locally, an absent sibling folder) or whose `<alias>` path is taken, and a source the export
-      refuses (no spec tree, or a mount it cannot pack). Answers the plan applied, the roots carried
-      and the approval records left out; the caller validates the destination for the findings.
+      derived outputs or machine-local state (contained parts included), stage it inside the
+      destination without its lock, leave the contained project members (and every root beneath one)
+      out of what is committed, copy each non-contained part into the staged copy at `<alias>/`,
+      apply the plan to the staged copy, and commit it. The clone carries no lock and no review
+      records, and nothing outside the staged copy is written. A failure before the commit leaves
+      the destination as it was: the staged copy is discarded, and a destination folder the clone
+      created (it did not exist before) is removed too. Refuses, writing nothing in the destination:
+      no project or no L0 at the bound root, a destination holding authored design, a tree the
+      export would refuse or leave out (a skipped mount, a root without a .wai, a specsDir outside
+      .wai), a clone id the plan refuses (outside the grammar, or the source's own), a part the
+      clone cannot copy (a git part not fetched locally, an absent sibling folder, a folder holding
+      no .wai) or whose `<alias>` path is taken, and a location that cannot be expressed relative to
+      the destination. Answers the plan applied, the roots carried and the approval records left
+      out; the caller validates the destination for the findings.
     signature: 'copyInto(destination: string, request: clone_request): clone_report'
     returns: clone_report
     params:
@@ -31,10 +35,11 @@ methods:
     description: >-
       Prepare a clone's plan from the bound source alone, writing nothing: refuse when the bound
       root holds no project or no L0 (nothing to export, as exportSpecTree refuses), and — reading
-      the destination only — when the destination holds authored design; then gather the source's
-      configuration, its chained-roots inspection and which inspected roots hold no .wai, its parts
-      as the scan read them, its own L1s, the loaded profiles' design depths, the implementation ids
-      it owns and its content state, and derive the plan, which refuses whatever the export would
+      the destination only — record whether the destination folder exists and refuse when it holds
+      authored design; then gather the source's configuration, its chained-roots inspection and
+      which inspected roots hold no .wai, its parts as the scan read them and which non-contained
+      ones hold no .wai, its own L1s, the loaded profiles' design depths, the implementation ids it
+      owns and its content state, and derive the plan, which refuses whatever the export would
       refuse or leave out (a skipped mount, a root without a .wai, a specsDir outside .wai), an id,
       a part or a location it cannot take.
     signature: 'prepare(destination: string, request: clone_request): clone_plan'
@@ -63,4 +68,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T01:49:52.766Z'
+updatedAt: '2026-12-12T01:56:43.634Z'

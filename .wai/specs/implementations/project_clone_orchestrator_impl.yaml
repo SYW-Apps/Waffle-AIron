@@ -104,11 +104,24 @@ methods:
         outcome: cloned
       - stepNumber: 16
         label: discard
-        description: Restore the source binding and discard the staged copy, leaving the destination as it was
+        description: Restore the source binding and discard the staged copy
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
       - stepNumber: 17
+        description: Did the clone create the destination folder (it did not exist before)?
+        type: branch
+        condition: plan.createsDestination is true
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
+        description: >-
+          Remove the destination folder the clone created, so a failed clone leaves the destination
+          as it was — absent
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 19
         description: Re-raise the failure to the caller
         type: throw
         error: the original failure
@@ -143,70 +156,90 @@ methods:
         type: local
       - stepNumber: 6
         description: >-
+          Does the destination folder exist? Recorded as source.destinationExists, so a failed clone
+          removes a folder it created and nothing else; a read only
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 7
+        description: >-
           Does the destination hold authored design? A read only: nothing is created or written
           there
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: hasAuthoredSpecs
-      - stepNumber: 7
+      - stepNumber: 8
         description: Refuse an authored destination, so --report refuses exactly what a real clone would
         type: branch
         condition: the destination holds authored design
-        onTrueStep: 8
-        onFalseStep: 9
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: 'Refuse: a clone never replaces a design'
         type: throw
         error: the destination already holds an authored spec tree
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Inspect the source's chained roots: its roots are the contained project members the clone
           leaves out; its skipped mounts are what the export would refuse
         type: call
         targetComponent: spec_loader
         targetMethod: inspectChainedRoots
-      - stepNumber: 10
+      - stepNumber: 11
         description: For each inspected root
         type: loop
         loopKind: forEach
         over: inspection.roots
-        endStep: 11
-      - stepNumber: 11
+        endStep: 12
+      - stepNumber: 12
         description: >-
           Does it hold a .wai? One that does not is a root the export would count as skipped
           (no-spec-tree)
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Read the bound root's scanned parts, each with its storage, the folder it was read from
           and its availability
         type: call
         targetComponent: spec_loader
         targetMethod: listProjectRoots
-      - stepNumber: 13
+      - stepNumber: 14
+        description: For each non-contained part (storage path or git) the scan read from a folder
+        type: loop
+        loopKind: forEach
+        over: the bound root's parts whose storage is path or git
+        endStep: 15
+      - stepNumber: 15
+        description: >-
+          Does its folder hold a .wai? One that does not is a part the copy would refuse
+          (partsWithoutTree), so --report refuses it too
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 16
         description: >-
           Read the source's L1s and keep the project's own (its parts' included), for their
           designDepth and profile
         type: call
         targetComponent: spec_loader
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 14
+      - stepNumber: 17
         description: >-
           Load the project's extensions, for each loaded profile's rules.designDepth — the defaults
           the effective depth falls back to
         type: call
         targetComponent: extension_orchestrator
         targetMethod: loadProjectExtensions
-      - stepNumber: 15
+      - stepNumber: 18
         description: >-
           Read the source's implementations and keep the ids the project owns (its parts' included),
           leaving out those qualified into a member or an external
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 16
+      - stepNumber: 19
         description: >-
           Digest the source tree's content into its StateId, the state clonedFrom records — the same
           digest the export stamps on its archive
@@ -215,16 +248,16 @@ methods:
         targetMethod: compute
         assertsGuarantees:
           - idempotent
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
-          Derive the plan from the request, the source facts (its id, that state, the roots, the
-          time), the configuration, the inspection, the roots without a .wai, the parts, the L1s,
-          the profile depths and the implementation ids; whatever the plan cannot take raises here,
-          before anything is written
+          Derive the plan from the request, the source facts (its id, that state, the roots, whether
+          the destination exists, the time), the configuration, the inspection, the roots without a
+          .wai, the parts and those without a .wai, the L1s, the profile depths and the
+          implementation ids; whatever the plan cannot take raises here, before anything is written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
-      - stepNumber: 18
+      - stepNumber: 21
         description: Return the plan
         type: return
         outcome: the plan
@@ -235,7 +268,12 @@ methods:
           Make the staged project.yaml the clone's in one write: its id, clonedFrom, the designDepth
           the plan decided, the emptied debt register when linkage goes, and the rewritten locations
           — a left-out project member now referenced, each copied part now contained at `<alias>`,
-          so every part the clone carries lies inside the staged copy
+          so every part the clone carries lies inside the staged copy. The other relocated locations
+          are written for the destination; while the staging directory (one level below it) is bound
+          they resolve one folder off, and nothing below reads or writes through them: the loads
+          read the staged .wai and the staged contained parts only, and every spec keyed under a
+          member's or an external's alias — all a relocated location could lead the scan to — is
+          skipped
         type: call
         targetComponent: project_config_repository
         targetMethod: recordClone
@@ -303,9 +341,10 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 13
         description: >-
-          For each spec just read that is keyed as the bound root's own — a spec whose id is
-          qualified with a member's or an external's alias is skipped, read or not, so no write can
-          reach a folder outside the staged copy
+          For each spec just read that is keyed as the bound root's own and whose file lies inside
+          the staging directory — a spec whose id is qualified with a member's or an external's
+          alias is skipped, read or not, so no write can reach a folder outside the staged copy and
+          no relocated path is ever resolved for a write
         type: loop
         loopKind: forEach
         over: the bound root's own specs of the staged copy
@@ -330,4 +369,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T01:50:31.455Z'
+updatedAt: '2026-12-12T01:56:37.079Z'

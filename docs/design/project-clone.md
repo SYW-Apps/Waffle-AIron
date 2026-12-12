@@ -106,7 +106,8 @@ through the usual tools.
 
 Under `interfaces`, the clone validates cleanly at once, because the ladder stops expecting L4s.
 A subsystem's own `designDepth` takes precedence over the project's, so each L1 that states a
-deeper depth has it unset in the clone. A source already at `components` keeps that depth.
+deeper effective depth has it set to `interfaces` in the clone. A source or subsystem already at
+`components` keeps that depth.
 Under `portable`, each component whose L4 was dropped is reported by the usual L4 expectations,
 such as a missing implementation method. Those findings are the realization work left in the new
 stack.
@@ -168,7 +169,9 @@ would be the second spelling of one fact that the review checklist warns about.
 - **Project members** and **externals** keep pointing at the same producers.
   - A contained project member, with its own id and lock, is not copied. The clone points at the
     source member's folder instead, as a referenced member.
-  - Relative locations are rewritten for the destination folder.
+  - A relative location is kept only when it lands inside a `.wai` the copy carries. Any other is
+    rewritten relative to the destination, pointing at the source's folder, or refused when it
+    cannot be written relative.
   - Externals keep their pins.
 - **The debt register** (`rules.conformance.carried`) is emptied when linkage is dropped, because it
   was measured against the source's code.
@@ -182,6 +185,8 @@ would be the second spelling of one fact that the review checklist warns about.
   journals). No archive carries machine-local state: push, pull and hosted import leave it out too.
 - **A specs folder outside `.wai`** (`paths.specsDir`) is refused by name, because the export packs
   only `.wai`.
+- **A failed clone** leaves the destination as it was, and removes the folder when the clone created
+  it.
 - **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
   source.
 

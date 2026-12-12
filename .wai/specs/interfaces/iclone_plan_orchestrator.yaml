@@ -14,24 +14,27 @@ methods:
       contained project member pointed at the source's member folder, each non-contained part
       pointed at its contained path `<alias>`, and each relative location the configuration resolves
       against the project root — a sibling project member's source, an external path source, a
-      legacy pack path entry of extensions.packs, globalTemplatesDir and the catalogue folder — that
-      does not land inside a root the copy carries, rewritten relative to the destination;
-      paths.specsDir travels unchanged inside .wai), the L1s set to designDepth interfaces (those
-      whose effective depth in the clone is still deeper), the contained project members' roots left
-      out of the copy, the non-contained parts brought into it, the implementations the depth leaves
-      out (all of the project's own at interfaces, none at implementations), and whether code
-      linkage is dropped (unless keepLinkage). Refuses, naming what it refuses: a clone id outside
-      the project-id grammar or the source's own; a mount the export would refuse — one the
+      legacy pack path entry of extensions.packs, globalTemplatesDir and the catalogue folder. The
+      copy carries only each root's .wai, never the root folder, so such a location is kept as
+      written only when it lands inside a .wai the copy carries, outside its machine-local and
+      derived folders; any other is rewritten relative to the destination so it still names the
+      source's folder. paths.specsDir travels unchanged inside .wai), the L1s set to designDepth
+      interfaces (those whose effective depth in the clone is still deeper), the contained project
+      members' roots left out of the copy, the non-contained parts brought into it, the
+      implementations the depth leaves out (all of the project's own at interfaces, none at
+      implementations), whether code linkage is dropped (unless keepLinkage), and whether the clone
+      creates the destination folder. Refuses, naming what it refuses: a clone id outside the
+      project-id grammar or the source's own; a mount the export would refuse — one the
       chained-roots inspection skipped (escaping, missing, cyclic, too deep) or a root without a
       .wai — since the clone takes no partial tree; a paths.specsDir outside .wai, which the export
       does not pack; a part it cannot copy (a git part not fetched locally, an absent sibling
-      folder) or whose `<alias>` path a root of the copy takes; and a location to relocate that
-      cannot be expressed relative to the destination (another drive).
+      folder, a folder holding no .wai) or whose `<alias>` path a root of the copy takes; and a
+      location to relocate that cannot be expressed relative to the destination (another drive).
     signature: >-
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
-      subsystems: list<SubsystemSpec>, profileDepths: map<string, design_depth>, implementationIds:
-      list<string>): clone_plan
+      partsWithoutTree: list<string>, subsystems: list<SubsystemSpec>, profileDepths: map<string,
+      design_depth>, implementationIds: list<string>): clone_plan
     returns: clone_plan
     params:
       - name: request
@@ -39,7 +42,9 @@ methods:
         description: What the caller asked of the clone
       - name: source
         type: clone_source
-        description: The source's id and state, the source root, the destination and the clone's time
+        description: >-
+          The source's id and state, the source root, the destination, whether it exists, and the
+          clone's time
       - name: config
         type: project_config
         description: The source's configuration
@@ -58,6 +63,11 @@ methods:
         description: >-
           The bound root's parts as the source's scan read them, each with its storage, the folder
           it was read from and its availability
+      - name: partsWithoutTree
+        type: list<string>
+        description: >-
+          The aliases of the non-contained parts whose folder exists but holds no .wai, which the
+          copy would refuse
       - name: subsystems
         type: list<SubsystemSpec>
         description: The project's own L1s (its parts' included), for their designDepth and profile
@@ -72,4 +82,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-12T01:49:27.053Z'
+updatedAt: '2026-12-12T01:56:08.432Z'
