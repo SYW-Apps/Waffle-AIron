@@ -14,6 +14,7 @@ import { OUTSIDE_PROJECT, pathRelativeTo, textRelativeTo } from '../../src/serve
 const projects = path.resolve(os.tmpdir(), 'wairon-instance', 'projects');
 const root = path.join(projects, 'p1');
 const forward = (p: string): string => p.split(path.sep).join('/');
+const pathToUrl = (p: string): string => `file://${forward(p).startsWith('/') ? '' : '/'}${forward(p)}`;
 
 describe('textRelativeTo — the root on path-segment boundaries only', () => {
   it('reads a path beneath the root relative in forward slashes and the root itself as `.`', () => {
@@ -62,6 +63,19 @@ describe('textRelativeTo — the root on path-segment boundaries only', () => {
     const backup = path.join(projects, '.wai-backup-1', '.wai');
     const answered = textRelativeTo(root, `the previous tree is kept at ${backup} (recoverable)`);
     expect(answered).toBe(`the previous tree is kept at ${OUTSIDE_PROJECT} (recoverable)`);
+  });
+
+  it('takes the root out of a path wrapped in a file URL', () => {
+    const url = `file://${forward(root).startsWith('/') ? '' : '/'}${forward(root)}/.wai/x.yaml`;
+    const answered = textRelativeTo(root, `see ${url} and ${pathToUrl(path.join(projects, 'p2', 'y'))}`);
+    expect(answered).toBe(`see .wai/x.yaml and ${OUTSIDE_PROJECT}`);
+    expect(answered).not.toContain(forward(projects));
+  });
+
+  it.runIf(process.platform === 'win32')('takes the root out of a path behind a Windows long-path or device prefix', () => {
+    const answered = textRelativeTo(String.raw`C:\srv\projects\p1`, String.raw`open \\?\C:\srv\projects\p1\x.yaml; lock \\.\C:\srv\projects\p2\y`);
+    expect(answered).toBe(`open x.yaml; lock ${OUTSIDE_PROJECT}`);
+    expect(answered).not.toMatch(/[A-Za-z]:\\/);
   });
 
   it.runIf(process.platform === 'win32')('matches the root case-insensitively with either separator on Windows', () => {

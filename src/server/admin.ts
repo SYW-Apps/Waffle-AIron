@@ -521,6 +521,12 @@ export function pathRelativeTo(root: string, target: string): string {
 
 /** A character a path can hold, separators included: a spelling that follows one is inside a longer path. */
 const PATH_CHAR = /[\w.\-~/\\]/;
+/**
+ * Prefixes that wrap an absolute path and end in a separator: a file URL
+ * (`file:///C:/x`, `file:///data/x`, whose path keeps its leading `/`) and a
+ * Windows long-path or device prefix before a drive (`\\?\C:\x`, `\\.\C:\x`).
+ */
+const PATH_PREFIXES = /file:\/\/(?=\/[A-Za-z]:[\\/])\/|file:\/\/(?=\/)|\\\\[?.]\\(?=[A-Za-z]:[\\/])/gi;
 /** A character that closes a quoted, bracketed or listed path: a spelling it follows has ended. */
 const CLOSES_PATH = /["'`)\]}>,;:]/;
 /** The words for the root itself where `.` would run into the sentence's own full stop. */
@@ -551,7 +557,10 @@ const PROJECT_ROOT = 'the project root';
 export function textRelativeTo(root: string, text: string): string {
   const resolved = path.resolve(root);
   const fold = process.platform === 'win32' || process.platform === 'darwin';
-  let out = text;
+  // A path may arrive wrapped in a prefix that ends in a separator (a file URL,
+  // a Windows long-path or device prefix); the prefix is dropped first so the
+  // path's own boundary rule applies and the wrapped spelling never leaks.
+  let out = text.replace(PATH_PREFIXES, '');
   for (const spelling of spellingsOf(resolved)) {
     out = replaceAtBoundaries(out, spelling, fold, (next) => {
       if (next.ends === 'separator') return { replacement: forwardSlashed(next.rest.slice(1)) || '.', consumed: next.rest.length };
