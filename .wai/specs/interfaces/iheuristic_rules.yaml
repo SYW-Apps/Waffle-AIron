@@ -108,17 +108,21 @@ methods:
       id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices
       nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime
       entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token
-      matches whole words only: text splits into words at every character that is not a letter or
-      digit, where a lower-case letter or digit meets an upper-case one, and before the last
-      upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is
-      postnl and client), lower-cased, and a token, its parts fused, hits when a run of consecutive
-      words fuses to exactly it. So MySqlCustomerStore hits mysql and the prose "Google Sheets" hits
-      google-sheets, while synchronous never hits chrono and postgresql never hits postgres: an
-      entry lists every spelling its system goes by in its matches. Tokens under 3 characters are
-      not policed. Two reaches of one entry in a project, whatever versions they name, are one home.
-      The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded
-      from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at
-      the same sites.
+      matches whole words only. Text splits into identifiers at every character that is not a
+      Unicode letter or digit, and each identifier into parts where a lower-case letter meets an
+      upper-case one, where a letter meets a digit or a digit a letter, and before the last capital
+      of an upper-case run a lower-case letter follows (POSTNLClient: postnl, client;
+      Postgres14Store: postgres, 14, store), lower-cased. A token, its parts fused, hits when a run
+      of consecutive parts of one identifier fuses to exactly it or to it followed by a plural s
+      (MySqlCustomerStore hits mysql, validateJWTs hits jwt); a token of several parts also hits
+      when as many consecutive identifiers equal its parts in order (the prose "Google Sheets" hits
+      google-sheets). A fusion never crosses identifiers otherwise, and each surface is matched on
+      its own: `the user's entry` never hits sentry, `a WS link` never hits aws, synchronous never
+      hits chrono and postgresql never hits postgres — an entry lists every spelling its system goes
+      by in its matches. Tokens under 3 characters are not policed. Two reaches of one entry in a
+      project, whatever versions they name, are one home. The catalogue declares the findings
+      contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and
+      EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.
     signature: 'externalBoundaries(ctx: RuleContext): void'
     returns: void
     params:
@@ -338,4 +342,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-12T19:18:51.291Z'
+updatedAt: '2026-12-12T20:10:04.569Z'

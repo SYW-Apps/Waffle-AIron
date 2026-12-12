@@ -1674,10 +1674,10 @@ methods:
       reach names one, `postnl@v5`). Never the project's own code: an id naming one of its
       subsystems, members or externals is refused. The answer is the receipt: added, updated or
       unchanged, the file, and the implementations that reach the entry. For an entry of the
-      project's own catalogue that an implementation reaches, a change of its tokens, or of its kind
-      to or from runtime, re-opens the approval (they decide which design findings are raised); its
-      name, docs, versions and packages never do, and neither does an entry nothing reaches or a
-      shared catalogue.
+      project's own catalogue that an implementation reaches, a change of its tokens (a non-runtime
+      entry's: a runtime entry polices none), or of its kind to or from runtime, re-opens the
+      approval, since they decide which design findings are raised; its name, docs, versions and
+      packages never do, and neither does an entry nothing reaches or a shared catalogue.
     signature: 'setExternalSystem(entry: external_system, dryRun?: bool): external_system_change'
     returns: external_system_change
     params:
@@ -1752,4 +1752,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T19:21:10.709Z'
+updatedAt: '2026-12-12T20:10:38.913Z'

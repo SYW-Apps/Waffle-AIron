@@ -650,9 +650,10 @@ methods:
       Rule integration-sim-wiring. A committed integration harness's import graph — closed
       transitively over the analyzed module set, exact grade only — must reach at least one of the
       component's own source modules (its implementation's or a method's) and at least one source
-      module of each direct dependsOn/owns component (a dependency whose implementations declare
-      reaches is exempt: its contract-faithful fake stands in for the external system and is
-      sanctioned). Execution is CI's job — this proves wiring, never that the sim passes.
+      module of each direct dependsOn/owns component (a dependency whose implementations reach an
+      external system that is not a runtime entry is exempt: its contract-faithful fake stands in
+      for the external system and is sanctioned; a reach of a runtime entry documents the stack and
+      exempts nothing). Execution is CI's job — this proves wiring, never that the sim passes.
     signature: 'integrationSimWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -1573,4 +1574,4 @@ methods:
           it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-12T20:01:32.763Z'
+updatedAt: '2026-12-12T20:10:17.343Z'

@@ -939,16 +939,23 @@ methods:
         description: >-
           matchers = makeMatcher(token) for each of the declaration's tokens, keeping the non-null
           ones (a token whose parts fuse to 3+ significant characters is policeable). makeMatcher
-          matches whole words: text splits into words at every character that is not a letter or
-          digit, where a lower-case letter or digit meets an upper-case one, and before the last
-          upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is
-          postnl and client), lower-cased; the token's parts fused hit when a run of consecutive
-          words fuses to exactly them. key = the declaration's project and entry id, so two reaches
-          of one entry in one project share a home whatever versions they name, and one project's
-          reach never widens another's home; fetch or create homes.get(key) as {label: the entry id,
-          project, match: a text matches when any of the home's matchers does, ownerComponents: [],
-          scope: []}, add this declaration's matchers to the home, add comp.id to its
-          ownerComponents and merge scopeOf(comp) into its scope, and homes.set(key, home).
+          matches whole words. Text splits into identifiers at every character that is not a Unicode
+          letter or digit, and each identifier into parts where a lower-case letter meets an
+          upper-case one, where a letter meets a digit or a digit a letter, and before the last
+          capital of an upper-case run that a lower-case letter follows (POSTNLClient: postnl,
+          client; Postgres14Store: postgres, 14, store), all lower-cased. A token, its own parts
+          fused, hits when a run of consecutive parts of ONE identifier fuses to exactly it or to it
+          followed by a plural s (MySqlCustomerStore hits mysql, validateJWTs hits jwt); a token of
+          several parts (google-sheets, serde_json) also hits when as many consecutive identifiers
+          equal its parts in order (the prose Google Sheets). A fusion never crosses identifiers
+          otherwise, so `the user's entry` never hits sentry and `a WS link` never hits aws, and
+          surfaces joined for matching are matched one surface at a time. key = the declaration's
+          project and entry id, so two reaches of one entry in one project share a home whatever
+          versions they name, and one project's reach never widens another's home; fetch or create
+          homes.get(key) as {label: the entry id, project, match: a text matches when any of the
+          home's matchers does, ownerComponents: [], scope: []}, add this declaration's matchers to
+          the home, add comp.id to its ownerComponents and merge scopeOf(comp) into its scope, and
+          homes.set(key, home).
         type: local
       - stepNumber: 7
         label: homes_empty_guard
@@ -1196,4 +1203,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-12T19:18:07.911Z'
+updatedAt: '2026-12-12T20:09:55.753Z'
