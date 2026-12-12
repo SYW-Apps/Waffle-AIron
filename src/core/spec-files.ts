@@ -264,8 +264,13 @@ export function forgetSpecDocuments(): void {
 
 /**
  * Forget every kept parse, and every remembered read, of a document under
- * `dir`: a folder removed outside the file helper (a project's tree deleted, a
- * clone's staging directory taken away) keeps nothing in memory.
+ * `dir`. The hook for a future caller that removes a folder outside the file
+ * helper and wants its memory back at once; no production path calls it yet
+ * (a committed clone forgets every kept parse through the spec cache's
+ * invalidation; a discarded staging directory forgets nothing through this
+ * hook). Meanwhile a removed folder's kept parses are never served —
+ * every read asks the disk first — and the text budget (KEPT_TEXT_BUDGET)
+ * bounds the memory they hold until they are evicted.
  */
 export function forgetSpecDocumentsUnder(dir: string): void {
   forgetParsed(dir, true);

@@ -221,6 +221,30 @@ describe('a save never serves another process\'s rewrite stale', () => {
     expect(() => saveSpec('component', { ...desk, description: 'Checks the patients in, after the rewrite' })).not.toThrow();
     expect(readSpecFile(deskFile)).toMatchObject({ description: 'Checks the patients in, after the rewrite' });
   });
+
+  it('an outside rewrite of a file aged past the racy window, same size and its modification time put back, is seen by the next read', () => {
+    const { root } = clinic();
+    const deskFile = specs(root, 'frontdesk', 'check-in-desk', '.index.yaml');
+    // Aged an hour before the first read: its kept parse is trusted on identity alone, no byte compare.
+    const aged = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(deskFile, aged, aged);
+    setProjectRoot(root);
+    invalidateSpecCache();
+    view();
+    const stamp = fs.statSync(deskFile).mtime;
+    const text = fs.readFileSync(deskFile, 'utf8');
+    const rewritten = text.replace('The check-in-desk component', 'THE CHECK-IN-DESK COMPONENT');
+    expect(rewritten).not.toBe(text);
+    expect(rewritten.length).toBe(text.length);
+    fs.writeFileSync(deskFile, rewritten);
+    fs.utimesSync(deskFile, stamp, stamp);
+    expect(fs.statSync(deskFile).mtimeMs).toBe(stamp.getTime());
+    const planner = loadComponentSpec('appointment-planner')!;
+    saveSpec('component', { ...planner, description: 'Plans the appointments, saved right after' });
+    expect(loadComponentSpec('check-in-desk')?.description).toBe('THE CHECK-IN-DESK COMPONENT');
+    expect(readSpecFile(deskFile)).toMatchObject({ description: 'THE CHECK-IN-DESK COMPONENT' });
+    expect(view()).toEqual(fullRescan());
+  });
 });
 
 describe('the kept parses are bounded by the text they were parsed from', () => {
