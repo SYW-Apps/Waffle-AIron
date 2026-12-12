@@ -379,6 +379,13 @@ methods:
       here to carry each one into the copy.
     signatureFrom: spec_index.listProjectRoots
     effect: read
+  - name: rewriteInPlace
+    description: >-
+      Rewrite many specs where they stand and delete others under one scan of the tree (forwarded
+      1:1 to the registry write face): the bulk form of saveSpec and deleteSpec for specs the index
+      already holds, which a clone's rewrite of its staged copy uses.
+    signatureFrom: spec_registry.rewriteInPlace
+    effect: write
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T01:30:53.825Z'
+updatedAt: '2026-12-12T15:03:27.411Z'

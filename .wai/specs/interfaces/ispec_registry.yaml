@@ -186,6 +186,30 @@ methods:
         type: list<string>
         description: The groups beneath it whose home is restated (none when the home did not change)
     effect: write
+  - name: rewriteInPlace
+    description: >-
+      Rewrite many specs where they stand and delete others, under ONE scan of the tree instead of
+      one per spec: every home is resolved from the index read before the first change, each delete
+      and write goes through the file store as delete and save would, and the index is dropped once
+      at the end. Only specs the index already holds may be written, at their current home: a write
+      that is not one (a new spec, another id, another group, so another folder) is refused before
+      anything changes, naming each — such a write goes through save, one at a time. The same
+      judgements as save and delete refuse the whole call before anything changes: a home in the git
+      fetch cache (PartReadOnly), a spec outside a hosted request's write reach
+      (SubsystemWriteDenied), a delete of the L0. Not all or nothing: a failure part way leaves the
+      changes made before it, exactly as the same saves and deletes made one at a time would, and
+      the index is dropped anyway; a caller that needs all or nothing works on a copy it can discard
+      (a clone's staged copy). Answers the placement notices of every write.
+    signature: 'rewriteInPlace(writes: list<spec_write>, deletes: list<spec_ref>): list<string>'
+    returns: list<string>
+    params:
+      - name: writes
+        type: list<spec_write>
+        description: The specs to write back where they stand
+      - name: deletes
+        type: list<spec_ref>
+        description: The specs to delete, before the writes
+    effect: write
 status: complete
 createdAt: '2026-07-18T22:57:53.350Z'
-updatedAt: '2026-12-08T17:58:24.675Z'
+updatedAt: '2026-12-12T15:02:59.170Z'

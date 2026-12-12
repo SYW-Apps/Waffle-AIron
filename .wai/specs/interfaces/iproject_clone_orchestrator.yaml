@@ -71,9 +71,10 @@ methods:
     description: >-
       Apply a clone plan to the staged copy the project binding currently names, touching only the
       bound root's own keys: make the staged project.yaml the clone's with one write first, remove
-      each copied-in part's partOf (it is now contained, and a contained part declares none), delete
-      the implementations the plan leaves out, and write back every kept spec that changes — each L1
-      in plan.subsystemDepths given that designDepth (the shallower of its source depth and
+      each copied-in part's partOf (it is now contained, and a contained part declares none), then
+      delete the implementations the plan leaves out and write back every kept spec that changes in
+      ONE in-place rewrite under one scan of the tree (spec_loader.rewriteInPlace) — each L1 in
+      plan.subsystemDepths given that designDepth (the shallower of its source depth and
       interfaces), and, when the plan drops linkage, every spec without its code linkage, its
       allows' evidence and every allow whose code plan.droppedAllowCodes names (status kept). Writes
       only inside the staged copy; a failure leaves the rest to the caller, which discards it.
@@ -85,4 +86,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T13:14:26.612Z'
+updatedAt: '2026-12-12T15:06:01.535Z'

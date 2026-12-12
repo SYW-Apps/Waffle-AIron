@@ -310,6 +310,84 @@ methods:
     calls:
       - spec_file_store.read
       - spec_file_store.write
+  - name: rewriteInPlace
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve every write's and delete's home from the index as it stands now — one scan for the
+          whole call — exactly as save resolves a home (save step 2) and delete resolves a document
+          path
+        type: local
+      - stepNumber: 2
+        description: >-
+          Is any write not a spec the index holds at that home (a new spec, another id, or another
+          group and so another folder), or is any delete the L0?
+        type: branch
+        condition: >-
+          a write's kind and id name no spec the index holds, or its home differs from the file the
+          index read it from; or a delete names the system
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse before anything changes, naming each such spec: a write that moves or creates a
+          spec goes through save, one at a time
+        type: throw
+        error: RewriteNotInPlace
+      - stepNumber: 4
+        description: >-
+          Does any home lie in the git fetch cache, or outside a hosted request's write reach
+          (judged as save step 5 judges it)?
+        type: branch
+        condition: >-
+          any home is read-only, or a hosted request's write reach does not permit a spec's root and
+          owning subsystem
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse the whole call before anything changes, naming each spec and why (PartReadOnly with
+          the repository and commit, or SubsystemWriteDenied with the subsystem and rung)
+        type: throw
+        error: PartReadOnly or SubsystemWriteDenied
+      - stepNumber: 6
+        description: For each delete
+        type: loop
+        loopKind: forEach
+        over: deletes
+        endStep: 7
+      - stepNumber: 7
+        description: The typed delete removes the document through the file store
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: remove
+      - stepNumber: 8
+        description: For each write
+        type: loop
+        loopKind: forEach
+        over: writes
+        endStep: 10
+      - stepNumber: 9
+        description: >-
+          Serialize it through the typed writer of its kind as save step 1 does (key, references
+          written back relative to the owning project, canonical type spellings, stored-form
+          methods, stored status kept on a draft or status-less write, updatedAt stamped, re-parsed
+          through the writer schema), collecting its placement notices
+        type: local
+      - stepNumber: 10
+        description: Write the document at its resolved home through the file store
+        type: call
+        targetComponent: spec_file_store
+        targetMethod: write
+      - stepNumber: 11
+        description: >-
+          Drop the index once, now that every change is on disk; a failure in steps 6-10 drops it
+          too before it is re-raised, so no reader is served the scan from before the changes
+        type: local
+      - stepNumber: 12
+        description: Answer with every write's placement notices
+        type: return
+        outcome: rewritten
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -329,4 +407,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-11T12:04:55.606Z'
+updatedAt: '2026-12-12T15:03:16.105Z'

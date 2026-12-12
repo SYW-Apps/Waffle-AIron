@@ -381,10 +381,8 @@ methods:
         over: plan.droppedImplementations
         endStep: 6
       - stepNumber: 6
-        description: Delete it from the staged copy, its narratives with it
-        type: call
-        targetComponent: spec_loader
-        targetMethod: deleteSpec
+        description: Note it for deletion from the staged copy, its narratives with it
+        type: local
       - stepNumber: 7
         description: Is there nothing else to rewrite?
         type: branch
@@ -407,7 +405,9 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
       - stepNumber: 11
-        description: Read the staged implementations that remain
+        description: >-
+          Read the staged implementations; the ones noted for deletion are still read here (nothing
+          is deleted before step 16) and skipped below
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -418,10 +418,10 @@ methods:
         targetMethod: loadTypeSpecs
       - stepNumber: 13
         description: >-
-          For each spec just read that is keyed as the bound root's own and whose file lies inside
-          the staging directory — a spec whose id is qualified with a member's or an external's
-          alias is skipped, read or not, so no write can reach a folder outside the staged copy and
-          no relocated path is ever resolved for a write
+          For each spec just read that is keyed as the bound root's own, whose file lies inside the
+          staging directory and that is not noted for deletion — a spec whose id is qualified with a
+          member's or an external's alias is skipped, read or not, so no write can reach a folder
+          outside the staged copy and no relocated path is ever resolved for a write
         type: loop
         loopKind: forEach
         over: the bound root's own specs of the staged copy
@@ -436,15 +436,24 @@ methods:
           names; its status kept
         type: local
       - stepNumber: 15
-        description: Write it back when its clone form differs; a part's spec lands in its staged part folder
+        description: >-
+          Note its clone form for writing back when it differs; a part's spec lands in its staged
+          part folder
+        type: local
+      - stepNumber: 16
+        label: apply
+        description: >-
+          Apply every noted delete and write in one in-place rewrite of the staged copy, under one
+          scan of the tree instead of one per spec: each spec is one the staged index holds, written
+          where it stands
         type: call
         targetComponent: spec_loader
-        targetMethod: saveSpec
-      - stepNumber: 16
+        targetMethod: rewriteInPlace
+      - stepNumber: 17
         label: done
         description: 'Done: the staged copy is the clone'
         type: return
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T14:05:47.741Z'
+updatedAt: '2026-12-12T15:05:57.695Z'

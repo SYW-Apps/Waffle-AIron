@@ -383,6 +383,13 @@ methods:
         type: call
         targetComponent: spec_index
         targetMethod: listProjectRoots
+  - name: rewriteInPlace
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the registry write face
+        type: call
+        targetComponent: spec_registry
+        targetMethod: rewriteInPlace
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -400,4 +407,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T01:30:55.526Z'
+updatedAt: '2026-12-12T15:03:34.239Z'
