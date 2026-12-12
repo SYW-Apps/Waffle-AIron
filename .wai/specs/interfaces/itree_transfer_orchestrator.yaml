@@ -70,10 +70,11 @@ methods:
       The second half of an import, all or nothing within the process: every root whose destination
       holds a tree has it set aside into one timestamped backup (per root; nothing is deleted
       without its backup), each staged root is moved into place, and a failed move is undone —
-      committed roots removed, set-aside trees moved back — before the failure is raised. A process
-      killed mid-commit is not covered: what was set aside then stays in the backup folder. On
-      success it removes the emptied staging directory and drops the spec repository's cached index,
-      answering what was written and where the backup went.
+      committed roots removed, set-aside trees moved back, every undo action best effort — before
+      the failure is raised, naming anything not undone. A process killed mid-commit is not covered:
+      what was set aside then stays in the backup folder. Success or failure, it drops the spec
+      repository's cached index, because either way trees moved on disk; on success it also removes
+      the emptied staging directory and answers what was written and where the backup went.
     signature: 'commitStagedSpecTree(staged: staged_spec_tree): TreeImportResult'
     returns: TreeImportResult
     params:
@@ -119,4 +120,4 @@ methods:
         description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T02:15:06.286Z'
+updatedAt: '2026-12-12T02:20:00.177Z'

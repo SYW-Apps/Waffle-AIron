@@ -82,7 +82,9 @@ methods:
         targetComponent: tree_transfer_orchestrator
         targetMethod: stageSpecTree
       - stepNumber: 2
-        description: A failed commit (already undone by the commit itself) leaves the staged copy to discard
+        description: >-
+          A failed commit (already undone by the commit itself, which drops the cached spec index on
+          failure too) leaves the staged copy to discard
         type: try
         endStep: 3
         catches:
@@ -239,34 +241,55 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          A failed commit still drops the cached spec index: its undo may have moved trees even when
+          it could not finish
+        type: try
+        endStep: 2
+        catches:
+          - error: any commit failure
+            step: 7
+      - stepNumber: 2
+        description: >-
           Swap the staged tree into place, all or nothing within the process: every root whose
           destination holds a tree has it set aside into one timestamped backup, then each staged
           root is moved in; a failed move undoes what was done before it is raised
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: commitStagedTree
-      - stepNumber: 2
+      - stepNumber: 3
         description: Remove the now-empty staging directory (best effort).
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Drop the spec repository's cached index — this tree arrived as a directory swap, bypassing
           every save path the cache observes.
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           Assemble the TreeImportResult: destination, project name, roots, parts, file count and
           state id from the staged tree, whether a tree was replaced, the backup path when one was
           taken, and the roots whose approval records were left out when any were.
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Return what was written and where the backup went.
         type: return
         outcome: success
+      - stepNumber: 7
+        label: invalidateAfterFailure
+        description: >-
+          Drop the spec repository's cached index, since the failed commit's undo moved trees on
+          disk
+        type: call
+        targetComponent: spec_loader
+        targetMethod: invalidateCache
+      - stepNumber: 8
+        description: Re-raise the commit's failure, which names anything it could not undo
+        type: throw
+        error: the original commit failure
   - name: discardStagedSpecTree
     sourcePath: src/core/staged-tree.ts
     narrative:
@@ -342,4 +365,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T02:15:13.157Z'
+updatedAt: '2026-12-12T02:19:53.831Z'

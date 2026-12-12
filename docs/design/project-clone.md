@@ -188,6 +188,8 @@ would be the second spelling of one fact that the review checklist warns about.
 - **A failed clone** leaves the destination as it was, and removes the folder when the clone created
   it. The commit is all-or-nothing within the process: a failed move puts back what already moved.
   A process killed mid-commit is not covered.
+- **The destination's parent folder must exist.** The clone creates only the destination folder
+  itself, and removes it again on failure.
 - **Existing design is never deleted without a backup.** A clone refuses a destination where any
   root it would commit already holds authored design. A plain import decides the backup per root.
 - **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
