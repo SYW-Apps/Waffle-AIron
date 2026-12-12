@@ -2,11 +2,12 @@ kind: value-object
 id: clone_relocation
 name: CloneRelocation
 description: >-
-  One location in the source's project.yaml rewritten so that it names the same folder from the
-  destination: a relative member source or external path source that resolves outside the source
-  root (a sibling), or a contained project member the clone leaves out of its copy, which becomes a
-  referenced member pointing at the source's member folder (the same producer; its own lock and any
-  pin are untouched).
+  One location in the source's project.yaml rewritten for the clone: a relative member source of a
+  sibling project, an external path source or the catalogue folder that does not resolve into a root
+  the copy carries, rewritten to name the same folder from the destination; a contained project
+  member the clone leaves out of its copy, which becomes a referenced member pointing at the
+  source's member folder (the same producer; its own lock and any pin are untouched); or a
+  non-contained part brought into the copy, whose entry becomes the contained path `<alias>`.
 fields:
   - name: alias
     type: string
@@ -23,4 +24,4 @@ fields:
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:10.342Z'
-updatedAt: '2026-12-12T01:22:01.422Z'
+updatedAt: '2026-12-12T01:31:00.422Z'

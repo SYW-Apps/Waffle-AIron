@@ -105,6 +105,8 @@ through the usual tools.
 | `implementations` | everything | unchanged |
 
 Under `interfaces`, the clone validates cleanly at once, because the ladder stops expecting L4s.
+A subsystem's own `designDepth` takes precedence over the project's, so each L1 that states a
+deeper depth has it unset in the clone.
 Under `portable`, each component whose L4 was dropped is reported by the usual L4 expectations,
 such as a missing implementation method. Those findings are the realization work left in the new
 stack.
@@ -156,6 +158,13 @@ would be the second spelling of one fact that the review checklist warns about.
 - **Parts** travel with the project: they are its own subsystems in other folders. Today's export
   skips contained parts (`inspectChainedRoots` lists only roots with project content), so
   `remote push`, `remote pull` and hosted import lose them. Phase 1 fixes the export to pack them.
+  A part kept outside the project (a sibling folder, or a git part) is brought into the clone as a
+  contained part at `<alias>/`:
+  - its `partOf` names the clone;
+  - its linkage is dropped like the rest;
+  - it never shares the source's folder.
+
+  A git part that is not fetched locally is refused by name. The clone does no network fetch.
 - **Project members** and **externals** keep pointing at the same producers.
   - A contained project member, with its own id and lock, is not copied. The clone points at the
     source member's folder instead, as a referenced member.

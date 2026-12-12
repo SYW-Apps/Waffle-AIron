@@ -1,8 +1,8 @@
 id: clone_plan_orchestrator_impl
 name: Clone Plan Orchestrator Implementation
 description: >-
-  src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts and
-  the source's configuration.
+  src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts, the
+  source's configuration and its scanned parts.
 contract: iclone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 methods:
@@ -40,9 +40,8 @@ methods:
         description: >-
           Resolve the depth (request.depth, else implementations) and the implementations it leaves
           out: every id of implementationIds at interfaces, none at implementations; at interfaces
-          the configuration write sets rules.designDepth to interfaces, so the ladder stops
-          expecting implementations; at implementations it names no depth and the source's rules
-          stay as they are
+          the configuration write sets rules.designDepth to interfaces; at implementations it names
+          no depth and the source's rules stay as they are
         type: local
       - stepNumber: 7
         description: >-
@@ -61,25 +60,47 @@ methods:
         type: local
       - stepNumber: 9
         description: >-
-          Collect the other relocations from the declarations (project_config.declaredMembers and
-          declaredExternals) and the catalogue key: each member source and external path source that
-          is a relative path resolving outside source.root, and the catalogue folder when it does,
-          each rewritten as the path from source.destination to the same folder, in forward slashes.
-          A contained part travels with the copy and is left alone, as are absolute paths, git and
-          hosted sources
+          Bring every non-contained part into the copy: for each of parts whose storage is path or
+          git, a part copy from the folder the scan read it from to `<alias>`, and its member entry
+          relocated to that contained path. Contained parts travel with the export and are left
+          alone
         type: local
       - stepNumber: 10
+        description: Can every part be copied, and is every `<alias>` path free?
+        type: branch
+        condition: >-
+          a non-contained part is unavailable (a git part not fetched locally, a sibling folder
+          absent), or its alias names a path a root of the copy already takes
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Refuse, naming the part and why: the clone fetches nothing over the network and never
+          shares or overwrites a folder
+        type: throw
+        error: 'part-unavailable or part-path-taken: a part the clone cannot bring into its copy'
+      - stepNumber: 12
+        description: >-
+          Collect the remaining relocations from the declarations (project_config.declaredMembers
+          and declaredExternals) and the catalogue key. Each relative sibling project member source
+          is rewritten as the path from source.destination to the folder it names. Each relative
+          external path source and the catalogue folder is resolved against source.root: one that
+          lands inside a root the copy carries keeps its path, any other is rewritten as the path
+          from source.destination to that folder, in forward slashes. Absolute paths, git and hosted
+          sources are left alone
+        type: local
+      - stepNumber: 13
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
           stateId: source.stateId, at: source.at }, the depth's designDepth, dropCarriedDebt, and
           the relocations
         type: local
-      - stepNumber: 11
+      - stepNumber: 14
         description: >-
-          Return the plan: the configuration write, the depth, the roots left out, the
-          implementations left out and whether linkage is dropped
+          Return the plan: the configuration write, the depth, the roots left out, the parts copied
+          in, the implementations left out and whether linkage is dropped
         type: return
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T01:22:20.798Z'
+updatedAt: '2026-12-12T01:31:53.458Z'

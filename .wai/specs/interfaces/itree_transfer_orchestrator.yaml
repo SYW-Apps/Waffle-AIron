@@ -83,6 +83,26 @@ methods:
         type: staged_spec_tree
     guarantees:
       - idempotent
+  - name: addStagedPart
+    description: >-
+      Bring a part the archive did not carry into a staged tree: copy the folder's .wai into the
+      staging directory at relativePath, and answer the staged tree with that path added to its
+      roots and its parts, so the commit restores it like any carried part. Refuses a path that
+      escapes the staging directory or already holds a tree, and a folder holding no .wai; never
+      touches the folder it copies from.
+    signature: >-
+      addStagedPart(staged: staged_spec_tree, fromDir: string, relativePath: string):
+      staged_spec_tree
+    returns: staged_spec_tree
+    params:
+      - name: staged
+        type: staged_spec_tree
+      - name: fromDir
+        type: string
+        description: The absolute folder whose .wai is copied
+      - name: relativePath
+        type: string
+        description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T01:21:41.315Z'
+updatedAt: '2026-12-12T01:31:21.843Z'

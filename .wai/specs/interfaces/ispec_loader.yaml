@@ -372,6 +372,13 @@ methods:
           summarizes, as a write's report does
         optional: true
     effect: none
+  - name: listProjectRoots
+    description: >-
+      The project roots the current scan read, bound root first, each with its parts and where their
+      files came from (forwarded 1:1 to the index read face). A clone reads the bound root's parts
+      here to carry each one into the copy.
+    signatureFrom: spec_index.listProjectRoots
+    effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T01:21:16.864Z'
+updatedAt: '2026-12-12T01:30:53.825Z'

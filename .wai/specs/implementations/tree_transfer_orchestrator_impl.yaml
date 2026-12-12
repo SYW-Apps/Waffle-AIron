@@ -244,6 +244,23 @@ methods:
         description: Done.
         type: return
         outcome: discarded
+  - name: addStagedPart
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Copy the folder's .wai into the staging directory at relativePath; a path that escapes
+          staging or already holds a tree, or a folder without a .wai, is refused there with nothing
+          written
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: copyIntoStaging
+      - stepNumber: 2
+        description: >-
+          Answer the staged tree with relativePath added to its roots and its parts and the copied
+          files counted
+        type: return
+        outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T01:21:37.001Z'
+updatedAt: '2026-12-12T01:31:23.547Z'

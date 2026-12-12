@@ -5,19 +5,19 @@ component: project_clone_orchestrator
 methods:
   - name: copyInto
     description: >-
-      Make a new project at destination from the bound project's design. The plan is derived from
+      Make a new project at destination from the bound project's design. The plan is prepared from
       the source first; under dryRun it is answered and nothing is written anywhere, the destination
-      included. Otherwise: export the tree without derived outputs, stage it inside the destination
-      without approval records, leave the contained project members out of what is committed (the
-      configuration points each at the source's member folder), apply the plan to the staged copy
-      (make project.yaml the clone's with its new id and clonedFrom, drop the implementations the
-      depth leaves out, drop code linkage and allow evidence unless keepLinkage), and commit it with
-      its contained parts. The clone carries no lock and no review records. Refuses, writing nothing
-      in the destination: no project at the bound root, a clone id the plan refuses (outside the
-      grammar, or the source's own), a source the export refuses (no spec tree, or a mount it cannot
-      pack), and a destination that holds authored design. Answers the plan applied, the roots
-      carried and the approval records left out; the caller validates the destination for the
-      findings.
+      included, and it refuses exactly what a real run refuses. Otherwise: export the tree without
+      derived outputs (contained parts included), stage it inside the destination without approval
+      records, leave the contained project members (and every root beneath one) out of what is
+      committed, copy each non-contained part into the staged copy at `<alias>/`, apply the plan to
+      the staged copy, and commit it. The clone carries no lock and no review records, and nothing
+      outside the staged copy is written. Refuses, writing nothing in the destination: no project at
+      the bound root, a destination holding authored design, a clone id the plan refuses (outside
+      the grammar, or the source's own), a part the clone cannot copy (a git part not fetched
+      locally, an absent sibling folder) or whose `<alias>` path is taken, and a source the export
+      refuses (no spec tree, or a mount it cannot pack). Answers the plan applied, the roots carried
+      and the approval records left out; the caller validates the destination for the findings.
     signature: 'copyInto(destination: string, request: clone_request): clone_report'
     returns: clone_report
     params:
@@ -27,20 +27,37 @@ methods:
       - name: request
         type: clone_request
         description: The clone's id, depth, linkage choice and dryRun
+  - name: prepare
+    description: >-
+      Prepare a clone's plan from the bound source alone, writing nothing: refuse when the bound
+      root holds no project, and — reading the destination only — when the destination holds
+      authored design; then gather the source's configuration, its contained project members' roots,
+      its parts as the scan read them, the implementation ids it owns and its content state, and
+      derive the plan (which refuses an id or a part it cannot take).
+    signature: 'prepare(destination: string, request: clone_request): clone_plan'
+    returns: clone_plan
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in
+      - name: request
+        type: clone_request
+        description: What the caller asked of the clone
   - name: rewriteStaged
     description: >-
-      Apply a clone plan to the staged copy the project binding currently names: make the staged
-      project.yaml the clone's with one write first (so a left-out project member is read as
-      referenced, never as part of the copy), then delete the implementations the plan leaves out,
-      and write every kept spec back without its code linkage and its allows' evidence when the plan
-      drops linkage (status kept). Writes only the staged copy; a failure leaves the rest to the
-      caller, which discards it.
+      Apply a clone plan to the staged copy the project binding currently names, touching only the
+      bound root's own keys: make the staged project.yaml the clone's with one write first, set each
+      copied part's partOf to the clone, delete the implementations the plan leaves out, and write
+      back every kept spec that changes — an L1 whose designDepth is deeper than the clone's
+      interfaces depth with it unset, and, when the plan drops linkage, every spec without its code
+      linkage and its allows' evidence (status kept). Writes only inside the staged copy; a failure
+      leaves the rest to the caller, which discards it.
     signature: 'rewriteStaged(plan: clone_plan): void'
     returns: void
     params:
       - name: plan
         type: clone_plan
-        description: The plan derived from the source
+        description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T01:22:43.344Z'
+updatedAt: '2026-12-12T01:32:18.474Z'

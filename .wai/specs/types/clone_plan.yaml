@@ -35,8 +35,15 @@ fields:
       keeps the same producer. Contained parts are not listed: they are the project's own subsystems
       and travel with the copy
     optional: false
+  - name: copiedParts
+    type: list<clone_part_copy>
+    description: >-
+      The non-contained parts (`../` siblings and git parts) the clone brings into its copy as
+      contained parts at `<alias>/`; the configuration write points each member entry at that
+      contained path. Contained parts are not listed: they travel with the export
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T01:21:59.830Z'
+updatedAt: '2026-12-12T01:30:58.617Z'

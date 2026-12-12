@@ -376,6 +376,13 @@ methods:
       recurse by key; any other differing value is set, both sides summarized (a long text cut to
       the part around its first difference), or carried whole when the caller asks for whole values.
       Answers the changes in path order.
+  - name: listProjectRoots
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the index read face
+        type: call
+        targetComponent: spec_index
+        targetMethod: listProjectRoots
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -393,4 +400,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T12:04:53.128Z'
+updatedAt: '2026-12-12T01:30:55.526Z'

@@ -1,0 +1,26 @@
+kind: value-object
+id: clone_part_copy
+name: ClonePartCopy
+description: >-
+  One non-contained part (a `../` sibling or a git part) the clone brings into its copy as a
+  contained part: its .wai copied from where the source's scan read it into `<alias>/` under the
+  destination, never shared with the source.
+fields:
+  - name: alias
+    type: string
+    description: The part's members key
+    optional: false
+  - name: from
+    type: string
+    description: >-
+      The absolute folder whose .wai is copied: the sibling folder, or the git part's fetched
+      checkout at its pinned commit
+    optional: false
+  - name: to
+    type: string
+    description: 'The contained path the part takes in the clone, relative to the destination: its alias'
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:30:57.605Z'
+updatedAt: '2026-12-12T01:30:58.032Z'

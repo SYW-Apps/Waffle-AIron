@@ -27,23 +27,26 @@ fields:
   - name: members
     type: list<clone_relocation>
     description: >-
-      The members whose location the clone rewrites, each with its new source: a referenced member
-      whose relative source names a folder outside the source root, and a contained project member
-      left out of the copy, now pointing at the source's member folder
+      The members whose location the clone rewrites, each with its new source: a sibling project
+      member, relative to the destination; a contained project member left out of the copy, pointing
+      at the source's member folder; a non-contained part brought into the copy, at its contained
+      path `<alias>`
     optional: false
   - name: externals
     type: list<clone_relocation>
     description: >-
-      The externals whose relative path source names a folder outside the source root, each with its
-      rewritten source; producer id, use and pin are kept
+      The externals whose relative path source, resolved against the source root, does not land
+      inside a root the copy carries, each rewritten relative to the destination; one that lands
+      inside a carried root keeps its path. Producer id, use and pin are kept
     optional: false
   - name: catalogue
     type: string?
     description: >-
-      The rewritten catalogue folder, when the source names one outside its root; none leaves the
-      key as it is
+      The rewritten catalogue folder, when the source names one that, resolved against the source
+      root, does not land inside a root the copy carries; none leaves the key as it is (the default
+      .wai/catalogue travels with the copy)
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T01:22:02.686Z'
+updatedAt: '2026-12-12T01:31:06.043Z'
