@@ -23,8 +23,9 @@ fields:
   - name: dropLinkage
     type: bool
     description: >-
-      Whether every kept spec is written without its code linkage and every lint allow without its
-      evidence: true unless the request asked to keep linkage
+      Whether every kept spec is written without its code linkage, every lint allow without its
+      evidence, and every allow of a droppedAllowCodes code left out: true unless the request asked
+      to keep linkage
     optional: false
   - name: leftOutRoots
     type: list<string>
@@ -71,4 +72,4 @@ methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T13:04:09.529Z'
+updatedAt: '2026-12-12T13:09:44.183Z'

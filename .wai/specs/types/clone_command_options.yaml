@@ -16,8 +16,8 @@ fields:
   - name: keepLinkage
     type: bool
     description: >-
-      --keep-linkage: keep code linkage and allow evidence, for a clone that shares the source's
-      code
+      --keep-linkage: keep code linkage, allow evidence and the allows of code findings, for a clone
+      that shares the source's code
     optional: true
   - name: report
     type: bool
@@ -26,4 +26,4 @@ fields:
 methods: []
 sourcePath: src/commands/clone-run.ts
 createdAt: '2026-12-12T01:16:55.635Z'
-updatedAt: '2026-12-12T01:16:56.065Z'
+updatedAt: '2026-12-12T13:09:43.209Z'

@@ -70,9 +70,9 @@ methods:
       each copied-in part's partOf (it is now contained, and a contained part declares none), delete
       the implementations the plan leaves out, and write back every kept spec that changes — each L1
       in plan.subsystemDepths given that designDepth (the shallower of its source depth and
-      interfaces), and, when the plan drops linkage, every spec without its code linkage and its
-      allows' evidence (status kept). Writes only inside the staged copy; a failure leaves the rest
-      to the caller, which discards it.
+      interfaces), and, when the plan drops linkage, every spec without its code linkage, its
+      allows' evidence and every allow whose code plan.droppedAllowCodes names (status kept). Writes
+      only inside the staged copy; a failure leaves the rest to the caller, which discards it.
     signature: 'rewriteStaged(plan: clone_plan): void'
     returns: void
     params:
@@ -81,4 +81,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T02:42:52.448Z'
+updatedAt: '2026-12-12T13:09:37.451Z'

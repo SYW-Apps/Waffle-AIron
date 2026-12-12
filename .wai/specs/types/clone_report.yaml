@@ -26,7 +26,7 @@ fields:
     optional: false
   - name: dryRun
     type: bool
-    description: True when nothing was written
+    description: 'True when only the plan was derived: nothing was written in the source or the destination'
     optional: false
   - name: backupPath
     type: string?
@@ -39,4 +39,4 @@ methods: []
 componentClass: project_clone_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:32.876Z'
-updatedAt: '2026-12-12T02:28:08.990Z'
+updatedAt: '2026-12-12T13:09:42.746Z'

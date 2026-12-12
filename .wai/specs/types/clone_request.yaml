@@ -18,9 +18,9 @@ fields:
   - name: keepLinkage
     type: bool
     description: >-
-      Keep every spec's code linkage and every lint allow's evidence, for a clone meant to share the
-      source's code; omitted or false, both are dropped, because no file they name exists in the
-      destination
+      Keep every spec's code linkage, every lint allow's evidence and the allows of code findings,
+      for a clone meant to share the source's code; omitted or false, all three are dropped (the
+      allows by codeFindingCodes), because no file they name exists in the destination
     optional: true
   - name: dryRun
     type: bool
@@ -41,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-12T13:04:07.881Z'
+updatedAt: '2026-12-12T13:09:43.715Z'

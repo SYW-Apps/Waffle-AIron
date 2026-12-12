@@ -392,8 +392,11 @@ methods:
   - name: cloneProject
     description: >-
       Clones the bound project's design into a new project in another folder, with its own id, no
-      lock and, unless kept, no code linkage; at depth interfaces without its implementations.
-      Answers the plan applied, or under dryRun the plan alone, writing nothing.
+      lock and, unless kept, no code linkage and no allows of the codes request.codeFindingCodes
+      names (the caller passes the codes of the rules that judge code; without them no allow is
+      dropped for its code); at depth interfaces without its implementations. Answers the plan
+      applied, or under dryRun the plan alone, writing nothing in the source or the destination
+      (reading the source may fill the shared git cache, as every command does).
     signature: 'cloneProject(destination: string, request: clone_request): clone_report'
     returns: clone_report
     params:
@@ -405,4 +408,4 @@ methods:
         description: The clone's id, depth, linkage choice and dryRun
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-12T02:28:31.374Z'
+updatedAt: '2026-12-12T13:09:40.537Z'

@@ -375,7 +375,7 @@ methods:
       when the change names a depth; removes `rules.conformance.carried` when dropCarriedDebt is
       set; replaces each relocated member's source (the shorthand stays a shorthand; the long form
       keeps its other keys, except that a git part relocated to a contained path loses `ref` and
-      `dir`, which describe only a git source and make a path declaration invalid), each relocated
+      `dir`, which describe only a git source and mean nothing beside a path), each relocated
       external's `source` (keeping its project, use and description), each relocated legacy pack
       path entry at its position, and `catalogue` when given. Writes the document back through the
       store, whose edit keeps every comment, and returns true; a change that alters nothing writes
@@ -385,4 +385,4 @@ methods:
       - project_config_store.write
 status: complete
 createdAt: '2026-09-13T11:19:22.659Z'
-updatedAt: '2026-12-12T13:05:17.355Z'
+updatedAt: '2026-12-12T13:09:58.204Z'
