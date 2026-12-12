@@ -52,15 +52,16 @@ fields:
     type: list<external_system>
     description: >-
       The entries of the project's OWN catalogue (`.wai/catalogue`, when project.yaml names no
-      folder) that the project's own implementations reach, in id order. Their tokens decide which
-      design findings the external-boundaries rule raises, so narrowing an entry's matches re-opens
-      the approval exactly as tuning a design rule's severity does; their own packages feed only
-      code findings and enter the analyzer's doctrine digest instead. Their names, docs links and
-      versions are read live and never enter either digest: a version marked deprecated warns
-      without a re-lock. Absent when no implementation reaches an entry, or when the catalogue is
-      shared.
+      folder) that the project's own implementations reach, in id order. Their tokens, and whether
+      an entry is a runtime entry (which polices nothing), decide which design findings the
+      external-boundaries and external-binding rules raise, so narrowing an entry's matches or
+      switching it to or from runtime re-opens the approval exactly as tuning a design rule's
+      severity does; their own packages feed only code findings and enter the analyzer's doctrine
+      digest instead (a runtime entry's none). Their names, docs links, versions and any other kind
+      are read live and never enter either digest: a version marked deprecated warns without a
+      re-lock. Absent when no implementation reaches an entry, or when the catalogue is shared.
     optional: true
 methods: []
 sourcePath: src/core/rules/approval-identity.ts
 createdAt: '2026-09-15T10:51:01.644Z'
-updatedAt: '2026-12-02T21:08:12.835Z'
+updatedAt: '2026-12-12T19:18:54.300Z'

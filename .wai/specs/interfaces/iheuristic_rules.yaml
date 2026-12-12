@@ -109,15 +109,16 @@ methods:
       nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime
       entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token
       matches whole words only: text splits into words at every character that is not a letter or
-      digit and where a lower-case letter or digit meets an upper-case one (an upper-case run before
-      a capitalized word stays one word: POSTNLClient is postnl and client), lower-cased, and a
-      token, its parts fused, hits when a run of consecutive words fuses to exactly it. So
-      MySqlCustomerStore hits mysql and the prose "Google Sheets" hits google-sheets, while
-      synchronous never hits chrono and postgresql never hits postgres: an entry lists every
-      spelling its system goes by in its matches. Tokens under 3 characters are not policed. Two
-      reaches of one entry in a project, whatever versions they name, are one home. The catalogue
-      declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE
-      and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.
+      digit, where a lower-case letter or digit meets an upper-case one, and before the last
+      upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is
+      postnl and client), lower-cased, and a token, its parts fused, hits when a run of consecutive
+      words fuses to exactly it. So MySqlCustomerStore hits mysql and the prose "Google Sheets" hits
+      google-sheets, while synchronous never hits chrono and postgresql never hits postgres: an
+      entry lists every spelling its system goes by in its matches. Tokens under 3 characters are
+      not policed. Two reaches of one entry in a project, whatever versions they name, are one home.
+      The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded
+      from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at
+      the same sites.
     signature: 'externalBoundaries(ctx: RuleContext): void'
     returns: void
     params:
@@ -337,4 +338,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-12T19:12:51.062Z'
+updatedAt: '2026-12-12T19:18:51.291Z'

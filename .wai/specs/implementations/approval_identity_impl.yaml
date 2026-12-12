@@ -27,9 +27,12 @@ methods:
           declaration; the pack selections projected by name, declared version (null when absent)
           and scope, sorted by name, version and scope; and the catalogue policy: the named folder
           (catalogueFolder) and each reached own entry projected to {id, tokens} — the entry's
-          tokens lower-cased, deduplicated and codepoint-sorted, entries sorted by id; its name,
-          kind, docs, versions and packages are not read. A selection is what the project chose;
-          what it resolves to is a build input and is not read here
+          tokens lower-cased, deduplicated and codepoint-sorted, entries sorted by id — except a
+          runtime entry, which polices nothing and is projected to {id, kind: runtime} with no
+          tokens, so switching an entry to or from runtime re-opens the approval as narrowing its
+          matches does, while every other entry keeps the projection it had; its name, docs,
+          versions and packages are not read, nor any other kind. A selection is what the project
+          chose; what it resolves to is a build input and is not read here
         type: local
       - stepNumber: 3
         description: >-
@@ -62,7 +65,8 @@ methods:
           rules.sddRuleSeverity overrides of the codes the code-judging rules declare (sorted by
           code), and the reached own entries' declared packages (external_system.packages as
           written, never the built-in table or a pack's), lower-cased, deduplicated and
-          codepoint-sorted, keyed by entry id; each null or empty when absent
+          codepoint-sorted, keyed by entry id — a runtime entry's left out, since the code check
+          polices none of them; each null or empty when absent
         type: local
       - stepNumber: 3
         description: >-
@@ -116,4 +120,4 @@ previousIds:
   - gate_identity_impl
 status: complete
 createdAt: '2026-09-15T17:55:53.605Z'
-updatedAt: '2026-12-07T18:26:35.164Z'
+updatedAt: '2026-12-12T19:18:33.747Z'

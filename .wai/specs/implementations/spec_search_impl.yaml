@@ -38,11 +38,12 @@ methods:
         description: >-
           Match the design's prose a whole id or name did not already match: every spec's
           description and intent, each method's and field's description, each implementation
-          method's intent and each narrative step's description, compared without regard to case,
-          the query's words in order as one phrase. A match is evidence text on the element whose
-          prose holds it (a step's match on its method, its matchedOn naming the step, as `prose
-          step 7`), so a search for a setting name, a header or a message text finds where the
-          design writes it
+          method's intent and each narrative step's description, compared without regard to case and
+          on word boundaries, the query's words in order as one phrase (a query `timeout` finds
+          `request timeout`, never `timeouts`). A match is evidence text on the element whose prose
+          holds it (a step's match on its method, its matchedOn naming the step, as `prose step 7`),
+          so a search for a setting name, a header or a message text finds where the design writes
+          it
         type: local
       - stepNumber: 6
         description: Take the code model, current for the files on disk
@@ -78,4 +79,4 @@ methods:
         outcome: matches
 status: complete
 createdAt: '2026-10-25T19:16:04.553Z'
-updatedAt: '2026-12-12T19:14:14.711Z'
+updatedAt: '2026-12-12T19:19:00.724Z'

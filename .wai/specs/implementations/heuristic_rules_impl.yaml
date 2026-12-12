@@ -830,7 +830,9 @@ methods:
         description: >-
           Count, per project and catalogue entry id (external_reach.read, the version set aside),
           the distinct components whose implementations reach that system: the reachers measure's
-          source, read once for the run
+          source, read once for the run. A reach of a runtime entry (the project's catalogue holds
+          its id with kind runtime, ctx.externalSystemOf) is never counted: a working library the
+          whole codebase uses is no seam
         type: local
       - stepNumber: 2
         label: impl_loop
@@ -856,9 +858,11 @@ methods:
           judged twice.
         type: branch
         condition: >-
-          impl.reaches is non-empty, comp resolves, comp.abstract is not true, and
-          comp.componentType is not one of the seam stereotypes (Adapter, Store, Registry, Index,
-          Observer, Portal) — or comp is a Portal reaching an external system (by catalogue entry
+          the reaches of impl that are not runtime entries (ctx.externalSystemOf(impl.id, id).kind
+          is not runtime; a reach the catalogue lacks counts as policed, external-reaches reporting
+          it) are non-empty, comp resolves, comp.abstract is not true, and comp.componentType is not
+          one of the seam stereotypes (Adapter, Store, Registry, Index, Observer, Portal) — or comp
+          is a Portal reaching an external system that is not a runtime entry (by catalogue entry
           id, external_reach.read, the version set aside) that an implementation of an Adapter,
           Store, Registry, Index or Observer of the same project (ctx.projectOf) also reaches
         onFalseStep: 6
@@ -866,17 +870,17 @@ methods:
         label: report_binding
         description: >-
           Report EXTERNAL_ON_LOGIC_COMPONENT (warning; draft context
-          ctx.isImplementationDraft(impl)) naming impl.id, each reach as written, comp.id and
-          comp.componentType: for a Portal, the external systems it reaches that a data-layer
-          component reaches too, and that a Portal is the transport seam, reaching only the
-          framework that serves its endpoints (no measures); for any other stereotype, the
-          data-layer seam to extract, or, where this component is the system's only reacher and its
-          calls into it are few, a proven shortcut: a lint allow whose `while` names reachers and
-          callSites. The logic finding carries measured: reachers = the largest count over the
-          systems impl reaches; callSites = the calls the component's own source files make through
-          an import binding of one of those systems' packages (external_system.packages, read
-          through ctx.catalogueOf), a chained call counted once — left out when any file the
-          component names was not read at exact grade
+          ctx.isImplementationDraft(impl)) naming impl.id, each reach as written that is not a
+          runtime entry, comp.id and comp.componentType: for a Portal, the external systems it
+          reaches that a data-layer component reaches too, and that a Portal is the transport seam,
+          reaching only the framework that serves its endpoints (no measures); for any other
+          stereotype, the data-layer seam to extract, or, where this component is the system's only
+          reacher and its calls into it are few, a proven shortcut: a lint allow whose `while` names
+          reachers and callSites. The logic finding carries measured: reachers = the largest count
+          over the non-runtime systems impl reaches; callSites = the calls the component's own
+          source files make through an import binding of one of those systems' packages
+          (external_system.packages, read through ctx.catalogueOf), a chained call counted once —
+          left out when any file the component names was not read at exact grade
         type: local
       - stepNumber: 6
         label: impl_done
@@ -906,7 +910,8 @@ methods:
           (ctx.projectOf(impl.id)), the entry id (external_reach.read) and the tokens of the
           catalogue entry its project's catalogue holds under that id (ctx.externalSystemOf(impl.id,
           id), external_system.tokens). A reach whose entry the catalogue lacks carries no tokens:
-          external-reaches reports it.
+          external-reaches reports it. A reach of a runtime entry (kind runtime) declares nothing:
+          it is never a home and its tokens are policed nowhere.
         type: local
       - stepNumber: 3
         label: scope_of
@@ -933,13 +938,17 @@ methods:
         label: record_home
         description: >-
           matchers = makeMatcher(token) for each of the declaration's tokens, keeping the non-null
-          ones (a token that normalizes to 3+ significant characters is policeable); key = the
-          declaration's project and entry id, so two reaches of one entry in one project share a
-          home whatever versions they name, and one project's reach never widens another's home;
-          fetch or create homes.get(key) as {label: the entry id, project, match: a text matches
-          when any of the home's matchers does, ownerComponents: [], scope: []}, add this
-          declaration's matchers to the home, add comp.id to its ownerComponents and merge
-          scopeOf(comp) into its scope, and homes.set(key, home).
+          ones (a token whose parts fuse to 3+ significant characters is policeable). makeMatcher
+          matches whole words: text splits into words at every character that is not a letter or
+          digit, where a lower-case letter or digit meets an upper-case one, and before the last
+          upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is
+          postnl and client), lower-cased; the token's parts fused hit when a run of consecutive
+          words fuses to exactly them. key = the declaration's project and entry id, so two reaches
+          of one entry in one project share a home whatever versions they name, and one project's
+          reach never widens another's home; fetch or create homes.get(key) as {label: the entry id,
+          project, match: a text matches when any of the home's matchers does, ownerComponents: [],
+          scope: []}, add this declaration's matchers to the home, add comp.id to its
+          ownerComponents and merge scopeOf(comp) into its scope, and homes.set(key, home).
         type: local
       - stepNumber: 7
         label: homes_empty_guard
@@ -1187,4 +1196,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-08T14:52:53.999Z'
+updatedAt: '2026-12-12T19:18:07.911Z'
