@@ -199,9 +199,9 @@ methods:
         description: >-
           Resolve native real paths, read-only: the source root's, and the destination's nearest
           existing ancestor's with the remaining segments appended as given (source.realRoot,
-          source.realDestination) — links resolved and existing folders in their canonical on-disk
-          spelling, so the plan's exact destination-in-source check cannot be passed by a different
-          spelling or a link
+          source.realDestination) — links resolved, case and 8.3 short names canonical — for the
+          plan's exact destination-in-source check (another name for the same volume is a stated
+          limit)
         type: call
         targetComponent: files_adapter
         targetMethod: realPathNative
@@ -379,7 +379,7 @@ methods:
       - stepNumber: 7
         description: Is there nothing else to rewrite?
         type: branch
-        condition: plan.dropLinkage is false and plan.interfacesSubsystems is empty
+        condition: plan.dropLinkage is false and plan.subsystemDepths is empty
         onTrueStep: 16
         onFalseStep: 8
       - stepNumber: 8
@@ -419,8 +419,8 @@ methods:
         endStep: 15
       - stepNumber: 14
         description: >-
-          Compute its clone form: a subsystem plan.interfacesSubsystems names gets designDepth
-          interfaces (its effective depth was still deeper); when the plan drops linkage, the spec
+          Compute its clone form: a subsystem plan.subsystemDepths names gets that designDepth (the
+          shallower of its source depth and interfaces); when the plan drops linkage, the spec
           without its code linkage and its allows' evidence (subsystem_spec, component_spec,
           interface_spec, implementation_spec or type_spec .withoutLinkage, each reading
           lint_allow.withoutLinkage), its status kept
@@ -437,4 +437,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:39:22.747Z'
+updatedAt: '2026-12-12T02:42:36.460Z'

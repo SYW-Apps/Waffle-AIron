@@ -42,22 +42,25 @@ fields:
       contained parts at `<alias>/`; the configuration write points each member entry at that
       contained path. Contained parts are not listed: they travel with the export
     optional: false
-  - name: interfacesSubsystems
-    type: list<string>
-    description: >-
-      At depth interfaces, the L1 ids whose effective design depth in the clone (their own
-      designDepth, else the clone's rules.designDepth, else their profile's, else the project
-      type's, else implementations) is still deeper than interfaces: each is set to designDepth
-      interfaces. Empty at depth implementations, and for an L1 already at interfaces or components
-    optional: false
   - name: createsDestination
     type: bool
     description: >-
       True when the destination folder did not exist before the clone (from
       clone_source.destinationExists): a real clone creates it, and a failed one removes it again
     optional: false
+  - name: subsystemDepths
+    type: map<string, design_depth>
+    description: >-
+      At depth interfaces, each L1 whose effective design depth in the clone would differ from its
+      target, by id, with the designDepth the clone writes on it. The target is the shallower of the
+      L1's effective depth in the SOURCE and interfaces, so no L1 ever goes deeper than it was (one
+      at components through its profile keeps components, though the clone's rules.designDepth now
+      outranks that profile) and none stays deeper than interfaces. Effective depth: the L1's own
+      designDepth, else rules.designDepth, else its profile's, else the project type's, else
+      implementations. Empty at depth implementations
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T01:55:43.141Z'
+updatedAt: '2026-12-12T02:42:26.801Z'

@@ -8,10 +8,11 @@ description: >-
   clone's id (the project-id grammar, and never the source's own id), refuses whatever the export
   would refuse or leave out (a skipped mount, a root without a .wai, a paths.specsDir outside .wai:
   the clone takes no partial tree), decides which implementations the depth leaves out and — by
-  effective depth, never raw fields — whether the project and which L1s are brought to interfaces,
-  which contained project members stay out of the copy, which non-contained parts come into it,
-  whether code linkage goes and whether the clone creates the destination folder, and turns the
-  configuration into the one write that makes the copy the clone's: the new id, clonedFrom, the
+  effective depth, never raw fields — whether the project is brought to interfaces and which L1s get
+  their own designDepth (the shallower of their source depth and interfaces, so none goes deeper
+  than it was), which contained project members stay out of the copy, which non-contained parts come
+  into it, whether code linkage goes and whether the clone creates the destination folder, and turns
+  the configuration into the one write that makes the copy the clone's: the new id, clonedFrom, the
   design depth, the emptied debt register, and these relocated fields — `members` (a left-out
   contained project member pointed at the source's member folder, a copied-in part at `<alias>`, a
   sibling project member's relative source), `externals` (each relative path source),
@@ -31,4 +32,4 @@ dependsOn: []
 dependencyClass: pure
 status: complete
 createdAt: '2026-12-12T01:14:29.893Z'
-updatedAt: '2026-12-12T01:56:18.987Z'
+updatedAt: '2026-12-12T02:43:26.661Z'

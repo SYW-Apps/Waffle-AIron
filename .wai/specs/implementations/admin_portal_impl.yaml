@@ -220,7 +220,10 @@ methods:
   - name: importProjectTree
     narrative:
       - stepNumber: 1
-        description: Forward the raw application/zip body to the admin orchestrator with the master credential.
+        description: >-
+          Decode the archive from the JSON body's archiveBase64 (the admin plane is uniformly JSON;
+          the raw-stream upload is the web portal's /web/projects/tree/import) and forward it, with
+          the body's replaceExisting and the caller's credential, to the admin orchestrator
         type: call
         targetComponent: admin_orchestrator
         targetMethod: importProjectTree
@@ -240,4 +243,4 @@ methods:
         targetMethod: previewProjectPackRemoval
 status: complete
 createdAt: '2026-07-04T12:53:08.445Z'
-updatedAt: '2026-12-07T18:26:33.318Z'
+updatedAt: '2026-12-12T02:42:24.002Z'

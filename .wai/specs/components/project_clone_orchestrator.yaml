@@ -15,18 +15,19 @@ description: >-
   fetched git) into the staged copy as a contained part with the export's own file selection and
   without its parent pin, applies the plan to the staged copy — project.yaml made the clone's with
   one write, each copied part's partOf removed (a contained part declares none), the implementations
-  the depth leaves out deleted, each L1 the plan names set to interfaces, every kept spec rewritten
-  without its code linkage unless linkage is kept, every read, delete and save limited to the bound
-  root's own keys inside the staged copy, so no relocated location is resolved while the staging
-  directory is bound — and only then commits the staged tree into the destination. Before the commit
-  the only things written are the staging directory inside the destination and the destination
-  folder itself when it did not exist. Any failure the process sees, the commit included, leaves the
-  destination as it was: the commit is all or nothing within the process and undoes its own moves,
-  the staged copy is discarded, and when the clone created the destination folder that folder is
-  removed too — every cleanup best effort, the original failure always raised, naming anything left
-  behind; a process killed mid-clone is not covered. The clone is never locked: its first approval
-  is the human's, as for any new project. Holds no state; the staged copy lives in the destination's
-  staging directory for the length of one call.
+  the depth leaves out deleted, each L1 the plan names given its own designDepth (the shallower of
+  its source depth and interfaces), every kept spec rewritten without its code linkage unless
+  linkage is kept, every read, delete and save limited to the bound root's own keys inside the
+  staged copy, so no relocated location is resolved while the staging directory is bound — and only
+  then commits the staged tree into the destination. Before the commit the only things written are
+  the staging directory inside the destination and the destination folder itself when it did not
+  exist. Any failure the process sees, the commit included, leaves the destination as it was: the
+  commit is all or nothing within the process and undoes its own moves, the staged copy is
+  discarded, and when the clone created the destination folder that folder is removed too — every
+  cleanup best effort, the original failure always raised, naming anything left behind; a process
+  killed mid-clone is not covered. The clone is never locked: its first approval is the human's, as
+  for any new project. Holds no state; the staged copy lives in the destination's staging directory
+  for the length of one call.
 subsystem: sdd_core
 componentType: Orchestrator
 owns: []
@@ -41,4 +42,4 @@ dependsOn:
   - extension_orchestrator
 status: complete
 createdAt: '2026-12-12T01:14:33.761Z'
-updatedAt: '2026-12-12T02:20:09.444Z'
+updatedAt: '2026-12-12T02:43:31.903Z'

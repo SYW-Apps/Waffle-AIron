@@ -11,14 +11,16 @@ sourcePath: src/core/clone-plan.ts
 values:
   - name: interfaces
     description: >-
-      L0-L3 and the types; every implementation and its narratives are dropped. Where the effective
-      design depth is deeper than interfaces — the project's (rules.designDepth, else its project
-      type's profile, else implementations) and each L1's (its own, else the rules, else its
-      profile's, else the project type's) — the clone sets it to interfaces, so the ladder stops
-      expecting implementations; a depth already at interfaces or components is kept
+      L0-L3 and the types; every implementation and its narratives are dropped. The project's
+      effective depth (rules.designDepth, else its project type's profile, else implementations) is
+      set to interfaces when deeper. Each L1 ends at the shallower of its effective depth in the
+      source and interfaces: when its effective depth in the clone would differ (rules.designDepth
+      now outranks its profile's), it gets that as its own designDepth — so the ladder stops
+      expecting implementations, and no L1 goes deeper than it was (one at components keeps
+      components)
   - name: implementations
     description: >-
       Everything the source designs, implementations and narratives included; rules.designDepth is
       left as the source set it. The default
 createdAt: '2026-12-12T01:10:51.039Z'
-updatedAt: '2026-12-12T01:55:40.592Z'
+updatedAt: '2026-12-12T02:43:07.695Z'

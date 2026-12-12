@@ -47,12 +47,14 @@ fields:
     type: string
     description: >-
       The destination's real path: its nearest existing ancestor resolved natively
-      (files_adapter.realPathNative: links resolved, canonical on-disk spelling), the remaining
-      segments appended as given. A destination inside the source must pass through the source's
-      existing folders, which come back in canonical spelling, so an exact comparison with realRoot
-      is right on every filesystem, case-insensitive ones included, with no probe
+      (files_adapter.realPathNative: links resolved, canonical on-disk spelling, 8.3 short names
+      expanded), the remaining segments appended as given. A destination inside the source must pass
+      through the source's existing folders, so the exact comparison with realRoot catches a symlink
+      or junction, another case and a short name. A stated limit: another name for the same volume
+      (a UNC administrative share, a subst drive, a second mount) is not resolved to the source's
+      path
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:08.183Z'
-updatedAt: '2026-12-12T02:39:17.266Z'
+updatedAt: '2026-12-12T02:42:33.453Z'

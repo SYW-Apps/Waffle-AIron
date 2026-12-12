@@ -20,7 +20,9 @@ fields:
       The rules.designDepth the clone sets: interfaces at depth interfaces when the project's
       effective depth (rules.designDepth, else the project type's profile depth, else
       implementations) is deeper than interfaces; none otherwise — a project whose effective depth
-      is components or interfaces keeps it, and at depth implementations the rules stay as they are
+      is components or interfaces keeps it, and at depth implementations the rules stay as they are.
+      Because rules.designDepth outranks a subsystem's profile depth, the plan's subsystemDepths
+      pins any L1 that would otherwise go deeper than it was
     optional: false
   - name: dropCarriedDebt
     type: bool
@@ -70,4 +72,4 @@ fields:
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T01:55:49.747Z'
+updatedAt: '2026-12-12T02:43:09.553Z'
