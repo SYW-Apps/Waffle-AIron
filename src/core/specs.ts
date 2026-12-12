@@ -6465,7 +6465,8 @@ export class SpecWorkspace {
    * and write goes through the same typed writer as delete and save (never
    * save's layout pass), deletes first; the index is dropped once at the end,
    * a failure part way included. Refused before anything changes: a write that
-   * is not in place, a delete of the L0 or of a spec the index does not hold,
+   * is not in place or is a group's, a delete of any kind but interface,
+   * implementation or type or of a spec the index does not hold,
    * a spec named twice, a home in a git part, a spec outside a hosted request's
    * write reach. Not all or nothing. Answers every write's placement notices.
    */
@@ -6474,7 +6475,7 @@ export class SpecWorkspace {
     const index = this.scanAll();
     this.holdingIndex = true;
     try {
-      // Steps 2-3: every write in place, no delete of the L0 — else refused before anything changes.
+      // Steps 2-3: every write in place and no group, every delete an interface, implementation or type — else refused before anything changes.
       const homes = this.inPlaceHomes(index, writes, deletes);
       // Steps 4-5: no home read-only or outside a hosted request's write reach — else refused before anything changes.
       this.assertHomesWritable(homes);
@@ -6516,6 +6517,10 @@ export class SpecWorkspace {
         refusals.push('the L0 system spec cannot be deleted: it is the root every other spec hangs from');
         continue;
       }
+      if (ref.kind !== 'interface' && ref.kind !== 'implementation' && ref.kind !== 'type') {
+        refusals.push(`${label} cannot be deleted in place: removing a ${ref.kind} changes where the specs it held belong, which save's layout pass would follow — delete it on its own`);
+        continue;
+      }
       const file = ownGet(index.paths[ref.kind], ref.id);
       if (file === undefined) {
         refusals.push(`${label} is not a spec the tree holds, so there is nothing to delete`);
@@ -6527,6 +6532,10 @@ export class SpecWorkspace {
       const id = write.kind === 'system' ? 'system' : (write.spec as { id: string }).id;
       const label = `${write.kind} "${id}"`;
       if (!once(write.kind, id, 'a write')) continue;
+      if (write.kind === 'group') {
+        refusals.push(`${label} is a group, whose folder holds its members: a group write goes through save`);
+        continue;
+      }
       const held = write.kind === 'system'
         ? (this.loadSystemSpec() !== null ? this.paths.specsSystem() : undefined)
         : ownGet(index.paths[write.kind], id);
@@ -6555,7 +6564,7 @@ export class SpecWorkspace {
     if (refusals.length > 0) {
       throw new RewriteNotInPlace(
         `RewriteNotInPlace: an in-place rewrite takes only specs the tree holds, written where they stand — ${refusals.join('; ')}. `
-        + 'A write that moves or creates a spec goes through save, one at a time. Nothing was written.',
+        + 'A write that moves or creates a spec goes through save, and such a delete through delete, one at a time. Nothing was written.',
       );
     }
     return homes;

@@ -11,6 +11,7 @@ import {
   invalidateSpecCache,
   loadComponentSpec,
   loadComponentSpecs,
+  loadGroupSpec,
   loadImplementationSpecs,
   loadInterfaceSpecs,
   loadSubsystemSpecs,
@@ -24,6 +25,7 @@ import {
 } from '../../src/core/specs.js';
 import {
   ComponentSpecSchema,
+  GroupSpecSchema,
   ImplementationSpecSchema,
   InterfaceSpecSchema,
   SubsystemSpecSchema,
@@ -307,6 +309,36 @@ describe('rewriteInPlace — refused before anything changes', () => {
     refuses(root, () => rewriteInPlace([goodWrite()], [{ kind: 'implementation', id: 'no-such-impl' }]), RewriteNotInPlace, /"no-such-impl" is not a spec the tree holds/);
     refuses(root, () => rewriteInPlace([goodWrite(), goodWrite()], []), RewriteNotInPlace, /named twice/);
     refuses(root, () => rewriteInPlace([goodWrite()], [{ kind: 'component', id: 'patient-registry' }]), RewriteNotInPlace, /named twice/);
+  });
+
+  it('a delete whose removal moves other specs (a component, a subsystem, a group) and any group write', () => {
+    const root = clinic('contained');
+    bind(root);
+    // A Repository owning a Store: the Store's folder sits inside the Repository's.
+    const repo = ComponentSpecSchema.parse({
+      id: 'patient-repo', name: 'patient-repo', description: 'Holds the patient records', subsystem: 'frontdesk',
+      componentType: 'Repository', owns: ['patient-store'], dependsOn: [], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    });
+    const store = ComponentSpecSchema.parse({
+      id: 'patient-store', name: 'patient-store', description: 'Stores the patient records', subsystem: 'frontdesk',
+      componentType: 'Store', owns: [], dependsOn: [], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    });
+    saveSpec('component', store);
+    saveSpec('component', repo);
+    saveSpec('group', GroupSpecSchema.parse({
+      kind: 'group', id: 'people', name: 'people', holds: 'types', subsystem: 'frontdesk',
+      intent: 'Keeps the types that describe people together in one place',
+      responsibility: 'Holds every type that names a person the clinic deals with',
+      createdAt: STAMP, updatedAt: STAMP,
+    }));
+    bind(root);
+    const owned = loadComponentSpec('patient-store')!;
+    refuses(root, () => rewriteInPlace([{ kind: 'component', spec: { ...owned, description: 'Written beside its owner\'s removal' } }], [{ kind: 'component', id: 'patient-repo' }]),
+      RewriteNotInPlace, /component "patient-repo" cannot be deleted in place/);
+    refuses(root, () => rewriteInPlace([goodWrite()], [{ kind: 'group', id: 'people' }]), RewriteNotInPlace, /group "people" cannot be deleted in place/);
+    refuses(root, () => rewriteInPlace([], [{ kind: 'subsystem', id: 'frontdesk' }]), RewriteNotInPlace, /subsystem "frontdesk" cannot be deleted in place/);
+    const people = loadGroupSpec('people')!;
+    refuses(root, () => rewriteInPlace([goodWrite(), { kind: 'group', spec: { ...people, description: 'Rewritten' } }], []), RewriteNotInPlace, /group "people" is a group/);
   });
 
   it('a home in a git part (PartReadOnly), naming it', () => {
