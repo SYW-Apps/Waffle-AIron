@@ -143,12 +143,14 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          For each root the envelope declares: the decision is per root, because an archive restores
-          roots below the destination root (chained members, contained parts) whose folders may
-          already hold a tree
+          For each root the envelope declares that the archive carries .wai files for: the decision
+          is per root, because an archive restores roots below the destination root (chained
+          members, contained parts) whose folders may already hold a tree. A root listed with none
+          (its .wai held only machine-local or derived files) takes no part here, exactly as the
+          commit skips it, so it never makes the stage a replacement or a refusal
         type: loop
         loopKind: forEach
-        over: the envelope's roots
+        over: the envelope's roots the archive carries .wai files for
         endStep: 7
       - stepNumber: 6
         description: >-
@@ -212,11 +214,12 @@ methods:
       - stepNumber: 14
         description: >-
           Assemble the StagedSpecTree: the staging directory, the destination, the project name,
-          roots, parts and state id from the envelope, the file count, whether any root's
-          destination already holds a tree (replacing), and the roots whose approval records were
-          left out. A part root is staged and later restored at its relative path inside the
-          destination's own root, exactly where a local part sits: on a hosted import that is inside
-          the bound project's isolated root, like every other root.
+          roots, parts and state id from the envelope, the file count, whether any taking-part
+          root's destination already holds a tree (replacing, judged over the same roots the commit
+          moves), and the roots whose approval records were left out. A part root is staged and
+          later restored at its relative path inside the destination's own root, exactly where a
+          local part sits: on a hosted import that is inside the bound project's isolated root, like
+          every other root.
         type: local
       - stepNumber: 15
         description: Return the staged tree.
@@ -372,4 +375,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T14:13:49.859Z'
+updatedAt: '2026-12-12T14:16:35.599Z'

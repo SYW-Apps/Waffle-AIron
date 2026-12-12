@@ -61,8 +61,15 @@ fields:
       Push only: the roots whose approval record the instance left out, because the caller may not
       approve the hosted project; absent when none was.
     optional: true
+  - name: stagingLeftBehind
+    type: string?
+    description: >-
+      The staging directory the destination's import could not remove after it succeeded: a local
+      folder on pull, a project-relative folder of the hosted project on push; absent when it was
+      removed
+    optional: true
 methods: []
 componentClass: remote_orchestrator
 sourcePath: src/commands/remote.ts
 createdAt: '2026-08-12T18:31:17.450Z'
-updatedAt: '2026-10-17T14:46:54.853Z'
+updatedAt: '2026-12-12T14:16:37.518Z'
