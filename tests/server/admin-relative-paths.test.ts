@@ -16,11 +16,38 @@ const root = path.join(projects, 'p1');
 const forward = (p: string): string => p.split(path.sep).join('/');
 
 describe('textRelativeTo — the root on path-segment boundaries only', () => {
-  it('reads a path beneath the root relative and the root itself as `.`', () => {
-    expect(textRelativeTo(root, `could not write ${path.join(root, '.wai', 'specs', 'a.yaml')}`)).toBe(`could not write ${['.wai', 'specs', 'a.yaml'].join(path.sep)}`);
+  it('reads a path beneath the root relative in forward slashes and the root itself as `.`', () => {
+    expect(textRelativeTo(root, `could not write ${path.join(root, '.wai', 'specs', 'a.yaml')}`)).toBe('could not write .wai/specs/a.yaml');
     expect(textRelativeTo(root, `could not write ${forward(root)}/.wai/b.yaml`)).toBe('could not write .wai/b.yaml');
-    expect(textRelativeTo(root, `the tree at ${root}.`)).toBe('the tree at ..');
     expect(textRelativeTo(root, `"${root}"`)).toBe('"."');
+    expect(textRelativeTo(root, `(${root}), ${root}: done`)).toBe('(.), .: done');
+  });
+
+  it('names the root at a sentence\'s end in words, never as `..`', () => {
+    expect(textRelativeTo(root, `the tree at ${root}.`)).toBe('the tree at the project root.');
+    expect(textRelativeTo(root, `rename failed: ${root}. Retry`)).toBe('rename failed: the project root. Retry');
+  });
+
+  it('reads a name running on past the root\'s with a character a folder name holds as a sibling, outside the project', () => {
+    for (const tail of [' copy', '+old', '(2)', '\u00e9', '\u0434']) {
+      const answered = textRelativeTo(root, `see ${root}${tail}${path.sep}x.yaml`);
+      expect(answered, tail).toContain(OUTSIDE_PROJECT);
+      expect(answered, tail).not.toContain(projects);
+      expect(answered, tail).not.toMatch(/^see \./);
+    }
+  });
+
+  it('finds the root after text whose case conversion changes its length', () => {
+    // U+0130 lowers to two code units: a match found in a lowered copy of the
+    // text and sliced out of the original lands on the wrong characters.
+    const answered = textRelativeTo(root, `\u0130\u0130\u0130\u0130 spec ${path.join(root, '.wai', 'specs', 'a.yaml')} failed; sibling ${path.join(projects, 'p2', 'secret')}`);
+    expect(answered).toBe(`\u0130\u0130\u0130\u0130 spec .wai/specs/a.yaml failed; sibling ${OUTSIDE_PROJECT}`);
+  });
+
+  it.runIf(process.platform === 'win32')('leaves no absolute Windows path after length-changing text', () => {
+    const answered = textRelativeTo(String.raw`C:\srv\projects\p1`, '\u0130\u0130\u0130\u0130 spec ' + String.raw`C:\srv\projects\p1\.wai\specs\a.yaml failed; sibling C:\srv\projects\p2\secret`);
+    expect(answered).toBe(`\u0130\u0130\u0130\u0130 spec .wai/specs/a.yaml failed; sibling ${OUTSIDE_PROJECT}`);
+    expect(answered).not.toMatch(/[A-Za-z]:\\/);
   });
 
   it('never rewrites a sibling whose name begins with the root\'s, and names it as outside the project', () => {
@@ -40,7 +67,7 @@ describe('textRelativeTo — the root on path-segment boundaries only', () => {
   it.runIf(process.platform === 'win32')('matches the root case-insensitively with either separator on Windows', () => {
     const shouted = root.toUpperCase();
     expect(textRelativeTo(root, `failed at ${forward(shouted)}/.wai/c.yaml`)).toBe('failed at .wai/c.yaml');
-    expect(textRelativeTo(root, `failed at ${shouted}\\.wai\\c.yaml`)).toBe('failed at .wai\\c.yaml');
+    expect(textRelativeTo(root, `failed at ${shouted}\\.wai\\c.yaml`)).toBe('failed at .wai/c.yaml');
     expect(textRelativeTo(root, `failed at ${path.join(projects, 'P10', 'x')}`)).toBe(`failed at ${OUTSIDE_PROJECT}`);
   });
 });
