@@ -940,7 +940,7 @@ methods:
           matchers = makeMatcher(token) for each of the declaration's tokens, keeping the non-null
           ones (a token whose parts fuse to 3+ significant characters is policeable). A token splits
           into its parts only at characters that are not Unicode letters or digits (google-sheets:
-          google, sheets; serde_json: serde, json; parseDocument and oauth2 are one part each),
+          google, sheets; serde_json: serde, json; readValue and oauth2 are one part each),
           lower-cased, and its parts fused are what it matches. Text splits into identifiers at
           every character that is not a Unicode letter, a digit, `_` or `-` (a space, an apostrophe,
           a dot, a slash, a quote), and each identifier into parts at `_` and `-`, where a
@@ -950,16 +950,17 @@ methods:
           put, dynamo, db, item), all lower-cased. A token hits when a run of consecutive parts of
           ONE identifier fuses to exactly it or to it followed by a plural s (MySqlCustomerStore and
           my_sql_client hit mysql, dynamo-db-store hits dynamodb, validateJWTs hits jwt); a token of
-          two or more parts also hits when as many consecutive identifiers equal its parts in order
-          (the prose Google Sheets hits google-sheets; the prose parse document never hits the
-          one-part token parseDocument). A fusion never crosses identifiers otherwise, so `the
-          user's entry` never hits sentry and `a WS link` never hits aws, and surfaces joined for
-          matching are matched one surface at a time. key = the declaration's project and entry id,
-          so two reaches of one entry in one project share a home whatever versions they name, and
-          one project's reach never widens another's home; fetch or create homes.get(key) as {label:
-          the entry id, project, match: a text matches when any of the home's matchers does,
-          ownerComponents: [], scope: []}, add this declaration's matchers to the home, add comp.id
-          to its ownerComponents and merge scopeOf(comp) into its scope, and homes.set(key, home).
+          two or more parts also hits when as many consecutive identifiers equal its parts in order,
+          the last one allowing a plural s (the prose Google Sheets hits google-sheets; the prose
+          read value never hits the one-part token readValue). A fusion never crosses identifiers
+          otherwise, so `the user's entry` never hits sentry and `a WS link` never hits aws, and
+          surfaces joined for matching are matched one surface at a time. key = the declaration's
+          project and entry id, so two reaches of one entry in one project share a home whatever
+          versions they name, and one project's reach never widens another's home; fetch or create
+          homes.get(key) as {label: the entry id, project, match: a text matches when any of the
+          home's matchers does, ownerComponents: [], scope: []}, add this declaration's matchers to
+          the home, add comp.id to its ownerComponents and merge scopeOf(comp) into its scope, and
+          homes.set(key, home).
         type: local
       - stepNumber: 7
         label: homes_empty_guard
@@ -1207,4 +1208,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-12T20:14:02.357Z'
+updatedAt: '2026-12-12T20:15:57.772Z'
