@@ -3,7 +3,8 @@ id: clone_request
 name: CloneRequest
 description: >-
   What the caller asks of a clone of the bound project: the new project's id, how deep the clone
-  goes, whether code linkage is kept, and whether only the plan is wanted.
+  goes, whether code linkage is kept, the codes of the rules that judge code (whose allows go with
+  the linkage), and whether only the plan is wanted.
 fields:
   - name: id
     type: string
@@ -41,4 +42,4 @@ fields:
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-12T13:09:43.715Z'
+updatedAt: '2026-12-12T13:16:43.242Z'
