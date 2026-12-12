@@ -17,7 +17,7 @@ export const facadeForwardingRule: SddRule = {
   description:
     'A Repository facade method with an authored narrative must be pure 1:1 forwarding: exactly one call step, targeting one of the pattern\'s owned members. Anything else is logic living on the facade — move it into a member block, or acknowledge a deliberate exception via lint.allow.',
   codes: [
-    { code: 'FACADE_FORWARDING', defaultSeverity: 'warning', summary: 'Pattern facade narrative is not a single call to an owned member' },
+    { code: 'FACADE_FORWARDING', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Pattern facade narrative is not a single call to an owned member' },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {

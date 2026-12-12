@@ -34,7 +34,7 @@ export const unconditionalCallCyclesRule: SddRule = {
   description:
     'A method-level call cycle across components in which every call edge is unavoidable on every entry-to-exit path of its narrative is unbounded recursion, by construction. Dispatch steps are resolved through their portal\'s table; register steps are never edges (a handoff defers the invocation to the runtime, so it cannot recurse). A cycle with even one guarded edge is NOT flagged, since prose conditions are never judged. Structure-only — a warning, lint.allow-suppressible, anchored on the member edge that sorts first so one allow covers the cycle.',
   codes: [
-    { code: 'UNCONDITIONAL_CALL_CYCLE', defaultSeverity: 'warning', summary: 'Cross-component call cycle in which every call edge is unavoidable — unbounded recursion by construction' },
+    { code: 'UNCONDITIONAL_CALL_CYCLE', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Cross-component call cycle in which every call edge is unavoidable — unbounded recursion by construction' },
   ],
   check(ctx) {
     // 1. Every call edge the narratives make, with the verdict that decides

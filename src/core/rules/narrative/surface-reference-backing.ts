@@ -21,7 +21,7 @@ export const surfaceReferenceBackingRule: SddRule = {
   codes: [
     { code: 'SURFACE_REF_NOT_EXPOSED', defaultSeverity: 'error', summary: "Cross-tree reference resolves to a surface snapshot that does not expose the called method/capability" },
     { code: 'UNDECLARED_DEPENDENCY_CALL', defaultSeverity: 'error', summary: "Call step targets a component the caller does not depend on or own" },
-    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', summary: "Narrative asserts a guarantee the called contract does not declare" },
+    { code: 'NARRATIVE_SEMANTIC_UNBACKED', defaultSeverity: 'warning', judgedFromNarratives: true, summary: "Narrative asserts a guarantee the called contract does not declare" },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {

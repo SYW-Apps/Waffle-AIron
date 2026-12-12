@@ -158,6 +158,14 @@ export interface RuleCode {
    */
   unjudgedBy?: string[];
   /**
+   * This code is judged only from implementation narratives (L5 steps). On a
+   * component, contract or implementation whose component has no
+   * implementation with narrative steps there is nothing to judge, so the
+   * lint-allows audit reports an allow of it there as UNJUDGED_LINT_ALLOW, a
+   * notice to keep, not as unused.
+   */
+  judgedFromNarratives?: boolean;
+  /**
    * The measures this code's findings carry, which a lint allow's `while` may name
    * as the proof of a shortcut. A code that declares none takes no `while`.
    */
@@ -874,6 +882,15 @@ export interface RuleContext {
    * and to say, in the finding, which sites an allow could name instead.
    */
   sitesReported(specId: string, code: string): { sites: string[]; unsited: boolean; errored: boolean };
+
+  /**
+   * The design depth this code needs, when the effective design depth of the
+   * spec's subsystem is shallower and the depth gate therefore skips the code
+   * there (UNUSED_METHOD and UNUSED_COMPONENT need implementations); null when
+   * the code is judged at that depth. The lint-allows audit reads it to tell an
+   * allow the depth does not judge from a stale one (realized in depth-gate.ts).
+   */
+  depthUnjudged(code: string, specId: string): import('../../models/index.js').DesignDepth | null;
 
   /**
    * The severity a finding of this code on this spec would be reported at

@@ -162,7 +162,7 @@ export const methodCohesionRule: SddRule = {
   description:
     'An Orchestrator\'s methods share collaborators; when they split into groups that call no component in common, the component holds more than one responsibility. Reported only where two or more groups each hold two or more methods, so a single specialized method is not a finding — and never on a pure forwarder, whose every narrated method is a single hand-off and whose responsibility therefore lives in what it forwards to.',
   codes: [
-    { code: 'INCOHESIVE_METHODS', defaultSeverity: 'warning', summary: 'Orchestrator\'s methods form two or more groups of two or more that share no called component' },
+    { code: 'INCOHESIVE_METHODS', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Orchestrator\'s methods form two or more groups of two or more that share no called component' },
   ],
   check(ctx) {
     // 1. The call picture per Orchestrator: which components each method

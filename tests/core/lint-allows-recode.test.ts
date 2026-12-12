@@ -19,7 +19,11 @@ function run(opts: {
     retiredIssueCodes: new Set<string>(),
     ruleCodes: opts.ruleCodes,
     componentMap: new Map(),
+    interfaceMap: new Map(),
+    implementations: [],
     interfacesByComponent: new Map(),
+    implementationsByContract: new Map(),
+    depthUnjudged: () => null,
     severityOf: () => 'warning',
     sitesReported: (specId: string, code: string) => {
       const sites = specId === 's' ? opts.fired[code] ?? [] : [];
@@ -100,7 +104,11 @@ describe('lint-allows: a recoded code no rule emits any more', () => {
       retiredIssueCodes: new Set<string>(),
       ruleCodes: [{ code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning', summary: '', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] }],
       componentMap: new Map(),
+      interfaceMap: new Map(),
+      implementations: [],
       interfacesByComponent: new Map(),
+      implementationsByContract: new Map(),
+      depthUnjudged: () => null,
       severityOf: () => 'warning',
       sitesReported: (specId: string, code: string) => ({ sites: [], unsited: specId === 's' && code === 'EXTERNAL_LEAKAGE', errored: false }),
       addIssue: (severity: string, code: string, message: string) => { out.push({ severity, code, message }); },
