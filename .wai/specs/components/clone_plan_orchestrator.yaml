@@ -3,19 +3,22 @@ name: Clone Plan Orchestrator
 description: >-
   Decides what a clone does, as a computation over the values it is handed: the clone request, the
   facts about the source and the destination, the source's configuration, its chained-roots
-  inspection, its scanned parts and its own implementation ids. It judges the clone's id (the
-  project-id grammar, and never the source's own id), refuses whatever the export would refuse (a
-  skipped mount or a root without a .wai: the clone takes no partial tree), decides which
-  implementations the depth leaves out, which contained project members stay out of the copy, which
-  non-contained parts come into it, and whether code linkage goes, and turns the configuration into
-  the one write that makes the copy the clone's: the new id, clonedFrom, the design depth
-  (interfaces only over a deeper source depth), the emptied debt register, and these relocated
-  fields — `members` (a left-out contained project member pointed at the source's member folder, a
-  copied-in part at `<alias>`, a sibling project member's relative source), `externals` (each
-  relative path source), `extensions.packs` (each legacy relative path entry), `globalTemplatesDir`
-  and `catalogue` — every relative location resolved against the source root and kept when it lands
-  inside a root the copy carries, rewritten relative to the destination otherwise, and refused by
-  name when it cannot be expressed relative to the destination. It reads no disk and no clock, so
+  inspection, its scanned parts, its own L1s, the loaded profiles' design depths and its own
+  implementation ids. It judges the clone's id (the project-id grammar, and never the source's own
+  id), refuses whatever the export would refuse or leave out (a skipped mount, a root without a
+  .wai, a paths.specsDir outside .wai: the clone takes no partial tree), decides which
+  implementations the depth leaves out and — by effective depth, never raw fields — whether the
+  project and which L1s are brought to interfaces, which contained project members stay out of the
+  copy, which non-contained parts come into it, and whether code linkage goes, and turns the
+  configuration into the one write that makes the copy the clone's: the new id, clonedFrom, the
+  design depth, the emptied debt register, and these relocated fields — `members` (a left-out
+  contained project member pointed at the source's member folder, a copied-in part at `<alias>`, a
+  sibling project member's relative source), `externals` (each relative path source),
+  `extensions.packs` (each legacy relative path entry), `globalTemplatesDir` and `catalogue` — every
+  relative location resolved against the source root and kept when it lands inside a root the copy
+  carries, rewritten relative to the destination otherwise, and refused by name when it cannot be
+  expressed relative to the destination; `paths.specsDir`, the one other location resolved against
+  the project root, travels unchanged inside .wai or is refused. It reads no disk and no clock, so
   --report derives the plan without writing anything, a real clone applies the same plan, and the
   plan can be tested without a tree.
 subsystem: sdd_core
@@ -25,4 +28,4 @@ dependsOn: []
 dependencyClass: pure
 status: complete
 createdAt: '2026-12-12T01:14:29.893Z'
-updatedAt: '2026-12-12T01:41:27.062Z'
+updatedAt: '2026-12-12T01:49:44.915Z'

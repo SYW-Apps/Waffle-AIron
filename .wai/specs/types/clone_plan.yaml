@@ -42,8 +42,16 @@ fields:
       contained parts at `<alias>/`; the configuration write points each member entry at that
       contained path. Contained parts are not listed: they travel with the export
     optional: false
+  - name: interfacesSubsystems
+    type: list<string>
+    description: >-
+      At depth interfaces, the L1 ids whose effective design depth in the clone (their own
+      designDepth, else the clone's rules.designDepth, else their profile's, else the project
+      type's, else implementations) is still deeper than interfaces: each is set to designDepth
+      interfaces. Empty at depth implementations, and for an L1 already at interfaces or components
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T01:30:58.617Z'
+updatedAt: '2026-12-12T01:49:08.813Z'

@@ -11,9 +11,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Prepare the plan from the source alone; every refusal before staging (no project, an
-          authored destination, an id or a part the plan cannot take) raises here with nothing
-          written
+          Prepare the plan from the source alone; every refusal before staging (no project or no L0,
+          an authored destination, a tree the export would refuse, an id, a part or a location the
+          plan cannot take) raises here with nothing written
         type: call
         targetComponent: project_clone_orchestrator
         targetMethod: prepare
@@ -25,23 +25,22 @@ methods:
         onFalseStep: 4
       - stepNumber: 3
         description: >-
-          Answer the plan, marked dryRun, with no roots carried and no approval records left out:
+          Answer the plan, marked dryRun, with no roots carried and no approval record left out:
           nothing was exported, staged or written anywhere
         type: return
         outcome: dry run
       - stepNumber: 4
         description: >-
-          Export the source tree without derived outputs (generated/, docs/), its contained parts
-          included, refusing an empty tree or a mount it cannot pack rather than clone part of a
-          design
+          Export the source tree without derived outputs (generated/, docs/) or machine-local state,
+          its contained parts included; the export's own refusals repeat what prepare already
+          refused
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: exportSpecTree
       - stepNumber: 5
         description: >-
           Stage the archive inside the destination (resolved to an absolute folder) with
-          dropApprovals set, so neither a lock nor a review record is carried in; the stage repeats
-          the authored-design refusal
+          dropApprovals set, so no lock is carried in; the stage repeats the authored-design refusal
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: stageSpecTree
@@ -68,7 +67,8 @@ methods:
       - stepNumber: 9
         description: >-
           Copy its .wai from the folder the source's scan read it from into the staged copy at
-          `<alias>`, adding it to the staged roots and parts; the source folder is only read
+          `<alias>` with the export's file selection, without its lock or parent pin, adding it to
+          the staged roots and parts; the source folder is only read
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: addStagedPart
@@ -96,7 +96,7 @@ methods:
       - stepNumber: 14
         description: >-
           Assemble the report: the destination, the plan applied, the roots carried and the roots
-          whose approval records were left out
+          whose lock was left out
         type: local
       - stepNumber: 15
         description: Return the report; the caller validates the destination for the clone's findings
@@ -116,76 +116,97 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the source's configuration, for its effective id (project_config.effectiveId) and the
-          declarations the plan rewrites
+          Read the source's configuration, for its effective id (project_config.effectiveId), its
+          project type, paths and the declarations the plan rewrites
         type: call
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 2
-        description: Is there no configuration, or no effective id, at the bound root?
-        type: branch
-        condition: load returned null, or effectiveId answered none
-        onTrueStep: 3
-        onFalseStep: 4
+        description: Read the source's L0 system spec
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
       - stepNumber: 3
-        description: 'Refuse: there is no project here to clone'
-        type: throw
-        error: 'no-project: the bound root holds no project with an id to clone from'
+        description: 'Is there no project to clone: no configuration, no effective id, or no L0?'
+        type: branch
+        condition: load returned null, effectiveId answered none, or loadSystemSpec returned null
+        onTrueStep: 4
+        onFalseStep: 5
       - stepNumber: 4
+        description: >-
+          Refuse: nothing here to clone (with no L0, exactly as exportSpecTree refuses: no spec tree
+          to export)
+        type: throw
+        error: 'no-project: the bound root holds no project with an id and an L0 to clone from'
+      - stepNumber: 5
         description: Resolve the destination to an absolute folder, take the source root and the clone's time
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Does the destination hold authored design? A read only: nothing is created or written
           there
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: hasAuthoredSpecs
-      - stepNumber: 6
+      - stepNumber: 7
         description: Refuse an authored destination, so --report refuses exactly what a real clone would
         type: branch
         condition: the destination holds authored design
-        onTrueStep: 7
-        onFalseStep: 8
-      - stepNumber: 7
+        onTrueStep: 8
+        onFalseStep: 9
+      - stepNumber: 8
         description: 'Refuse: a clone never replaces a design'
         type: throw
         error: the destination already holds an authored spec tree
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Inspect the source's chained roots: its roots are the contained project members the clone
           leaves out; its skipped mounts are what the export would refuse
         type: call
         targetComponent: spec_loader
         targetMethod: inspectChainedRoots
-      - stepNumber: 9
+      - stepNumber: 10
         description: For each inspected root
         type: loop
         loopKind: forEach
         over: inspection.roots
-        endStep: 10
-      - stepNumber: 10
+        endStep: 11
+      - stepNumber: 11
         description: >-
           Does it hold a .wai? One that does not is a root the export would count as skipped
           (no-spec-tree)
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Read the bound root's scanned parts, each with its storage, the folder it was read from
           and its availability
         type: call
         targetComponent: spec_loader
         targetMethod: listProjectRoots
-      - stepNumber: 12
+      - stepNumber: 13
+        description: >-
+          Read the source's L1s and keep the project's own (its parts' included), for their
+          designDepth and profile
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 14
+        description: >-
+          Load the project's extensions, for each loaded profile's rules.designDepth — the defaults
+          the effective depth falls back to
+        type: call
+        targetComponent: extension_orchestrator
+        targetMethod: loadProjectExtensions
+      - stepNumber: 15
         description: >-
           Read the source's implementations and keep the ids the project owns (its parts' included),
           leaving out those qualified into a member or an external
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           Digest the source tree's content into its StateId, the state clonedFrom records — the same
           digest the export stamps on its archive
@@ -194,16 +215,16 @@ methods:
         targetMethod: compute
         assertsGuarantees:
           - idempotent
-      - stepNumber: 14
+      - stepNumber: 17
         description: >-
           Derive the plan from the request, the source facts (its id, that state, the roots, the
-          time), the configuration, the inspection, the roots without a .wai, the parts and the
-          implementation ids; whatever the plan cannot take — an unpackable mount, an id, a part, a
-          location — raises here, before anything is written
+          time), the configuration, the inspection, the roots without a .wai, the parts, the L1s,
+          the profile depths and the implementation ids; whatever the plan cannot take raises here,
+          before anything is written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
-      - stepNumber: 15
+      - stepNumber: 18
         description: Return the plan
         type: return
         outcome: the plan
@@ -211,10 +232,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Make the staged project.yaml the clone's in one write: its id, clonedFrom, the depth's
-          designDepth, the emptied debt register when linkage goes, and the rewritten locations — a
-          left-out project member now referenced, each copied part now contained at `<alias>`, so
-          every part the clone carries lies inside the staged copy
+          Make the staged project.yaml the clone's in one write: its id, clonedFrom, the designDepth
+          the plan decided, the emptied debt register when linkage goes, and the rewritten locations
+          — a left-out project member now referenced, each copied part now contained at `<alias>`,
+          so every part the clone carries lies inside the staged copy
         type: call
         targetComponent: project_config_repository
         targetMethod: recordClone
@@ -252,7 +273,7 @@ methods:
       - stepNumber: 7
         description: Is there nothing else to rewrite?
         type: branch
-        condition: plan.dropLinkage is false and plan.depth is implementations
+        condition: plan.dropLinkage is false and plan.interfacesSubsystems is empty
         onTrueStep: 16
         onFalseStep: 8
       - stepNumber: 8
@@ -291,11 +312,11 @@ methods:
         endStep: 15
       - stepNumber: 14
         description: >-
-          Compute its clone form: at depth interfaces, a subsystem whose designDepth is deeper than
-          interfaces (implementations) has it unset, since a subsystem's own depth takes precedence
-          over rules.designDepth; when the plan drops linkage, the spec without its code linkage and
-          its allows' evidence (subsystem_spec, component_spec, interface_spec, implementation_spec
-          or type_spec .withoutLinkage, each reading lint_allow.withoutLinkage), its status kept
+          Compute its clone form: a subsystem plan.interfacesSubsystems names gets designDepth
+          interfaces (its effective depth was still deeper); when the plan drops linkage, the spec
+          without its code linkage and its allows' evidence (subsystem_spec, component_spec,
+          interface_spec, implementation_spec or type_spec .withoutLinkage, each reading
+          lint_allow.withoutLinkage), its status kept
         type: local
       - stepNumber: 15
         description: Write it back when its clone form differs; a part's spec lands in its staged part folder
@@ -309,4 +330,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T01:41:37.528Z'
+updatedAt: '2026-12-12T01:50:31.455Z'

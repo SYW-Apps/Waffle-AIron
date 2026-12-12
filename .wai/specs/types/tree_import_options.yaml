@@ -29,13 +29,13 @@ fields:
   - name: dropApprovals
     type: bool
     description: >-
-      Leave every approval record the archive carries out of the imported tree — each root's
-      .wai/lock.json and its per-checkout review records (.wai/.local/reviews) — so the design
-      arrives unapproved: set by a surface whose caller may not approve the destination, and by a
-      clone, which always starts never approved.
+      Leave every approval record (.wai/lock.json) the archive carries out of the imported tree, so
+      the design arrives unapproved — set by a surface whose caller may not approve the destination,
+      and by a clone, which always starts never approved. Review records never ride in an archive:
+      they are machine-local state the export's file selection leaves out.
     optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:41.472Z'
-updatedAt: '2026-12-12T01:12:51.690Z'
+updatedAt: '2026-12-12T01:47:58.266Z'

@@ -168,8 +168,8 @@ methods:
       - stepNumber: 12
         description: >-
           When the caller asked for dropApprovals (it may not approve the destination, or it is a
-          clone), leave the staged roots' approval records — lock and review records — out before
-          anything moves, so no approval is carried in.
+          clone), leave the staged roots' approval records (lock.json) out before anything moves, so
+          no approval is carried in.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: dropStagedApprovals
@@ -252,9 +252,10 @@ methods:
         type: local
       - stepNumber: 2
         description: >-
-          Pack the folder's .wai as one root at relativePath with the export's own file selection,
-          without derived outputs (generated/, docs/), so exactly what an export would carry is
-          copied; a folder holding no .wai is refused here (no spec-tree files)
+          Pack the folder's .wai as one root at relativePath with the export's own file selection —
+          machine-local state (.local/, the spec write lock, transactions/) and derived outputs
+          (generated/, docs/) left out — so exactly what an export would carry is copied; a folder
+          holding no .wai is refused here (no spec-tree files)
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: buildTreeArchive
@@ -266,13 +267,18 @@ methods:
         targetComponent: tree_archive_adapter
         targetMethod: extractTreeArchive
       - stepNumber: 4
-        description: >-
-          Leave its approval records out (a lock.json, the .local/reviews records), as for every
-          staged root of a clone
+        description: Leave its approval record (a lock.json) out, as for every staged root of a clone
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: dropStagedApprovals
       - stepNumber: 5
+        description: >-
+          Drop the build inputs the part kept as a non-contained part — its inputs.lock.yaml parent
+          pin and its externals/ parent excerpt — since a contained part keeps none
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: dropStagedPartInputs
+      - stepNumber: 6
         description: >-
           Answer the staged tree with relativePath added to its roots and its parts and the
           extracted files counted
@@ -280,4 +286,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T01:40:38.370Z'
+updatedAt: '2026-12-12T01:48:58.307Z'

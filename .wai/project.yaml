@@ -297,7 +297,7 @@ rules:
             covers:
               - 'SUBPROJECT_SEPARATOR'
       - kind: owed
-        why: "Project clone, phase 1 (docs/design/project-clone.md), and the transfer fix it needs: the design is ahead of its code until both are implemented — the clone verbs on the CLI portal, the CLI core adapter and the spec maintenance portal, the import split into stage and commit, review records dropped with the lock, clonedFrom on ProjectConfig, and contained parts carried by export and import (parts on the chained-roots inspection, the root source, the archive manifest and the export and import results). The implementer removes each entry with its code."
+        why: "Project clone, phase 1 (docs/design/project-clone.md), and the transfer fix it needs: the design is ahead of its code until both are implemented — the clone verbs on the CLI portal, the CLI core adapter and the spec maintenance portal, the import split into stage and commit, clonedFrom on ProjectConfig, and contained parts carried by export and import (parts on the chained-roots inspection, the root source, the archive manifest and the export and import results). The implementer removes each entry with its code."
         revisit: When the phase-1 clone implementation lands
         findings:
           - code: UNREALIZED_METHOD
@@ -309,11 +309,6 @@ rules:
           - code: UNREALIZED_METHOD
             spec: spec_maintenance_portal_impl
             at: cloneProject
-          - code: CALL_STEP_UNREALIZED
-            spec: tree_archive_adapter_impl
-            at: dropStagedApprovals
-            covers:
-              - 3:files_adapter.remove
           - code: CALL_STEP_UNREALIZED
             spec: tree_transfer_orchestrator_impl
             at: importSpecTree
@@ -367,6 +362,9 @@ rules:
             at: TreeRootSource
             covers:
               - part
+          - code: UNREALIZED_METHOD
+            spec: tree_archive_adapter_impl
+            at: dropStagedPartInputs
 execution:
   tier: off
   overrides: {}

@@ -55,22 +55,32 @@ methods:
   - name: selectTreeFiles
     narrative:
       - stepNumber: 1
+        description: >-
+          Drop every file of machine-local state from the map, whatever includeDerived says:
+          anything under .local/ (review records, approved views, the dev-server announcement), the
+          spec write lock (.spec-write.lock and its siblings) and anything under transactions/. It
+          belongs to one checkout; carried along it would point a moved tree at the source's dev
+          page and reviews
+        type: local
+      - stepNumber: 2
         description: Did the caller ask for regenerable artifacts too?
         type: branch
         condition: includeDerived is true
-        onTrueStep: 2
-        onFalseStep: 3
-      - stepNumber: 2
-        description: Return the file map unchanged — an explicit full-fidelity archive.
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Return the remaining file map, regenerable artifacts included — an explicit full-fidelity
+          archive of the design and its rendered output, never of machine-local state.
         type: return
         outcome: all files
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Drop every file under a regenerable root (generated/, docs/) from the map: a moved tree
           carries the design, not its rendered output, which the destination regenerates from the
           same specs.
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: Return the portable design state.
         type: return
         outcome: success
@@ -280,4 +290,4 @@ methods:
         outcome: incompatible
 status: complete
 createdAt: '2026-08-12T17:20:55.723Z'
-updatedAt: '2026-12-12T01:21:26.688Z'
+updatedAt: '2026-12-12T01:47:52.258Z'

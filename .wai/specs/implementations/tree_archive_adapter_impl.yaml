@@ -193,16 +193,28 @@ methods:
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
       - stepNumber: 3
-        description: >-
-          For each staged root, remove its .wai/.local/reviews folder (the per-checkout review
-          records) when present, and collect the root when it held one
+        description: Return the roots whose approval record was removed
+        type: return
+        outcome: the roots
+  - name: dropStagedPartInputs
+    narrative:
+      - stepNumber: 1
+        description: Resolve relativePath inside the staging directory; refuse one that escapes it
+        type: local
+      - stepNumber: 2
+        description: Remove the part's .wai/inputs.lock.yaml when present (its pinned parent excerpt entry)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Remove the part's .wai/externals/ folder when present (the parent excerpt snapshot)
         type: call
         targetComponent: files_adapter
         targetMethod: remove
       - stepNumber: 4
-        description: Return the roots whose lock or review records were removed
+        description: Return whether either was removed
         type: return
-        outcome: the roots
+        outcome: removed
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T01:40:05.059Z'
+updatedAt: '2026-12-12T01:48:56.551Z'

@@ -122,10 +122,9 @@ methods:
       - idempotent
   - name: dropStagedApprovals
     description: >-
-      Remove the approval records of every staged root before the staged tree is swapped into place
-      — its .wai/lock.json and its per-checkout review records (.wai/.local/reviews, the latest
-      human approval and agent review) — and answer the roots either was removed from, so the
-      imported design reads as never approved until someone who may approve it locks it.
+      Remove the approval record (.wai/lock.json) of every staged root before the staged tree is
+      swapped into place, and answer the roots it was removed from, so the imported design reads as
+      never approved until someone who may approve it locks it.
     signature: 'dropStagedApprovals(stagingDir: string, roots: list<string>): list<string>'
     returns: list<string>
     params:
@@ -134,6 +133,23 @@ methods:
       - name: roots
         type: list<string>
     effect: write
+  - name: dropStagedPartInputs
+    description: >-
+      Remove the build inputs a non-contained part kept for itself from its staged copy at
+      relativePath: its .wai/inputs.lock.yaml, whose only entry for a part is the pinned `parent`,
+      and its .wai/externals/ folder, which holds only that parent excerpt. A contained part keeps
+      no inputs of its own — its parent finds it — so the part brought into a staged tree carries
+      neither. Answers whether anything was removed; refuses a relativePath that escapes the staging
+      directory.
+    signature: 'dropStagedPartInputs(stagingDir: string, relativePath: string): bool'
+    returns: bool
+    params:
+      - name: stagingDir
+        type: string
+      - name: relativePath
+        type: string
+        description: The part's project-relative path in the staged tree
+    effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T01:40:42.062Z'
+updatedAt: '2026-12-12T01:48:54.792Z'

@@ -17,9 +17,10 @@ fields:
   - name: designDepth
     type: design_depth?
     description: >-
-      The rules.designDepth the clone sets: interfaces at depth interfaces when the source's is
-      deeper (unset, or implementations); none otherwise — a source at components keeps its depth,
-      and at depth implementations the rules stay as they are
+      The rules.designDepth the clone sets: interfaces at depth interfaces when the project's
+      effective depth (rules.designDepth, else the project type's profile depth, else
+      implementations) is deeper than interfaces; none otherwise — a project whose effective depth
+      is components or interfaces keeps it, and at depth implementations the rules stay as they are
     optional: false
   - name: dropCarriedDebt
     type: bool
@@ -65,4 +66,4 @@ fields:
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T01:39:49.873Z'
+updatedAt: '2026-12-12T01:49:10.369Z'

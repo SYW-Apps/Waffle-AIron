@@ -177,8 +177,11 @@ would be the second spelling of one fact that the review checklist warns about.
 - **Rules, practices, packs and `context/`** travel.
 - **`lint.allow` entries** travel with their specs and lose their `evidence`, which was measured
   against the old code.
-- **Never copied:** the lock, derived outputs (`generated/`, `docs/`), and review records
-  (`.wai/.local/reviews`).
+- **Never copied:** the lock, derived outputs (`generated/`, `docs/`), and machine-local state
+  (`.local/`: review records, the dev server record and approved views; write locks; transaction
+  journals). No archive carries machine-local state: push, pull and hosted import leave it out too.
+- **A specs folder outside `.wai`** (`paths.specsDir`) is refused by name, because the export packs
+  only `.wai`.
 - **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
   source.
 

@@ -22,9 +22,7 @@ fields:
     optional: false
   - name: approvalsDropped
     type: list<string>
-    description: >-
-      The carried roots whose approval records (lock and review records) were left out; empty under
-      dryRun
+    description: The carried roots whose approval record (lock.json) was left out; empty under dryRun
     optional: false
   - name: dryRun
     type: bool
@@ -34,4 +32,4 @@ methods: []
 componentClass: project_clone_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:32.876Z'
-updatedAt: '2026-12-12T01:22:04.023Z'
+updatedAt: '2026-12-12T01:48:08.540Z'

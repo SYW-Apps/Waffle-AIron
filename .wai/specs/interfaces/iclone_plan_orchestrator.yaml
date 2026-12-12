@@ -9,25 +9,29 @@ methods:
     description: >-
       Derive the plan a clone applies, from the source alone: the configuration write (the clone's
       id replacing the source's, clonedFrom from the source's id and state and the clone's time,
-      rules.designDepth set to interfaces at depth interfaces when the source's is deeper, the debt
-      register emptied when linkage goes, and the rewritten locations: each contained project member
-      pointed at the source's member folder, each non-contained part pointed at its contained path
-      `<alias>`, and each relative location the configuration resolves against the project root — a
-      sibling project member's source, an external path source, a legacy pack path entry of
-      extensions.packs, globalTemplatesDir and the catalogue folder — that does not land inside a
-      root the copy carries, rewritten relative to the destination), the contained project members'
-      roots left out of the copy, the non-contained parts brought into it, the implementations the
-      depth leaves out (all of the project's own at interfaces, none at implementations), and
-      whether code linkage is dropped (unless keepLinkage). Refuses, naming what it refuses: a clone
-      id outside the project-id grammar or the source's own; a mount the export would refuse — one
-      the chained-roots inspection skipped (escaping, missing, cyclic, too deep) or a root without a
-      .wai — since the clone takes no partial tree; a part it cannot copy (a git part not fetched
-      locally, an absent sibling folder) or whose `<alias>` path a root of the copy takes; and a
-      location to relocate that cannot be expressed relative to the destination (another drive).
+      rules.designDepth set to interfaces at depth interfaces when the project's effective depth is
+      deeper, the debt register emptied when linkage goes, and the rewritten locations: each
+      contained project member pointed at the source's member folder, each non-contained part
+      pointed at its contained path `<alias>`, and each relative location the configuration resolves
+      against the project root — a sibling project member's source, an external path source, a
+      legacy pack path entry of extensions.packs, globalTemplatesDir and the catalogue folder — that
+      does not land inside a root the copy carries, rewritten relative to the destination;
+      paths.specsDir travels unchanged inside .wai), the L1s set to designDepth interfaces (those
+      whose effective depth in the clone is still deeper), the contained project members' roots left
+      out of the copy, the non-contained parts brought into it, the implementations the depth leaves
+      out (all of the project's own at interfaces, none at implementations), and whether code
+      linkage is dropped (unless keepLinkage). Refuses, naming what it refuses: a clone id outside
+      the project-id grammar or the source's own; a mount the export would refuse — one the
+      chained-roots inspection skipped (escaping, missing, cyclic, too deep) or a root without a
+      .wai — since the clone takes no partial tree; a paths.specsDir outside .wai, which the export
+      does not pack; a part it cannot copy (a git part not fetched locally, an absent sibling
+      folder) or whose `<alias>` path a root of the copy takes; and a location to relocate that
+      cannot be expressed relative to the destination (another drive).
     signature: >-
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
-      implementationIds: list<string>): clone_plan
+      subsystems: list<SubsystemSpec>, profileDepths: map<string, design_depth>, implementationIds:
+      list<string>): clone_plan
     returns: clone_plan
     params:
       - name: request
@@ -54,6 +58,12 @@ methods:
         description: >-
           The bound root's parts as the source's scan read them, each with its storage, the folder
           it was read from and its availability
+      - name: subsystems
+        type: list<SubsystemSpec>
+        description: The project's own L1s (its parts' included), for their designDepth and profile
+      - name: profileDepths
+        type: map<string, design_depth>
+        description: Each loaded profile's rules.designDepth, by profile name, for the profiles that set one
       - name: implementationIds
         type: list<string>
         description: >-
@@ -62,4 +72,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-12T01:41:11.042Z'
+updatedAt: '2026-12-12T01:49:27.053Z'
