@@ -184,9 +184,7 @@ methods:
         type: throw
         error: 'no-project: the bound root holds no project with an id and an L0 to clone from'
       - stepNumber: 5
-        description: >-
-          Resolve the destination to an absolute folder, take the source root, the clone's time, and
-          whether the filesystem compares paths without case (Windows): source.caseInsensitivePaths
+        description: Resolve the destination to an absolute folder, take the source root and the clone's time
         type: local
       - stepNumber: 6
         description: >-
@@ -202,7 +200,9 @@ methods:
           Resolve real paths, read-only: the source root's, and the destination's nearest existing
           ancestor's with the rest appended (source.realRoot, source.realDestination), symlinks and
           junctions resolved, so the plan's destination-in-source check cannot be passed by a
-          different spelling or a link
+          different spelling or a link. Probe the destination's filesystem the same way: whether
+          that ancestor, spelled in another case, resolves to the same real path
+          (source.caseInsensitivePaths) — a property of the volume, not of the platform
         type: call
         targetComponent: files_adapter
         targetMethod: realPath
@@ -438,4 +438,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:34:12.827Z'
+updatedAt: '2026-12-12T02:36:37.353Z'

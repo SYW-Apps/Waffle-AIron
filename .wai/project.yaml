@@ -406,6 +406,11 @@ rules:
             at: pullTree
             covers:
               - 4:cli_core_adapter.importSpecTree
+          - code: CALL_NOT_CAUGHT
+            spec: remote_orchestrator_impl
+            at: pushTree
+            covers:
+              - 6:cli_remote_adapter.importRemoteTree
 execution:
   tier: off
   overrides: {}

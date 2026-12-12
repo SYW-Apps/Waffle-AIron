@@ -44,10 +44,14 @@ methods:
         label: send
         description: >-
           Import the archive into the hosted project. The hosted side enforces project:admin,
-          refuses executable content, and backs up whatever it replaces.
+          refuses executable content, and backs up whatever it replaces. A failed import comes back
+          as the instance's CommitFailure, caught here
         type: call
         targetComponent: cli_remote_adapter
         targetMethod: importRemoteTree
+        catches:
+          - error: CommitFailure
+            step: 9
       - stepNumber: 7
         description: >-
           Assemble the outcome: direction push, the instance and project addressed, what moved,
@@ -58,6 +62,16 @@ methods:
         description: Return what the migration moved.
         type: return
         outcome: pushed
+      - stepNumber: 9
+        label: pushFailed
+        description: >-
+          Print the failure's cause and each path of its leftovers list (on the instance), as pull
+          and clone do
+        type: local
+      - stepNumber: 10
+        description: Re-raise the CommitFailure unchanged
+        type: throw
+        error: the CommitFailure
   - name: pullTree
     narrative:
       - stepNumber: 1
@@ -309,4 +323,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-12T02:33:33.589Z'
+updatedAt: '2026-12-12T02:36:35.292Z'
