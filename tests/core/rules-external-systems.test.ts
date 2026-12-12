@@ -714,3 +714,97 @@ componentType: Orchestrator`);
     } finally { proj.cleanup(); }
   });
 });
+
+// ---------------------------------------------------------------------------
+// The identifier-part matcher: a token hits consecutive parts of ONE
+// identifier (or, for a token of several parts, as many whole identifiers),
+// optionally plural; never a fusion across identifiers, never across surfaces.
+// ---------------------------------------------------------------------------
+
+describe('identifier-part matching', () => {
+  /** The entries the cases are matched against, all reached by one Adapter. */
+  const ENTRIES = ['postgres', 'oauth', 'oauth2', 'mysql', 'dynamodb', 'jwt', 'google-sheets', 'sentry', 'aws', 'chrono', 'read-value-lib'];
+  const CASES: Array<[string, string[]]> = [
+    ['Postgres14Store', ['postgres']],
+    ['OAuth2Token', ['oauth', 'oauth2']],
+    ['my_sql_client', ['mysql']],
+    ['dynamo-db-store.ts', ['dynamodb']],
+    ['put_dynamo_db_item', ['dynamodb']],
+    ['validateJWTs', ['jwt']],
+    ['Google Sheets', ['google-sheets']],
+    ['google_sheets', ['google-sheets']],
+    ['MySqlCustomerStore', ['mysql']],
+    ['readValue', ['read-value-lib']],
+    ["the user's entry", []],
+    ['a WS link', []],
+    ['synchronous', []],
+    ['postgresql', []],
+    ['read value', []],
+  ];
+
+  it.each(CASES)('%s hits %j', (text, expected) => {
+    const proj = createTempProject();
+    for (const id of ENTRIES) proj.catalogue(id, id === 'read-value-lib' ? 'matches: [readValue]\n' : '');
+    writeReachingAdapter(proj, ENTRIES);
+    proj.writeSpec('component', 'case-orch', `schemaVersion: 1.0.0
+id: case-orch
+name: case-orch
+description: ${JSON.stringify(text)}
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.activate();
+    try {
+      const hits = EXTERNAL(validateProject())
+        .filter((i) => i.code === 'EXTERNAL_LEAKAGE' && i.specId === 'case-orch')
+        .map((i) => /references "([^"]+)"/.exec(i.message)![1])
+        .sort();
+      expect(hits).toEqual([...expected].sort());
+    } finally { proj.cleanup(); }
+  });
+
+  it('matches each surface on its own: an id and a name never fuse into one token', () => {
+    const proj = createTempProject();
+    proj.catalogue('google-sheets');
+    writeReachingAdapter(proj, ['google-sheets']);
+    // Joined, "google Sheets" would hit google-sheets; each surface alone does not.
+    proj.writeSpec('component', 'google', `schemaVersion: 1.0.0
+id: google
+name: Sheets
+description: d
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.writeSpec('component', 'sheet-orch', `schemaVersion: 1.0.0
+id: sheet-orch
+name: sheet-orch
+description: d
+subsystem: sub-a
+componentType: Orchestrator
+dependsOn: [google, sheets]`);
+    proj.writeSpec('component', 'sheets', `schemaVersion: 1.0.0
+id: sheets
+name: sheets
+description: d
+subsystem: sub-a
+componentType: Orchestrator`);
+    proj.activate();
+    try {
+      expect(EXTERNAL(validateProject()).filter((i) => i.code === 'EXTERNAL_LEAKAGE')).toEqual([]);
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('a runtime entry named outside any reach', () => {
+  for (const kind of ['runtime', 'library'] as const) {
+    it(`a non-seam component that reaches nothing and is named after a ${kind} entry → ${kind === 'runtime' ? 'no' : 'an'} EXTERNAL_LEAKAGE`, () => {
+      const proj = createTempProject();
+      proj.writeCatalogueFile('tokio.yaml', `id: tokio\nname: tokio\nkind: ${kind}\n`);
+      writeReachingAdapter(proj, ['tokio']);
+      proj.component('tokio-runner', 'Orchestrator');
+      proj.activate();
+      try {
+        const leaks = EXTERNAL(validateProject()).filter((i) => i.code === 'EXTERNAL_LEAKAGE').map((i) => i.specId);
+        expect(leaks).toEqual(kind === 'runtime' ? [] : ['tokio-runner']);
+      } finally { proj.cleanup(); }
+    });
+  }
+});

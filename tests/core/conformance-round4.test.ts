@@ -395,3 +395,75 @@ describe('7. an external system package no implementation reaches', () => {
     expect(byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE')).toEqual([]);
   });
 });
+
+describe('8. a runtime entry\'s packages are policed nowhere in code', () => {
+  /** A catalogue entry of the given kind, written beside the helper's library entries. */
+  function entry(id: string, kind: string, extra = ''): void {
+    const dir = path.join(proj!.tempDir, '.wai', 'catalogue');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.yaml`), `id: ${id}\nname: ${id}\nkind: ${kind}\n${extra}`);
+  }
+  /** A Store (reaching `storeReaches`) and an Orchestrator whose file imports `pkg`. */
+  function shape(storeReaches: string, pkg: string): void {
+    proj!.component('cache-a', 'Store', 'durability: cache\nlint:\n  allow:\n    - { code: UNOWNED_STORE, reason: one keyed cache }');
+    proj!.contract('cache-a', [['put', 'write']]);
+    proj!.impl('cache-a', `sourcePath: src/cache.ts\n${storeReaches}methods:\n${intent('put')}`);
+    proj!.source('src/cache.ts', 'export function put(id: string): string { return id; }\n');
+    proj!.component('clock-a', 'Orchestrator', 'dependencyClass: pure');
+    proj!.contract('clock-a', [['stamp']]);
+    proj!.impl('clock-a', `sourcePath: src/clock.ts\nmethods:\n${intent('stamp')}`);
+    proj!.source('src/clock.ts', `import * as lib from '${pkg}';\nexport function stamp(id: string): string { void lib; return id; }\n`);
+    proj!.activate();
+  }
+
+  for (const kind of ['runtime', 'library'] as const) {
+    it(`a file importing a reached ${kind} entry's own package outside its reacher → ${kind === 'runtime' ? 'nothing' : 'EXTERNAL_LEAKAGE_IN_CODE'}`, () => {
+      proj = createTempProject();
+      entry('luxon', kind, 'packages: [luxon]\n');
+      shape('reaches: [luxon]\n', 'luxon');
+      const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+      expect(leaks.map((i) => i.specId)).toEqual(kind === 'runtime' ? [] : ['impl-clock-a']);
+    });
+
+    it(`a file importing the built-in package of an unreached ${kind} entry (sqlite) → ${kind === 'runtime' ? 'nothing' : 'EXTERNAL_LEAKAGE_IN_CODE'}`, () => {
+      proj = createTempProject();
+      entry('sqlite', kind);
+      shape('', 'better-sqlite3');
+      const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+      expect(leaks.map((i) => i.specId)).toEqual(kind === 'runtime' ? [] : ['impl-clock-a']);
+    });
+  }
+
+  it('a reached non-runtime entry claiming the same built-in row keeps its home', () => {
+    proj = createTempProject();
+    entry('sqlite', 'runtime');
+    entry('sqlite3', 'library');
+    shape('reaches: [sqlite3]\n', 'better-sqlite3');
+    const leaks = byCode(validateProject(), 'EXTERNAL_LEAKAGE_IN_CODE');
+    expect(leaks.map((i) => i.specId)).toEqual(['impl-clock-a']);
+    expect(leaks[0].message).toContain('whose home is cache-a');
+  });
+
+  it('callSites counts no call through a runtime entry\'s package', () => {
+    proj = createTempProject();
+    entry('luxon', 'runtime', 'packages: [luxon]\n');
+    proj.catalogue('redis');
+    proj.component('clock-a', 'Orchestrator');
+    proj.contract('clock-a', [['stamp']]);
+    proj.impl('clock-a', `sourcePath: src/clock.ts\nreaches: [redis, luxon]\nmethods:\n${intent('stamp')}`);
+    proj.source('src/clock.ts', [
+      "import Redis from 'ioredis';",
+      "import { DateTime } from 'luxon';",
+      'export function stamp(id: string): string {',
+      '  new Redis().get(id);',
+      '  new DateTime().toISO();',
+      '  new DateTime().toUTC();',
+      '  return id;',
+      '}', '',
+    ].join('\n'));
+    proj.activate();
+    const logic = byCode(validateProject(), 'EXTERNAL_ON_LOGIC_COMPONENT');
+    expect(logic).toHaveLength(1);
+    expect(logic[0].message).toContain('callSites 1');
+  });
+});

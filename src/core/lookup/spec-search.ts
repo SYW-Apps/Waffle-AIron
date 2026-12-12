@@ -81,13 +81,18 @@ function endpointTexts(endpoint: unknown): string[] {
 }
 
 /**
- * The words of a text for the prose match, lower-cased: a word ends where a
- * letter or digit meets a character that is neither. A case change is no
- * boundary here (`timeoutMs` is one word), unlike the catalogue matcher's.
+ * The words of a text for the prose match, NFC-normalized and lower-cased: a
+ * word ends where a letter or digit meets a character that is neither. A case
+ * change is no boundary here (`timeoutMs` is one word), unlike the catalogue
+ * matcher's. Normalizing both sides makes a composed and a decomposed spelling
+ * of one word (é as one code point or as e and a combining accent) the same.
  */
 function proseWords(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return text.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
+
+/** The fewest letters or digits a query has before it is matched against prose (`a` or `to` would flood the answer). */
+const MIN_PROSE_QUERY = 3;
 
 /** Whether the phrase's words occur in the text's words in order, consecutively. */
 function holdsPhrase(textWords: string[], phrase: string[]): boolean {
@@ -137,8 +142,10 @@ export function find(query: string, limit?: number): LookupSearchResult {
   // Step 4: match the spec index.
   const projectOf = (key: string): string => { const node = family.nodes.find((n) => n.namespace === key); return node?.id ?? node?.name ?? key; };
   const entries = specEntries(index, project, projectOf);
-  const matches = new Map<string, LookupMatch & { specFile?: string }>();
-  const keep = (entry: Entry, hit: Hit, kind: LookupElementKind = entry.kind): void => {
+  // `prose` marks a match on the design's prose, which ranks below a match on
+  // part of an id or name within text evidence; it is dropped from the answer.
+  const matches = new Map<string, LookupMatch & { specFile?: string; prose?: boolean }>();
+  const keep = (entry: Entry, hit: Hit, kind: LookupElementKind = entry.kind, prose = false): void => {
     const key = `${kind === 'endpoint' ? 'method' : kind}:${entry.id}`;
     const held = matches.get(key);
     if (held && EVIDENCE_RANK[held.evidence] <= EVIDENCE_RANK[hit.evidence]) return;
@@ -154,6 +161,7 @@ export function find(query: string, limit?: number): LookupSearchResult {
       planned: false,
       ...(entry.briefId !== undefined ? { briefId: entry.briefId } : {}),
       specFile: entry.specFile,
+      ...(prose ? { prose } : {}),
     });
   };
   const textHit = (value: string, label: string, exactOnly = false): Hit | null => {
@@ -183,12 +191,15 @@ export function find(query: string, limit?: number): LookupSearchResult {
 
   // Step 5: the design's prose a whole id or name did not already match — the
   // query's words in order as one phrase of whole words, without regard to
-  // case; text evidence on the element whose prose holds it.
+  // case, both sides NFC-normalized; text evidence on the element whose prose
+  // holds it. Only a query of at least MIN_PROSE_QUERY letters or digits,
+  // counted after normalization, is matched against prose.
   const phrase = proseWords(q);
-  if (phrase.length > 0) {
+  const proseChars = q.normalize('NFC').match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+  if (phrase.length > 0 && proseChars >= MIN_PROSE_QUERY) {
     for (const entry of entries) {
       const site = entry.prose.find((p) => holdsPhrase(proseWords(p.text), phrase));
-      if (site) keep(entry, { evidence: 'text', matchedOn: site.site });
+      if (site) keep(entry, { evidence: 'text', matchedOn: site.site }, entry.kind, true);
     }
   }
 
@@ -237,7 +248,17 @@ export function find(query: string, limit?: number): LookupSearchResult {
   const added = new Set(diff?.added ?? []);
   const changed = new Set(diff?.changed ?? []);
   const settled = new Set(diff?.unchangedPaths ?? []);
-  const all = [...matches.values()].map(({ specFile, ...match }): LookupMatch => {
+  const proseRank = (m: { prose?: boolean }): number => (m.prose ? 1 : 0);
+  const ranked = [...matches.values()].sort((a, b) =>
+    EVIDENCE_RANK[a.evidence] - EVIDENCE_RANK[b.evidence]
+    // Within one evidence, part of an id or name outranks a prose match: a
+    // fragment naming a component is never pushed out of view by every
+    // method whose prose uses the word.
+    || proseRank(a) - proseRank(b)
+    || (pathForm ? FILE_FIRST[a.kind] - FILE_FIRST[b.kind] : 0)
+    || NARROWNESS[b.kind] - NARROWNESS[a.kind]
+    || a.id.localeCompare(b.id));
+  const all = ranked.map(({ specFile, prose: _prose, ...match }): LookupMatch => {
     const key = rel(specFile);
     let approval: LookupApproval = 'not-applicable';
     if (key !== undefined && !key.startsWith('..')) {
@@ -248,11 +269,6 @@ export function find(query: string, limit?: number): LookupSearchResult {
     }
     return { ...match, approval };
   });
-  all.sort((a, b) =>
-    EVIDENCE_RANK[a.evidence] - EVIDENCE_RANK[b.evidence]
-    || (pathForm ? FILE_FIRST[a.kind] - FILE_FIRST[b.kind] : 0)
-    || NARROWNESS[b.kind] - NARROWNESS[a.kind]
-    || a.id.localeCompare(b.id));
   const cut = Math.max(0, limit ?? DEFAULT_LIMIT);
   return {
     matches: all.slice(0, cut),

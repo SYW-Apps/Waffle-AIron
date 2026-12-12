@@ -101,6 +101,27 @@ describe('sim: spec_search.find', () => {
     expect(find('timeoutMs').matches.find((m) => m.id === 'poller.poll')).toMatchObject({ evidence: 'text' });
   });
 
+  it('ranks a match on part of a name above a prose match of the same evidence', () => {
+    fixture.addComponent({ id: 'fulfilment', subsystem: 'shop', methods: [{ name: 'ship' }], sourcePath: 'src/fulfilment.ts' });
+    fixture.addComponent({ id: 'packer', subsystem: 'shop', methods: [{ name: 'pack', step: 'Fulfil the order from the shelf' }], sourcePath: 'src/packer.ts' });
+    const ids = find('fulfil', 50).matches.map((m) => m.id);
+    expect(ids).toContain('packer.pack');
+    expect(ids.indexOf('fulfilment')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('fulfilment')).toBeLessThan(ids.indexOf('packer.pack'));
+  });
+
+  it('matches prose only for a query of 3 or more letters or digits', () => {
+    fixture.addComponent({ id: 'relay', subsystem: 'shop', methods: [{ name: 'hand', step: 'Hand it to the queue' }], sourcePath: 'src/relay.ts' });
+    const prose = (q: string) => find(q, 100).matches.filter((m) => m.id === 'relay.hand' && m.matchedOn.startsWith('prose'));
+    expect(prose('to')).toEqual([]);
+    expect(prose('queue')).toHaveLength(1);
+  });
+
+  it('compares prose NFC-normalized: a composed query finds a decomposed spelling', () => {
+    fixture.addComponent({ id: 'menu', subsystem: 'shop', methods: [{ name: 'serve', step: 'Serve the café menu' }], sourcePath: 'src/menu.ts' });
+    expect(find('café').matches.find((m) => m.id === 'menu.serve')).toMatchObject({ evidence: 'text', matchedOn: 'prose step 1' });
+  });
+
   it('answers no matches for nothing', () => {
     const r = find('zzzqqq');
     expect(r.matches).toEqual([]);

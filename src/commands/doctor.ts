@@ -882,7 +882,7 @@ function repairProjectSpecs(who: string): void {
         console.log(`      ${tech.name}: ${tech.message}${tech.proposal ? ` Entry: ${JSON.stringify(tech.proposal)}` : ''}`);
       }
       if (retirement.technologies.some((t) => t.outcome === 'moved')) {
-        console.log(`  ${icon('warn')} ${at}Each proposed entry's kind is "library": confirm it (api, partner or tool) with sdd_set_external_system or in ${retirement.catalogueFolder}.`);
+        console.log(`  ${icon('warn')} ${at}Each proposed entry's kind is "library": confirm it (api, partner, tool or runtime) with sdd_set_external_system or in ${retirement.catalogueFolder}.`);
       }
     }
   } catch (e) {

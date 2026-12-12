@@ -568,13 +568,20 @@ code is imported by) and `versions` (each a label with an optional `status` of `
 `deprecated` or `retired` and a `docs` link). An id naming one of the project's own subsystems,
 members or externals is refused: own code is never an external system.
 
-A token matches whole words only. Text splits into words at every character that is not a letter
-or digit, where a lower-case letter or digit meets an upper-case one, and before the last capital
-of a capital run a lower-case letter follows (`POSTNLClient` is `postnl` and `client`); a token,
-its parts fused, hits when a run of consecutive words fuses to exactly it. So `MySqlCustomerStore`
-hits `mysql` and the prose "Google Sheets" hits `google-sheets`, while `synchronous` never hits
-`chrono` and `postgresql` never hits `postgres`: list every spelling a system goes by in its
-`matches`.
+A token matches whole words only. A token splits into parts only at characters that are not
+letters or digits (`google-sheets` is two parts, `readValue` and `oauth2` one each), and its parts
+fused are what it matches. Text splits into identifiers at every character that is not a letter, a
+digit, `_` or `-`, and each identifier into parts at `_` and `-`, where a lower-case letter meets
+an upper-case one, where a letter meets a digit or a digit a letter, and before the last capital of
+a capital run a lower-case letter follows (`POSTNLClient` is `postnl` and `client`,
+`Postgres14Store` is `postgres`, `14` and `store`). A token hits when consecutive parts of one
+identifier fuse to exactly it, or to it followed by a plural s (`MySqlCustomerStore` and
+`my_sql_client` hit `mysql`, `validateJWTs` hits `jwt`); a token of two or more parts also hits as
+many consecutive identifiers equal to its parts (the prose "Google Sheets" hits `google-sheets`). A
+fusion never crosses identifiers otherwise, and each surface (an id, a name, a description, a
+dependency) is matched on its own: "the user's entry" never hits `sentry`, `synchronous` never
+hits `chrono` and `postgresql` never hits `postgres`, so list every spelling a system goes by in
+its `matches`.
 
 Every kind but `runtime` is a swap seam. A `runtime` entry records a working library the whole
 codebase uses and never swaps — an async runtime, serialization, date and time, logging, a test

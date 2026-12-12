@@ -23,42 +23,93 @@ import {
  * findings carry.
  */
 
+const LOWER = /^\p{Ll}$/u;
+const UPPER = /^\p{Lu}$/u;
+const LETTER = /^\p{L}$/u;
+const DIGIT = /^\p{N}$/u;
+
 /**
- * The words of a text, lower-cased: split at every character that is not a
- * letter or digit, where a lower-case letter or digit meets an upper-case one
- * (MySqlStore is my, sql, store), and before the last upper-case letter of an
- * upper-case run a lower-case letter follows (POSTNLClient is postnl, client).
+ * The parts of one identifier, lower-cased: split at `_` and `-`, where a
+ * lower-case letter meets an upper-case one, where a letter meets a digit or a
+ * digit a letter, and before the last capital of an upper-case run a
+ * lower-case letter follows (POSTNLClient: postnl, client; Postgres14Store:
+ * postgres, 14, store; put_dynamo_db_item: put, dynamo, db, item).
  */
-function catalogueWords(text: string): string[] {
-  return text
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z])(?=[A-Z][a-z])/g, '$1 ')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
+function identifierParts(identifier: string): string[] {
+  const parts: string[] = [];
+  for (const chunk of identifier.split(/[_-]+/)) {
+    const chars = [...chunk];
+    let cur = '';
+    for (let i = 0; i < chars.length; i++) {
+      const prev = chars[i - 1];
+      const c = chars[i];
+      const next = chars[i + 1];
+      const boundary = prev !== undefined && (
+        (LOWER.test(prev) && UPPER.test(c))
+        || (LETTER.test(prev) && DIGIT.test(c))
+        || (DIGIT.test(prev) && LETTER.test(c))
+        || (UPPER.test(prev) && UPPER.test(c) && next !== undefined && LOWER.test(next))
+      );
+      if (boundary && cur) { parts.push(cur.toLowerCase()); cur = ''; }
+      cur += c;
+    }
+    if (cur) parts.push(cur.toLowerCase());
+  }
+  return parts;
 }
 
 /**
- * Whole-word matcher for one catalogue token. The token's parts fuse
- * ("js-yaml" → "jsyaml"); a text hits when a run of its consecutive words
- * (catalogueWords) fuses to exactly that: "MySqlCustomerStore" and "my sql"
- * hit "mysql", prose "Google Sheets" hits "google-sheets", while
- * "synchronous" never hits "chrono" and "postgresql" never hits "postgres".
- * Returns null for a token under 3 significant characters — too noisy to
- * police.
+ * The identifiers of a text, each as its parts (identifierParts): the text
+ * splits into identifiers at every character that is not a Unicode letter, a
+ * digit, `_` or `-` (a space, an apostrophe, a dot, a slash, a quote).
+ */
+function catalogueIdentifiers(text: string): string[][] {
+  return text.split(/[^\p{L}\p{N}_-]+/u).filter(Boolean).map(identifierParts).filter((p) => p.length > 0);
+}
+
+/**
+ * Whole-word matcher for one catalogue token. The token splits into parts only
+ * at characters that are not Unicode letters or digits (google-sheets: google,
+ * sheets; readValue and oauth2 are one part each), lower-cased, and its parts
+ * fused are what it matches. A text hits when consecutive parts of ONE of its
+ * identifiers fuse to exactly that, or to it followed by a plural s
+ * (MySqlCustomerStore and my_sql_client hit mysql, validateJWTs hits jwt); a
+ * token of two or more parts also hits as many consecutive identifiers equal
+ * to its parts in order, the last allowing a plural s (the prose "Google
+ * Sheets" hits google-sheets; "read value" never hits readValue). A fusion
+ * never crosses identifiers otherwise: "the user's entry" never hits sentry,
+ * "a WS link" never hits aws, synchronous never hits chrono and postgresql
+ * never hits postgres. Returns null for a token under 3 significant
+ * characters — too noisy to police. Each surface is matched on its own: a
+ * caller never joins surfaces into one text.
  */
 function makeMatcher(tech: string): ((text: string | undefined | null) => boolean) | null {
-  const joined = tech.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('');
+  const tokenParts = tech.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((p) => p.toLowerCase());
+  const joined = tokenParts.join('');
   if (joined.length < MIN_TOKEN_LENGTH) return null;
+  const plural = `${joined}s`;
   return (text) => {
     if (!text) return false;
-    const words = catalogueWords(text);
-    for (let i = 0; i < words.length; i++) {
-      let fused = '';
-      for (let j = i; j < words.length && fused.length < joined.length; j++) {
-        fused += words[j];
-        if (fused === joined) return true;
+    const identifiers = catalogueIdentifiers(text);
+    for (const parts of identifiers) {
+      for (let i = 0; i < parts.length; i++) {
+        let fused = '';
+        for (let j = i; j < parts.length && fused.length < plural.length; j++) {
+          fused += parts[j];
+          if (fused === joined || fused === plural) return true;
+        }
       }
+    }
+    if (tokenParts.length < 2) return false;
+    const words = identifiers.map((parts) => parts.join(''));
+    const last = tokenParts.length - 1;
+    for (let i = 0; i + last < words.length; i++) {
+      let hit = true;
+      for (let k = 0; k <= last && hit; k++) {
+        const word = words[i + k];
+        hit = word === tokenParts[k] || (k === last && word === `${tokenParts[k]}s`);
+      }
+      if (hit) return true;
     }
     return false;
   };
@@ -71,18 +122,19 @@ function newHome(label: string, project: string): TechHome {
     project,
     matchers: [],
     match: (text) => home.matchers.some((m) => m(text)),
+    matchAny: (texts) => texts.some((t) => home.match(t)),
     ownerComponents: new Set<string>(),
     scope: new Set<string>(),
   };
   return home;
 }
 
-/** The identifier surfaces of a contract method (prose descriptions excluded). */
-function contractIdentifiers(m: MethodSignature): string {
+/** The identifier surfaces of a contract method (prose descriptions excluded), each matched on its own. */
+function contractIdentifiers(m: MethodSignature): string[] {
   const parts: string[] = [m.name, m.signature, m.returns];
   for (const p of m.params ?? []) parts.push(p.name, p.type);
-  if (m.endpoint) parts.push(Object.values(m.endpoint).map(String).join(' '));
-  return parts.join(' ');
+  if (m.endpoint) parts.push(...Object.values(m.endpoint).map(String));
+  return parts;
 }
 
 /**
@@ -107,6 +159,8 @@ interface TechHome {
   project: string;
   matchers: ((text: string | undefined | null) => boolean)[];
   match: (text: string | undefined | null) => boolean;
+  /** Whether any one of the surfaces matches, each matched on its own: surfaces are never joined into one text. */
+  matchAny: (texts: readonly (string | undefined | null)[]) => boolean;
   ownerComponents: Set<string>;
   scope: Set<string>;
 }
@@ -114,7 +168,7 @@ interface TechHome {
 export const externalBoundariesRule: SddRule = {
   name: 'external-boundaries',
   judges: 'design',
-  description: "An external system stays behind the boundary that reaches it: in each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership tree the system's home in that project. A home is per project: another project's declaration never widens or narrows it, so a family run judges each project against its own declarations only, and a spec is judged only against the homes of its own project. References outside the home are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the system's name is wrong even on the owning component's own interface. A word in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the system about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token matches whole words only: text splits into words at every character that is not a letter or digit, where a lower-case letter or digit meets an upper-case one, and before the last upper-case letter of an upper-case run that a lower-case letter follows (POSTNLClient is postnl and client), lower-cased, and a token, its parts fused, hits when a run of consecutive words fuses to exactly it. So MySqlCustomerStore hits mysql and the prose \"Google Sheets\" hits google-sheets, while synchronous never hits chrono and postgresql never hits postgres: an entry lists every spelling its system goes by in its matches. Tokens under 3 characters are not policed. Two reaches of one entry in a project, whatever versions they name, are one home. The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.",
+  description: "An external system stays behind the boundary that reaches it: in each project, an L4 that declares `reaches` (e.g. [postnl@v5]) makes its component's ownership tree the system's home in that project. A home is per project: another project's declaration never widens or narrows it, so a family run judges each project against its own declarations only, and a spec is judged only against the homes of its own project. References outside the home are leakage, and L3 contract identifiers must stay intent-language — the contract is the swap seam, so the system's name is wrong even on the owning component's own interface. A word in prose is not a reach: the PROSE of a seam (an Adapter, Store, Registry or Index, or an Observer subscribing to a messaging system — the stereotypes that may reach one at all) — its component description, its contract's descriptions and its implementations' descriptions, intents and step prose — names the system about its own realization (\"in memory now, Redis later\"), so it is not leakage; its identifiers (id, name, dependsOn, owns, basePath, a step's call target, a source file) still are, and every surface of any other stereotype still is. Only the catalogue entry's tokens are policed (external_system.tokens: its `matches`, else its id), defined once in the catalogue; a reach naming an entry the catalogue lacks polices nothing (external-reaches reports it), a word no entry names is policed nowhere, and a runtime entry (external_system_kind runtime) is never a home, its tokens policed nowhere. A token matches whole words only. A token splits into parts only at characters that are not Unicode letters or digits (google-sheets is two parts, readValue and oauth2 one each), its parts fused being what it matches. Text splits into identifiers at every character that is not a Unicode letter, a digit, `_` or `-`, and each identifier into parts at `_` and `-`, where a lower-case letter meets an upper-case one, where a letter meets a digit or a digit a letter, and before the last capital of an upper-case run a lower-case letter follows (POSTNLClient: postnl, client; Postgres14Store: postgres, 14, store; put_dynamo_db_item: put, dynamo, db, item), lower-cased. A token hits when a run of consecutive parts of one identifier fuses to exactly it or to it followed by a plural s (MySqlCustomerStore and my_sql_client hit mysql, validateJWTs hits jwt); a token of two or more parts also hits when as many consecutive identifiers equal its parts in order, the last allowing a plural s (the prose \"Google Sheets\" hits google-sheets). A fusion never crosses identifiers otherwise, and each surface is matched on its own: `the user's entry` never hits sentry, `a WS link` never hits aws, synchronous never hits chrono and postgresql never hits postgres — an entry lists every spelling its system goes by in its matches. Tokens under 3 characters are not policed. Two reaches of one entry in a project, whatever versions they name, are one home. The catalogue declares the findings contract these codes keep: EXTERNAL_LEAKAGE is recoded from TECH_LEAKAGE and EXTERNAL_NAME_IN_CONTRACT from VENDOR_NAME_IN_CONTRACT since 7.0.0, at the same sites.",
   codes: [
     { code: 'EXTERNAL_LEAKAGE', defaultSeverity: 'warning', summary: 'An external system referenced outside the boundary that reaches it', recodedFrom: [{ code: 'TECH_LEAKAGE', since: '7.0.0' }] },
     { code: 'EXTERNAL_NAME_IN_CONTRACT', defaultSeverity: 'warning', summary: 'An external system\'s name in L3 contract identifiers', recodedFrom: [{ code: 'VENDOR_NAME_IN_CONTRACT', since: '7.0.0' }] },
@@ -230,7 +284,7 @@ export const externalBoundariesRule: SddRule = {
       // name the tech — that is honest documentation, not coupling.)
       for (const intf of ctx.interfaces) {
         if (ctx.projectOf(intf.id) !== home.project) continue;
-        const offending = intf.methods.filter(m => home.match(contractIdentifiers(m))).map(m => m.name);
+        const offending = intf.methods.filter(m => home.matchAny(contractIdentifiers(m))).map(m => m.name);
         if (offending.length) {
           ctx.addIssue(
             'warning',
@@ -245,14 +299,14 @@ export const externalBoundariesRule: SddRule = {
       // Leakage — every spec outside the owning scope, all text surfaces.
       for (const comp of ctx.components) {
         if (home.scope.has(comp.id) || ctx.projectOf(comp.id) !== home.project) continue;
-        const surfaces: [string, string | undefined][] = [
-          ['id/name', `${comp.id} ${comp.name}`],
-          ['description', isSeam(comp.id) ? undefined : comp.description],
-          ['dependsOn', comp.dependsOn.join(' ')],
-          ['owns', comp.owns.join(' ')],
-          ['basePath', comp.basePath],
+        const surfaces: [string, (string | undefined)[]][] = [
+          ['id/name', [comp.id, comp.name]],
+          ['description', [isSeam(comp.id) ? undefined : comp.description]],
+          ['dependsOn', comp.dependsOn],
+          ['owns', comp.owns],
+          ['basePath', [comp.basePath]],
         ];
-        const found = surfaces.filter(([, t]) => home.match(t)).map(([s]) => s);
+        const found = surfaces.filter(([, t]) => home.matchAny(t)).map(([s]) => s);
         if (found.length) {
           ctx.addIssue(
             'warning',
@@ -266,7 +320,7 @@ export const externalBoundariesRule: SddRule = {
 
       for (const sub of ctx.subsystems) {
         if (home.scope.has(sub.id) || ctx.projectOf(sub.id) !== home.project) continue;
-        if (home.match(`${sub.id} ${sub.name} ${sub.description}`)) {
+        if (home.matchAny([sub.id, sub.name, sub.description])) {
           ctx.addIssue(
             'warning',
             'EXTERNAL_LEAKAGE',
@@ -279,8 +333,7 @@ export const externalBoundariesRule: SddRule = {
 
       for (const intf of ctx.interfaces) {
         if (home.scope.has(intf.id) || ctx.projectOf(intf.id) !== home.project || isSeam(intf.component)) continue;
-        const prose = [intf.description, ...intf.methods.map(m => m.description)].join(' ');
-        if (home.match(prose)) {
+        if (home.matchAny([intf.description, ...intf.methods.map(m => m.description)])) {
           ctx.addIssue(
             'warning',
             'EXTERNAL_LEAKAGE',
@@ -293,7 +346,7 @@ export const externalBoundariesRule: SddRule = {
 
       for (const impl of ctx.implementations) {
         if (home.scope.has(impl.id) || ctx.projectOf(impl.id) !== home.project) continue;
-        if (home.match(implementationText(impl, !isSeam(ctx.interfaceMap.get(impl.contract)?.component)))) {
+        if (home.matchAny(implementationText(impl, !isSeam(ctx.interfaceMap.get(impl.contract)?.component)))) {
           ctx.addIssue(
             'warning',
             'EXTERNAL_LEAKAGE',
@@ -311,7 +364,7 @@ export const externalBoundariesRule: SddRule = {
         const parts: string[] = [t.id, t.name, t.description ?? ''];
         for (const f of t.fields ?? []) parts.push(f.name, f.type);
         for (const m of t.methods ?? []) parts.push(m.name, m.signature, m.returns);
-        if (home.match(parts.join(' '))) {
+        if (home.matchAny(parts)) {
           ctx.addIssue(
             'warning',
             'EXTERNAL_LEAKAGE',
@@ -325,11 +378,12 @@ export const externalBoundariesRule: SddRule = {
 };
 
 /**
- * The text surfaces of an implementation: its files and every narrative step's
- * call target, and — with `prose` — its own description, its methods' intents
- * and every step's prose fields (a seam's implementation passes false).
+ * The text surfaces of an implementation, each matched on its own: its files
+ * and every narrative step's call target, and — with `prose` — its own
+ * description, its methods' intents and every step's prose fields (a seam's
+ * implementation passes false).
  */
-function implementationText(impl: ImplementationSpec, prose: boolean): string {
+function implementationText(impl: ImplementationSpec, prose: boolean): (string | undefined)[] {
   const parts: (string | undefined)[] = [...implementationSourceFiles(impl)];
   if (prose) parts.push(impl.description);
   for (const m of impl.methods) {
@@ -342,5 +396,5 @@ function implementationText(impl: ImplementationSpec, prose: boolean): string {
       for (const c of s.catches ?? []) parts.push(c.error);
     }
   }
-  return parts.filter(Boolean).join(' ');
+  return parts;
 }
