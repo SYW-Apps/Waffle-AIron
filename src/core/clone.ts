@@ -13,7 +13,6 @@ import {
 import { projectConfigRepository, projectConfigRepositoryAt } from '../config/project-config.js';
 import type { CloneRepository } from '../config/project-clone-config.js';
 import {
-  deleteSpec,
   getComponentPath,
   getImplementationPath,
   getInterfacePath,
@@ -27,7 +26,7 @@ import {
   loadSubsystemSpecs,
   loadSystemSpec,
   loadTypeSpecs,
-  saveSpec,
+  rewriteInPlace,
   type ScannedPart,
 } from './specs.js';
 import { loadProjectExtensions } from './extensions.js';
@@ -42,6 +41,8 @@ import {
   type StagedSpecTree,
 } from './staged-tree.js';
 import { CommitFailure } from './commit-failure.js';
+import type { SpecRef } from '../models/specs.js';
+import type { SpecWrite } from '../models/spec-write.js';
 import { derive, type ClonePlan, type CloneReport, type CloneRequest, type CloneSource } from './clone-plan.js';
 
 // ---------------------------------------------------------------------------
@@ -318,29 +319,33 @@ export function rewriteStaged(plan: ClonePlan): void {
     partConfig.setPartOf(null);
   }
   // Step 5: for each implementation the plan leaves out — the bound root's own keys only
+  const deletes: SpecRef[] = [];
   for (const id of plan.droppedImplementations.filter((implId) => !implId.includes('::'))) {
-    // Step 6: delete it from the staged copy, its narratives with it.
-    deleteSpec('implementation', id);
+    // Step 6: note it for deletion from the staged copy, its narratives with it.
+    deletes.push({ kind: 'implementation', id });
   }
+  const writes: SpecWrite[] = [];
   // Step 7: is there nothing else to rewrite?
-  if (!plan.dropLinkage && Object.keys(plan.subsystemDepths).length === 0) {
-    // Step 16 (done): the staged copy is the clone.
-    return;
+  if (plan.dropLinkage || Object.keys(plan.subsystemDepths).length > 0) {
+    // Steps 8-12: read the staged specs; the ones noted for deletion are still read here (nothing is deleted before step 16) and skipped below.
+    const subsystems = loadSubsystemSpecs();
+    const components = loadComponentSpecs();
+    const interfaces = loadInterfaceSpecs();
+    const implementations = loadImplementationSpecs();
+    const types = loadTypeSpecs();
+    const deleted = new Set(deletes.map((ref) => `${ref.kind}|${ref.id}`));
+    // Step 13: for each spec keyed as the bound root's own whose file lies inside the staging directory, not noted for deletion
+    for (const spec of ownStagedSpecs(subsystems, components, interfaces, implementations, types)) {
+      if (deleted.has(`${spec.kind}|${spec.value.id}`)) continue;
+      // Step 14: its clone form.
+      const cloned = cloneFormOf(spec, plan);
+      // Step 15: noted for writing back when it differs.
+      if (JSON.stringify(cloned.value) !== JSON.stringify(spec.value)) writes.push({ kind: cloned.kind, spec: cloned.value });
+    }
   }
-  // Steps 8-12: read the staged specs.
-  const subsystems = loadSubsystemSpecs();
-  const components = loadComponentSpecs();
-  const interfaces = loadInterfaceSpecs();
-  const implementations = loadImplementationSpecs();
-  const types = loadTypeSpecs();
-  // Step 13: for each spec keyed as the bound root's own whose file lies inside the staging directory
-  for (const spec of ownStagedSpecs(subsystems, components, interfaces, implementations, types)) {
-    // Step 14: its clone form.
-    const cloned = cloneFormOf(spec, plan);
-    // Step 15: written back when it differs.
-    if (JSON.stringify(cloned.value) !== JSON.stringify(spec.value)) saveSpec(spec.kind, cloned.value as never);
-  }
-  // Step 16 (done): the staged copy is the clone.
+  // Step 16: every noted delete and write in one in-place rewrite of the staged copy, under one scan of the tree.
+  if (deletes.length > 0 || writes.length > 0) rewriteInPlace(writes, deletes);
+  // Step 17 (done): the staged copy is the clone.
 }
 
 /** One staged spec with its kind. */

@@ -393,6 +393,7 @@ methods:
         description: Answer with every write's placement notices
         type: return
         outcome: rewritten
+    symbol: rewriteSpecsInPlace
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -412,4 +413,4 @@ lint:
           prepare*ForWrite plus the kind's schema safeParse
 status: complete
 createdAt: '2026-07-18T22:57:53.545Z'
-updatedAt: '2026-12-12T15:12:27.878Z'
+updatedAt: '2026-12-12T16:02:40.943Z'

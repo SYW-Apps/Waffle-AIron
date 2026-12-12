@@ -296,27 +296,6 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
-      - kind: owed
-        why: "In-place rewrite: a clone writes its staged copy back under one scan of the tree
-          (spec_registry.rewriteInPlace) instead of one scan per spec; the code follows this lock."
-        findings:
-          - code: UNREALIZED_METHOD
-            spec: spec_loader_impl
-            at: rewriteInPlace
-          - code: UNREALIZED_METHOD
-            spec: spec_registry_impl
-            at: rewriteInPlace
-          - code: CALL_STEP_UNREALIZED
-            spec: project_clone_orchestrator_impl
-            at: rewriteStaged
-            covers:
-              - 16:spec_loader.rewriteInPlace
-          - code: UNDECLARED_WRITE_CALL
-            spec: project_clone_orchestrator_impl
-            at: rewriteStaged
-            covers:
-              - spec_loader.deleteSpec
-              - spec_loader.saveSpec
 execution:
   tier: off
   overrides: {}
