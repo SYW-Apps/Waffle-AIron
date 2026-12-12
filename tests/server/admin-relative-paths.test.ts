@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { OUTSIDE_PROJECT, pathRelativeTo, textRelativeTo } from '../../src/server/admin.js';
+
+// ---------------------------------------------------------------------------
+// A hosted import's answer restates every path relative to the project's root
+// and never names an instance path: only whole path segments of the root are
+// taken out (the root `.../projects/p1` never rewrites `.../projects/p10/x`),
+// with either separator and case-folded where the volume folds case, and a
+// path outside the root is named as outside the project, never absolutely.
+// ---------------------------------------------------------------------------
+
+const projects = path.resolve(os.tmpdir(), 'wairon-instance', 'projects');
+const root = path.join(projects, 'p1');
+const forward = (p: string): string => p.split(path.sep).join('/');
+
+describe('textRelativeTo — the root on path-segment boundaries only', () => {
+  it('reads a path beneath the root relative and the root itself as `.`', () => {
+    expect(textRelativeTo(root, `could not write ${path.join(root, '.wai', 'specs', 'a.yaml')}`)).toBe(`could not write ${['.wai', 'specs', 'a.yaml'].join(path.sep)}`);
+    expect(textRelativeTo(root, `could not write ${forward(root)}/.wai/b.yaml`)).toBe('could not write .wai/b.yaml');
+    expect(textRelativeTo(root, `the tree at ${root}.`)).toBe('the tree at ..');
+    expect(textRelativeTo(root, `"${root}"`)).toBe('"."');
+  });
+
+  it('never rewrites a sibling whose name begins with the root\'s, and names it as outside the project', () => {
+    const sibling = path.join(projects, 'p10', 'x.yaml');
+    const answered = textRelativeTo(root, `also locked: ${sibling}, and ${forward(path.join(projects, 'p1.bak'))}`);
+    expect(answered).toBe(`also locked: ${OUTSIDE_PROJECT}, and ${OUTSIDE_PROJECT}`);
+    expect(answered).not.toContain('p10');
+    expect(answered).not.toContain(projects);
+  });
+
+  it('names a backup beside the root as outside the project, never by its instance path', () => {
+    const backup = path.join(projects, '.wai-backup-1', '.wai');
+    const answered = textRelativeTo(root, `the previous tree is kept at ${backup} (recoverable)`);
+    expect(answered).toBe(`the previous tree is kept at ${OUTSIDE_PROJECT} (recoverable)`);
+  });
+
+  it.runIf(process.platform === 'win32')('matches the root case-insensitively with either separator on Windows', () => {
+    const shouted = root.toUpperCase();
+    expect(textRelativeTo(root, `failed at ${forward(shouted)}/.wai/c.yaml`)).toBe('failed at .wai/c.yaml');
+    expect(textRelativeTo(root, `failed at ${shouted}\\.wai\\c.yaml`)).toBe('failed at .wai\\c.yaml');
+    expect(textRelativeTo(root, `failed at ${path.join(projects, 'P10', 'x')}`)).toBe(`failed at ${OUTSIDE_PROJECT}`);
+  });
+});
+
+describe('pathRelativeTo — never an absolute path outside the root', () => {
+  it('answers a path beneath the root relative, the root as `.`, and anything else as outside the project', () => {
+    expect(pathRelativeTo(root, path.join(root, '.wai-backup-1'))).toBe('.wai-backup-1');
+    expect(pathRelativeTo(root, root)).toBe('.');
+    expect(pathRelativeTo(root, path.join(projects, 'p10', 'x'))).toBe(OUTSIDE_PROJECT);
+    expect(pathRelativeTo(root, projects)).toBe(OUTSIDE_PROJECT);
+  });
+});

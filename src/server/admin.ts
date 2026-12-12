@@ -504,39 +504,102 @@ export function importProjectTree(
   return importResultRelativeTo(root, result);
 }
 
+/** How a path outside a hosted project's root is named in an answer: never by its instance path. */
+export const OUTSIDE_PROJECT = '<outside the project>';
+
 /**
  * A path restated relative to a hosted project's root, in forward slashes:
- * the root itself is `.`. No hosted door answers an instance path.
+ * the root itself is `.`, and a path outside it is named as outside the
+ * project. No hosted door answers an instance path.
  */
-function pathRelativeTo(root: string, target: string): string {
+export function pathRelativeTo(root: string, target: string): string {
   const rel = path.relative(root, target);
-  return rel === '' ? '.' : rel.split(path.sep).join('/');
+  if (rel === '') return '.';
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return OUTSIDE_PROJECT;
+  return rel.split(path.sep).join('/');
 }
 
-/** Text with every spelling of a hosted project's root taken out: a path beneath it reads relative, the root itself as `.`. */
-function textRelativeTo(root: string, text: string): string {
+/** A character a path's name can hold: a root's spelling that runs on into one is another path's prefix, not the root. */
+const NAME_CHAR = /[\w\-~]/;
+/** A character a path can hold, separators included: a spelling that follows one is inside a longer path. */
+const PATH_CHAR = /[\w.\-~/\\]/;
+
+/**
+ * Text with every spelling of a hosted project's root taken out: a path
+ * beneath it reads relative, the root itself as `.`; any other path on the
+ * root's volume under its topmost folder (a sibling project, a backup beside
+ * the root) is named as outside the project. Only whole path segments match,
+ * so the root `/data/projects/p1` never rewrites `/data/projects/p10/x`;
+ * both separators are matched, and case-folded where the volume folds case.
+ */
+export function textRelativeTo(root: string, text: string): string {
   const resolved = path.resolve(root);
-  const spellings = [...new Set([resolved, resolved.split(path.sep).join('/'), resolved.split(path.sep).join('\\')])]
-    .sort((a, b) => b.length - a.length);
   const fold = process.platform === 'win32' || process.platform === 'darwin';
   let out = text;
-  for (const spelling of spellings) {
-    out = replaceSpelling(out, `${spelling}/`, '', fold);
-    out = replaceSpelling(out, `${spelling}\\`, '', fold);
-    out = replaceSpelling(out, spelling, '.', fold);
+  for (const spelling of spellingsOf(resolved)) {
+    out = replaceAtBoundaries(out, spelling, fold, (next) => {
+      if (next.char === '/' || next.char === '\\') return { replacement: '', consumed: 1 };
+      return { replacement: '.', consumed: 0 };
+    });
+  }
+  const top = topFolderOf(resolved);
+  if (top === null) return out;
+  for (const spelling of spellingsOf(top)) {
+    out = replaceAtBoundaries(out, spelling, fold, (next) => ({ replacement: OUTSIDE_PROJECT, consumed: next.restOfPath }));
   }
   return out;
 }
 
-/** Every occurrence of a spelling replaced, compared case-folded where the volume folds case. */
-function replaceSpelling(text: string, spelling: string, replacement: string, fold: boolean): string {
+/** A path's spellings with either separator, the longest first. */
+function spellingsOf(resolved: string): string[] {
+  return [...new Set([resolved, resolved.split(path.sep).join('/'), resolved.split(path.sep).join('\\')])]
+    .sort((a, b) => b.length - a.length);
+}
+
+/** The topmost folder holding `resolved` below its volume's root (`/data` for `/data/projects/p1`), or null for a volume root. */
+function topFolderOf(resolved: string): string | null {
+  if (path.dirname(resolved) === resolved) return null;
+  let at = resolved;
+  while (path.dirname(path.dirname(at)) !== path.dirname(at)) at = path.dirname(at);
+  return at;
+}
+
+/** What follows a matched spelling: the next character, and how far the rest of that path runs (to whitespace, a quote, or trailing punctuation). */
+interface AfterMatch {
+  char: string | undefined;
+  restOfPath: number;
+}
+
+/**
+ * Every occurrence of a spelling that stands on path-segment boundaries —
+ * not preceded by a path character, and followed by a separator, the end, or
+ * a character no name holds — replaced as `replace` decides; compared
+ * case-folded where the volume folds case.
+ */
+function replaceAtBoundaries(
+  text: string,
+  spelling: string,
+  fold: boolean,
+  replace: (next: AfterMatch) => { replacement: string; consumed: number },
+): string {
   const haystack = fold ? text.toLowerCase() : text;
   const needle = fold ? spelling.toLowerCase() : spelling;
   let out = '';
   let from = 0;
-  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, from)) {
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    if (at < from) continue;
+    const end = at + needle.length;
+    const before = at > 0 ? text[at - 1] : undefined;
+    const char = end < text.length ? text[end] : undefined;
+    const runsOn = char !== undefined && char !== '/' && char !== '\\'
+      && (NAME_CHAR.test(char) || (char === '.' && NAME_CHAR.test(text[end + 1] ?? '')));
+    if ((before !== undefined && PATH_CHAR.test(before)) || runsOn) continue;
+    let stop = end;
+    while (stop < text.length && !/[\s"'`]/.test(text[stop])) stop++;
+    while (stop > end && /[.,;:)\]]/.test(text[stop - 1])) stop--;
+    const { replacement, consumed } = replace({ char, restOfPath: stop - end });
     out += text.slice(from, at) + replacement;
-    from = at + needle.length;
+    from = end + consumed;
   }
   return out + text.slice(from);
 }
