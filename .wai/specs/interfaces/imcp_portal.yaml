@@ -1460,8 +1460,9 @@ methods:
   - name: searchSpecs
     description: >-
       Tool (scope: tree, a read): find design elements from whatever the agent holds (an id or part
-      of one, a name, a method, a type, an endpoint, a code file or symbol), ranked by evidence,
-      each with its place, approval, realization and the component whose brief covers it.
+      of one, a name, a method, a type, an endpoint, a code file or symbol, or a phrase the design's
+      prose uses: a setting name, a header, a message text), ranked by evidence, each with its
+      place, approval, realization and the component whose brief covers it.
     signatureFrom: mcp_lookup_orchestrator.search
     endpoint:
       transport: JSONRPC
@@ -1751,4 +1752,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T19:18:38.321Z'
+updatedAt: '2026-12-12T19:21:10.709Z'

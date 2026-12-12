@@ -8,10 +8,12 @@ methods:
       Match the query against every element of the bound project and the members in its reach: spec
       ids and names, methods and fields, type names, endpoints, each implementation's and method's
       sourcePath and symbol, the design's prose (descriptions, intents and narrative step text,
-      matched as a phrase without regard to case), and, for a query naming a code file or symbol
-      that no spec names, the code model's declarations. Rank by evidence (an exact id or name, then
-      a declared code link, then a resolved code fact, then a name in code, then text, prose
-      included), then by the narrowest place. Each match carries its place, its approval state
+      matched as a phrase of whole words without regard to case: the query's words in order, each
+      word ending where a letter or digit meets a character that is neither, so `timeout` finds
+      `request timeout` and never `timeouts` or `timeoutMs`), and, for a query naming a code file or
+      symbol that no spec names, the code model's declarations. Rank by evidence (an exact id or
+      name, then a declared code link, then a resolved code fact, then a name in code, then text,
+      prose included), then by the narrowest place. Each match carries its place, its approval state
       against the lock, its realization (sourcePath, planned) and the component whose brief covers
       it. A query matching nothing answers no matches and a snapshot saying what was read.
     signature: 'find(query: string, limit?: int): LookupSearchResult'
@@ -28,4 +30,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-10-25T19:08:19.593Z'
-updatedAt: '2026-12-12T19:14:19.386Z'
+updatedAt: '2026-12-12T19:21:13.833Z'
