@@ -59,8 +59,16 @@ fields:
       designDepth, else rules.designDepth, else its profile's, else the project type's, else
       implementations. Empty at depth implementations
     optional: false
+  - name: droppedAllowCodes
+    type: set<string>
+    description: >-
+      The issue codes whose lint allows the clone leaves out of every kept spec: the request's
+      codeFindingCodes when linkage is dropped (an allow of a code finding judged code the clone
+      does not carry, and would silence a finding about code written later), empty when linkage is
+      kept. Allows of design codes always travel
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T02:42:26.801Z'
+updatedAt: '2026-12-12T13:04:09.529Z'

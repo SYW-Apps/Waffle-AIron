@@ -26,7 +26,7 @@ methods:
       - stepNumber: 3
         description: >-
           Answer the plan, marked dryRun, with no roots carried and no approval record left out:
-          nothing was exported, staged or written anywhere
+          nothing was exported, staged or written in the source or the destination
         type: return
         outcome: dry run
       - stepNumber: 4
@@ -423,7 +423,8 @@ methods:
           shallower of its source depth and interfaces); when the plan drops linkage, the spec
           without its code linkage and its allows' evidence (subsystem_spec, component_spec,
           interface_spec, implementation_spec or type_spec .withoutLinkage, each reading
-          lint_allow.withoutLinkage), its status kept
+          lint_allow.withoutLinkage), and without every lint allow whose code plan.droppedAllowCodes
+          names; its status kept
         type: local
       - stepNumber: 15
         description: Write it back when its clone form differs; a part's spec lands in its staged part folder
@@ -437,4 +438,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:42:36.460Z'
+updatedAt: '2026-12-12T13:04:15.849Z'

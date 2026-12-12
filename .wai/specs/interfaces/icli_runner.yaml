@@ -1046,14 +1046,15 @@ methods:
       `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--keep-linkage]
       [--report]` — the human's command, run from the source project: make a new project at
       destination from this project's design, with its own id and no lock, at the chosen depth,
-      without code linkage unless --keep-linkage; contained project members stay where they are (the
-      clone references them) and every part comes along as a contained part. With --report it prints
-      the plan (what would be dropped, rewritten, relocated, left out and copied in) and writes
-      nothing anywhere, refusing exactly what a real clone refuses. Otherwise it validates the new
-      project and prints what was dropped, what was rewritten and the clone's findings as its to-do
-      list; the findings never fail the command, which exits 0 once the clone is made. A refusal (no
-      project here, a destination holding authored design, an id outside the grammar or the source's
-      own, a part that cannot be copied, an unknown depth) writes nothing and exits 1.
+      without code linkage and without its allows of code findings unless --keep-linkage; contained
+      project members stay where they are (the clone references them) and every part comes along as
+      a contained part. With --report it prints the plan (what would be dropped, rewritten,
+      relocated, left out and copied in) and writes nothing in the source or the destination,
+      refusing exactly what a real clone refuses. Otherwise it validates the new project and prints
+      what was dropped, what was rewritten and the clone's findings as its to-do list; the findings
+      never fail the command, which exits 0 once the clone is made. A refusal (no project here, a
+      destination holding authored design, an id outside the grammar or the source's own, a part
+      that cannot be copied, an unknown depth) writes nothing and exits 1.
     signature: 'runClone(destination: string, options: clone_command_options): async void'
     returns: async void
     params:
@@ -1064,4 +1065,4 @@ methods:
         type: clone_command_options
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T01:33:17.136Z'
+updatedAt: '2026-12-12T13:05:11.081Z'

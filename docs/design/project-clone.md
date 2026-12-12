@@ -179,7 +179,11 @@ would be the second spelling of one fact that the review checklist warns about.
   same folder.
 - **Rules, practices, packs and `context/`** travel.
 - **`lint.allow` entries** travel with their specs and lose their `evidence`, which was measured
-  against the old code.
+  against the old code. Without `--keep-linkage`, an allow of a code finding (a code whose rule
+  judges code) is dropped too: it records a decision about code the clone does not carry, and kept,
+  it would silence a finding about code written later. The first smoke clone of wairon itself kept
+  them and showed 31 stale-allow warnings, so `validate --ci` failed on a fresh clone. Allows of
+  design codes always travel.
 - **Never copied:** the lock, derived outputs (`generated/`, `docs/`), and machine-local state
   (`.local/`: review records, the dev server record and approved views; write locks; transaction
   journals). No archive carries machine-local state: push, pull and hosted import leave it out too.
@@ -192,8 +196,9 @@ would be the second spelling of one fact that the review checklist warns about.
   itself, and removes it again on failure.
 - **Existing design is never deleted without a backup.** A clone refuses a destination where any
   root it would commit already holds authored design. A plain import decides the backup per root.
-- **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
-  source.
+- **`--report`** writes nothing in the source or the destination. It derives the plan from the
+  source. Reading the source, as every command does, may still fill the shared git cache with a
+  pinned git part not fetched yet.
 
 ### Surfaces
 

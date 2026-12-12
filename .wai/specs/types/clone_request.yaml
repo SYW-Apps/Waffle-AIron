@@ -26,10 +26,19 @@ fields:
     type: bool
     description: >-
       Answer the plan (what would be dropped, rewritten, relocated and left out), derived from the
-      source alone, and write nothing anywhere: nothing is exported or staged, and the destination
-      is not touched
+      source alone, and write nothing in the source or the destination: nothing is exported or
+      staged, and the destination is not touched. Reading the source as every command does may still
+      fill the shared git cache with a pinned git part not fetched yet
+    optional: true
+  - name: codeFindingCodes
+    type: set<string>
+    description: >-
+      The issue codes of the active rules that judge code (sdd_rule.judges = code), given by the
+      caller from its rule set: the clone's core reads no rules of its own. Read only when linkage
+      is dropped: an allow of one of these codes is a decision about code the clone does not carry,
+      so it goes with the linkage. Omitted, no allow is dropped for its code
     optional: true
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-12T01:23:35.445Z'
+updatedAt: '2026-12-12T13:04:07.881Z'

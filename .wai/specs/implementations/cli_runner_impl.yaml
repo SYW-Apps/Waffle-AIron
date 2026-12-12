@@ -4828,48 +4828,55 @@ methods:
         error: 'unknown depth: --depth takes interfaces or implementations'
       - stepNumber: 4
         description: >-
+          Read the active rule set; the codes of every rule that judges code become the request's
+          codeFindingCodes, so a clone without linkage drops its allows of code findings
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: listRules
+      - stepNumber: 5
+        description: >-
           Clone this project into the destination, or under --report derive the plan alone. A
           refusal raises a WaironError the portal prints, exiting 1, with nothing written
         type: call
         targetComponent: cli_core_adapter
         targetMethod: cloneProject
-      - stepNumber: 5
+      - stepNumber: 6
         description: Was only the plan asked for?
         type: branch
         condition: '--report was given'
-        onTrueStep: 6
-        onFalseStep: 8
-      - stepNumber: 6
+        onTrueStep: 7
+        onFalseStep: 9
+      - stepNumber: 7
         description: >-
           Print the plan: the clone's id and clonedFrom, the depth with the rules.designDepth it
           sets and each L1 it gives its own designDepth (with that depth), the implementations it
-          would leave out, whether code linkage and the debt register would go, the contained
-          project members it would leave out, the parts it would copy in, and every relocation the
-          plan holds, by field — members, externals, extensions.packs path entries and catalogue —
-          each from its old location to its new one
+          would leave out, whether code linkage, the allows of code findings and the debt register
+          would go, the contained project members it would leave out, the parts it would copy in,
+          and every relocation the plan holds, by field — members, externals, extensions.packs path
+          entries and catalogue — each from its old location to its new one
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Done; nothing was written
         type: return
         outcome: reported
-      - stepNumber: 8
+      - stepNumber: 9
         description: Bind the destination as the project root for the validation
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Validate the new project with the owner's gate
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Print what the clone did, read from the report — where it is, its id and clonedFrom, the
           roots it carries and the parts it copied in, what was dropped (implementations, code
-          linkage, allow evidence, the debt register, locks) and the project members it left out,
-          what was relocated, and the backup path when the import set an unauthored tree aside — and
-          then the findings, grouped by code, as the clone's to-do list. The findings never change
-          the exit code: the clone was made
+          linkage, allow evidence, allows of code findings, the debt register, locks) and the
+          project members it left out, what was relocated, and the backup path when the import set
+          an unauthored tree aside — and then the findings, grouped by code, as the clone's to-do
+          list. The findings never change the exit code: the clone was made
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Done
         type: return
         outcome: cloned
@@ -4973,4 +4980,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T02:50:33.957Z'
+updatedAt: '2026-12-12T13:05:03.387Z'

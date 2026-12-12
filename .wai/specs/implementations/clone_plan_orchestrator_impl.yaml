@@ -170,16 +170,17 @@ methods:
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
           stateId: source.stateId, at: source.at }, the designDepth step 9 decided, dropCarriedDebt,
-          and the relocations by field; and createsDestination, true when source.destinationExists
-          is false
+          and the relocations by field; createsDestination, true when source.destinationExists is
+          false; and droppedAllowCodes, request.codeFindingCodes when linkage is dropped, else empty
         type: local
       - stepNumber: 19
         description: >-
           Return the plan: the configuration write, the depth, the L1 depths (subsystemDepths), the
           roots left out, the parts copied in, the implementations left out, whether linkage is
-          dropped and whether the clone creates the destination folder
+          dropped, the allow codes dropped with it and whether the clone creates the destination
+          folder
         type: return
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T02:50:23.023Z'
+updatedAt: '2026-12-12T13:04:13.449Z'

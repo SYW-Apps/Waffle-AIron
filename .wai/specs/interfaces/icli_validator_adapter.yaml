@@ -134,6 +134,13 @@ methods:
         type: list<ValidationIssue>
         description: The findings the member's own gate carried
         optional: true
+  - name: listRules
+    description: >-
+      Forward the active rule set (built-ins plus loaded pack rules) from the validator portal, for
+      a command that reads which codes a rule judges: `wairon clone` gives the clone the codes of
+      the rules that judge code.
+    signatureFrom: validator_portal.listRules
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-20T00:18:44.724Z'
+updatedAt: '2026-12-12T13:04:31.436Z'
