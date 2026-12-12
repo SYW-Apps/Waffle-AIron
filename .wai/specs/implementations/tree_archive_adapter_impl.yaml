@@ -55,9 +55,9 @@ methods:
         targetMethod: ensureDir
       - stepNumber: 2
         description: >-
-          Derive a uniquely named staging directory beside the destination root (a sibling, so the
-          swap is a rename within one filesystem rather than a cross-device copy) and create it
-          empty.
+          Derive a uniquely named staging directory INSIDE the destination root and create it empty:
+          on the same filesystem, so the swap is a rename rather than a cross-device copy, and never
+          outside the project's isolated root, which the hosted tenant model requires.
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
@@ -153,8 +153,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Derive the timestamped backup directory path beside the destination root; nothing has
-          moved yet. Start two records: the roots set aside and the roots committed
+          Derive the timestamped backup directory path INSIDE the destination root, under its
+          .wai-backups/ folder; nothing has moved yet. Start three records: the roots set aside, the
+          roots committed, and whether this commit created the backup folder and .wai-backups/
+          itself
         type: local
       - stepNumber: 2
         description: Every move below is undone if a later one fails
@@ -239,10 +241,17 @@ methods:
         targetMethod: rename
       - stepNumber: 16
         description: >-
+          Remove the timestamped backup folder this commit created, now empty, and .wai-backups/ too
+          when this commit created it and it is empty, so a failed commit leaves no trace
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeEmptyDir
+      - stepNumber: 17
+        description: >-
           Raise the failure: the destination is as it was before the commit. A process killed
           mid-commit is not covered — what was set aside then stays in the backup folder
         type: throw
         error: the original move failure
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T02:00:22.647Z'
+updatedAt: '2026-12-12T02:07:24.952Z'

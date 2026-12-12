@@ -380,6 +380,11 @@ rules:
               - 6:files_adapter.rename
               - 8:files_adapter.ensureDir
               - 9:files_adapter.rename
+          - code: CALL_STEP_UNREALIZED
+            spec: tree_archive_adapter_impl
+            at: commitStagedTree
+            covers:
+              - 16:files_adapter.removeEmptyDir
 execution:
   tier: off
   overrides: {}

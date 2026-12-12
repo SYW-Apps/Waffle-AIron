@@ -16,20 +16,22 @@ methods:
       against the project root — a sibling project member's source, an external path source, a
       legacy pack path entry of extensions.packs, globalTemplatesDir and the catalogue folder. The
       copy carries only each root's .wai, never the root folder, so such a location is kept as
-      written only when it lands inside a .wai the copy carries, outside its machine-local and
-      derived folders; any other is rewritten relative to the destination so it still names the
-      source's folder. paths.specsDir travels unchanged inside .wai), the L1s set to designDepth
-      interfaces (those whose effective depth in the clone is still deeper), the contained project
-      members' roots left out of the copy, the non-contained parts brought into it, the
-      implementations the depth leaves out (all of the project's own at interfaces, none at
-      implementations), whether code linkage is dropped (unless keepLinkage), and whether the clone
-      creates the destination folder. Refuses, naming what it refuses: a clone id outside the
-      project-id grammar or the source's own; a mount the export would refuse — one the
-      chained-roots inspection skipped (escaping, missing, cyclic, too deep) or a root without a
-      .wai — since the clone takes no partial tree; a paths.specsDir outside .wai, which the export
-      does not pack; a part it cannot copy (a git part not fetched locally, an absent sibling
-      folder, a folder holding no .wai) or whose `<alias>` path a root of the copy takes; and a
-      location to relocate that cannot be expressed relative to the destination (another drive).
+      written only when it lands inside a .wai the copy carries at the same relative path (the
+      project's own or a contained part's), outside its machine-local and derived folders; any other
+      — a copied-in part's source .wai included, which the copy carries at `<alias>/.wai` — is
+      rewritten relative to the destination so it still names the source's folder. paths.specsDir
+      travels unchanged inside .wai), the L1s set to designDepth interfaces (those whose effective
+      depth in the clone is still deeper), the contained project members' roots left out of the
+      copy, the non-contained parts brought into it, the implementations the depth leaves out (all
+      of the project's own at interfaces, none at implementations), whether code linkage is dropped
+      (unless keepLinkage), and whether the clone creates the destination folder. Refuses, naming
+      what it refuses: a clone id outside the project-id grammar or the source's own; a mount the
+      export would refuse — one the chained-roots inspection skipped (escaping, missing, cyclic, too
+      deep) or a root without a .wai — since the clone takes no partial tree; a paths.specsDir
+      outside .wai, which the export does not pack; a part it cannot copy (a git part not fetched
+      locally, an absent sibling folder, a folder holding no .wai, a specs folder outside its .wai)
+      or whose `<alias>` path a root of the copy takes; and a location to relocate that cannot be
+      expressed relative to the destination (another drive).
     signature: >-
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
@@ -89,4 +91,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-12T02:02:39.922Z'
+updatedAt: '2026-12-12T02:08:07.465Z'

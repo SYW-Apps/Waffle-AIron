@@ -74,10 +74,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Stage the archive: inspect it, refuse an incompatible archive or an authored destination
-          the caller did not ask to replace, extract it into a staging directory, and leave its
-          approval records out when dropApprovals is set. A refusal or a failed extraction leaves
-          the destination untouched.
+          Stage the archive: inspect it, refuse an incompatible archive or — judged per root — a
+          root whose destination holds authored design the caller did not ask to replace, extract it
+          into a staging directory, and leave its approval records out when dropApprovals is set. A
+          refusal or a failed extraction leaves the destination's trees untouched.
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: stageSpecTree
@@ -90,8 +90,9 @@ methods:
             step: 5
       - stepNumber: 3
         description: >-
-          Commit the staged tree: swap it into place with a backup of any previous tree and drop the
-          cached spec index.
+          Commit the staged tree, all or nothing within the process: every root's existing tree set
+          aside into one backup, the staged roots moved in, every move undone when one fails; then
+          drop the cached spec index.
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedSpecTree
@@ -267,8 +268,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the staging directory and everything under it; the adapter never raises, so the
-          destination is left exactly as it was before the stage.
+          Remove the staging directory and everything under it; the adapter never raises. Every tree
+          at the destination is as it was before the stage; a destination folder the stage itself
+          created is left, empty — a caller that created it (a clone) removes it
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
@@ -335,4 +337,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T02:02:08.883Z'
+updatedAt: '2026-12-12T02:08:20.651Z'
