@@ -384,7 +384,10 @@ rules:
             spec: tree_archive_adapter_impl
             at: commitStagedTree
             covers:
-              - 16:files_adapter.removeEmptyDir
+              - 16:tree_archive_adapter.removeCreatedFolders
+          - code: UNREALIZED_METHOD
+            spec: tree_archive_adapter_impl
+            at: removeCreatedFolders
 execution:
   tier: off
   overrides: {}

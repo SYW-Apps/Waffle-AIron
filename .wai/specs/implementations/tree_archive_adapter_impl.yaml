@@ -155,8 +155,9 @@ methods:
         description: >-
           Derive the timestamped backup directory path INSIDE the destination root, under its
           .wai-backups/ folder; nothing has moved yet. Start three records: the roots set aside, the
-          roots committed, and whether this commit created the backup folder and .wai-backups/
-          itself
+          roots committed, and every folder this commit creates (.wai-backups/ when new, the
+          backup's <ts>/<relative>/ folders, and each missing parent folder of a staged root's
+          target), in creation order
         type: local
       - stepNumber: 2
         description: Every move below is undone if a later one fails
@@ -179,7 +180,9 @@ methods:
         targetComponent: files_adapter
         targetMethod: exists
       - stepNumber: 5
-        description: When it does, make the backup folder for this root's project-relative path
+        description: >-
+          When it does, make the backup folder for this root's project-relative path, recording each
+          folder this creates
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
@@ -198,7 +201,7 @@ methods:
         over: roots
         endStep: 9
       - stepNumber: 8
-        description: Make sure the target's parent folder exists
+        description: Make sure the target's parent folder exists, recording each missing folder this creates
         type: call
         targetComponent: files_adapter
         targetMethod: ensureDir
@@ -241,17 +244,49 @@ methods:
         targetMethod: rename
       - stepNumber: 16
         description: >-
-          Remove the timestamped backup folder this commit created, now empty, and .wai-backups/ too
-          when this commit created it and it is empty, so a failed commit leaves no trace
+          Remove the recorded folders, deepest first, each only when empty, best effort: a cleanup
+          failure never replaces the move failure, and the folders that could not be removed are
+          answered
         type: call
-        targetComponent: files_adapter
-        targetMethod: removeEmptyDir
+        targetComponent: tree_archive_adapter
+        targetMethod: removeCreatedFolders
       - stepNumber: 17
         description: >-
-          Raise the failure: the destination is as it was before the commit. A process killed
+          Raise the original move failure, always, naming any recorded folder that could not be
+          removed: otherwise the destination is as it was before the commit. A process killed
           mid-commit is not covered — what was set aside then stays in the backup folder
         type: throw
         error: the original move failure
+  - name: removeCreatedFolders
+    narrative:
+      - stepNumber: 1
+        description: For each folder, deepest first
+        type: loop
+        loopKind: forEach
+        over: folders, deepest first
+        endStep: 4
+      - stepNumber: 2
+        description: >-
+          Remove it only when empty (removeEmptyDir refuses a folder that holds anything); a failure
+          is caught here and never raised
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeEmptyDir
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next folder'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: unremoved
+        description: 'Not removed: add it to the folders answered, and go on with the next'
+        type: local
+      - stepNumber: 5
+        description: Return the folders that could not be removed (empty when all were)
+        type: return
+        outcome: cleaned
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T02:07:24.952Z'
+updatedAt: '2026-12-12T02:11:54.540Z'

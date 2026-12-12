@@ -78,13 +78,16 @@ methods:
       root whose destination holds a .wai (or a legacy .wairon) has it moved aside into one
       timestamped backup inside the destination root, under .wai-backups/, kept in its original
       shape — the decision is per root, and an existing tree is never deleted without its backup.
-      Then each staged root's .wai is moved into position. When any move fails, what was done is
-      undone before the failure is raised: each root already committed is removed, each set-aside
-      tree is moved back, and the backup folder this commit created is removed (with .wai-backups/
-      when this commit created it and it is empty), so a failed commit leaves no trace. A process
-      killed mid-commit is not covered: what was set aside then stays in the backup folder. Returns
-      the backup directory path, or an empty string when nothing was set aside. The last step of an
-      import and the only one that mutates the live tree.
+      Then each staged root's .wai is moved into position. The commit records every folder it
+      creates (.wai-backups/ when new, the backup's folders, each missing parent folder of a staged
+      root's target). When any move fails, what was done is undone before the failure is raised:
+      each root already committed is removed, each set-aside tree is moved back, and the recorded
+      folders are removed deepest first, each only when empty, best effort — so a failed commit
+      leaves the destination as it was. The original move failure is always what is raised; it names
+      any recorded folder that could not be removed, the one exception to leaving no trace. A
+      process killed mid-commit is not covered: what was set aside then stays in the backup folder.
+      Returns the backup directory path, or an empty string when nothing was set aside. The last
+      step of an import and the only one that mutates the live tree.
     signature: 'commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): string'
     returns: string
     params:
@@ -151,6 +154,19 @@ methods:
         type: string
         description: The part's project-relative path in the staged tree
     effect: write
+  - name: removeCreatedFolders
+    description: >-
+      Remove the folders a failed operation created, deepest first, each only when it is empty, best
+      effort: never raises, so a cleanup failure never replaces the failure being undone. Answers
+      the folders it could not remove (still holding something, or refused by the filesystem), for
+      the caller to name.
+    signature: 'removeCreatedFolders(folders: list<string>): list<string>'
+    returns: list<string>
+    params:
+      - name: folders
+        type: list<string>
+        description: The folders the operation created, absolute
+    effect: io
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T02:07:34.415Z'
+updatedAt: '2026-12-12T02:11:49.236Z'
