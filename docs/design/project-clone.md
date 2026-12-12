@@ -183,7 +183,12 @@ would be the second spelling of one fact that the review checklist warns about.
   judges code) is dropped too: it records a decision about code the clone does not carry, and kept,
   it would silence a finding about code written later. The first smoke clone of wairon itself kept
   them and showed 31 stale-allow warnings, so `validate --ci` failed on a fresh clone. Allows of
-  design codes always travel.
+  design codes always travel. At depth interfaces 18 design allows still went stale: UNUSED_METHOD
+  and UNUSED_COMPONENT are skipped below depth implementations, and REMOVABLE_FORWARDER and
+  INCOHESIVE_METHODS are judged from narratives the clone left out. The validator now reports an
+  allow whose code cannot be judged there (by the depth gate, or without narratives) as
+  UNJUDGED_LINT_ALLOW, a notice to keep, for every project, so a design cut back to its contracts
+  keeps its decisions for when it is taken deeper again.
 - **Never copied:** the lock, derived outputs (`generated/`, `docs/`), and machine-local state
   (`.local/`: review records, the dev server record and approved views; write locks; transaction
   journals). No archive carries machine-local state: push, pull and hosted import leave it out too.

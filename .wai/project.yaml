@@ -296,6 +296,15 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
+      - kind: owed
+        why: "Unjudged allows: the lint-allows audit keeps an allow its code cannot judge at the spec's
+          design depth or without narratives; the rule catalogue field follows this lock."
+        findings:
+          - code: UNREALIZED_TYPE_FIELD
+            spec: rule_code
+            at: RuleCode
+            covers:
+              - judgedFromNarratives
 execution:
   tier: off
   overrides: {}

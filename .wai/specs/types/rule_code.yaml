@@ -55,7 +55,17 @@ fields:
       a measured condition can make a shortcut's reason true: a shortcut a rule asks to be proven,
       never an error, which no allow covers.
     optional: true
+  - name: judgedFromNarratives
+    type: bool
+    description: >-
+      This code is judged only from implementation narratives (L5 steps): a forwarder is one call
+      and a return, cohesion is read from the calls each method makes. On a spec whose component has
+      no implementation with narrative steps there is nothing to judge, so the lint-allows audit
+      reports an allow of it there as UNJUDGED_LINT_ALLOW, a notice to keep, not as unused. A design
+      cut back to its contracts (a clone at depth interfaces, an implementation not written yet)
+      keeps the decision for when the narratives return.
+    optional: true
 methods: []
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:56:14.460Z'
-updatedAt: '2026-12-07T23:09:55.396Z'
+updatedAt: '2026-12-12T13:59:35.064Z'
