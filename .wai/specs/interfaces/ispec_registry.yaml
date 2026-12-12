@@ -192,21 +192,21 @@ methods:
       one per spec: every home is resolved from the index read before the first change, each delete
       and write goes through the file store as delete and save would, and the index is dropped once
       at the end. Only changes in place are taken. A write must be a spec the index already holds,
-      written to the file it was read from, that save would neither place elsewhere nor follow with
-      a move of any folder; a delete must remove an interface, an implementation or a type the index
-      holds, whose removal changes where no other spec belongs. Refused before anything changes,
+      of any kind but a group, written to the file it was read from, that save would neither place
+      elsewhere nor follow with a move of any folder; a delete must be of kind interface,
+      implementation or type and remove a spec the index holds. Refused before anything changes,
       naming each: a new spec, another id, another group, a component whose subsystem or `owns`
-      changes (save follows those by moving its folder or its owned members' folders), a delete of a
-      subsystem or a component (removing an owner frees the members it owned, which save's layout
-      pass would move), of the L0 or of a spec the index does not hold, and a spec named twice in
-      one call — such a change goes through save or delete, one at a time. The rewrite never runs
-      save's layout pass, so it never repairs a folder misplaced before the call either. The same
-      judgements as save and delete refuse the whole call before anything changes: a home in the git
-      fetch cache (PartReadOnly), a spec outside a hosted request's write reach
-      (SubsystemWriteDenied). Not all or nothing: a failure part way leaves the changes made before
-      it, exactly as the same saves and deletes made one at a time would, and the index is dropped
-      anyway; a caller that needs all or nothing works on a copy it can discard (a clone's staged
-      copy). Answers the placement notices of every write.
+      changes (save follows those by moving its folder or its owned members' folders), a group
+      write, a delete of any other kind (the L0, a subsystem, a component or a group, whose removal
+      changes where the specs it held belong, which save's layout pass would follow), a delete of a
+      spec the index does not hold, and a spec named twice in one call — such a change goes through
+      save or delete, one at a time. The rewrite never runs save's layout pass, so it never repairs
+      a folder misplaced before the call either. The same judgements as save and delete refuse the
+      whole call before anything changes: a home in the git fetch cache (PartReadOnly), a spec
+      outside a hosted request's write reach (SubsystemWriteDenied). Not all or nothing: a failure
+      part way leaves the changes made before it, exactly as the same saves and deletes made one at
+      a time would, and the index is dropped anyway; a caller that needs all or nothing works on a
+      copy it can discard (a clone's staged copy). Answers the placement notices of every write.
     signature: 'rewriteInPlace(writes: list<spec_write>, deletes: list<spec_ref>): list<string>'
     returns: list<string>
     params:
@@ -219,4 +219,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-18T22:57:53.350Z'
-updatedAt: '2026-12-12T16:23:42.000Z'
+updatedAt: '2026-12-12T16:26:24.521Z'
