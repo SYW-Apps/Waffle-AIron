@@ -186,7 +186,10 @@ would be the second spelling of one fact that the review checklist warns about.
 - **A specs folder outside `.wai`** (`paths.specsDir`) is refused by name, because the export packs
   only `.wai`.
 - **A failed clone** leaves the destination as it was, and removes the folder when the clone created
-  it.
+  it. The commit is all-or-nothing within the process: a failed move puts back what already moved.
+  A process killed mid-commit is not covered.
+- **Existing design is never deleted without a backup.** A clone refuses a destination where any
+  root it would commit already holds authored design. A plain import decides the backup per root.
 - **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
   source.
 

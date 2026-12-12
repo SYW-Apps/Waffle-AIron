@@ -84,14 +84,23 @@ methods:
         type: branch
         condition: >-
           a non-contained part is unavailable (a git part not fetched locally, a sibling folder
-          absent), its folder holds no .wai (partsWithoutTree), or its alias names a path a root of
-          the copy already takes
+          absent), its folder holds no .wai (partsWithoutTree), any part's specs folder
+          (partSpecsDirs) lies outside its .wai, or its alias names a path a root of the copy
+          already takes
         onTrueStep: 12
         onFalseStep: 13
       - stepNumber: 12
         description: >-
           Refuse, naming the part and why: the clone fetches nothing over the network, copies no
-          folder without a .wai, and never shares or overwrites a folder
+          folder without a .wai, carries a part only through its .wai (a part's specs folder outside
+          it would be lost), and never shares or overwrites a folder. A part's configuration holds
+          no other location the clone must rewrite: members, externals, rules, extensions,
+          composition, targets and network are forbidden in it (PART_FORBIDDEN_FIELDS,
+          src/core/specs.ts:670), and a catalogue or globalTemplatesDir it might hold is never read
+          — a part has no catalogue of its own, its project's root is passed
+          (src/core/external-catalogue.ts:54-66), and templates are read from the bound project's
+          configuration (src/exporters/generate.ts:52); its paths.specsDir, the one location read
+          through a part's configuration (src/core/specs.ts:3983), travels unchanged inside its .wai
         type: throw
         error: 'part-unavailable or part-path-taken: a part the clone cannot bring into its copy'
       - stepNumber: 13
@@ -140,4 +149,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T01:56:08.908Z'
+updatedAt: '2026-12-12T02:02:54.943Z'

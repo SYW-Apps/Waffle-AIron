@@ -34,7 +34,8 @@ methods:
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
       partsWithoutTree: list<string>, subsystems: list<SubsystemSpec>, profileDepths: map<string,
-      design_depth>, implementationIds: list<string>): clone_plan
+      design_depth>, implementationIds: list<string>, partSpecsDirs: map<string, string>):
+      clone_plan
     returns: clone_plan
     params:
       - name: request
@@ -79,7 +80,13 @@ methods:
         description: >-
           The id of every implementation the project owns, its parts' included; a contained project
           member's are not its own
+      - name: partSpecsDirs
+        type: map<string, string>
+        description: >-
+          Each part's specs folder, absolute, by alias, as its own configuration's paths.specsDir
+          resolves it against the part's folder (else its .wai/specs): a part's configuration may
+          set paths.specsDir, and the scan reads the part's specs through it
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-12T01:56:08.432Z'
+updatedAt: '2026-12-12T02:02:39.922Z'

@@ -11,10 +11,11 @@ fields:
   - name: replaceExisting
     type: bool
     description: >-
-      Replace AUTHORED design already present at the destination (the previous tree is moved aside
-      to a backup first). Absent or false REFUSES rather than overwriting. A freshly provisioned
-      project — a project config plus an empty L0 spec and nothing else — is not authored design and
-      is imported over without this.
+      Replace AUTHORED design already present at the destination of any root the archive restores
+      (each such tree is moved aside to the backup first; nothing is deleted). Absent or false
+      REFUSES, naming the roots, rather than overwriting. A freshly provisioned project — a project
+      config plus an empty L0 spec and nothing else — is not authored design and is imported over
+      without this. A clone never sets it.
     optional: true
   - name: refuseExecutableEntries
     type: bool
@@ -38,4 +39,4 @@ methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:41.472Z'
-updatedAt: '2026-12-12T01:47:58.266Z'
+updatedAt: '2026-12-12T02:02:03.509Z'

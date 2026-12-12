@@ -34,14 +34,16 @@ methods:
   - name: prepare
     description: >-
       Prepare a clone's plan from the bound source alone, writing nothing: refuse when the bound
-      root holds no project or no L0 (nothing to export, as exportSpecTree refuses), and — reading
-      the destination only — record whether the destination folder exists and refuse when it holds
-      authored design; then gather the source's configuration, its chained-roots inspection and
-      which inspected roots hold no .wai, its parts as the scan read them and which non-contained
-      ones hold no .wai, its own L1s, the loaded profiles' design depths, the implementation ids it
-      owns and its content state, and derive the plan, which refuses whatever the export would
-      refuse or leave out (a skipped mount, a root without a .wai, a specsDir outside .wai), an id,
-      a part or a location it cannot take.
+      root holds no project or no L0 (nothing to export, as exportSpecTree refuses); record whether
+      the destination folder exists; read the source's chained-roots inspection and which inspected
+      roots hold no .wai, its parts as the scan read them with which non-contained ones hold no .wai
+      and where each part's specs folder is; refuse — reading the destination only, per root — when
+      the destination of any root the stage will judge or the commit restore ('.', every inspected
+      root and contained part, each copied-in part's `<alias>`) holds authored design; then gather
+      its own L1s, the loaded profiles' design depths, the implementation ids it owns and its
+      content state, and derive the plan, which refuses whatever the export would refuse or leave
+      out (a skipped mount, a root without a .wai, a specsDir outside .wai), an id, a part or a
+      location it cannot take.
     signature: 'prepare(destination: string, request: clone_request): clone_plan'
     returns: clone_plan
     params:
@@ -68,4 +70,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T01:56:43.634Z'
+updatedAt: '2026-12-12T02:03:39.489Z'

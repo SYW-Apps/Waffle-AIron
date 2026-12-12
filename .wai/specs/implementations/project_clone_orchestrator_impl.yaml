@@ -12,8 +12,8 @@ methods:
       - stepNumber: 1
         description: >-
           Prepare the plan from the source alone; every refusal before staging (no project or no L0,
-          an authored destination, a tree the export would refuse, an id, a part or a location the
-          plan cannot take) raises here with nothing written
+          a root of the copy whose destination holds authored design, a tree the export would
+          refuse, an id, a part or a location the plan cannot take) raises here with nothing written
         type: call
         targetComponent: project_clone_orchestrator
         targetMethod: prepare
@@ -39,18 +39,23 @@ methods:
         targetMethod: exportSpecTree
       - stepNumber: 5
         description: >-
+          Everything from the stage through the commit is undone on failure: the staged copy is
+          discarded and a destination folder the clone created is removed
+        type: try
+        endStep: 13
+        catches:
+          - error: any failure from the stage through the commit
+            step: 16
+      - stepNumber: 6
+        description: >-
           Stage the archive inside the destination (resolved to an absolute folder) with
-          dropApprovals set, so no lock is carried in; the stage repeats the authored-design refusal
+          dropApprovals set and without replaceExisting, so no lock is carried in and a root whose
+          destination holds authored design refuses the clone (prepare refused it first, read-only);
+          the stage cleans up its own staging directory when it fails, and creating that directory
+          may create the destination folder
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: stageSpecTree
-      - stepNumber: 6
-        description: Everything up to the commit changes only the staged copy; any failure discards it
-        type: try
-        endStep: 12
-        catches:
-          - error: any failure before the commit
-            step: 16
       - stepNumber: 7
         description: >-
           Take out of the staged tree's roots, parts and approvalsDropped every root of
@@ -68,7 +73,8 @@ methods:
         description: >-
           Copy its .wai from the folder the source's scan read it from into the staged copy at
           `<alias>` with the export's file selection, without its lock or parent pin, adding it to
-          the staged roots and parts; the source folder is only read
+          the staged roots and parts; refused when the destination's `<alias>` folder holds authored
+          design; the source folder is only read
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: addStagedPart
@@ -88,8 +94,8 @@ methods:
         type: local
       - stepNumber: 13
         description: >-
-          Swap the staged copy (the project and every part it carries) into the destination and drop
-          the cached spec index
+          Swap the staged copy (the project and every part it carries) into the destination, all or
+          nothing within the process: a failed move is undone by the commit and then raised here
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedSpecTree
@@ -104,7 +110,9 @@ methods:
         outcome: cloned
       - stepNumber: 16
         label: discard
-        description: Restore the source binding and discard the staged copy
+        description: >-
+          Restore the source binding and discard the staged copy when the stage produced one (a
+          failed stage already removed its own staging directory)
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
@@ -122,7 +130,9 @@ methods:
         targetComponent: files_adapter
         targetMethod: remove
       - stepNumber: 19
-        description: Re-raise the failure to the caller
+        description: >-
+          Re-raise the failure to the caller: for every failure the process sees, the destination is
+          as it was
         type: throw
         error: the original failure
   - name: prepare
@@ -163,83 +173,105 @@ methods:
         targetMethod: exists
       - stepNumber: 7
         description: >-
-          Does the destination hold authored design? A read only: nothing is created or written
-          there
-        type: call
-        targetComponent: tree_archive_adapter
-        targetMethod: hasAuthoredSpecs
-      - stepNumber: 8
-        description: Refuse an authored destination, so --report refuses exactly what a real clone would
-        type: branch
-        condition: the destination holds authored design
-        onTrueStep: 9
-        onFalseStep: 10
-      - stepNumber: 9
-        description: 'Refuse: a clone never replaces a design'
-        type: throw
-        error: the destination already holds an authored spec tree
-      - stepNumber: 10
-        description: >-
           Inspect the source's chained roots: its roots are the contained project members the clone
-          leaves out; its skipped mounts are what the export would refuse
+          leaves out, its parts the contained parts it carries, its skipped mounts what the export
+          would refuse
         type: call
         targetComponent: spec_loader
         targetMethod: inspectChainedRoots
-      - stepNumber: 11
+      - stepNumber: 8
         description: For each inspected root
         type: loop
         loopKind: forEach
         over: inspection.roots
-        endStep: 12
-      - stepNumber: 12
+        endStep: 9
+      - stepNumber: 9
         description: >-
           Does it hold a .wai? One that does not is a root the export would count as skipped
           (no-spec-tree)
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 13
+      - stepNumber: 10
         description: >-
           Read the bound root's scanned parts, each with its storage, the folder it was read from
           and its availability
         type: call
         targetComponent: spec_loader
         targetMethod: listProjectRoots
-      - stepNumber: 14
-        description: For each non-contained part (storage path or git) the scan read from a folder
+      - stepNumber: 11
+        description: For each part the copy carries (contained, or path and git ones it brings in)
         type: loop
         loopKind: forEach
-        over: the bound root's parts whose storage is path or git
-        endStep: 15
-      - stepNumber: 15
+        over: the bound root's parts
+        endStep: 14
+      - stepNumber: 12
         description: >-
-          Does its folder hold a .wai? One that does not is a part the copy would refuse
-          (partsWithoutTree), so --report refuses it too
+          Does its folder hold a .wai? A non-contained part whose folder holds none is one the copy
+          would refuse (partsWithoutTree)
         type: call
         targetComponent: files_adapter
         targetMethod: exists
+      - stepNumber: 13
+        description: Bind the configuration to the part's folder, a read only
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: at
+      - stepNumber: 14
+        description: >-
+          Read the part's specs folder: its own configuration's paths.specsDir resolved against the
+          part's folder, else its .wai/specs (partSpecsDirs) — the one location a part's
+          configuration holds that the scan reads
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: specsDir
+      - stepNumber: 15
+        description: >-
+          For each root the stage will judge or the commit restore — '.', every inspected root and
+          contained part, and each non-contained part's `<alias>` — read-only
+        type: loop
+        loopKind: forEach
+        over: the roots of the copy
+        endStep: 16
       - stepNumber: 16
+        description: Does that root's destination hold authored design?
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: hasAuthoredSpecs
+      - stepNumber: 17
+        description: Is any root of the copy occupied by a design?
+        type: branch
+        condition: the destination of any root of the copy holds authored design
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
+        description: >-
+          Refuse, naming each such root, so --report refuses exactly what the stage would: a clone
+          never replaces a design
+        type: throw
+        error: the destination already holds an authored spec tree at these roots
+      - stepNumber: 19
         description: >-
           Read the source's L1s and keep the project's own (its parts' included), for their
           designDepth and profile
         type: call
         targetComponent: spec_loader
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
           Load the project's extensions, for each loaded profile's rules.designDepth — the defaults
           the effective depth falls back to
         type: call
         targetComponent: extension_orchestrator
         targetMethod: loadProjectExtensions
-      - stepNumber: 18
+      - stepNumber: 21
         description: >-
           Read the source's implementations and keep the ids the project owns (its parts' included),
           leaving out those qualified into a member or an external
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 19
+      - stepNumber: 22
         description: >-
           Digest the source tree's content into its StateId, the state clonedFrom records — the same
           digest the export stamps on its archive
@@ -248,16 +280,17 @@ methods:
         targetMethod: compute
         assertsGuarantees:
           - idempotent
-      - stepNumber: 20
+      - stepNumber: 23
         description: >-
           Derive the plan from the request, the source facts (its id, that state, the roots, whether
           the destination exists, the time), the configuration, the inspection, the roots without a
-          .wai, the parts and those without a .wai, the L1s, the profile depths and the
-          implementation ids; whatever the plan cannot take raises here, before anything is written
+          .wai, the parts, those without a .wai and their specs folders, the L1s, the profile depths
+          and the implementation ids; whatever the plan cannot take raises here, before anything is
+          written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
-      - stepNumber: 21
+      - stepNumber: 24
         description: Return the plan
         type: return
         outcome: the plan
@@ -369,4 +402,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T01:56:37.079Z'
+updatedAt: '2026-12-12T02:03:33.839Z'

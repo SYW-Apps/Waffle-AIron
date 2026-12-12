@@ -74,15 +74,17 @@ methods:
         type: string
   - name: commitStagedTree
     description: >-
-      Swap a fully extracted staging tree into place: for each root, move any existing spec
-      directory aside into one timestamped backup under the destination's .wai-backups/ (when
-      backupExisting is set), then move the staged .wai into position. A legacy .wairon directory is
-      moved aside by its own name rather than left behind shadowing the tree that replaced it.
-      Returns the backup directory path, or an empty string when nothing was replaced. The last step
-      of an import and the only one that mutates the live tree.
-    signature: >-
-      commitStagedTree(stagingDir: string, destDir: string, roots: list<string>, backupExisting:
-      bool): string
+      Swap a fully extracted staging tree into place, all or nothing within the process. First every
+      root whose destination holds a .wai (or a legacy .wairon) has it moved aside into one
+      timestamped backup under the destination's .wai-backups/, kept in its original shape — the
+      decision is per root, and an existing tree is never deleted without its backup. Then each
+      staged root's .wai is moved into position. When any move fails, what was done is undone before
+      the failure is raised: each root already committed is removed and each set-aside tree is moved
+      back, so the destination is as it was. A process killed mid-commit is not covered: what was
+      set aside then stays in the backup folder. Returns the backup directory path, or an empty
+      string when nothing was set aside. The last step of an import and the only one that mutates
+      the live tree.
+    signature: 'commitStagedTree(stagingDir: string, destDir: string, roots: list<string>): string'
     returns: string
     params:
       - name: stagingDir
@@ -91,8 +93,6 @@ methods:
         type: string
       - name: roots
         type: list<string>
-      - name: backupExisting
-        type: bool
   - name: discardStagingDir
     description: >-
       Remove a staging directory and everything under it. Best-effort cleanup after a committed or
@@ -152,4 +152,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T01:48:54.792Z'
+updatedAt: '2026-12-12T02:00:15.241Z'

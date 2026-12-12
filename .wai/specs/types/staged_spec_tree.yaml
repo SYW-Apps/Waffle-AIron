@@ -30,7 +30,9 @@ fields:
     optional: false
   - name: replacing
     type: bool
-    description: Whether the destination already holds a spec tree, which the commit moves aside to a backup
+    description: >-
+      Whether any root's destination already holds a spec tree; the commit moves each such tree
+      aside to the backup, decided per root
     optional: false
   - name: stateId
     type: string?
@@ -48,4 +50,4 @@ methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/staged-tree.ts
 createdAt: '2026-12-12T01:12:37.160Z'
-updatedAt: '2026-12-12T01:21:30.936Z'
+updatedAt: '2026-12-12T02:02:03.071Z'
