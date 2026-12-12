@@ -234,6 +234,13 @@ methods:
         targetComponent: validator_portal
         targetMethod: adviseNetwork
     symbol: adviseNetwork
+  - name: listRules
+    narrative:
+      - stepNumber: 1
+        description: Call listRules on the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: listRules
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-20T18:44:21.385Z'
+updatedAt: '2026-12-12T13:04:33.175Z'

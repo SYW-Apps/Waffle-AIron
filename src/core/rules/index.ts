@@ -56,6 +56,7 @@ import path from 'node:path';
 import { buildCodeIndex, buildDependencyEdges, buildImplementationMethods, buildImportGraph, buildOwnershipIndex, buildRealizationIndex, buildSpecIds } from './read-model.js';
 import { SDD_RULES, retiredIssueCodes, knownIssueCodes } from './repository.js';
 import { lintAllowsRule } from './integrity/lint-allows.js';
+import { depthGate } from './depth-gate.js';
 import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
 
@@ -75,58 +76,10 @@ export function composeRuleSequence(extraRules: SddRule[] = []): SddRule[] {
   return [...base, ...extraRules, lintAllowsRule];
 }
 
-// ---------------------------------------------------------------------------
-// Design depth — which layers a project/subsystem COMMITS to designing.
-// EXPECTATION codes (something deeper must exist / be complete) are gated by
-// the effective depth; SOUNDNESS codes (what is authored must be coherent)
-// are deliberately absent from this map and always apply. The gate runs
-// BEFORE severity overrides: a gated code is skipped, period — raising the
-// depth is the way to get it back.
-// ---------------------------------------------------------------------------
-
-type DesignDepth = import('../../models/index.js').DesignDepth;
-
-const DEPTH_RANK: Record<DesignDepth, number> = {
-  components: 2,
-  interfaces: 3,
-  implementations: 4,
-};
-
-/** Expectation code → the minimum design depth at which it applies. */
-const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
-  // L3 expectations: contract content the design promises at interface depth.
-  MISSING_ENDPOINT: 'interfaces',
-  MISSING_EFFECT_TAG: 'interfaces',
-  UNUSED_TYPE: 'interfaces',
-  // L4 expectations: implementations and their code linkage.
-  MISSING_IMPLEMENTATION_METHOD: 'implementations',
-  MISSING_SOURCE_PATH: 'implementations',
-  MISSING_TYPE_SOURCE_PATH: 'implementations',
-  PORTAL_CALL_UNRESOLVED: 'implementations',
-  CROSS_PROJECT_IMPORT_UNRESOLVED: 'implementations',
-  METHOD_SOURCE_PATH_MISSING: 'implementations',
-  SOURCE_FILE_PLANNED: 'implementations',
-  PORTAL_AUTH_UNMET: 'implementations',
-  MISSING_SOURCE_FILE: 'implementations',
-  SOURCE_PATH_ESCAPES_ROOT: 'implementations',
-  UNREALIZED_METHOD: 'implementations',
-  UNREALIZED_FINDING: 'implementations',
-  CONFORMANCE_ANALYSIS_SKIPPED: 'implementations',
-  CONFORMANCE_DEGRADED: 'implementations',
-  UNDECLARED_DEPENDENCY: 'implementations',
-  UNREALIZED_DEPENDENCY: 'implementations',
-  IMPORT_BYPASSES_PORTAL: 'implementations',
-  MISSING_INTEGRATION_SIM: 'implementations',
-  // L5 expectations: narratives and everything whose fuel is narrative edges
-  // (the reachability walk and the hydration round-trip would drown a
-  // narrative-less tree in findings about flows nobody designed).
-  INTENT_FLOOR: 'implementations',
-  UNNARRATED_COMPLEXITY: 'implementations',
-  UNASSERTED_INVARIANT: 'implementations',
-  MISSING_HYDRATION: 'implementations',
-  UNUSED_COMPONENT: 'implementations',
-  UNUSED_METHOD: 'implementations',
-};
+// Design depth — which layers a project/subsystem COMMITS to designing. The
+// gate and its one table of expectation codes live in depth-gate.ts, shared by
+// addIssue (which skips a gated code) and the lint-allows audit (which reads
+// an allow the gate keeps from being judged as unjudged, not unused).
 
 /** min(severity, warning) on the rank off < notice < warning < error. */
 function atMostWarning(severity: IssueSeverity): IssueSeverity {
@@ -393,6 +346,8 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
       ?? profileDepth(projectType)
       ?? 'implementations';
   };
+  // The depth gate: one table, read by addIssue and by the lint-allows audit.
+  const gate = depthGate((specId) => effectiveDesignDepth(specId ? subsystemOfSpec.get(specId) : undefined));
 
   const isComponentDraft = (compId: string): boolean => {
     const comp = componentMap.get(compId);
@@ -971,10 +926,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     // Design-depth gate (before severity resolution): expectation codes below
     // the effective depth are skipped entirely — the team declared it does
     // not design that layer, so nothing at that layer can be "missing".
-    const requiredDepth = DEPTH_GATED_CODES[code];
-    if (requiredDepth) {
-      if (DEPTH_RANK[effectiveDesignDepth(owner)] < DEPTH_RANK[requiredDepth]) return;
-    }
+    if (gate.depthUnjudged(code, specId) !== null) return;
     const severity = getRuleSeverity(code, defaultSeverity, isDraftContext, owner);
     if (severity === 'off') return;
     let text = message;
@@ -1170,6 +1122,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     roundTripIssues: opts.roundTripIssues,
     lintAllows,
     sitesReported,
+    depthUnjudged: (code, specId) => gate.depthUnjudged(code, specId),
     severityOf,
     defaultSeverityOf: (code) => codeDefaults.get(code),
     knownIssueCodes: opts.knownIssueCodes,

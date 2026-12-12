@@ -1,6 +1,7 @@
 import { http } from '../../io/index.js';
 import { WaironError } from '../../utils/errors.js';
 import type { TreeExportResult, TreeImportResult } from '../../core/treetransfer.js';
+import { CommitFailure } from '../../core/commit-failure.js';
 
 // ---------------------------------------------------------------------------
 // cli_remote_adapter — sdd_cli's client hop onto a REMOTE sdd_host instance.
@@ -25,7 +26,14 @@ export interface RemoteTarget {
 /** The MCP tool-result envelope the hosted data plane answers with. */
 interface RpcEnvelope {
   error?: { message?: string } | string;
-  result?: { content?: { type: string; text?: string }[]; isError?: boolean };
+  result?: ToolResult;
+}
+
+/** One tool's result: its content blocks, whether it is an error, and any structured content. */
+interface ToolResult {
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 }
 
 /**
@@ -37,6 +45,30 @@ interface RpcEnvelope {
  * migration that moved nothing.
  */
 async function callTool(target: RemoteTarget, name: string, args: Record<string, unknown>): Promise<unknown> {
+  const result = await requestTool(target, name, args);
+  const raw = toolText(result);
+  if (result.isError) {
+    throw new WaironError(raw || `${name} was refused by ${target.url}`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** The first text block of a tool result, or ''. */
+function toolText(result: ToolResult): string {
+  const first = result.content?.[0];
+  return first && first.type === 'text' ? first.text ?? '' : '';
+}
+
+/**
+ * The transport half of a `tools/call`: the tool's result envelope, a tool
+ * error (isError) included, or a CLI error for an unreachable instance, an
+ * HTTP failure or a JSON-RPC protocol error.
+ */
+async function requestTool(target: RemoteTarget, name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const endpoint = `${target.url.replace(/\/+$/, '')}/mcp?project=${encodeURIComponent(target.projectId)}`;
   let res: Response;
   try {
@@ -83,17 +115,7 @@ async function callTool(target: RemoteTarget, name: string, args: Record<string,
     const e = payload.error;
     throw new WaironError(typeof e === 'string' ? e : e.message ?? `${name} failed`);
   }
-
-  const first = payload.result?.content?.[0];
-  const raw = first && first.type === 'text' ? first.text ?? '' : '';
-  if (payload.result?.isError) {
-    throw new WaironError(raw || `${name} was refused by ${target.url}`);
-  }
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
+  return payload.result ?? {};
 }
 
 /** cli_remote_adapter.exportRemoteTree — sdd_host_export_tree, decoded. */
@@ -129,11 +151,29 @@ export async function importRemoteTree(
   archive: Uint8Array,
   replaceExisting: boolean,
 ): Promise<TreeImportResult> {
-  // Step 1: call the hosted import tool with the base64-encoded archive.
-  return (await callTool(target, 'sdd_host_import_tree', {
+  // Step 1: call the hosted import tool with the base64-encoded archive and the replace choice.
+  const result = await requestTool(target, 'sdd_host_import_tree', {
     archiveBase64: Buffer.from(archive).toString('base64'),
     replaceExisting,
-  })) as TreeImportResult;
+  });
+  const structured = result.structuredContent;
+  // Step 2: is the answer the hosted commit failure?
+  if (result.isError && structured?.code === 'COMMIT_FAILED') {
+    // Step 3: the CommitFailure built from exactly that content (leftovers are paths on the instance).
+    const leftovers = Array.isArray(structured.leftovers) ? structured.leftovers.map(String) : [];
+    throw new CommitFailure(structured.cause, leftovers);
+  }
+  // Step 4: any other hosted refusal?
+  if (result.isError) {
+    // Step 5: surface it as a CLI error, as before.
+    throw new WaironError(toolText(result) || `sdd_host_import_tree was refused by ${target.url}`);
+  }
+  // Step 6: answer the import result.
+  try {
+    return JSON.parse(toolText(result)) as TreeImportResult;
+  } catch {
+    throw new WaironError(`sdd_host_import_tree answered no import result from ${target.url}`);
+  }
 }
 
 /** cli_remote_adapter.validateRemoteTree — sdd_validate_tree on the bound project; `family` asks for the family run. */

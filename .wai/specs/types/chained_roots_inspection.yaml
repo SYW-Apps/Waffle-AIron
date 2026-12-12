@@ -3,7 +3,8 @@ id: chained_roots_inspection
 name: ChainedRootsInspection
 description: >-
   The result of walking a project's members (either declaration form): what can be followed and what
-  cannot, so a whole-tree operation can refuse a partial result instead of silently producing one.
+  cannot, and the contained parts on the way, so a whole-tree operation can refuse a partial result
+  instead of silently producing one, and can carry the parts a project is made of.
 subsystem: sdd_core
 fields:
   - name: roots
@@ -18,7 +19,15 @@ fields:
       cyclic | too-deep } — 'escapes' meaning the path leaves the project that declares it,
       absolute, ../-escaping, or through a link.
     optional: false
+  - name: parts
+    type: list<string>
+    description: >-
+      Project-relative folders of every contained part in walk order: a contained member that holds
+      no project content (no L0, no lock, no id), whose .wai holds its declaring project's own
+      subsystems. Listed apart from roots because a part is not a project root; a part folder that
+      holds no .wai is not listed.
+    optional: false
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-12T17:38:03.363Z'
-updatedAt: '2026-10-04T10:19:56.851Z'
+updatedAt: '2026-12-12T01:21:12.821Z'

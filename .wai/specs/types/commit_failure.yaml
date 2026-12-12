@@ -1,0 +1,24 @@
+kind: value-object
+id: commit_failure
+name: CommitFailure
+description: >-
+  The failure a staged-tree commit raises when a move fails: the original move failure as its cause,
+  and, as data rather than message text, every path the best-effort undo could not restore or
+  remove, so a caller can decide which of them still exist after its own cleanup.
+fields:
+  - name: cause
+    type: any
+    description: The original move failure, raised unchanged as the cause
+    optional: false
+  - name: leftovers
+    type: list<string>
+    description: >-
+      Absolute paths the undo left: each root left in .wai-backups/<ts>/ (its path there), each
+      committed root it could not remove, each folder it created and could not remove; empty when
+      the destination is as it was
+    optional: false
+methods: []
+componentClass: tree_archive_adapter
+sourcePath: src/core/commit-failure.ts
+createdAt: '2026-12-12T02:24:19.015Z'
+updatedAt: '2026-12-12T11:59:14.207Z'

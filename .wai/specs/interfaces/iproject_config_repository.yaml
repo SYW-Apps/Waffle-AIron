@@ -211,6 +211,12 @@ methods:
     guarantees:
       - idempotent
     effect: write
+  - name: recordClone
+    description: >-
+      Make the bound configuration a clone's own: its id, clonedFrom, design depth, emptied debt
+      register and relocated sources, in one write (forwarded to the registry).
+    signatureFrom: project_config_registry.recordClone
+    effect: write
 status: complete
 createdAt: '2026-09-13T11:09:45.386Z'
-updatedAt: '2026-11-14T16:09:54.351Z'
+updatedAt: '2026-12-12T01:13:45.186Z'

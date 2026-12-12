@@ -51,8 +51,10 @@ methods:
       core portal. The CLI does NOT set the executable-entry guard: a developer extracting an
       archive from an instance they chose to trust is the trusted-filesystem tier, the same tier
       `wairon packs add` installs code packs through.
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -796,6 +798,11 @@ methods:
       Forward to spec_tree_portal.loadComponentSpecs: every component of the bound tree, for
       doctor's group-placement repair of components
     signatureFrom: spec_tree_portal.loadComponentSpecs
+  - name: cloneProject
+    description: >-
+      Clone the local project's design into a new project in another folder, or under dryRun answer
+      the plan alone. Forwarded to the core portal.
+    signatureFrom: spec_maintenance_portal.cloneProject
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:18.647Z'
+updatedAt: '2026-12-12T02:28:39.058Z'

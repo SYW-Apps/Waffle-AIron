@@ -657,6 +657,22 @@ methods:
     description: >-
       The entry with this id in the catalogue of the spec's project (catalogueOf), matched exactly;
       none when that catalogue holds no such entry. Pure over what was read.
+  - name: depthUnjudged
+    signature: 'depthUnjudged(code: string, specId: string): design_depth?'
+    params:
+      - name: code
+        type: string
+        description: The issue code
+      - name: specId
+        type: string
+        description: The spec the allow sits on
+    returns: design_depth?
+    description: >-
+      The design depth this code needs, when the effective design depth of the spec's subsystem is
+      shallower and the depth gate therefore skips the code there (UNUSED_METHOD and
+      UNUSED_COMPONENT need implementations); none when the code is judged at that depth. The
+      lint-allows audit reads it to tell an allow the depth does not judge from a stale one
+    sourcePath: src/core/rules/depth-gate.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-08T17:52:51.342Z'
+updatedAt: '2026-12-12T14:01:41.521Z'

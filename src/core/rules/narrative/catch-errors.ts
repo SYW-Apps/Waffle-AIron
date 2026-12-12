@@ -62,6 +62,7 @@ export const catchErrorsRule: SddRule = {
     {
       code: 'CATCH_ERROR_UNDECLARED',
       defaultSeverity: 'warning',
+      judgedFromNarratives: true,
       summary: 'A catch names an error none of the guarded calls can raise: each guarded call declares a closed result error (an enum, or a kinded value-object), and the label is none of them, nor panic or any',
     },
   ],

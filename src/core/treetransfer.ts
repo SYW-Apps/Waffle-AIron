@@ -11,6 +11,7 @@ import type {
 import { aiPathsAt } from '../config/paths.js';
 import { pathExists, listFilesRecursive } from '../utils/fs.js';
 import type { ChainedRootSkipReason } from './specs.js';
+import { CommitFailure } from './commit-failure.js';
 
 // ---------------------------------------------------------------------------
 // Tree Archive Adapter (tree_archive_adapter_impl) — src/core/treetransfer.ts
@@ -28,7 +29,7 @@ import type { ChainedRootSkipReason } from './specs.js';
 
 /** Import policy, chosen by the calling surface — nothing here defaults permissively. */
 export interface TreeImportOptions {
-  /** Replace a spec tree already present at the destination (backed up first). Absent = REFUSE. */
+  /** Replace authored design at the destination of any root the archive restores (each backed up first). Absent = REFUSE. */
   replaceExisting?: boolean;
   /** Apply the portable-path guard — set by every surface accepting an archive over the wire. */
   refuseExecutableEntries?: boolean;
@@ -56,12 +57,14 @@ export interface TreeExportResult {
   archive: Uint8Array;
   suggestedFileName: string;
   projectName: string;
-  /** Project-relative roots packed — '.' plus every chained subproject. */
+  /** Every packed root's project-relative directory, '.' first, contained parts included. */
   roots: string[];
   fileCount: number;
   stateId?: string;
   /** Mounts left out of the archive — always [] unless allowPartial let a partial export through. */
   skipped: SkippedTreeMount[];
+  /** The packed roots that are contained parts; absent when the tree has none. */
+  parts?: string[];
 }
 
 /** What an import actually did, including where a replaced tree was backed up. */
@@ -75,6 +78,10 @@ export interface TreeImportResult {
   stateId?: string;
   /** The roots whose approval record was left out (dropApprovals); absent when none was. */
   approvalsDropped?: string[];
+  /** The restored roots that are contained parts; absent when the archive carried none. */
+  parts?: string[];
+  /** The staging directory a successful commit could not remove; absent when it was removed. */
+  stagingLeftBehind?: string;
 }
 
 /** Directory names the transfer machinery owns inside a project root. */
@@ -167,54 +174,74 @@ export function createStagingDir(destDir: string): string {
 }
 
 /**
- * Swap a fully extracted staging tree into place: move any existing spec dir
- * aside into one timestamped backup (when asked), then move the staged one into
- * position. Returns the backup directory path, or '' when nothing was replaced.
+ * Swap a fully extracted staging tree into place, all or nothing within the
+ * process. Only roots the staged copy holds a .wai for take part; any other is
+ * skipped and its destination left as it is. Every taking-part root whose
+ * destination holds a tree has it set aside into one
+ * timestamped backup inside the destination (.wai-backups/<ts>/), then each
+ * staged root's .wai is moved into position. A failed move undoes what was done
+ * (undoMoves) and raises a CommitFailure carrying the original failure and
+ * every path the undo could not restore. Returns the backup directory path, or
+ * '' when nothing was set aside.
  */
-export function commitStagedTree(
-  stagingDir: string,
-  destDir: string,
-  roots: string[],
-  backupExisting: boolean,
-): string {
-  // Step 1: derive the timestamped backup directory path; nothing has moved yet.
+export function commitStagedTree(stagingDir: string, destDir: string, roots: string[]): string {
+  // Step 1: derive the backup path; start the three records. Nothing has moved yet.
   const root = path.resolve(destDir);
   const backupDir = path.join(root, BACKUP_DIR, timestampSlug());
-  let backedUp = false;
-
-  // Step 2: swap each root into place.
-  for (const rootRel of roots) {
-    const relative = rootRel === '.' ? '' : rootRel;
-    const stagedSpecDir = path.join(stagingDir, relative, '.wai');
-    if (!files.exists(stagedSpecDir)) continue; // nothing staged for this root
-    const liveSpecDir = liveSpecDirFor(path.join(root, relative));
-
-    // Step 3: does this root hold an existing spec dir the caller asked to preserve?
-    if (backupExisting && liveSpecDir && files.exists(liveSpecDir)) {
-      // Step 4: move it into the backup directory under this root's relative
-      // path, so one backup holds the whole previous tree in its original shape.
-      const backupTarget = path.join(backupDir, relative, path.basename(liveSpecDir));
-      files.ensureDir(path.dirname(backupTarget));
-      files.rename(liveSpecDir, backupTarget);
-      backedUp = true;
-    } else if (liveSpecDir && files.exists(liveSpecDir)) {
-      files.remove(liveSpecDir);
-    }
-
-    // Step 5 (swapEnd): move the staged root's .wai into position.
-    const target = path.join(root, relative, '.wai');
-    files.ensureDir(path.dirname(target));
-    if (files.exists(target)) files.remove(target);
-    files.rename(stagedSpecDir, target);
+  const setAside: string[] = [];
+  const committed: string[] = [];
+  const created: string[] = [];
+  // Step 2: every move below is undone if a later one fails.
+  // Only a root the staged copy holds a .wai for takes part: one the archive
+  // lists without (its .wai held only machine-local or derived files) has
+  // nothing to commit, and its destination is left as it is.
+  const taking = stagedRootsOf(stagingDir, roots);
+  try {
+    // Steps 3-6: first set aside every existing tree, decided per root.
+    for (const rootRel of taking) setAsideRoot(root, backupDir, rootRel, created, setAside);
+    // Steps 7-9: then move each staged root into place.
+    for (const rootRel of taking) moveStagedRoot(stagingDir, root, rootRel, created, committed);
+    // Step 10: every root is in place.
+  } catch (cause) {
+    // Step 12 (rollback): undo what was done, best effort, never raising.
+    const leftovers = undoMoves(root, backupDir, committed, setAside, created);
+    // Step 13: raise the CommitFailure — the original failure as its cause.
+    throw new CommitFailure(cause, leftovers);
   }
+  // Step 11: the backup directory path, or '' when nothing was set aside.
+  return setAside.length > 0 ? backupDir : '';
+}
 
-  // Step 6: was anything moved aside?
-  if (backedUp) {
-    // Step 7: return the backup directory path.
-    return backupDir;
+/** The roots, in order, whose staged copy holds a .wai: the ones a commit moves in. */
+function stagedRootsOf(stagingDir: string, roots: string[]): string[] {
+  return roots.filter((rootRel) => files.exists(path.join(stagingDir, relativeOf(rootRel), '.wai')));
+}
+
+/** Steps 4-6 for one root: move its existing tree (.wai or a legacy .wairon) into the backup. */
+function setAsideRoot(root: string, backupDir: string, rootRel: string, created: string[], setAside: string[]): void {
+  const rootDir = path.join(root, relativeOf(rootRel));
+  for (const name of SPEC_DIR_NAMES) {
+    const live = path.join(rootDir, name);
+    // Step 4: does this root's destination hold a tree?
+    if (!files.exists(live)) continue;
+    // Step 5: make the backup folder for this root's relative path, recording what it creates.
+    const backupRootDir = path.join(backupDir, relativeOf(rootRel));
+    ensureDirRecording(backupRootDir, created);
+    // Step 6: move the existing tree into the backup, in its original shape.
+    files.rename(live, path.join(backupRootDir, name));
+    if (!setAside.includes(rootRel)) setAside.push(rootRel);
   }
-  // Step 8: return an empty string — the destination held no previous tree.
-  return '';
+}
+
+/** Steps 8-9 for one root: make the target's parent and move the staged .wai into position. */
+function moveStagedRoot(stagingDir: string, root: string, rootRel: string, created: string[], committed: string[]): void {
+  const staged = path.join(stagingDir, relativeOf(rootRel), '.wai');
+  const target = path.join(root, relativeOf(rootRel), '.wai');
+  // Step 8: make sure the target's parent exists, recording only the folders created here.
+  ensureDirRecording(path.dirname(target), created);
+  // Step 9: move the staged root into position and record it as committed.
+  files.rename(staged, target);
+  committed.push(rootRel);
 }
 
 /**
@@ -226,34 +253,158 @@ export function commitStagedTree(
 export function dropStagedApprovals(stagingDir: string, roots: string[]): string[] {
   const dropped: string[] = [];
   for (const rootRel of roots) {
-    const record = path.join(stagingDir, rootRel === '.' ? '' : rootRel, '.wai', 'lock.json');
+    const record = path.join(stagingDir, relativeOf(rootRel), '.wai', 'lock.json');
+    // Step 1: does the staged root hold a lock.json?
     if (!files.exists(record)) continue;
+    // Step 2: remove it and collect the root.
     files.removeFileIfPresent(record);
     dropped.push(rootRel);
   }
+  // Step 3: the roots whose approval record was removed.
   return dropped;
 }
 
-/** Remove a staging directory and everything under it (best effort). */
-export function discardStagingDir(stagingDir: string): void {
-  // Step 1: remove it, swallowing any failure — tidying must never fail an
-  // import that already succeeded.
+/**
+ * Remove the build inputs a non-contained part kept for itself from its staged
+ * copy: its .wai/inputs.lock.yaml (the pinned parent) and its .wai/externals/
+ * folder (the parent excerpt). Answers whether anything was removed.
+ */
+export function dropStagedPartInputs(stagingDir: string, relativePath: string): boolean {
+  // Step 1: resolve relativePath inside the staging directory; refuse an escape.
+  const partWai = path.join(resolveInside(stagingDir, relativePath), '.wai');
+  const inputsLock = path.join(partWai, 'inputs.lock.yaml');
+  const externals = path.join(partWai, 'externals');
+  const had = pathExists(inputsLock) || pathExists(externals);
+  // Step 2: remove the part's inputs.lock.yaml when present.
+  files.removeFileIfPresent(inputsLock);
+  // Step 3: remove the part's externals/ folder when present.
+  files.remove(externals);
+  // Step 4: whether either was removed.
+  return had;
+}
+
+/** Remove a staging directory and everything under it; never throws. Answers whether it is gone. */
+export function discardStagingDir(stagingDir: string): boolean {
   try {
+    // Step 1: remove it and everything under it.
     files.remove(stagingDir);
   } catch {
-    /* best-effort cleanup */
+    // Step 3 (left): not removed — the caller names it.
+    return false;
   }
+  // Step 2: removed.
+  return true;
+}
+
+/**
+ * Remove the folders a failed operation created, deepest first, each only when
+ * empty; never raises. Answers the folders it could not remove.
+ */
+export function removeCreatedFolders(folders: string[]): string[] {
+  const left: string[] = [];
+  // Step 1: for each folder, deepest first.
+  for (const folder of deepestFirst(folders)) {
+    try {
+      // Step 2: remove it only when empty.
+      files.removeEmptyDir(folder);
+      // Step 3: removed — go on with the next.
+    } catch {
+      // Step 4 (unremoved): note it and go on.
+      left.push(folder);
+    }
+  }
+  // Step 5: the folders that could not be removed.
+  return left;
+}
+
+/**
+ * Undo a failed commit's moves, every action best effort and never raising:
+ * remove each committed root's .wai, move each set-aside tree back, then remove
+ * the folders the commit created. Answers what could not be undone.
+ */
+export function undoMoves(
+  destDir: string,
+  backupDir: string,
+  committedRoots: string[],
+  setAsideRoots: string[],
+  createdFolders: string[],
+): string[] {
+  const left: string[] = [];
+  // Steps 1-4: for each root moved into place, newest first, remove it.
+  for (const rootRel of [...committedRoots].reverse()) {
+    const placed = path.join(destDir, relativeOf(rootRel), '.wai');
+    try {
+      files.remove(placed);
+    } catch {
+      left.push(placed); // Step 4 (notRemoved)
+    }
+  }
+  // Steps 5-8: for each root set aside, move its tree back from the backup.
+  for (const rootRel of setAsideRoots) left.push(...moveBack(destDir, backupDir, rootRel));
+  // Step 9: remove the folders the commit created, deepest first, when empty.
+  left.push(...removeCreatedFolders(createdFolders));
+  // Step 10: everything not undone.
+  return left;
+}
+
+/** Steps 6-8 for one set-aside root: move each tree it set aside back; answer the paths left in the backup. */
+function moveBack(destDir: string, backupDir: string, rootRel: string): string[] {
+  const left: string[] = [];
+  for (const name of SPEC_DIR_NAMES) {
+    const kept = path.join(backupDir, relativeOf(rootRel), name);
+    if (!files.exists(kept)) continue;
+    try {
+      files.rename(kept, path.join(destDir, relativeOf(rootRel), name));
+    } catch {
+      left.push(kept); // Step 8 (leftInBackup)
+    }
+  }
+  return left;
 }
 
 // --- helpers ---------------------------------------------------------------
 
+/** The spec directory names a root can carry: `.wai`, or a legacy `.wairon` set aside by its own name. */
+const SPEC_DIR_NAMES = ['.wai', '.wairon'];
+
+/** A root's relative path as a join segment: '' for the top root. */
+function relativeOf(rootRel: string): string {
+  return rootRel === '.' ? '' : rootRel;
+}
+
+/** `relativePath` resolved inside `dir`; throws on an absolute path or one that escapes it. */
+function resolveInside(dir: string, relativePath: string): string {
+  const base = path.resolve(dir);
+  const target = path.resolve(base, relativePath);
+  const rel = path.relative(base, target);
+  if (path.isAbsolute(relativePath) || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`refused: "${relativePath}" escapes the staging directory`);
+  }
+  return target;
+}
+
 /**
- * The spec directory a root actually carries today: `.wai`. (A `.wairon` folder
- * of wairon 5 is the upgrade's to move, never an import's to find.)
+ * Make a folder and its missing ancestors, recording each folder created here
+ * in creation order: every missing ancestor is checked before it is created,
+ * so only folders this call created are recorded.
  */
-function liveSpecDirFor(rootDir: string): string | null {
-  const modern = path.join(rootDir, '.wai');
-  return files.exists(modern) ? modern : null;
+function ensureDirRecording(dir: string, created: string[]): void {
+  const missing: string[] = [];
+  let cursor = path.resolve(dir);
+  while (!files.exists(cursor)) {
+    missing.unshift(cursor);
+    const up = path.dirname(cursor);
+    if (up === cursor) break;
+    cursor = up;
+  }
+  if (missing.length === 0) return;
+  files.ensureDir(dir);
+  created.push(...missing);
+}
+
+/** Folders ordered deepest first, so a parent is tried after its children. */
+function deepestFirst(folders: string[]): string[] {
+  return [...folders].sort((a, b) => b.split(/[\\/]/).length - a.split(/[\\/]/).length);
 }
 
 /** A filesystem-safe timestamp for one backup directory. */

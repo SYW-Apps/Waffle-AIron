@@ -260,6 +260,14 @@ methods:
         targetComponent: project_config_registry
         targetMethod: reviseProject
     exportedVia: projectConfigRepository
+  - name: recordClone
+    sourcePath: src/config/project-clone-config.ts
+    narrative:
+      - stepNumber: 1
+        description: Forward to the registry
+        type: call
+        targetComponent: project_config_registry
+        targetMethod: recordClone
 lint:
   allow:
     - code: FACADE_FORWARDING
@@ -282,4 +290,4 @@ lint:
           registry.create(config); })
 status: complete
 createdAt: '2026-09-13T11:19:36.287Z'
-updatedAt: '2026-12-11T12:04:40.027Z'
+updatedAt: '2026-12-12T01:13:52.398Z'

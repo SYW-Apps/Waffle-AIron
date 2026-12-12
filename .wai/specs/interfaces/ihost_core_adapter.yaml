@@ -129,9 +129,12 @@ methods:
     description: >-
       Import a .waitree archive into the bound project root under an explicit policy, backing up any
       tree it replaces. Forwarded to the core portal; the hosted caller always sets the
-      executable-entry refusal, because the archive arrived over the wire.
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+      executable-entry refusal, because the archive arrived over the wire. A failed commit comes
+      back as the CommitFailure, its cause and leftovers unchanged.
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -388,4 +391,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-03T20:11:46.235Z'
+updatedAt: '2026-12-12T02:32:45.784Z'

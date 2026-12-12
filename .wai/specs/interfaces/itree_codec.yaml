@@ -39,9 +39,13 @@ methods:
       - idempotent
   - name: selectTreeFiles
     description: >-
-      Decide which of a root's files are portable design state: keep authored spec state, drop
-      regenerable artifacts (generated/, docs/) unless includeDerived is set. The one place the
-      portability doctrine lives, so export and any future bundling can never disagree about it.
+      Decide which of a root's files are portable design state: keep authored spec state; always
+      drop machine-local state — .local/ (the per-checkout review records, approved views and the
+      dev-server announcement), the spec write lock (.spec-write.lock*) and transactions/ — which
+      belongs to one checkout and no archive carries, includeDerived or not; and drop regenerable
+      artifacts (generated/, docs/) unless includeDerived is set. The one place the portability
+      doctrine lives, so export, push and pull, hosted import and any future bundling can never
+      disagree about it.
     signature: 'selectTreeFiles(files: list<pack_file>, includeDerived: bool): list<PackFile>'
     returns: list<PackFile>
     params:
@@ -132,4 +136,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-08-12T17:19:03.131Z'
-updatedAt: '2026-10-04T10:19:43.891Z'
+updatedAt: '2026-12-12T01:47:45.266Z'

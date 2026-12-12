@@ -11,10 +11,11 @@ fields:
   - name: replaceExisting
     type: bool
     description: >-
-      Replace AUTHORED design already present at the destination (the previous tree is moved aside
-      to a backup first). Absent or false REFUSES rather than overwriting. A freshly provisioned
-      project — a project config plus an empty L0 spec and nothing else — is not authored design and
-      is imported over without this.
+      Replace AUTHORED design already present at the destination of any root the archive restores
+      (each such tree is moved aside to the backup first; nothing is deleted). Absent or false
+      REFUSES, naming the roots, rather than overwriting. A freshly provisioned project — a project
+      config plus an empty L0 spec and nothing else — is not authored design and is imported over
+      without this. A clone never sets it.
     optional: true
   - name: refuseExecutableEntries
     type: bool
@@ -30,10 +31,12 @@ fields:
     type: bool
     description: >-
       Leave every approval record (.wai/lock.json) the archive carries out of the imported tree, so
-      the design arrives unapproved — set by a surface whose caller may not approve the destination.
+      the design arrives unapproved — set by a surface whose caller may not approve the destination,
+      and by a clone, which always starts never approved. Review records never ride in an archive:
+      they are machine-local state the export's file selection leaves out.
     optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:41.472Z'
-updatedAt: '2026-10-17T14:46:49.986Z'
+updatedAt: '2026-12-12T02:02:03.509Z'

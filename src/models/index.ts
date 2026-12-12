@@ -4,6 +4,7 @@ export * from './project.js';
 export * from './registry.js';
 export * from './template.js';
 export * from './specs.js';
+export * from './spec-write.js';
 export * from './identifiers.js';
 export * from './external-systems.js';
 export * from './technology-packages.js';

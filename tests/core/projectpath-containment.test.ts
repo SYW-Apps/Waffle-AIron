@@ -185,7 +185,7 @@ describe('containment by the declaring project', () => {
 
     expect(getLoaderIssues().some((i) => i.code === 'PROJECTPATH_ESCAPE')).toBe(false);
     expect(index.subsystems.some((s) => s.id === 'billing::invoice')).toBe(true);
-    expect(inspectChainedRoots()).toEqual({ roots: ['packages/billing'], skipped: [] });
+    expect(inspectChainedRoots()).toEqual({ roots: ['packages/billing'], skipped: [], parts: [] });
   });
 });
 

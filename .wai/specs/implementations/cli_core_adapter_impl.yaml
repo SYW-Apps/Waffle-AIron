@@ -497,6 +497,13 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: loadComponentSpecs
+  - name: cloneProject
+    narrative:
+      - stepNumber: 1
+        description: Forward the clone to the core portal.
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: cloneProject
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:00:41.340Z'
+updatedAt: '2026-12-12T01:16:46.866Z'

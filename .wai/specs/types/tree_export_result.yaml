@@ -21,7 +21,7 @@ fields:
     optional: false
   - name: roots
     type: list<string>
-    description: Project-relative roots packed — '.' plus every chained subproject
+    description: Every packed root's project-relative directory, '.' first, contained parts included
     optional: false
   - name: fileCount
     type: int
@@ -37,8 +37,12 @@ fields:
       Mounts that were not packed, each { mount, projectPath, reason: escapes | missing | cyclic |
       too-deep | no-spec-tree } — empty unless allowPartial let a partial export through.
     optional: false
+  - name: parts
+    type: list<string>
+    description: The packed roots that are contained parts; absent when the tree has none
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:35.826Z'
-updatedAt: '2026-10-04T10:29:23.204Z'
+updatedAt: '2026-12-12T01:21:30.021Z'

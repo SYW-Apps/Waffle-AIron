@@ -61,8 +61,10 @@ methods:
     description: >-
       Imports a .waitree archive into a project root under an explicit import policy, backing up any
       tree it replaces
-    signature: 'importSpecTree(archive: bytes, options: tree_import_options): TreeImportResult'
-    returns: TreeImportResult
+    signature: >-
+      importSpecTree(archive: bytes, options: tree_import_options): result<TreeImportResult,
+      commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: archive
         type: bytes
@@ -386,6 +388,26 @@ methods:
       write, the retirement of the narrative `detail` dial and of the `narratives` design depth.
       Without apply nothing is written.
     signatureFrom: core_orchestrator.retireNarrativeDetail
+    effect: write
+  - name: cloneProject
+    description: >-
+      Clones the bound project's design into a new project in another folder, with its own id, no
+      lock and, unless kept, no code linkage and no allows of the codes request.codeFindingCodes
+      names (the caller passes the codes of the rules that judge code; without them no allow is
+      dropped for its code); at depth interfaces without its implementations. Answers the plan
+      applied, or under dryRun the plan alone, writing nothing in the source or the destination
+      (reading the source may fill the shared git cache, as every command does).
+    signature: 'cloneProject(destination: string, request: clone_request): clone_report'
+    returns: clone_report
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in, absolute or relative to the working directory
+      - name: request
+        type: clone_request
+        description: >-
+          The clone's id, depth, linkage choice, dryRun and the codes of the rules that judge code
+          (codeFindingCodes), whose allows go with the linkage
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-07T07:13:35.789Z'
+updatedAt: '2026-12-12T13:11:59.777Z'

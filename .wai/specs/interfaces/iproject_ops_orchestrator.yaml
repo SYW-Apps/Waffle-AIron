@@ -452,11 +452,12 @@ methods:
   - name: importProjectTree
     description: >-
       Forward to admin_orchestrator.importProjectTree (project:admin over the project upstream;
-      executable entries always refused).
+      executable entries always refused). A failed import comes back as the CommitFailure, its cause
+      and leftovers unchanged, for both entry paths to report.
     signature: >-
       importProjectTree(credential: string, project: string, archive: bytes, replaceExisting?:
-      bool): TreeImportResult
-    returns: TreeImportResult
+      bool): result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: credential
         type: string
@@ -528,4 +529,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-16T15:30:37.725Z'
-updatedAt: '2026-12-03T20:12:53.241Z'
+updatedAt: '2026-12-12T02:33:02.864Z'

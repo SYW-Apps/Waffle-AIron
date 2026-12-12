@@ -4,6 +4,7 @@ import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
+import { commitFailureContent } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
 import { WEB_SESSION_PREFIX, describeDecision } from './types.js';
 import {
@@ -228,6 +229,7 @@ const PROJECT_RECORD_TOOLS = new Set<string>([
 interface McpToolResult {
   content: { type: 'text'; text: string }[];
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 }
 
 /** The fields the data plane reads off a JSON-RPC request to route a `tools/call`. */
@@ -257,10 +259,15 @@ function jsonRpcRequest(body: unknown): JsonRpcRequest | undefined {
  *  (UnauthenticatedError / ForbiddenError / not-found all read clearly) — never a
  *  stack trace. */
 function toolErrorResult(err: unknown): McpToolResult {
-  return {
+  const result: McpToolResult = {
     content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
     isError: true,
   };
+  // A failed import's CommitFailure carries its cause and leftovers as data
+  // beside the text, so a client reads them without parsing the message.
+  const commitFailure = commitFailureContent(err);
+  if (commitFailure) result.structuredContent = commitFailure;
+  return result;
 }
 
 // ── Granular data-plane permission gate (step 25–27 of handleRequest) ────────

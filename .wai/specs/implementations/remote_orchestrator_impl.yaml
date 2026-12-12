@@ -44,20 +44,36 @@ methods:
         label: send
         description: >-
           Import the archive into the hosted project. The hosted side enforces project:admin,
-          refuses executable content, and backs up whatever it replaces.
+          refuses executable content, and backs up whatever it replaces. A failed import comes back
+          as the instance's CommitFailure, caught here
         type: call
         targetComponent: cli_remote_adapter
         targetMethod: importRemoteTree
+        catches:
+          - error: CommitFailure
+            step: 9
       - stepNumber: 7
         description: >-
           Assemble the outcome: direction push, the instance and project addressed, what moved,
-          whether the project was created, the hosted backup path, and the roots whose approval
-          record the instance left out (the caller may not approve there).
+          whether the project was created, the hosted backup path, the roots whose approval record
+          the instance left out (the caller may not approve there), and the hosted import's staging
+          directory when it could not remove it (stagingLeftBehind, project-relative), which the
+          command prints.
         type: local
       - stepNumber: 8
         description: Return what the migration moved.
         type: return
         outcome: pushed
+      - stepNumber: 9
+        label: pushFailed
+        description: >-
+          Print the failure's cause and each path of its leftovers list (on the instance), as pull
+          and clone do
+        type: local
+      - stepNumber: 10
+        description: Re-raise the CommitFailure unchanged
+        type: throw
+        error: the CommitFailure
   - name: pullTree
     narrative:
       - stepNumber: 1
@@ -81,19 +97,36 @@ methods:
         description: >-
           Import it into the local root under the caller's policy: an authored local tree is never
           replaced without replaceExisting, and whatever is replaced is backed up. The
-          executable-entry guard is deliberately NOT set — this is the trusted-filesystem tier.
+          executable-entry guard is deliberately NOT set — this is the trusted-filesystem tier. A
+          failed import raises the CommitFailure; the pull reports its cause and prints its
+          leftovers list (each path the commit could not undo, a staging directory not removed), as
+          runClone does, before it fails
         type: call
         targetComponent: cli_core_adapter
         targetMethod: importSpecTree
+        catches:
+          - error: CommitFailure
+            step: 7
       - stepNumber: 5
         description: >-
-          Assemble the outcome: direction pull, the instance and project addressed, what moved, and
-          the local backup path.
+          Assemble the outcome: direction pull, the instance and project addressed, what moved, the
+          local backup path, and the staging directory when the import could not remove it (the
+          import result's stagingLeftBehind), which the command prints.
         type: local
       - stepNumber: 6
         description: Return what the migration moved.
         type: return
         outcome: pulled
+      - stepNumber: 7
+        label: pullFailed
+        description: >-
+          Print the failure's cause and each path of its leftovers list, so the operator sees what
+          the failed pull left in the local root
+        type: local
+      - stepNumber: 8
+        description: Re-raise the CommitFailure unchanged
+        type: throw
+        error: the CommitFailure
   - name: resolveTarget
     narrative:
       - stepNumber: 1
@@ -293,4 +326,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-03T20:13:56.642Z'
+updatedAt: '2026-12-12T14:16:40.709Z'

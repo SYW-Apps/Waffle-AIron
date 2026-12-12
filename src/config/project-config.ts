@@ -44,6 +44,7 @@ import {
 } from '../models/project.js';
 import { identifierProblem } from '../models/identifiers.js';
 import { ownGet } from '../utils/own.js';
+import { cloneRegistryOver, cloneRepositoryOver, type CloneRepository } from './project-clone-config.js';
 
 // ---------------------------------------------------------------------------
 // Project configuration Repository (sdd_core project_config_repository)
@@ -67,8 +68,8 @@ import { ownGet } from '../utils/own.js';
 /** One `extensions.packs` entry: a legacy path reference, or a by-name selection. */
 type PackEntry = string | PackSelection;
 
-/** The facade — iproject_config_repository. */
-export interface ProjectConfigRepository {
+/** The facade — iproject_config_repository (recordClone is declared beside its realization). */
+export interface ProjectConfigRepository extends CloneRepository {
   load(): ProjectConfig | null;
   exists(): boolean;
   declaresGlobalPacks(): boolean;
@@ -168,7 +169,7 @@ export function projectConfigFsAdapterAt(rootDir: string): ProjectConfigFsAdapte
 // ── project_config_store ────────────────────────────────────────────────────
 
 /** iproject_config_store. */
-interface ProjectConfigStore {
+export interface ProjectConfigStore {
   read(): ProjectConfig | null;
   write(config: ProjectConfig): void;
   exists(): boolean;
@@ -782,12 +783,19 @@ function asReadable(document: ProjectConfigDocument | null): ProjectConfigDocume
  * a part's, or one that does not read, is written whole.
  */
 function withoutCarriedDefaults(config: ProjectConfig, onDisk: ProjectConfigDocument | null): ProjectConfig {
-  // A part's document reads with stand-in name and timestamps; a write that makes
-  // it a project (promote) states them, so nothing it holds is a default.
-  if (!isPlainObject(onDisk) || onDisk.partOf !== undefined) return config;
+  // A part's document reads with stand-in name and timestamps, and a write that
+  // keeps it a part is its schema version and partOf alone. A write that takes
+  // its partOf away (a promote, or a part a clone carries in as contained) leaves
+  // what reading it filled in unstated as any other write does: a contained
+  // part stating the schema defaults (rules, targets) would read as declaring
+  // project fields.
+  if (!isPlainObject(onDisk)) return config;
   const read = ProjectConfigSchema.safeParse(asReadable(onDisk));
   if (!read.success) return config;
-  return withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
+  const stated = withoutDefaultsAt(config as Record<string, unknown>, onDisk, read.data) as ProjectConfig;
+  // The stand-ins a part's document reads with are stated once it is no part: it must still read.
+  if (onDisk.partOf === undefined) return stated;
+  return { ...stated, name: config.name, createdAt: config.createdAt, updatedAt: config.updatedAt };
 }
 
 /** One object level of withoutCarriedDefaults: `stated` is the document's level, `read` what it reads as. */
@@ -1308,8 +1316,11 @@ function registryOver(store: ProjectConfigStore, root: string): ProjectConfigReg
   // A save never writes a defaulted id: an id is set only by a deliberate writer
   // (init, provisioning, doctor), which knows what the project should answer to.
   const save = (config: ProjectConfig): void => store.write(config);
+  // The clone's one write lives in its own module (src/config/project-clone-config.ts).
+  const cloneRegistry = cloneRegistryOver(store, root);
 
   return {
+    recordClone(change) { return cloneRegistry.recordClone(change); },
     create(config) {
       if (store.exists()) {
         throw new WaironError(`A project configuration already exists at ${root}; creating one never overwrites it.`);
@@ -1791,6 +1802,7 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
   const store = storeOver(adapter, root);
   const index = indexOver(store, root);
   const registry = registryOver(store, root);
+  const cloneRepository = cloneRepositoryOver(registry);
   return {
     load() { return index.load(); },
     exists() { return index.exists(); },
@@ -1823,6 +1835,7 @@ export function projectConfigRepositoryOver(adapter: ProjectConfigFsAdapter, roo
     renameAlias(from, to) { return registry.renameAlias(from, to); },
     repointExternal(alias, project, source) { return registry.repointExternal(alias, project, source); },
     removeExternal(alias) { return registry.removeExternal(alias); },
+    recordClone(change) { return cloneRepository.recordClone(change); },
   };
 }
 
@@ -1874,4 +1887,5 @@ export const projectConfigRepository: ProjectConfigRepository = {
   renameAlias(from, to) { return bound().renameAlias(from, to); },
   repointExternal(alias, project, source) { return bound().repointExternal(alias, project, source); },
   removeExternal(alias) { return bound().removeExternal(alias); },
+  recordClone(change) { return bound().recordClone(change); },
 };

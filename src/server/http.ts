@@ -27,7 +27,7 @@ import { adminTokenProblem, PLACEHOLDER_ADMIN_TOKEN, MIN_ADMIN_TOKEN_LENGTH } fr
 import * as policyPortal from './policy-portal.js';
 import * as landscapePortal from './landscape-portal.js';
 import * as operationsPortal from './operations-portal.js';
-import { AdminAuthError, LockValidationError, UnauthenticatedError, ForbiddenError } from './errors.js';
+import { AdminAuthError, LockValidationError, UnauthenticatedError, ForbiddenError, commitFailureContent } from './errors.js';
 import * as instanceUpgrade from './upgrade.js';
 import type { ApprovalDecision, DisplayRole, HostConfig, HostExposurePolicy } from './types.js';
 
@@ -664,6 +664,10 @@ export async function routeAdmin(cfg: HostConfig, req: IncomingMessage, res: Ser
     // requested, an input moved while it ran, or a required member is not
     // approved) is a conflict with the tree's state, not a malformed request.
     if (err instanceof Error && err.name === 'LockRefusedError') return sendJson(res, 409, { error: err.message });
+    // A tree import whose commit failed (and was undone) answers its cause and
+    // leftovers as data: { code: COMMIT_FAILED, cause, leftovers }.
+    const commitFailure = commitFailureContent(err);
+    if (commitFailure) return sendJson(res, 500, commitFailure);
     sendJson(res, 400, { error: errorText(err) });
   }
 }

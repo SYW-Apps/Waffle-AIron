@@ -226,9 +226,11 @@ methods:
     intent: >-
       Walks the members exactly as the scan recurses — each path resolved against its declaring
       project and contained by that project's root, lexically and through links, declared under
-      `members` — collecting the followable roots in walk order and every refused member (escapes,
-      missing, cyclic, too-deep) with its key, alias, form, declared path and reason;
-      listChainedRoots returns the roots half.
+      `members` — collecting the followable roots in walk order, the contained parts (a contained
+      member whose folder holds no project content, listed with its project-relative folder when
+      that folder holds a .wai; a part is never walked into, since a part declares no members), and
+      every refused member (escapes, missing, cyclic, too-deep) with its key, alias, form, declared
+      path and reason; listChainedRoots returns the roots half.
   - name: loadTypeSpec
     narrative:
       - stepNumber: 1
@@ -749,4 +751,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-08T20:58:56.819Z'
+updatedAt: '2026-12-12T01:21:54.042Z'

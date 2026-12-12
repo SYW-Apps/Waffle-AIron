@@ -178,9 +178,13 @@ methods:
       allowed code (recodedFrom) fires at the allow's site, the finding says to retarget the allow
       to that code, keeping its reason, and that `wairon doctor --fix` retargets it — only declared
       transitions are paired, never two codes that merely fire at one site. An allow whose code
-      could not be judged at its site, because a code its catalogue entry names in unjudgedBy fires
-      there (a type position that does not parse cannot be judged neutral), is UNJUDGED_LINT_ALLOW,
-      a notice: keep it until that finding is fixed, never remove it. A component's allow of
+      could not be judged at its site is UNJUDGED_LINT_ALLOW, a notice: keep it until the code is
+      judged there again, never remove it. A code is not judged at a site when a code its catalogue
+      entry names in unjudgedBy fires there (a type position that does not parse cannot be judged
+      neutral), when the depth gate skips it at the spec's effective design depth (UNUSED_METHOD
+      needs implementations), or when it is judged only from narratives (judgedFromNarratives) and
+      the spec's component has no implementation with narrative steps — so a design cut back to its
+      contracts keeps its decisions for when it is taken deeper again. A component's allow of
       UNUSED_METHOD is one left behind when wairon 6.0.0 moved that code onto the contract, at the
       method: its finding says to move it to the contract, naming the contracts and the methods that
       fire there, and that `wairon doctor --fix` moves it — never to remove it, since its reason is
@@ -227,8 +231,9 @@ methods:
       - code: UNJUDGED_LINT_ALLOW
         severity: notice
         summary: >-
-          lint.allow names a code that could not be judged at its site this run, because a finding
-          that blocks it fires there: keep the allow until that finding is fixed
+          lint.allow names a code that could not be judged at its site this run — a finding that
+          blocks it fires there, the design depth in force skips it, or it is judged from narratives
+          the component does not have: keep the allow until the code is judged there again
       - code: LINT_ALLOW_CONDITION_INVALID
         severity: warning
         summary: >-
@@ -1105,4 +1110,4 @@ methods:
           `when` names no kind of it or stands on a type with no discriminator
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-08T17:53:37.394Z'
+updatedAt: '2026-12-12T14:00:47.492Z'

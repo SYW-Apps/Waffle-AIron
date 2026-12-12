@@ -1041,6 +1041,29 @@ methods:
       - name: options
         type: ApprovalOptions
         description: The flags; none shows the settings
+  - name: runClone
+    description: >-
+      `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--keep-linkage]
+      [--report]` — the human's command, run from the source project: make a new project at
+      destination from this project's design, with its own id and no lock, at the chosen depth,
+      without code linkage and without its allows of code findings unless --keep-linkage; contained
+      project members stay where they are (the clone references them) and every part comes along as
+      a contained part. With --report it prints the plan (what would be dropped, rewritten,
+      relocated, left out and copied in) and writes nothing in the source or the destination,
+      refusing exactly what a real clone refuses. Otherwise it validates the new project and prints
+      what was dropped, what was rewritten and the clone's findings as its to-do list; the findings
+      never fail the command, which exits 0 once the clone is made. A refusal (no project here, a
+      destination holding authored design, an id outside the grammar or the source's own, a part
+      that cannot be copied, an unknown depth) writes nothing in the source or the destination and
+      exits 1. Reading the source, as every command does, may fill the shared git cache.
+    signature: 'runClone(destination: string, options: clone_command_options): async void'
+    returns: async void
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in
+      - name: options
+        type: clone_command_options
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T17:46:00.585Z'
+updatedAt: '2026-12-12T13:14:44.855Z'

@@ -252,18 +252,31 @@ methods:
         onFalseStep: 19
       - stepNumber: 14
         description: >-
-          Branch: could this code not be judged at the allow's site? A finding that blocks it fires
-          there — a type position that does not parse cannot be judged neutral — so the allow is
+          Branch: could this code not be judged at the allow's site? Either a finding that blocks it
+          fires there — a type position that does not parse cannot be judged neutral — or the design
+          holds nothing it is judged from there: the depth gate skips the code at the spec's
+          effective design depth, or the code is judged only from narratives
+          (RuleCode.judgedFromNarratives) and the allow sits on a component, a contract or an
+          implementation whose component (the spec itself, a contract's component, an
+          implementation's contract's component) has no implementation with narrative steps
+          (ctx.interfacesByComponent, ctx.implementationsByContract). An allow on any other spec (a
+          subsystem, a type, the L0) is never unjudged for want of narratives. The allow is then
           unjudged, not unused
         type: branch
-        condition: some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId
+        condition: >-
+          some code in a.code's unjudgedBy (RuleCode.unjudgedBy) fired at a.at on a.specId; or
+          ctx.depthUnjudged(a.code, a.specId) names a depth; or a.code is judgedFromNarratives,
+          a.specId is a component, contract or implementation, and no implementation of its
+          component has narrative steps
         onFalseStep: 17
       - stepNumber: 15
         description: >-
-          Report UNJUDGED_LINT_ALLOW (notice) naming the spec, the allowed code, the site, and the
-          finding that keeps it from being judged there, the instruction first: keep the allow until
-          that finding is fixed, when the allowed code is judged again — never that it can be
-          removed — and its stated reason last, cut to its first 80 characters.
+          Report UNJUDGED_LINT_ALLOW (notice) naming the spec, the allowed code, the site, and what
+          keeps it from being judged there — the blocking finding, the depth the code needs and the
+          depth in force, or that the component has no narratives — the instruction first: keep the
+          allow until that finding is fixed or the design is taken that deep again, when the allowed
+          code is judged again — never that it can be removed — and its stated reason last, cut to
+          its first 80 characters.
         type: local
       - stepNumber: 16
         description: Continue with the next lint allow.
@@ -2206,4 +2219,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-08T20:59:05.971Z'
+updatedAt: '2026-12-12T14:05:14.867Z'

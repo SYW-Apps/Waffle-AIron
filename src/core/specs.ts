@@ -32,7 +32,7 @@ import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord }
 // published here so the approval portal forwards to this component, never the store.
 export { readLockRecord };
 import { readYamlFile } from '../utils/yaml.js';
-import { inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
+import { forgetSpecDocuments, inspectLock as inspectLockFile, listSpecFiles, lockTree as lockTreeFile, readSpecFile, specFileIdentity, statIdentity, removeSpecFile, unlockTree as unlockTreeFile, writeSpecFile, type TreeLockState } from './spec-files.js';
 // git_source_adapter: a git part is read from the content-addressed fetch cache at its pinned commit (stage 8).
 import * as gitSource from './adapters/git-source.js';
 import * as crypto from 'crypto';
@@ -83,6 +83,8 @@ import {
   isTypeVocabulary,
   nameKey,
   typeMatchesRef,
+  qualifiedTypeId,
+  refTail,
   methodTypeRefs,
   methodGenericParameters,
   interfaceGenericParameters,
@@ -105,7 +107,9 @@ import {
   type ProjectRelations,
   v5FormsIn,
   type V5FormHolder,
+  type SpecRef,
 } from '../models/index.js';
+import type { SpecWrite } from '../models/spec-write.js';
 import type { ValidationIssue } from './validation.js';
 import { resolveNarrativeLabels } from './narrative-labels.js';
 import {
@@ -326,6 +330,21 @@ export class SubsystemWriteDenied extends WaironError {
   constructor(message: string) {
     super(message);
     this.name = 'SubsystemWriteDenied';
+  }
+}
+
+/**
+ * Thrown by an in-place rewrite (spec_registry.rewriteInPlace) before anything
+ * changes, naming each spec it cannot take: a write that save would place in
+ * another file or follow with a move of a folder (a new spec, another id,
+ * another group, a component whose subsystem or `owns` changes), a delete of
+ * the L0, or a spec the call names twice. Such a write goes through save, one
+ * at a time.
+ */
+export class RewriteNotInPlace extends WaironError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RewriteNotInPlace';
   }
 }
 
@@ -778,6 +797,12 @@ export interface ChainedRootsInspection {
   roots: string[];
   /** Members that cannot be followed: the member's key, its alias and form (always `members`), its path as declared, and why. */
   skipped: { mount: string; alias: string; form: 'members'; projectPath: string; reason: ChainedRootSkipReason }[];
+  /**
+   * Project-relative POSIX folders of every contained part in walk order: a
+   * contained member holding no project content whose folder holds a .wai.
+   * Apart from roots, because a part is not a project root.
+   */
+  parts: string[];
 }
 
 /**
@@ -790,7 +815,7 @@ export interface ChainedRootsInspection {
  */
 export function inspectChainedRoots(rootDir: string = getProjectRoot()): ChainedRootsInspection {
   const root = path.resolve(rootDir);
-  const inspection: ChainedRootsInspection = { roots: [], skipped: [] };
+  const inspection: ChainedRootsInspection = { roots: [], skipped: [], parts: [] };
   const listed = new Set<string>();
 
   const walk = (projectDir: string, prefix: string, ancestors: ReadonlySet<string>, depth: number): void => {
@@ -814,9 +839,17 @@ export function inspectChainedRoots(rootDir: string = getProjectRoot()): Chained
         inspection.skipped.push({ mount: key, alias: member.alias, form: 'members', projectPath: member.path, reason });
         continue;
       }
-      // A part is its declaring project's own subsystems, not a root of its own (stage 8).
-      if (!projectContentAt(childDir)) continue;
       const dirKey = chainDirKey(childDir);
+      // A part is its declaring project's own subsystems, not a root of its own
+      // (stage 8): listed apart when its folder holds a .wai, never walked into
+      // (a part declares no members).
+      if (!projectContentAt(childDir)) {
+        if (!listed.has(dirKey) && ioFiles.exists(aiPathsAt(childDir).root())) {
+          listed.add(dirKey);
+          inspection.parts.push(path.relative(root, childDir).split(path.sep).join('/'));
+        }
+        continue;
+      }
       if (listed.has(dirKey)) continue;
       listed.add(dirKey);
       inspection.roots.push(path.relative(root, childDir).split(path.sep).join('/'));
@@ -2018,13 +2051,13 @@ function storedUnder(storedId: unknown, askedId: string): boolean {
   return typeof storedId !== 'string' || storedId === askedId.split('::').pop();
 }
 
-function computeSpecTreeSignature(dirs: string[], files: string[] = []): string {
+function computeSpecTreeSignature(dirs: string[], files: string[] = [], known?: ReadonlyMap<string, string>): string {
   const parts: string[] = [];
   // Each walked root's .wai/project.yaml: an edit to a root's externals re-scans.
   for (const f of files) {
     try {
       const st = ioFiles.stat(f);
-      parts.push(`${f}:${st.mtimeMs}:${st.size}`);
+      parts.push(`${f}:${statIdentity(st)}`);
     } catch {
       parts.push(`${f}:missing`);
     }
@@ -2035,9 +2068,15 @@ function computeSpecTreeSignature(dirs: string[], files: string[] = []): string 
       continue;
     }
     for (const f of listSpecFiles(dir)) {
+      // A document the scan read is signed as it stood when it was read.
+      const identity = known?.get(f);
+      if (identity !== undefined) {
+        parts.push(`${f}:${identity}`);
+        continue;
+      }
       try {
         const st = ioFiles.stat(f);
-        parts.push(`${f}:${st.mtimeMs}:${st.size}`);
+        parts.push(`${f}:${statIdentity(st)}`);
       } catch {
         parts.push(`${f}:gone`);
       }
@@ -3410,6 +3449,14 @@ export class SpecWorkspace {
   private cachedSpecDirs: string[] = [];
   private cachedSignature: string | null = null;
   private lastSignatureCheckMs = 0;
+  /**
+   * Each spec document the last scan read, with its identity as read (inode,
+   * size, mtime and ctime, as statIdentity spells them): what the cached
+   * signature signs it by. Null after a full invalidation.
+   */
+  private cachedIdentities: Map<string, string> | null = null;
+  /** The identities the running scan read. */
+  private scanIdentities = new Map<string, string>();
   private scanVisitedSpecDirs: string[] = [];
   private scanVisitedConfigFiles: string[] = [];
   private cachedConfigFiles: string[] = [];
@@ -3429,6 +3476,13 @@ export class SpecWorkspace {
   private carryIndex: Map<string, string[]> | null = null;
   /** Set while normalizeReferences writes: every reference in its canonical form, no authored text carried. */
   private carryDisabled = false;
+  /**
+   * Set while an in-place rewrite runs: the index it read before its first
+   * change is served as it is (no signature re-check, no rescan), a save's
+   * drop of the index is held back until the rewrite drops it once at its end,
+   * and no save runs its layout pass.
+   */
+  private holdingIndex = false;
   loaderIssues: ValidationIssue[] = [];
 
   constructor(rootDir: string) {
@@ -3447,6 +3501,28 @@ export class SpecWorkspace {
   }
 
   invalidate(): void {
+    this.dropIndex();
+    this.cachedIdentities = null;
+    this.cachedSignature = null;
+    this.lastSignatureCheckMs = 0;
+  }
+
+  /**
+   * After a save through this process: drop the scanned index, so the next
+   * read rescans and sees the save. The rescan verifies every document on disk
+   * again by its whole identity (a racy one by its bytes), so a file another
+   * process rewrote a moment before the save is read afresh; an unchanged one
+   * is answered from its kept parse without being read or parsed again, and a
+   * document the save wrote, moved or removed was forgotten as it was written.
+   */
+  dropIndexAfterSave(): void {
+    // An in-place rewrite drops its held index once, at its end.
+    if (this.holdingIndex) return;
+    this.dropIndex();
+    this.cachedSignature = null;
+  }
+
+  private dropIndex(): void {
     this.cachedIndex = null;
     this.cachedDepth = null;
     this.cachedSpecDirs = [];
@@ -3458,8 +3534,6 @@ export class SpecWorkspace {
     this.cachedReadables = [];
     this.cachedOwners = null;
     this.carryIndex = null;
-    this.cachedSignature = null;
-    this.lastSignatureCheckMs = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -3468,6 +3542,8 @@ export class SpecWorkspace {
 
   scanAll(options?: SpecScanOptions): SpecIndex {
     const maxDepth = options?.memberDepth ?? Infinity;
+    // An in-place rewrite holds the index it read before its first change: its own writes never trigger a rescan part way.
+    if (this.holdingIndex && this.cachedIndex && this.cachedDepth === maxDepth) return this.cachedIndex;
     if (this.cachedIndex && this.cachedDepth === maxDepth) {
       // Cache hit — but the files may have been edited externally (hand edits,
       // another process) since we scanned. Re-verify via mtime signature at
@@ -3485,6 +3561,9 @@ export class SpecWorkspace {
     this.scanVisitedSpecDirs = [];
     this.scanVisitedConfigFiles = [];
     this.scanVisitedInputFiles = [];
+    // Every scan verifies every document on disk, and the freshness window starts again.
+    const scanStartMs = Date.now();
+    this.scanIdentities = new Map();
 
     const scan = this.scanFamily(maxDepth);
     this.cachedIndex = scan.index;
@@ -3495,10 +3574,11 @@ export class SpecWorkspace {
     this.cachedOwners = null;
     this.cachedSpecDirs = this.scanVisitedSpecDirs;
     this.cachedConfigFiles = this.scanVisitedConfigFiles;
-    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles);
+    this.cachedIdentities = this.scanIdentities;
+    this.cachedSignature = computeSpecTreeSignature(this.cachedSpecDirs, this.cachedConfigFiles, this.cachedIdentities);
     this.cachedInputFiles = this.scanVisitedInputFiles;
     this.cachedInputSignature = computeSpecTreeSignature([], this.cachedInputFiles);
-    this.lastSignatureCheckMs = Date.now();
+    this.lastSignatureCheckMs = scanStartMs;
     return this.cachedIndex;
   }
 
@@ -4099,6 +4179,8 @@ export class SpecWorkspace {
       let rawComponent: string | undefined;
       try {
         const doc = readSpecFile(file);
+        const identity = specFileIdentity(file);
+        if (identity !== undefined) this.scanIdentities.set(file, identity);
         if (doc === null || typeof doc !== 'object') {
           this.loaderIssues.push({
             severity: 'error',
@@ -4208,6 +4290,21 @@ export class SpecWorkspace {
       ...index.implementations, ...index.types, ...index.groups,
     ].map((s) => nameKey(s.id.split('::').pop()!)));
     const rawTypes = index.types;
+    // The root's types by the last segment of their qualified id: a reference
+    // matches a type only when their last segments are equal, so each bare type
+    // name is compared with that one bucket, never with every type of the root.
+    const typesByTail = new Map<string, TypeSpec[]>();
+    for (const t of rawTypes) {
+      const tail = refTail(qualifiedTypeId(t));
+      if (tail === undefined) continue;
+      const bucket = typesByTail.get(tail);
+      if (bucket) bucket.push(t);
+      else typesByTail.set(tail, [t]);
+    }
+    const localTypeMatches = (ref: string): boolean => {
+      const tail = refTail(ref);
+      return tail !== undefined && (typesByTail.get(tail)?.some((t) => typeMatchesRef(t, ref)) ?? false);
+    };
     // A signatureFrom's head binds as a component only when it names one: local
     // first, then `alias::component` through phase three. Anything else is a
     // type reference (`billing.change_listener`), which stays as written.
@@ -4230,7 +4327,7 @@ export class SpecWorkspace {
       // matches, and a bare declared-call target no local spec names.
       for (const r of bareRawReferences(kind, spec)) {
         if (r.position === 'type') {
-          if (r.value.includes('.') || rawTypes.some((t) => typeMatchesRef(t, r.value))) continue;
+          if (r.value.includes('.') || localTypeMatches(r.value)) continue;
         } else if (localKeys.has(nameKey(r.value))) continue;
         raw.pendingImports.push({ kind, specKey, position: r.position, authored: r.value, raw: true });
       }
@@ -4349,13 +4446,19 @@ export class SpecWorkspace {
   }
 
   private assertHomeWritable(file: string): void {
-    const held = this.partHolding(file);
-    if (held?.part.storage !== 'git') return;
+    const held = this.readOnlyPartHolding(file);
+    if (!held) return;
     throw new PartReadOnly(
       `The spec file ${file} belongs to the part "${held.part.alias}", fetched from git (${held.source?.git ?? 'its repository'} at ${held.part.commit ?? 'its pinned commit'}): `
       + 'a git part is read-only here. Edit it in its own repository, commit it there, and take it in with `wairon member update '
       + `${held.part.alias}\`. Nothing was written.`,
     );
+  }
+
+  /** The git part (its files the fetch cache's, read-only) whose folder holds a file; null when the file is writable. */
+  private readOnlyPartHolding(file: string): { part: ScannedPart; source?: ExternalSource } | null {
+    const held = this.partHolding(file);
+    return held?.part.storage === 'git' ? held : null;
   }
 
   /**
@@ -4368,6 +4471,16 @@ export class SpecWorkspace {
    */
   private assertHomeInReach(file: string, kind: SpecDocumentKind, document: unknown): void {
     if (!getWriteReach()) return;
+    const { owners, shown } = this.homeOwners(file, kind, document);
+    assertSpecWritesPermitted(owners, `writing ${kind} spec ${shown}`);
+  }
+
+  /**
+   * The owners a write or delete at one home changes — the document written
+   * (when one is) and the document stored there — with the home's path
+   * relative to its project root (forward slashes), as a refusal names it.
+   */
+  private homeOwners(file: string, kind: SpecDocumentKind, document: unknown): { owners: SpecWriteOwner[]; shown: string } {
     const raw = this.homeRootOf(file);
     const owners: SpecWriteOwner[] = [];
     if (document !== null) owners.push(this.documentOwner(raw, kind, document));
@@ -4379,8 +4492,7 @@ export class SpecWorkspace {
       }
     }
     // The spec's path relative to its project root (forward slashes): the refusal names the file, never the server's folders.
-    const shown = path.relative(raw.dir, file).split(path.sep).join('/');
-    assertSpecWritesPermitted(owners, `writing ${kind} spec ${shown}`);
+    return { owners, shown: path.relative(raw.dir, file).split(path.sep).join('/') };
   }
 
   /** The project root a spec file is homed under: the root whose specs folder, or one of whose parts' folders, holds it (deepest wins). */
@@ -5097,7 +5209,7 @@ export class SpecWorkspace {
       renamePath(recorded, target);
       this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'components'));
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     this.placeContractFiles(spec.id, this.groupSegments(spec.group));
   }
 
@@ -5139,7 +5251,7 @@ export class SpecWorkspace {
       renamePath(move.from, move.to);
       this.pruneEmptyFolders(path.dirname(move.from), move.stop);
     }
-    if (moves.length > 0) registryInvalidateCache();
+    if (moves.length > 0) dropScannedIndexes();
   }
 
   /** Move a subsystem's file to a new placement: its whole folder (nested), or its file (flat). */
@@ -5159,7 +5271,7 @@ export class SpecWorkspace {
       renamePath(recorded, target);
       this.pruneEmptyFolders(path.dirname(recorded), this.flatFolderHolding(recorded, 'subsystems'));
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   getTypePath(id: string, subsystemId?: string, group?: string): string {
@@ -5344,7 +5456,7 @@ export class SpecWorkspace {
     refuseV5Forms('system', spec);
     ensureDir(path.dirname(p));
     writeSpecFile(p, parseOrThrow(SystemSpecSchema, spec, 'system', spec.name));
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
@@ -5560,13 +5672,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(SubsystemSpecSchema, specToWrite, 'subsystem', spec.id), 'subsystem');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteSubsystemSpec(id: string): boolean {
     const p = this.getSubsystemPath(id);
     if (!this.removeHome(p, 'subsystem')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5640,17 +5752,18 @@ export class SpecWorkspace {
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     const componentOut = parseOrThrow(ComponentSpecSchema, specToWrite, 'component', spec.id);
     this.writeHome(p, componentOut, 'component');
-    registryInvalidateCache();
+    dropScannedIndexes();
     // Keep the physical layout in sync with ownership: nest owned members under
-    // their pattern, and move anything an `owns` change has displaced.
-    this.normalizeComponentLayout();
+    // their pattern, and move anything an `owns` change has displaced. An
+    // in-place rewrite never runs it: it takes no write that would move a folder.
+    if (!this.holdingIndex) this.normalizeComponentLayout();
     return notices;
   }
 
   deleteComponentSpec(id: string): boolean {
     const p = this.getComponentPath(id);
     if (!this.removeHome(p, 'component')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5717,7 +5830,7 @@ export class SpecWorkspace {
       if (!desiredDir) continue;
       if (moveComponentFolder(path.dirname(currentPath), desiredDir)) moved.push(comp.id);
     }
-    if (moved.length) registryInvalidateCache();
+    if (moved.length) dropScannedIndexes();
     return moved;
   }
 
@@ -5831,14 +5944,14 @@ export class SpecWorkspace {
     }
     const interfaceOut = keepsString ? { ...parsedOut, implements: parsedOut.implements![0] } : parsedOut;
     this.writeHome(p, interfaceOut as typeof parsedOut, 'interface');
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
   deleteInterfaceSpec(id: string): boolean {
     const p = this.getInterfacePath(id);
     if (!this.removeHome(p, 'interface')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -5901,14 +6014,14 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(ImplementationSpecSchema, specToWrite, 'implementation', spec.id), 'implementation');
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
   deleteImplementationSpec(id: string): boolean {
     const p = this.getImplementationPath(id);
     if (!this.removeHome(p, 'implementation')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6022,7 +6135,7 @@ export class SpecWorkspace {
         ? `type "${spec.id}" left group "${existing!.group}": its file is now ${path.relative(this.rootDir, p)}.`
         : `type "${spec.id}" moved to group "${spec.group}": its file is now ${path.relative(this.rootDir, p)}.`);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     return notices;
   }
 
@@ -6030,7 +6143,7 @@ export class SpecWorkspace {
     const spec = this.loadTypeSpec(id);
     const p = this.getTypePath(id, spec?.subsystem, spec?.group);
     if (!this.removeHome(p, 'type')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6067,13 +6180,13 @@ export class SpecWorkspace {
     }
     specToWrite.updatedAt = opts?.preserveUpdatedAt && existing?.updatedAt ? existing.updatedAt : new Date().toISOString();
     this.writeHome(p, parseOrThrow(GroupSpecSchema, specToWrite, 'group', spec.id), 'group');
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   deleteGroupSpec(id: string): boolean {
     const p = this.getGroupPath(id);
     if (!this.removeHome(p, 'group')) return false;
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -6151,7 +6264,7 @@ export class SpecWorkspace {
       ioFiles.removeEmptyDir(at);
       at = path.dirname(at);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -6170,7 +6283,7 @@ export class SpecWorkspace {
       else doc.subsystem = subsystem;
       this.writeHome(file, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   /**
@@ -6206,7 +6319,7 @@ export class SpecWorkspace {
       doc.id = newId;
       this.writeHome(newIndex, doc, 'group');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     const after = this.scanAll();
     const retargeted: string[] = [];
     for (const member of members) {
@@ -6217,7 +6330,7 @@ export class SpecWorkspace {
       retarget(after.paths.group[childId], 'parent', 'group');
       retargeted.push(childId);
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
     // A components group's flat contract files follow its new chain.
     this.settleGroupMembers(new Set([...below].map((g) => (g === id ? newId : g))));
     return retargeted;
@@ -6247,7 +6360,7 @@ export class SpecWorkspace {
       doc.subsystem = subsystem;
       this.writeHome(file, doc, 'component');
     }
-    registryInvalidateCache();
+    dropScannedIndexes();
   }
 
   // -------------------------------------------------------------------------
@@ -6331,6 +6444,158 @@ export class SpecWorkspace {
       case 'type':           return this.deleteTypeSpec(id);
       case 'group':          return this.deleteGroupSpec(id);
     }
+  }
+
+  /**
+   * spec_registry.rewriteInPlace — rewrite many specs where they stand and
+   * delete others under ONE scan of the tree: every home is resolved from the
+   * index read before the first change, held for the whole call; each delete
+   * and write goes through the same typed writer as delete and save (never
+   * save's layout pass), deletes first; the index is dropped once at the end,
+   * a failure part way included. Refused before anything changes: a write that
+   * is not in place or is a group's, a delete of any kind but interface,
+   * implementation or type or of a spec the index does not hold,
+   * a spec named twice, a home in a git part, a spec outside a hosted request's
+   * write reach. Not all or nothing. Answers every write's placement notices.
+   */
+  rewriteSpecsInPlace(writes: SpecWrite[], deletes: SpecRef[]): string[] {
+    // Step 1: one index read for the whole call, held until step 11.
+    const index = this.scanAll();
+    this.holdingIndex = true;
+    try {
+      // Steps 2-3: every write in place and no group, every delete an interface, implementation or type — else refused before anything changes.
+      const homes = this.inPlaceHomes(index, writes, deletes);
+      // Steps 4-5: no home read-only or outside a hosted request's write reach — else refused before anything changes.
+      this.assertHomesWritable(homes);
+      const notices: string[] = [];
+      // Steps 6-7: each delete through the typed delete.
+      for (const ref of deletes) this.delete(ref.kind, ref.id);
+      // Steps 8-10: each write serialized through the typed writer of its kind, at its resolved home.
+      for (const write of writes) notices.push(...this.saveOfKind(write.kind, write.spec));
+      // Step 12: every write's placement notices.
+      return notices;
+    } finally {
+      // Step 11: drop the index once, a failure included, before anything is re-raised.
+      this.holdingIndex = false;
+      dropScannedIndexes();
+    }
+  }
+
+  /**
+   * rewriteInPlace steps 2-3: each write's and delete's home from the held
+   * index, or RewriteNotInPlace naming every spec the rewrite cannot take.
+   */
+  private inPlaceHomes(index: SpecIndex, writes: SpecWrite[], deletes: SpecRef[]): { file: string; kind: SpecDocumentKind; document: unknown; label: string }[] {
+    const refusals: string[] = [];
+    const homes: { file: string; kind: SpecDocumentKind; document: unknown; label: string }[] = [];
+    const named = new Map<string, string>();
+    const once = (kind: string, id: string, as: string): boolean => {
+      const key = `${kind}\u0000${kind === 'system' ? '' : id}`;
+      const before = named.get(key);
+      named.set(key, as);
+      if (before === undefined) return true;
+      refusals.push(`${kind} "${id}" is named twice (${before} and ${as}): each spec is written or deleted once`);
+      return false;
+    };
+    const groupOf = (g: string | undefined): string => g ?? '';
+    for (const ref of deletes) {
+      const label = `${ref.kind} "${ref.id}"`;
+      if (!once(ref.kind, ref.id, 'a delete')) continue;
+      if (ref.kind === 'system') {
+        refusals.push('the L0 system spec cannot be deleted: it is the root every other spec hangs from');
+        continue;
+      }
+      if (ref.kind !== 'interface' && ref.kind !== 'implementation' && ref.kind !== 'type') {
+        refusals.push(`${label} cannot be deleted in place: removing a ${ref.kind} changes where the specs it held belong, which save's layout pass would follow — delete it on its own`);
+        continue;
+      }
+      const file = ownGet(index.paths[ref.kind], ref.id);
+      if (file === undefined) {
+        refusals.push(`${label} is not a spec the tree holds, so there is nothing to delete`);
+        continue;
+      }
+      homes.push({ file, kind: ref.kind, document: null, label });
+    }
+    for (const write of writes) {
+      const id = write.kind === 'system' ? 'system' : (write.spec as { id: string }).id;
+      const label = `${write.kind} "${id}"`;
+      if (!once(write.kind, id, 'a write')) continue;
+      if (write.kind === 'group') {
+        refusals.push(`${label} is a group, whose folder holds its members: a group write goes through save`);
+        continue;
+      }
+      const held = write.kind === 'system'
+        ? (this.loadSystemSpec() !== null ? this.paths.specsSystem() : undefined)
+        : ownGet(index.paths[write.kind], id);
+      if (held === undefined) {
+        refusals.push(`${label} is not a spec the tree holds: a new spec goes through save`);
+        continue;
+      }
+      if (write.kind === 'component') {
+        const spec = write.spec as ComponentSpec;
+        const stored = index.components.find((c) => c.id === id)!;
+        const owns = (c: ComponentSpec): string => [...new Set(c.owns ?? [])].sort().join('\u0000');
+        if (stored.subsystem !== spec.subsystem) refusals.push(`${label} changes its subsystem ("${stored.subsystem}" to "${spec.subsystem}"), which moves its folder`);
+        if (groupOf(stored.group) !== groupOf(spec.group)) refusals.push(`${label} changes its group, which moves its folder`);
+        if (owns(stored) !== owns(spec)) refusals.push(`${label} changes what it owns, which moves its owned members' folders`);
+      } else if (write.kind === 'type') {
+        const stored = index.types.find((t) => t.id === id)!;
+        if (groupOf(stored.group) !== groupOf((write.spec as TypeSpec).group)) refusals.push(`${label} changes its group, which moves its file`);
+      }
+      const file = this.saveHomeOf(write.kind, write.spec);
+      if (!samePlace(file, held)) {
+        refusals.push(`${label} would be written to ${path.relative(this.rootDir, file)}, not where it stands (${path.relative(this.rootDir, held)})`);
+        continue;
+      }
+      homes.push({ file, kind: write.kind, document: write.kind === 'system' ? write.spec : this.prepareForKind(write.kind, write.spec), label });
+    }
+    if (refusals.length > 0) {
+      throw new RewriteNotInPlace(
+        `RewriteNotInPlace: an in-place rewrite takes only specs the tree holds, written where they stand — ${refusals.join('; ')}. `
+        + 'A write that moves or creates a spec goes through save, and such a delete through delete, one at a time. Nothing was written.',
+      );
+    }
+    return homes;
+  }
+
+  /** The home save resolves for a write of one kind (save step 2), read from the held index. */
+  private saveHomeOf(kind: WritableSpecKind, spec: SpecWrite['spec']): string {
+    switch (kind) {
+      case 'system':         return this.paths.specsSystem();
+      case 'subsystem':      return this.subsystemWritePath(spec as SubsystemSpec);
+      case 'component':      return this.componentWritePath(spec as ComponentSpec);
+      case 'interface':      return this.getInterfacePath((spec as InterfaceSpec).id, (spec as InterfaceSpec).component);
+      case 'implementation': return this.getImplementationPath((spec as ImplementationSpec).id, (spec as ImplementationSpec).contract);
+      case 'type':           return this.getTypePath((spec as TypeSpec).id, (spec as TypeSpec).subsystem, (spec as TypeSpec).group || undefined);
+      case 'group': {
+        const group = spec as unknown as GroupSpec;
+        const stored = this.loadGroupSpec(group.id);
+        // A group given another parent or home takes its folder along: never in place.
+        if (stored && ((stored.parent ?? '') !== (group.parent ?? '') || (stored.subsystem ?? '') !== (group.subsystem ?? ''))) return this.plannedGroupIndex(group);
+        return this.getGroupPath(group.id, group.subsystem, group.parent, group.holds);
+      }
+    }
+  }
+
+  /**
+   * rewriteInPlace steps 4-5: refuse the whole call before anything changes
+   * when any home lies in a git part (PartReadOnly) or outside a hosted
+   * request's write reach (SubsystemWriteDenied), naming each spec.
+   */
+  private assertHomesWritable(homes: { file: string; kind: SpecDocumentKind; document: unknown; label: string }[]): void {
+    const readOnly = homes.flatMap((h) => {
+      const held = this.readOnlyPartHolding(h.file);
+      return held ? [`${h.label} belongs to the part "${held.part.alias}", fetched from git (${held.source?.git ?? 'its repository'} at ${held.part.commit ?? 'its pinned commit'})`] : [];
+    });
+    if (readOnly.length > 0) {
+      throw new PartReadOnly(
+        `PartReadOnly: an in-place rewrite would change specs a git part holds — ${readOnly.join('; ')}: a git part is read-only here. `
+        + 'Edit it in its own repository, commit it there, and take it in with `wairon member update <alias>`. Nothing was written.',
+      );
+    }
+    if (!getWriteReach()) return;
+    const owners = homes.flatMap((h) => this.homeOwners(h.file, h.kind, h.document).owners);
+    assertSpecWritesPermitted(owners, `rewriting ${homes.map((h) => h.label).join(', ')} in place`);
   }
 
   /**
@@ -6431,7 +6696,7 @@ export class SpecWorkspace {
     // type moves the text with it, as any save writes it.
     if (kind === 'interface' || kind === 'type') deriveMergedTexts(kind, document);
     this.writeHome(file, document, kind as SpecDocumentKind);
-    registryInvalidateCache();
+    dropScannedIndexes();
     return true;
   }
 
@@ -9113,12 +9378,25 @@ function current(): SpecWorkspace {
  * must rescan rather than serve its stale index.
  */
 function registryInvalidateCache(): void {
+  for (const ws of workspaces.values()) ws.invalidate();
+  // A tree changed outside the save paths: no kept parse is trusted either.
+  forgetSpecDocuments();
+}
+
+/**
+ * What every save path does after its write: drop every workspace's scanned
+ * index, so the next read rescans. The documents the save wrote, moved or
+ * removed were forgotten by the file store as it wrote them; every other
+ * document keeps its parse while its file is unchanged, so the rescan after a
+ * save reads only what changed.
+ */
+function dropScannedIndexes(): void {
   // Invalidate IN PLACE — never clear the registry. A caller holding a
   // workspaceFor() reference (tests, the hosted server's per-project scopes)
   // must keep receiving invalidations; evicting the instance orphaned such
   // references on a permanently-stale index whose path lookups then
   // mis-routed writes into specs/default fallbacks.
-  for (const ws of workspaces.values()) ws.invalidate();
+  for (const ws of workspaces.values()) ws.dropIndexAfterSave();
 }
 
 /** spec_loader.invalidateCache — forwarded 1:1 to the registry write face. */
@@ -9732,6 +10010,15 @@ export function saveSpec(kind: WritableSpecKind, spec: StoredSpec): string[] {
 export function deleteSpec(kind: WritableSpecKind, id: string): boolean {
   const workspace: SpecWorkspace = current();
   return workspace.delete(kind, id);
+}
+
+/**
+ * spec_loader.rewriteInPlace — rewrite many specs where they stand and delete
+ * others under one scan of the tree; forwarded 1:1 to the registry write face.
+ */
+export function rewriteInPlace(writes: SpecWrite[], deletes: SpecRef[]): string[] {
+  const workspace: SpecWorkspace = current();
+  return workspace.rewriteSpecsInPlace(writes, deletes);
 }
 
 export function updateSpec(

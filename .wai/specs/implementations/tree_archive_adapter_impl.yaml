@@ -55,9 +55,9 @@ methods:
         targetMethod: ensureDir
       - stepNumber: 2
         description: >-
-          Derive a uniquely named staging directory beside the destination root (a sibling, so the
-          swap is a rename within one filesystem rather than a cross-device copy) and create it
-          empty.
+          Derive a uniquely named staging directory INSIDE the destination root and create it empty:
+          on the same filesystem, so the swap is a rename rather than a cross-device copy, and never
+          outside the project's isolated root, which the hosted tenant model requires.
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
@@ -65,81 +65,28 @@ methods:
         description: Return the staging directory path.
         type: return
         outcome: success
-  - name: commitStagedTree
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Derive the timestamped backup directory path beside the destination root; nothing has
-          moved yet.
-        type: local
-      - stepNumber: 2
-        description: Swap each root into place.
-        type: loop
-        loopKind: forEach
-        over: roots
-        endStep: 9
-      - stepNumber: 3
-        description: Does the destination root hold an existing .wai?
-        type: call
-        targetComponent: files_adapter
-        targetMethod: exists
-      - stepNumber: 4
-        description: Does this root hold an existing .wai that the caller asked to preserve?
-        type: branch
-        condition: backupExisting is set and the destination root's .wai exists
-        onTrueStep: 5
-        onFalseStep: 7
-      - stepNumber: 5
-        description: Make the backup folder for this root's project-relative path
-        type: call
-        targetComponent: files_adapter
-        targetMethod: ensureDir
-      - stepNumber: 6
-        description: >-
-          Move the existing .wai into the backup directory, so one backup holds the whole previous
-          tree in its original shape.
-        type: call
-        targetComponent: files_adapter
-        targetMethod: rename
-      - stepNumber: 7
-        label: swapEnd
-        description: Make sure the target's parent folder exists, ready for the staged root's .wai
-        type: call
-        targetComponent: files_adapter
-        targetMethod: ensureDir
-      - stepNumber: 8
-        description: Remove whatever remains at the target, when present
-        type: call
-        targetComponent: files_adapter
-        targetMethod: remove
-      - stepNumber: 9
-        description: Move the staged root's .wai into position under the destination
-        type: call
-        targetComponent: files_adapter
-        targetMethod: rename
-      - stepNumber: 10
-        description: Was anything moved aside?
-        type: branch
-        condition: the backup directory was created
-        onTrueStep: 11
-        onFalseStep: 12
-      - stepNumber: 11
-        description: Return the backup directory path.
-        type: return
-        outcome: replaced
-      - stepNumber: 12
-        description: Return an empty string — the destination held no previous tree.
-        type: return
-        outcome: fresh
   - name: discardStagingDir
     narrative:
       - stepNumber: 1
         description: >-
-          Remove the staging directory and everything under it, swallowing any failure — tidying
-          must never fail an import that already succeeded.
+          Remove the staging directory and everything under it; a failure is caught here and never
+          raised — tidying must never fail an import that already succeeded, nor replace a failure
+          being cleaned up after
         type: call
         targetComponent: files_adapter
         targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 3
+      - stepNumber: 2
+        description: 'Removed: the directory is gone'
+        type: return
+        outcome: removed
+      - stepNumber: 3
+        label: left
+        description: 'Not removed: answer false, so a caller on a failure path names the directory left behind'
+        type: return
+        outcome: left behind
   - name: hasAuthoredSpecs
     narrative:
       - stepNumber: 1
@@ -196,6 +143,210 @@ methods:
         description: Return the roots whose approval record was removed
         type: return
         outcome: the roots
+  - name: dropStagedPartInputs
+    narrative:
+      - stepNumber: 1
+        description: Resolve relativePath inside the staging directory; refuse one that escapes it
+        type: local
+      - stepNumber: 2
+        description: Remove the part's .wai/inputs.lock.yaml when present (its pinned parent excerpt entry)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 3
+        description: Remove the part's .wai/externals/ folder when present (the parent excerpt snapshot)
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 4
+        description: Return whether either was removed
+        type: return
+        outcome: removed
+  - name: commitStagedTree
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Derive the timestamped backup directory path INSIDE the destination root, under its
+          .wai-backups/ folder; nothing has moved yet. Start three records: the roots set aside, the
+          roots committed, and every folder this commit creates (.wai-backups/ when new, the
+          backup's <ts>/<relative>/ folders, and each missing parent folder of a staged root's
+          target), in creation order
+        type: local
+      - stepNumber: 2
+        description: Every move below is undone if a later one fails
+        type: try
+        endStep: 10
+        catches:
+          - error: any move failure
+            step: 12
+      - stepNumber: 3
+        description: >-
+          First set aside every existing tree whose root the staged copy holds a .wai for. A root
+          the archive lists with no staged .wai (its .wai held only machine-local or derived files,
+          which no archive carries) has nothing to commit: it is skipped here and below, and its
+          destination is left as it is
+        type: loop
+        loopKind: forEach
+        over: roots with a staged .wai
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Does this root's destination hold a .wai (or a legacy .wairon)? The backup decision is per
+          root
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 5
+        description: >-
+          When it does, make the backup folder for this root's project-relative path, recording each
+          folder this creates
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 6
+        description: >-
+          Move the existing tree into the backup, so one backup holds every previous tree in its
+          original shape, and record the root as set aside; nothing is ever deleted without its
+          backup
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 7
+        description: Then move each staged root that holds a staged .wai into place
+        type: loop
+        loopKind: forEach
+        over: roots with a staged .wai
+        endStep: 9
+      - stepNumber: 8
+        description: >-
+          Make sure the target's parent folder exists: the commit checks whether each missing
+          ancestor exists before creating it, so it records only the folders it created itself
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 9
+        description: >-
+          Move the staged root's .wai into position under the destination, and record the root as
+          committed
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 10
+        description: Every root is in place
+        type: local
+      - stepNumber: 11
+        description: Return the backup directory path, or an empty string when nothing was set aside
+        type: return
+        outcome: committed
+      - stepNumber: 12
+        label: rollback
+        description: >-
+          Undo what was done, every action best effort and never raising: remove each committed
+          root, move each set-aside tree back, remove the recorded folders deepest first, each only
+          when empty; collect what could not be undone
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: undoMoves
+      - stepNumber: 13
+        description: >-
+          Raise a CommitFailure: its cause the ORIGINAL move failure, always, and its leftovers the
+          paths undoMoves answered — each root left in .wai-backups/<ts>/ with that path, each
+          committed root not removed, each folder left behind — as data, named in its message too.
+          With no leftovers the destination is as it was before the commit. A process killed
+          mid-commit is not covered — what was set aside then stays in the backup folder
+        type: throw
+        error: 'CommitFailure { cause: the original move failure, leftovers }'
+  - name: removeCreatedFolders
+    narrative:
+      - stepNumber: 1
+        description: For each folder, deepest first
+        type: loop
+        loopKind: forEach
+        over: folders, deepest first
+        endStep: 4
+      - stepNumber: 2
+        description: >-
+          Remove it only when empty (removeEmptyDir refuses a folder that holds anything); a failure
+          is caught here and never raised
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeEmptyDir
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next folder'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: unremoved
+        description: 'Not removed: add it to the folders answered, and go on with the next'
+        type: local
+      - stepNumber: 5
+        description: Return the folders that could not be removed (empty when all were)
+        type: return
+        outcome: cleaned
+  - name: undoMoves
+    narrative:
+      - stepNumber: 1
+        description: For each root moved into place, newest first
+        type: loop
+        loopKind: forEach
+        over: committedRoots, newest first
+        endStep: 4
+      - stepNumber: 2
+        description: Remove the .wai moved into place for it; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+        catches:
+          - error: any removal failure
+            step: 4
+      - stepNumber: 3
+        description: 'Removed: go on with the next root'
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: notRemoved
+        description: 'Not removed: note the root and its path as not undone, and go on'
+        type: local
+      - stepNumber: 5
+        description: For each root set aside
+        type: loop
+        loopKind: forEach
+        over: setAsideRoots
+        endStep: 8
+      - stepNumber: 6
+        description: Move its tree back from the backup into place; a failure is caught and the undo goes on
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+        catches:
+          - error: any move failure
+            step: 8
+      - stepNumber: 7
+        description: 'Moved back: go on with the next root'
+        type: jump
+        toStep: 5
+      - stepNumber: 8
+        label: leftInBackup
+        description: >-
+          Not moved back: note the root as left in the backup, with its path under
+          .wai-backups/<ts>/, and go on
+        type: local
+      - stepNumber: 9
+        description: >-
+          Remove the folders the commit created, deepest first, each only when empty, best effort;
+          it answers those left behind
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: removeCreatedFolders
+      - stepNumber: 10
+        description: >-
+          Answer everything not undone: committed roots not removed, roots left in the backup with
+          their paths, folders left behind (empty when all was undone)
+        type: return
+        outcome: undone
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-07T18:29:07.022Z'
+updatedAt: '2026-12-12T14:05:19.098Z'

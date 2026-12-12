@@ -264,11 +264,16 @@ methods:
       rather than editing one spec. Refuses an occupied destination unless replaceExisting is set,
       always refuses executable entries (the archive arrived over the wire, and executable doctrine
       installs only through the trusted filesystem), and moves the previous tree aside to a backup.
-      A member is imported into by its own record id.
+      A failed import reports the CommitFailure: its cause, and its leftovers — the paths the commit
+      could not undo and a staging directory not removed — as data. Every path the answer names, on
+      success or failure (destDir as `.`, the backup path, a staging directory left behind, each
+      leftover, and each path inside the cause's text), is stated relative to the project's root, so
+      no client of any door (MCP, admin or web) learns the instance's folder layout. A member is
+      imported into by its own record id.
     signature: >-
       importProjectTree(credential: string, project: string, archive: bytes, replaceExisting?:
-      bool): TreeImportResult
-    returns: TreeImportResult
+      bool): result<TreeImportResult, commit_failure>
+    returns: result<TreeImportResult, commit_failure>
     params:
       - name: credential
         type: string
@@ -281,4 +286,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-03T22:52:09.073Z'
+updatedAt: '2026-12-12T14:13:10.276Z'

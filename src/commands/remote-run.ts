@@ -210,7 +210,12 @@ function report(outcome: RemoteTransferOutcome): void {
     logger.info(`Archive written to ${chalk.cyan(outcome.archivePath)}`);
   }
   if (outcome.backupPath) {
-    logger.info(`The replaced tree was backed up to ${chalk.cyan(outcome.backupPath)} — restore it by moving it back.`);
+    const place = outcome.direction === 'push' ? ' in the hosted project' : '';
+    logger.info(`The replaced tree was backed up${place} to ${chalk.cyan(outcome.backupPath)} — restore it by moving it back.`);
+  }
+  if (outcome.stagingLeftBehind) {
+    const place = outcome.direction === 'push' ? ' in the hosted project' : '';
+    logger.warn(`The import's staging directory could not be removed${place}: ${chalk.cyan(outcome.stagingLeftBehind)} — remove it by hand.`);
   }
   if (outcome.approvalsDropped && outcome.approvalsDropped.length > 0) {
     logger.warn(

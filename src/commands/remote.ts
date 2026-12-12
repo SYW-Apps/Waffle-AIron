@@ -2,6 +2,8 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import { logger } from '../utils/logger.js';
 import { exportSpecTree, importSpecTree } from './adapters/core.js';
+import { CommitFailure } from '../core/commit-failure.js';
+import type { TreeImportResult } from '../core/treetransfer.js';
 import { detectHostedMcpSource } from './mcp.js';
 import {
   readBinding,
@@ -70,6 +72,8 @@ export interface RemoteTransferOutcome {
   skipped?: { mount: string; projectPath: string; reason: string }[];
   /** Push only: roots whose approval record the instance left out, because the caller may not approve there. */
   approvalsDropped?: string[];
+  /** The staging directory the destination's import could not remove after it succeeded: a local folder on pull, a project-relative folder of the hosted project on push; absent when it was removed. */
+  stagingLeftBehind?: string;
 }
 
 // ── remote_orchestrator: the two migration workflows ────────────────────────
@@ -91,8 +95,16 @@ export async function pushTree(
     logger.info(`Hosted project initialization: ${outcome}`);
     createdProject = true;
   }
-  // Step 6 (send): import the archive into the hosted project.
-  const imported = await importRemoteTree(target, exported.archive, options.replaceExisting === true);
+  // Step 6 (send): import the archive into the hosted project; a failed import
+  // comes back as the instance's CommitFailure.
+  let imported: TreeImportResult;
+  try {
+    imported = await importRemoteTree(target, exported.archive, options.replaceExisting === true);
+  } catch (failure) {
+    // Steps 9-10 (pushFailed): print its cause and leftovers (on the instance), re-raise unchanged.
+    if (failure instanceof CommitFailure) reportCommitFailure(failure, 'on the instance');
+    throw failure;
+  }
   // Steps 7–8: assemble and return what moved.
   const result: RemoteTransferOutcome = {
     direction: 'push',
@@ -107,6 +119,7 @@ export async function pushTree(
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
   if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }
 
@@ -123,10 +136,17 @@ export async function pullTree(
   // Step 4 (land): import it locally. The executable-entry guard is deliberately
   // NOT set — this is the trusted-filesystem tier, the same one `wairon packs
   // add` installs code packs through.
-  const imported = importSpecTree(exported.archive, {
-    replaceExisting: options.replaceExisting === true,
-    ...(options.destDir ? { destDir: options.destDir } : {}),
-  });
+  let imported: TreeImportResult;
+  try {
+    imported = importSpecTree(exported.archive, {
+      replaceExisting: options.replaceExisting === true,
+      ...(options.destDir ? { destDir: options.destDir } : {}),
+    });
+  } catch (failure) {
+    // Steps 7-8 (pullFailed): print its cause and leftovers, re-raise unchanged.
+    if (failure instanceof CommitFailure) reportCommitFailure(failure, 'in the local root');
+    throw failure;
+  }
   // Steps 5–6: assemble and return what moved.
   const result: RemoteTransferOutcome = {
     direction: 'pull',
@@ -140,7 +160,20 @@ export async function pullTree(
   if (imported.backupPath) result.backupPath = imported.backupPath;
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
+  if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
+}
+
+/** Print a failed import's cause and each path its undo left behind (where), so the operator sees what remains. */
+function reportCommitFailure(failure: CommitFailure, where: string): void {
+  const cause = failure.cause instanceof Error ? failure.cause.message : String(failure.cause);
+  logger.error(`The import failed and was undone: ${cause}`);
+  if (failure.leftovers.length === 0) {
+    logger.error(`Nothing was left behind ${where}.`);
+    return;
+  }
+  logger.error(`Not undone ${where}:`);
+  for (const leftover of failure.leftovers) logger.error(`  ${leftover}`);
 }
 
 // ── remote_orchestrator: attachment ─────────────────────────────────────────

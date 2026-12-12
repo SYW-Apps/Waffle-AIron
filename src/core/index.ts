@@ -3,6 +3,8 @@ import type { ProjectConfig, PracticeSelection } from '../models/project.js';
 import type { Domain } from '../models/domain.js';
 import * as projector from './domain_projector.js';
 import * as curator from './domain_curator.js';
+import * as cloneOrchestrator from './clone.js';
+import type { CloneReport, CloneRequest } from './clone-plan.js';
 import {
   interfaceCanonicalTypes,
   typeCanonicalTypes,
@@ -359,6 +361,14 @@ export { exportSpecTree, importSpecTree } from './tree-transfer-orchestrator.js'
 // forward to the demo orchestrator.
 export { seedDemoTree } from './demo-seed.js';
 export type { TreeExportResult, TreeImportOptions, TreeImportResult } from './treetransfer.js';
+
+// spec_maintenance_portal cloneProject: a new project made from the bound
+// project's design in another folder, or under dryRun its plan alone — a 1:1
+// forward to the project clone orchestrator.
+export function cloneProject(destination: string, request: CloneRequest): CloneReport {
+  return cloneOrchestrator.copyInto(destination, request);
+}
+export type { CloneRequest, CloneReport, ClonePlan, CloneDepth } from './clone-plan.js';
 
 // The agent topology (agent_context_portal resolveDomains / addDomain / removeDomain) —
 // 1:1 forwards to the two Orchestrators above the topology Repository, which is

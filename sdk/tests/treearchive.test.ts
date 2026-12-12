@@ -221,3 +221,82 @@ describe('tree envelope', () => {
     expect(() => parseTreeManifest('formatVersion: 1\nprojectName: x\n')).toThrow(/roots must be/);
   });
 });
+
+describe('machine-local state and parts', () => {
+  it('never packs machine-local state, includeDerived or not', () => {
+    const src = mkTmp();
+    const wai = seedTree(src, 'local-state');
+    write(path.join(wai, '.local', 'reviews', 'r1.json'), '{}');
+    write(path.join(wai, '.local', 'dev-server.json'), '{}');
+    write(path.join(wai, '.spec-write.lock'), 'pid');
+    write(path.join(wai, '.spec-write.lock.stale'), 'pid');
+    write(path.join(wai, 'transactions', 't1.json'), '{}');
+    for (const includeDerived of [false, true]) {
+      const build = buildTreeArchive([{ relativePath: '.', waiDir: wai }], 'Local', undefined, includeDerived);
+      const extraction = extractTreeArchive(build.archive, mkTmp());
+      const written = extraction.writtenPaths;
+      expect(written.some((p) => p.startsWith('.wai/.local/'))).toBe(false);
+      expect(written.some((p) => p.startsWith('.wai/.spec-write.lock'))).toBe(false);
+      expect(written.some((p) => p.startsWith('.wai/transactions/'))).toBe(false);
+      expect(written).toContain('.wai/specs/subsystems/core.yaml');
+      expect(written.some((p) => p.startsWith('.wai/docs/'))).toBe(includeDerived);
+    }
+  });
+
+  it('records contained parts in the envelope and restores them at their relative path', () => {
+    const src = mkTmp();
+    const topWai = seedTree(src, 'top');
+    const partWai = path.join(src, 'services', 'billing', '.wai');
+    write(path.join(partWai, 'specs', 'subsystems', 'billing.yaml'), 'id: billing');
+    const build = buildTreeArchive(
+      [
+        { relativePath: '.', waiDir: topWai },
+        { relativePath: 'services/billing', waiDir: partWai, part: true },
+      ],
+      'Top',
+    );
+    expect(build.manifest.parts).toEqual(['services/billing']);
+    expect(inspectTreeArchive(build.archive).manifest.parts).toEqual(['services/billing']);
+    const dest = mkTmp();
+    const extraction = extractTreeArchive(build.archive, dest);
+    expect(extraction.manifest.parts).toEqual(['services/billing']);
+    expect(fs.existsSync(path.join(dest, 'services', 'billing', '.wai', 'specs', 'subsystems', 'billing.yaml'))).toBe(true);
+  });
+
+  it('writes no parts field for a tree without parts, and refuses parts roots does not list', () => {
+    const build = buildTreeArchive([{ relativePath: '.', waiDir: seedTree(mkTmp(), 'plain') }], 'Plain');
+    expect(build.manifest.parts).toBeUndefined();
+    expect(serializeTreeManifest(build.manifest)).not.toMatch(/^parts:/m);
+    expect(() => parseTreeManifest(['formatVersion: 1', 'projectName: x', 'roots: ["."]', 'parts: ["a"]'].join('\n'))).toThrow(/parts names/);
+    expect(() => parseTreeManifest(['formatVersion: 1', 'projectName: x', 'roots: [".", "a"]', 'parts: [1]'].join('\n'))).toThrow(/parts must be/);
+  });
+  it('names the roots the entry listing carries .wai files for, never letting "." claim a nested root', () => {
+    const src = mkTmp();
+    const topWai = seedTree(src, 'top');
+    const partWai = path.join(src, 'services', 'billing', '.wai');
+    write(path.join(partWai, 'specs', 'subsystems', 'billing.yaml'), 'id: billing');
+    // A root whose .wai holds only machine-local state: listed, but no file travels.
+    const localWai = path.join(src, 'members', 'inner', '.wai');
+    write(path.join(localWai, '.local', 'x.json'), '{}');
+    const build = buildTreeArchive(
+      [
+        { relativePath: '.', waiDir: topWai },
+        { relativePath: 'services/billing', waiDir: partWai, part: true },
+        { relativePath: 'members/inner', waiDir: localWai },
+      ],
+      'Top',
+    );
+    const info = inspectTreeArchive(build.archive);
+    expect(info.manifest.roots).toEqual(['.', 'services/billing', 'members/inner']);
+    expect(info.rootsWithFiles).toEqual(['.', 'services/billing']);
+    // A nested root alone: '.' carries no file of its own, so it is not listed.
+    const nestedOnly = buildTreeArchive(
+      [
+        { relativePath: '.', waiDir: localWai },
+        { relativePath: 'services/billing', waiDir: partWai, part: true },
+      ],
+      'Nested',
+    );
+    expect(inspectTreeArchive(nestedOnly.archive).rootsWithFiles).toEqual(['services/billing']);
+  });
+});

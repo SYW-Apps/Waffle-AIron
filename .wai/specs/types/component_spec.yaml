@@ -256,6 +256,17 @@ methods:
       non-Portal passes on only a runtime declaration (an entry there is ENTRY_ON_NON_PORTAL, and
       reaches nothing). Pure
     symbol: componentEntryFor
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): ComponentSpec'
+    params: []
+    returns: ComponentSpec
+    description: >-
+      This component with its code linkage left out and everything else kept: its externalLinks and
+      each lint allow's evidence (lint_allow.withoutLinkage) are removed; its status is kept, and
+      createdAt and updatedAt are left to the store that writes the copy. Reads the linkage half of
+      the design-view table (DESIGN_VIEW_FIELDS). Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: componentWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-09T20:44:19.015Z'
+updatedAt: '2026-12-12T01:34:08.750Z'

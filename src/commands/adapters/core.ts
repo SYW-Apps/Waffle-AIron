@@ -27,6 +27,8 @@ export {
   composeAgentBrief,
   exportSpecTree,
   importSpecTree,
+  // `wairon clone` (spec_maintenance_portal cloneProject).
+  cloneProject,
   // `wairon host demo` (spec_maintenance_portal seedDemoTree).
   seedDemoTree,
   // `wairon host demo` counts what it seeded (spec_tree_portal buildCanvasDataModel).

@@ -16,7 +16,10 @@ fields:
     optional: false
   - name: roots
     type: list<string>
-    description: Project-relative roots recreated under destDir
+    description: >-
+      Project-relative roots the commit moved in under destDir; a root the archive listed without a
+      staged .wai (its .wai held only machine-local or derived files) is not among them, and its
+      destination was left as it was
     optional: false
   - name: fileCount
     type: int
@@ -38,8 +41,20 @@ fields:
     type: list<string>
     description: The roots whose approval record was left out under dropApprovals; absent when none was.
     optional: true
+  - name: parts
+    type: list<string>
+    description: >-
+      The restored roots that are contained parts, each at its relative path inside the destination
+      root; absent when the archive carried none
+    optional: true
+  - name: stagingLeftBehind
+    type: string?
+    description: >-
+      The staging directory a successful commit could not remove (a lock held by another process,
+      say), so the caller can name it; absent when it was removed
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:45.971Z'
-updatedAt: '2026-10-17T14:46:52.404Z'
+updatedAt: '2026-12-12T14:13:14.381Z'

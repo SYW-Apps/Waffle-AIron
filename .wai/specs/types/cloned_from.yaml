@@ -1,0 +1,24 @@
+kind: value-object
+id: cloned_from
+name: ClonedFrom
+description: >-
+  Where a cloned project came from, recorded once in its project.yaml by the clone. It documents the
+  project, like a member's description, so it sits outside the approval: writing or removing it
+  never re-opens one.
+fields:
+  - name: project
+    type: string
+    description: The source project's effective id at the time of the clone
+    optional: false
+  - name: stateId
+    type: string
+    description: The content state of the source tree the clone was exported from (the export's stateId)
+    optional: false
+  - name: at
+    type: datetime
+    description: When the clone was made
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-12T01:10:58.998Z'
+updatedAt: '2026-12-12T01:12:14.393Z'

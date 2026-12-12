@@ -5,7 +5,7 @@ import * as projectops from './projectops.js';
 import type { HostedApprovalDefault } from './approval-policy.js';
 import { getHealthReport, getUsage } from './operations.js';
 import { listPendingRequests, decideRequest } from './projectlifecycle.js';
-import { UnauthenticatedError, ForbiddenError, AdminAuthError } from './errors.js';
+import { UnauthenticatedError, ForbiddenError, AdminAuthError, commitFailureContent } from './errors.js';
 import { signInWithPassword, startSignIn, completeSignIn, signOut, signOutEverywhere, getCurrentContext, getLoginOptions, startDevSession } from './web-session.js';
 import { appDocument, getGraph, getProjectCanvas, getProjectCanvasModel, getProjectExternals, getProjectMembers, getProjectNetwork, getProjectOpenApi } from './web-graph.js';
 import * as shareadmin from './shareadmin.js';
@@ -3465,6 +3465,10 @@ export async function handleWebRequest(
     }
     // A lock that refused before writing anything is a conflict with the tree's state.
     if (err instanceof Error && err.name === 'LockRefusedError') return sendJson(res, 409, { error: err.message });
+    // A tree import whose commit failed (and was undone) answers its cause and
+    // leftovers as data: { code: COMMIT_FAILED, cause, leftovers }.
+    const commitFailure = commitFailureContent(err);
+    if (commitFailure) return sendJson(res, 500, commitFailure);
     const msg = errorText(err);
     if (/unsupported graph tier/i.test(msg)) return sendJson(res, 400, { error: msg });
     if (/not found|unknown/i.test(msg)) return sendJson(res, 404, { error: msg });

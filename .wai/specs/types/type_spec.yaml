@@ -253,6 +253,17 @@ methods:
       signatures and descriptions, invariants, values, holds, rename trace, lint and ext stay. Pure:
       over the spec's own fields.
     symbol: typeDesignView
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): TypeSpec'
+    params: []
+    returns: TypeSpec
+    description: >-
+      This type with its code linkage left out and everything else kept: its own sourcePath and
+      symbol, each method's sourcePath and symbol, and each lint allow's evidence
+      (lint_allow.withoutLinkage) are removed; createdAt and updatedAt are left to the store that
+      writes the copy. Reads the linkage half of the design-view table (DESIGN_VIEW_FIELDS). Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: typeWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-12-09T20:44:28.675Z'
+updatedAt: '2026-12-12T01:34:07.032Z'

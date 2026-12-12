@@ -100,6 +100,17 @@ methods:
       or why does.
     sourcePath: src/models/specs.ts
     symbol: lintAllowDesignView
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): LintAllow'
+    params: []
+    returns: LintAllow
+    description: >-
+      This allow with its code linkage left out: its evidence (what was measured against the code it
+      judged) is removed; code, at, covers, while and reason stay. The linkage half of the
+      design-view table (DESIGN_VIEW_FIELDS.lintAllow.linkage), so the two can never disagree about
+      what is linkage. Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: lintAllowWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-23T18:35:14.993Z'
-updatedAt: '2026-12-09T20:44:14.342Z'
+updatedAt: '2026-12-12T01:34:03.652Z'

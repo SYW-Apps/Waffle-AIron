@@ -30,6 +30,7 @@ import {
 } from './runner.js';
 import { runAliasesList, runAliasesEnable, runAliasesDisable } from '../commands/aliases.js';
 import { runInit } from '../commands/init.js';
+import { runClone } from '../commands/clone-run.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
 import { runShow } from '../commands/show.js';
@@ -1289,6 +1290,17 @@ export function buildProgram(): Command {
     .option('--reset', "drop the level's override first, so a setting not named falls back to the wider level")
     .action(async (opts) => {
       await runApproval(opts);
+    });
+
+  program
+    .command('clone <destination>')
+    .description("Make a new project at <destination> from this project's design: its own id, no lock, code linkage dropped unless --keep-linkage; contained project members stay where they are (the clone references them) and every part comes along. Validates the clone and lists its findings as the to-do list. --report prints the plan and writes nothing")
+    .requiredOption('--id <id>', "the clone's project id")
+    .option('--depth <depth>', 'interfaces (L0-L3 and the types) or implementations (everything; the default)')
+    .option('--keep-linkage', "keep code linkage and allow evidence, for a clone that shares the source's code")
+    .option('--report', 'print the plan and write nothing anywhere')
+    .action(async (destination: string, opts) => {
+      await runClone(destination, opts);
     });
 
   return program;

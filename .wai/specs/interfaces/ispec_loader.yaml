@@ -112,9 +112,11 @@ methods:
   - name: inspectChainedRoots
     description: >-
       Every chained mount beneath the bound project: the followable project-relative roots in walk
-      order, and every mount that cannot be followed — with its qualified id, declared path and
-      reason (escapes, missing, cyclic, too-deep) — so a whole-tree operation can refuse a partial
-      result.
+      order, the contained parts met on the way (each part folder holding a .wai, apart from the
+      roots because a part is not a project root), and every mount that cannot be followed — with
+      its qualified id, declared path and reason (escapes, missing, cyclic, too-deep), parts
+      included — so a whole-tree operation can refuse a partial result and carry the parts a project
+      is made of.
     signature: 'inspectChainedRoots(): ChainedRootsInspection'
     returns: ChainedRootsInspection
     guarantees:
@@ -370,6 +372,20 @@ methods:
           summarizes, as a write's report does
         optional: true
     effect: none
+  - name: listProjectRoots
+    description: >-
+      The project roots the current scan read, bound root first, each with its parts and where their
+      files came from (forwarded 1:1 to the index read face). A clone reads the bound root's parts
+      here to carry each one into the copy.
+    signatureFrom: spec_index.listProjectRoots
+    effect: read
+  - name: rewriteInPlace
+    description: >-
+      Rewrite many specs where they stand and delete others under one scan of the tree (forwarded
+      1:1 to the registry write face): the bulk form of saveSpec and deleteSpec for specs the index
+      already holds, which a clone's rewrite of its staged copy uses.
+    signatureFrom: spec_registry.rewriteInPlace
+    effect: write
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T17:58:19.391Z'
+updatedAt: '2026-12-12T15:03:27.411Z'

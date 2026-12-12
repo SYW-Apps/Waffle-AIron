@@ -16,7 +16,7 @@ export const inescapableCyclesRule: SddRule = {
   description:
     'A cycle in a narrative\'s step graph with no exit edge and no return or throw member never terminates, by construction: every path that enters it stays inside it forever. Read over the step graph closed by a completion step, so falling off the end of the narrative counts as leaving. Structure-only — prose conditions are never judged — and reported as a warning, lint.allow-suppressible.',
   codes: [
-    { code: 'INESCAPABLE_CYCLE', defaultSeverity: 'warning', summary: 'Step cycle with no exit edge and no return/throw member — never terminates by construction' },
+    { code: 'INESCAPABLE_CYCLE', defaultSeverity: 'warning', judgedFromNarratives: true, summary: 'Step cycle with no exit edge and no return/throw member — never terminates by construction' },
   ],
   check(ctx) {
     for (const impl of ctx.implementations) {
