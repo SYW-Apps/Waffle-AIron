@@ -389,10 +389,12 @@ methods:
           component, the components it owns and the pattern that owns it, keyed by the project and
           every package the system is imported by (external_system.packages over the packages loaded
           packs contribute: the entry's tokens and packages, the built-in table's packages for its
-          id or name, and the contributed ones) lower-cased. Then every system of the built-in table
-          and of the loaded packs that no implementation of the project reaches gets an EMPTY home
-          in it under its packages: the design never says where it lives, so every importer is
-          outside it
+          id or name, and the contributed ones; none for a runtime entry) lower-cased. Then every
+          system of the built-in table and of the loaded packs that no implementation of the project
+          reaches gets an EMPTY home in it under its packages: the design never says where it lives,
+          so every importer is outside it — except a system the project's catalogue holds as a
+          runtime entry (by id), whose packages get no home at all and are policed nowhere, whether
+          reached or not
         type: local
       - stepNumber: 23
         label: techLoop
@@ -2804,4 +2806,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-11T12:03:20.687Z'
+updatedAt: '2026-12-12T19:57:08.029Z'
