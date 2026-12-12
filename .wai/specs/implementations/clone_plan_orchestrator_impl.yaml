@@ -30,7 +30,8 @@ methods:
           Is the destination somewhere a clone cannot go? Its parent folder must exist — the clone
           only ever creates the destination folder itself — and it must lie outside the source: not
           the source root, not inside the source's folder, not an ancestor of it. Compared exactly
-          on native real paths (source.realDestination against source.realRoot), which catch a
+          on native real paths (source.realDestination against source.realRoot), segment by segment,
+          never as string prefixes (C:\a\src2 is not inside C:\a\src); native real paths catch a
           symlink or junction, another case, and an 8.3 short name. A stated limit: another name for
           the same volume — a UNC administrative share, a subst drive, a second mount of it — is not
           resolved to the source's path and is not caught
@@ -178,4 +179,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T02:42:49.551Z'
+updatedAt: '2026-12-12T02:46:02.864Z'

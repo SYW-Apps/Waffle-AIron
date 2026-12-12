@@ -83,7 +83,11 @@ fields:
     optional: true
   - name: designDepth
     type: DesignDepth
-    description: Per-subsystem design-depth override. When unset the project's rules.designDepth applies.
+    description: >-
+      Per-subsystem design-depth override. When unset, the effective depth is the project's
+      rules.designDepth, else this subsystem's profile's depth, else the project type's profile
+      depth, else implementations (the loader's order; a project-level rules.designDepth therefore
+      outranks a subsystem's profile).
     optional: true
   - name: group
     type: string
@@ -122,4 +126,4 @@ methods:
     symbol: subsystemWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-12T01:34:12.122Z'
+updatedAt: '2026-12-12T02:45:58.626Z'
