@@ -17,18 +17,19 @@ methods:
       the clone never creates any other folder). Any failure the process sees, the commit included,
       leaves the destination as it was: the commit is all or nothing within the process and undoes
       its own moves, the staged copy is discarded, and a destination folder the clone created is
-      removed too. Every cleanup action is best effort and never replaces the original failure,
-      which is always what is raised, naming anything that could not be undone or removed (a tree
-      left in the backup, a staging directory, the created destination folder); a process killed
-      mid-clone is not covered. Refuses, writing nothing in the destination: no project or no L0 at
-      the bound root, a destination whose parent folder does not exist, a root of the copy whose
-      destination holds authored design, a tree the export would refuse or leave out (a skipped
-      mount, a root without a .wai, a specsDir outside .wai), a clone id the plan refuses (outside
-      the grammar, or the source's own), a part the clone cannot copy (a git part not fetched
-      locally, an absent sibling folder, a folder holding no .wai, a specs folder outside its .wai)
-      or whose `<alias>` path is taken, and a location that cannot be expressed relative to the
-      destination. Answers the plan applied, the roots carried and the roots whose lock was left
-      out; the caller validates the destination for the findings.
+      removed too, with everything left inside it. Every cleanup action is best effort and never
+      replaces the original failure, which is always what is raised, naming only what remains:
+      nothing inside a created destination folder that was removed; otherwise that folder when it
+      could not be removed and anything an earlier cleanup left (a tree left in the backup, a
+      staging directory). A process killed mid-clone is not covered. Refuses, writing nothing in the
+      destination: no project or no L0 at the bound root, a destination whose parent folder does not
+      exist, a root of the copy whose destination holds authored design, a tree the export would
+      refuse or leave out (a skipped mount, a root without a .wai, a specsDir outside .wai), a clone
+      id the plan refuses (outside the grammar, or the source's own), a part the clone cannot copy
+      (a git part not fetched locally, an absent sibling folder, a folder holding no .wai, a specs
+      folder outside its .wai) or whose `<alias>` path is taken, and a location that cannot be
+      expressed relative to the destination. Answers the plan applied, the roots carried and the
+      roots whose lock was left out; the caller validates the destination for the findings.
     signature: 'copyInto(destination: string, request: clone_request): clone_report'
     returns: clone_report
     params:
@@ -77,4 +78,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T02:19:45.552Z'
+updatedAt: '2026-12-12T02:22:16.292Z'

@@ -134,20 +134,26 @@ methods:
           - error: any removal failure
             step: 20
       - stepNumber: 19
-        description: 'Removed: the destination is absent again'
+        description: >-
+          Removed: the destination is absent again, and with it everything an earlier cleanup left
+          inside it (a staging directory, a committed root the commit could not undo), so none of
+          that is named any more
         type: jump
         toStep: 21
       - stepNumber: 20
         label: destinationLeft
-        description: 'Not removed: note the destination folder as left behind'
+        description: >-
+          Not removed: note the destination folder as left behind; the earlier leftovers inside it
+          stay named
         type: local
       - stepNumber: 21
         label: reraise
         description: >-
-          Re-raise the original failure, never a cleanup failure, naming anything left behind — what
-          the commit could not undo (its own failure names it), a staging directory the discard
-          could not remove, a destination folder the clone created and could not remove; with
-          nothing named, the destination is as it was
+          Re-raise the original failure, never a cleanup failure, naming only what remains: when the
+          created destination folder was removed, nothing inside it is named; otherwise the
+          destination folder (when the clone created it and could not remove it) and every earlier
+          leftover — what the commit could not undo, a staging directory the discard could not
+          remove. With nothing named, the destination is as it was
         type: throw
         error: the original failure
   - name: prepare
@@ -424,4 +430,4 @@ methods:
         outcome: rewritten
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T02:19:39.687Z'
+updatedAt: '2026-12-12T02:22:10.201Z'
