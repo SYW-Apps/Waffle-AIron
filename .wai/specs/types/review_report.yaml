@@ -1,0 +1,52 @@
+kind: value-object
+id: review_report
+name: ReviewReport
+description: >-
+  What an agent review found and covered, in three lists that leave no claim of the changed specs in
+  an unknown state: known false (the findings), known true (checked, with evidence) and known
+  unchecked. After implementation it also names the components whose code the code-against-design
+  check examined and the ones it did not, so "nobody looked" never reads as "looked and found
+  nothing". The next round reads it as information, never as ground already covered. Each review
+  replaces the last, so a ruling lasts only while each next reviewer carries the overruled finding
+  forward with its ruling, for as long as the claim it is about still stands; the sdd-review skill
+  asks for that.
+subsystem: sdd_core
+fields:
+  - name: findings
+    type: list<ReviewFinding>
+    description: The known-false list, most important first
+    optional: false
+  - name: checked
+    type: list<CheckedClaim>
+    description: 'The known-true list: claims checked and kept, each with its evidence'
+    optional: false
+  - name: unchecked
+    type: list<UncheckedClaim>
+    description: 'The known-unchecked list: claims of the changed specs nobody verified'
+    optional: false
+  - name: codeExamined
+    type: list<string>
+    description: 'After implementation: the component ids whose code the code-against-design check read'
+    optional: true
+  - name: codeNotExamined
+    type: list<string>
+    description: 'After implementation: the component ids the change touches whose code that check did not read'
+    optional: true
+methods:
+  - name: fromInput
+    signature: 'fromInput(value: any): ReviewReport'
+    params:
+      - name: value
+        type: any
+        description: The report as it arrived
+    returns: ReviewReport
+    description: >-
+      Read a report from untyped input (a hosted tool call's arguments, which no MCP input schema
+      checked), refusing a malformed one by naming the field that is missing or of the wrong shape.
+      The local sdd_review tool's input schema is its wire binding; this is the one reading of the
+      shape every other door shares.
+    symbol: reviewReportFromInput
+sourcePath: src/core/reviews.ts
+symbol: ReviewReport
+createdAt: '2026-12-11T17:40:03.533Z'
+updatedAt: '2026-12-11T18:27:55.195Z'

@@ -154,19 +154,43 @@ methods:
         type: throw
         error: AGENT_REVIEW_NOT_ENABLED
       - stepNumber: 4
+        description: >-
+          Does a verdict of changes name no open finding (every finding absent, or answered by a
+          human ruling)?
+        type: branch
+        condition: verdict is changes and no finding of the report is without a ruling
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse (REVIEW_FINDINGS_MISSING): a verdict of changes names what to change, at least one
+          open finding with its reference; a finding the human overruled is answered and asks for no
+          change
+        type: throw
+        error: REVIEW_FINDINGS_MISSING
+      - stepNumber: 6
+        description: Does the report name no claim as checked and none as unchecked?
+        type: branch
+        condition: the report's checked and unchecked lists are both empty
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse (REVIEW_UNACCOUNTED): list what was checked, each with its evidence, and what was
+          not, so no claim of the change reads as checked by silence
+        type: throw
+        error: REVIEW_UNACCOUNTED
+      - stepNumber: 8
         description: Digest every own spec file of the tree as it stands
         type: call
         targetComponent: approval_comparison
         targetMethod: captureApprovedSpecs
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Keep the review as the latest agent review: the identity given, those digests, by agent,
-          the reviewer's label with source agent, the session, the verdict, the findings and the
-          time
+          the reviewer's label with source agent, the session, the verdict, the report and the time
         type: call
         targetComponent: review_store
         targetMethod: save
-      - stepNumber: 6
+      - stepNumber: 10
         description: Return it
         type: return
         outcome: the review
@@ -199,8 +223,8 @@ methods:
       - stepNumber: 5
         description: >-
           Keep each only when it names the identity given, noting when the agent review was recorded
-          by the session asking (a subagent's review: reported beside its findings, still counted).
-          A lock record of exactly this identity locked by a human (not an agent's unratified lock)
+          by the session asking (a subagent's review: reported beside its report, still counted). A
+          lock record of exactly this identity locked by a human (not an agent's unratified lock)
           stands as the human approval when no review of it is kept: the lock is the human's
           signature, so a project locked before reviews existed, or on another machine, needs no
           fresh approval for a design that has not moved
@@ -224,8 +248,11 @@ methods:
           agent to start the reviewer itself without asking the human (the settings are the human's
           request for one): a subagent handed only the sdd-review skill (`wairon-skill://sdd-review`
           when its skill list lacks it), or, where the AI tool has no subagents, a fresh session in
-          this project. One of this identity asking for changes: quoting its findings, fix them and
-          start a new reviewer
+          this project. One of this identity asking for changes: quoting its report's open findings
+          (those without a ruling), each with its reference, fix them and start a new reviewer; one
+          recorded before reports existed carries no findings any more, so say that its findings
+          were not kept and that the reviewer's own answer names them, or a new review lists them
+          again
         type: local
       - stepNumber: 8
         description: >-
@@ -333,4 +360,4 @@ methods:
         outcome: census
 status: complete
 createdAt: '2026-11-07T02:38:00.333Z'
-updatedAt: '2026-12-11T09:01:42.289Z'
+updatedAt: '2026-12-11T18:03:20.422Z'

@@ -29,7 +29,7 @@ export const durabilityDeclarationRule: SddRule = {
           ctx.addIssue(
             'warning',
             'MISSING_DURABILITY',
-            `Store "${comp.id}" declares no durability. Declare one: durable (persisted RAM projection — hydration round-trip enforced), read-through (persisted, no RAM copy — every read is the read-back), ram-projection (rebuilt, not restored), or cache (evictable, loss-safe).`,
+            `Store "${comp.id}" declares no durability. Declare one: durable (persisted RAM projection — hydration round-trip enforced), read-through (persisted, no RAM copy — every read is the read-back), ram-projection (rebuilt, not restored), or cache (evictable, loss-safe). If the Store is held only in memory: ram-projection when its contents are rebuilt on start, cache when losing them changes nothing.`,
             comp.id,
             isDraftCtx,
           );

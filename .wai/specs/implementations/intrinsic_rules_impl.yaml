@@ -134,7 +134,10 @@ methods:
       - stepNumber: 5
         description: >-
           Report MISSING_DURABILITY (warning; isDraftCtx) naming the Store and the four durability
-          modes it must choose among
+          modes it must choose among, and, for a Store held only in memory, which of the two
+          memory-only modes fits: ram-projection when its contents are rebuilt on start, cache when
+          losing them changes nothing (the rule cannot tell whether a Store is held only in memory,
+          so the message says it as a condition the author answers)
         type: local
       - stepNumber: 6
         description: >-
@@ -201,4 +204,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-09-14T23:17:12.294Z'
-updatedAt: '2026-11-22T02:17:14.745Z'
+updatedAt: '2026-12-11T17:56:25.764Z'

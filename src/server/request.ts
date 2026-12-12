@@ -386,7 +386,7 @@ export type ToolScope = 'tree' | 'record';
 const TREE_SCOPED_HOST_TOOLS = new Set<string>([
   'sdd_host_lock_project',
   'sdd_lock',
-  'sdd_review', // refused on the hosted data plane, classified on purpose all the same
+  'sdd_review', // records an agent review on the bound record's design
   ...TREE_TRANSFER_TOOLS,
 ]);
 
@@ -562,25 +562,28 @@ export async function dispatchProjectLifecycleTool(
         value = lockProject(cfg, credential, projectId);
         break;
       case 'sdd_lock':
-        // The agent's lock on the BOUND record: its label (the one it names, else its token
-        // id) runs it, and it is refused naming what is missing until the design is approved
+        // The agent's lock on the BOUND record: its label (the one it names, else agent token
+        // <id>, or agent without a token) runs it, and it is refused naming what is missing until the design is approved
         // as the project's settings require. sdd_host_lock_project above is the human CLI's
         // remote `wairon lock`: a credential holding approval:decide approves as it locks.
         value = lockProject(cfg, credential, projectId, typeof args.agent === 'string' ? args.agent : '');
         break;
       case 'sdd_review':
-        // An agent reviewer's verdict on the BOUND record's design as it stands: the label from
-        // the arguments, the session the lifecycle resolves from the caller's credential; refused
+        // An agent reviewer's verdict on the BOUND record's design as it stands: no label and no
+        // session, so the lifecycle takes both from the caller's token (the hosted data plane
+        // carries no MCP client name); refused
         // with AGENT_REVIEW_NOT_ENABLED when the hosted settings ask for no agent review.
-        value = recordAgentReview(
+        // Step 44: the report read through ReviewReport.fromInput (a malformed one refused, naming the field).
+        // Step 45: answered as the review's summary, without the per-spec digests the store keeps.
+        value = hostCore.summarizeReview(recordAgentReview(
           cfg,
           credential,
           projectId,
           String(args.verdict ?? '') as ReviewVerdict,
-          Array.isArray(args.findings) ? args.findings.map(String) : undefined,
-          typeof args.reviewer === 'string' && args.reviewer ? args.reviewer : 'unknown agent',
+          hostCore.reviewReportFromInput(args.report),
           '',
-        );
+          '',
+        ));
         break;
       case 'sdd_await_review':
         // Waits until the lock may run for the BOUND record's design as it stands, or the timeout

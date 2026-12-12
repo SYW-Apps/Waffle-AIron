@@ -70,5 +70,7 @@ export {
   allowCensus,
   // review_baseline_diff.fieldLines: the Review section's lines under a changed spec.
   fieldLines,
+  // design_review.summary: sdd_review answers the review without its per-spec digests.
+  summarizeReview,
   approvalRecord,
 } from '../../core/index.js';

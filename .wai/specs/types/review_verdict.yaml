@@ -4,7 +4,7 @@ name: ReviewVerdict
 description: >-
   What a review concluded about the design it reviewed. A human's review is only ever recorded as
   approved: a human who disagrees says so to the agent, which is no record. An agent review may
-  conclude either way, and its findings travel with it.
+  conclude either way, and its report travels with it.
 subsystem: sdd_core
 fields: []
 methods: []
@@ -14,6 +14,8 @@ values:
   - name: approved
     description: The design as it stands may be locked
   - name: changes
-    description: An agent reviewer found something to change before the design is locked; its findings say what
+    description: >-
+      An agent reviewer found something to change before the design is locked; the findings of its
+      report say what
 createdAt: '2026-12-03T16:52:07.456Z'
-updatedAt: '2026-12-03T16:52:08.174Z'
+updatedAt: '2026-12-11T17:46:10.991Z'

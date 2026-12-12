@@ -39,8 +39,8 @@ fields:
     description: >-
       The latest agent review whatever identity it names, when one was ever recorded: when its
       identity is not stateId, the design moved after it, and a reader still sees the last verdict
-      and its findings instead of reading that no agent ever reviewed. It never counts toward ready:
-      only agentReview, of this identity, does
+      and its report instead of reading that no agent ever reviewed; the next reviewer reads that
+      report as information. It never counts toward ready: only agentReview, of this identity, does
     optional: true
   - name: locked
     type: string
@@ -55,4 +55,4 @@ methods: []
 sourcePath: src/core/reviews.ts
 symbol: LockReadiness
 createdAt: '2026-12-03T16:52:22.728Z'
-updatedAt: '2026-12-10T23:49:12.701Z'
+updatedAt: '2026-12-11T17:46:10.577Z'

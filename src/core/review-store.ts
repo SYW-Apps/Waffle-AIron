@@ -44,7 +44,10 @@ function parseReview(text: string): DesignReview | null {
     const v = parseYaml(text) as DesignReview | null;
     const ok = v && typeof v === 'object' && typeof v.stateId === 'string' && v.specs && typeof v.specs === 'object'
       && (v.by === 'human' || v.by === 'agent') && typeof v.verdict === 'string' && v.reviewer && typeof v.reviewer.id === 'string';
-    return ok ? v : null;
+    if (!ok) return null;
+    // A review written before the report existed carried string findings: read it without them.
+    const { findings: _old, ...rest } = v as DesignReview & { findings?: unknown };
+    return rest as DesignReview;
   } catch {
     return null;
   }

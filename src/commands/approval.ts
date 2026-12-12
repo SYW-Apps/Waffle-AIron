@@ -112,7 +112,13 @@ export async function runReview(action?: string): Promise<void> {
   if (readiness.agentReview) {
     const r = readiness.agentReview;
     logger.info(`agent review: ${r.verdict} by ${r.reviewer.id} at ${r.at}${r.session ? ` (session ${r.session})` : ''}`);
-    for (const f of r.findings ?? []) logger.info(`  - ${f}`);
+    const report = r.report;
+    if (report) {
+      for (const f of report.findings) logger.info(`  - ${f.ref} [${f.origin}]: ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`);
+      logger.info(`  checked: ${report.checked.length} claim(s); unchecked: ${report.unchecked.length} claim(s)`);
+      if (report.codeExamined?.length) logger.info(`  code examined: ${report.codeExamined.join(', ')}`);
+      if (report.codeNotExamined?.length) logger.info(`  code not examined: ${report.codeNotExamined.join(', ')}`);
+    }
   }
   logger.blank();
   if (readiness.approval) logger.success(`This design is approved already (by ${describeApprover(readiness.approval.reviewer)} at ${readiness.approval.at}).`);

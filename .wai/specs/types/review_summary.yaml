@@ -1,0 +1,43 @@
+kind: value-object
+id: review_summary
+name: ReviewSummary
+description: >-
+  A review as it is answered and committed: a DesignReview without the per-spec digests the review
+  store keeps beside it (those are the store's, for measuring what changed since, and would swamp an
+  answer or a lock file). sdd_review answers one with its report; the lock record carries one
+  without its report.
+subsystem: sdd_core
+fields:
+  - name: stateId
+    type: string
+    description: The approval identity reviewed
+    optional: false
+  - name: by
+    type: ApprovalApprover
+    description: human or agent
+    optional: false
+  - name: reviewer
+    type: ApproverIdentity
+    description: Who reviewed
+    optional: false
+  - name: session
+    type: string
+    description: 'For an agent review: the session that recorded it'
+    optional: true
+  - name: verdict
+    type: ReviewVerdict
+    description: approved, or (an agent review only) changes
+    optional: false
+  - name: report
+    type: ReviewReport
+    description: An agent review's report; absent in a lock record, which never commits it
+    optional: true
+  - name: at
+    type: string
+    description: ISO-8601 time of the review
+    optional: false
+methods: []
+sourcePath: src/core/reviews.ts
+symbol: ReviewSummary
+createdAt: '2026-12-11T18:37:15.724Z'
+updatedAt: '2026-12-11T18:37:16.292Z'

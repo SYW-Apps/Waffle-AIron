@@ -6,7 +6,7 @@ import { LockRecordUnreadableError } from '../utils/errors.js';
 // The approver is shared vocabulary, not this store's private shape: a command
 // that only wants to RENDER one must not have to reach a Store to do it.
 import type { ApproverIdentity, CodeAnalysis } from '../models/lock.js';
-import type { DesignReview } from './reviews.js';
+import type { ReviewSummary } from './reviews.js';
 
 // ---------------------------------------------------------------------------
 // Lock Registry (sdd_host / sdd_core)
@@ -96,8 +96,13 @@ export interface LockRecord {
    * self-declared), when an agent ran it through sdd_lock.
    */
   lockedVia?: string;
-  /** The agent review the lock carried, when the settings required one. */
-  review?: DesignReview;
+  /**
+   * The agent review the lock carried, when the settings required one: its
+   * summary without the report (neither the report nor the per-spec digests is
+   * committed here). A record written before this carried the digests too; it
+   * reads back the same, the extra key ignored.
+   */
+  review?: ReviewSummary;
   /** For git-backed projects: the pushed commit the PR is at. */
   commitSha?: string;
   /** For git-backed projects: the compare/PR URL a human opens to merge. */

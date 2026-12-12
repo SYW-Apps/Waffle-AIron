@@ -15,7 +15,7 @@ import * as approvalPolicy from './approval-policy.js';
 import * as hostCore from './adapters/core.js';
 import { runWithProjectRoot } from '../utils/fs.js';
 import type { DevReviewState } from './dev-commands.js';
-import type { DesignReview, LockReadiness, ReviewVerdict } from '../core/index.js';
+import type { DesignReview, LockReadiness, ReviewReport, ReviewVerdict } from '../core/index.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { evaluateInitRequest, executeApprovedInit } from './policy.js';
@@ -332,8 +332,9 @@ function approverOf(subject?: PrincipalSubject): ApproverIdentity {
 }
 
 /**
- * The label an agent's lock runs under: the one its call names, else its token
- * id (the hosted data plane carries no MCP client name).
+ * The label an agent's lock or review runs under: the one its call names, else
+ * its token (agent token <id>, or agent without one; the hosted data plane
+ * carries no MCP client name).
  */
 function agentLabelOf(principal: Principal, named: string): string {
   if (named.trim()) return named.trim();
@@ -551,7 +552,7 @@ export function approveDesign(cfg: HostConfig, credential: string | null, projec
 /**
  * Record an agent reviewer's verdict on the hosted design as it stands (what
  * sdd_review does on the data plane): project:write over the project, then the
- * verdict, findings, the reviewer's label and the session are recorded through
+ * verdict, report, the reviewer's label and the session are recorded through
  * the core review under the project's hosted settings, which refuse with
  * AGENT_REVIEW_NOT_ENABLED while they ask for no agent review. Audited.
  */
@@ -560,7 +561,7 @@ export function recordAgentReview(
   credential: string | null,
   projectId: string,
   verdict: ReviewVerdict,
-  findings: string[] | undefined = undefined,
+  report: ReviewReport,
   reviewerLabel: string,
   session: string,
 ): DesignReview {
@@ -577,16 +578,19 @@ export function recordAgentReview(
   const root = rootOf(cfg, projectId);
   // Step 7.
   const stateId = hostedLock.identity(cfg, projectId);
-  // Step 8: refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+  // Step 8: a label passed empty is the caller's token (agent token <id>, or agent without
+  // one), a session passed empty its token id (unknown session without one); refused with
+  // AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review.
+  const label = agentLabelOf(principal, reviewerLabel);
   const review = runWithProjectRoot(root, () =>
-    hostCore.recordAgentReview(stateId, reviewerLabel, session || sessionOf(principal) || 'unknown session', verdict, findings, root, settings));
+    hostCore.recordAgentReview(stateId, label, session || sessionOf(principal) || 'unknown session', verdict, report, root, settings));
   // Steps 9-12.
   tryAppendAudit(
     cfg,
     buildAuditEvent(principal, 'design.reviewed', 'security', {
       target: projectId,
       projectId,
-      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: reviewerLabel }),
+      metadata: JSON.stringify({ stateId: shortIdentity(stateId), verdict, reviewer: label }),
     }),
   );
   // Step 13.

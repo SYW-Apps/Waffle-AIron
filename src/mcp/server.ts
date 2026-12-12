@@ -116,7 +116,7 @@ import { advertiseHostedTools } from './hosting-portal.js';
 import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
-import type { MemberCreation } from '../core/index.js';
+import type { MemberCreation, ReviewReport } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
 import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
 import type { ExportUse } from '../models/exports.js';
@@ -1255,6 +1255,45 @@ function practicesSection(sessionEntries: readonly string[]): string {
  * with the specs changed since it (the reviewer's work list), the agent review
  * with its session, and what the lock still needs. Nothing when it cannot be read.
  */
+/** The report sdd_review takes (the hosted data plane reads the same shape). */
+const reviewReportSchema = z.object({
+  findings: z.array(z.object({
+    ref: z.string().min(1).describe('Where the wrong claim is: a spec reference (`<subsystem>/<component>`, `<implementation>.<method> step <n>`) or, for code, a file and line'),
+    text: z.string().min(1).describe('What is wrong and why it matters, in one sentence'),
+    origin: z.enum(['new', 'recurrence']).describe('new, or a recurrence of a claim an earlier round fixed'),
+    ruling: z.string().min(1).optional().describe('Only where the human overruled the finding: that the design stands, with their reason'),
+  })).describe('The known-false list, most important first'),
+  checked: z.array(z.object({
+    ref: z.string().min(1).describe('The claim\'s spec reference, or a file and line'),
+    claim: z.string().min(1).describe('The claim checked and found true'),
+    evidence: z.string().min(1).describe('What it was checked against: a file and line, or a search and its result; never a spec sentence or a comment'),
+  })).describe('The known-true list'),
+  unchecked: z.array(z.object({
+    ref: z.string().min(1).describe('The claim\'s spec reference, or a file and line'),
+    claim: z.string().min(1).describe('A claim of the changed specs nobody verified'),
+    reason: z.string().min(1).optional().describe('Why it was not checked'),
+  })).describe('The known-unchecked list'),
+  codeExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids whose code you read'),
+  codeNotExamined: z.array(z.string().min(1)).optional().describe('After implementation: the component ids the change touches whose code you did not read'),
+});
+
+function reportLines(report: ReviewReport | undefined): string[] {
+  if (!report) return [];
+  const lines: string[] = [];
+  const indent = '  ';
+  lines.push(`${indent}Findings (${report.findings.length}):`);
+  for (const f of report.findings) {
+    lines.push(`${indent}- [${f.origin}] ${f.ref}: ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`);
+  }
+  lines.push(`${indent}Checked (${report.checked.length}):`);
+  for (const c of report.checked) lines.push(`${indent}- ${c.ref}: ${c.claim} (evidence: ${c.evidence})`);
+  lines.push(`${indent}Unchecked (${report.unchecked.length}):`);
+  for (const u of report.unchecked) lines.push(`${indent}- ${u.ref}: ${u.claim}${u.reason ? ` (${u.reason})` : ''}`);
+  if (report.codeExamined?.length) lines.push(`${indent}Code examined: ${report.codeExamined.join(', ')}`);
+  if (report.codeNotExamined?.length) lines.push(`${indent}Code not examined: ${report.codeNotExamined.join(', ')}`);
+  return lines;
+}
+
 export function reviewSection(withFields = true): string {
   try {
     const config = loadProjectConfig();
@@ -1290,10 +1329,11 @@ export function reviewSection(withFields = true): string {
     if (allows.withEvidence + allows.withoutEvidence > 0) {
       lines.push(`- Allows: ${allows.withEvidence} with evidence, ${allows.withoutEvidence} without (an allow counts as checked only while its evidence holds; one without evidence is not a failure)`);
     }
-    const review = readiness.agentReview;
+    const review = readiness.lastAgentReview;
     if (review) {
-      const findings = review.findings && review.findings.length > 0 ? `; findings: ${review.findings.join(' ')}` : '';
-      lines.push(`- Agent review: ${review.verdict} by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${findings}`);
+      const moved = readiness.agentReview ? '' : ` (of an earlier design: the design moved after it, at ${review.at})`;
+      lines.push(`- Agent review: ${review.verdict} by ${review.reviewer.id}, session ${review.session ?? 'unknown'}${moved}`);
+      lines.push(...reportLines(review.report));
     } else {
       lines.push(`- Agent review: none for this design${s.agentReview ? '' : ' (not asked for)'}`);
     }
@@ -4632,16 +4672,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
   );
 
   // ── The approval handshake: the human approves, an agent may review and lock ──
-  reg<{ verdict: 'approved' | 'changes'; findings?: string[] }>(server,
+  reg<{ verdict: 'approved' | 'changes'; report: ReviewReport }>(server,
     'sdd_review',
     {
-      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your findings, one sentence each. For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. It validates first: a design with errors is refused. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the findings, and which session recorded them, beside their Approve button.',
+      description: 'Record an AGENT REVIEW of the design as it stands — your verdict (`approved`, or `changes`) and your report: the findings (known false: each with its reference, new or a recurrence of a claim an earlier round fixed, and a ruling only where the human overruled it and the design stands), the claims you checked and found true, each with what you checked it against (a file and line, or a search and its result; never a spec sentence or a comment), the claims of the change you did not check, and after implementation the components whose code you read for what the design never asked for and those you did not; a reference is a spec reference or, for code, a file and line. For the reviewer the sdd-review skill describes: a subagent the author started and handed only the review, or a fresh session opened in this project where the AI tool has no subagents — never the author reviewing its own work in its own context. Accepted only while the approval settings ask for an agent review; otherwise refused, naming the settings. Refused too for `changes` with no open finding, one without a ruling (REVIEW_FINDINGS_MISSING), and for a report naming no claim as checked and none as unchecked (REVIEW_UNACCOUNTED). It validates first: a design with errors is refused. It answers the review recorded, without the per-spec digests. A review counts for the design exactly as it stands: any change after it needs a new review. The human sees the report, and which session recorded it, beside their Approve button; the next reviewer reads it in sdd_get_status.',
       inputSchema: {
         verdict: z.enum(['approved', 'changes']).describe('approved or changes'),
-        findings: z.array(z.string().min(1)).optional().describe('The findings, one sentence each'),
+        report: reviewReportSchema.describe('The findings (known false, each new or a recurrence), the claims checked with their evidence (known true), the claims left unchecked, and after implementation the components whose code was and was not examined'),
       },
     },
-    ({ verdict, findings }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, verdict, findings),
+    ({ verdict, report }) => reviewDesign(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, verdict, report),
   );
 
   reg<Record<string, never>>(server,

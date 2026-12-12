@@ -67,6 +67,9 @@ export {
   recordAgentReview,
   lockReadiness,
   changedSinceReview,
+  // design_review.summary and review_report.fromInput: the hosted sdd_review reads the report and answers the summary.
+  summarizeReview,
+  reviewReportFromInput,
   // The dev page's approval state: the bound project's lock record, and what that lock says
   // about the tree as it stands.
   approvalRecord,

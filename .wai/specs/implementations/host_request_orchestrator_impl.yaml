@@ -140,10 +140,11 @@ methods:
         description: >-
           Lock the BOUND record - a member's own record when a member is bound, so its review page,
           readiness and status are its own; the qualifier argument is no longer passed (a member is
-          never reached through its parent). sdd_lock is the agent's tool: the agent's label (the
-          MCP client name, else its token id) is passed as the agent, and the lock is refused until
-          the design is approved as the project's settings require. sdd_host_lock_project is the
-          human CLI's remote `wairon lock` and passes no agent, so a credential holding
+          never reached through its parent). sdd_lock is the agent's tool: the agent's label is the
+          one its call names, else the caller's token (agent token <id>, or agent when the caller
+          holds no token: the hosted data plane carries no MCP client name), and the lock is refused
+          until the design is approved as the project's settings require. sdd_host_lock_project is
+          the human CLI's remote `wairon lock` and passes no agent, so a credential holding
           approval:decide approves as it locks, as the local `wairon lock` does. Neither creates a
           request
         type: call
@@ -355,17 +356,22 @@ methods:
       - stepNumber: 44
         label: review_record
         description: >-
-          Record the agent reviewer's verdict on the BOUND record's design as it stands: the verdict
-          and findings from the tool arguments, the reviewer's label from the MCP client's name and
-          the session id of the caller's session; refused with AGENT_REVIEW_NOT_ENABLED when the
-          project's hosted approval settings ask for no agent review
+          Record the agent reviewer's verdict on the BOUND record's design as it stands: the
+          verdict, and the report read from the tool arguments through ReviewReport.fromInput (a
+          malformed report is refused, naming the field), passing no reviewer label and no session,
+          so the project lifecycle takes both from the caller's token (the hosted data plane carries
+          no MCP client name); refused with AGENT_REVIEW_NOT_ENABLED when the project's hosted
+          approval settings ask for no agent review, and by the core review for a verdict of changes
+          with no open finding (one without a ruling) or a report naming no claim as checked and
+          none as unchecked
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
       - stepNumber: 45
         description: >-
-          Shape the recorded review into the JSON-RPC tool response envelope, as the common tail
-          does
+          Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
+          the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
+          response envelope, as the common tail does
         type: local
       - stepNumber: 46
         description: Return the JSON-RPC tool response envelope the caller sends
@@ -781,4 +787,4 @@ lint:
           envelope-shaping local (step 42); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-11T12:05:51.041Z'
+updatedAt: '2026-12-11T20:21:03.054Z'

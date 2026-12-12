@@ -779,11 +779,16 @@ methods:
           identity under review, the approval settings, the baseline with the changed specs (the
           reviewer's work list, each spec read with sdd_get_spec), under each changed spec the paths
           of its changed fields with their change (a long list cut with a count of the rest; a spec
-          without kept fields says it changed as a whole), the agent review's verdict and findings
-          when there is one, and what the lock still needs, or, when the lock already certifies this
-          identity, that the design is locked (when and by whom, an agent's unratified lock naming
-          `wairon lock` to ratify it) and nothing is owed; in the summary too, without the field
-          lines
+          without kept fields says it changed as a whole), the latest agent review whatever identity
+          it names (saying when the design moved after it) with its verdict and its whole report:
+          each finding with its reference, new or recurrence, and its ruling when kept; each claim
+          checked with its evidence; each claim left unchecked with its reason; the components whose
+          code was and was not examined, so the next reviewer reads it as information and not as
+          ground already covered; and what the lock still needs, or, when the lock already certifies
+          this identity, that the design is locked (when and by whom, an agent's unratified lock
+          naming `wairon lock` to ratify it) and nothing is owed. In the summary too, without the
+          field lines; the report's lists appear in the summary as well, since the reviewer reads
+          the summary
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
@@ -837,10 +842,11 @@ methods:
           staleness and transaction lines, the approval verdict, one count line per level and
           subsystem (members as projects), any finding line the report itself carries counted by
           code, the Externals section when present, the Practices in force section whole (an agent
-          that misses it misses instructions), and one line naming detail full, sdd_search_specs and
-          sdd_validate_tree (status does not validate, so the findings are validate's to list). A
-          report that failed to load is the explanation and is never cut. The whole report stays the
-          CLI's: only this answer is cut
+          that misses it misses instructions), the Review section without its field lines (the agent
+          review's report whole, since the next reviewer reads the summary), and one line naming
+          detail full, sdd_search_specs and sdd_validate_tree (status does not validate, so the
+          findings are validate's to list). A report that failed to load is the explanation and is
+          never cut. The whole report stays the CLI's: only this answer is cut
         type: local
       - stepNumber: 17
         description: >-
@@ -1338,16 +1344,19 @@ methods:
         targetMethod: computeApprovalId
       - stepNumber: 6
         description: >-
-          Record the verdict and findings as the agent review, with this client's name as the
+          Record the verdict and report as the agent review, with this client's name as the
           reviewer's label and this server session's id (refused, naming the settings, while they
-          ask for no agent review)
+          ask for no agent review; refused for a verdict of changes with no open finding, one
+          without a ruling, or a report naming no claim as checked and none as unchecked)
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: recordAgentReview
       - stepNumber: 7
         description: >-
-          Answer the review recorded, and that it counts only for the design as it stands: a change
-          after it needs a new review
+          Answer the review recorded as its summary (DesignReview.summary: identity, verdict,
+          reviewer, session, report and time, never the per-spec digests the store keeps beside it,
+          which would swamp the answer), and that it counts only for the design as it stands: a
+          change after it needs a new review
         type: return
         outcome: the review
     symbol: sdd_review
@@ -1408,4 +1417,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T12:04:40.731Z'
+updatedAt: '2026-12-11T18:37:31.230Z'

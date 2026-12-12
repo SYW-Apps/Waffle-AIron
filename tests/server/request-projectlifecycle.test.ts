@@ -15,6 +15,7 @@ import { invalidateSpecCache } from '../../src/core/specs.js';
 import { createCredential, hashToken } from '../../src/server/credentials.js';
 import { initializeProject, approveDesign } from '../../src/server/projectlifecycle.js';
 import { listApprovalRequests } from '../../src/server/approvals.js';
+import { configureProject } from '../../src/server/approval-policy.js';
 import { setAssignment } from '../../src/server/permissions.js';
 import { createUnit } from '../../src/server/organization.js';
 import * as packs from '../../src/server/packs.js';
@@ -334,7 +335,7 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     allow('u-review', 'approval:decide', 'project', 'demo', 'yes');
 
     // The default settings ask for no agent review: it is refused, nothing recorded.
-    const refused = (await (await post(call('sdd_review', { verdict: 'approved' }), token)).json()) as RpcResponse;
+    const refused = (await (await post(call('sdd_review', { verdict: 'approved', report: { findings: [], checked: [{ ref: 'demo/x', claim: 'x holds', evidence: 'src/x.ts:1' }], unchecked: [] } }), token)).json()) as RpcResponse;
     expect(refused.result?.isError).toBe(true);
     expect(toolText(refused)).toContain('AGENT_REVIEW_NOT_ENABLED');
 
@@ -358,6 +359,27 @@ describe('handleMcpRequest project-lifecycle dispatch (end-to-end)', () => {
     expect(outcome.status).toBe('completed');
     expect(outcome.lock?.lockedVia).toContain('agent-review');
     expect(listApprovalRequests(dataDir)).toHaveLength(0);
+  }, 40_000);
+
+  it('sdd_review with agent review on: reads the report through fromInput, records the token as the session, and answers the summary without the digests', async () => {
+    const MASTER = 'req-plc-review-master';
+    process.env.WAIRON_ADMIN_TOKEN = MASTER;
+    configureProject(cfg, MASTER, 'demo', { agentReview: true });
+    const token = agentToken('agent-reviewer', 'demo', 'u-reviewer');
+    const report = { findings: [], checked: [{ ref: 'demo/x', claim: 'x holds', evidence: 'src/x.ts:1' }], unchecked: [] };
+
+    // A malformed report is refused, naming the field; nothing is recorded.
+    const malformed = (await (await post(call('sdd_review', { verdict: 'approved', report: { ...report, checked: [{ ref: 'demo/x', claim: 'x holds' }] } }), token)).json()) as RpcResponse;
+    expect(malformed.result?.isError).toBe(true);
+    expect(toolText(malformed)).toContain('report.checked[0].evidence');
+
+    const res = (await (await post(call('sdd_review', { verdict: 'approved', report }), token)).json()) as RpcResponse;
+    expect(res.result?.isError).toBeFalsy();
+    const answered = JSON.parse(toolText(res)) as Record<string, unknown>;
+    expect(answered).not.toHaveProperty('specs');
+    expect(answered).toMatchObject({ by: 'agent', verdict: 'approved', session: 'agent-reviewer', report });
+    // The hosted data plane carries no MCP client name: the label is the caller's token.
+    expect(answered).toMatchObject({ reviewer: { id: 'agent token agent-reviewer', source: 'agent' } });
   }, 40_000);
 
   it('sdd_host_withdraw_request: the requester withdraws a pending request; a stranger is refused', async () => {

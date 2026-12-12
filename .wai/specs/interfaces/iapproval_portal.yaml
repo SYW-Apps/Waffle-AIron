@@ -190,13 +190,14 @@ methods:
     effect: write
   - name: recordAgentReview
     description: >-
-      Record an agent reviewer's verdict on the design as it stands
+      Record an agent reviewer's verdict on the design as it stands, with its report
       (review_orchestrator.recordAgentReview). Refused while the settings in force ask for no agent
       review: this machine's, unless the caller passes the settings in force (a hosted instance
-      passes its project's).
+      passes its project's); refused too for a verdict of changes with no open finding (one without
+      a ruling), or a report that names no claim as checked and none as unchecked.
     signature: >-
       recordAgentReview(stateId: string, reviewer: string, session: string, verdict: ReviewVerdict,
-      findings?: list<string>, root?: string, settings?: ApprovalSettings): DesignReview
+      report: ReviewReport, root?: string, settings?: ApprovalSettings): DesignReview
     returns: DesignReview
     params:
       - name: stateId
@@ -211,10 +212,9 @@ methods:
       - name: verdict
         type: ReviewVerdict
         description: approved or changes
-      - name: findings
-        type: list<string>
-        description: The reviewer's findings, one sentence each
-        optional: true
+      - name: report
+        type: ReviewReport
+        description: The review's findings, what it checked and what it left unchecked
       - name: root
         type: string
         description: The project root; the bound project when omitted
@@ -270,4 +270,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-11T09:01:29.490Z'
+updatedAt: '2026-12-11T18:07:42.596Z'

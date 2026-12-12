@@ -25,6 +25,13 @@ import type { HostConfig } from '../../src/server/types.js';
 // ---------------------------------------------------------------------------
 
 const MASTER = 'master-credential-secret-value';
+
+/** An accounted report: one claim checked with its evidence, optionally open findings. */
+const report = (findings: { ref: string; text: string; origin: 'new' | 'recurrence'; ruling?: string }[] = []) => ({
+  findings,
+  checked: [{ ref: 'kb/x', claim: 'x holds', evidence: 'src/x.ts:1' }],
+  unchecked: [],
+});
 const PROJECT = 'kb';
 
 let dataDir: string;
@@ -128,19 +135,22 @@ describe('approveDesign', () => {
 describe('recordAgentReview', () => {
   it('is refused with AGENT_REVIEW_NOT_ENABLED while the settings ask for no agent review', () => {
     const writer = person('u-writer', ['project:write']);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'approved', [], 'reviewer-agent', 's-1')).toThrow(/AGENT_REVIEW_NOT_ENABLED/);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, 'approved', report(), 'reviewer-agent', 's-1')).toThrow(/AGENT_REVIEW_NOT_ENABLED/);
   });
 
   it('needs project:write, records verdict, findings, label and session, and audits', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const reader = person('u-reader', ['project:read']);
     const writer = person('u-writer', ['project:read', 'project:write']);
-    expect(() => recordAgentReview(cfg, reader, PROJECT, 'approved', undefined, 'agent', 's')).toThrow(ForbiddenError);
-    expect(() => recordAgentReview(cfg, writer, PROJECT, 'maybe' as never, undefined, 'agent', 's')).toThrow(/verdict must be/);
+    expect(() => recordAgentReview(cfg, reader, PROJECT, 'approved', report(), 'agent', 's')).toThrow(ForbiddenError);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, 'maybe' as never, report(), 'agent', 's')).toThrow(/verdict must be/);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, 'changes', report(), 'agent', 's')).toThrow(/REVIEW_FINDINGS_MISSING/);
+    expect(() => recordAgentReview(cfg, writer, PROJECT, 'approved', { findings: [], checked: [], unchecked: [] }, 'agent', 's')).toThrow(/REVIEW_UNACCOUNTED/);
 
-    const review = recordAgentReview(cfg, writer, PROJECT, 'changes', ['A finding.'], 'reviewer-agent', 's-9');
+    const found = [{ ref: 'kb/x', text: 'A finding.', origin: 'new' as const }];
+    const review = recordAgentReview(cfg, writer, PROJECT, 'changes', report(found), 'reviewer-agent', 's-9');
 
-    expect(review).toMatchObject({ by: 'agent', verdict: 'changes', findings: ['A finding.'], session: 's-9', reviewer: { id: 'reviewer-agent', source: 'agent' } });
+    expect(review).toMatchObject({ by: 'agent', verdict: 'changes', report: { findings: found }, session: 's-9', reviewer: { id: 'reviewer-agent', source: 'agent' } });
     const [event] = queryAuditEvents(dataDir, { action: 'design.reviewed' });
     expect(event).toMatchObject({ level: 'security', projectId: PROJECT });
     expect(JSON.parse(event.metadata!)).toMatchObject({ verdict: 'changes', reviewer: 'reviewer-agent' });
@@ -149,7 +159,7 @@ describe('recordAgentReview', () => {
   it('defaults the session to the caller token when none is given', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const writer = person('u-writer', ['project:write']);
-    expect(recordAgentReview(cfg, writer, PROJECT, 'approved', undefined, 'agent', '').session).toBe('k-u-writer');
+    expect(recordAgentReview(cfg, writer, PROJECT, 'approved', report(), 'agent', '').session).toBe('k-u-writer');
   });
 });
 
@@ -197,10 +207,10 @@ describe('a lock under settings that ask for an agent review', () => {
     approveDesign(cfg, decider, PROJECT);
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/No agent has reviewed this design/);
 
-    recordAgentReview(cfg, reviewer, PROJECT, 'changes', ['Fix it.'], 'reviewer-agent', 's-1');
+    recordAgentReview(cfg, reviewer, PROJECT, 'changes', report([{ ref: 'kb/x', text: 'Fix it.', origin: 'new' }]), 'reviewer-agent', 's-1');
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/asked for changes.*Fix it\./s);
 
-    recordAgentReview(cfg, reviewer, PROJECT, 'approved', undefined, 'reviewer-agent', 's-2');
+    recordAgentReview(cfg, reviewer, PROJECT, 'approved', report(), 'reviewer-agent', 's-2');
     expect((await readiness(cfg, decider, PROJECT)).ready).toBe(true);
     const outcome = lockProject(cfg, decider, PROJECT, '');
     expect(outcome.status).toBe('completed');
@@ -219,7 +229,7 @@ describe('a lock under settings that ask for an agent review', () => {
     configureProject(cfg, MASTER, PROJECT, { agentReview: true });
     const decider = person('u-decider', ['project:read', 'project:write', 'approval:decide']);
     approveDesign(cfg, decider, PROJECT);
-    recordAgentReview(cfg, decider, PROJECT, 'approved', undefined, 'reviewer-agent', 's-1');
+    recordAgentReview(cfg, decider, PROJECT, 'approved', report(), 'reviewer-agent', 's-1');
     editDesign('moved-sub');
 
     expect(() => lockProject(cfg, decider, PROJECT, '')).toThrow(/not approved for the lock/);
