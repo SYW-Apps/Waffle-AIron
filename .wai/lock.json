@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "eb4e79e1a809df86d469305124f2db99c0b44d60070c41db8d0e8253e1d00439"
+    "digest": "dbb9badb3b7abf175746c8f84254cd04ad0da072ff29a16eb100e55969f2ed17"
   },
-  "lockedAt": "2026-12-11T22:38:09.381Z",
+  "lockedAt": "2026-12-12T00:52:28.781Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -1138,7 +1138,7 @@
     ".wai/specs/types/allowed_edge.yaml": "6aeb1b82da070634767f35bb9b59657460184b736559ab97ce4ccf3c12b1ef5e",
     ".wai/specs/types/analysis_grade.yaml": "4abe1a5f9ae3eadea379c66f2740a8b2e9a7efb3d30fc760778cc1e3d36cce45",
     ".wai/specs/types/analysis_grade_label.yaml": "6299f95af58f003521eaf1d0e5059250d053d3fafff5f0fe8e9ba824c81a9722",
-    ".wai/specs/types/analyzer_identity.yaml": "31f88c40237322159584fe443a3bc2722ec3ac78fb7f1d4b5ad2784edc7faec3",
+    ".wai/specs/types/analyzer_identity.yaml": "ac5ced2fd0d69d798d4da14abb3596b152a271f5c102b9d033612b70d3659f34",
     ".wai/specs/types/api_key_location.yaml": "4d65b5f70af65a63a13ab0f2a86a55a6e123cfa7921469c7f1ea16227c1c12d8",
     ".wai/specs/types/api_key_record.yaml": "3260e1b1de1fa380d16303c665594fa3c1f79b067b6a59cdc435ec889118403c",
     ".wai/specs/types/approval_approver.yaml": "405fc7bcc1c0bf62769cc5319aeff36e42f08a943dd77467329cf747deba5204",
@@ -1939,7 +1939,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "9160bbc51aace0ebc463913d5c0a696e4ad0cc7804c9790b53520ccbe65ebfc7",
+    "design": "baec6659886fda1ca353b042a21b86c750533bf222561d00809623171e1dbd86",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
