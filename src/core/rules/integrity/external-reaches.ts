@@ -1,5 +1,5 @@
 import { SddRule } from '../types.js';
-import { externalSystemProblems, implementationReaches, nameKey } from '../../../models/index.js';
+import { externalSystemProblems, implementationReaches, isRuntimeSystem, nameKey } from '../../../models/index.js';
 
 /**
  * external-reaches — every reach an implementation declares must resolve in the
@@ -88,14 +88,18 @@ export const externalReachesRule: SddRule = {
     for (const impl of ctx.implementations) {
       if (!impl.reaches?.length) continue;
       const comp = ctx.componentMap.get(ctx.interfaceMap.get(impl.contract)?.component ?? '');
-      // A dangling contract is the hierarchy rule's, an abstraction's reaches abstraction-shape's.
-      if (!comp || comp.abstract === true) continue;
+      // A dangling contract is the hierarchy rule's.
+      if (!comp) continue;
       const draft = ctx.isImplementationDraft(impl);
       const catalogue = ctx.catalogueOf(impl.id);
       const reaches = implementationReaches(impl);
       reaches.forEach((reach, index) => {
         const written = impl.reaches![index];
         const entry = reach.system === '' ? undefined : ctx.externalSystemOf(impl.id, reach.system);
+        // An abstraction's runtime reaches are judged here like any
+        // component's; its other reaches, and one the catalogue lacks, are
+        // abstraction-shape's finding as behaviour.
+        if (comp.abstract === true && !isRuntimeSystem(entry)) return;
         // Steps 6-7: no such entry.
         if (!entry) {
           const ids = catalogue.entries.map((e) => e.id);

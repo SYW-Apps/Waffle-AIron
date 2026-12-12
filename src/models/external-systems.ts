@@ -80,7 +80,8 @@ export function externalSystemProblems(entry: Pick<ExternalSystem, 'id' | 'match
     problems.push(`id "${entry.id}" is not lower case letters, digits, "-" and "_" (starting with a letter or digit): write it like "postnl" or "payment-gateway"`);
   }
   for (const token of entry.matches ?? []) {
-    if (token.replace(/[^A-Za-z0-9]/g, '').length < MIN_TOKEN_LENGTH) {
+    // Counted as the matcher counts them: Unicode letters and digits, NFC-normalized.
+    if ([...token.normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '')].length < MIN_TOKEN_LENGTH) {
       problems.push(`matches token "${token}" has under ${MIN_TOKEN_LENGTH} significant characters: use a distinctive package or API identifier`);
     }
   }

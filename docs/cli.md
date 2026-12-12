@@ -581,14 +581,25 @@ many consecutive identifiers equal to its parts (the prose "Google Sheets" hits 
 fusion never crosses identifiers otherwise, and each surface (an id, a name, a description, a
 dependency) is matched on its own: "the user's entry" never hits `sentry`, `synchronous` never
 hits `chrono` and `postgresql` never hits `postgres`, so list every spelling a system goes by in
-its `matches`.
+its `matches`. Text and tokens are compared after Unicode NFC normalization.
+
+The matcher has two blind spots, both closed the same way, by listing the spelling in `matches`.
+Adjacent acronyms fuse into one part, because nothing marks where one capital run ends and the next
+begins: `AWSSQSQueue` is `awssqs` and `queue`, so it never hits `sqs`, and `AWSEC2Client` is
+`awsec`, `2` and `client`, so it never hits `ec2` (nor `aws`). And the last part of a token of
+several parts that the text glues to another word with a hyphen is no identifier of its own:
+`socket.io-client` never hits `socket.io`. An entry whose code is spelled that way lists
+`awssqs`, `awsec2` or `socket.io-client` in its `matches`.
 
 Every kind but `runtime` is a swap seam. A `runtime` entry records a working library the whole
 codebase uses and never swaps — an async runtime, serialization, date and time, logging, a test
 framework (`tokio`, `serde`, `async-trait`, `System.Text.Json`). Any component may reach one,
 and it is never policed: no `EXTERNAL_LEAKAGE`, `EXTERNAL_NAME_IN_CONTRACT`,
 `EXTERNAL_ON_LOGIC_COMPONENT` or `EXTERNAL_LEAKAGE_IN_CODE` finding names it, and it counts toward
-no `reachers` measure. Listing it in `reaches` documents the stack.
+no `reachers` measure. Listing it in `reaches` documents the stack. That holds on an
+abstraction too: a runtime library the declaration itself uses (`async-trait` on a Rust trait) may
+stand in the abstraction's `reaches` and is no behaviour, while any other reach there, and one the
+catalogue lacks, is `ABSTRACTION_HAS_BEHAVIOUR`.
 
 `EXTERNAL_LEAKAGE_IN_CODE` compares each import's package with the packages of the systems an
 implementation reaches. A design names the system the way people say it (`postgres`) while the

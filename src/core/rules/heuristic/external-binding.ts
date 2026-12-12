@@ -116,7 +116,7 @@ export const externalBindingRule: SddRule = {
       const comp = componentOf(impl.contract);
       // A dangling contract is the hierarchy rule's finding, not this one's.
       const judged = policed(impl);
-      if (judged.length === 0 || !comp || comp.abstract === true || DATA_LAYER.has(comp.componentType)) continue; // an abstraction's reaches are abstraction-shape's finding
+      if (judged.length === 0 || !comp || comp.abstract === true || DATA_LAYER.has(comp.componentType)) continue; // an abstraction's non-runtime reaches are abstraction-shape's finding (its runtime ones are never judged)
       if (comp.componentType === 'Portal') {
         const project = ctx.projectOf(impl.id);
         const reached = judged.filter((r) => dataLayer.has(`${project}\u0000${r.system}`)).map((r) => r.text);

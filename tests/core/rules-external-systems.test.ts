@@ -4,6 +4,8 @@ import * as path from 'path';
 import * as os from 'os';
 import { validateProject } from '../../src/core/validation.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
+import { makeMatcher, parseText, textReader } from '../../src/core/rules/heuristic/external-boundaries.js';
+import { externalSystemProblems } from '../../src/models/external-systems.js';
 
 // ---------------------------------------------------------------------------
 // External-system boundaries: an L4 declaring `reaches` makes its component's
@@ -807,4 +809,118 @@ describe('a runtime entry named outside any reach', () => {
       } finally { proj.cleanup(); }
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// An abstraction's reaches: a runtime entry the declaration itself uses
+// (async-trait on a Rust trait) documents the stack and is no behaviour, and
+// external-reaches judges it like any component's reach; any other reach, and
+// one the catalogue lacks, is abstraction-shape's ABSTRACTION_HAS_BEHAVIOUR.
+// ---------------------------------------------------------------------------
+
+/** An abstract Adapter whose L4 carries code linkage and the given reaches. */
+function writeAbstraction(proj: ReturnType<typeof createTempProject>, reaches: string[]) {
+  proj.component('pay-port', 'Adapter', 'abstract: true');
+  proj.writeSpec('interface', 'ipay-port', `schemaVersion: 1.0.0
+id: ipay-port
+name: IPayPort
+description: Takes payments with some provider.
+component: pay-port
+methods:
+  - name: charge
+    description: Charges one customer.
+    signature: "charge(id: string): Promise<void>"
+    returns: "Promise<void>"`);
+  proj.writeSpec('implementation', 'impl-pay-port', `schemaVersion: 1.0.0
+id: impl-pay-port
+name: ImplPayPort
+description: The trait every provider implements.
+contract: ipay-port
+reaches: [${reaches.map(r => `"${r}"`).join(', ')}]
+methods:
+  - name: charge`);
+}
+
+describe("an abstraction's reaches", () => {
+  const behaviour = (res: { issues: { code: string; specId?: string; message: string }[] }) =>
+    res.issues.filter((i) => i.code === 'ABSTRACTION_HAS_BEHAVIOUR' && i.specId === 'impl-pay-port');
+
+  it('a reach of a runtime entry is no behaviour', () => {
+    const proj = createTempProject();
+    proj.writeCatalogueFile('async-trait.yaml', 'id: async-trait\nname: async-trait\nkind: runtime\n');
+    writeAbstraction(proj, ['async-trait']);
+    proj.activate();
+    try {
+      const res = validateProject();
+      expect(behaviour(res)).toEqual([]);
+      expect(reachIssues(res).filter((i) => i.specId === 'impl-pay-port')).toEqual([]);
+    } finally { proj.cleanup(); }
+  });
+
+  it('a reach of an api entry is behaviour', () => {
+    const proj = createTempProject();
+    proj.writeCatalogueFile('stripe.yaml', 'id: stripe\nname: stripe\nkind: api\n');
+    writeAbstraction(proj, ['stripe']);
+    proj.activate();
+    try {
+      const found = behaviour(validateProject());
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toMatch(/the reach "stripe"/);
+      expect(found[0].message).not.toMatch(/sdd_set_external_system/);
+    } finally { proj.cleanup(); }
+  });
+
+  it('a reach the catalogue lacks is behaviour, and the message names sdd_set_external_system with kind runtime', () => {
+    const proj = createTempProject();
+    proj.writeCatalogueFile('async-trait.yaml', 'id: async-trait\nname: async-trait\nkind: runtime\n');
+    writeAbstraction(proj, ['async-trait', 'pin-project']);
+    proj.activate();
+    try {
+      const res = validateProject();
+      const found = behaviour(res);
+      expect(found).toHaveLength(1);
+      expect(found[0].message).toMatch(/the reach "pin-project"/);
+      expect(found[0].message).not.toMatch(/the reach "async-trait"/);
+      expect(found[0].message).toMatch(/sdd_set_external_system \(kind runtime\)/);
+      // The uncatalogued reach is abstraction-shape's alone: external-reaches stays silent on it.
+      expect(reachIssues(res).filter((i) => i.specId === 'impl-pay-port')).toEqual([]);
+    } finally { proj.cleanup(); }
+  });
+
+  it('a runtime reach naming a version the entry does not list is EXTERNAL_VERSION_UNKNOWN', () => {
+    const proj = createTempProject();
+    proj.writeCatalogueFile('async-trait.yaml', 'id: async-trait\nname: async-trait\nkind: runtime\nversions:\n  - id: "0.1"\n');
+    writeAbstraction(proj, ['async-trait@0.9']);
+    proj.activate();
+    try {
+      const res = validateProject();
+      const unknown = reachIssues(res).filter((i) => i.code === 'EXTERNAL_VERSION_UNKNOWN' && i.specId === 'impl-pay-port');
+      expect(unknown).toHaveLength(1);
+      expect(unknown[0].severity).toBe('error');
+      expect(behaviour(res)).toEqual([]);
+    } finally { proj.cleanup(); }
+  });
+});
+
+describe('matcher text handling', () => {
+  it('parses each distinct text once per reader, however many tokens match it', () => {
+    let parses = 0;
+    const read = textReader((text) => { parses++; return parseText(text); });
+    const matchers = ['postgres', 'google-sheets', 'mysql'].map((token) => makeMatcher(token, read)!);
+    const texts = ['PostgresCustomerStore', 'the Google Sheets export', 'MySqlClient'];
+    for (let round = 0; round < 3; round++) for (const m of matchers) for (const t of texts) m(t);
+    expect(parses).toBe(texts.length);
+  });
+
+  it('matches a decomposed text against a composed token (NFC on both sides)', () => {
+    const composed = 'café';
+    const decomposed = 'café';
+    expect(makeMatcher(composed)!(`${decomposed}Client`)).toBe(true);
+    expect(makeMatcher(decomposed)!(`${composed}Client`)).toBe(true);
+  });
+
+  it('counts a matches token by its Unicode letters and digits', () => {
+    expect(externalSystemProblems({ id: 'kana', matches: ['カナル'] })).toEqual([]);
+    expect(externalSystemProblems({ id: 'kana', matches: ['カナ'] })).toHaveLength(1);
+  });
 });

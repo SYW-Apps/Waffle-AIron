@@ -39,32 +39,74 @@ function identifierParts(identifier: string): string[] {
   const parts: string[] = [];
   for (const chunk of identifier.split(/[_-]+/)) {
     const chars = [...chunk];
+    // Each character classified once: lower, upper, other letter, digit.
+    const kinds = chars.map(charKind);
     let cur = '';
     for (let i = 0; i < chars.length; i++) {
-      const prev = chars[i - 1];
-      const c = chars[i];
-      const next = chars[i + 1];
+      const prev = i > 0 ? kinds[i - 1] : undefined;
+      const c = kinds[i];
+      const next = kinds[i + 1];
       const boundary = prev !== undefined && (
-        (LOWER.test(prev) && UPPER.test(c))
-        || (LETTER.test(prev) && DIGIT.test(c))
-        || (DIGIT.test(prev) && LETTER.test(c))
-        || (UPPER.test(prev) && UPPER.test(c) && next !== undefined && LOWER.test(next))
+        (prev === 'lower' && c === 'upper')
+        || (isLetter(prev) && c === 'digit')
+        || (prev === 'digit' && isLetter(c))
+        || (prev === 'upper' && c === 'upper' && next === 'lower')
       );
       if (boundary && cur) { parts.push(cur.toLowerCase()); cur = ''; }
-      cur += c;
+      cur += chars[i];
     }
     if (cur) parts.push(cur.toLowerCase());
   }
   return parts;
 }
 
+type CharKind = 'lower' | 'upper' | 'letter' | 'digit' | 'other';
+
+/** The class of one character: ASCII answered directly, the rest by its Unicode category. */
+function charKind(c: string): CharKind {
+  if (c >= 'a' && c <= 'z') return 'lower';
+  if (c >= 'A' && c <= 'Z') return 'upper';
+  if (c >= '0' && c <= '9') return 'digit';
+  if (c.charCodeAt(0) < 0x80) return 'other';
+  if (LOWER.test(c)) return 'lower';
+  if (UPPER.test(c)) return 'upper';
+  if (LETTER.test(c)) return 'letter';
+  if (DIGIT.test(c)) return 'digit';
+  return 'other';
+}
+
+function isLetter(kind: CharKind): boolean {
+  return kind === 'lower' || kind === 'upper' || kind === 'letter';
+}
+
+/** One text read once for matching: its identifiers as their parts, and each identifier's parts joined. */
+export interface ParsedText {
+  identifiers: string[][];
+  words: string[];
+}
+
 /**
- * The identifiers of a text, each as its parts (identifierParts): the text
- * splits into identifiers at every character that is not a Unicode letter, a
- * digit, `_` or `-` (a space, an apostrophe, a dot, a slash, a quote).
+ * The identifiers of a text, each as its parts (identifierParts): the text,
+ * NFC-normalized, splits into identifiers at every character that is not a
+ * Unicode letter, a digit, `_` or `-` (a space, an apostrophe, a dot, a
+ * slash, a quote).
  */
-function catalogueIdentifiers(text: string): string[][] {
-  return text.split(/[^\p{L}\p{N}_-]+/u).filter(Boolean).map(identifierParts).filter((p) => p.length > 0);
+export function parseText(text: string): ParsedText {
+  const identifiers = text.normalize('NFC').split(/[^\p{L}\p{N}_-]+/u).filter(Boolean).map(identifierParts).filter((p) => p.length > 0);
+  return { identifiers, words: identifiers.map((parts) => parts.join('')) };
+}
+
+/**
+ * A reader that parses each distinct text once, however many homes and tokens
+ * match it (`parse` is the parser, replaceable to count the parses).
+ */
+export function textReader(parse: (text: string) => ParsedText = parseText): (text: string) => ParsedText {
+  const parsed = new Map<string, ParsedText>();
+  return (text) => {
+    let read = parsed.get(text);
+    if (!read) { read = parse(text); parsed.set(text, read); }
+    return read;
+  };
 }
 
 /**
@@ -81,16 +123,18 @@ function catalogueIdentifiers(text: string): string[][] {
  * "a WS link" never hits aws, synchronous never hits chrono and postgresql
  * never hits postgres. Returns null for a token under 3 significant
  * characters — too noisy to police. Each surface is matched on its own: a
- * caller never joins surfaces into one text.
+ * caller never joins surfaces into one text. Token and text are both
+ * NFC-normalized, and every text is parsed through `read` (one parse per
+ * distinct text when the caller shares one textReader).
  */
-function makeMatcher(tech: string): ((text: string | undefined | null) => boolean) | null {
-  const tokenParts = tech.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((p) => p.toLowerCase());
+export function makeMatcher(tech: string, read: (text: string) => ParsedText = parseText): ((text: string | undefined | null) => boolean) | null {
+  const tokenParts = tech.normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((p) => p.toLowerCase());
   const joined = tokenParts.join('');
-  if (joined.length < MIN_TOKEN_LENGTH) return null;
+  if ([...joined].length < MIN_TOKEN_LENGTH) return null;
   const plural = `${joined}s`;
   return (text) => {
     if (!text) return false;
-    const identifiers = catalogueIdentifiers(text);
+    const { identifiers, words } = read(text);
     for (const parts of identifiers) {
       for (let i = 0; i < parts.length; i++) {
         let fused = '';
@@ -101,7 +145,6 @@ function makeMatcher(tech: string): ((text: string | undefined | null) => boolea
       }
     }
     if (tokenParts.length < 2) return false;
-    const words = identifiers.map((parts) => parts.join(''));
     const last = tokenParts.length - 1;
     for (let i = 0; i + last < words.length; i++) {
       let hit = true;
@@ -216,7 +259,8 @@ export const externalBoundariesRule: SddRule = {
       if (!impl.reaches?.length) continue;
       const intf = ctx.interfaceMap.get(impl.contract);
       const comp = intf ? ctx.componentMap.get(intf.component) : undefined;
-      // An abstraction reaches nothing (abstraction-shape reports it).
+      // An abstraction declares no home: its non-runtime reaches are
+      // abstraction-shape's finding, its runtime reaches police nothing.
       if (!comp || comp.abstract === true) continue;
       for (const reach of implementationReaches(impl)) {
         const entry = ctx.externalSystemOf(impl.id, reach.system);
@@ -256,10 +300,12 @@ export const externalBoundariesRule: SddRule = {
     // project share a home whatever versions they name, and one project's reach
     // never widens another's; a home matches a text when any of its tokens does.
     const homes = new Map<string, TechHome>();
+    // Every text is parsed once per run, whichever homes and tokens match it.
+    const read = textReader();
     for (const { comp, project, name, tokens } of declarations) {
       // A reach whose tokens police nothing (a 2-letter package name) still
       // puts its component INSIDE the home.
-      const matchers = tokens.map(makeMatcher).filter((m): m is NonNullable<typeof m> => m !== null);
+      const matchers = tokens.map((token) => makeMatcher(token, read)).filter((m): m is NonNullable<typeof m> => m !== null);
       const key = JSON.stringify([project, name]);
       const home = homes.get(key) ?? newHome(name, project);
       home.matchers.push(...matchers);
