@@ -1,0 +1,42 @@
+kind: value-object
+id: clone_plan
+name: ClonePlan
+description: >-
+  What a clone does, derived from the source before anything is staged: the configuration write, the
+  implementations it drops, the contained project members it leaves out of the copy, and whether
+  code linkage is dropped. The same plan is what --report prints, and deriving it writes nothing.
+fields:
+  - name: config
+    type: clone_config_change
+    description: The write that makes the staged project.yaml the clone's
+    optional: false
+  - name: depth
+    type: clone_depth
+    description: The depth the clone is cut at
+    optional: false
+  - name: droppedImplementations
+    type: list<string>
+    description: >-
+      The implementation ids (L4, with their L5 narratives) the clone leaves out: every one at depth
+      interfaces, none at implementations
+    optional: false
+  - name: dropLinkage
+    type: bool
+    description: >-
+      Whether every kept spec is written without its code linkage and every lint allow without its
+      evidence: true unless the request asked to keep linkage
+    optional: false
+  - name: leftOutRoots
+    type: list<string>
+    description: >-
+      The project-relative roots of the source's contained project members (each with its own id and
+      lock), nested ones included: the clone never copies them. Each directly declared one is
+      relocated in the configuration write to point at the source's member folder, so the clone
+      keeps the same producer. Contained parts are not listed: they are the project's own subsystems
+      and travel with the copy
+    optional: false
+methods: []
+componentClass: clone_plan_orchestrator
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:12:29.169Z'
+updatedAt: '2026-12-12T01:21:59.830Z'

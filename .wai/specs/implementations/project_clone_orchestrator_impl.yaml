@@ -1,0 +1,216 @@
+id: project_clone_orchestrator_impl
+name: Project Clone Orchestrator Implementation
+description: >-
+  src/core/clone.ts — the clone workflow: plan from the source, then (unless dryRun) export, stage,
+  leave project members out, rewrite the staged copy, commit.
+contract: iproject_clone_orchestrator
+sourcePath: src/core/clone.ts
+methods:
+  - name: copyInto
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the source's configuration, for its effective id (project_config.effectiveId) and the
+          declarations the plan rewrites
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Is there no configuration, or no effective id, at the bound root?
+        type: branch
+        condition: load returned null, or effectiveId answered none
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse: there is no project here to clone'
+        type: throw
+        error: 'no-project: the bound root holds no project with an id to clone from'
+      - stepNumber: 4
+        description: Resolve the destination to an absolute folder, take the source root and the clone's time
+        type: local
+      - stepNumber: 5
+        description: >-
+          Inspect the source's chained roots: its roots other than '.' are the contained project
+          members the clone leaves out
+        type: call
+        targetComponent: spec_loader
+        targetMethod: inspectChainedRoots
+      - stepNumber: 6
+        description: >-
+          Read the source's implementations and keep the ids the project owns (its parts' included),
+          leaving out those qualified into a contained project member
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 7
+        description: >-
+          Digest the source tree's content into its StateId, the state clonedFrom records — the same
+          digest the export stamps on its archive
+        type: call
+        targetComponent: state_hash
+        targetMethod: compute
+        assertsGuarantees:
+          - idempotent
+      - stepNumber: 8
+        description: >-
+          Derive the plan from the request, the source facts (its id, that state, the roots, the
+          time), the configuration, the member roots and the implementation ids; an id the plan
+          refuses raises here, before anything is written
+        type: call
+        targetComponent: clone_plan_orchestrator
+        targetMethod: derive
+      - stepNumber: 9
+        description: Asked only for the plan?
+        type: branch
+        condition: request.dryRun is true
+        onTrueStep: 10
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Answer the plan, marked dryRun, with no roots carried and no approval records left out:
+          nothing was exported, staged or written anywhere
+        type: return
+        outcome: dry run
+      - stepNumber: 11
+        description: >-
+          Export the source tree without derived outputs (generated/, docs/), its contained parts
+          included, refusing an empty tree or a mount it cannot pack rather than clone part of a
+          design
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: exportSpecTree
+      - stepNumber: 12
+        description: >-
+          Stage the archive inside the destination with dropApprovals set, so neither a lock nor a
+          review record is carried in. Refused, writing nothing, when the destination holds authored
+          design: a clone never replaces one
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: stageSpecTree
+      - stepNumber: 13
+        description: Everything up to the commit changes only the staged copy; any failure discards it
+        type: try
+        endStep: 17
+        catches:
+          - error: any failure before the commit
+            step: 21
+      - stepNumber: 14
+        description: >-
+          Take plan.leftOutRoots out of the staged tree's roots (and out of its approvalsDropped),
+          so the commit moves none of them; their staged files go with the staging directory
+        type: local
+      - stepNumber: 15
+        description: >-
+          Bind the staging directory as the project root for the reads and writes that follow (the
+          root binding a hosted request runs under), so the spec repository and the configuration
+          read and write the staged copy and never the source
+        type: local
+      - stepNumber: 16
+        description: Apply the plan to the staged copy
+        type: call
+        targetComponent: project_clone_orchestrator
+        targetMethod: rewriteStaged
+      - stepNumber: 17
+        description: 'Restore the source binding: the staged copy is complete'
+        type: local
+      - stepNumber: 18
+        description: >-
+          Swap the staged copy (the project and its parts) into the destination and drop the cached
+          spec index
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: commitStagedSpecTree
+      - stepNumber: 19
+        description: >-
+          Assemble the report: the destination, the plan applied, the roots carried and the roots
+          whose approval records were left out
+        type: local
+      - stepNumber: 20
+        description: Return the report; the caller validates the destination for the clone's findings
+        type: return
+        outcome: cloned
+      - stepNumber: 21
+        label: discard
+        description: Restore the source binding and discard the staged copy, leaving the destination as it was
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: discardStagedSpecTree
+      - stepNumber: 22
+        description: Re-raise the failure to the caller
+        type: throw
+        error: the original failure
+  - name: rewriteStaged
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Make the staged project.yaml the clone's in one write: its id, clonedFrom, the depth's
+          designDepth, the emptied debt register when linkage goes, and the relocated sources — a
+          left-out project member now a referenced one, so the reads below see only the clone's own
+          specs and its parts'
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: recordClone
+      - stepNumber: 2
+        description: For each implementation the plan leaves out
+        type: loop
+        loopKind: forEach
+        over: plan.droppedImplementations
+        endStep: 3
+      - stepNumber: 3
+        description: Delete it from the staged copy, its narratives with it
+        type: call
+        targetComponent: spec_loader
+        targetMethod: deleteSpec
+      - stepNumber: 4
+        description: Is code linkage kept?
+        type: branch
+        condition: plan.dropLinkage is false
+        onTrueStep: 12
+        onFalseStep: 5
+      - stepNumber: 5
+        description: Read the staged subsystems
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSubsystemSpecs
+      - stepNumber: 6
+        description: Read the staged components
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 7
+        description: Read the staged contracts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadInterfaceSpecs
+      - stepNumber: 8
+        description: Read the staged implementations that remain
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 9
+        description: Read the staged types
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 10
+        description: For each spec just read
+        type: loop
+        loopKind: forEach
+        over: every kept spec of the staged copy
+        endStep: 11
+      - stepNumber: 11
+        description: >-
+          Write it back without its code linkage and its allows' evidence (subsystem_spec,
+          component_spec, interface_spec, implementation_spec or type_spec .withoutLinkage, each
+          reading lint_allow.withoutLinkage), its status kept
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 12
+        label: done
+        description: 'Done: the staged copy is the clone'
+        type: return
+        outcome: rewritten
+status: complete
+createdAt: '2026-12-12T01:15:17.767Z'
+updatedAt: '2026-12-12T01:23:02.480Z'

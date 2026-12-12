@@ -1,0 +1,35 @@
+kind: value-object
+id: clone_request
+name: CloneRequest
+description: >-
+  What the caller asks of a clone of the bound project: the new project's id, how deep the clone
+  goes, whether code linkage is kept, and whether only the plan is wanted.
+fields:
+  - name: id
+    type: string
+    description: >-
+      The clone's project id: a slug of [a-z0-9-_.] that starts and ends alphanumeric (the
+      project-id grammar), different from the source's id
+    optional: false
+  - name: depth
+    type: clone_depth
+    description: How much of the design the clone keeps; omitted, implementations
+    optional: true
+  - name: keepLinkage
+    type: bool
+    description: >-
+      Keep every spec's code linkage and every lint allow's evidence, for a clone meant to share the
+      source's code; omitted or false, both are dropped, because no file they name exists in the
+      destination
+    optional: true
+  - name: dryRun
+    type: bool
+    description: >-
+      Answer the plan (what would be dropped, rewritten, relocated and left out), derived from the
+      source alone, and write nothing anywhere: nothing is exported or staged, and the destination
+      is not touched
+    optional: true
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:10:56.726Z'
+updatedAt: '2026-12-12T01:23:35.445Z'

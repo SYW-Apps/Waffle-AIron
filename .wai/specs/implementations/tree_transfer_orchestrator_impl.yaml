@@ -1,9 +1,11 @@
 id: tree_transfer_orchestrator_impl
 name: Tree Transfer Orchestrator Implementation
 description: >-
-  src/core/treetransfer.ts — the two spec-tree transfer workflows. Export gathers roots and
-  provenance then hands off to the archive adapter; import inspects before touching disk, stages,
-  and only then swaps into place with a backup.
+  src/core/treetransfer.ts — the spec-tree transfer workflows. Export gathers roots and provenance
+  then hands off to the archive adapter; import is stage then commit: staging inspects before
+  touching disk and extracts into a staging directory, committing swaps it into place with a backup.
+  The two halves are callable on their own for a caller (a clone) that changes the staged copy
+  before it lands.
 contract: itree_transfer_orchestrator
 sourcePath: src/core/tree-transfer-orchestrator.ts
 methods:
@@ -29,17 +31,20 @@ methods:
         error: no spec tree to export at this project root
       - stepNumber: 4
         description: >-
-          Inspect every chained subproject root beneath this project — the roots to pack, and the
-          mounts that cannot be (escaping, missing, cyclic, too deep).
+          Inspect every chained subproject root beneath this project — the roots to pack, the
+          contained parts to pack with them, and the mounts that cannot be (escaping, missing,
+          cyclic, too deep).
         type: call
         targetComponent: spec_loader
         targetMethod: inspectChainedRoots
       - stepNumber: 5
         description: >-
-          Assemble the root set — the top project at '.' first, then each chained root, every entry
-          paired with the absolute .wai directory it names — and count any root without a .wai as
-          skipped (no-spec-tree). When a mount is skipped and allowPartial is not set, refuse,
-          naming each skipped mount and why, rather than pack an archive that looks complete.
+          Assemble the root set — the top project at '.' first, then each chained root, then each
+          contained part marked part, every entry paired with the absolute .wai directory it names —
+          and count any project root without a .wai as skipped (no-spec-tree). When a mount is
+          skipped and allowPartial is not set, refuse, naming each skipped mount and why, rather
+          than pack an archive that looks complete: a project's parts are its own subsystems, so
+          leaving one out would lose design.
         type: local
       - stepNumber: 6
         description: >-
@@ -56,7 +61,9 @@ methods:
         targetComponent: tree_archive_adapter
         targetMethod: buildTreeArchive
       - stepNumber: 8
-        description: Assemble the TreeExportResult from the build result plus the packed roots and state id.
+        description: >-
+          Assemble the TreeExportResult from the build result plus the packed roots, the parts among
+          them and the state id.
         type: local
       - stepNumber: 9
         description: Return the archive and its provenance.
@@ -64,6 +71,29 @@ methods:
         outcome: success
   - name: importSpecTree
     sourcePath: src/core/tree-transfer-orchestrator.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Stage the archive: inspect it, refuse an incompatible archive or an authored destination
+          the caller did not ask to replace, extract it into a staging directory, and leave its
+          approval records out when dropApprovals is set. A refusal or a failed extraction leaves
+          the destination untouched.
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: stageSpecTree
+      - stepNumber: 2
+        description: >-
+          Commit the staged tree: swap it into place with a backup of any previous tree and drop the
+          cached spec index.
+        type: call
+        targetComponent: tree_transfer_orchestrator
+        targetMethod: commitStagedSpecTree
+      - stepNumber: 3
+        description: Return what was written and where the backup went.
+        type: return
+        outcome: success
+  - name: stageSpecTree
+    sourcePath: src/core/staged-tree.ts
     narrative:
       - stepNumber: 1
         description: >-
@@ -89,8 +119,8 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Does the destination already hold a spec tree? This drives the BACKUP — whatever is there
-          is preserved, bootstrap or not.
+          Does the destination already hold a spec tree? This drives the BACKUP the commit takes —
+          whatever is there is preserved, bootstrap or not.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: hasSpecTree
@@ -117,7 +147,7 @@ methods:
           and import over it
       - stepNumber: 9
         label: stage
-        description: Allocate a staging directory beside the destination.
+        description: Allocate a staging directory inside the destination.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: createStagingDir
@@ -129,7 +159,7 @@ methods:
         endStep: 11
         catches:
           - error: any extraction failure
-            step: 18
+            step: 15
       - stepNumber: 11
         description: Extract the archive into the staging directory.
         type: call
@@ -137,52 +167,83 @@ methods:
         targetMethod: extractTreeArchive
       - stepNumber: 12
         description: >-
-          When the caller asked for dropApprovals (it may not approve the destination), leave the
-          staged roots' approval records out before anything moves, so no approval is carried in.
+          When the caller asked for dropApprovals (it may not approve the destination, or it is a
+          clone), leave the staged roots' approval records — lock and review records — out before
+          anything moves, so no approval is carried in.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: dropStagedApprovals
       - stepNumber: 13
         description: >-
+          Assemble the StagedSpecTree: the staging directory, the destination, the project name,
+          roots, parts and state id from the envelope, the file count, whether the destination
+          already holds a tree (replacing), and the roots whose approval records were left out. A
+          part root is staged and later restored at its relative path inside the destination's own
+          root, exactly where a local part sits: on a hosted import that is inside the bound
+          project's isolated root, like every other root.
+        type: local
+      - stepNumber: 14
+        description: Return the staged tree.
+        type: return
+        outcome: staged
+      - stepNumber: 15
+        label: cleanupAndRethrow
+        description: >-
+          Discard the staging directory, then re-raise — a failed stage leaves neither a
+          half-written tree nor litter.
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: discardStagingDir
+      - stepNumber: 16
+        description: Re-raise the extraction failure to the caller.
+        type: throw
+        error: the original extraction failure
+  - name: commitStagedSpecTree
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
           Swap the staged tree into place, moving any previous tree aside into one timestamped
-          backup.
+          backup when the staged tree is replacing one.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: commitStagedTree
-      - stepNumber: 14
+      - stepNumber: 2
         description: Remove the now-empty staging directory (best effort).
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
-      - stepNumber: 15
+      - stepNumber: 3
         description: >-
           Drop the spec repository's cached index — this tree arrived as a directory swap, bypassing
           every save path the cache observes.
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 16
+      - stepNumber: 4
         description: >-
-          Assemble the TreeImportResult: destination, project name and roots from the envelope, file
-          count, whether a tree was replaced, the backup path when one was taken, and the roots
-          whose approval record was left out when any was.
+          Assemble the TreeImportResult: destination, project name, roots, parts, file count and
+          state id from the staged tree, whether a tree was replaced, the backup path when one was
+          taken, and the roots whose approval records were left out when any were.
         type: local
-      - stepNumber: 17
+      - stepNumber: 5
         description: Return what was written and where the backup went.
         type: return
         outcome: success
-      - stepNumber: 18
-        label: cleanupAndRethrow
+  - name: discardStagedSpecTree
+    sourcePath: src/core/staged-tree.ts
+    narrative:
+      - stepNumber: 1
         description: >-
-          Discard the staging directory, then re-raise — a failed import leaves neither a
-          half-written tree nor litter.
+          Remove the staging directory and everything under it; the adapter never raises, so the
+          destination is left exactly as it was before the stage.
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
-      - stepNumber: 19
-        description: Re-raise the extraction failure to the caller.
-        type: throw
-        error: the original extraction failure
+      - stepNumber: 2
+        description: Done.
+        type: return
+        outcome: discarded
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-10T18:25:04.633Z'
+updatedAt: '2026-12-12T01:21:37.001Z'

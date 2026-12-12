@@ -112,9 +112,11 @@ methods:
   - name: inspectChainedRoots
     description: >-
       Every chained mount beneath the bound project: the followable project-relative roots in walk
-      order, and every mount that cannot be followed — with its qualified id, declared path and
-      reason (escapes, missing, cyclic, too-deep) — so a whole-tree operation can refuse a partial
-      result.
+      order, the contained parts met on the way (each part folder holding a .wai, apart from the
+      roots because a part is not a project root), and every mount that cannot be followed — with
+      its qualified id, declared path and reason (escapes, missing, cyclic, too-deep), parts
+      included — so a whole-tree operation can refuse a partial result and carry the parts a project
+      is made of.
     signature: 'inspectChainedRoots(): ChainedRootsInspection'
     returns: ChainedRootsInspection
     guarantees:
@@ -372,4 +374,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-08T17:58:19.391Z'
+updatedAt: '2026-12-12T01:21:16.864Z'

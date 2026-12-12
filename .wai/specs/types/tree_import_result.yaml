@@ -38,8 +38,14 @@ fields:
     type: list<string>
     description: The roots whose approval record was left out under dropApprovals; absent when none was.
     optional: true
+  - name: parts
+    type: list<string>
+    description: >-
+      The restored roots that are contained parts, each at its relative path inside the destination
+      root; absent when the archive carried none
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:45.971Z'
-updatedAt: '2026-10-17T14:46:52.404Z'
+updatedAt: '2026-12-12T01:21:30.508Z'

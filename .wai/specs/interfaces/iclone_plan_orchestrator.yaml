@@ -1,0 +1,48 @@
+id: iclone_plan_orchestrator
+name: Clone Plan Orchestrator Interface
+description: >-
+  Derive a clone's plan from the request and the source. Pure: the same inputs always give the same
+  plan.
+component: clone_plan_orchestrator
+methods:
+  - name: derive
+    description: >-
+      Derive the plan a clone applies, from the source alone: the configuration write (the clone's
+      id replacing the source's, clonedFrom from the source's id, the export's stateId and the
+      clone's time, rules.designDepth set to interfaces at depth interfaces, the debt register
+      emptied when linkage goes, each relative member source, external path source and catalogue
+      folder that names a folder outside the source root rewritten relative to the destination, and
+      each directly declared contained project member rewritten to point at the source's member
+      folder), the contained project members' roots left out of the copy, the implementations the
+      depth leaves out (all of the project's own at interfaces, none at implementations), and
+      whether code linkage is dropped (unless keepLinkage). Refuses a clone id outside the
+      project-id grammar, naming the grammar's sentence, and the source's own id, since a clone is a
+      new project.
+    signature: >-
+      derive(request: clone_request, source: clone_source, config: project_config, memberRoots:
+      list<string>, implementationIds: list<string>): clone_plan
+    returns: clone_plan
+    params:
+      - name: request
+        type: clone_request
+        description: What the caller asked of the clone
+      - name: source
+        type: clone_source
+        description: The source's id and state, the source root, the destination and the clone's time
+      - name: config
+        type: project_config
+        description: The source's configuration
+      - name: memberRoots
+        type: list<string>
+        description: >-
+          The project-relative roots of the source's contained project members, nested ones included
+          (the roots of its chained-roots inspection, '.' excluded)
+      - name: implementationIds
+        type: list<string>
+        description: >-
+          The id of every implementation the project owns, its contained parts' included; a
+          contained project member's are not its own
+    effect: none
+status: complete
+createdAt: '2026-12-12T01:14:40.800Z'
+updatedAt: '2026-12-12T01:22:17.590Z'

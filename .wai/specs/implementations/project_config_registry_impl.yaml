@@ -363,6 +363,23 @@ methods:
     calls:
       - project_config_store.read
       - project_config_store.write
+  - name: recordClone
+    sourcePath: src/config/project-clone-config.ts
+    narrative: []
+    intent: >-
+      Refuses a clone id outside the project-id grammar before reading anything. Reads the
+      configuration through the store, refusing when the project has none, and refusing, naming the
+      alias, any relocated member or external the configuration does not declare. Then, on the read
+      document: sets `id` to the clone's id and removes `previousIds`; writes `clonedFrom` as given;
+      sets `rules.designDepth` when the change names a depth; removes `rules.conformance.carried`
+      when dropCarriedDebt is set; replaces each relocated member's source (the shorthand stays a
+      shorthand, the long form keeps its other keys) and each relocated external's `source`, keeping
+      its project, use and description; and sets `catalogue` to the relocated folder when one is
+      given. Writes the document back through the store, whose edit keeps every comment, and returns
+      true; a change that alters nothing writes nothing and returns false.
+    calls:
+      - project_config_store.read
+      - project_config_store.write
 status: complete
 createdAt: '2026-09-13T11:19:22.659Z'
-updatedAt: '2026-12-07T18:28:11.634Z'
+updatedAt: '2026-12-12T01:13:50.639Z'

@@ -1,0 +1,49 @@
+kind: value-object
+id: clone_config_change
+name: CloneConfigChange
+description: >-
+  The one write that turns a staged copy of the source's project.yaml into the clone's: its own id,
+  where it came from, the depth the clone was cut at, and every location rewritten so it names the
+  same folder from the destination.
+fields:
+  - name: id
+    type: string
+    description: The clone's project id, replacing the source's
+    optional: false
+  - name: clonedFrom
+    type: cloned_from
+    description: Where the clone came from
+    optional: false
+  - name: designDepth
+    type: design_depth?
+    description: The rules.designDepth the clone sets; none leaves the source's rules as they are
+    optional: false
+  - name: dropCarriedDebt
+    type: bool
+    description: >-
+      Empty the conformance debt register (rules.conformance.carried): set when code linkage is
+      dropped, because every carried entry was measured against the source's code
+    optional: false
+  - name: members
+    type: list<clone_relocation>
+    description: >-
+      The members whose location the clone rewrites, each with its new source: a referenced member
+      whose relative source names a folder outside the source root, and a contained project member
+      left out of the copy, now pointing at the source's member folder
+    optional: false
+  - name: externals
+    type: list<clone_relocation>
+    description: >-
+      The externals whose relative path source names a folder outside the source root, each with its
+      rewritten source; producer id, use and pin are kept
+    optional: false
+  - name: catalogue
+    type: string?
+    description: >-
+      The rewritten catalogue folder, when the source names one outside its root; none leaves the
+      key as it is
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:12:21.256Z'
+updatedAt: '2026-12-12T01:22:02.686Z'

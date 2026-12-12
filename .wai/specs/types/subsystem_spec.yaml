@@ -110,6 +110,16 @@ methods:
       left out; every other field stays. Pure: over the spec's own fields, and a stored (raw) file
       reads as readily as a loaded spec.
     symbol: subsystemDesignView
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): SubsystemSpec'
+    params: []
+    returns: SubsystemSpec
+    description: >-
+      This subsystem with its code linkage left out and everything else kept: each lint allow's
+      evidence (lint_allow.withoutLinkage) is removed, the only linkage a subsystem carries besides
+      createdAt and updatedAt, which are left to the store that writes the copy. Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: subsystemWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-09T20:44:26.695Z'
+updatedAt: '2026-12-12T01:14:07.656Z'

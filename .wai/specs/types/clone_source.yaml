@@ -1,0 +1,31 @@
+kind: value-object
+id: clone_source
+name: CloneSource
+description: >-
+  The facts about the source of a clone and where it goes, gathered by the clone workflow before the
+  plan is derived, so the plan itself reads no disk and no clock.
+fields:
+  - name: projectId
+    type: string
+    description: The source project's effective id
+    optional: false
+  - name: stateId
+    type: string
+    description: The content state the export stamped on the archive
+    optional: false
+  - name: root
+    type: string
+    description: The source project root, absolute
+    optional: false
+  - name: destination
+    type: string
+    description: The clone's project root, absolute
+    optional: false
+  - name: at
+    type: datetime
+    description: The time the clone is made, recorded in clonedFrom
+    optional: false
+methods: []
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:11:08.183Z'
+updatedAt: '2026-12-12T01:11:08.688Z'

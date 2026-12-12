@@ -386,6 +386,21 @@ methods:
       write, the retirement of the narrative `detail` dial and of the `narratives` design depth.
       Without apply nothing is written.
     signatureFrom: core_orchestrator.retireNarrativeDetail
+    effect: write
+  - name: cloneProject
+    description: >-
+      Clones the bound project's design into a new project in another folder, with its own id, no
+      lock and, unless kept, no code linkage; at depth interfaces without its implementations.
+      Answers the plan applied, or under dryRun the plan alone, writing nothing.
+    signature: 'cloneProject(destination: string, request: clone_request): clone_report'
+    returns: clone_report
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in, absolute or relative to the working directory
+      - name: request
+        type: clone_request
+        description: The clone's id, depth, linkage choice and dryRun
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-07T07:13:35.789Z'
+updatedAt: '2026-12-12T01:18:03.082Z'

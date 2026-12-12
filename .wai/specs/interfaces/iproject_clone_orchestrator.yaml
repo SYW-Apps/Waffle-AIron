@@ -1,0 +1,46 @@
+id: iproject_clone_orchestrator
+name: Project Clone Orchestrator Interface
+description: Clone the bound project's design into a new project in another folder.
+component: project_clone_orchestrator
+methods:
+  - name: copyInto
+    description: >-
+      Make a new project at destination from the bound project's design. The plan is derived from
+      the source first; under dryRun it is answered and nothing is written anywhere, the destination
+      included. Otherwise: export the tree without derived outputs, stage it inside the destination
+      without approval records, leave the contained project members out of what is committed (the
+      configuration points each at the source's member folder), apply the plan to the staged copy
+      (make project.yaml the clone's with its new id and clonedFrom, drop the implementations the
+      depth leaves out, drop code linkage and allow evidence unless keepLinkage), and commit it with
+      its contained parts. The clone carries no lock and no review records. Refuses, writing nothing
+      in the destination: no project at the bound root, a clone id the plan refuses (outside the
+      grammar, or the source's own), a source the export refuses (no spec tree, or a mount it cannot
+      pack), and a destination that holds authored design. Answers the plan applied, the roots
+      carried and the approval records left out; the caller validates the destination for the
+      findings.
+    signature: 'copyInto(destination: string, request: clone_request): clone_report'
+    returns: clone_report
+    params:
+      - name: destination
+        type: string
+        description: The folder the clone is made in, absolute or relative to the working directory
+      - name: request
+        type: clone_request
+        description: The clone's id, depth, linkage choice and dryRun
+  - name: rewriteStaged
+    description: >-
+      Apply a clone plan to the staged copy the project binding currently names: make the staged
+      project.yaml the clone's with one write first (so a left-out project member is read as
+      referenced, never as part of the copy), then delete the implementations the plan leaves out,
+      and write every kept spec back without its code linkage and its allows' evidence when the plan
+      drops linkage (status kept). Writes only the staged copy; a failure leaves the rest to the
+      caller, which discards it.
+    signature: 'rewriteStaged(plan: clone_plan): void'
+    returns: void
+    params:
+      - name: plan
+        type: clone_plan
+        description: The plan derived from the source
+status: complete
+createdAt: '2026-12-12T01:14:45.083Z'
+updatedAt: '2026-12-12T01:22:43.344Z'

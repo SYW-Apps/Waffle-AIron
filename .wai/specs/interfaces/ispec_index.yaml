@@ -65,12 +65,14 @@ methods:
         description: The member's key
   - name: inspectChainedRoots
     description: >-
-      Walk every member beneath the bound project, in walk order, and report both halves: the
-      project-relative roots that can be followed, and every member that cannot — escaping the
-      project that declares it (absolute, ../-escaping, or through a link), missing on disk, cyclic,
-      or nested past the depth bound — each with its key, the alias and form it is declared in, its
-      declared path and reason. The one place a whole-tree operation learns whether it is seeing the
-      whole tree.
+      Walk every member beneath the bound project, in walk order, and report all three: the
+      project-relative roots that can be followed, the contained parts met on the way (a contained
+      member holding no project content — no L0, no lock, no id — whose folder holds a .wai), and
+      every member that cannot be followed — escaping the project that declares it (absolute,
+      ../-escaping, or through a link), missing on disk, cyclic, or nested past the depth bound —
+      each with its key, the alias and form it is declared in, its declared path and reason. The one
+      place a whole-tree operation learns whether it is seeing the whole tree, and what parts it is
+      made of.
     signature: 'inspectChainedRoots(): ChainedRootsInspection'
     returns: ChainedRootsInspection
     guarantees:
@@ -253,4 +255,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-18T22:57:53.410Z'
-updatedAt: '2026-12-08T17:58:15.006Z'
+updatedAt: '2026-12-12T01:21:51.946Z'

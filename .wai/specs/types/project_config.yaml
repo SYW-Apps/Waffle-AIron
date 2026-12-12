@@ -182,6 +182,14 @@ fields:
       the tokens of the entries its implementations reach do (gate_config.externalSystems). A part
       has none of its own: it reads its project's.
     optional: true
+  - name: clonedFrom
+    type: cloned_from
+    description: >-
+      Set only in a project made by a clone: the source project's id, the content state it was
+      cloned from and when. Written once by the clone (project_config_registry.recordClone) and
+      never by an author. It documents the project's origin, like a member's description, and is not
+      part of the approval identity: writing or removing it never re-opens an approval.
+    optional: true
 methods:
   - name: declaredPackNames
     signature: 'declaredPackNames(): string[]'
@@ -296,4 +304,4 @@ methods:
     symbol: catalogueFolder
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-02T21:08:11.328Z'
+updatedAt: '2026-12-12T01:12:13.752Z'

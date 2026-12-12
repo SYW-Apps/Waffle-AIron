@@ -1,0 +1,85 @@
+id: clone_plan_orchestrator_impl
+name: Clone Plan Orchestrator Implementation
+description: >-
+  src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts and
+  the source's configuration.
+contract: iclone_plan_orchestrator
+sourcePath: src/core/clone-plan.ts
+methods:
+  - name: derive
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Judge the clone's id against the project-id grammar (identifier.problemAs with the
+          project-id rule: a slug of [a-z0-9-_.] that starts and ends alphanumeric, at most 64
+          characters, never a Windows device name, never super)
+        type: local
+      - stepNumber: 2
+        description: Is the id outside the grammar?
+        type: branch
+        condition: identifier.problemAs answered a problem
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse, naming the grammar's sentence for the id
+        type: throw
+        error: 'invalid-id: the clone''s id is outside the project-id grammar'
+      - stepNumber: 4
+        description: >-
+          Is it the source's own id? A clone is a new project, never a second copy answering to the
+          source's identity
+        type: branch
+        condition: request.id equals source.projectId
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Refuse, naming the source's id
+        type: throw
+        error: 'id-taken: the clone needs an id of its own, not the source''s'
+      - stepNumber: 6
+        description: >-
+          Resolve the depth (request.depth, else implementations) and the implementations it leaves
+          out: every id of implementationIds at interfaces, none at implementations; at interfaces
+          the configuration write sets rules.designDepth to interfaces, so the ladder stops
+          expecting implementations; at implementations it names no depth and the source's rules
+          stay as they are
+        type: local
+      - stepNumber: 7
+        description: >-
+          Decide whether code linkage goes: dropped unless request.keepLinkage, since no file it
+          names exists in the destination; the debt register is emptied with it, because every
+          carried entry was measured against the source's code
+        type: local
+      - stepNumber: 8
+        description: >-
+          Leave every contained project member out of the copy: leftOutRoots is memberRoots. Each
+          member the configuration declares (project_config.declaredMembers) whose contained path
+          resolves to one of those roots is relocated to the path from source.destination to
+          source.root joined with that path, in forward slashes: the clone reaches the same producer
+          as a referenced member. A member nested in a left-out member goes with it and needs no
+          relocation of its own
+        type: local
+      - stepNumber: 9
+        description: >-
+          Collect the other relocations from the declarations (project_config.declaredMembers and
+          declaredExternals) and the catalogue key: each member source and external path source that
+          is a relative path resolving outside source.root, and the catalogue folder when it does,
+          each rewritten as the path from source.destination to the same folder, in forward slashes.
+          A contained part travels with the copy and is left alone, as are absolute paths, git and
+          hosted sources
+        type: local
+      - stepNumber: 10
+        description: >-
+          Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
+          stateId: source.stateId, at: source.at }, the depth's designDepth, dropCarriedDebt, and
+          the relocations
+        type: local
+      - stepNumber: 11
+        description: >-
+          Return the plan: the configuration write, the depth, the roots left out, the
+          implementations left out and whether linkage is dropped
+        type: return
+        outcome: the plan
+status: complete
+createdAt: '2026-12-12T01:14:57.147Z'
+updatedAt: '2026-12-12T01:22:20.798Z'

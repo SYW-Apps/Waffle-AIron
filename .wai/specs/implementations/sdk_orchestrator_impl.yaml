@@ -148,7 +148,7 @@ methods:
   - name: buildTreeArchive
     narrative:
       - stepNumber: 1
-        description: Initialize an empty archive file map and an empty packed-roots list.
+        description: Initialize an empty archive file map, an empty packed-roots list and an empty parts list.
         type: local
       - stepNumber: 2
         description: Pack each supplied root.
@@ -172,7 +172,8 @@ methods:
         label: packEnd
         description: >-
           Prefix every kept file with this root's project-relative path plus '.wai/' and append it
-          to the archive file map; record the root's relativePath.
+          to the archive file map; record the root's relativePath, and in the parts list too when
+          the root is marked part.
         type: local
       - stepNumber: 6
         description: Did the roots yield no files at all?
@@ -189,7 +190,8 @@ methods:
       - stepNumber: 8
         description: >-
           Build the unsealed envelope: formatVersion, projectName, the packed roots in order, the
-          supplied stateId, the running wairon version and the includesDerived flag.
+          parts among them when there are any, the supplied stateId, the running wairon version and
+          the includesDerived flag.
         type: local
       - stepNumber: 9
         description: >-
@@ -459,4 +461,4 @@ methods:
         outcome: success
 status: complete
 createdAt: '2026-07-21T18:23:59.148Z'
-updatedAt: '2026-11-07T17:04:57.248Z'
+updatedAt: '2026-12-12T01:21:28.322Z'

@@ -1,0 +1,27 @@
+id: project_clone_orchestrator
+name: Project Clone Orchestrator
+description: >-
+  The clone workflow: makes a new project in another folder from the bound project's design. It
+  derives the clone plan from the source first (its configuration, its contained project members'
+  roots and its own implementations); under dryRun it answers that plan and writes nothing anywhere,
+  the destination included. A real clone then exports the source tree without derived outputs,
+  stages it inside the destination with its approval records left out (the destination must hold no
+  authored design), takes the contained project members out of what will be committed, applies the
+  plan to the staged copy — project.yaml made the clone's with one write, the implementations the
+  depth leaves out deleted, every kept spec rewritten without its code linkage unless linkage is
+  kept — and only then commits the staged tree into the destination, parts included. A failure
+  anywhere before the commit discards the staged copy, so the destination is left as it was. The
+  clone is never locked: its first approval is the human's, as for any new project. Holds no state;
+  the staged copy lives in the destination's staging directory for the length of one call.
+subsystem: sdd_core
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - tree_transfer_orchestrator
+  - clone_plan_orchestrator
+  - spec_loader
+  - project_config_repository
+  - state_hash
+status: complete
+createdAt: '2026-12-12T01:14:33.761Z'
+updatedAt: '2026-12-12T01:23:01.016Z'

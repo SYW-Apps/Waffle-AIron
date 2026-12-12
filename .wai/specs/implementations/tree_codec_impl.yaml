@@ -16,8 +16,9 @@ methods:
       - stepNumber: 2
         description: >-
           Validate the required fields (formatVersion, projectName, roots) are present and
-          well-typed; throw on any missing/invalid, and on a roots list that is empty or holds a
-          non-string.
+          well-typed; throw on any missing/invalid, on a roots list that is empty or holds a
+          non-string, and on a parts list (optional) that holds a non-string or a directory roots
+          does not list.
         type: local
       - stepNumber: 3
         description: Is the format major newer than this wairon supports?
@@ -279,4 +280,4 @@ methods:
         outcome: incompatible
 status: complete
 createdAt: '2026-08-12T17:20:55.723Z'
-updatedAt: '2026-08-12T18:28:00.645Z'
+updatedAt: '2026-12-12T01:21:26.688Z'

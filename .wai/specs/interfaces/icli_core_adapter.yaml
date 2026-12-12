@@ -796,6 +796,11 @@ methods:
       Forward to spec_tree_portal.loadComponentSpecs: every component of the bound tree, for
       doctor's group-placement repair of components
     signatureFrom: spec_tree_portal.loadComponentSpecs
+  - name: cloneProject
+    description: >-
+      Clone the local project's design into a new project in another folder, or under dryRun answer
+      the plan alone. Forwarded to the core portal.
+    signatureFrom: spec_maintenance_portal.cloneProject
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:18.647Z'
+updatedAt: '2026-12-12T01:16:45.155Z'

@@ -17,6 +17,7 @@ dependsOn:
   - tree_transfer_orchestrator
   - demo_orchestrator
   - external_catalogue
+  - project_clone_orchestrator
 transport: InProcess
 invokedBy:
   kind: entry
@@ -26,4 +27,4 @@ invokedBy:
     repairs, tree import, provisioning) in their own process
 status: complete
 createdAt: '2026-09-25T17:32:49.056Z'
-updatedAt: '2026-12-02T17:40:31.979Z'
+updatedAt: '2026-12-12T01:15:23.455Z'

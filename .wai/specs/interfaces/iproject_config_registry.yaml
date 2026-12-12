@@ -436,6 +436,24 @@ methods:
     guarantees:
       - idempotent
     effect: write
+  - name: recordClone
+    description: >-
+      Turn the bound configuration — a staged copy of a clone's source — into the clone's own, in
+      one write: set `id` to the clone's id, replacing the source's (a clone is a new project, not a
+      rename: the source's `previousIds` are its own history and are removed, never appended to),
+      write `clonedFrom`, set `rules.designDepth` when the change names one, empty
+      `rules.conformance.carried` when dropCarriedDebt is set, and rewrite each named member's and
+      external's source and the catalogue folder to the relocated form, keeping every other part of
+      each entry (an external's producer id, use and description). Refuses a clone id outside the
+      project-id grammar, a project without a configuration, and an alias `members` or `externals`
+      does not declare, writing nothing. Returns whether it wrote.
+    signature: 'recordClone(change: clone_config_change): bool'
+    returns: bool
+    params:
+      - name: change
+        type: clone_config_change
+        description: What makes the configuration the clone's
+    effect: write
 status: complete
 createdAt: '2026-09-13T11:09:34.948Z'
-updatedAt: '2026-11-21T16:16:51.886Z'
+updatedAt: '2026-12-12T01:13:42.600Z'

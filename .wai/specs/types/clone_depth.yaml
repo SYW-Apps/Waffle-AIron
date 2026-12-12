@@ -1,0 +1,21 @@
+kind: enum
+id: clone_depth
+name: CloneDepth
+description: >-
+  How much of the source design a clone keeps, shallowest first. The clone always keeps L0-L3 and
+  the types; the depth decides whether the implementations (L4, with their L5 narratives) come
+  along.
+fields: []
+methods: []
+sourcePath: src/core/clone-plan.ts
+values:
+  - name: interfaces
+    description: >-
+      L0-L3 and the types; every implementation and its narratives are dropped, and the clone's
+      rules.designDepth is set to interfaces so the ladder stops expecting implementations
+  - name: implementations
+    description: >-
+      Everything the source designs, implementations and narratives included; rules.designDepth is
+      left as the source set it. The default
+createdAt: '2026-12-12T01:10:51.039Z'
+updatedAt: '2026-12-12T01:10:51.508Z'

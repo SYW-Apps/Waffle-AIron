@@ -153,16 +153,25 @@ would be the second spelling of one fact that the review checklist warns about.
 
 ### What else travels
 
-- **Parts** travel with the project: they are its own subsystems in other folders.
-- **Project members** and **externals** keep pointing at the same producers. Relative locations are
-  rewritten for the destination folder, and externals keep their pins.
+- **Parts** travel with the project: they are its own subsystems in other folders. Today's export
+  skips contained parts (`inspectChainedRoots` lists only roots with project content), so
+  `remote push`, `remote pull` and hosted import lose them. Phase 1 fixes the export to pack them.
+- **Project members** and **externals** keep pointing at the same producers.
+  - A contained project member, with its own id and lock, is not copied. The clone points at the
+    source member's folder instead, as a referenced member.
+  - Relative locations are rewritten for the destination folder.
+  - Externals keep their pins.
+- **The debt register** (`rules.conformance.carried`) is emptied when linkage is dropped, because it
+  was measured against the source's code.
 - **The catalogue** travels. A shared catalogue folder named in `project.yaml` keeps pointing at the
   same folder.
 - **Rules, practices, packs and `context/`** travel.
 - **`lint.allow` entries** travel with their specs and lose their `evidence`, which was measured
   against the old code.
-- **Never copied:** the lock, derived outputs (`generated/`, `docs/`), review records, and
-  `.wai/jobs`.
+- **Never copied:** the lock, derived outputs (`generated/`, `docs/`), and review records
+  (`.wai/.local/reviews`).
+- **`--report`** writes nothing anywhere, the destination included. It derives the plan from the
+  source.
 
 ### Surfaces
 

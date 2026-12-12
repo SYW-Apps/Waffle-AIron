@@ -1,0 +1,37 @@
+kind: value-object
+id: clone_report
+name: CloneReport
+description: >-
+  What a clone did, or under dryRun would do: where the clone is, the plan it applied, the roots it
+  carries and the approval records it left out. The clone's findings are not part of it: the caller
+  validates the destination and lists them as the to-do list.
+fields:
+  - name: destination
+    type: string
+    description: The clone's project root, absolute
+    optional: false
+  - name: plan
+    type: clone_plan
+    description: The plan applied (or, under dryRun, the plan that would be)
+    optional: false
+  - name: roots
+    type: list<string>
+    description: >-
+      The tree roots the clone carries, the project itself at '.' first, its contained parts
+      included; empty under dryRun, which exports nothing
+    optional: false
+  - name: approvalsDropped
+    type: list<string>
+    description: >-
+      The carried roots whose approval records (lock and review records) were left out; empty under
+      dryRun
+    optional: false
+  - name: dryRun
+    type: bool
+    description: True when nothing was written
+    optional: false
+methods: []
+componentClass: project_clone_orchestrator
+sourcePath: src/core/clone-plan.ts
+createdAt: '2026-12-12T01:12:32.876Z'
+updatedAt: '2026-12-12T01:22:04.023Z'

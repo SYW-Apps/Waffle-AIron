@@ -177,6 +177,20 @@ methods:
       Every reach this implementation declares, read (external_reach.read), in declared order; empty
       when it declares none. Pure.
     symbol: implementationReaches
+  - name: withoutLinkage
+    signature: 'withoutLinkage(): ImplementationSpec'
+    params: []
+    returns: ImplementationSpec
+    description: >-
+      This implementation with its code linkage left out and everything else kept, for a copy whose
+      code is elsewhere (a clone): its own sourcePath, simPath, bindings, router, injectedParams and
+      spec-level conformance tier, on each method the method's sourcePath, symbol, exportedVia and
+      conformance tier, and each lint allow's evidence (lint_allow.withoutLinkage) are removed. Its
+      status is kept (readiness is not linkage), and createdAt and updatedAt are left to the store
+      that writes the copy. Reads the linkage half of the design-view table (DESIGN_VIEW_FIELDS), so
+      what a clone drops is exactly what the approval leaves out as linkage. Pure.
+    sourcePath: src/models/linkage.ts
+    symbol: implementationWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-09T20:44:21.872Z'
+updatedAt: '2026-12-12T01:14:00.300Z'
