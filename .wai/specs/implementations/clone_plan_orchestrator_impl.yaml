@@ -106,7 +106,10 @@ methods:
           alone
         type: local
       - stepNumber: 13
-        description: Can every part be copied, and is every `<alias>` path free?
+        description: >-
+          Can every part be copied, and is every `<alias>` path free? A path is taken when a root of
+          the copy is that path or lies beneath it, compared as the file system compares names (case
+          folded where the volume folds case)
         type: branch
         condition: >-
           a non-contained part is unavailable (a git part not fetched locally, a sibling folder
@@ -190,4 +193,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T14:06:43.630Z'
+updatedAt: '2026-12-12T14:13:55.979Z'

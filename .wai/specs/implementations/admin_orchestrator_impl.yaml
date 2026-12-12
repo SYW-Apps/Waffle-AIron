@@ -819,7 +819,11 @@ methods:
       - stepNumber: 8
         description: >-
           Return what was written and where the replaced tree was backed up; a failed import raises
-          the CommitFailure unchanged, so the caller reports its cause and its leftovers
+          the CommitFailure, so the caller reports its cause and its leftovers. Either way every
+          path in the answer is first restated relative to the project's root bound in step 6
+          (destDir as `.`, the backup path, a staging directory left behind, each leftover, each
+          path inside the cause's text): this is the one place the hosted doors share, so none of
+          them answers an instance path
         type: return
         outcome: imported tree
   - name: lockProject
@@ -877,4 +881,4 @@ methods:
         outcome: lock record
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-12T02:33:00.405Z'
+updatedAt: '2026-12-12T14:13:12.550Z'

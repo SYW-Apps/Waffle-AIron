@@ -272,11 +272,12 @@ methods:
         targetMethod: invalidateCache
       - stepNumber: 5
         description: >-
-          Assemble the TreeImportResult: destination, project name, roots, parts, file count and
-          state id from the staged tree, whether a tree was replaced, the backup path when one was
-          taken, the roots whose approval records were left out when any were, and the staging
-          directory when the discard could not remove it, so a successful import never leaves one
-          behind unnamed.
+          Assemble the TreeImportResult: destination, project name, the roots the commit moved in
+          (the staged roots that hold a staged .wai; one without is left out, as the commit left it
+          alone), parts, file count and state id from the staged tree, whether a tree was replaced,
+          the backup path when one was taken, the roots whose approval records were left out when
+          any were, and the staging directory when the discard could not remove it, so a successful
+          import never leaves one behind unnamed.
         type: local
       - stepNumber: 6
         description: Return what was written and where the backup went.
@@ -371,4 +372,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T14:05:50.449Z'
+updatedAt: '2026-12-12T14:13:49.859Z'

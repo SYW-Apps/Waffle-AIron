@@ -107,8 +107,9 @@ methods:
             step: 7
       - stepNumber: 5
         description: >-
-          Assemble the outcome: direction pull, the instance and project addressed, what moved, and
-          the local backup path.
+          Assemble the outcome: direction pull, the instance and project addressed, what moved, the
+          local backup path, and the staging directory when the import could not remove it (the
+          import result's stagingLeftBehind), which the command prints.
         type: local
       - stepNumber: 6
         description: Return what the migration moved.
@@ -323,4 +324,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-12T02:36:35.292Z'
+updatedAt: '2026-12-12T14:13:54.133Z'
