@@ -342,7 +342,7 @@ function depthsFor(
   return { designDepth, subsystemDepths };
 }
 
-// ── steps 11-12: members left out, parts copied in ──────────────────────────
+// ── steps 12-13: members left out, parts copied in ──────────────────────────
 
 /** A location relative to the destination, in forward slashes; absolute when none reaches it. */
 function fromDestination(destination: string, target: string): string {
@@ -417,7 +417,7 @@ function partRefusals(
   return reasons;
 }
 
-// ── step 15: relocations ────────────────────────────────────────────────────
+// ── step 16: relocations ────────────────────────────────────────────────────
 
 /**
  * Every .wai the copy carries at the same relative path: the project's own and
