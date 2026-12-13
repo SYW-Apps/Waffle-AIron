@@ -74,12 +74,13 @@ The clone keeps `.wai/origin.json`, written once at clone time and never approve
 `lock.json`, it records rather than designs). For every spec the clone kept, it holds two design
 digests:
 
-- `start`: the digest of the clone's spec as the clone wrote it, after depth, recasing and linkage
-  were applied.
+- `start`: the digest of the clone's spec as the clone wrote it, after depth and linkage were
+  applied.
 - `source`: the digest of the source spec at the cloned `stateId`.
 
-It also lists the specs the clone dropped, each with its reason: depth, stack-bound (with the
-library it reaches), or a recased name left for the human.
+It also lists the specs the clone dropped, each with its reason: depth, or stack-bound (with the
+library it reaches). A method whose code name is a reserved word in the new language is reported,
+not dropped.
 
 The origin diff answers per spec:
 

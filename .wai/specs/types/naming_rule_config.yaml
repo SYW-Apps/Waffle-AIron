@@ -93,14 +93,16 @@ methods:
     returns: string
     description: >-
       The ONE name a contract method is rendered as in code written in this language: its symbol
-      when set, else the name's words (split at case changes, `_` and `-`) joined in the language's
-      convention — snake_case for rust, python, ruby, c and elixir; PascalCase for csharp, c# and
-      go; camelCase for any other language or none. So addParcel and add_parcel are one method:
-      add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript. A symbol that is not a
-      plain identifier (a CLI command such as `set-tier <tier>`, or a qualified
-      `<exportedVia>.<symbol>` anchor) is returned as written. It is what a brief tells the
-      implementer to write and what reserved words are judged against; a check that looks a method
-      up in code asks methodCodeNames, which also accepts the stored spelling. Pure
+      when set, else its stored name, either one's words (split at case changes, `_` and `-`) joined
+      in the language's convention — snake_case for rust, python, ruby, c and elixir; PascalCase for
+      csharp, c# and go; camelCase for any other language or none. So addParcel and add_parcel are
+      one method: add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript; and a method
+      a rename pinned to the symbol addParcel is still add_parcel in that Rust file, the spelling
+      its code holds. A symbol that is not a plain identifier (a CLI command such as `set-tier
+      <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is returned as written. It is what a
+      brief tells the implementer to write and what reserved words are judged against; a check that
+      looks a method up in code asks methodCodeNames, which also accepts the spelling as written.
+      Pure
     sourcePath: src/models/method-names.ts
   - name: methodCodeNames
     signature: 'methodCodeNames(name: string, symbol: string?, language: string?): list<string>'
@@ -132,4 +134,4 @@ methods:
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T00:14:09.606Z'
+updatedAt: '2026-12-13T00:23:24.198Z'
