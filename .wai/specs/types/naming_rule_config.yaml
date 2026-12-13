@@ -134,8 +134,9 @@ methods:
       - name: siblingNames
         type: set<string>?
         description: >-
-          The stored names and symbols of the OTHER methods of the same contract; none when the
-          caller has no contract at hand
+          The stored names and symbols of the OTHER methods of the same contract (or type); none
+          when the caller has no contract at hand. They are compared as written and as rendered in
+          the language
     returns: list<string>
     description: >-
       The names a contract method may carry in code written in this language — the one
@@ -149,17 +150,19 @@ methods:
       such as `set-tier <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is accepted as
       written only, never rendered. When one file declares more than one of these names, the first
       in this order is the method and the others are other functions (an exported Go Close beside
-      its unexported helper close binds Close). And a name siblingNames holds is dropped from the
-      list unless it is this method's own stored name (its own symbol is dropped too), so another
-      method of the same contract stored, or pinned, under that name wins (a method renamed from
-      addParcel keeps its pin addParcel only until a method stored as addParcel appears; in a Rust
-      file, a method stored as addParcel beside one stored as add_parcel no longer accepts
-      add_parcel). A method whose own symbol is dropped so falls back to its stored name's entries
-      (the stored name rendered and as written), so the list is never empty. So code that keeps the
-      contract's own spelling (an unexported Go function, a C# codebase written in camelCase) is
-      never reported for it, and a rename's pin of the old stored name keeps binding the function in
-      every language (add_parcel in Rust, addParcel in Go). Pure
+      its unexported helper close binds Close). Siblings win over everything but a method's own
+      stored name: an entry is dropped when it equals a sibling name as written or as rendered in
+      this language, unless it is this method's own stored name or that name's rendering; and when
+      any entry of the method's own symbol is so dropped, the symbol is dropped whole, as written
+      and rendered, and the method falls back to its stored name's entries (the stored name rendered
+      and as written), so the list is never empty. So a method renamed from addParcel keeps its pin
+      addParcel only until a method stored as addParcel appears, in every language (in a Rust file
+      the pin's add_parcel goes with it); and in a Rust file a method stored as addParcel beside one
+      stored as add_parcel no longer accepts add_parcel. So code that keeps the contract's own
+      spelling (an unexported Go function, a C# codebase written in camelCase) is never reported for
+      it, and a rename's pin of the old stored name keeps binding the function in every language
+      (add_parcel in Rust, addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T02:22:15.019Z'
+updatedAt: '2026-12-13T02:26:29.218Z'

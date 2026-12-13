@@ -3123,9 +3123,9 @@ methods:
           implementation of its contract names (the method's sourcePath, else the implementation's,
           under the names the code may carry: naming_rule_config.methodCodeNames(the method's name,
           its symbol, that file's language by its extension, the stored names and declared symbols
-          of the contract's other methods), joined with " or " when there are two), an abstraction's
-          declaration included, as <file>: <names>. The code keeps the old name until edited, and
-          the next validate reports PARAM_NAME_MISMATCH there; nothing reads or writes the code
+          of the contract's other methods), joined with " or "), an abstraction's declaration
+          included, as <file>: <names>. The code keeps the old name until edited, and the next
+          validate reports PARAM_NAME_MISMATCH there; nothing reads or writes the code
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -4667,4 +4667,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T02:13:43.779Z'
+updatedAt: '2026-12-13T02:26:36.296Z'

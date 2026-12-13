@@ -93,10 +93,10 @@ fields:
       implementer's that followed), each realizing function an implementation names — and an
       abstraction's declaration — as `<file>: <names>`, the parameter at the same position. <names>
       are the names the function may carry there (naming_rule_config.methodCodeNames, joined with "
-      or " when there are two). Read from the implementations' recorded sourcePath and symbol; the
-      code itself is not read or written. Absent when no implementation names a file for them.
+      or "). Read from the implementations' recorded sourcePath and symbol; the code itself is not
+      read or written. Absent when no implementation names a file for them.
     optional: true
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-10-07T06:24:46.657Z'
-updatedAt: '2026-12-13T00:17:31.815Z'
+updatedAt: '2026-12-13T02:26:34.119Z'
