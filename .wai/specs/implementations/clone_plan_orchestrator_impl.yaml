@@ -2,8 +2,8 @@ id: clone_plan_orchestrator_impl
 name: Clone Plan Orchestrator Implementation
 description: >-
   src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts, the
-  source's configuration, its chained-roots inspection, its scanned parts, its L1s and the loaded
-  profiles' depths.
+  source's configuration, its chained-roots inspection, its scanned parts, its L1s, the loaded
+  profiles' depths, its implementations' reaches and its catalogue's libraries.
 contract: iclone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 methods:
@@ -91,6 +91,18 @@ methods:
         type: local
       - stepNumber: 11
         description: >-
+          List the kept implementations to review: when the depth keeps implementations and linkage
+          is dropped, each of implementationIds whose implementationReaches name an entry of
+          libraries, with those entries, ordered by implementation id and then by library id; else
+          none. A clone that keeps linkage shares the source's code and so its stack, and at depth
+          interfaces no implementation is kept. Only a library is listed: an api, partner or tool is
+          reached across a boundary any language crosses, a runtime entry is the language's everyday
+          library, and a reach the catalogue does not hold names no kind. The implementations stay
+          as they are, their reaches included: the list says where the source's stack may show, and
+          rewording is the author's work
+        type: local
+      - stepNumber: 12
+        description: >-
           Leave every contained project member out of the copy: leftOutRoots is inspection.roots.
           Each member the configuration declares (project_config.declaredMembers) whose contained
           path resolves to one of those roots is relocated to the path from source.destination to
@@ -98,14 +110,14 @@ methods:
           as a referenced member. A member nested in a left-out member goes with it and needs no
           relocation of its own
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Bring every non-contained part into the copy: for each of parts whose storage is path or
           git, a part copy from the folder the scan read it from to `<alias>`, and its member entry
           relocated to that contained path. Contained parts travel with the export and are left
           alone
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Can every part be copied, and is every `<alias>` path free? A path is taken when a root of
           the copy is that path or lies beneath it, compared as the file system compares names (case
@@ -116,9 +128,9 @@ methods:
           absent), its folder holds no .wai (partsWithoutTree), any part's specs folder
           (partSpecsDirs) lies outside its .wai, or its alias names a path a root of the copy
           already takes
-        onTrueStep: 14
-        onFalseStep: 15
-      - stepNumber: 14
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Refuse, naming the part and why: the clone fetches nothing over the network, copies no
           folder without a .wai, carries a part only through its .wai (a part's specs folder outside
@@ -134,7 +146,7 @@ methods:
         error: >-
           part-unavailable, part-without-tree, part-specs-outside or part-path-taken: a part the
           clone cannot bring into its copy
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Collect the remaining relocations, one rule for every relative location the configuration
           resolves against the project root: a sibling project member's relative source
@@ -155,7 +167,7 @@ methods:
           inside the clone's own folder and are regenerated there; and paths.specsDir, inside .wai
           (step 6). Absolute paths, git and hosted sources and module names are left alone
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Can every rewritten location be expressed relative to the destination, as a folder other
           than the destination itself?
@@ -165,9 +177,9 @@ methods:
           (another drive or root), so the rewrite would come out absolute; or it resolves to
           source.destination itself, so the rewrite would come out empty and the clone would name
           itself
-        onTrueStep: 17
-        onFalseStep: 18
-      - stepNumber: 17
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Refuse, naming each such location and its field: an absolute member or external source is
           a problem in the clone, and a member, external or catalogue that would point at the clone
@@ -176,21 +188,21 @@ methods:
         error: >-
           relocation-not-relative: a location cannot be expressed relative to the destination, or
           names the destination itself
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
           stateId: source.stateId, at: source.at }, the designDepth step 9 decided, dropCarriedDebt,
           and the relocations by field; createsDestination, true when source.destinationExists is
           false; and droppedAllowCodes, request.codeFindingCodes when linkage is dropped, else empty
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Return the plan: the configuration write, the depth, the L1 depths (subsystemDepths), the
           roots left out, the parts copied in, the implementations left out, whether linkage is
-          dropped, the allow codes dropped with it and whether the clone creates the destination
-          folder
+          dropped, the allow codes dropped with it, the implementations to review and whether the
+          clone creates the destination folder
         type: return
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-12T14:13:55.979Z'
+updatedAt: '2026-12-13T18:12:14.047Z'

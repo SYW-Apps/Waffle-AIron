@@ -71,7 +71,7 @@ function cloneGateOptions(): { rules?: NonNullable<ReturnType<typeof loadProject
   return { rules: config?.rules, projectType: config?.projectType, memberDepth: 0 };
 }
 
-/** The lines every view of a plan shares: id, origin, depth, drops, members left out, parts and relocations. */
+/** The lines every view of a plan shares: id, origin, depth, drops, members left out, parts, relocations and the implementations to review. */
 function planLines(plan: ClonePlan): string[] {
   const lines: string[] = [];
   const from = plan.config.clonedFrom;
@@ -101,6 +101,11 @@ function planLines(plan: ClonePlan): string[] {
     for (const r of list) lines.push(`relocated ${field} ${r.alias}: ${r.from} -> ${r.to}`);
   }
   if (plan.config.catalogue !== null) lines.push(`relocated catalogue: -> ${plan.config.catalogue}`);
+  const toReview = Object.entries(plan.implementationsToReview);
+  if (toReview.length > 0) {
+    lines.push(`implementations to review when the clone moves to another stack (${toReview.length}; each reaches a library, so its steps may name it):`);
+    for (const [id, libraries] of toReview) lines.push(`  ${id}: ${libraries.join(', ')}`);
+  }
   return lines;
 }
 

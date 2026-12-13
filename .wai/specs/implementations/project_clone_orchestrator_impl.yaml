@@ -310,11 +310,23 @@ methods:
       - stepNumber: 22
         description: >-
           Read the source's implementations and keep the ids the project owns (its parts' included),
-          leaving out those qualified into a member or an external
+          leaving out those qualified into a member or an external, each with the catalogue entry
+          ids its reaches name, read by external_reach.read so the version is left off as every
+          other reader of a reach leaves it
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
       - stepNumber: 23
+        description: >-
+          Read the project's catalogue at the source root and keep the ids of its entries of kind
+          library; a part has no catalogue of its own, so its implementations' reaches resolve here
+          too. A catalogue folder the configuration names and that does not exist is read as the
+          catalogue answers it, never refused here: the plan only lists, and validate reports the
+          folder
+        type: call
+        targetComponent: external_catalogue
+        targetMethod: read
+      - stepNumber: 24
         description: >-
           Digest the source tree's content into its StateId, the state clonedFrom records — the same
           digest the export stamps on its archive
@@ -323,18 +335,19 @@ methods:
         targetMethod: compute
         assertsGuarantees:
           - idempotent
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Derive the plan from the request, the source facts (its id, that state, the roots and
           their native real paths, whether the destination and its parent folder exist, the time),
           the configuration, the inspection, the roots without a .wai, the parts, those without a
-          .wai and their specs folders, the L1s, the profile depths and the implementation ids;
-          whatever the plan cannot take — a missing destination parent or a destination in the
-          source included — raises here, before anything is written
+          .wai and their specs folders, the L1s, the profile depths, the implementation ids, their
+          reaches and the catalogue's libraries; whatever the plan cannot take — a missing
+          destination parent or a destination in the source included — raises here, before anything
+          is written
         type: call
         targetComponent: clone_plan_orchestrator
         targetMethod: derive
-      - stepNumber: 25
+      - stepNumber: 26
         description: Return the plan
         type: return
         outcome: the plan
@@ -454,6 +467,19 @@ methods:
         description: 'Done: the staged copy is the clone'
         type: return
         outcome: rewritten
+lint:
+  allow:
+    - code: EXCESSIVE_NARRATIVE_STEPS
+      at: prepare
+      while:
+        steps: 26
+      reason: >-
+        prepare gathers the inputs of one pure plan and hands them to derive in one call (step 25):
+        its steps are those reads with the refusals and loops that guard them (configuration, L0,
+        destination, real paths, roots, parts, authored roots, L1s, profiles, implementations,
+        catalogue, state digest); a second method would only move part of the list, not shorten it
+      evidence:
+        - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-12T15:05:57.695Z'
+updatedAt: '2026-12-13T18:17:19.049Z'

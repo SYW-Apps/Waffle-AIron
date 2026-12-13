@@ -55,9 +55,10 @@ methods:
       — reading the destination only, per root — when the destination of any root the stage will
       judge or the commit restore ('.', every inspected root and contained part, each copied-in
       part's `<alias>`) holds authored design; then gather its own L1s, the loaded profiles' design
-      depths, the implementation ids it owns and its content state, and derive the plan, which
-      refuses whatever the export would refuse or leave out (a skipped mount, a root without a .wai,
-      a specsDir outside .wai), an id, a part or a location it cannot take.
+      depths, the implementation ids it owns with the catalogue entries each reaches, the ids of its
+      catalogue's libraries and its content state, and derive the plan, which refuses whatever the
+      export would refuse or leave out (a skipped mount, a root without a .wai, a specsDir outside
+      .wai), an id, a part or a location it cannot take.
     signature: 'prepare(destination: string, request: clone_request): clone_plan'
     returns: clone_plan
     params:
@@ -86,4 +87,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-12T15:06:01.535Z'
+updatedAt: '2026-12-13T18:17:05.612Z'

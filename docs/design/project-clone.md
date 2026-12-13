@@ -8,9 +8,11 @@ A team builds the same system in more than one stack, or moves it to a new one: 
 Framework today, Rust later. The design above the code is meant to carry over. The contracts (L3),
 the types, and the orchestration (an Orchestrator's L4 and its L5 steps) do not depend on the stack.
 What does depend on it sits behind a contract: a Store realized on Entity Framework, a Portal bound
-to ASP.NET. The contract is the swap point. A clone should keep everything above it and leave the
-stack-bound realizations behind, so the new project starts with its design and a list of what to
-realize again.
+to ASP.NET. The contract is the swap point. A clone keeps the whole design, the realizations behind the
+contract included, and lists the implementations that reach a library of the old stack, so the new
+project starts with its design and a list of what to review when it is realized again. (A first
+proposal dropped those realizations; measured on three trees it dropped mostly portable design, see
+"Implementations bound to a stack".)
 
 ## What exists today
 
@@ -78,8 +80,9 @@ digests:
   applied.
 - `source`: the digest of the source spec at the cloned `stateId`.
 
-It also lists the specs the clone dropped, each with its reason: depth, or stack-bound (with the
-library it reaches). A method whose code name is a reserved word in the new language is reported,
+It also lists the specs the clone dropped, each with its reason (depth), and the implementations
+it kept for review, each with the libraries it reaches, so both stay visible after the findings are
+fixed. A method whose code name is a reserved word in the new language is reported,
 not dropped.
 
 The origin diff answers per spec:
@@ -90,8 +93,8 @@ The origin diff answers per spec:
   the diff says so and lists only what moved in the clone.
 - **Both:** the spec changed on both sides since the clone. These are the specs to reconcile by
   hand.
-- **Dropped:** carried from `origin.json`, so the realization work stays visible after the
-  findings are fixed.
+- **Dropped and to review:** carried from `origin.json`, so the realization work stays visible
+  after the findings are fixed.
 
 A field-level view uses the same field diff the review cockpit uses, when both sides are readable.
 The diff never writes anything. Merging a change from the source is the author's work, done
@@ -99,47 +102,78 @@ through the usual tools.
 
 ### Depth
 
-`depth: interfaces | portable | implementations` (default `implementations`):
+`depth: interfaces | implementations` (default `implementations`):
 
 | depth | keeps | sets `rules.designDepth` |
 |---|---|---|
 | `interfaces` | L0-L3 and the types; every L4 and its L5 are dropped | `interfaces` |
-| `portable` | as `implementations`, minus every stack-bound L4 (see below) | unchanged |
 | `implementations` | everything | unchanged |
 
 Under `interfaces`, the clone validates cleanly at once, because the ladder stops expecting L4s.
 A subsystem's own `designDepth` takes precedence over the project's, so each L1 that states a
 deeper effective depth has it set to `interfaces` in the clone. A source or subsystem already at
 `components` keeps that depth.
-Under `portable`, each component whose L4 was dropped is reported by the usual L4 expectations,
-such as a missing implementation method. Those findings are the realization work left in the new
-stack.
 
 `components` depth (L0-L2 only) is left out: no one has asked for it. The ladder makes it a
 one-line addition if someone does.
 
-### Which L4 is stack-bound: derived from `reaches`
+### Implementations bound to a stack: kept, and listed for review
 
-**Proposed rule:** an L4 is stack-bound when it reaches a catalogue system of kind `library`.
-Everything else is portable.
+A clone keeps every implementation its depth keeps. Its plan lists each kept implementation that
+reaches a catalogue system of kind `library`, with those libraries: the implementations whose
+steps may name a mechanism of the old stack. The list is printed by `wairon clone` and
+`--report`. It is left out when the clone keeps linkage, since that clone shares the source's code
+and so its stack. An `api`, a `partner`, a `tool` or a `runtime` entry never puts an
+implementation on the list: the first three are reached across a boundary any language crosses,
+and a runtime entry is the language's everyday library, never a design seam. The `reaches` stay
+as they were. Changing them is part of the rework, and while they stay the leakage rules keep
+policing the library's tokens.
 
-- A library is code linked into the process, so it belongs to one language's ecosystem. Examples:
-  Entity Framework, ASP.NET Core, serde, tokio.
-- An `api`, a `partner` or a `tool` is reached over a boundary that any language can cross.
+#### Measured: dropping stack-bound L4s (2026-12-13)
 
-This means a stack-bound L4 says what binds it, which the leakage rules already ask for
-(`EXTERNAL_LEAKAGE` and related findings). One fact stays in one place. The alternative is a
-declared `platform:` field on the L4, which states a second fact that can drift from `reaches`: an
-L4 marked portable that reaches Entity Framework.
+The first proposal was a third depth, `portable`, that dropped every L4 reaching a `library`.
+Before it became design it was measured on three trees. Each L4 was classified by hand, blind to
+the rule, as one of three classes:
 
-What the rule asks of authors: a framework that shapes the code without being called through one
-method (ASP.NET routing, an ORM's entity base classes) is reached all the same. It is listed as a
-`library` in the catalogue and named in `reaches`. A Portal's framework handles are already code
-linkage (`router`, `injectedParams`), and code linkage is dropped on a language change anyway.
+- **portable**: the steps hold in any stack;
+- **mixed**: portable, but a few steps name a library's mechanism;
+- **stack-bound**: the steps must be rewritten for another stack.
 
-An earlier conversation leaned towards declaring the binding. Deriving it is proposed instead
-because the catalogue now exists (v7) and `reaches` is design inside the approval. A declared flag
-would be the second spelling of one fact that the review checklist warns about.
+| tree | L4s | stack-bound | mixed | rule drops | right drops | wrong drops | missed |
+|---|---|---|---|---|---|---|---|
+| wairon (TypeScript) | 366 | 1 | 11 | 4 | 1 | 3 | 0 |
+| waffler_core (Rust) | 428 | 1 | 10 | 2 | 0 | 2 | 1 |
+| .NET 9 + EF Core sample | 13 | 2 | 8 | 9 | 2 | 7 | 0 |
+
+- **Wrong drops.** The rule's wrong drops were:
+  - a zip reader and two YAML readers in wairon;
+  - two libloading hosts in waffler;
+  - in the .NET sample: a minimal-API Portal, the EF-backed Repository and Query, a Polly-retrying
+    carrier Adapter, a QuestPDF label renderer, and a MassTransit publisher and consumer.
+
+  In every case a library in `reaches` meant that one step used it. It did not mean the design
+  depends on it.
+- **The one miss.** It was waffler's Rust C-ABI guest. A language feature binds it, not a library,
+  so no catalogue entry could flag it.
+- **Even the truly stack-bound L4s held portable design.** The EF Store's unique index on
+  (customer, reference) and its concurrency token are examples, and so is the TypeScript
+  analyzer's list of the facts it reads. Dropping them throws away design that a rewrite needs.
+
+The pass criterion was no wrong answers, or only ones a catalogue entry the author would add anyway
+fixes. The rule failed it: its wrong answers come from the catalogue entries themselves.
+
+The alternatives were weighed on the same trees:
+
+- **A design-shaping tag on catalogue entries** (only `efcore` and `typescript-compiler` tagged).
+  It still dropped the .NET sample's mostly portable Repository and Query.
+- **A declared field on the L4.** It is right by construction. But it is a second fact that can
+  drift from `reaches`, and it asks every author to judge every L4.
+- **Keeping every L4 and listing the library-reaching ones.** It makes no wrong drops. Its list
+  holds every stack-bound L4 that any rule could find. Authors declare nothing.
+
+Keeping every L4 was chosen (2026-12-13). The inputs (the extraction and the hand classifications)
+were kept with the measurement session, not in the repository. Two of the trees are not this
+repository's.
 
 ### Language
 
@@ -240,8 +274,10 @@ The first two choices below are the preferred starting points, not settled answe
 in its phase. When the test shows a choice does not hold, the phase changes it, and the change is
 recorded here.
 
-1. **A stack-bound L4 is derived from `reaches`**: it reaches a catalogue system of kind
-   `library`. There is no declared field. Phase 2 tests this rule before it becomes design.
+1. ~~A stack-bound L4 is derived from `reaches` and dropped at a `portable` depth.~~ **Changed
+   2026-12-13:** measured on three trees (see "Measured: dropping stack-bound L4s"), the rule made
+   15 drops and 12 were wrong. A clone keeps every L4 and lists the ones that reach a library for
+   review. There is no `portable` depth.
 2. ~~A language change recases methods through the rename machinery.~~ **Changed 2026-12-13:**
    measured on the sibling trees, the Rust projects store about 1,750 snake_case method names, so
    any forced casing meant mass renames. Contract names are neutral instead: the project keeps its
@@ -256,20 +292,9 @@ recorded here.
    - New id, no lock, code linkage and allow evidence dropped.
    - `clonedFrom` recorded.
    - The `wairon clone` command.
-2. **Portable depth.** First, measure the derive rule: classify every L4 in at least three trees by
-   hand as portable or stack-bound, then compare the rule's answers with that classification. The
-   trees:
-   - wairon's own tree;
-   - a waffler tree;
-   - a sample design of one service built on .NET with Entity Framework, with its persistence behind
-     a contract.
-
-   The rule holds when it has no wrong answers, or when every wrong answer is fixed by a catalogue
-   entry the author would add anyway. Otherwise the alternatives are weighed on the same trees and
-   the best one is designed:
-   - a declared field on the L4;
-   - a `stack` tag on catalogue entries;
-   - a mix of both.
+2. **Review list.** The clone's plan lists each implementation it keeps that reaches a catalogue
+   system of kind `library`, with those libraries, unless the clone keeps linkage. `wairon clone`
+   and `--report` print it. The measurement that replaced the portable depth is above.
 3. **Language.** The `language` option and reserved-word reports; names are neutral (no recasing).
    It is tested on clones from TypeScript to Rust and to C#: the clone validates the same as the
    source, and its briefs render each method in the new language.

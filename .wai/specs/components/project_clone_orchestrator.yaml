@@ -5,30 +5,31 @@ description: >-
   first prepares the plan from the source alone — its configuration and L0, its chained-roots
   inspection (and which inspected roots hold no .wai), its parts as the scan read them (which
   non-contained ones hold no .wai, and where each part's specs folder is), its own L1s, the loaded
-  profiles' design depths and its own implementations — after checking, read-only, whether the
-  destination folder and its parent exist (a missing parent is refused) and that no root of the copy
-  finds authored design at its destination; under dryRun it answers that plan and writes nothing in
-  the source or the destination, refusing exactly what a real run refuses (reading the source as
-  every command does may still fill the shared git cache). A real clone then exports the source tree
-  without derived outputs or machine-local state (contained parts included), stages it inside the
-  destination with its lock left out, takes the contained project members and every root beneath
-  them out of what will be committed, copies each non-contained part (sibling or fetched git) into
-  the staged copy as a contained part with the export's own file selection and without its parent
-  pin, applies the plan to the staged copy — project.yaml made the clone's with one write, each
-  copied part's partOf removed (a contained part declares none), the implementations the depth
-  leaves out deleted, each L1 the plan names given its own designDepth (the shallower of its source
-  depth and interfaces), every kept spec rewritten without its code linkage and without its allows
-  of code findings unless linkage is kept, every read, delete and save limited to the bound root's
-  own keys inside the staged copy, so no relocated location is resolved while the staging directory
-  is bound — and only then commits the staged tree into the destination. Before the commit the only
-  things written are the staging directory inside the destination and the destination folder itself
-  when it did not exist. Any failure the process sees, the commit included, leaves the destination
-  as it was: the commit is all or nothing within the process and undoes its own moves, the staged
-  copy is discarded, and when the clone created the destination folder that folder is removed too —
-  every cleanup best effort, the original failure always raised, naming anything left behind; a
-  process killed mid-clone is not covered. The clone is never locked: its first approval is the
-  human's, as for any new project. Holds no state; the staged copy lives in the destination's
-  staging directory for the length of one call.
+  profiles' design depths, its own implementations with the catalogue entries they reach, and the
+  libraries its catalogue holds — after checking, read-only, whether the destination folder and its
+  parent exist (a missing parent is refused) and that no root of the copy finds authored design at
+  its destination; under dryRun it answers that plan and writes nothing in the source or the
+  destination, refusing exactly what a real run refuses (reading the source as every command does
+  may still fill the shared git cache). A real clone then exports the source tree without derived
+  outputs or machine-local state (contained parts included), stages it inside the destination with
+  its lock left out, takes the contained project members and every root beneath them out of what
+  will be committed, copies each non-contained part (sibling or fetched git) into the staged copy as
+  a contained part with the export's own file selection and without its parent pin, applies the plan
+  to the staged copy — project.yaml made the clone's with one write, each copied part's partOf
+  removed (a contained part declares none), the implementations the depth leaves out deleted, each
+  L1 the plan names given its own designDepth (the shallower of its source depth and interfaces),
+  every kept spec rewritten without its code linkage and without its allows of code findings unless
+  linkage is kept, every read, delete and save limited to the bound root's own keys inside the
+  staged copy, so no relocated location is resolved while the staging directory is bound — and only
+  then commits the staged tree into the destination. Before the commit the only things written are
+  the staging directory inside the destination and the destination folder itself when it did not
+  exist. Any failure the process sees, the commit included, leaves the destination as it was: the
+  commit is all or nothing within the process and undoes its own moves, the staged copy is
+  discarded, and when the clone created the destination folder that folder is removed too — every
+  cleanup best effort, the original failure always raised, naming anything left behind; a process
+  killed mid-clone is not covered. The clone is never locked: its first approval is the human's, as
+  for any new project. Holds no state; the staged copy lives in the destination's staging directory
+  for the length of one call.
 subsystem: sdd_core
 componentType: Orchestrator
 owns: []
@@ -41,6 +42,7 @@ dependsOn:
   - tree_archive_adapter
   - files_adapter
   - extension_orchestrator
+  - external_catalogue
 status: complete
 createdAt: '2026-12-12T01:14:33.761Z'
-updatedAt: '2026-12-12T13:04:25.994Z'
+updatedAt: '2026-12-13T18:17:02.700Z'
