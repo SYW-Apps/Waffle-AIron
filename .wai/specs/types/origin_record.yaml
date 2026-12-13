@@ -40,16 +40,18 @@ methods:
       Sort every recorded and current spec into exactly one of the origin diff's lists, from the
       digests the clone and the source hold now (the source's absent when it is out of reach). A
       recorded spec with no start digest (the depth dropped it) is droppedByDepth while the clone
-      does not hold its key, and addedHere once the clone holds it again (the author wrote it back).
-      A kept spec is here-moved when the clone no longer holds it or its digest differs from its
-      start, and there-moved when the source's digests are given and the source lacks it or its
-      digest differs from its source digest. Both moves is both, whichever side removed it. A
-      here-move alone is removedHere when the clone no longer holds it, else divergedHere; a
-      there-move alone is removedAtSource when the source no longer holds it, else movedAtSource;
-      neither counts as unchanged. A current key the record lacks is addedHere when only the clone
-      holds it and addedAtSource when only the source does; when both hold it, it counts as
-      unchanged when their digests are equal (added alike) and is both when they differ. Each list
-      is sorted by key.
+      does not hold its key. Once the clone holds it again (the author wrote it back) it is compared
+      with the source: unchanged when the source's digest now equals the clone's, both when the
+      source moved it since the clone (changed or removed), and addedHere otherwise (the source did
+      not move it, or is out of reach). A kept spec is here-moved when the clone no longer holds it
+      or its digest differs from its start, and there-moved when the source's digests are given and
+      the source lacks it or its digest differs from its source digest. Both moves is both,
+      whichever side removed it. A here-move alone is removedHere when the clone no longer holds it,
+      else divergedHere; a there-move alone is removedAtSource when the source no longer holds it,
+      else movedAtSource; neither counts as unchanged. A current key the record lacks is addedHere
+      when only the clone holds it and addedAtSource when only the source does; when both hold it,
+      it counts as unchanged when their digests are equal (added alike) and is both when they
+      differ. Each list is sorted by key.
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:57.301Z'
-updatedAt: '2026-12-13T22:30:13.967Z'
+updatedAt: '2026-12-13T22:33:36.055Z'

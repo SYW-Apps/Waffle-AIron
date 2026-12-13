@@ -32,20 +32,13 @@ methods:
         outcome: dry run
       - stepNumber: 4
         description: >-
-          Read the source's own specs as they stand, each by its approval key with its kind, id and
-          design digest: the source side of the origin record (the export below reads the same tree)
-        type: call
-        targetComponent: approval_comparison
-        targetMethod: designDigests
-      - stepNumber: 5
-        description: >-
           Export the source tree without derived outputs (generated/, docs/) or machine-local state,
           its contained parts included; the export's own refusals repeat what prepare already
           refused
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: exportSpecTree
-      - stepNumber: 6
+      - stepNumber: 5
         description: >-
           Everything from the stage through the commit is undone on failure: the staged copy is
           discarded and a destination folder the clone created is removed
@@ -54,7 +47,7 @@ methods:
         catches:
           - error: any failure from the stage through the commit
             step: 20
-      - stepNumber: 7
+      - stepNumber: 6
         description: >-
           Stage the archive inside the destination (resolved to an absolute folder) with
           dropApprovals set and without replaceExisting, so no lock is carried in and a root whose
@@ -64,20 +57,20 @@ methods:
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: stageSpecTree
-      - stepNumber: 8
+      - stepNumber: 7
         description: >-
           Take out of the staged tree's roots, parts and approvalsDropped every root of
           plan.leftOutRoots and every root nested beneath one (a contained part inside a left-out
           project member included), so the commit moves none of them; their staged files go with the
           staging directory
         type: local
-      - stepNumber: 9
+      - stepNumber: 8
         description: For each non-contained part the plan brings in
         type: loop
         loopKind: forEach
         over: plan.copiedParts
-        endStep: 10
-      - stepNumber: 10
+        endStep: 9
+      - stepNumber: 9
         description: >-
           Copy its .wai from the folder the source's scan read it from into the staged copy at
           `<alias>` with the export's file selection, without its lock or parent pin, adding it to
@@ -86,12 +79,21 @@ methods:
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: addStagedPart
-      - stepNumber: 11
+      - stepNumber: 10
         description: >-
           Bind the staging directory as the project root for the reads and writes that follow (the
           root binding a hosted request runs under), so the spec repository and the configuration
           read and write the staged copy and never the source
         type: local
+      - stepNumber: 11
+        description: >-
+          Read the staged copy's own specs before the rewrite, each by its approval key with its
+          kind, id and design digest: exactly the tree the export packed (a copied-in part keyed
+          `members/<alias>/` as the source keys it), so the source side of the origin record cannot
+          drift from the export
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
       - stepNumber: 12
         description: Apply the plan to the staged copy
         type: call
@@ -529,4 +531,4 @@ lint:
         - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-13T22:18:35.312Z'
+updatedAt: '2026-12-13T22:35:14.418Z'
