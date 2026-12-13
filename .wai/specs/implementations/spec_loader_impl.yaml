@@ -404,7 +404,11 @@ methods:
       the method names of the contract entry under that public name. Null for an alias that is
       neither, a pin absent or unreadable, no entry under that public name, or an entry not exported
       with role implement. Composes reads like readPinnedSpec and readProjectSystem; never cached or
-      written.
+      written. It does not read the bound root's foreign surface snapshots: for an extension point
+      reached only through one (not a member, not a declared external) it answers null, so define,
+      update and rename judge that extension point's methods by casing and count them as voters
+      (failing closed), while validate exempts them — a known limit until the foreign-reference
+      resolvers are unified.
     calls:
       - project_family_index.graph
       - export_index.resolveProjectExports
@@ -427,4 +431,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T13:37:19.576Z'
+updatedAt: '2026-12-13T14:06:56.363Z'

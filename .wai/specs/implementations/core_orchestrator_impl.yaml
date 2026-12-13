@@ -4679,6 +4679,8 @@ lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: renameMethod
+      while:
+        steps: 26
       reason: >-
         renameMethod runs its guard chain (project boundary, identifier, the casing guard with the
         extension-point read it needs, method present, name free), the cascade plan, the dry
@@ -4690,6 +4692,7 @@ lint:
         - >-
           renameMethod narrative: 26 steps after the extension-point read (step 7) was added before
           the casing guard (step 8)
+        - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:41:05.281Z'
+updatedAt: '2026-12-13T13:49:18.953Z'
