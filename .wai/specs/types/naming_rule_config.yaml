@@ -137,11 +137,12 @@ methods:
         description: >-
           The one rule every caller builds this set by, which the callers cite: the stored names and
           symbols of the OTHER methods of the same contract (or type), leaving out each sibling
-          symbol equal to this method's own symbol, as written or as rendered in this language (a
-          sibling symbol run_produce beside this method's runProduce names the same function in a
-          Rust file) — a share, not a clash, since a function shared by identity is legal; a
-          sibling's stored name equal to it stays in, and still clashes. None when the caller has no
-          contract at hand. They are compared as written and as rendered in the language
+          symbol equal to this method's own symbol as written — a share, not a clash, since a
+          function shared by identity is legal; a sibling symbol that only renders equal
+          (run_produce beside runProduce, two different functions in TypeScript) stays in and
+          clashes like any other entry, and so does a sibling's stored name equal to it. None when
+          the caller has no contract at hand. They are compared as written and as rendered in the
+          language
     returns: list<string>
     description: >-
       The names a contract method may carry in code written in this language — the one
@@ -156,29 +157,29 @@ methods:
       written only, never rendered. When one file declares more than one of these names, the first
       in this order is the method and the others are other functions (an exported Go Close beside
       its unexported helper close binds Close). Siblings decide clashes, in this order: a sibling's
-      symbol equal to the method's own symbol, as written or as rendered in this language, is a
-      share, not a clash, and is left out of the comparison (siblingNames does not hold it), since a
-      function shared by identity is legal — two methods pinned to the same symbol both keep it
-      (every rule's `check` behind its own exportedVia, a CLI subcommand symbol repeated across
-      groups, two verbs realized by one runProduce); a method's own stored name as written is never
-      dropped; any other entry is dropped when it equals a sibling's stored name or symbol as
-      written; an entry that is no rendering of the method's own stored name is also dropped when it
-      equals a sibling name rendered in this language; and a rendering two methods of the same
-      contract both produce, neither storing it as written, is kept by neither, so each answers to
-      its stored name as written and its other entries (addParcel and add_parcel both render
-      AddParcel in Go or C#; addParcel and AddParcel both render add_parcel in Rust). When any entry
-      of the method's own symbol is dropped, the symbol is dropped whole, as written and rendered,
-      and the method falls back to its stored name's full entries — the entries it would have with
-      no symbol: the stored name rendered, as written and, in Go, its camelCase rendering, in the
-      same order — to which the clash rules above apply again, so the list is never empty. So a
-      method renamed from addParcel keeps its pin addParcel only until a method stored as addParcel
-      appears, in every language (in a Rust file the pin's add_parcel goes with it); and in a Rust
-      file a method stored as addParcel beside one stored as add_parcel no longer accepts
-      add_parcel, which binds the sibling stored under it. So code that keeps the contract's own
-      spelling (an unexported Go function, a C# codebase written in camelCase) is never reported for
-      it, and a rename's pin of the old stored name keeps binding the function in every language
-      (add_parcel in Rust, addParcel in Go). Pure
+      symbol equal to the method's own symbol as written is a share, not a clash, and is left out of
+      the comparison (siblingNames does not hold it), since a function shared by identity is legal —
+      two methods pinned to the same symbol both keep it (every rule's `check` behind its own
+      exportedVia, a CLI subcommand symbol repeated across groups, two verbs realized by one
+      runProduce); a method's own stored name as written is never dropped; any other entry is
+      dropped when it equals a sibling's stored name or symbol as written; an entry that is no
+      rendering of the method's own stored name is also dropped when it equals a sibling name
+      rendered in this language; and a rendering two methods of the same contract both produce,
+      neither storing it as written, is kept by neither, so each answers to its stored name as
+      written and its other entries (addParcel and add_parcel both render AddParcel in Go or C#;
+      addParcel and AddParcel both render add_parcel in Rust). When any entry of the method's own
+      symbol is dropped, the symbol is dropped whole, as written and rendered, and the method falls
+      back to its stored name's full entries — the entries it would have with no symbol: the stored
+      name rendered, as written and, in Go, its camelCase rendering, in the same order — to which
+      the clash rules above apply again, so the list is never empty. So a method renamed from
+      addParcel keeps its pin addParcel only until a method stored as addParcel appears, in every
+      language (in a Rust file the pin's add_parcel goes with it); and in a Rust file a method
+      stored as addParcel beside one stored as add_parcel no longer accepts add_parcel, which binds
+      the sibling stored under it. So code that keeps the contract's own spelling (an unexported Go
+      function, a C# codebase written in camelCase) is never reported for it, and a rename's pin of
+      the old stored name keeps binding the function in every language (add_parcel in Rust,
+      addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T13:35:02.291Z'
+updatedAt: '2026-12-13T14:09:37.590Z'
