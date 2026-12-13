@@ -673,6 +673,19 @@ methods:
       UNUSED_COMPONENT need implementations); none when the code is judged at that depth. The
       lint-allows audit reads it to tell an allow the depth does not judge from a stale one
     sourcePath: src/core/rules/depth-gate.ts
+  - name: methodCasingOf
+    signature: 'methodCasingOf(specId: string): string'
+    params:
+      - name: specId
+        type: string
+        description: The spec whose owning project's method casing is asked
+    returns: string
+    description: >-
+      The method casing of the project that owns the spec: naming_rule_config.methodCasingFor over
+      the project's voters, under that project's naming config (its configured `methods` casing when
+      set, else the casing most of the voters' multi-word names use). Read once per project per run
+      and kept. The target language plays no part
+    sourcePath: src/core/rules/method-casing.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-12T14:01:41.521Z'
+updatedAt: '2026-12-13T02:18:26.831Z'

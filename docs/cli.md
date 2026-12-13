@@ -1371,11 +1371,16 @@ method are never rewritten; they are listed as mentions.
 It refuses, writing nothing: a component that does not exist, one in another
 project (rename it from that project's root), a method the component does not
 declare, a name a moving contract already declares or retired, and a new name
-that is not an identifier in the tree's method casing (snake_case in a Rust or
-Python tree, camelCase in a TypeScript one), that is longer than 64 characters
-or starts with a digit, or that the target language reserves for a method
-(`constructor` in TypeScript, `fn` or `type` in Rust — the refusal names the
-language and offers an alternative). A contract that implements another
+that is not an identifier in the project's method casing (`rules.naming.methods`
+when set, else the casing most of its own contract method names use — snake_case
+in a project whose contracts are snake_case, camelCase in one whose contracts
+are camelCase; the target language never decides it), that is longer than 64
+characters or starts with a digit, or that the target language reserves for a
+method, judged as that language's code spells it (`constructor` in TypeScript,
+`fn` or `type` in Rust, `Match` in Rust as `match` — the refusal names the
+language and offers an alternative). An implementation that declared no symbol
+is pinned to the old name as the spec stored it; a lookup accepts it as written
+and rendered in the file's language (`add_parcel` in a Rust file). A contract that implements another
 project's extension point takes its method names from that producer, so its
 casing is not judged. The MCP twin is `sdd_rename_method` (with `dryRun`). The
 next `wairon lock` approves the rename.

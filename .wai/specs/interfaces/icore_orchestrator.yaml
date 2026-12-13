@@ -470,31 +470,37 @@ methods:
       Portal implementer, the lint allows and the debt register entries, with consumer impact
       reported for each renamed method as for the first; the dry run and the report name every
       implementer method that follows (followed). Another project's implementers are never written:
-      the consumer-impact report names them. An implementation that declared no symbol is pinned to
-      the old name when its code exists — the file realizing the method is on disk — so the function
-      it already binds to keeps binding; with no code written yet nothing binds, and no pin is set
-      unless pinSymbol is true. pinSymbol false never pins. Prose is never rewritten and a gRPC
-      endpoint binding keeps its wire method — renaming a contract method must not silently rename
-      an RPC; both are reported as mentions. When the contract is exported (an L1 or L0 entry), the
-      rename changes a published member: the report names those entries (publishedIn), and nothing
-      prevents it. Refuses, before the first write: a component or method that does not exist, a
-      name already declared on that interface or retired there by one of its methods (name-retired),
-      a name outside the identifier grammar, a component inside a chained subproject (rename it from
-      that project's root), a register that cannot be rewritten that precisely, an implementer that
-      already declares the new name or retired it (name-taken, name-retired, naming the
-      implementer), an implementer whose own subsystem's language does not accept the new name
-      (invalid-name, naming the implementer), an implementer that also implements, outside the
-      renamed abstraction's chain, an abstraction or extension point that declares the old name,
-      since one method cannot follow both (follow-conflict), and a rename asked of an implementer
-      for a method an abstraction it implements still declares (declared-above, naming the topmost
-      abstraction to rename instead). When the abstraction no longer declares the old name, a manual
-      edit having moved it, renaming the implementer is allowed: that is the repair.
-      IMPLEMENTS_MISMATCH stays the check for a manual edit. A lock goes stale as with any edit.
-      Inside a hosted request every spec the rename would write — the component's, each
-      implementer's that follows and every one it retargets — is judged against the request's write
-      reach before the first write: a rename that would change a spec of a subsystem the request may
-      not change is refused (SubsystemWriteDenied), naming every such subsystem and the rung that
-      decided each, and nothing is written.
+      the consumer-impact report names them. An implementation that declared no symbol is pinned,
+      when its code exists — the file realizing the method is on disk — to the old name as the spec
+      stored it; a lookup accepts a symbol as written and rendered in the file's language
+      (naming_rule_config.methodCodeNames), so the function it already binds to keeps binding
+      whichever spelling the code carries (add_parcel in a Rust file, addParcel in a Go file). With
+      no code written yet nothing binds, and no pin is set unless pinSymbol is true. pinSymbol false
+      never pins. Prose is never rewritten and a gRPC endpoint binding keeps its wire method —
+      renaming a contract method must not silently rename an RPC; both are reported as mentions.
+      When the contract is exported (an L1 or L0 entry), the rename changes a published member: the
+      report names those entries (publishedIn), and nothing prevents it. Refuses, before the first
+      write: a component or method that does not exist, a name already declared on that interface or
+      retired there by one of its methods (name-retired), a name outside the identifier grammar or
+      one the target language reserves (judged by its rendered code name, identifier.reservedIn), a
+      name outside the project's method casing (judged once the contracts are loaded, over the
+      project's own contract method names; a component implementing another project's extension
+      point is exempt), a component inside a chained subproject (rename it from that project's
+      root), a register that cannot be rewritten that precisely, an implementer that already
+      declares the new name or retired it (name-taken, name-retired, naming the implementer), an
+      implementer whose own subsystem's language does not accept the new name (invalid-name, naming
+      the implementer), an implementer that also implements, outside the renamed abstraction's
+      chain, an abstraction or extension point that declares the old name, since one method cannot
+      follow both (follow-conflict), and a rename asked of an implementer for a method an
+      abstraction it implements still declares (declared-above, naming the topmost abstraction to
+      rename instead). When the abstraction no longer declares the old name, a manual edit having
+      moved it, renaming the implementer is allowed: that is the repair. IMPLEMENTS_MISMATCH stays
+      the check for a manual edit. A lock goes stale as with any edit. Inside a hosted request every
+      spec the rename would write — the component's, each implementer's that follows and every one
+      it retargets — is judged against the request's write reach before the first write: a rename
+      that would change a spec of a subsystem the request may not change is refused
+      (SubsystemWriteDenied), naming every such subsystem and the rung that decided each, and
+      nothing is written.
     signature: >-
       renameMethod(componentId: string, methodName: string, newName: string, pinSymbol?: bool,
       dryRun?: bool): MethodRename
@@ -509,17 +515,20 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage) — any identifier for a component
-          one of whose contracts implements another project's extension point (an `alias::name`
-          entry), since the producer names those methods; a local abstraction's methods are this
-          project's own and follow the casing
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names, the method being
+          renamed left out; the target language plays no part) — any identifier when the method is
+          one an `alias::name` entry of the component's `implements` declares, since the producer
+          names that method; the contract's other methods, and a local abstraction's methods, are
+          this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -1745,12 +1754,14 @@ methods:
       `<contract>.<old name>` appended to its rename trace and its signature text re-derived (a
       prose method has the name inside its prose renamed, a sourced method stores no text), and on
       the implementations of those contracts the method renamed carrying narrative, sourcePath,
-      symbol and intent unchanged; an implementation that named no symbol is pinned to the old name
-      when its code exists (the file realizing the method is on disk) and pinSymbol is not false, or
-      when pinSymbol is true. A Portal contract that lists the method in omits has that entry
-      renamed in place, keeping its reason. The shared move beneath renameMethod: the component
-      asked about and each implementer that follows it take the same one, so every level follows by
-      the same rule. Refreshes the loader cache after it writes.
+      symbol and intent unchanged; an implementation that named no symbol is pinned when its code
+      exists (the file realizing the method is on disk) and pinSymbol is not false, or when
+      pinSymbol is true — pinned to the old name as the spec stored it, which a lookup accepts as
+      written and rendered in the file's language (naming_rule_config.methodCodeNames). A Portal
+      contract that lists the method in omits has that entry renamed in place, keeping its reason.
+      The shared move beneath renameMethod: the component asked about and each implementer that
+      follows it take the same one, so every level follows by the same rule. Refreshes the loader
+      cache after it writes.
     signature: >-
       moveContractMethod(componentId: string, methodName: string, newName: string, pinSymbol?:
       bool): MethodMove
@@ -1768,8 +1779,10 @@ methods:
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name: omitted, only
-          when its code exists; true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames): omitted, only when its code exists; true always
+          pins, false never does
         optional: true
     effect: write
   - name: relocateAllows
@@ -1854,20 +1867,20 @@ methods:
       meaning (TYPE_NOT_NEUTRAL) replaced by the caller's replacement map when the map names it
       (case-insensitively, inside generics too), and left blocked otherwise. A method is adopted
       whole or not at all: an entry with no type, a type that does not read, a builtin the map does
-      not name, a name that is no identifier in the method casing of the tree (the project's naming
-      rules, read from its configuration), or a duplicate name blocks the method, and `blocked`
-      names each position and why. A replacement value that does not itself read as a type refuses
-      the whole call, deriving nothing. The prose `-> R` or `: R` part is never read: the method's
-      `returns` is kept as stored, since it is already authoritative. With apply, every derivable
-      method is written through the ordinary writer (one save per contract), so its signature text
-      becomes the one its params derive and every judgement a save runs — the type gate included —
-      judges what is written; a derived method is a design change, so the approval of each contract
-      written re-opens and the human re-locks. Implementation entries are not touched. Answers the
-      report: the prose-only count in scope, the derivable count, the adopted count, every method
-      with its derivation or blocks, and the replacement-map keys no position named. Only the bound
-      project's own specs are read and written. Idempotent: an adopted method has params (an empty
-      list for a method that takes none) and is never prose-only again. Without apply nothing is
-      written.
+      not name, a name that is no identifier in the project's method casing
+      (naming_rule_config.methodCasingFor over the project's voters, under the naming rules read
+      from its configuration), or a duplicate name blocks the method, and `blocked` names each
+      position and why. A replacement value that does not itself read as a type refuses the whole
+      call, deriving nothing. The prose `-> R` or `: R` part is never read: the method's `returns`
+      is kept as stored, since it is already authoritative. With apply, every derivable method is
+      written through the ordinary writer (one save per contract), so its signature text becomes the
+      one its params derive and every judgement a save runs — the type gate included — judges what
+      is written; a derived method is a design change, so the approval of each contract written
+      re-opens and the human re-locks. Implementation entries are not touched. Answers the report:
+      the prose-only count in scope, the derivable count, the adopted count, every method with its
+      derivation or blocks, and the replacement-map keys no position named. Only the bound project's
+      own specs are read and written. Idempotent: an adopted method has params (an empty list for a
+      method that takes none) and is never prose-only again. Without apply nothing is written.
     signature: >-
       deriveParams(apply: bool, replacements?: map<string, string>, scope?: list<string>):
       ParamDerivationReport
@@ -1928,4 +1941,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T17:56:53.113Z'
+updatedAt: '2026-12-13T02:18:35.724Z'

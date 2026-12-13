@@ -140,13 +140,13 @@ describe('component_spec.entryFor', () => {
 });
 
 describe('naming_rule_config.methodCasingFor', () => {
-  it('the configured casing wins; otherwise the target language decides, camelCase by default', () => {
-    expect(methodCasingFor({ methods: 'snake_case' }, 'typescript')).toBe('snake_case');
-    expect(methodCasingFor(undefined, 'Rust')).toBe('snake_case');
-    expect(methodCasingFor({}, 'python')).toBe('snake_case');
-    expect(methodCasingFor(undefined, 'go')).toBe('PascalCase');
-    expect(methodCasingFor(undefined, 'typescript')).toBe('camelCase');
-    expect(methodCasingFor(undefined, 'cobol')).toBe('camelCase');
-    expect(methodCasingFor(undefined)).toBe('camelCase');
+  it('the configured casing wins; otherwise the casing the project\'s own names use, camelCase by default', () => {
+    expect(methodCasingFor({ methods: 'snake_case' }, ['addParcel', 'findParcel'])).toBe('snake_case');
+    expect(methodCasingFor(undefined, ['add_parcel', 'find_parcel'])).toBe('snake_case');
+    expect(methodCasingFor({}, ['add_parcel', 'find_parcel', 'listParcels'])).toBe('snake_case');
+    expect(methodCasingFor(undefined, ['AddParcel', 'FindParcel'])).toBe('PascalCase');
+    expect(methodCasingFor(undefined, ['addParcel', 'add_parcel'])).toBe('camelCase');
+    expect(methodCasingFor(undefined, ['post', 'close'])).toBe('camelCase');
+    expect(methodCasingFor(undefined, [])).toBe('camelCase');
   });
 });

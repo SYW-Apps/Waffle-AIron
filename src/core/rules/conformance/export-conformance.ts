@@ -1,6 +1,7 @@
-import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
+import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingIndex, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { declaringShapeNames } from '../read-model.js';
+import { codeNamesAt, contractMethodsByCodeName, implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
 /** The bodies a file holds under a name, each with the class or object literal it is a member of. */
 function ownBodies(facts: SourceFileFacts, name: string): FunctionBodyFact[] {
@@ -189,8 +190,9 @@ export const exportConformanceRule: SddRule = {
 
     for (const file of realization.paths) {
       for (const component of realization.componentsAt(file)) {
-        // The contracts: every method the design declares on this component.
-        for (const method of ctx.interfaceMethodsOf(component.id)) promise(file, method.name);
+        // The contracts: every method the design declares on this component,
+        // under each of its code names (naming_rule_config.methodCodeNames).
+        for (const name of contractMethodsByCodeName(ctx, component.id).keys()) promise(file, name);
         // The implementations: each method's own name, and the per-method
         // `symbol` that binds a code-level name onto the contract name.
         for (const impl of realization.implementationsOf(component.id)) {
@@ -206,8 +208,7 @@ export const exportConformanceRule: SddRule = {
         if (component.abstract === true) {
           const facts = code.factsAt(file);
           if (facts && facts.status === 'analyzed') {
-            const symbols = new Set(ctx.interfaceMethodsOf(component.id).map(m => m.name));
-            for (const impl of realization.implementationsOf(component.id)) for (const method of impl.methods ?? []) if (method.symbol) symbols.add(method.symbol);
+            const symbols = new Set(contractMethodsByCodeName(ctx, component.id).keys());
             for (const name of declaringShapeNames(facts, symbols, component)) promise(file, name);
           }
         }
@@ -333,13 +334,16 @@ export const exportConformanceRule: SddRule = {
     for (const type of ctx.types) {
       if (!type.sourcePath) continue;
       promise(type.sourcePath, type.symbol ?? type.name);
+      const typeSiblings = siblingIndex(type.methods, type.methods, { defaultFile: type.sourcePath });
       for (const method of type.methods ?? []) {
         const at = pathKey(method.sourcePath ?? type.sourcePath);
-        const name = method.symbol ?? method.name;
-        promise(at, name);
         let names = typeMethodsAt.get(at);
         if (!names) typeMethodsAt.set(at, (names = new Set<string>()));
-        names.add(name);
+        // Under each of its code names (naming_rule_config.methodCodeNames in that file's language).
+        for (const name of codeNamesAt(code, at, method.name, method.symbol, ctx.targetLanguageFor(type.subsystem), typeSiblings.of(method.name))) {
+          promise(at, name);
+          names.add(name);
+        }
       }
     }
 
@@ -627,10 +631,10 @@ export const exportConformanceRule: SddRule = {
           judged = true;
           for (const m of impl.methods) {
             if (m.conformance === 'off') continue;
-            modelled.add(m.symbol ?? m.name);
+            for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, m.name, impl))) modelled.add(name);
           }
         }
-        for (const m of ctx.interfaceMethodsOf(component.id)) modelled.add(m.name);
+        for (const name of contractMethodsByCodeName(ctx, component.id).keys()) modelled.add(name);
       }
       if (!judged) continue;
       const declared = promised.get(file) ?? NOTHING_PROMISED;
@@ -685,7 +689,7 @@ export const exportConformanceRule: SddRule = {
         if (component.abstract !== true) continue;
         const impls = realization.implementationsOf(component.id).filter(impl => (impl.conformance ?? defaultConformanceTier(component)) !== 'off');
         if (impls.length === 0 || !facts.typeShapes) continue;
-        const named = new Set(ctx.interfaceMethodsOf(component.id).map(m => m.name));
+        const named = new Set(contractMethodsByCodeName(ctx, component.id).keys());
         for (const impl of impls) for (const method of impl.methods ?? []) { named.add(method.name); if (method.symbol) named.add(method.symbol); }
         for (const shapeName of [...declaringShapeNames(facts, named, component)].sort()) {
           const shape = facts.typeShapes[shapeName];
@@ -757,14 +761,16 @@ export const exportConformanceRule: SddRule = {
         const modelled = new Set<string>();
         for (const impl of realization.implementationsOf(id)) {
           for (const m of impl.methods ?? []) {
-            const symbol = m.symbol ?? m.name;
-            if (!m.exportedVia) { modelled.add(symbol); continue; }
+            // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
+            const siblings = siblingsIn(ctx, { contract: impl.contract }, m.name, impl);
+            const symbol = methodAnchorAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings);
+            if (!m.exportedVia) { for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings)) modelled.add(name); continue; }
             named.add(m.name);
             if (!Object.prototype.hasOwnProperty.call(bodies, symbol)) continue;
             for (const body of bodies[symbol]) if (body.container === m.exportedVia && !body.nested) realize(body.container, id);
           }
         }
-        for (const m of ctx.interfaceMethodsOf(id)) if (!named.has(m.name)) modelled.add(m.name);
+        for (const [name, method] of contractMethodsByCodeName(ctx, id)) if (!named.has(method)) modelled.add(name);
         for (const name of modelled) {
           if (!Object.prototype.hasOwnProperty.call(bodies, name)) continue;
           for (const body of bodies[name]) {

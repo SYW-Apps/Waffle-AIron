@@ -13,9 +13,10 @@ fields:
   - name: methods
     type: string
     description: >-
-      Casing for interface method names (e.g. camelCase). When unset, it follows the target
-      language's convention (see methodCasingFor), so a Rust tree is snake_case without configuring
-      anything
+      Casing for contract method names (e.g. camelCase, snake_case). When unset, the project keeps
+      the casing its own contract methods already use (see methodCasingFor). The target language
+      never decides it: a contract's names are neutral and are rendered per language in code (see
+      methodCodeName), so one contract validates the same whatever language realizes it
     optional: true
   - name: types
     type: string
@@ -55,20 +56,141 @@ fields:
     optional: true
 methods:
   - name: methodCasingFor
-    signature: 'methodCasingFor(targetLanguage: string?): string'
+    signature: 'methodCasingFor(observedNames: list<string>): string'
     params:
-      - name: targetLanguage
-        type: string?
+      - name: observedNames
+        type: list<string>
         description: >-
-          The effective targetLanguage of the subsystem holding the method, lowercased; none when
-          the tree declares none
+          The voters, as the caller gathers them (one-word names fit every casing and decide
+          nothing): the project's OWN contract method names, drafts included, minus the methods an
+          `alias::name` extension-point entry of `implements` declares (only those methods; the
+          contract's other methods vote) and minus externals' pinned contracts and member projects'
+          contracts — another project's casing does not vote here. A name being written is left out
+          (it never votes for itself), except when the project's other methods hold no multi-word
+          name at all: then the names being written are passed, and they decide
     returns: string
     description: >-
-      The casing a method name must have in a tree of this target language: the configured `methods`
-      casing when set, else the language's convention: snake_case for rust, python, ruby, c and
-      elixir; PascalCase for csharp and go exports; camelCase for typescript, javascript, java,
-      kotlin, swift, dart and any language not listed. The naming-conventions rule and the authoring
-      and rename tools ask it, so define and rename accept the same names. Pure
+      The casing a contract method name must have in this project: the configured `methods` casing
+      when set, else the casing most of the given multi-word names use (camelCase, PascalCase or
+      snake_case; a tie, or no multi-word name, is camelCase). It counts whatever names it is given;
+      its callers — the naming-conventions rule and the authoring, derive and rename tools — all
+      pass the same voters: the project's own contract method names, drafts included, minus the
+      methods an `alias::name` extension-point entry of `implements` declares (only those methods;
+      the contract's other methods vote) and minus externals' pinned contracts and member projects'
+      contracts. A name being written (one the store does not already hold: a new name, or one this
+      write renames to; restating an existing contract leaves its stored names voting) never votes
+      for itself: define and update judge a new or changed contract's names against the casing the
+      project's other methods already hold, and rename against the project's methods without the one
+      renamed, so one write never flips a project's casing — except when the project's other methods
+      hold no multi-word name at all, when the names being written decide (so a new Rust project's
+      first snake_case contract is accepted). A project that wants another casing sets
+      rules.naming.methods. The target language plays no part: a Rust tree that stores snake_case
+      keeps it, a TypeScript tree keeps camelCase, and a clone into another language keeps its
+      names. Pure
+  - name: methodCodeName
+    signature: 'methodCodeName(name: string, symbol: string?, language: string?): string'
+    params:
+      - name: name
+        type: string
+        description: The contract method's name as the spec stores it
+      - name: symbol
+        type: string?
+        description: The method's per-method symbol on its implementation, when set
+      - name: language
+        type: string?
+        description: >-
+          The language of the source file the method is looked for in (from the code model), else
+          the subsystem's targetLanguage, lowercased
+    returns: string
+    description: >-
+      The ONE name a contract method is rendered as in code written in this language: its symbol
+      when set, else its stored name, either one's words (split at case changes, `_` and `-`) joined
+      in the language's convention — snake_case for rust, python, ruby, c and elixir; PascalCase for
+      csharp, c# and go; camelCase for any other language or none. So addParcel and add_parcel are
+      one method: add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript; and a method
+      a rename pinned to the symbol addParcel is still add_parcel in that Rust file, the spelling
+      its code holds. A symbol that is not a plain identifier (a CLI command such as `set-tier
+      <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is returned as written. It is what
+      reserved words are judged against; a brief, which knows the contract, tells the implementer to
+      write the first entry of methodCodeNames with the contract's siblings instead; a check that
+      looks a method up in code asks methodCodeNames, which also accepts the spelling as written.
+      Pure
+    sourcePath: src/models/method-names.ts
+  - name: methodCodeNames
+    signature: >-
+      methodCodeNames(name: string, symbol: string?, language: string?, siblingNames: set<string>?):
+      list<string>
+    params:
+      - name: name
+        type: string
+        description: The contract method's name as the spec stores it
+      - name: symbol
+        type: string?
+        description: The method's per-method symbol on its implementation, when set
+      - name: language
+        type: string?
+        description: >-
+          The language of the source file the method is looked for in (from the code model), else
+          the subsystem's targetLanguage, lowercased
+      - name: siblingNames
+        type: set<string>?
+        description: >-
+          The one rule every caller builds this set by, which the callers cite. Only siblings looked
+          up in the same file count: the OTHER methods of the same contract (or type) whose code is
+          looked up in this method's file (a method's sourcePath, else its implementation's), since
+          names clash only inside one file — icli_runner's localStatus pinned to runStatus in
+          src/commands/status.ts does not clash with a method stored as runStatus realized in
+          src/cli/runner.ts. Each such sibling contributes its symbol as written when it has one,
+          and its stored name — always when it has no symbol, and when it has one unless that symbol
+          is safe: no other method of the contract has a stored name or a symbol equal to it, as
+          written or rendered in this language (raw names, no fixpoint). A name in doubt stays in,
+          so this method yields and is reported, never bound twice. So executionShow pinned to
+          `show` does not clash with its sibling stored as `show` whose symbol `show <id>` no method
+          holds; but with A stored bar pinned to foo, B stored foo pinned to x and C stored x, B's
+          symbol x is not safe, so foo stays in A's set and A yields to bar. Each sibling symbol
+          equal to this method's own symbol as written is left out — a share, not a clash, since a
+          function shared by identity is legal; a sibling symbol that only renders equal
+          (run_produce beside runProduce, two different functions in TypeScript) stays in and
+          clashes like any other entry. None when the caller has no contract at hand. They are
+          compared as written and as rendered in the language
+    returns: list<string>
+    description: >-
+      The names a contract method may carry in code written in this language — the one
+      accepted-names answer every check that looks a contract method (or a type method) up in code
+      asks, and every report that names a method's code (find references, search, a rename's
+      code-to-rename list): when a symbol is set, the symbol as written and the symbol rendered in
+      the language's convention; else the name rendered in the language's convention
+      (methodCodeName(name, none, language)) and the stored name as written; in Go, where the case
+      of a name's first letter only says whether it is exported, the camelCase rendering too; one
+      entry each, the rendered name first. A symbol that is not a plain identifier (a CLI command
+      such as `set-tier <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is accepted as
+      written only, never rendered. When one file declares more than one of these names, the first
+      in this order is the method and the others are other functions (an exported Go Close beside
+      its unexported helper close binds Close). Siblings decide clashes, in this order: a sibling's
+      symbol equal to the method's own symbol as written is a share, not a clash, and is left out of
+      the comparison (siblingNames does not hold it), since a function shared by identity is legal —
+      two methods pinned to the same symbol both keep it (every rule's `check` behind its own
+      exportedVia, a CLI subcommand symbol repeated across groups, two verbs realized by one
+      runProduce); a method's own stored name as written is never dropped; any other entry is
+      dropped when it equals a name siblingNames holds (a same-file sibling's symbol, and its stored
+      name unless that symbol is safe) as written; an entry that is no rendering of the method's own
+      stored name is also dropped when it equals a sibling name rendered in this language; and a
+      rendering two methods of the same contract both produce, neither storing it as written, is
+      kept by neither, so each answers to its stored name as written and its other entries
+      (addParcel and add_parcel both render AddParcel in Go or C#; addParcel and AddParcel both
+      render add_parcel in Rust). When any entry of the method's own symbol is dropped, the symbol
+      is dropped whole, as written and rendered, and the method falls back to its stored name's full
+      entries — the entries it would have with no symbol: the stored name rendered, as written and,
+      in Go, its camelCase rendering, in the same order — to which the clash rules above apply
+      again, so the list is never empty. So a method renamed from addParcel keeps its pin addParcel
+      only until a method stored as addParcel with no symbol of its own appears in the same file, in
+      every language (in a Rust file the pin's add_parcel goes with it); and in a Rust file a method
+      stored as addParcel beside one stored as add_parcel no longer accepts add_parcel, which binds
+      the sibling stored under it. So code that keeps the contract's own spelling (an unexported Go
+      function, a C# codebase written in camelCase) is never reported for it, and a rename's pin of
+      the old stored name keeps binding the function in every language (add_parcel in Rust,
+      addParcel in Go). Pure
+    sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-10-06T12:54:54.369Z'
+updatedAt: '2026-12-13T14:47:33.029Z'

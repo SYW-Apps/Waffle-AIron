@@ -8,10 +8,10 @@
 // The prose `-> R` part is never read: `returns` stays as stored.
 // ---------------------------------------------------------------------------
 import { parseTypePosition } from '../models/type-grammar.js';
-import { fitsMethodCasing, methodCasingFor } from '../models/project.js';
+import { fitsMethodCasing } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
+import { projectMethodCasing } from './provision.js';
 import type { InterfaceSpec } from '../models/index.js';
-import { projectConfigRepository } from '../config/project-config.js';
 import { WaironError } from '../utils/errors.js';
 import {
   loadComponentSpecs,
@@ -153,7 +153,7 @@ function nameBlock(name: string, reading: Reading): string | null {
   const refusal = identifierProblem(name, 'param') ?? reservedWordProblem(name, 'param', reading.language, reading.casing);
   if (refusal !== null) return `parameter "${name}": not a usable name — ${refusal}`;
   if (!fitsMethodCasing(name, reading.casing)) {
-    return `parameter "${name}": not an identifier in this tree's method casing (${reading.casing}); rename it in the prose first`;
+    return `parameter "${name}": not an identifier in this project's method casing (${reading.casing}); rename it in the prose first`;
   }
   return null;
 }
@@ -284,11 +284,12 @@ export function deriveParams(apply: boolean, replacements?: Record<string, strin
   const map = replacementMap(replacements);
   const used = new Set<string>();
   const found = collectProseOnly(scope);
-  const naming = projectConfigRepository.load()?.rules?.naming;
-  const results = found.map((f) => {
-    const language = languageOf(f.subsystem);
-    return deriveOne(f.contract.id, f.method, f.prose, { language, casing: methodCasingFor(naming, language), map, used });
-  });
+  // The project's method casing over the one voter set every caller gives it:
+  // its own contract method names, drafts included, minus the methods an
+  // `alias::name` extension point declares and externals' and members'
+  // contracts. A derivation writes no method name, so none is left out.
+  const casing = projectMethodCasing(loadInterfaceSpecs());
+  const results = found.map((f) => deriveOne(f.contract.id, f.method, f.prose, { language: languageOf(f.subsystem), casing, map, used }));
   if (apply) adopt(found, results);
   return {
     proseOnly: results.length,

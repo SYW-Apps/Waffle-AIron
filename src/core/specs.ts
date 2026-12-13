@@ -9468,6 +9468,38 @@ export function readPinnedSpec(kind: string | undefined, id: string): PinnedSpec
   return current().readPinnedSpec(kind, id);
 }
 
+/**
+ * spec_loader.extensionPointMethods — the method names an `alias::name`
+ * extension point declares, or null when the reference resolves to none. A
+ * member alias: its live L0 export table's entry under the public name, which
+ * must be exported with role implement, then that entry's contract — the
+ * narrowed interface it names, else every contract of its component. A
+ * declared external: the contract entry under that public name in its pinned
+ * snapshot, exported with role implement. Null for anything else: an alias
+ * that is neither, an absent or unreadable pin, no such entry, or one not
+ * exported with role implement. The bound root's foreign surface snapshots are
+ * not read (a disclosed limit: such a point answers null). Never cached.
+ */
+export function extensionPointMethods(ref: string): string[] | null {
+  const at = ref.indexOf('::');
+  if (at <= 0) return null;
+  const alias = ref.slice(0, at);
+  const name = ref.slice(at + 2);
+  const key = graph().nodes.find((n) => n.namespace === '')?.aliases.get(alias);
+  if (key !== undefined && key !== '') {
+    const entry = resolveProjectExports(key).entries.find((e) => e.kind === 'component' && e.publicName === name);
+    if (!entry || entry.role !== 'implement' || !entry.component) return null;
+    return loadInterfaceSpecs()
+      .filter((i) => i.component === entry.component && (entry.interface === undefined || i.id === entry.interface))
+      .flatMap((i) => i.methods.map((m) => m.name));
+  }
+  const pinned = current().readPinnedSpec('interface', ref);
+  if (!pinned || pinned.kind !== 'interface') return null;
+  const contract = pinned.spec as { role?: string; methods?: { name?: unknown }[] };
+  if (contract.role !== 'implement') return null;
+  return (contract.methods ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string');
+}
+
 /** spec_loader.unlockTree — release the bound project's tree write lock. */
 export function unlockTree(): void {
   unlockTreeFile(getProjectRoot());

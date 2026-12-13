@@ -271,16 +271,22 @@ methods:
           method the other project's extension point the interface implements (an `alias::name`
           entry of `implements`, resolved as implements-contracts resolves it) declares under the
           same name: the producer named it and its parameters, in its own language, so it is exempt.
-          A local abstraction's methods are this project's own and are never exempt.
+          A local abstraction's methods are this project's own and are never exempt. Known limit
+          until the foreign-reference resolvers are unified: this rule also resolves an entry
+          through the bound root's foreign surface snapshots, which
+          spec_loader.extensionPointMethods does not read, so for an extension point reached only
+          through one (not a member, not a declared external) this rule exempts its methods while
+          define, update and rename judge them by casing and count them as voters (failing closed)
         type: loop
         loopKind: forEach
         over: intf.methods
         endStep: 16
       - stepNumber: 15
         description: >-
-          Check m.name against methodCasingFor(namingConfig, the subsystem's targetLanguage)
-          (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against intf.id, draft context
-          isDraft), unless the method is exempt as an implemented extension-point method.
+          Check m.name against ctx.methodCasingOf(intf.id) — the owning project's method casing
+          (naming_rule_config.methodCasingFor over the project's voters; the target language plays
+          no part) (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against intf.id, draft
+          context isDraft), unless the method is exempt as an implemented extension-point method.
         type: local
       - stepNumber: 16
         label: paramCheck
@@ -303,10 +309,10 @@ methods:
           Resolve intf = ctx.interfaceMap.get(impl.contract); comp = intf ?
           ctx.componentMap.get(intf.component) : undefined; namingConfig =
           ctx.namingConfigFor(comp?.subsystem); isDraft = ctx.isImplementationDraft(impl); check
-          every method in impl.methods by name against methodCasingFor(namingConfig, the subsystem's
-          targetLanguage) (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against impl.id,
-          draft context isDraft), except the methods the contract's implemented extension point
-          declares.
+          every method in impl.methods by name against ctx.methodCasingOf(impl.id), the owning
+          project's method casing (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against
+          impl.id, draft context isDraft), except the methods the contract's implemented extension
+          point declares.
         type: local
       - stepNumber: 19
         label: typeLoop
@@ -696,9 +702,9 @@ methods:
         description: >-
           ctx.addIssue('warning', 'METHOD_REPEATS_COMPONENT', naming the method, the concept it
           repeats and the shorter name that remains once the concept is dropped, spelled in the
-          method casing the naming rule judges that contract by (naming_rule_config.methodCasingFor
-          its subsystem's target language), so the name it suggests is one the casing check accepts
-          — on_changed in a snake_case tree, onChanged in a camelCase one), anchored on the
+          method casing the naming rule judges that contract by (ctx.methodCasingOf the interface:
+          its owning project's casing), so the name it suggests is one the casing check accepts —
+          on_changed in a snake_case project, onChanged in a camelCase one), anchored on the
           interface that declares the method, as UNUSED_METHOD is, and carrying the component's
           draft state.
         type: local
@@ -1210,4 +1216,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-12T21:08:06.139Z'
+updatedAt: '2026-12-13T14:06:58.862Z'

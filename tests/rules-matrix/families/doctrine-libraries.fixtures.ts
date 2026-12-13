@@ -253,18 +253,18 @@ export default [
   }),
 
   // -------------------------------------------------------------------------
-  // NAMING_CONVENTION_VIOLATION — method casing follows the target language
+  // NAMING_CONVENTION_VIOLATION — method casing is the project's own, never its language's
   // -------------------------------------------------------------------------
   defineRuleFixture({
     code: 'NAMING_CONVENTION_VIOLATION',
     expectFire: false,
-    reason: 'GeoKit is a Rust crate: snake_case is its language\'s method convention, with nothing configured.',
-    scenario: 'GeoKit\'s tile library, in Rust, names its verb tile_for.',
+    reason: 'GeoKit\'s contracts store snake_case names, so snake_case is its own method casing, with nothing configured.',
+    scenario: 'GeoKit\'s tile library names its verbs tile_for and tile_bounds.',
     tree: {
       system: { name: 'GeoKit', vision: 'A tiling library for map applications.', targetLanguage: 'rust' },
       subsystems: [{ id: 'tiling', description: 'Tile arithmetic.' }],
       components: [{ id: 'tile-planner', description: 'Plans tile coverage.' }],
-      interfaces: [{ id: 'itile_planner', component: 'tile-planner', methods: [{ name: 'tile_for', description: 'The tile key covering a coordinate.' }] }],
+      interfaces: [{ id: 'itile_planner', component: 'tile-planner', methods: [{ name: 'tile_for', description: 'The tile key covering a coordinate.' }, { name: 'tile_bounds', description: 'The bounds of a tile key.' }] }],
     },
   }),
   defineRuleFixture({
@@ -272,12 +272,12 @@ export default [
     severity: 'warning',
     anchoredTo: 'itile_planner',
     expectFire: true,
-    scenario: 'GeoKit\'s TypeScript port names a planner method tile_for, against TypeScript\'s camelCase convention.',
+    scenario: 'GeoKit\'s Rust port names a planner method tile_for beside tileBounds and tileNeighbours, against the camelCase its own contracts use.',
     tree: {
-      system: { name: 'GeoKit', vision: 'A tiling library for map applications.', targetLanguage: 'typescript' },
+      system: { name: 'GeoKit', vision: 'A tiling library for map applications.', targetLanguage: 'rust' },
       subsystems: [{ id: 'tiling', description: 'Tile arithmetic.' }],
       components: [{ id: 'tile-planner', description: 'Plans tile coverage.' }],
-      interfaces: [{ id: 'itile_planner', component: 'tile-planner', methods: [{ name: 'tile_for', description: 'The tile key covering a coordinate.' }] }],
+      interfaces: [{ id: 'itile_planner', component: 'tile-planner', methods: [{ name: 'tile_for', description: 'The tile key covering a coordinate.' }, { name: 'tileBounds', description: 'The bounds of a tile key.' }, { name: 'tileNeighbours', description: 'The tiles around a tile key.' }] }],
     },
   }),
 ];

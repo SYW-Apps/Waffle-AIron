@@ -136,7 +136,7 @@ methods:
       before handing the walk to the source analyzer. A project that declares none answers empty.
     signature: >-
       findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
-      list<string>): list<TestsToRevisit>
+      list<string>, siblingNames?: map<string, set<string>>): list<TestsToRevisit>
     returns: list<TestsToRevisit>
     params:
       - name: methods
@@ -148,6 +148,15 @@ methods:
       - name: testRoots
         type: list<string>
         description: Project-relative test directories; empty answers empty
+      - name: siblingNames
+        type: map<string, set<string>>
+        description: >-
+          Keyed by a method's stored contract name: each method's sibling set, as
+          naming_rule_config.methodCodeNames siblingNames states it, handed on to the source
+          analyzer. When methods given in one call share a stored name across several contracts or
+          types, the key holds the intersection of their sibling sets, so no owner's sibling drops
+          another owner's name. Omitted when the caller holds no contract
+        optional: true
     guarantees:
       - idempotent
   - name: builtinProfileIds
@@ -237,4 +246,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-11-20T00:18:19.820Z'
+updatedAt: '2026-12-13T13:49:12.473Z'

@@ -1,11 +1,14 @@
 import {
+  codeNameIn,
   defaultConformanceTier,
+  methodCodeNames,
   hasFunctionBody,
   importBindingOf,
   methodSourceFile,
   type ConformanceTier,
 } from '../../../models/index.js';
 import { CodeIndex, RuleContext, SddRule } from '../types.js';
+import { siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Code↔spec Level 1, second question: does the file contain the method?
@@ -91,7 +94,7 @@ export const methodRealizationRule: SddRule = {
   name: 'method-realization',
   judges: 'code',
   description:
-    "Code↔spec Level 1: every L3 contract method must be realized in its own source file (the method's sourcePath, else the implementation's) at its conformance tier — declared | anchored | off; Portals default to anchored, everything else to declared, and a per-method `symbol` maps an intent-language name onto the code name. The anchored default is for a Portal written as a route table; a Portal whose file declares its own class (ingest_portal as IngestPortal) holds its verbs as that class's members, so there a verb found only as a word (a call of it, a route entry still naming it) is unrealized, unless anchored is set on purpose on the method or the implementation. A method realized by a DECLARATION owes a function BODY as well: at exact grade one must be reachable under the symbol, here or through the imports and republications this file forwards it by, so a signature, an ambient or interface declaration or a plain value binding stops reading as an implementation (METHOD_BODY_NOT_FOUND) — except on an abstraction, whose methods are the interface, trait or Protocol members its file declares and which is never asked for a body. Findings carry the analysis grade (exact AST | pattern table | generic scan) so weaker analysis is visible. A dial turned off is said once per implementation as a notice (REALIZATION_UNCHECKED) naming the methods it covers: the dial is code linkage, outside the approval, so without it one line in an implementation spec would switch the realization checks off — method, parameters, async, whether narrated calls are found — with no surface saying so; the doctrine checks still run. Methods whose file escapes the root, is missing or could not be analyzed are left to source-file-linkage, and implementations under chained subsystems (projectPath) validate standalone in their own project run.",
+    "Code↔spec Level 1: every L3 contract method must be realized in its own source file (the method's sourcePath, else the implementation's) at its conformance tier — declared | anchored | off; Portals default to anchored, everything else to declared. The method is looked up under the names naming_rule_config.methodCodeNames accepts in the file's language (from the code model), so a neutral contract name addParcel is found as add_parcel in a Rust file and AddParcel in a C# one, and code that keeps the contract's own spelling is found too. The anchored default is for a Portal written as a route table; a Portal whose file declares its own class (ingest_portal as IngestPortal) holds its verbs as that class's members, so there a verb found only as a word (a call of it, a route entry still naming it) is unrealized, unless anchored is set on purpose on the method or the implementation. A method realized by a DECLARATION owes a function BODY as well: at exact grade one must be reachable under the symbol, here or through the imports and republications this file forwards it by, so a signature, an ambient or interface declaration or a plain value binding stops reading as an implementation (METHOD_BODY_NOT_FOUND) — except on an abstraction, whose methods are the interface, trait or Protocol members its file declares and which is never asked for a body. Findings carry the analysis grade (exact AST | pattern table | generic scan) so weaker analysis is visible. A dial turned off is said once per implementation as a notice (REALIZATION_UNCHECKED) naming the methods it covers: the dial is code linkage, outside the approval, so without it one line in an implementation spec would switch the realization checks off — method, parameters, async, whether narrated calls are found — with no surface saying so; the doctrine checks still run. Methods whose file escapes the root, is missing or could not be analyzed are left to source-file-linkage, and implementations under chained subsystems (projectPath) validate standalone in their own project run.",
   codes: [
     { code: 'UNREALIZED_METHOD', defaultSeverity: 'warning', summary: 'An L3 contract method has no anchor in its own source file (the method\'s sourcePath, else the implementation\'s) at the required conformance tier; a design deliberately ahead of its code may carry it under kind owed', carryable: true },
     { code: 'METHOD_BODY_NOT_FOUND', defaultSeverity: 'warning', summary: 'The method symbol IS declared in its own source file, but the file holds no function-like body under it — a signature, an ambient or interface declaration, a value binding, an imported or re-exported name', carryable: true },
@@ -151,9 +154,14 @@ export const methodRealizationRule: SddRule = {
         const facts = code.factsAt(file);
         if (!facts || facts.status !== 'analyzed') continue;
 
-        const symbol = methodImpl?.symbol ?? method.name;
-        const inDeclared = code.declarationsAt(file).has(symbol);
-        const inAnchored = inDeclared || code.anchorsAt(file).has(symbol);
+        // The names the method may carry in this file's language: the symbol
+        // as written and rendered, else the contract name rendered (add_parcel
+        // in a Rust file for addParcel) and as the contract writes it.
+        // Its siblings decide clashes: the stored names of the contract's other methods and the symbols impl declares for them.
+        const names = methodCodeNames(method.name, methodImpl?.symbol, facts.language, siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
+        const symbol = codeNameIn(names, code.declarationsAt(file), code.anchorsAt(file));
+        const inDeclared = names.some((n) => code.declarationsAt(file).has(n));
+        const inAnchored = inDeclared || names.some((n) => code.anchorsAt(file).has(n));
         // The anchored default exists for a Portal written as a route table,
         // whose verbs live in handlers rather than functions of their own. A
         // file that declares the component's own CLASS (`IngestPortal` for
@@ -171,7 +179,7 @@ export const methodRealizationRule: SddRule = {
           // no body under that name anywhere the model can follow: the spec
           // points at a symbol no deeper check can read.
           if (component.abstract === true || !inDeclared || facts.analysisGrade !== 'exact' || bodyReachable(code, file, symbol)) continue; // an abstraction's method is the interface member itself, never asked for a body
-          const bodyLabel = methodImpl?.symbol ? `"${method.name}" (symbol "${symbol}")` : `"${method.name}"`;
+          const bodyLabel = methodImpl?.symbol ? `"${method.name}" (symbol "${symbol}")` : symbol !== method.name ? `"${method.name}" (code name "${symbol}")` : `"${method.name}"`;
           ctx.addIssue(
             'warning',
             'METHOD_BODY_NOT_FOUND',
@@ -186,7 +194,7 @@ export const methodRealizationRule: SddRule = {
           continue;
         }
 
-        const label = methodImpl?.symbol ? `"${method.name}" (symbol "${symbol}")` : `"${method.name}"`;
+        const label = methodImpl?.symbol ? `"${method.name}" (symbol "${symbol}")` : names.length > 1 ? `"${method.name}" (looked for as ${names.map((n) => `"${n}"`).join(' / ')})` : `"${method.name}"`;
         const weakHint = declaredStyle && inAnchored
           ? ` The file declares the component's own class "${pascalCase(component.id)}", so its verbs are held to declarations: the name appears here only as a word (a call of it, a route entry still naming it), which reads as a method removed or renamed. Declare it, map the code name via a per-method \`symbol\`, or, for a verb realized by a route handler beside the class, set this method's conformance to \`anchored\`.`
           : tier === 'declared' && inAnchored

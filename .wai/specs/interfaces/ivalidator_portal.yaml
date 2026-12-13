@@ -95,7 +95,7 @@ methods:
       one can say which tests it just invalidated.
     signature: >-
       findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
-      list<string>): list<TestsToRevisit>
+      list<string>, siblingNames?: map<string, set<string>>): list<TestsToRevisit>
     returns: list<TestsToRevisit>
     params:
       - name: methods
@@ -107,6 +107,15 @@ methods:
       - name: testRoots
         type: list<string>
         description: Project-relative test directories; empty answers empty
+      - name: siblingNames
+        type: map<string, set<string>>
+        description: >-
+          Keyed by a method's stored contract name: each method's sibling set, as
+          naming_rule_config.methodCodeNames siblingNames states it. When methods given in one call
+          share a stored name across several contracts or types, the key holds the intersection of
+          their sibling sets, so no owner's sibling drops another owner's name. Omitted when the
+          caller holds no contract
+        optional: true
     guarantees:
       - idempotent
   - name: builtinProfileIds
@@ -357,4 +366,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-11-20T00:18:26.742Z'
+updatedAt: '2026-12-13T13:49:08.152Z'

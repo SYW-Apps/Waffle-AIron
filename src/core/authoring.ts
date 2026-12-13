@@ -43,6 +43,7 @@ import {
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
+import { castingVoters, ownContractMethodNames, siblingIndex } from '../models/method-names.js';
 import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
@@ -67,6 +68,7 @@ import {
   saveSpec,
   scanAllSpecs,
   updateSpec,
+  extensionPointMethods,
 } from './adapters/authoring-core.js';
 import { validateComponentCandidate, introducedFindings, findTestsReferencing, implementsProblem, validateProject, listRules, findReferences } from './adapters/authoring-validator.js';
 import type { TestsToRevisit } from './validation.js';
@@ -274,6 +276,7 @@ export function componentCandidateGate(
   options: { rules?: RulesConfig; projectType?: string } = candidateOptions(),
   storedOwner?: string,
   stored?: Spec | null,
+  points?: Map<string, string[] | null>,
 ): SpecWriteHooks {
   return {
     gate: (kind, merged) => {
@@ -289,7 +292,7 @@ export function componentCandidateGate(
       const written = deltaWrittenTypeProblems(kind, merged, stored ?? null);
       if (written.length) throw new Error(`${typeProblemRefusal(kind, String((merged as { id?: string }).id), written)} Nothing was written.`);
       // A method, parameter or field name the delta introduced, judged as writeSpec judges one.
-      const names = introducedNameProblems(kind, merged, stored ?? null);
+      const names = introducedNameProblems(kind, merged, stored ?? null, points);
       if (names.length) throw new Error(nameRefusal(kind, String((merged as { id?: string }).id), names));
       if (kind !== 'component' && kind !== 'interface') return;
       const notices: string[] = [];
@@ -332,19 +335,63 @@ interface NamedMethod { name?: unknown; params?: { name?: unknown }[] }
  * judged by the identifier grammar (identifier.problemAs), the target
  * language's reserved words (identifier.reservedIn), uniqueness in its place,
  * and, for a new contract method of a contract that implements no other
- * project's extension point, the tree's method casing — exactly what the
+ * project's extension point, the project's method casing — exactly what the
  * rename tools refuse, so define and rename accept the same names. Answers one
  * sentence per problem; empty when every name is acceptable.
  */
-function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stored: Spec | null): string[] {
+/** The `implements` entries of a contract that name another project's extension point (`alias::name`). */
+function aliasEntries(implemented: string | readonly string[] | undefined): string[] {
+  return (Array.isArray(implemented) ? implemented : implemented === undefined ? [] : [implemented])
+    .filter((e): e is string => typeof e === 'string' && e.includes('::'));
+}
+
+/**
+ * writeSpec step 10 / updateSpecGated step 12: the method names each
+ * `alias::name` entry of `implements` declares, read through the core
+ * adapter (null for an entry that resolves to no extension point) — the
+ * entries the candidate (and its stored version) holds, and those of the
+ * project's other contracts, whose dictated methods vote no more than the
+ * candidate's do.
+ */
+function extensionPointsOf(implementsLists: (string | readonly string[] | undefined)[]): Map<string, string[] | null> {
+  const points = new Map<string, string[] | null>();
+  const others = scanAllSpecs({ memberDepth: 0 }).interfaces.map((i) => i.implements);
+  for (const entry of [...implementsLists, ...others].flatMap(aliasEntries)) {
+    if (!points.has(entry)) points.set(entry, extensionPointMethods(entry));
+  }
+  return points;
+}
+
+function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stored: Spec | null, points?: Map<string, string[] | null>): string[] {
   if ((kind !== 'interface' && kind !== 'type') || !candidate || typeof candidate !== 'object') return [];
   const spec = candidate as { component?: string; subsystem?: string; implements?: string | string[]; methods?: NamedMethod[]; fields?: { name?: unknown }[] };
   const held = stored as { methods?: NamedMethod[]; fields?: { name?: unknown }[] } | null;
-  // Step 14: the effective target language and the method casing of the tree.
+  // Step 14: the effective target language (reserved words) and the project's
+  // method casing — naming_rule_config.methodCasingFor over its own contract
+  // method names, this candidate in place of its stored version. The names
+  // this write introduces (the store does not hold them yet) never vote for
+  // themselves: they decide only when the project's other methods hold no
+  // multi-word name. A stored name the candidate restates keeps voting. The
+  // target language plays no part.
   const owner = kind === 'interface' ? (spec.component ? (loadSpec('component', spec.component) as ComponentSpec | null)?.subsystem : undefined) : spec.subsystem;
   const language = ((owner ? (loadSpec('subsystem', owner) as SubsystemSpec | null)?.targetLanguage : undefined)
     ?? (loadSpec('system', 'system') as SystemSpec | null)?.targetLanguage)?.trim().toLowerCase() || undefined;
-  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, language);
+  const candidateId = (candidate as { id?: string }).id;
+  const writing = kind === 'interface' && Array.isArray(spec.methods)
+    ? spec.methods.map((m) => m?.name).filter((n): n is string => typeof n === 'string' && !held?.methods?.some((h) => h?.name === n))
+    : [];
+  // Exactly the methods an `alias::name` entry declares are exempt and do not
+  // vote: per method, the contract's other methods follow the project's casing.
+  const declared = points ?? extensionPointsOf([spec.implements, (stored as { implements?: string | string[] } | null)?.implements]);
+  const dictated = (implemented: string | readonly string[] | undefined, method: string): boolean =>
+    aliasEntries(implemented).some((e) => (declared.get(e) ?? []).includes(method));
+  const contracts = kind === 'interface'
+    ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId),
+      { ...(spec as InterfaceSpec), methods: (Array.isArray(spec.methods) ? spec.methods : []).filter((m) => typeof m?.name === 'string' && !writing.includes(m.name)) } as InterfaceSpec]
+    : scanAllSpecs({ memberDepth: 0 }).interfaces;
+  const voters = writing.filter((n) => !dictated(spec.implements, n));
+  const own = ownContractMethodNames(contracts, (contract, method) => dictated(contract.implements, method));
+  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, castingVoters(own, voters));
   const problems: string[] = [];
   const judge = (name: unknown, what: 'method' | 'param' | 'field', where: string, isNew: boolean): void => {
     if (typeof name !== 'string' || !isNew) return;
@@ -365,9 +412,9 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
   for (const m of methods) {
     const before = held?.methods?.find((h) => h?.name === m?.name);
     judge(m?.name, 'method', `method "${String(m?.name)}"`, !before);
-    if (kind === 'interface' && !before && !namesExtensionPoint(spec.implements) && typeof m?.name === 'string'
+    if (kind === 'interface' && !before && typeof m?.name === 'string' && !dictated(spec.implements, m.name)
       && identifierProblem(m.name, 'method') === null && !fitsMethodCasing(m.name, casing)) {
-      problems.push(`method "${m.name}": not an identifier in this tree's method casing (${casing}) — sdd_rename_method refuses it the same way`);
+      problems.push(`method "${m.name}": not an identifier in this project's method casing (${casing}) — sdd_rename_method refuses it the same way`);
     }
     const params = Array.isArray(m?.params) ? m.params : [];
     duplicates(params.map((p) => p?.name), `the parameters of method "${String(m?.name)}"`);
@@ -543,11 +590,6 @@ const ALWAYS_CARRIED_FIELDS = new Set(['ext']);
 
 /** The kinds whose specs keep a rename trace (previousIds). */
 const TRACED_KINDS: ReadonlySet<WritableSpecKind> = new Set(['component', 'interface', 'implementation', 'type']);
-
-/** Whether an `implements` value names another project's extension point (an alias::name entry), whose producer names its methods. */
-function namesExtensionPoint(implemented: string | string[] | undefined): boolean {
-  return (Array.isArray(implemented) ? implemented : implemented === undefined ? [] : [implemented]).some((e) => typeof e === 'string' && e.includes('::'));
-}
 
 /** The lifecycle statuses, weakest first. */
 const STATUS_ORDER: readonly SpecStatus[] = ['draft', 'design', 'complete'];
@@ -1081,8 +1123,13 @@ export function writeSpec(restatement: SpecRestatement): SpecWriteReceipt {
   const application = applyRestatement(restatement, existing, parent as SystemSpec | SubsystemSpec | ComponentSpec | InterfaceSpec | null);
   // Steps 11-12: a refusal stops the write before anything reaches disk.
   if (application.refusal !== undefined) throw new Error(application.refusal);
-  // Steps 10-12: the method, parameter and field names the candidate introduces.
-  const names = introducedNameProblems(restatement.kind, application.spec, existing);
+  // Steps 10-13: the method names each `alias::name` entry of an interface
+  // candidate's `implements` declares, then the method, parameter and field
+  // names the candidate introduces.
+  const points = restatement.kind === 'interface'
+    ? extensionPointsOf([(application.spec as { implements?: string | string[] }).implements, (existing as { implements?: string | string[] } | null)?.implements])
+    : undefined;
+  const names = introducedNameProblems(restatement.kind, application.spec, existing, points);
   if (names.length) throw new Error(nameRefusal(restatement.kind, id, names));
   // ...and the legacy mount form, before anything is judged or written.
   refuseMountForm(restatement.kind, application.spec);
@@ -1347,10 +1394,83 @@ function testsInvalidatedBy(
   options: { rules?: RulesConfig },
   written: Record<string, any>[] = [],
 ): TestsToRevisit[] {
+  return testsSearchedFor([testSearchOf(kind, id, methods, specs, written)], options);
+}
+
+/** One spec's share of a test search: its methods as searchedMethods reads them, and each one's siblings by stored name. */
+interface TestSearch {
+  methods: SearchedMethod[];
+  siblings: Map<string, Set<string>>;
+}
+
+/** The test search for the named methods of one spec (searchedMethods), with their siblings (siblingNamesOfSpec). */
+function testSearchOf(kind: WritableSpecKind, id: string, methods: string[], specs: (Spec | null)[], written: Record<string, any>[] = []): TestSearch {
+  return { methods: searchedMethods(kind, id, methods, specs, written), siblings: siblingNamesOfSpec(kind, id, methods, specs) };
+}
+
+/**
+ * The tests that encode the methods of every given search, in ONE search:
+ * siblingNames keyed by stored name, and where methods of several contracts
+ * or types share a stored name, the intersection of their sibling sets under
+ * that key, so no owner's sibling drops another owner's name.
+ */
+function testsSearchedFor(searches: TestSearch[], options: { rules?: RulesConfig }): TestsToRevisit[] {
   const testRoots = options.rules?.conformance?.testRoots ?? [];
+  const methods = searches.flatMap((s) => s.methods);
   if (methods.length === 0 || testRoots.length === 0) return [];
-  const found = findTestsReferencing(searchedMethods(kind, id, methods, specs, written), getProjectRoot(), testRoots);
+  const siblingNames = new Map<string, Set<string>>();
+  for (const search of searches) {
+    for (const [name, set] of search.siblings) {
+      const held = siblingNames.get(name);
+      siblingNames.set(name, held ? new Set([...held].filter((n) => set.has(n))) : new Set(set));
+    }
+  }
+  const found = findTestsReferencing(methods, getProjectRoot(), testRoots, siblingNames);
   return withoutSpecCode(found, specCodeFiles());
+}
+
+/**
+ * Each named method's siblings, keyed by its stored name, by the one set rule
+ * (naming_rule_config.methodCodeNames siblingNames): the same-file siblings of
+ * its contract (or type), each realization read on its own — for a contract,
+ * one set per implementation realizing it, intersected under the shared key;
+ * for an implementation, its own rows over its contract's methods; for a type,
+ * its own methods. The contract is read from the latest of the given specs
+ * that holds methods (what the write holds); an implementation's or a type's
+ * rows are the latest spec's followed by the stored one's, the first row per
+ * name winning — so a merged row wins, and a row the write removed or moved
+ * is still placed in the file the stored spec named.
+ */
+function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[], specs: (Spec | null)[]): Map<string, Set<string>> {
+  type Named = { name: string; symbol?: string; sourcePath?: string };
+  type Held = { methods: Named[]; contract?: string; sourcePath?: string };
+  const holding = specs.filter((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as unknown as Held[];
+  const latest = holding[holding.length - 1];
+  const stored = holding[0];
+  const rows: Named[] = latest ? [...latest.methods, ...(stored?.methods ?? [])] : [];
+  let contract: Named[] | undefined;
+  let realizations: { methods: Named[]; sourcePath?: string }[] = [];
+  if (kind === 'interface') {
+    contract = latest?.methods;
+    realizations = loadImplementationSpecs().filter((impl) => impl.contract === id);
+  } else if (kind === 'implementation') {
+    const contractId = latest?.contract;
+    contract = contractId ? (loadSpec('interface', contractId) as { methods?: Named[] } | null)?.methods : undefined;
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
+  } else if (kind === 'type') {
+    contract = latest?.methods;
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
+  }
+  const out = new Map<string, Set<string>>();
+  if (!contract) return out;
+  // One index per realization: every named method's set from one pass.
+  const indexes = (realizations.length > 0 ? realizations : [{ methods: [] as Named[] }])
+    .map((r) => siblingIndex(contract, r.methods, { defaultFile: r.sourcePath }));
+  for (const name of names) {
+    const sets = indexes.map((index) => index.of(name));
+    out.set(name, sets.reduce((held, set) => new Set([...held].filter((n) => set.has(n)))));
+  }
+  return out;
 }
 
 /** Every file a spec names as code: an implementation's, a method's or a type's sourcePath. */
@@ -1511,16 +1631,18 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   // Step 14: every public name a consumer reaches what goes through, read before anything goes.
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
+  // One search over every removed method: a stored name several removed
+  // contracts or types share keys the intersection of their sibling sets.
   let tookMethods = false;
-  const testsToRevisit = eachMethodOnce(removed.flatMap((ref) => {
+  const testsToRevisit = eachMethodOnce(testsSearchedFor(removed.flatMap((ref) => {
     const spec = specOf(index, ref);
     const methods = ((spec as { methods?: { name: string }[] } | null)?.methods ?? []).map((m) => m.name);
     // A contract, implementation or type with no method left may still have a module tests import.
     if (ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type') tookMethods = true;
     return ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type'
-      ? testsInvalidatedBy(ref.kind, ref.id, methods, [spec as Spec | null], bound)
+      ? [testSearchOf(ref.kind, ref.id, methods, [spec as Spec | null])]
       : [];
-  }));
+  }), bound));
   // Steps 18-24: the deletion rehearsed on a copy — what it leaves that the tree does not report now.
   const findings = rehearseWrite(['error', 'warning', 'notice'], () => {
     for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);
@@ -1642,8 +1764,13 @@ export function updateSpecGated(
     cascade = removal.cascade;
     published = publishedUsesOf([], removal.referenced.map((m) => `${id}.${m}`));
   }
-  // Step 12: the judgement as a write hook over those same settings.
-  const judged = componentCandidateGate(bound, (stored as { subsystem?: string } | null)?.subsystem, stored as Spec | null);
+  // Step 12: for a contract, the method names each `alias::name` entry of
+  // `implements` declares — the stored contract's and the delta's.
+  const points = kind === 'interface'
+    ? extensionPointsOf([(stored as { implements?: string | string[] } | null)?.implements, delta?.implements])
+    : undefined;
+  // Step 13: the judgement as a write hook over those same settings.
+  const judged = componentCandidateGate(bound, (stored as { subsystem?: string } | null)?.subsystem, stored as Spec | null, points);
   // The merged spec the judgement sees, kept for the signature comparison below (a dry run included).
   let merged: Spec | null = null;
   const gate: SpecWriteHooks = { ...judged, gate: (k, m) => { merged = m as Spec; return judged.gate?.(k, m); } };
@@ -1708,7 +1835,9 @@ export function updateSpecGated(
   if (changed.length > 0 && testRoots.length > 0) {
     // Steps 21-22: search them by the code name and the file realizing each.
     const written: Record<string, any>[] = Array.isArray(delta?.methods) ? delta.methods : [];
-    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored], bound, written);
+    // The siblings are read from the merged spec (stored + delta): its rows first, then the stored
+    // ones, so a row the delta removed or moved is still placed in the file the stored spec named.
+    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored, merged as Spec | null], bound, written);
   }
 
   // Step 31: a write that changed code linkage says the code findings it may bring are not judged here.

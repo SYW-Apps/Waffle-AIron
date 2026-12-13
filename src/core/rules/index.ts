@@ -59,6 +59,7 @@ import { lintAllowsRule } from './integrity/lint-allows.js';
 import { depthGate } from './depth-gate.js';
 import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
+import { methodCasingOf as projectMethodCasingOf } from './method-casing.js';
 
 export * from './types.js';
 
@@ -1043,6 +1044,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   const dependencyEdges = (): DependencyEdges => (dependencyEdgesMemo ??= buildDependencyEdges(ctx));
   let specIdsMemo: SpecId[] | undefined;
   const specIds = (): SpecId[] => (specIdsMemo ??= buildSpecIds(ctx));
+  const methodCasingOf = (specId: string): string => projectMethodCasingOf(ctx, specId);
   let implementationMethodsMemo: ResolvedMethod[] | undefined;
   const implementationMethods = (): ResolvedMethod[] => (implementationMethodsMemo ??= buildImplementationMethods(ctx));
 
@@ -1095,6 +1097,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     complexityConfigFor,
     documentationConfigFor,
     namingConfigFor,
+    methodCasingOf,
     isBuiltinType,
     ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, externalSystemPackages: extensions.externalSystemPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
     variants: opts.variants ?? [],

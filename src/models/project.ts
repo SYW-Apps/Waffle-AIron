@@ -8,6 +8,7 @@ import { isNewerVersion } from '../utils/version.js';
 import { ownGet } from '../utils/own.js';
 import { identifierProblem, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
 import { ClonedFromSchema } from './clone-origin.js';
+import { nameWords } from './method-names.js';
 
 // ---------------------------------------------------------------------------
 // Project configuration — lives at .wai/project.yaml
@@ -63,10 +64,10 @@ export const NamingRuleConfigSchema = z.object({
   /** Casing style or regular expression for value-object type names/IDs */
   valueObjects: z.string().optional(),
   /**
-   * Casing style or regular expression for interface/implementation/type
-   * method names. When unset, it follows the target language's convention
-   * (methodCasingFor), so a Rust tree is snake_case without configuring
-   * anything.
+   * Casing style or regular expression for contract method names. When
+   * unset, the project keeps the casing its own contract methods already use
+   * (methodCasingFor); the target language never decides it — code renders
+   * the neutral names in its own convention (methodCodeName).
    */
   methods: z.string().optional(),
   /** Casing style or regular expression for general type fields */
@@ -85,31 +86,40 @@ export const NamingRuleConfigSchema = z.object({
 });
 export type NamingRuleConfig = z.infer<typeof NamingRuleConfigSchema>;
 
-/** The method casing each target language's convention asks for, by lowercased language name. */
-const LANGUAGE_METHOD_CASING: Readonly<Record<string, string>> = {
-  rust: 'snake_case',
-  python: 'snake_case',
-  ruby: 'snake_case',
-  c: 'snake_case',
-  elixir: 'snake_case',
-  csharp: 'PascalCase',
-  'c#': 'PascalCase',
-  go: 'PascalCase',
-};
+/** The casings a project's own method names vote for, in tie-break order (camelCase wins a tie). */
+const VOTED_CASINGS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['camelCase', /^[a-z][a-zA-Z0-9]*$/],
+  ['PascalCase', /^[A-Z][a-zA-Z0-9]*$/],
+  ['snake_case', /^[a-z0-9]+(_[a-z0-9]+)*$/],
+];
 
 /**
- * naming_rule_config.methodCasingFor — the casing a method name must have in a
- * tree of this target language: the configured `methods` casing when set,
- * else the language's convention — snake_case for rust, python, ruby, c and
- * elixir; PascalCase for csharp and go exports; camelCase for typescript,
- * javascript, java, kotlin, swift, dart and any language not listed. The
- * naming-conventions rule and the authoring and rename tools ask it, so define
- * and rename accept the same names. Pure.
+ * naming_rule_config.methodCasingFor — the casing a contract method name must
+ * have in this project: the configured `methods` casing when set, else the
+ * casing most of the project's own multi-word method names already use
+ * (camelCase, PascalCase or snake_case; a tie, or no multi-word name yet, is
+ * camelCase). The caller hands only the project's own contract method names —
+ * drafts included, never one taken from another project's extension point or
+ * an external's pinned contract. One-word names fit every casing and decide
+ * nothing. The target language plays no part. Pure.
  */
-export function methodCasingFor(naming: Pick<NamingRuleConfig, 'methods'> | undefined, targetLanguage?: string): string {
+export function methodCasingFor(naming: Pick<NamingRuleConfig, 'methods'> | undefined, observedNames: Iterable<string>): string {
   if (naming?.methods) return naming.methods;
-  const language = targetLanguage?.trim().toLowerCase();
-  return (language && ownGet(LANGUAGE_METHOD_CASING, language)) || 'camelCase';
+  const votes = new Map<string, number>();
+  for (const name of observedNames) {
+    if (nameWords(name).length < 2) continue;
+    const casing = VOTED_CASINGS.find(([, pattern]) => pattern.test(name))?.[0];
+    if (casing) votes.set(casing, (votes.get(casing) ?? 0) + 1);
+  }
+  let best = 'camelCase';
+  let top = 0;
+  let tied = false;
+  for (const [casing] of VOTED_CASINGS) {
+    const count = votes.get(casing) ?? 0;
+    if (count > top) { best = casing; top = count; tied = false; }
+    else if (count === top && count > 0) tied = true;
+  }
+  return tied ? 'camelCase' : best;
 }
 
 /** The casing styles a naming setting may name, as the naming-conventions rule reads them. */

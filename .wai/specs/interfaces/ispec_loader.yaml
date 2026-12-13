@@ -386,6 +386,22 @@ methods:
       already holds, which a clone's rewrite of its staged copy uses.
     signatureFrom: spec_registry.rewriteInPlace
     effect: write
+  - name: extensionPointMethods
+    description: >-
+      The method names an `alias::name` extension point declares: the one read rename and authoring
+      ask to exempt exactly those methods of a contract that implements it from the project's method
+      casing, and to leave them out of its voters. A member alias is read live from its L0 export
+      table and its own contracts (the narrowed interface the entry names, else every contract of
+      its component); a declared external from its pinned snapshot's contract entry. Null when the
+      alias names no member or declared external, the external is not pinned, no entry holds that
+      public name, or the entry is not exported with role implement. Writes nothing.
+    signature: 'extensionPointMethods(ref: string): list<string>?'
+    returns: list<string>?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` entry of `implements`
+    effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T15:03:27.411Z'
+updatedAt: '2026-12-13T13:36:26.257Z'

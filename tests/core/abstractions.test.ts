@@ -279,6 +279,8 @@ describe('resolving implements entries', () => {
     // The local abstraction names its method send_notice (not this project's camelCase); a snapshot exporting an
     // extension point of the same bare name also lists send_notice. The local entry must not borrow the snapshot's names.
     const tree = senders();
+    // The project's casing is configured: renamed in every contract, send_notice would otherwise win the vote.
+    tree.rules = { ...(tree.rules ?? {}), naming: { methods: 'camelCase' } };
     for (const intf of tree.interfaces!) {
       for (const m of (intf.methods ?? []) as { name: string }[]) if (m.name === 'sendNotice') m.name = 'send_notice';
     }

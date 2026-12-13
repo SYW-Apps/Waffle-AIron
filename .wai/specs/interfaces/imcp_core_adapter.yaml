@@ -100,14 +100,20 @@ methods:
       - name: newName
         type: string
         description: >-
-          Its new name, an identifier in the tree's method casing
-          (naming_rule_config.methodCasingFor its targetLanguage)
+          Its new name, an identifier in the project's method casing
+          (naming_rule_config.methodCasingFor over its own contract method names, the method being
+          renamed left out; the target language plays no part) — any identifier when the method is
+          one an `alias::name` entry of the component's `implements` declares, since the producer
+          names that method; the contract's other methods, and a local abstraction's methods, are
+          this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the old name so its
-          function still binds: omitted, it is pinned only when the file realizing the method exists
-          (no code, nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -523,4 +529,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T09:04:32.735Z'
+updatedAt: '2026-12-13T02:24:01.357Z'

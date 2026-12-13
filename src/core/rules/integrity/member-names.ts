@@ -1,5 +1,5 @@
 import { SddRule, RuleContext } from '../types.js';
-import { methodCasingFor, qualifiedTypeId, reservedWordEscape, reservedWordProblem, type IdentifierKind } from '../../../models/index.js';
+import { qualifiedTypeId, reservedWordEscape, reservedWordProblem, type IdentifierKind } from '../../../models/index.js';
 
 // ---------------------------------------------------------------------------
 // member-names — the names inside a spec. A contract's methods, each method's
@@ -56,7 +56,7 @@ export const memberNamesRule: SddRule = {
     // Steps 1-5: every interface and type in scope, in its subsystem's language.
     const judge = (specId: string, subsystem: string | undefined, places: Place[], draft: boolean): void => {
       const language = ctx.targetLanguageFor(subsystem);
-      const casing = methodCasingFor(ctx.namingConfigFor(subsystem), language);
+      const casing = ctx.methodCasingOf(specId);
       for (const place of places) {
         duplicates(ctx, place, specId, draft);
         reserved(ctx, place, specId, language, casing, draft);

@@ -390,6 +390,30 @@ methods:
         type: call
         targetComponent: spec_registry
         targetMethod: rewriteInPlace
+  - name: extensionPointMethods
+    sourcePath: src/core/specs.ts
+    narrative: []
+    intent: >-
+      Splits the reference at its first `::` into an alias and a public name (no `::` answers null)
+      and reads the project graph for whether the alias names a member of the bound project or one
+      of its declared externals. A member: reads its live L0 export table for the entry under that
+      public name, which must be exported with role implement, then reads the exported contract —
+      the narrowed interface the entry names, else every contract of the entry's component — and
+      answers its methods' names. A declared external: reads its pinned snapshot
+      (.wai/externals/<alias>.yaml) through the file store, as readPinnedSpec reads it, and answers
+      the method names of the contract entry under that public name. Null for an alias that is
+      neither, a pin absent or unreadable, no entry under that public name, or an entry not exported
+      with role implement. Composes reads like readPinnedSpec and readProjectSystem; never cached or
+      written. It does not read the bound root's foreign surface snapshots: for an extension point
+      reached only through one (not a member, not a declared external) it answers null, so define,
+      update and rename judge that extension point's methods by casing and count them as voters
+      (failing closed), while validate exempts them — a known limit until the foreign-reference
+      resolvers are unified.
+    calls:
+      - project_family_index.graph
+      - export_index.resolveProjectExports
+      - spec_index.loadInterfaceSpecs
+      - spec_file_store.read
 lint:
   allow:
     - code: UNNARRATED_COMPLEXITY
@@ -407,4 +431,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-12T15:03:34.239Z'
+updatedAt: '2026-12-13T14:06:56.363Z'

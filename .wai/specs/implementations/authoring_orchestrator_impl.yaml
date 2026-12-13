@@ -95,6 +95,16 @@ methods:
         targetComponent: authoring_core_adapter
         targetMethod: publishedUsesOf
       - stepNumber: 12
+        label: extension-points
+        description: >-
+          For a contract, read the method names each `alias::name` entry of `implements` declares —
+          the entries the stored contract holds and those the delta writes (null for an entry that
+          resolves to no extension point): exactly the methods the casing judgement below exempts
+          and leaves out of the voters
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: extensionPointMethods
+      - stepNumber: 13
         description: >-
           Build the judgement as a write hook over the settings read in step 1. It judges the MERGED
           spec, because a delta on its own cannot tell you the resulting componentType, and it is
@@ -106,15 +116,23 @@ methods:
           and a position the delta itself WROTE that is not canonical is refused, naming the
           replacement; a stored one the delta leaves alone is not judged. It refuses a method,
           parameter or field name the delta introduces that breaks the identifier grammar, is
-          reserved in the target language, repeats one in its place, or breaks the method casing
-          (invalid-name). For a component or a type it refuses an owning subsystem the delta sets to
-          one the tree does not have. For a component it judges the merged spec against the
-          spec-scoped rules (validateComponentCandidate), and for a component or an interface it
-          asks which design findings the merged spec introduces in the bound tree
-          (introducedFindings): an error refuses the write, a warning or notice joins the report's
-          notices
+          reserved in the target language, repeats one in its place, or — a contract method other
+          than one an `alias::name` entry of the merged contract's `implements` declares (the names
+          step 12 read; only those methods are exempt; the contract's other methods, and a local
+          abstraction's methods, are this project's own and follow the casing) — breaks the
+          project's method casing (naming_rule_config.methodCasingFor over the project's other
+          contract method names, the names the delta writes left out unless those other methods hold
+          no multi-word name, when the names written decide — the names it writes being only the
+          ones it introduces, which the store does not already hold: new names and names it renames
+          to, the set this hook judges; a stored name the delta restates keeps voting; the target
+          language plays no part) (invalid-name). For a component or a type it refuses an owning
+          subsystem the delta sets to one the tree does not have. For a component it judges the
+          merged spec against the spec-scoped rules (validateComponentCandidate), and for a
+          component or an interface it asks which design findings the merged spec introduces in the
+          bound tree (introducedFindings): an error refuses the write, a warning or notice joins the
+          report's notices
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         label: rehearse
         description: >-
           Decide whether to rehearse the delta: every dry run does, since a dry run answers what the
@@ -126,27 +144,27 @@ methods:
           findings unchecked, said so in the report
         type: branch
         condition: the caller asked for a dry run, or the spec is such a contract or component
-        onFalseStep: 21
-      - stepNumber: 14
+        onFalseStep: 22
+      - stepNumber: 15
         description: >-
           Rehearse the delta, as a method move rehearses its own: a private copy of the bound tree
           to write it on
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: rehearsalCopy
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Bound to the copy, read the active rule set, to set aside the findings that judge code — a
           copy holds the design alone
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: listRules
-      - stepNumber: 16
+      - stepNumber: 17
         description: 'Judge the copy as it stands: the owner''s gate, its design errors and warnings'
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Apply the delta on the copy through the core client adapter with the hook injected,
           exactly as the real write applies it: when the delta removes contract methods that
@@ -156,17 +174,17 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 18
+      - stepNumber: 19
         description: Judge the copy as the delta leaves it, the same way
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 19
+      - stepNumber: 20
         description: Discard the copy, whatever the rehearsal did
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: discardRehearsal
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           The findings the write brings: each error and warning the copy reports after the delta
           that it did not report before, matched first by its whole message and then counted by code
@@ -177,7 +195,7 @@ methods:
           abstraction edit leaves its implementers mismatched until each is restated. A rehearsal
           that throws names nothing and leaves findingsChecked false
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         description: >-
           Apply the delta through the core client adapter's update with that hook injected, so the
           judgement runs on the merged spec at the last point before anything reaches disk,
@@ -186,12 +204,12 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 22
+      - stepNumber: 23
         description: Decide whether removed methods take implementation entries with them
         type: branch
         condition: the write removed contract methods that implementation entries realize
-        onFalseStep: 24
-      - stepNumber: 23
+        onFalseStep: 25
+      - stepNumber: 24
         description: >-
           For each implementation holding such an entry, remove the entries through the core
           adapter's update in the same dry-run mode, and record each `<implementation>.<method>` as
@@ -199,7 +217,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           When the write changes a Portal's transport — a dry run included — name its impact on the
           callers: read the components (and their implementations' call, register and dispatch
@@ -208,7 +226,7 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadComponentSpecs
-      - stepNumber: 25
+      - stepNumber: 26
         description: >-
           When the delta writes a contract's `implements` — a dry run included — ask what validate
           will say of it, and add a problem to the report as a notice that names the finding that
@@ -216,7 +234,7 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: implementsProblem
-      - stepNumber: 26
+      - stepNumber: 27
         description: >-
           Decide whether the write changed a contract method's signature, a dry run included: a
           parameter added, removed, retyped or made optional or required, the returns changed, or
@@ -225,8 +243,8 @@ methods:
         condition: >-
           the spec is a contract and the change report names a changed params or returns of one of
           its methods
-        onFalseStep: 28
-      - stepNumber: 27
+        onFalseStep: 29
+      - stepNumber: 28
         description: >-
           For each such method, look up the references to <component>.<method> without text mentions
           and keep the callers: the calling specs (a call, dispatch or register step, a declared
@@ -242,12 +260,12 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findReferences
-      - stepNumber: 28
+      - stepNumber: 29
         description: Decide whether this write invalidated any test
         type: branch
         condition: the change report names a changed or deleted method and the project declares test roots
-        onFalseStep: 31
-      - stepNumber: 29
+        onFalseStep: 32
+      - stepNumber: 30
         description: >-
           Place each changed method in the file realizing it: for a contract, every implementation
           realizing it with its symbol and file; for an implementation or a type, the method's entry
@@ -255,15 +273,17 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 30
+      - stepNumber: 31
         description: >-
           Find the tests that encode those methods, so the write that creates the collision is the
           one that reports it; the method names come from the change report's own paths, which
-          covers a rewrite and a removal alike
+          covers a rewrite and a removal alike. Pass siblingNames: per method, keyed by its stored
+          name, the sibling set of its contract or type (naming_rule_config.methodCodeNames
+          siblingNames)
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
-      - stepNumber: 31
+      - stepNumber: 32
         description: >-
           Return the change report: what changed, which of the delta's paths changed nothing, or
           that nothing did and nothing was written — the respellings applied, the implementation
@@ -662,6 +682,15 @@ methods:
         type: throw
         error: id-retired
       - stepNumber: 10
+        label: extension-points
+        description: >-
+          For an interface candidate, read the method names each `alias::name` entry of its
+          `implements` declares (null for an entry that resolves to no extension point): exactly the
+          methods the casing judgement below exempts and leaves out of the voters
+        type: call
+        targetComponent: authoring_core_adapter
+        targetMethod: extensionPointMethods
+      - stepNumber: 11
         description: >-
           Apply the restatement to the stored spec (spec_restatement.applyTo): the status, the
           candidate with every unexpressed field carried, the parent-derived fields, the narrative
@@ -670,18 +699,24 @@ methods:
           candidate introduces, reading the L0 and the owning subsystem through the core client
           adapter's loadSpec for the effective targetLanguage: a name the stored spec does not
           already hold that breaks the identifier grammar, is reserved in the target language,
-          repeats one in its place, or — a contract method on a contract that implements no other
-          project's extension point (an `alias::name` entry; a local abstraction's methods are this
-          project's own and are never exempt) — breaks the tree's method casing
+          repeats one in its place, or — a contract method other than one an `alias::name` entry of
+          the contract's `implements` declares (the names step 10 read; only those methods are
+          exempt; the contract's other methods, and a local abstraction's methods, are this
+          project's own and follow the casing) — breaks the project's method casing
+          (naming_rule_config.methodCasingFor over the project's other contract method names, the
+          names this restatement writes left out unless those other methods hold no multi-word name,
+          when the names written decide — the names it writes being only the ones the store does not
+          already hold: new names and names it renames to, the same set this step judges; restating
+          an existing contract leaves its stored names voting; never the target language)
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Decide whether the restatement may be written at all
         type: branch
         condition: >-
           the application carries a refusal, it introduces a name the tree cannot hold, or the
           candidate is a subsystem naming a projectPath (the legacy mount form)
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 14
+      - stepNumber: 13
         description: >-
           Refuse before anything reaches disk with the sentence that applies: the application's own
           (a missing parent, a status the write would lower, a label that does not resolve, a
@@ -690,14 +725,14 @@ methods:
           (sdd_add_member), and wairon never writes the L1 mount form
         type: throw
         error: restatement refused
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           For a component candidate — the spec that will actually be written, carried fields
           included — judge it against the spec-scoped rules with the project's own settings
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateComponentCandidate
-      - stepNumber: 14
+      - stepNumber: 15
         label: in-tree
         description: >-
           Ask which design findings the candidate introduces in the bound tree: an edge between two
@@ -708,7 +743,7 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: introducedFindings
-      - stepNumber: 15
+      - stepNumber: 16
         label: dropped
         description: >-
           When a re-authored contract drops methods it held, read the bound tree's spec index and
@@ -718,14 +753,14 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: scanAllSpecs
-      - stepNumber: 16
+      - stepNumber: 17
         description: Decide on the verdicts
         type: branch
         condition: >-
           the intrinsic or the in-tree verdict holds an error, or a spec that stays references a
           dropped method
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Refuse the write before anything reaches disk: with the formatted refusal naming every
           rule code the candidate broke or would introduce — the same codes and messages validate
@@ -734,7 +769,7 @@ methods:
           notices instead
         type: throw
         error: rule violation or method-referenced
-      - stepNumber: 18
+      - stepNumber: 19
         label: rehearse
         description: >-
           Decide whether to rehearse the write: every dry run does, since it answers what the write
@@ -744,44 +779,44 @@ methods:
           leaves its findings unchecked, said so in the receipt
         type: branch
         condition: the restatement is a dry run, or the candidate is such a contract or component
-        onFalseStep: 26
-      - stepNumber: 19
+        onFalseStep: 27
+      - stepNumber: 20
         description: >-
           Rehearse the write, as a delta update touching an abstraction rehearses its own: a private
           copy of the bound tree to write it on
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: rehearsalCopy
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Bound to the copy, read the active rule set, to set aside the findings that judge code — a
           copy holds the design alone
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: listRules
-      - stepNumber: 21
+      - stepNumber: 22
         description: 'Judge the copy as it stands: the owner''s gate, its design errors and warnings'
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 22
+      - stepNumber: 23
         description: >-
           Persist the candidate on the copy through the core client adapter, exactly as the real
           write persists it
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: saveSpec
-      - stepNumber: 23
+      - stepNumber: 24
         description: Judge the copy as the write leaves it, the same way
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: validateProject
-      - stepNumber: 24
+      - stepNumber: 25
         description: Discard the copy, whatever the rehearsal did
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: discardRehearsal
-      - stepNumber: 25
+      - stepNumber: 26
         description: >-
           The findings the write brings: each error and warning the copy reports after the write
           that it did not report before, matched first by its whole message and then counted by code
@@ -791,7 +826,7 @@ methods:
           declared on a non-Portal — with findingsChecked set. Reported, never refusing. A rehearsal
           that throws names nothing and leaves findingsChecked false
         type: local
-      - stepNumber: 26
+      - stepNumber: 27
         description: >-
           When the restatement changes the signature of a contract method the stored contract held —
           a parameter added, removed, retyped or made optional or required, the returns changed, or
@@ -803,7 +838,7 @@ methods:
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findReferences
-      - stepNumber: 27
+      - stepNumber: 28
         label: tests
         description: >-
           When the application names a changed or removed method and the project declares test
@@ -813,26 +848,29 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: loadImplementationSpecs
-      - stepNumber: 28
+      - stepNumber: 29
         description: >-
-          Find the tests that encode those methods, each searched by its stored symbol when it has
-          one
+          Find the tests that encode those methods, each searched by every name
+          naming_rule_config.methodCodeNames gives it in its realizing file's language (the symbol
+          as written and rendered when it has one, else the name rendered and the name as the
+          contract writes it), passing siblingNames: per method, keyed by its stored name, the
+          sibling set of its contract or type (naming_rule_config.methodCodeNames siblingNames)
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
-      - stepNumber: 29
+      - stepNumber: 30
         label: dry-run
         description: Decide whether the caller asked only what the write would do
         type: branch
         condition: the restatement is a dry run
-        onFalseStep: 31
-      - stepNumber: 30
+        onFalseStep: 32
+      - stepNumber: 31
         description: >-
           Answer the receipt the write would give, marked dryRun — the implementation entries it
           would cascade and the findings it would bring, checked — with nothing written
         type: return
         outcome: dry run
-      - stepNumber: 31
+      - stepNumber: 32
         label: save
         description: >-
           Persist the candidate through the core client adapter, collecting the store's placement
@@ -840,14 +878,14 @@ methods:
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: saveSpec
-      - stepNumber: 32
+      - stepNumber: 33
         description: >-
           Remove the dropped methods' implementation entries through the core adapter's update, each
           recorded as cascaded with a notice naming it
         type: call
         targetComponent: authoring_core_adapter
         targetMethod: updateSpec
-      - stepNumber: 33
+      - stepNumber: 34
         label: receipt
         description: >-
           Return the write receipt: the kind, id and name written, whether a spec already held the
@@ -952,8 +990,13 @@ methods:
         targetMethod: loadImplementationSpecs
       - stepNumber: 14
         description: >-
-          Find the tests that encode the removed methods, each searched by its symbol when it
-          declared one
+          Find the tests that encode the removed methods, each searched by every name
+          naming_rule_config.methodCodeNames gives it in its realizing file's language (the symbol
+          as written and rendered when it declared one, else the name rendered and the name as the
+          contract wrote it), passing siblingNames keyed by stored name: each removed method's
+          sibling set (naming_rule_config.methodCodeNames siblingNames), and, where removed methods
+          of several contracts or types share a stored name, the intersection of their sibling sets
+          under that key
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
@@ -1115,4 +1158,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-11T12:04:31.093Z'
+updatedAt: '2026-12-13T13:39:53.727Z'

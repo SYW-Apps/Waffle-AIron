@@ -30,8 +30,12 @@ methods:
       - stepNumber: 4
         description: >-
           Match the spec index: ids and names of every spec, method and field, type and group, and
-          each Portal verb's endpoint. A whole id or name is evidence id; a part of one is text.
-          Each implementation's and method's sourcePath and symbol, and each type's, matched by the
+          each Portal verb's endpoint. A whole id or name is evidence id; a part of one is text. A
+          method also matches by the names it may carry in code (naming_rule_config.methodCodeNames
+          over its implementations' files' languages, else the subsystem's targetLanguage, its
+          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)), so a search for
+          add_parcel or AddParcel finds the method stored as addParcel, at evidence declared. Each
+          implementation's and method's sourcePath and symbol, and each type's, matched by the
           query's path or symbol, is evidence declared
         type: local
       - stepNumber: 5
@@ -84,4 +88,4 @@ methods:
         outcome: matches
 status: complete
 createdAt: '2026-10-25T19:16:04.553Z'
-updatedAt: '2026-12-12T20:10:30.427Z'
+updatedAt: '2026-12-13T13:31:19.191Z'

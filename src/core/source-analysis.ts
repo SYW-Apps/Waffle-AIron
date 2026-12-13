@@ -31,6 +31,7 @@ import {
   type TypeSpec,
   type WritingShare,
   languageOfSourcePath,
+  methodCodeNames,
   resolveImport,
 } from '../models/index.js';
 
@@ -5732,9 +5733,16 @@ function publishesFrom(
 }
 
 /** One method's search: the name looked for, and the absolute files realizing it when a spec names them. */
+/** Remove one entry from a list, in place. */
+function removeFrom(list: string[], entry: string): void {
+  const at = list.indexOf(entry);
+  if (at >= 0) list.splice(at, 1);
+}
+
 interface MethodSearch {
   method: string;
-  symbol: string;
+  /** The names the method may carry in code (naming_rule_config.methodCodeNames), the rendered one first. */
+  symbols: string[];
   /** Empty when no spec names a realizing file, which falls back to the name alone. */
   files: string[];
 }
@@ -5777,6 +5785,7 @@ export function findTestsReferencing(
   projectRoot: string,
   testRoots: readonly string[],
   specCode: readonly string[] = [],
+  siblingNames?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TestsToRevisit[] {
   // Steps 1-2: resolve and walk the declared roots, and read what they hold.
   const code = new Set(specCode.map((p) => path.resolve(projectRoot, p)));
@@ -5787,14 +5796,18 @@ export function findTestsReferencing(
   // rather than with a number somebody once picked for theirs.
   const indiscriminateAbove = scanned.length / 10;
 
-  // Step 3: the name to search for, and the files realizing it — one search
-  // per method, however many realizations named it.
+  // Step 3: the names to search for — naming_rule_config.methodCodeNames in
+  // the realizing file's language (the symbol as written and rendered, else
+  // the name rendered and as the contract writes it), with the siblingNames
+  // entry keyed by its stored name (one set per name, whichever method
+  // carries it; none when the caller passed no map) — and the files
+  // realizing it: one search per method, however many realizations named it.
   const searches: MethodSearch[] = [];
   for (const method of methods) {
-    const symbol = method.symbol ?? method.name;
-    let search = searches.find((s) => s.method === method.name && s.symbol === symbol);
+    const symbols = methodCodeNames(method.name, method.symbol, method.sourcePath ? languageOfSourcePath(method.sourcePath) : undefined, siblingNames?.get(method.name));
+    let search = searches.find((s) => s.method === method.name && s.symbols.join('|') === symbols.join('|'));
     if (!search) {
-      search = { method: method.name, symbol, files: [] };
+      search = { method: method.name, symbols, files: [] };
       searches.push(search);
     }
     const file = method.sourcePath ? path.resolve(projectRoot, method.sourcePath) : undefined;
@@ -5803,34 +5816,17 @@ export function findTestsReferencing(
 
   const readReexports = reexportReader();
   const found: TestsToRevisit[] = [];
-  for (const { method, symbol, files } of searches) {
+  for (const { method, symbols, files } of searches) {
     // Step 4: the binding and the bare mention, kept apart — and a binding
-    // counted only when it comes from the method's own module.
+    // counted only when it comes from the method's own module — under each
+    // of the method's code names.
     const imported: string[] = [];
     const mentioned: string[] = [];
-    for (const test of scanned) {
-      if (files.length === 0) {
-        if (test.imports.has(symbol)) imported.push(test.path);
-        else if (test.words.has(symbol)) mentioned.push(test.path);
-        continue;
-      }
-      const testFile = path.resolve(projectRoot, test.path);
-      const fromMethod = (binding: ImportedBinding, name: string): boolean => {
-        const module = resolveRelativeModule(testFile, binding.specifier);
-        return module !== null && files.some((target) => publishesFrom(module, name, target, symbol, readReexports));
-      };
-      // Any binding whose module publishes the method under the name it
-      // imports — so a test that imports it through an ALIASING re-export
-      // counts even though it never spells the symbol.
-      const naming = test.bindings.filter((b) => b.exported === symbol || b.local === symbol);
-      if (test.bindings.some((b) => b.exported !== '*' && fromMethod(b, b.exported))
-        || (test.words.has(symbol) && test.bindings.some((b) => b.exported === '*' && fromMethod(b, symbol)))) {
-        imported.push(test.path);
-      } else if (naming.length === 0 && test.words.has(symbol)) {
-        // A file binding the name to another module is dropped: it is that
-        // module's function, never a mention of this method.
-        mentioned.push(test.path);
-      }
+    let symbol = symbols[0];
+    for (const name of symbols) {
+      const before = imported.length + mentioned.length;
+      searchTests(name, files, imported, mentioned);
+      if (imported.length + mentioned.length > before && symbol === symbols[0] && before === 0) symbol = name;
     }
     // Steps 5-6: a name like `project` or `status` matches most of the suite,
     // and a list that long is not an answer.
@@ -5846,6 +5842,36 @@ export function findTestsReferencing(
     });
   }
   return found;
+
+  /** One name's search over the walked tests, a test file counted once whichever name found it. */
+  function searchTests(symbol: string, files: string[], imported: string[], mentioned: string[]): void {
+    for (const test of scanned) {
+      if (imported.includes(test.path)) continue;
+      if (files.length === 0) {
+        if (test.imports.has(symbol)) { imported.push(test.path); removeFrom(mentioned, test.path); }
+        else if (test.words.has(symbol) && !mentioned.includes(test.path)) mentioned.push(test.path);
+        continue;
+      }
+      const testFile = path.resolve(projectRoot, test.path);
+      const fromMethod = (binding: ImportedBinding, name: string): boolean => {
+        const module = resolveRelativeModule(testFile, binding.specifier);
+        return module !== null && files.some((target) => publishesFrom(module, name, target, symbol, readReexports));
+      };
+      // Any binding whose module publishes the method under the name it
+      // imports — so a test that imports it through an ALIASING re-export
+      // counts even though it never spells the symbol.
+      const naming = test.bindings.filter((b) => b.exported === symbol || b.local === symbol);
+      if (test.bindings.some((b) => b.exported !== '*' && fromMethod(b, b.exported))
+        || (test.words.has(symbol) && test.bindings.some((b) => b.exported === '*' && fromMethod(b, symbol)))) {
+        imported.push(test.path);
+        removeFrom(mentioned, test.path);
+      } else if (naming.length === 0 && test.words.has(symbol) && !mentioned.includes(test.path)) {
+        // A file binding the name to another module is dropped: it is that
+        // module's function, never a mention of this method.
+        mentioned.push(test.path);
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

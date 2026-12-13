@@ -1,5 +1,6 @@
 import { methodSourceFile, pathKey, type ComponentSpec, type ImplementationSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
+import { implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // COLOCATION_OUTGROWN — the day a colocated guest grows logic of its own.
@@ -86,7 +87,8 @@ export const colocationRule: SddRule = {
           if ((method.conformance ?? impl.conformance) === 'off') continue;
           const file = methodSourceFile(method, impl.sourcePath);
           if (!file || pathKey(file) !== path) continue;
-          const name = method.symbol ?? method.name;
+          // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
+          const name = methodAnchorAt(code, path, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
           const statements = facts.functionStatements?.[name] ?? 0;
           // A method with no body in the file (a barrel's re-export carries the complexity of the
           // body it republishes, never a statement) reads as zero on both counts.
