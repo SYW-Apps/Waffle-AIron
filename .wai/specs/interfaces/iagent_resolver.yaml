@@ -44,12 +44,14 @@ methods:
       type dialect is shipped for the language the agent's implementations are written in, the type
       mapping (how the contracts' neutral types are spelled in that language), and, for every
       language whether or not a dialect is shipped, how the contracts' neutral method names are
-      written in its code (naming_rule_config.methodCodeName, so contract method addParcel is
-      add_parcel in Rust code and AddParcel in C#), and return the structured AgentBrief — rendered
-      instructions plus ownedPaths/readPaths/codeFence/sharedPaths and typeMapping. Always reflects
-      the CURRENT spec tree and guidance, so a re-lock or a guidance edit changes the next call's
-      result with no session restart; an unknown agentId (or an alias that names no direct member)
-      throws. A hosted caller must gate on reach itself before asking for a member's brief.
+      written in its code (the first entry of naming_rule_config.methodCodeNames with the contract's
+      siblings, the sibling-aware spelling naming_rule_config.methodCodeName says a brief writes, so
+      contract method addParcel is add_parcel in Rust code and AddParcel in C#), and return the
+      structured AgentBrief — rendered instructions plus ownedPaths/readPaths/codeFence/sharedPaths
+      and typeMapping. Always reflects the CURRENT spec tree and guidance, so a re-lock or a
+      guidance edit changes the next call's result with no session restart; an unknown agentId (or
+      an alias that names no direct member) throws. A hosted caller must gate on reach itself before
+      asking for a member's brief.
     signature: 'composeAgentBrief(agentId: string, sessionPractices?: list<string>): AgentBrief'
     returns: AgentBrief
     params:
@@ -75,4 +77,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T02:00:54.961Z'
+updatedAt: '2026-12-13T02:33:26.183Z'

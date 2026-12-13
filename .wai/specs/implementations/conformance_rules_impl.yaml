@@ -1369,19 +1369,20 @@ methods:
           narrative's, and a target in the calling file itself is left to the caller's own body
           walk. candidatesOf = the private writeCandidates(ctx): the writes an unresolved call may
           be — where it recorded receivers, the write- or lifecycle-effect contract methods (by
-          their code names, naming_rule_config.methodCodeNames) of the components those classes'
-          files realize, the one its name names or every one when a computed key names none;
-          otherwise, by name, those of the components in the caller's own subsystem or one its
-          component depends into. verbEffect(component, method) = what a workflow verb does to state
-          where its contract does not say, read off its own narrative transitively and memoized: a
-          declared effect is the answer (write, lifecycle and io change state, read and none do
-          not); an undeclared one on an Orchestrator, Supervisor or Actor is what its claims reach
-          (its narrative call steps or its declared calls, claimsOf) — any claim reaching a method
-          that changes state makes it write, only reads or nothing at all read — and what the design
-          leaves unsaid is unknown, never guessed: a verb with no narrative and no declared calls, a
-          dispatch step (a runtime table names no method), a target outside this tree, a
-          non-workflow method declaring no effect. A verb already on the path (a cycle) adds
-          nothing, and an answer read inside a cycle is not kept
+          their code names, naming_rule_config.methodCodeNames, the contract's other methods' stored
+          names and symbols as siblingNames) of the components those classes' files realize, the one
+          its name names or every one when a computed key names none; otherwise, by name, those of
+          the components in the caller's own subsystem or one its component depends into.
+          verbEffect(component, method) = what a workflow verb does to state where its contract does
+          not say, read off its own narrative transitively and memoized: a declared effect is the
+          answer (write, lifecycle and io change state, read and none do not); an undeclared one on
+          an Orchestrator, Supervisor or Actor is what its claims reach (its narrative call steps or
+          its declared calls, claimsOf) — any claim reaching a method that changes state makes it
+          write, only reads or nothing at all read — and what the design leaves unsaid is unknown,
+          never guessed: a verb with no narrative and no declared calls, a dispatch step (a runtime
+          table names no method), a target outside this tree, a non-workflow method declaring no
+          effect. A verb already on the path (a cycle) adds nothing, and an answer read inside a
+          cycle is not kept
         type: local
       - stepNumber: 2
         label: workflowClassStop
@@ -1389,17 +1390,18 @@ methods:
           reach stops at one more kind of target: a member of the CLASS a workflow component
           (Orchestrator, Supervisor, Actor) is realized by — a class in that file holding one of the
           component's modelled methods (source_file_facts.functionBodies under one of a contract
-          method's code names, naming_rule_config.methodCodeNames, in that class) — which is none of
-          its modelled methods and is not the calling component's own. It is that component's code
-          under a name its contract does not declare, never unowned code read as the caller's: the
-          reached call records it (into: the component and the member) and its body is not walked.
-          So a claimed call the function answers by calling such a member instead — the shape a
-          rename made in the code alone leaves — misses with that member named
-          (CALL_STEP_UNREALIZED: the function calls it on the component's code instead, a rename
-          made in the code only?), never as a write the caller makes through that body; and a
-          Portal's call to one no missed claim names is kept apart as an undeclared member, reported
-          with the method's unnarrated writes (UNDECLARED_WRITE_CALL: a method of a workflow
-          component's code its contract does not declare, whose effect no narrative settles)
+          method's code names, naming_rule_config.methodCodeNames with the contract's other methods'
+          stored names and symbols as siblingNames, in that class) — which is none of its modelled
+          methods and is not the calling component's own. It is that component's code under a name
+          its contract does not declare, never unowned code read as the caller's: the reached call
+          records it (into: the component and the member) and its body is not walked. So a claimed
+          call the function answers by calling such a member instead — the shape a rename made in
+          the code alone leaves — misses with that member named (CALL_STEP_UNREALIZED: the function
+          calls it on the component's code instead, a rename made in the code only?), never as a
+          write the caller makes through that body; and a Portal's call to one no missed claim names
+          is kept apart as an undeclared member, reported with the method's unnarrated writes
+          (UNDECLARED_WRITE_CALL: a method of a workflow component's code its contract does not
+          declare, whose effect no narrative settles)
         type: local
       - stepNumber: 3
         label: methodLoop
@@ -1670,21 +1672,22 @@ methods:
           helpers the stopping walk (the one the colocated direction takes) follows from it, never
           past a colocated modelled method, whose calls are its own narrative's — together with the
           unowned code those reach, that land, through a target in ANOTHER file, on a contract
-          method (one of its code names, naming_rule_config.methodCodeNames) of a component other
-          than this one whose effect is write or lifecycle — or, when this component is a Portal and
-          its function is not a body a non-Portal component's modelled method is anchored to
-          (sharedBodies), on a verb of an Orchestrator, Supervisor or Actor whose verbEffect is not
-          read — write, whether declared or read off its own narrative, or unknown, kept apart as
-          undecided since nothing settles it — since a Portal changes state only by dispatching to
-          such a verb — which is claimed nowhere. A landing on a MODULE function (no container) is
-          never a method the callee reaches through an exportedVia handle, the same-named object
-          member in a shared file being another body. Claimed are: what declared names, what every
-          modelled method sharing this very body (the same file and anchor, N:1 identity) claims,
-          and every landing a claimed target IS or forwards to by identity — its own files under its
-          accepted names and targetForwards of it, since an Adapter re-exporting its provider's
-          function is called under the Adapter's claim while the checker resolves the call past it.
-          unresolvedWrites = the same calls marked unresolved, each with candidatesOf(call,
-          component) left unclaimed. Left out of both: a call from a Portal into a data component
+          method (one of its code names, naming_rule_config.methodCodeNames, the contract's other
+          methods' stored names and symbols as siblingNames) of a component other than this one
+          whose effect is write or lifecycle — or, when this component is a Portal and its function
+          is not a body a non-Portal component's modelled method is anchored to (sharedBodies), on a
+          verb of an Orchestrator, Supervisor or Actor whose verbEffect is not read — write, whether
+          declared or read off its own narrative, or unknown, kept apart as undecided since nothing
+          settles it — since a Portal changes state only by dispatching to such a verb — which is
+          claimed nowhere. A landing on a MODULE function (no container) is never a method the
+          callee reaches through an exportedVia handle, the same-named object member in a shared
+          file being another body. Claimed are: what declared names, what every modelled method
+          sharing this very body (the same file and anchor, N:1 identity) claims, and every landing
+          a claimed target IS or forwards to by identity — its own files under its accepted names
+          and targetForwards of it, since an Adapter re-exporting its provider's function is called
+          under the Adapter's claim while the checker resolves the call past it. unresolvedWrites =
+          the same calls marked unresolved, each with candidatesOf(call, component) left unclaimed.
+          Left out of both: a call from a Portal into a data component
           (PORTAL_WRITE_SHORTCUT_IN_CODE and PORTAL_CALL_UNRESOLVED judge it), an Adapter's call on
           a Portal reached over an out-of-process transport (the link the design models), and, as
           for crossings, every call of a function that forwards by identity to a modelled method
@@ -2847,4 +2850,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-13T02:18:39.617Z'
+updatedAt: '2026-12-13T02:34:31.051Z'
