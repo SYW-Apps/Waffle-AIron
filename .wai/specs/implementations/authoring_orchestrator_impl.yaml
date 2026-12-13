@@ -973,8 +973,10 @@ methods:
           Find the tests that encode the removed methods, each searched by every name
           naming_rule_config.methodCodeNames gives it in its realizing file's language (the symbol
           as written and rendered when it declared one, else the name rendered and the name as the
-          contract wrote it), passing siblingNames: per method, keyed by its stored name, the stored
-          names and declared symbols of its contract's or type's other methods
+          contract wrote it), passing siblingNames keyed by stored name: the stored names and
+          declared symbols of each removed method's other contract or type methods, and, where
+          removed methods of several contracts or types share a stored name, the intersection of
+          their sibling sets under that key
         type: call
         targetComponent: authoring_validator_adapter
         targetMethod: findTestsReferencing
@@ -1136,4 +1138,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-13T02:45:05.105Z'
+updatedAt: '2026-12-13T02:51:17.348Z'

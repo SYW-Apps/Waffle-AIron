@@ -122,9 +122,13 @@ methods:
       - name: siblingNames
         type: map<string, set<string>>
         description: >-
-          Per method, keyed by its stored contract name: the stored names and symbols of the other
+          Keyed by a method's stored contract name: the stored names and symbols of the other
           methods of its contract (or type), the siblingNames naming_rule_config.methodCodeNames is
-          given for it. Omitted when the caller holds no contract: no siblings are passed
+          given for it. When methods given in one call share a stored name across several contracts
+          or types, the key holds the intersection of their sibling sets, so no owner's sibling
+          drops another owner's name: this is a report of tests to revisit, where a missed test
+          costs more than an extra one. Omitted when the caller holds no contract: no siblings are
+          passed
         optional: true
     guarantees:
       - idempotent
@@ -166,4 +170,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-12-13T02:43:02.546Z'
+updatedAt: '2026-12-13T02:49:26.488Z'

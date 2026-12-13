@@ -151,9 +151,11 @@ methods:
       - name: siblingNames
         type: map<string, set<string>>
         description: >-
-          Per method, keyed by its stored contract name: the stored names and symbols of the other
-          methods of its contract (or type), handed on to the source analyzer. Omitted when the
-          caller holds no contract
+          Keyed by a method's stored contract name: the stored names and symbols of the other
+          methods of its contract (or type), handed on to the source analyzer. When methods given in
+          one call share a stored name across several contracts or types, the key holds the
+          intersection of their sibling sets, so no owner's sibling drops another owner's name.
+          Omitted when the caller holds no contract
         optional: true
     guarantees:
       - idempotent
@@ -244,4 +246,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T02:44:20.133Z'
+updatedAt: '2026-12-13T02:50:32.698Z'
