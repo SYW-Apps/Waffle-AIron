@@ -77,14 +77,16 @@ methods:
       pass the same voters: the project's own contract method names, drafts included, minus the
       methods an `alias::name` extension-point entry of `implements` declares (only those methods;
       the contract's other methods vote) and minus externals' pinned contracts and member projects'
-      contracts. A name being written never votes for itself: define and update judge a new or
-      changed contract's names against the casing the project's other methods already hold, and
-      rename against the project's methods without the one renamed, so one write never flips a
-      project's casing — except when the project's other methods hold no multi-word name at all,
-      when the names being written decide (so a new Rust project's first snake_case contract is
-      accepted). A project that wants another casing sets rules.naming.methods. The target language
-      plays no part: a Rust tree that stores snake_case keeps it, a TypeScript tree keeps camelCase,
-      and a clone into another language keeps its names. Pure
+      contracts. A name being written (one the store does not already hold: a new name, or one this
+      write renames to; restating an existing contract leaves its stored names voting) never votes
+      for itself: define and update judge a new or changed contract's names against the casing the
+      project's other methods already hold, and rename against the project's methods without the one
+      renamed, so one write never flips a project's casing — except when the project's other methods
+      hold no multi-word name at all, when the names being written decide (so a new Rust project's
+      first snake_case contract is accepted). A project that wants another casing sets
+      rules.naming.methods. The target language plays no part: a Rust tree that stores snake_case
+      keeps it, a TypeScript tree keeps camelCase, and a clone into another language keeps its
+      names. Pure
   - name: methodCodeName
     signature: 'methodCodeName(name: string, symbol: string?, language: string?): string'
     params:
@@ -152,10 +154,12 @@ methods:
       method of the same contract stored, or pinned, under that name wins (a method renamed from
       addParcel keeps its pin addParcel only until a method stored as addParcel appears; in a Rust
       file, a method stored as addParcel beside one stored as add_parcel no longer accepts
-      add_parcel). So code that keeps the contract's own spelling (an unexported Go function, a C#
-      codebase written in camelCase) is never reported for it, and a rename's pin of the old stored
-      name keeps binding the function in every language (add_parcel in Rust, addParcel in Go). Pure
+      add_parcel). A method whose own symbol is dropped so falls back to its stored name's entries
+      (the stored name rendered and as written), so the list is never empty. So code that keeps the
+      contract's own spelling (an unexported Go function, a C# codebase written in camelCase) is
+      never reported for it, and a rename's pin of the old stored name keeps binding the function in
+      every language (add_parcel in Rust, addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T02:15:54.475Z'
+updatedAt: '2026-12-13T02:22:15.019Z'
