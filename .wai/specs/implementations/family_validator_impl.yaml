@@ -1125,6 +1125,37 @@ methods:
         type: return
         outcome: list<InputDebt>
     symbol: projectInputs
+  - name: extensionPointMethods
+    sourcePath: src/core/family-validation.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Split the reference into its alias and public name; a reference without `::` names no
+          other project's extension point and answers null
+        type: local
+      - stepNumber: 2
+        description: 'Read the bound root''s project graph: the aliases of its members and the projects they name'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: projectFamily
+      - stepNumber: 3
+        description: Read the bound root's pinned externals, each with the snapshot its pin names
+        type: call
+        targetComponent: validator_surfaces_adapter
+        targetMethod: listPinnedExternals
+      - stepNumber: 4
+        description: 'A member alias: read that member''s live L0 export table'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: resolveProjectExports
+      - stepNumber: 5
+        description: >-
+          Answer the method names of the contract entry the table or pinned snapshot exports under
+          that public name with role implement; null for an alias that is neither a member nor a
+          declared external, an external not pinned yet, a table or snapshot with no entry of that
+          name, or an entry not exported with role implement
+        type: return
+        outcome: method names or null
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-10T21:38:40.879Z'
+updatedAt: '2026-12-13T13:20:33.972Z'

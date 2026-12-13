@@ -364,6 +364,19 @@ methods:
       now, what `wairon lock` and `wairon pack sync` record in the inputs lock. Pure 1:1 forward.
     signatureFrom: spec_validator.resolvedPacks
     effect: read
+  - name: extensionPointMethods
+    description: >-
+      The method names an `alias::name` extension point declares (a member's live export table, or
+      the external's pin), or null when the reference resolves to no extension point exported with
+      role implement. What sdd_define_interface and sdd_update_spec exempt from the project's method
+      casing, and leave out of its voters, on a contract that implements it. Writes nothing.
+    signature: 'extensionPointMethods(ref: string): list<string>?'
+    returns: list<string>?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` entry of `implements`
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T02:50:35.851Z'
+updatedAt: '2026-12-13T13:20:05.401Z'

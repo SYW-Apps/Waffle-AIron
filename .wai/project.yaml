@@ -296,6 +296,28 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
+      - kind: owed
+        why: "Neutral contract names: the code follows this lock"
+        findings:
+          - code: UNREALIZED_METHOD
+            spec: authoring_validator_adapter_impl
+            at: extensionPointMethods
+          - code: UNREALIZED_METHOD
+            spec: family_validator_impl
+            at: extensionPointMethods
+          - code: UNREALIZED_METHOD
+            spec: validator_portal_impl
+            at: extensionPointMethods
+          - code: CALL_STEP_UNREALIZED
+            spec: authoring_orchestrator_impl
+            at: updateSpecGated
+            covers:
+              - 12:authoring_validator_adapter.extensionPointMethods
+          - code: CALL_STEP_UNREALIZED
+            spec: authoring_orchestrator_impl
+            at: writeSpec
+            covers:
+              - 10:authoring_validator_adapter.extensionPointMethods
 execution:
   tier: off
   overrides: {}

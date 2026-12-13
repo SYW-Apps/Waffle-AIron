@@ -59,6 +59,14 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: findReferences
+  - name: extensionPointMethods
+    sourcePath: src/core/adapters/authoring-validator.ts
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: extensionPointMethods
 status: complete
 createdAt: '2026-09-18T21:13:03.714Z'
-updatedAt: '2026-11-22T22:56:10.929Z'
+updatedAt: '2026-12-13T13:21:19.534Z'
