@@ -28,9 +28,10 @@ methods:
       - stepNumber: 4
         description: >-
           Is the language asked for one the clone cannot take? Blank once trimmed, or a change of
-          language (request.language trimmed and case-folded differs from systemLanguage trimmed and
-          case-folded, an absent systemLanguage differing from any language) asked together with
-          keepLinkage
+          language asked together with keepLinkage. A change: request.language trimmed and
+          case-folded differs from the source's language trimmed and case-folded, an absent
+          systemLanguage read as typescript, the language the validator judges a tree that names
+          none in
         type: branch
         condition: >-
           request.language is given and blank once trimmed, or it changes the language and
@@ -111,11 +112,14 @@ methods:
         description: >-
           Resolve the language: when request.language changes it (step 4's comparison),
           plan.language is request.language trimmed and subsystemLanguagesCleared holds each of
-          subsystems that sets targetLanguage, by id, with that language, so the whole clone is
-          realized in the one language asked for; otherwise no language and none cleared. Method
-          names are not touched: they are neutral, and code spells each in its file's language. A
-          name the new language reserves is not judged here: the clone's validation reports it
-          (RESERVED_IDENTIFIER) as part of its to-do list
+          subsystems whose targetLanguage override names another language than the new one (trimmed
+          and case-folded), by id, with that language, so the whole clone is realized in the one
+          language asked for; an override that already names the new language stays and is not
+          listed; otherwise no language and none cleared. Method names are not touched: they are
+          neutral, and code spells each in its file's language. A name the new language reserves is
+          not judged here: the clone's validation reports it — RESERVED_IDENTIFIER (an error) for a
+          word the language cannot escape, RESERVED_IDENTIFIER_ESCAPED (a notice) for one its code
+          spells escaped (Rust r#match, C# @class)
         type: local
       - stepNumber: 14
         description: >-
@@ -234,4 +238,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-13T19:08:11.731Z'
+updatedAt: '2026-12-13T19:13:25.291Z'

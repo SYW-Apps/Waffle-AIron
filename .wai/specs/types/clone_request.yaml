@@ -43,12 +43,13 @@ fields:
     type: string
     description: >-
       The language the clone is realized in, written as the clone's L0 targetLanguage; omitted, the
-      source's languages stay. Compared with the source's L0 targetLanguage trimmed and case-folded:
-      the same language changes nothing. A language change keeps every contract method name (names
-      are neutral: code spells each in its file's language) and is refused together with
-      keepLinkage, since no code of the source is in the new language
+      source's languages stay. Compared with the source's L0 targetLanguage trimmed and case-folded
+      (a source naming none is read as typescript, the language the validator judges it in): the
+      same language changes nothing. A language change keeps every contract method name (names are
+      neutral: code spells each in its file's language) and is refused together with keepLinkage,
+      since no code of the source is in the new language
     optional: true
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-13T19:05:51.119Z'
+updatedAt: '2026-12-13T19:13:29.828Z'
