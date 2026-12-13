@@ -29,28 +29,34 @@ methods:
       brought into it, the implementations the depth leaves out (all of the project's own at
       interfaces, none at implementations), whether code linkage is dropped (unless keepLinkage) and
       the allow codes dropped with it (droppedAllowCodes: request.codeFindingCodes when linkage is
-      dropped, else empty), the kept implementations to review (implementationsToReview: when the
-      clone keeps implementations and drops linkage, each of implementationIds whose
-      implementationReaches name an entry of libraries, with those entries; else empty), and whether
-      the clone creates the destination folder. Refuses, naming what it refuses: a clone id outside
-      the project-id grammar or the source's own; a destination whose parent folder does not exist
-      (the clone creates no folder but the destination itself), or that is the source root, lies
-      inside the source's folder or contains it, compared on native real paths (links, case and 8.3
-      short names resolved; another name for the same volume, such as a UNC share or a subst drive,
-      is a stated limit); a mount the export would refuse — one the chained-roots inspection skipped
-      (escaping, missing, cyclic, too deep) or a root without a .wai — since the clone takes no
-      partial tree; a paths.specsDir outside .wai, which the export does not pack; a part it cannot
-      copy (a git part not fetched locally, an absent sibling folder, a folder holding no .wai, a
-      specs folder outside its .wai) or whose `<alias>` path a root of the copy takes (compared as
-      the file system compares names, so `Docs` takes `docs` where case is folded); and a location
-      to relocate that cannot be expressed relative to the destination (another drive) or that
-      resolves to the destination itself.
+      dropped, else empty), the language the clone writes (language: request.language trimmed, when
+      it differs from systemLanguage compared trimmed and case-folded, else none) and the L1
+      language overrides it clears (subsystemLanguagesCleared: when the language changes, each of
+      the project's own L1s that sets targetLanguage, with that language), the kept implementations
+      to review (implementationsToReview: when the clone keeps implementations and drops linkage,
+      each of implementationIds whose implementationReaches name an entry of libraries, with those
+      entries; else empty), and whether the clone creates the destination folder. Refuses, naming
+      what it refuses: a clone id outside the project-id grammar or the source's own; a blank
+      language, and a language change asked together with keepLinkage (no code of the source is in
+      the new language); a destination whose parent folder does not exist (the clone creates no
+      folder but the destination itself), or that is the source root, lies inside the source's
+      folder or contains it, compared on native real paths (links, case and 8.3 short names
+      resolved; another name for the same volume, such as a UNC share or a subst drive, is a stated
+      limit); a mount the export would refuse — one the chained-roots inspection skipped (escaping,
+      missing, cyclic, too deep) or a root without a .wai — since the clone takes no partial tree; a
+      paths.specsDir outside .wai, which the export does not pack; a part it cannot copy (a git part
+      not fetched locally, an absent sibling folder, a folder holding no .wai, a specs folder
+      outside its .wai) or whose `<alias>` path a root of the copy takes (compared as the file
+      system compares names, so `Docs` takes `docs` where case is folded); and a location to
+      relocate that cannot be expressed relative to the destination (another drive) or that resolves
+      to the destination itself.
     signature: >-
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
       partsWithoutTree: list<string>, subsystems: list<SubsystemSpec>, profileDepths: map<string,
       design_depth>, implementationIds: list<string>, partSpecsDirs: map<string, string>,
-      implementationReaches: map<string, list<string>>, libraries: set<string>): clone_plan
+      implementationReaches: map<string, list<string>>, libraries: set<string>, systemLanguage:
+      string?): clone_plan
     returns: clone_plan
     params:
       - name: request
@@ -109,7 +115,10 @@ methods:
       - name: libraries
         type: set<string>
         description: The ids of the project's catalogue entries of kind library
+      - name: systemLanguage
+        type: string?
+        description: The source L0 targetLanguage as written; none when it sets none
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-13T18:11:29.527Z'
+updatedAt: '2026-12-13T19:06:23.896Z'

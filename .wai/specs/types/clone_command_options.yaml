@@ -23,7 +23,13 @@ fields:
     type: bool
     description: '--report: print the plan and write nothing'
     optional: true
+  - name: language
+    type: string
+    description: >-
+      --language <language>: the language the clone is realized in (its L0 targetLanguage); omitted,
+      the source's languages stay
+    optional: true
 methods: []
 sourcePath: src/commands/clone-run.ts
 createdAt: '2026-12-12T01:16:55.635Z'
-updatedAt: '2026-12-12T13:09:43.209Z'
+updatedAt: '2026-12-13T19:05:52.287Z'

@@ -177,20 +177,28 @@ repository's.
 
 ### Language
 
-`language: <name>`, optional. When it differs from the source language:
+`language: <name>`, optional. It is compared with the source's L0 `targetLanguage` trimmed and
+case-folded, so the same language changes nothing. A blank language is refused. When it differs:
 
-- The clone's L0 `targetLanguage` is set to the new language, and any L1 overrides are cleared.
+- The clone's L0 `targetLanguage` is set to the new language. Every L1 override of
+  `targetLanguage` is cleared, and the plan lists each one with the language it overrode, so an L1
+  that really is another stack (a web front end in a .NET project) can be set back by hand.
 - **Code linkage is dropped on every spec**, because no file it names exists in the new project.
-  With the language unchanged, linkage is dropped as well when the destination is a different
-  folder; with `keepLinkage` it is kept for a clone that is meant to share the code.
+  A language change asked together with `keepLinkage` is refused: such a clone would share the
+  source's code, and none of that code is in the new language. With the language unchanged,
+  linkage is dropped as well when the destination is a different folder; with `keepLinkage` it is
+  kept for a clone that is meant to share the code.
 - **Method names are kept.** A contract's method names are neutral: the project keeps its own
   casing (`rules.naming.methods`, else the casing its methods already use), whatever language
   realizes it, and code is matched by the name rendered in each source file's language
   (`methodCodeName`: add_parcel in Rust, AddParcel in C#). So a language change renames nothing.
-  A name whose rendered code name is a reserved word in the new language (`Match` becomes `match`
-  in Rust) is reported, and the human picks the name.
+  A method, parameter or field name the new language reserves (`Match` becomes `match` in Rust)
+  is reported by the clone's validation as `RESERVED_IDENTIFIER`, in its to-do list, and the
+  human picks the name. `--report` does not list them: it validates nothing.
 - Narrative steps that use a construct the new language lacks already raise their finding. The clone
   reports them and does not rewrite them.
+- Briefs, the type mapping and the code names follow the new L0 language at once; nothing else is
+  rewritten for it.
 
 ### What else travels
 

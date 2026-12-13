@@ -81,8 +81,22 @@ fields:
       clone shares the source's code, and so its stack). An api, partner, tool or runtime entry
       never puts an implementation on the list, nor does a reach the catalogue does not hold
     optional: false
+  - name: language
+    type: string?
+    description: >-
+      The L0 targetLanguage the clone writes, trimmed as the request gave it; none when the request
+      names no language or the source's own (compared trimmed and case-folded)
+    optional: false
+  - name: subsystemLanguagesCleared
+    type: map<string, string>
+    description: >-
+      When the clone changes the language, each of the project's own L1s (its parts' included) that
+      overrides targetLanguage, by id, with the language it overrode: the clone clears the override,
+      so the whole clone is realized in the one language asked for, and the list says what to
+      restore by hand where an L1 really is another stack. Empty when the language does not change
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-13T18:11:12.768Z'
+updatedAt: '2026-12-13T19:05:54.995Z'

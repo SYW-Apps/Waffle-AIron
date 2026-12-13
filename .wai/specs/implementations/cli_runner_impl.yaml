@@ -4814,7 +4814,8 @@ methods:
       - stepNumber: 1
         description: >-
           Read the flags into a clone request: the id, the depth (interfaces or implementations,
-          default implementations), keepLinkage, and dryRun from --report
+          default implementations), the language from --language, keepLinkage, and dryRun from
+          --report
         type: local
       - stepNumber: 2
         description: Is the depth neither interfaces nor implementations?
@@ -4850,12 +4851,14 @@ methods:
       - stepNumber: 7
         description: >-
           Print the plan: the clone's id and clonedFrom, the depth with the rules.designDepth it
-          sets and each L1 it gives its own designDepth (with that depth), the implementations it
-          would leave out, whether code linkage, the allows of code findings and the debt register
-          would go, the contained project members it would leave out, the parts it would copy in,
-          every relocation the plan holds, by field — members, externals, extensions.packs path
-          entries and catalogue — each from its old location to its new one, and the implementations
-          to review when the clone moves to another stack, each with the libraries it reaches
+          sets and each L1 it gives its own designDepth (with that depth), the language it is
+          realized in when it changes and each L1 language override that clears (with the language
+          it overrode), the implementations it would leave out, whether code linkage, the allows of
+          code findings and the debt register would go, the contained project members it would leave
+          out, the parts it would copy in, every relocation the plan holds, by field — members,
+          externals, extensions.packs path entries and catalogue — each from its old location to its
+          new one, and the implementations to review when the clone moves to another stack, each
+          with the libraries it reaches
         type: local
       - stepNumber: 8
         description: Done; nothing was written in the source or the destination
@@ -4872,13 +4875,15 @@ methods:
       - stepNumber: 11
         description: >-
           Print what the clone did, read from the report — where it is, its id and clonedFrom, the
+          language it is realized in when it changed and the L1 language overrides cleared, the
           roots it carries and the parts it copied in, what was dropped (implementations, code
           linkage, allow evidence, allows of code findings, the debt register, locks) and the
           project members it left out, what was relocated, the implementations to review when the
           clone moves to another stack (each with the libraries it reaches), the backup path when
           the import set an unauthored tree aside, and the staging directory when the commit could
-          not remove it — and then the findings, grouped by code, as the clone's to-do list. The
-          findings never change the exit code: the clone was made
+          not remove it — and then the findings, grouped by code, as the clone's to-do list (a
+          method name the new language reserves among them, RESERVED_IDENTIFIER). The findings never
+          change the exit code: the clone was made
         type: local
       - stepNumber: 12
         description: Done
@@ -4984,4 +4989,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T18:12:39.056Z'
+updatedAt: '2026-12-13T19:09:33.673Z'

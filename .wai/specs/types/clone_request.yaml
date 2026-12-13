@@ -3,8 +3,8 @@ id: clone_request
 name: CloneRequest
 description: >-
   What the caller asks of a clone of the bound project: the new project's id, how deep the clone
-  goes, whether code linkage is kept, the codes of the rules that judge code (whose allows go with
-  the linkage), and whether only the plan is wanted.
+  goes, the language it is realized in, whether code linkage is kept, the codes of the rules that
+  judge code (whose allows go with the linkage), and whether only the plan is wanted.
 fields:
   - name: id
     type: string
@@ -39,7 +39,16 @@ fields:
       is dropped: an allow of one of these codes is a decision about code the clone does not carry,
       so it goes with the linkage. Omitted, no allow is dropped for its code
     optional: true
+  - name: language
+    type: string
+    description: >-
+      The language the clone is realized in, written as the clone's L0 targetLanguage; omitted, the
+      source's languages stay. Compared with the source's L0 targetLanguage trimmed and case-folded:
+      the same language changes nothing. A language change keeps every contract method name (names
+      are neutral: code spells each in its file's language) and is refused together with
+      keepLinkage, since no code of the source is in the new language
+    optional: true
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-12T13:16:43.242Z'
+updatedAt: '2026-12-13T19:05:51.119Z'
