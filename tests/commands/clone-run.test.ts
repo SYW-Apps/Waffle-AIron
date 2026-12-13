@@ -32,6 +32,7 @@ vi.mock('../../src/commands/adapters/core.js', async (importOriginal) => {
           createsDestination: true,
           subsystemDepths: {},
           droppedAllowCodes: new Set(request.codeFindingCodes ?? []),
+          implementationsToReview: { store_impl: ['efcore', 'npgsql'] },
         },
       } as unknown as CloneReport;
     },
@@ -56,5 +57,20 @@ describe('runClone — the codes of code findings', () => {
     expect(passed.has('UNREALIZED_METHOD')).toBe(true);
     for (const code of designOnly) expect(passed.has(code)).toBe(false);
     expect(requests[0].dryRun).toBe(true);
+  });
+});
+
+describe('runClone — the implementations to review', () => {
+  it('prints each implementation to review with its libraries', async () => {
+    const { logger } = await import('../../src/utils/logger.js');
+    const lines: string[] = [];
+    const spy = vi.spyOn(logger, 'info').mockImplementation((msg: unknown) => { lines.push(String(msg)); });
+    try {
+      await runClone('somewhere', { id: 'cloned', report: true });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lines.some((l) => l.startsWith('implementations to review when the clone moves to another stack (1;'))).toBe(true);
+    expect(lines).toContain('  store_impl: efcore, npgsql');
   });
 });

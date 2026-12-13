@@ -235,6 +235,35 @@ describe('copyInto — a family clone', () => {
   });
 });
 
+describe('copyInto — the implementations to review', () => {
+  it('lists a kept implementation that reaches a catalogue library, the version left off, and keeps it with its reaches', () => {
+    const { src, parent } = family();
+    write(path.join(src, '.wai', 'catalogue', 'efcore.yaml'), 'id: efcore\nname: Entity Framework Core\nkind: library\n');
+    write(path.join(src, '.wai', 'catalogue', 'postnl.yaml'), 'id: postnl\nname: PostNL\nkind: api\n');
+    write(path.join(src, '.wai', 'catalogue', 'serilog.yaml'), 'id: serilog\nname: Serilog\nkind: runtime\n');
+    bind(src);
+    const impl = loadImplementationSpecs().find((i) => i.id === 'engine_impl')!;
+    saveSpec('implementation', { ...impl, reaches: ['efcore@8', 'postnl', 'serilog'] } as ImplementationSpec);
+    const dest = path.join(parent, 'clone');
+    const planned = copyInto(dest, { id: 'cloned', dryRun: true });
+    expect(planned.plan.implementationsToReview).toEqual({ engine_impl: ['efcore'] });
+    const report = copyInto(dest, { id: 'cloned' });
+    expect(report.plan.implementationsToReview).toEqual({ engine_impl: ['efcore'] });
+    bind(dest);
+    expect(loadImplementationSpecs().find((i) => i.id === 'engine_impl')!.reaches).toEqual(['efcore@8', 'postnl', 'serilog']);
+  });
+
+  it('lists nothing when the clone keeps linkage', () => {
+    const { src, parent } = family();
+    write(path.join(src, '.wai', 'catalogue', 'efcore.yaml'), 'id: efcore\nname: Entity Framework Core\nkind: library\n');
+    bind(src);
+    const impl = loadImplementationSpecs().find((i) => i.id === 'engine_impl')!;
+    saveSpec('implementation', { ...impl, reaches: ['efcore'] } as ImplementationSpec);
+    const report = copyInto(path.join(parent, 'clone'), { id: 'cloned', dryRun: true, keepLinkage: true });
+    expect(report.plan.implementationsToReview).toEqual({});
+  });
+});
+
 describe('copyInto — refusals', () => {
   it('refuses a destination inside the source, and a missing parent, writing nothing', () => {
     const { src, parent } = family();

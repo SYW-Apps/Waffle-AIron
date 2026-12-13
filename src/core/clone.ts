@@ -30,6 +30,8 @@ import {
   type ScannedPart,
 } from './specs.js';
 import { loadProjectExtensions } from './extensions.js';
+import { read as readCatalogue } from './external-catalogue.js';
+import { readReach } from '../models/external-systems.js';
 import { computeStateId } from './statehash.js';
 import { hasAuthoredSpecs } from './treetransfer.js';
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
@@ -254,17 +256,24 @@ export function prepare(destination: string, request: CloneRequest): ClonePlan {
   const subsystems = loadSubsystemSpecs().filter((s) => !s.id.includes('::'));
   // Step 21: each loaded profile's design depth.
   const profileDepths = profileDepthsOf(loadProjectExtensions().profiles);
-  // Step 22: the implementation ids the project owns, its parts' included.
-  const implementationIds = loadImplementationSpecs().map((impl) => impl.id).filter((id) => !id.includes('::'));
-  // Step 23: the source tree's content state, as the export stamps it.
+  // Step 22: the implementations the project owns, its parts' included, each with the entries its reaches name (no version).
+  const ownImplementations = loadImplementationSpecs().filter((impl) => !impl.id.includes('::'));
+  const implementationIds = ownImplementations.map((impl) => impl.id);
+  const implementationReaches: Record<string, string[]> = {};
+  for (const impl of ownImplementations) {
+    if (impl.reaches && impl.reaches.length > 0) implementationReaches[impl.id] = impl.reaches.map((reach) => readReach(reach).system);
+  }
+  // Step 23: the catalogue's libraries; a part has no catalogue of its own, so the project's root answers for it.
+  const libraries = new Set(readCatalogue(root).entries.filter((entry) => entry.kind === 'library').map((entry) => entry.id));
+  // Step 24: the source tree's content state, as the export stamps it.
   const stateId = computeStateId().digest;
-  // Step 24: derive the plan; whatever it cannot take raises here.
+  // Step 25: derive the plan; whatever it cannot take raises here.
   const source: CloneSource = {
     projectId, stateId, root, destination: destDir, at,
     destinationExists, destinationParentExists, realRoot, realDestination,
   };
-  const plan = derive(request, source, config, inspection, rootsWithoutTree, parts, partsWithoutTree, subsystems, profileDepths, implementationIds, partSpecsDirs);
-  // Step 25: return the plan.
+  const plan = derive(request, source, config, inspection, rootsWithoutTree, parts, partsWithoutTree, subsystems, profileDepths, implementationIds, partSpecsDirs, implementationReaches, libraries);
+  // Step 26: return the plan.
   return plan;
 }
 

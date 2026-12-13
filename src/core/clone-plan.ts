@@ -112,6 +112,13 @@ export interface ClonePlan {
   subsystemDepths: Record<string, DesignDepth>;
   /** The issue codes whose lint allows every kept spec loses: the request's codeFindingCodes when linkage is dropped, else empty. */
   droppedAllowCodes: Set<string>;
+  /**
+   * The kept implementations that reach a catalogue library, by id, each with
+   * those library ids (no version), ordered by implementation id and then by
+   * library id: the ones to review when the clone moves to another stack.
+   * Empty at depth interfaces and when linkage is kept.
+   */
+  implementationsToReview: Record<string, string[]>;
 }
 
 /** clone_report — what a clone did, or under dryRun would do. */
@@ -148,6 +155,8 @@ export function derive(
   profileDepths: Record<string, DesignDepth>,
   implementationIds: string[],
   partSpecsDirs: Record<string, string>,
+  implementationReaches: Record<string, string[]>,
+  libraries: Set<string>,
 ): ClonePlan {
   // Step 1: judge the clone's id against the project-id grammar.
   const idProblem = identifierProblem(request.id, 'project-id');
@@ -177,28 +186,32 @@ export function derive(
   const depths = depthsFor(depth, config, subsystems, profileDepths);
   // Step 10: code linkage goes unless kept, and the debt register with it.
   const dropLinkage = request.keepLinkage !== true;
-  // Step 11: every contained project member stays out of the copy, referenced from the source's folder.
+  // Step 11: the kept implementations to review — only when implementations are kept and linkage goes.
+  const implementationsToReview = depth === 'implementations' && dropLinkage
+    ? reviewList(implementationIds, implementationReaches, libraries)
+    : {};
+  // Step 12: every contained project member stays out of the copy, referenced from the source's folder.
   const leftOutRoots = [...inspection.roots];
   const memberRelocations = leftOutMemberRelocations(source, config, leftOutRoots);
-  // Step 12: every non-contained part comes into the copy at `<alias>`.
+  // Step 13: every non-contained part comes into the copy at `<alias>`.
   const copiedParts = partCopies(parts);
   for (const copy of copiedParts) memberRelocations.push({ alias: copy.alias, from: memberSourceOf(config, copy.alias), to: copy.to });
-  // Step 13: can every part be copied, and is every `<alias>` path free?
+  // Step 14: can every part be copied, and is every `<alias>` path free?
   const partProblems = partRefusals(parts, partsWithoutTree, partSpecsDirs, inspection, copiedParts);
   if (partProblems.length > 0) {
-    // Step 14: refuse, naming the part and why.
+    // Step 15: refuse, naming the part and why.
     throw new WaironError(`Refusing the clone: a part the clone cannot bring into its copy — ${partProblems.join('; ')}.`);
   }
-  // Step 15: the remaining relocations, one rule for every relative location resolved against the root.
+  // Step 16: the remaining relocations, one rule for every relative location resolved against the root.
   const carried = carriedWaiDirs(source.root, inspection.parts, leftOutRoots);
   const located = relocate(source, config, carried, copiedParts, memberRelocations);
-  // Step 16: can every rewritten location be expressed relative to the destination?
+  // Step 17: can every rewritten location be expressed relative to the destination?
   const unreachable = located.unreachable;
   if (unreachable.length > 0) {
-    // Step 17: refuse, naming each such location and its field.
+    // Step 18: refuse, naming each such location and its field.
     throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')}: a location must be expressed relative to ${source.destination} as a folder other than the destination itself — an absolute location is a problem in the clone, and one naming the clone itself is no location at all.`);
   }
-  // Step 18: assemble the configuration write, and the allow codes that go with the linkage.
+  // Step 19: assemble the configuration write, and the allow codes that go with the linkage.
   const change: CloneConfigChange = {
     id: request.id,
     clonedFrom: { project: source.projectId, stateId: source.stateId, at: source.at },
@@ -209,7 +222,7 @@ export function derive(
     catalogue: located.catalogue,
     packPaths: located.packPaths,
   };
-  // Step 19: return the plan.
+  // Step 20: return the plan.
   return {
     config: change,
     depth,
@@ -220,7 +233,30 @@ export function derive(
     createsDestination: !source.destinationExists,
     subsystemDepths: depths.subsystemDepths,
     droppedAllowCodes: dropLinkage ? new Set(request.codeFindingCodes ?? []) : new Set<string>(),
+    implementationsToReview,
   };
+}
+
+// ── step 11: the implementations to review ─────────────────────────────────
+
+/**
+ * Each implementation whose reaches name a catalogue library, with those
+ * libraries: ordered by implementation id, then by library id, each library
+ * once. An api, partner, tool or runtime entry, and a reach the catalogue does
+ * not hold, never put an implementation on the list.
+ */
+function reviewList(
+  implementationIds: readonly string[],
+  implementationReaches: Record<string, string[]>,
+  libraries: Set<string>,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const id of [...implementationIds].sort()) {
+    const reached = Object.prototype.hasOwnProperty.call(implementationReaches, id) ? implementationReaches[id] : [];
+    const bound = [...new Set(reached.filter((entry) => libraries.has(entry)))].sort();
+    if (bound.length > 0) out[id] = bound;
+  }
+  return out;
 }
 
 // ── step 4: the destination ─────────────────────────────────────────────────

@@ -41,6 +41,7 @@ function plan(
     src?: Partial<CloneSource>; cfg?: ProjectConfig; inspection?: ChainedRootsInspection; rootsWithoutTree?: string[];
     parts?: ScannedPart[]; partsWithoutTree?: string[]; subsystems?: SubsystemSpec[]; profileDepths?: Record<string, 'components' | 'interfaces' | 'implementations'>;
     implementationIds?: string[]; partSpecsDirs?: Record<string, string>;
+    implementationReaches?: Record<string, string[]>; libraries?: Set<string>;
   } = {},
 ) {
   return derive(
@@ -55,6 +56,8 @@ function plan(
     opts.profileDepths ?? {},
     opts.implementationIds ?? ['a_impl', 'b_impl'],
     opts.partSpecsDirs ?? {},
+    opts.implementationReaches ?? {},
+    opts.libraries ?? new Set<string>(),
   );
 }
 
@@ -212,5 +215,27 @@ describe('derive — members, parts and relocations', () => {
     expect([...plan({ codeFindingCodes: codes }).droppedAllowCodes].sort()).toEqual(['METHOD_SOURCE_PATH_MISSING', 'UNREALIZED_METHOD']);
     expect(plan({ codeFindingCodes: codes, keepLinkage: true }).droppedAllowCodes.size).toBe(0);
     expect(plan().droppedAllowCodes.size).toBe(0);
+  });
+});
+
+describe('derive — the implementations to review', () => {
+  const reaches = { b_impl: ['zlib', 'postnl', 'efcore'], a_impl: ['efcore', 'efcore'], c_impl: ['efcore'] };
+  const libraries = new Set(['efcore', 'zlib']);
+
+  it('lists each kept implementation reaching a library, with only its libraries, ordered and once each', () => {
+    const p = plan({}, { implementationIds: ['b_impl', 'a_impl', 'd_impl'], implementationReaches: reaches, libraries });
+    expect(p.implementationsToReview).toEqual({ a_impl: ['efcore'], b_impl: ['efcore', 'zlib'] });
+    expect(Object.keys(p.implementationsToReview)).toEqual(['a_impl', 'b_impl']);
+  });
+
+  it('never lists an implementation that reaches no library, nor one outside implementationIds', () => {
+    const p = plan({}, { implementationIds: ['b_impl'], implementationReaches: { b_impl: ['postnl', 'unknown'], c_impl: ['efcore'] }, libraries });
+    expect(p.implementationsToReview).toEqual({});
+  });
+
+  it('is empty at depth interfaces and when linkage is kept', () => {
+    const opts = { implementationIds: ['a_impl', 'b_impl'], implementationReaches: reaches, libraries };
+    expect(plan({ depth: 'interfaces' }, opts).implementationsToReview).toEqual({});
+    expect(plan({ keepLinkage: true }, opts).implementationsToReview).toEqual({});
   });
 });
