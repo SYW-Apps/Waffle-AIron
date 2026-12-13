@@ -516,10 +516,11 @@ methods:
         type: string
         description: >-
           Its new name, an identifier in the project's method casing
-          (naming_rule_config.methodCasingFor over its own contract method names; the target
-          language plays no part) — any identifier for a component one of whose contracts implements
-          another project's extension point (an `alias::name` entry), since the producer names those
-          methods; a local abstraction's methods are this project's own and follow the casing
+          (naming_rule_config.methodCasingFor over its own contract method names, the method being
+          renamed left out; the target language plays no part) — any identifier when the method is
+          one an `alias::name` entry of the component's `implements` declares, since the producer
+          names that method; the contract's other methods, and a local abstraction's methods, are
+          this project's own and follow the casing
       - name: pinSymbol
         type: bool
         description: >-
@@ -1867,8 +1868,8 @@ methods:
       (case-insensitively, inside generics too), and left blocked otherwise. A method is adopted
       whole or not at all: an entry with no type, a type that does not read, a builtin the map does
       not name, a name that is no identifier in the project's method casing
-      (naming_rule_config.methodCasingFor over its own contract method names, under the naming rules
-      read from its configuration), or a duplicate name blocks the method, and `blocked` names each
+      (naming_rule_config.methodCasingFor over the project's voters, under the naming rules read
+      from its configuration), or a duplicate name blocks the method, and `blocked` names each
       position and why. A replacement value that does not itself read as a type refuses the whole
       call, deriving nothing. The prose `-> R` or `: R` part is never read: the method's `returns`
       is kept as stored, since it is already authoritative. With apply, every derivable method is
@@ -1940,4 +1941,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T00:17:05.635Z'
+updatedAt: '2026-12-13T02:18:35.724Z'

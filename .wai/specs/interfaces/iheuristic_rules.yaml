@@ -147,17 +147,17 @@ methods:
       for subsystem, component, interface, type (differentiating entities and value-objects),
       method, variables/parameters, fields, and constants names/IDs, plus stereotype-specific naming
       patterns. A method name is judged by the method casing of the project that owns it
-      (ctx.methodCasingOf, which is naming_rule_config.methodCasingFor over the project's own
-      contract method names): the configured methods casing when set, else the casing most of the
-      project's own multi-word contract method names already use. The target language never decides
-      it, so a Rust tree that stores snake_case keeps snake_case and one that stores camelCase keeps
-      camelCase, without configuring anything, and the authoring and rename tools accept exactly
-      what this rule accepts. A contract that implements another project's extension point (an
-      `alias::name` entry of `implements`) takes the names of the methods it implements — and of
-      their parameters — from the producer, whose language they are spelled in: those methods, on
-      the contract and on its implementations, are exempt from the casing rule, and the rename tools
-      accept them. The exemption is for `alias::name` entries only: the methods of a local
-      abstraction are this project's own and keep the project's casing.
+      (ctx.methodCasingOf, which is naming_rule_config.methodCasingFor over the project's voters):
+      the configured methods casing when set, else the casing most of the voters' multi-word names
+      already use. The target language never decides it, so a Rust tree that stores snake_case keeps
+      snake_case and one that stores camelCase keeps camelCase, without configuring anything, and
+      the authoring and rename tools accept exactly what this rule accepts. A contract that
+      implements another project's extension point (an `alias::name` entry of `implements`) takes
+      the names of the methods it implements — and of their parameters — from the producer, whose
+      language they are spelled in: those methods, on the contract and on its implementations, are
+      exempt from the casing rule, and the rename tools accept them. The exemption is for
+      `alias::name` entries only: the methods of a local abstraction are this project's own and keep
+      the project's casing.
     signature: 'namingConventions(ctx: RuleContext): void'
     returns: void
     params:
@@ -348,4 +348,4 @@ methods:
       - iheuristic_rules.removableForwarders
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-12T23:42:17.185Z'
+updatedAt: '2026-12-13T02:18:30.696Z'

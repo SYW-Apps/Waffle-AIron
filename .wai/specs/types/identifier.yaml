@@ -47,7 +47,7 @@ methods:
         type: string?
         description: >-
           The method casing of the project holding the name (naming_rule_config.methodCasingFor over
-          its own contract method names, never its language), so the alternative offered fits it
+          the project's voters, never its language), so the alternative offered fits it
     returns: string?
     description: >-
       Why the target language cannot use the text as this kind of identifier, naming the language
@@ -111,4 +111,4 @@ methods:
 sourcePath: src/models/identifiers.ts
 holds: string
 createdAt: '2026-10-07T21:43:22.463Z'
-updatedAt: '2026-12-12T23:59:34.024Z'
+updatedAt: '2026-12-13T02:18:23.553Z'

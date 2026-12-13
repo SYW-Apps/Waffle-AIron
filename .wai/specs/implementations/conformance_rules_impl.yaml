@@ -254,7 +254,8 @@ methods:
           component realizes, whose folder holds a toFile; or a call site of a fromFile
           (source_file_facts.functionCallSites) through a field or a name whose method is the code
           name of one of the target's contract methods (one of naming_rule_config.methodCodeNames in
-          Python) — the call a collaborator injected through a Protocol makes
+          Python, the contract's other methods' stored names and symbols as siblingNames) — the call
+          a collaborator injected through a Protocol makes
         type: branch
         condition: >-
           the edge is not a remote link (component is an Adapter and target a Portal whose transport
@@ -308,11 +309,12 @@ methods:
           alias or destructuring of a field, as that field. Each toPath counts where it realizes a
           component with a contract method the call's name is (one of
           naming_rule_config.methodCodeNames(the method's name, the symbol that component's
-          implementation declares for it, the toPath's language from the code model)): a call into
-          anything else is no modelled collaboration. A resolved landing on a MODULE function (a
-          target with no container) never counts for a component that reaches that contract method
-          through an exportedVia handle: that method is a member of the published object, so in a
-          file several components share, the same-named module function beside it is another body
+          implementation declares for it, the toPath's language from the code model, the stored
+          names and declared symbols of the contract's other methods)): a call into anything else is
+          no modelled collaboration. A resolved landing on a MODULE function (a target with no
+          container) never counts for a component that reaches that contract method through an
+          exportedVia handle: that method is a member of the published object, so in a file several
+          components share, the same-named module function beside it is another body
         type: local
       - stepNumber: 18
         description: >-
@@ -1114,16 +1116,16 @@ methods:
       - stepNumber: 13
         description: >-
           A type method is looked up under naming_rule_config.methodCodeNames(method.name,
-          method.symbol, the file's language from the code model) — a pure type method is often a
-          free function named after its type, so its symbol is accepted as written and rendered,
-          else its name rendered in the file's language convention and its name as the type writes
-          it
+          method.symbol, the file's language from the code model, the stored names and declared
+          symbols of the type's other methods as siblingNames) — a pure type method is often a free
+          function named after its type, so its symbol is accepted as written and rendered, else its
+          name rendered in the file's language convention and its name as the type writes it
         type: branch
         condition: >-
           file is not in blocked, code.factsAt(ctx.codeModel.pathKey(file)) reports it analyzed, and
           code.declarationsAt(that key) holds none of
           naming_rule_config.methodCodeNames(method.name, method.symbol, the file's language from
-          the code model)
+          the code model, the type's other methods' names and symbols)
         onFalseStep: 11
       - stepNumber: 14
         description: >-
@@ -1274,10 +1276,11 @@ methods:
         onFalseStep: 6
       - stepNumber: 9
         description: >-
-          names = naming_rule_config.methodCodeNames(method.name, methodImpl.symbol, facts.language)
-          (the symbol as written and rendered when one is set, else the contract name rendered in
-          the file's language convention, add_parcel in a Rust file for the contract's addParcel,
-          and the name as the contract writes it); symbol = the first of names
+          names = naming_rule_config.methodCodeNames(method.name, methodImpl.symbol, facts.language,
+          the stored names of contract's other methods and the symbols impl declares for them as
+          siblingNames) (the symbol as written and rendered when one is set, else the contract name
+          rendered in the file's language convention, add_parcel in a Rust file for the contract's
+          addParcel, and the name as the contract writes it); symbol = the first of names
           code.declarationsAt(file) holds, else the first code.anchorsAt(file) holds, else the first
           of names (the rendered one); inDeclared = code.declarationsAt(file) holds one of names;
           realized = inDeclared at tier declared, and inDeclared or code.anchorsAt(file) holds one
@@ -1349,9 +1352,10 @@ methods:
           names a sourceFile, the component and method it belongs to under that file's canonical
           key, keyed two ways: by the body identity its anchor names (each name
           naming_rule_config.methodCodeNames(implMethod.name, implMethod.symbol, the file's language
-          from the code model) accepts, qualified as <exportedVia>.<symbol> when it is reached
-          through a handle), and by each such bare symbol — the converse direction's whole subject,
-          read off the same descent so a component and its colocated neighbour come from one walk.
+          from the code model, the stored names and declared symbols of the contract's other
+          methods) accepts, qualified as <exportedVia>.<symbol> when it is reached through a
+          handle), and by each such bare symbol — the converse direction's whole subject, read off
+          the same descent so a component and its colocated neighbour come from one walk.
           sharedBodies = the body identities (file and anchor) every modelled method of a component
           that is NOT a Portal is anchored to. reach = the private unownedReach(ctx), which reads
           UNOWNED code as part of whoever calls it: given resolved calls and the file they were
@@ -1425,11 +1429,12 @@ methods:
       - stepNumber: 6
         description: >-
           fnSymbol = the first of naming_rule_config.methodCodeNames(implMethod.name,
-          implMethod.symbol, facts.language) the file holds a body under (facts.functionBodies),
-          else the first of them (the rendered one); colocated = modelledAt at that file; sites =
-          the private closedCallSites(code, file, fnSymbol, exportedVia): the ONE body the anchor
-          means (facts.bodySitesOf with the anchor's exportedVia as container — same-named functions
-          in one file are judged apart where the code settles which body a name means, and read as
+          implMethod.symbol, facts.language, the stored names and declared symbols of the contract's
+          other methods) the file holds a body under (facts.functionBodies), else the first of them
+          (the rendered one); colocated = modelledAt at that file; sites = the private
+          closedCallSites(code, file, fnSymbol, exportedVia): the ONE body the anchor means
+          (facts.bodySitesOf with the anchor's exportedVia as container — same-named functions in
+          one file are judged apart where the code settles which body a name means, and read as
           their union where it does not), closed transitively over the named helpers it calls, each
           hop read as the body its call reaches (bodySitesOf with the site's receiver), each site
           carrying the file its names resolve in. The forward direction closes over EVERYTHING the
@@ -1490,11 +1495,12 @@ methods:
           ctx.interfacesByComponent.get(claim.component): accepted = the names the target method may
           carry in each target-side implementation's file
           (naming_rule_config.methodCodeNames(claim.method, the symbol that implementation declares
-          for it, that file's language from the code model)), files = each such implementation's
-          method sourcePath, else its own, and bodies = each such file paired with the anchor its
-          method names there (the one of those names the file holds a body under, else the rendered
-          one, qualified as <exportedVia>.<symbol> when it is reached through a handle) — the ONE
-          body that realizes the target in each file
+          for it, that file's language from the code model, the stored names and declared symbols of
+          that contract's other methods)), files = each such implementation's method sourcePath,
+          else its own, and bodies = each such file paired with the anchor its method names there
+          (the one of those names the file holds a body under, else the rendered one, qualified as
+          <exportedVia>.<symbol> when it is reached through a handle) — the ONE body that realizes
+          the target in each file
         type: local
       - stepNumber: 11
         description: >-
@@ -1863,9 +1869,10 @@ methods:
         description: >-
           Build, per source file, the set of names the components realized by that file legitimately
           answer to: every method its contracts declare, under every name
-          naming_rule_config.methodCodeNames accepts for it in that file's language. A file may
-          realize several components — wairon's own MCP server realizes eleven — so the sets union
-          rather than compete
+          naming_rule_config.methodCodeNames accepts for it in that file's language, the contract's
+          other methods' stored names and symbols as siblingNames. A file may realize several
+          components — wairon's own MCP server realizes eleven — so the sets union rather than
+          compete
         type: local
       - stepNumber: 2
         description: >-
@@ -2141,20 +2148,21 @@ methods:
           For each implementation method whose conformance dial is not off (its own, else its
           implementation's, else the component's default), ask the analyzer for the parameter lists
           of every function realizing it in its own file, under each name it may carry there
-          (naming_rule_config.methodCodeNames, in the file's language from the code model). A file
-          may hold two bodies under one name — a class member and the module-level facade that
-          forwards to it — and which one the contract means is not something this reader can decide,
-          so every candidate is kept. An abstraction's method is read from its declaration, never
-          from a body: its candidates are the signatures of the method-style member its declaration
-          states (type_shape_fact.signatures, one candidate per overload, read from the DECLARING
-          shape its file declares under the member's symbol — an interface, a trait, a Protocol or
-          an abstract class, whatever constructor, helpers or default bodies the class also holds,
-          and never a concrete class (type_shape_fact.declaration) — the members of a shape it
-          extends or intersects included, the shape named as the component's code name when the file
-          declares several that hold it), their parameters as parameter_fact reads them, their
-          return annotation and completesLater standing where functionReturns and asyncFunctions
-          stand for a body, so every comparison below reads a declaration exactly as it reads a
-          body, with the same codes, and an implementer stays compared with its own contract, which
+          (naming_rule_config.methodCodeNames, in the file's language from the code model, the
+          contract's other methods' stored names and symbols as siblingNames). A file may hold two
+          bodies under one name — a class member and the module-level facade that forwards to it —
+          and which one the contract means is not something this reader can decide, so every
+          candidate is kept. An abstraction's method is read from its declaration, never from a
+          body: its candidates are the signatures of the method-style member its declaration states
+          (type_shape_fact.signatures, one candidate per overload, read from the DECLARING shape its
+          file declares under the member's symbol — an interface, a trait, a Protocol or an abstract
+          class, whatever constructor, helpers or default bodies the class also holds, and never a
+          concrete class (type_shape_fact.declaration) — the members of a shape it extends or
+          intersects included, the shape named as the component's code name when the file declares
+          several that hold it), their parameters as parameter_fact reads them, their return
+          annotation and completesLater standing where functionReturns and asyncFunctions stand for
+          a body, so every comparison below reads a declaration exactly as it reads a body, with the
+          same codes, and an implementer stays compared with its own contract, which
           implements-contracts holds to the abstraction's: abstraction code, its contract, the
           implementer's contract and the implementer's code close the loop. Where the grade cannot
           read member signatures, nothing is compared and nothing guessed. Once every method has
@@ -2551,10 +2559,11 @@ methods:
         label: gather
         description: >-
           For each implementation method with a contract method, find the bodies realizing it in its
-          own file under each name it may carry there (naming_rule_config.methodCodeNames), as
-          param-conformance does; for an abstraction's method, the signatures its declaring shape
-          states for the member (type_shape_fact.signatures, one per overload), which is what its
-          declaration says about completing later
+          own file under each name it may carry there (naming_rule_config.methodCodeNames, the
+          contract's other methods' stored names and symbols as siblingNames), as param-conformance
+          does; for an abstraction's method, the signatures its declaring shape states for the
+          member (type_shape_fact.signatures, one per overload), which is what its declaration says
+          about completing later
         type: local
       - stepNumber: 2
         description: Decide whether a body is there to read, and whether the method is to be judged at all
@@ -2702,10 +2711,11 @@ methods:
         description: >-
           Find the call sites call-conformance matched to the claim — those that land on the
           target's code, by the same resolution and under the same names
-          (naming_rule_config.methodCodeNames of the target method in its file's language) — and
-          keep only those written directly in the method's own function in its own file, found under
-          the method's own code names (methodCodeNames in that file's language), read where the
-          file's reading records manner
+          (naming_rule_config.methodCodeNames of the target method in its file's language, its
+          contract's other methods' stored names and symbols as siblingNames) — and keep only those
+          written directly in the method's own function in its own file, found under the method's
+          own code names (methodCodeNames in that file's language, likewise with its own contract's
+          other methods), read where the file's reading records manner
         type: local
       - stepNumber: 4
         description: Is the claim's stated manner unjudgeable here?
@@ -2741,10 +2751,11 @@ methods:
       - stepNumber: 9
         description: >-
           For a claim not marked detach whose target method's realizing function (found under its
-          code names, methodCodeNames) completes later (source_file_facts.asyncFunctions at the
-          target's file), when no remaining site records awaited: report CALL_NOT_AWAITED (a call
-          step exists only in a written narrative, which is the whole flow); the finding names the
-          step, the target, the function and the line
+          code names, methodCodeNames, its contract's other methods' stored names and symbols as
+          siblingNames) completes later (source_file_facts.asyncFunctions at the target's file),
+          when no remaining site records awaited: report CALL_NOT_AWAITED (a call step exists only
+          in a written narrative, which is the whole flow); the finding names the step, the target,
+          the function and the line
         type: local
       - stepNumber: 10
         description: >-
@@ -2783,13 +2794,14 @@ methods:
           whose implementation method names this file (its own sourcePath, else the
           implementation's), read through facts.functionStatements and facts.functionComplexity
           under the method's anchor (the first of naming_rule_config.methodCodeNames(method.name,
-          method.symbol, facts.language) the file holds a body under, else the rendered one). A
-          method with no body in the file (a re-export, a forward by identity) reads as zero; a
-          module all of whose methods read zero is no guest. An anchor the facts cannot tie to one
-          module's code is unsettled: one that methods of more than one module name (a collapse by
-          identity, the same function realizing both), or one the file declares more than one body
-          under (facts.functionBodies: a module forwarder and the class member it forwards to share
-          a name, and the counts keep the larger body)
+          method.symbol, facts.language, the stored names and declared symbols of the contract's
+          other methods) the file holds a body under, else the rendered one). A method with no body
+          in the file (a re-export, a forward by identity) reads as zero; a module all of whose
+          methods read zero is no guest. An anchor the facts cannot tie to one module's code is
+          unsettled: one that methods of more than one module name (a collapse by identity, the same
+          function realizing both), or one the file declares more than one body under
+          (facts.functionBodies: a module forwarder and the class member it forwards to share a
+          name, and the counts keep the larger body)
         type: local
       - stepNumber: 4
         description: >-
@@ -2835,4 +2847,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-13T00:18:52.761Z'
+updatedAt: '2026-12-13T02:18:39.617Z'

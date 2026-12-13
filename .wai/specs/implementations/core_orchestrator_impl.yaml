@@ -1125,9 +1125,14 @@ methods:
           language and an alternative)
       - stepNumber: 6
         description: >-
-          Load every interface spec: the project's own contract method names the casing is judged
-          by, the component's own contracts and the names they already declare; collect the
-          contracts that move: every interface of this component that declares methodName
+          Load every interface spec: the project's own contract method names the casing is judged by
+          (the voters naming_rule_config.methodCasingFor is given: drafts included, minus the
+          methods an `alias::name` extension-point entry of `implements` declares, minus externals'
+          pinned contracts and member projects' contracts, and minus the method being renamed — on
+          the component and on each implementer the rename moves it on — unless the project's other
+          methods hold no multi-word name, when newName decides), the component's own contracts and
+          the names they already declare; collect the contracts that move: every interface of this
+          component that declares methodName
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
@@ -1135,22 +1140,21 @@ methods:
         label: casing
         description: >-
           Guard: the new name must be in the project's method casing:
-          naming_rule_config.methodCasingFor over the project's OWN contract method names, read from
-          the interfaces just loaded (the configured methods casing when set, else the casing most
-          of them already use; drafts vote, and neither a method a contract takes from another
-          project's extension point nor an external's pinned contract does; the target language
+          naming_rule_config.methodCasingFor over the voters just gathered (the configured methods
+          casing when set, else the casing most of them already use; the renamed method never votes
+          for its own new name, so one rename never flips a project's casing; the target language
           plays no part), the casing the naming-conventions rule and the define tools judge by, so
           define and rename accept the same names (snake_case in a project whose contracts are
-          snake_case, camelCase in one whose contracts are camelCase). A contract of the component
-          that implements another project's extension point (an `alias::name` entry of `implements`)
-          takes its method names from the producer, so for such a component any identifier the
-          language allows is accepted — IMPLEMENTS_MISMATCH judges the name against the producer's,
-          and the casing rule exempts it. The exemption is for `alias::name` entries only: a local
-          abstraction's methods are this project's own and follow the casing
+          snake_case, camelCase in one whose contracts are camelCase). The exemption is per method:
+          when methodName is one of the methods an `alias::name` entry of `implements` on the
+          component's contract declares, that method takes its name from the producer, so any
+          identifier the language allows is accepted — IMPLEMENTS_MISMATCH judges the name against
+          the producer's, and the casing rule exempts it; the contract's other methods, and a local
+          abstraction's methods, are this project's own and follow the casing
         type: branch
         condition: >-
-          no contract of the component implements an `alias::name` entry, and newName is not in that
-          casing
+          methodName is not a method an `alias::name` entry of the component's `implements`
+          declares, and newName is not in that casing
         onFalseStep: 9
       - stepNumber: 8
         label: invalid-casing
@@ -3118,10 +3122,10 @@ methods:
           (the component's and each implementer's that follows), the realizing function each
           implementation of its contract names (the method's sourcePath, else the implementation's,
           under the names the code may carry: naming_rule_config.methodCodeNames(the method's name,
-          its symbol, that file's language by its extension), joined with " or " when there are
-          two), an abstraction's declaration included, as <file>: <names>. The code keeps the old
-          name until edited, and the next validate reports PARAM_NAME_MISMATCH there; nothing reads
-          or writes the code
+          its symbol, that file's language by its extension, the stored names and declared symbols
+          of the contract's other methods), joined with " or " when there are two), an abstraction's
+          declaration included, as <file>: <names>. The code keeps the old name until edited, and
+          the next validate reports PARAM_NAME_MISMATCH there; nothing reads or writes the code
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -4422,7 +4426,11 @@ methods:
       - stepNumber: 2
         description: >-
           Read every contract, before the first write; the project's own contract method names
-          decide its method casing
+          decide its method casing — the same voters every caller of
+          naming_rule_config.methodCasingFor gives it: drafts included, minus the methods an
+          `alias::name` extension-point entry of `implements` declares and minus externals' pinned
+          contracts and member projects' contracts (a derivation writes no method name, so none is
+          left out as being written)
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
@@ -4659,4 +4667,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T00:10:37.007Z'
+updatedAt: '2026-12-13T02:13:43.779Z'

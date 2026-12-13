@@ -933,8 +933,9 @@ methods:
           component.defaultConformanceTier() (declared when the component does not resolve); file =
           implMethod.sourceFile(impl.sourcePath); symbol = the first of
           naming_rule_config.methodCodeNames(the contract method's name, implMethod.symbol, the
-          file's language from the code model) the file holds a body under, else the first of them
-          (the rendered one); limit =
+          file's language from the code model, the stored names and declared symbols of the
+          contract's other methods) the file holds a body under, else the first of them (the
+          rendered one); limit =
           ctx.complexityConfigFor(component?.subsystem)?.maxUnnarratedComplexity, else the private
           DEFAULT_MAX_UNNARRATED_COMPLEXITY (8)
         type: local
@@ -1014,4 +1015,4 @@ methods:
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-13T00:02:14.421Z'
+updatedAt: '2026-12-13T02:13:41.449Z'

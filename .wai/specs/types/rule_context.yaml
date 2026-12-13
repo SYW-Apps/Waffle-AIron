@@ -682,13 +682,10 @@ methods:
     returns: string
     description: >-
       The method casing of the project that owns the spec: naming_rule_config.methodCasingFor over
-      that project's OWN contract method names, under that project's naming config (its configured
-      `methods` casing when set, else the casing most of its own multi-word contract method names
-      use). Only the project's own contract methods vote, drafts included: never a method a contract
-      takes from another project's extension point (an `alias::name` entry of `implements`), never
-      an external's pinned contracts, never a contained member project's contracts. Read once per
-      project per run and kept. The target language plays no part
+      the project's voters, under that project's naming config (its configured `methods` casing when
+      set, else the casing most of the voters' multi-word names use). Read once per project per run
+      and kept. The target language plays no part
     sourcePath: src/core/rules/method-casing.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-12T23:57:00.824Z'
+updatedAt: '2026-12-13T02:18:26.831Z'

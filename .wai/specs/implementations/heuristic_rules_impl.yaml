@@ -279,10 +279,9 @@ methods:
       - stepNumber: 15
         description: >-
           Check m.name against ctx.methodCasingOf(intf.id) — the owning project's method casing
-          (naming_rule_config.methodCasingFor over its own contract method names; the target
-          language plays no part) (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against
-          intf.id, draft context isDraft), unless the method is exempt as an implemented
-          extension-point method.
+          (naming_rule_config.methodCasingFor over the project's voters; the target language plays
+          no part) (NAMING_CONVENTION_VIOLATION or INVALID_NAMING_PATTERN, against intf.id, draft
+          context isDraft), unless the method is exempt as an implemented extension-point method.
         type: local
       - stepNumber: 16
         label: paramCheck
@@ -1212,4 +1211,4 @@ methods:
     exportedVia: removableForwarderRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-12T23:42:51.729Z'
+updatedAt: '2026-12-13T02:18:37.891Z'
