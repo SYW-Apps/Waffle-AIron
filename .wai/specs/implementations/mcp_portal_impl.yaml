@@ -525,6 +525,16 @@ methods:
         targetComponent: mcp_orchestrator
         targetMethod: lock
     symbol: sdd_lock
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch to the origin diff workflow; answer its report as text and structured content, a
+          refusal as an error
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: diffOrigin
+    symbol: sdd_origin_diff
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T17:01:20.637Z'
+updatedAt: '2026-12-13T22:19:58.492Z'

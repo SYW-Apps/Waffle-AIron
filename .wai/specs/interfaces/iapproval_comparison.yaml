@@ -146,6 +146,40 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: designDigests
+    description: >-
+      The project's own spec files as they stand, each by its approval key with its kind, its id and
+      its design digest: the keys and digests captureApprovedSpecs would record, read without
+      capturing anything (no view kept, none pruned). A clone records them on both sides of the
+      copy, and the origin diff compares with them.
+    signature: 'designDigests(root?: string): map<string, spec_digest>'
+    returns: map<string, spec_digest>
+    params:
+      - name: root
+        type: string
+        description: The project root to read; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+  - name: designViews
+    description: >-
+      The design view of each named spec as it stands, by approval key, in the kept form the field
+      diff compares: the view a digest is computed from. A key the project does not hold, or whose
+      file does not parse, is absent.
+    signature: 'designViews(keys: list<string>, root?: string): map<string, any>'
+    returns: map<string, any>
+    params:
+      - name: keys
+        type: list<string>
+        description: The approval keys to read
+      - name: root
+        type: string
+        description: The project root to read; the bound project when omitted
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-09-20T15:19:05.602Z'
-updatedAt: '2026-12-09T06:35:23.915Z'
+updatedAt: '2026-12-13T22:17:41.188Z'

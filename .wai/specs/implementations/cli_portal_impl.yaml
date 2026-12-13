@@ -804,6 +804,15 @@ methods:
         targetComponent: cli_runner
         targetMethod: runClone
     symbol: clone <destination>
+  - name: diffOrigin
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon origin diff` with its parsed flags to cli_runner.runOriginDiff.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runOriginDiff
+    symbol: origin diff
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-13T14:59:38.595Z'
+updatedAt: '2026-12-13T22:19:43.577Z'

@@ -165,6 +165,15 @@ methods:
         type: call
         targetComponent: review_orchestrator
         targetMethod: allowCensus
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Re-export the origin comparison: this Portal method and the comparison's function are the
+          same function, so the call resolves by identity
+        type: call
+        targetComponent: origin_comparison
+        targetMethod: diff
 status: complete
 createdAt: '2026-09-25T17:32:26.946Z'
-updatedAt: '2026-12-11T09:01:45.665Z'
+updatedAt: '2026-12-13T22:19:05.540Z'

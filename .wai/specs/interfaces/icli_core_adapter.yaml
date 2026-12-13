@@ -805,6 +805,22 @@ methods:
       Clone the local project's design into a new project in another folder, or under dryRun answer
       the plan alone. Forwarded to the core portal.
     signatureFrom: spec_maintenance_portal.cloneProject
+  - name: diffOrigin
+    description: 'Forward to approval_portal.diffOrigin: the bound clone''s origin diff.'
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: The source project's root folder to read instead of the one the origin record names
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T00:17:10.482Z'
+updatedAt: '2026-12-13T22:19:12.369Z'

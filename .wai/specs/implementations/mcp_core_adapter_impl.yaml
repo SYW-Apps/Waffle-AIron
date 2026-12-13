@@ -372,7 +372,14 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: allowCensus
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Forward 1:1 to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffOrigin
 conformance: anchored
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-11T09:01:48.845Z'
+updatedAt: '2026-12-13T22:19:16.596Z'

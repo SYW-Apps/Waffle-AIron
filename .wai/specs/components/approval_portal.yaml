@@ -15,6 +15,7 @@ dependsOn:
   - local_approver
   - state_hash
   - review_orchestrator
+  - origin_comparison
 transport: InProcess
 invokedBy:
   kind: entry
@@ -24,4 +25,4 @@ invokedBy:
     verdict) in their own process
 status: complete
 createdAt: '2026-09-25T17:32:17.292Z'
-updatedAt: '2026-11-07T02:38:11.805Z'
+updatedAt: '2026-12-13T22:19:03.243Z'

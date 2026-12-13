@@ -384,6 +384,44 @@ methods:
         description: Answer with the field changes by spec key
         type: return
         outcome: the field changes
+  - name: designDigests
+    narrative:
+      - stepNumber: 1
+        description: >-
+          With the root bound for the read (the bound project's own binding restored after), read
+          the bytes of every spec file of its tree through the spec loader; the project's own files
+          are kept (its parts' included, a member project's never), each with its approval key and
+          kind, as captureApprovedSpecs keeps them
+        type: call
+        targetComponent: spec_loader
+        targetMethod: snapshot
+      - stepNumber: 2
+        description: >-
+          For each file, parse its id (the L0's name for the system) and digest its design view as
+          captureApprovedSpecs does
+        type: local
+      - stepNumber: 3
+        description: The digests by approval key
+        type: return
+        outcome: digests
+  - name: designViews
+    narrative:
+      - stepNumber: 1
+        description: >-
+          With the root bound for the read, read the bytes of every spec file of its tree and keep
+          the project's own, as designDigests does
+        type: call
+        targetComponent: spec_loader
+        targetMethod: snapshot
+      - stepNumber: 2
+        description: >-
+          For each named key the project holds, parse its file and project it to its design view in
+          kept form; a file that does not parse is left out
+        type: local
+      - stepNumber: 3
+        description: The views by approval key
+        type: return
+        outcome: views
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -400,4 +438,4 @@ lint:
           bounds it.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-11T12:03:05.229Z'
+updatedAt: '2026-12-13T22:17:59.845Z'

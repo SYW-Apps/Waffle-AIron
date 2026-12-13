@@ -1,0 +1,36 @@
+id: iorigin_comparison
+name: Origin Comparison Interface
+description: 'The origin diff of the bound project, a clone: a read that writes nothing.'
+component: origin_comparison
+methods:
+  - name: diff
+    description: >-
+      How the bound clone and its source moved since the clone, spec by spec: diverged here, moved
+      at the source (changed or removed), both, added on either side, removed here, dropped by the
+      depth, with the implementations listed for review, and with fields the field view of each
+      moved spec both sides hold. The source is read from the folder the origin record names,
+      resolved against the clone's root, or from the caller's override; when no folder is there, it
+      holds no project, or its project's id is not the one clonedFrom names, the answer says why and
+      lists only what moved in the clone. Refuses a project without clonedFrom (not a clone) and a
+      clone without an origin record (made before clones recorded their origin), naming each. Writes
+      nothing in the clone or the source; reading the source, as every command does, may fill the
+      shared git cache.
+    signature: 'diff(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: >-
+          The source project's root folder, absolute or relative to the clone's root, read instead
+          of the one the record names (the source was moved, or is checked out elsewhere)
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
+status: complete
+createdAt: '2026-12-13T22:18:09.934Z'
+updatedAt: '2026-12-13T22:18:10.453Z'

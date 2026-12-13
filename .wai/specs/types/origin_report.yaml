@@ -1,0 +1,43 @@
+kind: value-object
+id: origin_report
+name: OriginReport
+description: >-
+  The origin diff of a clone as a caller is answered with: where it came from, the source folder
+  that was read or why it could not be, the diff, the implementations still listed for review, and,
+  when asked, the field view.
+fields:
+  - name: clonedFrom
+    type: cloned_from
+    description: The project.yaml's clonedFrom
+    optional: false
+  - name: source
+    type: string
+    description: The source root folder the diff looked for, absolute
+    optional: false
+  - name: sourceUnreached
+    type: string?
+    description: >-
+      Why the source was not read (no folder there, no project, another project's id), so only the
+      clone's side is answered; none when it was read
+    optional: false
+  - name: diff
+    type: origin_diff
+    description: The spec lists
+    optional: false
+  - name: toReview
+    type: map<string, list<string>>
+    description: >-
+      The implementations the clone listed for review, with the libraries each reaches, carried from
+      the record
+    optional: false
+  - name: fields
+    type: map<string, list<spec_change>>?
+    description: >-
+      Asked for only: for each spec in divergedHere, movedAtSource or both that both sides hold now,
+      the field changes from the source's design view to the clone's, by approval key; a spec
+      without changes is absent
+    optional: false
+methods: []
+sourcePath: src/models/clone-origin.ts
+createdAt: '2026-12-13T22:17:04.642Z'
+updatedAt: '2026-12-13T22:17:04.771Z'
