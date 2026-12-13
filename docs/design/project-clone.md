@@ -8,9 +8,11 @@ A team builds the same system in more than one stack, or moves it to a new one: 
 Framework today, Rust later. The design above the code is meant to carry over. The contracts (L3),
 the types, and the orchestration (an Orchestrator's L4 and its L5 steps) do not depend on the stack.
 What does depend on it sits behind a contract: a Store realized on Entity Framework, a Portal bound
-to ASP.NET. The contract is the swap point. A clone should keep everything above it and leave the
-stack-bound realizations behind, so the new project starts with its design and a list of what to
-realize again.
+to ASP.NET. The contract is the swap point. A clone keeps the whole design, the realizations behind the
+contract included, and lists the implementations that reach a library of the old stack, so the new
+project starts with its design and a list of what to review when it is realized again. (A first
+proposal dropped those realizations; measured on three trees it dropped mostly portable design, see
+"Implementations bound to a stack".)
 
 ## What exists today
 
@@ -78,8 +80,9 @@ digests:
   applied.
 - `source`: the digest of the source spec at the cloned `stateId`.
 
-It also lists the specs the clone dropped, each with its reason: depth, or stack-bound (with the
-library it reaches). A method whose code name is a reserved word in the new language is reported,
+It also lists the specs the clone dropped, each with its reason (depth), and the implementations
+it kept for review, each with the libraries it reaches, so both stay visible after the findings are
+fixed. A method whose code name is a reserved word in the new language is reported,
 not dropped.
 
 The origin diff answers per spec:
@@ -90,8 +93,8 @@ The origin diff answers per spec:
   the diff says so and lists only what moved in the clone.
 - **Both:** the spec changed on both sides since the clone. These are the specs to reconcile by
   hand.
-- **Dropped:** carried from `origin.json`, so the realization work stays visible after the
-  findings are fixed.
+- **Dropped and to review:** carried from `origin.json`, so the realization work stays visible
+  after the findings are fixed.
 
 A field-level view uses the same field diff the review cockpit uses, when both sides are readable.
 The diff never writes anything. Merging a change from the source is the author's work, done
