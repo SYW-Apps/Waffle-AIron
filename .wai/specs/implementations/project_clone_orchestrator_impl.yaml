@@ -311,7 +311,8 @@ methods:
         description: >-
           Read the source's implementations and keep the ids the project owns (its parts' included),
           leaving out those qualified into a member or an external, each with the catalogue entry
-          ids its reaches name, the version left off
+          ids its reaches name, read by external_reach.read so the version is left off as every
+          other reader of a reach leaves it
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -473,12 +474,12 @@ lint:
       while:
         steps: 26
       reason: >-
-        prepare gathers the inputs of one pure plan, one read per step (configuration, L0,
+        prepare gathers the inputs of one pure plan and hands them to derive in one call (step 25):
+        its steps are those reads with the refusals and loops that guard them (configuration, L0,
         destination, real paths, roots, parts, authored roots, L1s, profiles, implementations,
-        catalogue, state digest) and hands them to derive in one call; splitting the reads into a
-        second method would only move the list, not shorten it
+        catalogue, state digest); a second method would only move part of the list, not shorten it
       evidence:
         - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-13T18:13:37.621Z'
+updatedAt: '2026-12-13T18:17:19.049Z'

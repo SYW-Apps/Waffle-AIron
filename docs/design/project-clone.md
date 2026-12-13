@@ -273,7 +273,7 @@ recorded here.
 
 1. ~~A stack-bound L4 is derived from `reaches` and dropped at a `portable` depth.~~ **Changed
    2026-12-13:** measured on three trees (see "Measured: dropping stack-bound L4s"), the rule made
-   12 drops and 9 were wrong. A clone keeps every L4 and lists the ones that reach a library for
+   15 drops and 12 were wrong. A clone keeps every L4 and lists the ones that reach a library for
    review. There is no `portable` depth.
 2. ~~A language change recases methods through the rename machinery.~~ **Changed 2026-12-13:**
    measured on the sibling trees, the Rust projects store about 1,750 snake_case method names, so
