@@ -1435,12 +1435,19 @@ function testsSearchedFor(searches: TestSearch[], options: { rules?: RulesConfig
  * its contract (or type), each realization read on its own — for a contract,
  * one set per implementation realizing it, intersected under the shared key;
  * for an implementation, its own rows over its contract's methods; for a type,
- * its own methods. Read from the latest of the given specs that holds
- * methods, which is what the write holds.
+ * its own methods. The contract is read from the latest of the given specs
+ * that holds methods (what the write holds); an implementation's or a type's
+ * rows are the latest spec's followed by the stored one's, the first row per
+ * name winning — so a merged row wins, and a row the write removed or moved
+ * is still placed in the file the stored spec named.
  */
 function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[], specs: (Spec | null)[]): Map<string, Set<string>> {
   type Named = { name: string; symbol?: string; sourcePath?: string };
-  const latest = [...specs].reverse().find((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as { methods: Named[]; contract?: string; sourcePath?: string } | undefined;
+  type Held = { methods: Named[]; contract?: string; sourcePath?: string };
+  const holding = specs.filter((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as unknown as Held[];
+  const latest = holding[holding.length - 1];
+  const stored = holding[0];
+  const rows: Named[] = latest ? [...latest.methods, ...(stored?.methods ?? [])] : [];
   let contract: Named[] | undefined;
   let realizations: { methods: Named[]; sourcePath?: string }[] = [];
   if (kind === 'interface') {
@@ -1449,10 +1456,10 @@ function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[],
   } else if (kind === 'implementation') {
     const contractId = latest?.contract;
     contract = contractId ? (loadSpec('interface', contractId) as { methods?: Named[] } | null)?.methods : undefined;
-    realizations = latest ? [latest] : [];
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
   } else if (kind === 'type') {
     contract = latest?.methods;
-    realizations = latest ? [latest] : [];
+    realizations = latest ? [{ methods: rows, sourcePath: latest.sourcePath }] : [];
   }
   const out = new Map<string, Set<string>>();
   if (!contract) return out;
@@ -1828,7 +1835,8 @@ export function updateSpecGated(
   if (changed.length > 0 && testRoots.length > 0) {
     // Steps 21-22: search them by the code name and the file realizing each.
     const written: Record<string, any>[] = Array.isArray(delta?.methods) ? delta.methods : [];
-    // The siblings are read from the merged spec (stored + delta), the stored one placing a method the delta removed.
+    // The siblings are read from the merged spec (stored + delta): its rows first, then the stored
+    // ones, so a row the delta removed or moved is still placed in the file the stored spec named.
     report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored, merged as Spec | null], bound, written);
   }
 

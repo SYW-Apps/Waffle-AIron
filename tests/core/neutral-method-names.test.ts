@@ -22,7 +22,7 @@ import {
 } from '../../src/models/index.js';
 import { methodCasingOf } from '../../src/core/rules/method-casing.js';
 import { contractMethodsByCodeName } from '../../src/core/rules/read-model.js';
-import { writeSpec, deleteSpec } from '../../src/core/authoring.js';
+import { writeSpec, deleteSpec, updateSpecGated } from '../../src/core/authoring.js';
 import * as sourceAnalysis from '../../src/core/source-analysis.js';
 import type { RuleContext } from '../../src/core/rules/types.js';
 
@@ -599,5 +599,27 @@ describe('siblings clash only within one file, and a stored name stays unless it
     const rows = [{ name: 'lock', symbol: 'lock' }, { name: 'hostLock', symbol: 'lock' }];
     expect(names('hostLock', 'lock', ['lock', 'hostLock'], rows)).toEqual(['lock']);
     expect(names('lock', 'lock', ['lock', 'hostLock'], rows)).toEqual(['lock']);
+  });
+});
+
+describe('an update\'s test search reads a removed row\'s siblings from the file the stored spec named', () => {
+  it('deleting the addParcel row of src/legacy.rs, beside add_parcel there, does not report the tests calling add_parcel', () => {
+    const root = parcels({ language: 'rust', methods: ['addParcel', 'add_parcel'], testRoots: ['tests'] });
+    writeYamlFile(path.join(root, '.wai', 'specs', 'implementations', 'parcel_store_impl.yaml'), {
+      id: 'parcel_store_impl', name: 'impl', description: 'd', contract: 'iparcel_store', sourcePath: 'src/lib.rs', createdAt: now, updatedAt: now,
+      methods: ['addParcel', 'add_parcel'].map((name) => ({ name, sourcePath: 'src/legacy.rs', narrative: [{ stepNumber: 1, type: 'local', description: 'Keep it.' }] })),
+    });
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'lib.rs'), 'pub mod legacy;\n');
+    fs.writeFileSync(path.join(root, 'src', 'legacy.rs'), 'pub fn add_parcel(parcel: String) {}\n');
+    fs.mkdirSync(path.join(root, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'tests', 'parcels.test.ts'), 'it("adds", () => { add_parcel(); });\n');
+    // Enough other tests that one mention is no indiscriminate match.
+    for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(root, 'tests', `other${i}.test.ts`), 'it("other", () => { route(); });\n');
+    invalidateSpecCache();
+    const report = updateSpecGated('implementation', 'parcel_store_impl', { methods: [{ name: 'addParcel', action: 'delete' }] });
+    expect(report.changes.some((c) => c.path.includes('addParcel'))).toBe(true);
+    // addParcel answers to addParcel alone in src/legacy.rs (add_parcel there is its sibling's): no test names it.
+    expect((report.testsToRevisit ?? []).filter((t) => t.method === 'addParcel')).toEqual([]);
   });
 });

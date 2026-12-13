@@ -1,7 +1,7 @@
 import { defaultConformanceTier, parseTypeExpression, pathKey } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { declaredReading, signatureMethods } from '../read-model.js';
-import { signatureNameAt, siblingsIn } from '../read-model.js';
+import { implementationTargetLanguage, signatureNameAt, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Code↔spec for ASYNC: does the function realizing a contract method complete
@@ -66,7 +66,7 @@ export const asyncConformanceRule: SddRule = {
       if (!facts || facts.status !== 'analyzed' || !(facts.analysisGrade === 'exact' || facts.reads?.includes('returns') || component?.abstract === true)) continue;
       // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language):
       // the first the file records a declaration or a body for, else the rendered one.
-      const symbol = signatureNameAt(code, file, facts, method, component, siblingsIn(ctx, { contract: implementation.contract }, method.name, implementation));
+      const symbol = signatureNameAt(code, file, facts, method, component, siblingsIn(ctx, { contract: implementation.contract }, method.name, implementation), implementationTargetLanguage(ctx, implementation));
       // The bodies, or — for an abstraction, which has none — the signatures its declaration states.
       let bodies: number;
       let asyncBodies: number;

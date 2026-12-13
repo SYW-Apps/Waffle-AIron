@@ -1,7 +1,7 @@
 import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingIndex, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { declaringShapeNames } from '../read-model.js';
-import { codeNamesAt, contractMethodsByCodeName, methodAnchorAt, siblingsIn } from '../read-model.js';
+import { codeNamesAt, contractMethodsByCodeName, implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
 /** The bodies a file holds under a name, each with the class or object literal it is a member of. */
 function ownBodies(facts: SourceFileFacts, name: string): FunctionBodyFact[] {
@@ -340,7 +340,7 @@ export const exportConformanceRule: SddRule = {
         let names = typeMethodsAt.get(at);
         if (!names) typeMethodsAt.set(at, (names = new Set<string>()));
         // Under each of its code names (naming_rule_config.methodCodeNames in that file's language).
-        for (const name of codeNamesAt(code, at, method.name, method.symbol, undefined, typeSiblings.of(method.name))) {
+        for (const name of codeNamesAt(code, at, method.name, method.symbol, ctx.targetLanguageFor(type.subsystem), typeSiblings.of(method.name))) {
           promise(at, name);
           names.add(name);
         }
@@ -631,7 +631,7 @@ export const exportConformanceRule: SddRule = {
           judged = true;
           for (const m of impl.methods) {
             if (m.conformance === 'off') continue;
-            for (const name of codeNamesAt(code, file, m.name, m.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, m.name, impl))) modelled.add(name);
+            for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, m.name, impl))) modelled.add(name);
           }
         }
         for (const name of contractMethodsByCodeName(ctx, component.id).keys()) modelled.add(name);
@@ -763,8 +763,8 @@ export const exportConformanceRule: SddRule = {
           for (const m of impl.methods ?? []) {
             // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
             const siblings = siblingsIn(ctx, { contract: impl.contract }, m.name, impl);
-            const symbol = methodAnchorAt(code, file, m.name, m.symbol, undefined, siblings);
-            if (!m.exportedVia) { for (const name of codeNamesAt(code, file, m.name, m.symbol, undefined, siblings)) modelled.add(name); continue; }
+            const symbol = methodAnchorAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings);
+            if (!m.exportedVia) { for (const name of codeNamesAt(code, file, m.name, m.symbol, implementationTargetLanguage(ctx, impl), siblings)) modelled.add(name); continue; }
             named.add(m.name);
             if (!Object.prototype.hasOwnProperty.call(bodies, symbol)) continue;
             for (const body of bodies[symbol]) if (body.container === m.exportedVia && !body.nested) realize(body.container, id);

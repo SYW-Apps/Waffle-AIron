@@ -6,7 +6,7 @@ import {
 import { closedCallSites, throughText, unownedReach, writeCandidates } from './call-conformance.js';
 import { signatureDrifts } from './param-conformance.js';
 import { RuleContext, SddRule } from '../types.js';
-import { contractMethodsByCodeName, methodAnchorAt, siblingsIn } from '../read-model.js';
+import { contractMethodsByCodeName, implementationTargetLanguage, methodAnchorAt, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Dependency conformance (code↔spec Level 2)
@@ -712,13 +712,13 @@ export const dependencyConformanceRule: SddRule = {
           if (other.componentType === 'Portal') continue;
           for (const impl of realization.implementationsOf(other.id)) {
             for (const method of impl.methods) {
-              if (pathKey(methodSourceFile(method, impl.sourcePath) ?? '') === fromPath) othersAnchors.add(methodAnchorAt(code, fromPath, method.name, method.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, method.name, impl)));
+              if (pathKey(methodSourceFile(method, impl.sourcePath) ?? '') === fromPath) othersAnchors.add(methodAnchorAt(code, fromPath, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl)));
             }
           }
         }
         const bodies = new Map<string, string>();
         for (const { impl, method } of own) {
-          const symbol = methodAnchorAt(code, fromPath, method.name, method.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
+          const symbol = methodAnchorAt(code, fromPath, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
           if (!onlyPortals && othersAnchors.has(symbol)) continue;
           bodies.set(symbol, method.name);
           const stopAt = (site: CallSiteFact): boolean => othersAnchors.has(site.name);
@@ -753,7 +753,7 @@ export const dependencyConformanceRule: SddRule = {
       // No type checker read this file: the Portal's realized methods, closed
       // over their helpers, through a typed collaborator or a proven binding.
       for (const { impl, method } of own) {
-        const sites = closedCallSites(code, fromPath, methodAnchorAt(code, fromPath, method.name, method.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, method.name, impl)), undefined, method.exportedVia) ?? [];
+        const sites = closedCallSites(code, fromPath, methodAnchorAt(code, fromPath, method.name, method.symbol, implementationTargetLanguage(ctx, impl), siblingsIn(ctx, { contract: impl.contract }, method.name, impl)), undefined, method.exportedVia) ?? [];
         for (const site of sites) {
           // Only a call written in the Portal's own file: a body it forwards
           // to by identity is the other component's to answer for.

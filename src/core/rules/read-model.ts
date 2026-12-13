@@ -1080,6 +1080,16 @@ export function codeNamesAt(code: CodeIndex | undefined, file: string | undefine
   return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage), siblings);
 }
 
+/**
+ * The language a file of an implementation is read as when neither the code
+ * model nor the extension names one: the target language of the subsystem its
+ * contract's component sits in — the fallback every code-name lookup passes.
+ */
+export function implementationTargetLanguage(ctx: RuleContext, impl: { contract: string }): string | undefined {
+  const component = ctx.interfaceMap.get(impl.contract)?.component;
+  return ctx.targetLanguageFor(component !== undefined ? ctx.componentMap.get(component)?.subsystem : undefined);
+}
+
 const siblingMemo = new WeakMap<RuleContext, Map<string, SiblingIndex>>();
 
 /**
@@ -1188,8 +1198,9 @@ export function signatureNameAt(
   method: { name: string; symbol?: string },
   component: Pick<ComponentSpec, 'id' | 'abstract'> | undefined,
   siblings?: ReadonlySet<string>,
+  fallbackLanguage?: string,
 ): string {
-  const names = codeNamesAt(code, file, method.name, method.symbol, undefined, siblings);
+  const names = codeNamesAt(code, file, method.name, method.symbol, fallbackLanguage, siblings);
   return names.find((n) => (component?.abstract === true
     ? declaredReading(facts, n, component) !== undefined
     : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];
