@@ -341,7 +341,8 @@ methods:
           their native real paths, whether the destination and its parent folder exist, the time),
           the configuration, the inspection, the roots without a .wai, the parts, those without a
           .wai and their specs folders, the L1s, the profile depths, the implementation ids, their
-          reaches and the catalogue's libraries; whatever the plan cannot take — a missing
+          reaches, the catalogue's libraries and the L0's targetLanguage (read at step 2); whatever
+          the plan cannot take — a blank language or one asked with keepLinkage, a missing
           destination parent or a destination in the source included — raises here, before anything
           is written
         type: call
@@ -397,39 +398,60 @@ methods:
         description: Note it for deletion from the staged copy, its narratives with it
         type: local
       - stepNumber: 7
+        description: Does the plan change the language?
+        type: branch
+        condition: plan.language is set
+        onTrueStep: 8
+        onFalseStep: 10
+      - stepNumber: 8
+        description: Read the staged L0
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadSystemSpec
+      - stepNumber: 9
+        description: >-
+          Write it back with targetLanguage set to plan.language, everything else as it was: briefs,
+          the type mapping, reserved words and the method names code spells now follow the new
+          language
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSystemSpec
+      - stepNumber: 10
         description: Is there nothing else to rewrite?
         type: branch
-        condition: plan.dropLinkage is false and plan.subsystemDepths is empty
-        onTrueStep: 16
-        onFalseStep: 8
-      - stepNumber: 8
+        condition: >-
+          plan.dropLinkage is false, plan.subsystemDepths is empty and
+          plan.subsystemLanguagesCleared is empty
+        onTrueStep: 19
+        onFalseStep: 11
+      - stepNumber: 11
         description: Read the staged subsystems
         type: call
         targetComponent: spec_loader
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 9
+      - stepNumber: 12
         description: Read the staged components
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
-      - stepNumber: 10
+      - stepNumber: 13
         description: Read the staged contracts
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
-      - stepNumber: 11
+      - stepNumber: 14
         description: >-
           Read the staged implementations; the ones noted for deletion are still read here (nothing
-          is deleted before step 16) and skipped below
+          is deleted before step 19) and skipped below
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 12
+      - stepNumber: 15
         description: Read the staged types
         type: call
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           For each spec just read that is keyed as the bound root's own, whose file lies inside the
           staging directory and that is not noted for deletion — a spec whose id is qualified with a
@@ -438,22 +460,22 @@ methods:
         type: loop
         loopKind: forEach
         over: the bound root's own specs of the staged copy
-        endStep: 15
-      - stepNumber: 14
+        endStep: 18
+      - stepNumber: 17
         description: >-
           Compute its clone form: a subsystem plan.subsystemDepths names gets that designDepth (the
-          shallower of its source depth and interfaces); when the plan drops linkage, the spec
-          without its code linkage and its allows' evidence (subsystem_spec, component_spec,
-          interface_spec, implementation_spec or type_spec .withoutLinkage, each reading
-          lint_allow.withoutLinkage), and without every lint allow whose code plan.droppedAllowCodes
-          names; its status kept
+          shallower of its source depth and interfaces); a subsystem plan.subsystemLanguagesCleared
+          names loses its targetLanguage; when the plan drops linkage, the spec without its code
+          linkage and its allows' evidence (subsystem_spec, component_spec, interface_spec,
+          implementation_spec or type_spec .withoutLinkage, each reading lint_allow.withoutLinkage),
+          and without every lint allow whose code plan.droppedAllowCodes names; its status kept
         type: local
-      - stepNumber: 15
+      - stepNumber: 18
         description: >-
           Note its clone form for writing back when it differs; a part's spec lands in its staged
           part folder
         type: local
-      - stepNumber: 16
+      - stepNumber: 19
         label: apply
         description: >-
           Apply every noted delete and write in one in-place rewrite of the staged copy, under one
@@ -462,7 +484,7 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: rewriteInPlace
-      - stepNumber: 17
+      - stepNumber: 20
         label: done
         description: 'Done: the staged copy is the clone'
         type: return
@@ -482,4 +504,4 @@ lint:
         - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-13T18:17:19.049Z'
+updatedAt: '2026-12-13T19:08:52.127Z'

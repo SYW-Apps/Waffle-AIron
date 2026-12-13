@@ -41,7 +41,7 @@ function plan(
     src?: Partial<CloneSource>; cfg?: ProjectConfig; inspection?: ChainedRootsInspection; rootsWithoutTree?: string[];
     parts?: ScannedPart[]; partsWithoutTree?: string[]; subsystems?: SubsystemSpec[]; profileDepths?: Record<string, 'components' | 'interfaces' | 'implementations'>;
     implementationIds?: string[]; partSpecsDirs?: Record<string, string>;
-    implementationReaches?: Record<string, string[]>; libraries?: Set<string>;
+    implementationReaches?: Record<string, string[]>; libraries?: Set<string>; systemLanguage?: string | null;
   } = {},
 ) {
   return derive(
@@ -58,6 +58,7 @@ function plan(
     opts.partSpecsDirs ?? {},
     opts.implementationReaches ?? {},
     opts.libraries ?? new Set<string>(),
+    opts.systemLanguage ?? null,
   );
 }
 
@@ -237,5 +238,14 @@ describe('derive — the implementations to review', () => {
     const opts = { implementationIds: ['a_impl', 'b_impl'], implementationReaches: reaches, libraries };
     expect(plan({ depth: 'interfaces' }, opts).implementationsToReview).toEqual({});
     expect(plan({ keepLinkage: true }, opts).implementationsToReview).toEqual({});
+  });
+});
+
+describe('derive — the language', () => {
+  it('reads a source L0 naming no language, or a blank one, as typescript', () => {
+    for (const systemLanguage of [null, '', '  ']) {
+      expect(plan({ language: 'TypeScript', keepLinkage: true }, { systemLanguage }).language).toBeNull();
+      expect(plan({ language: 'rust' }, { systemLanguage }).language).toBe('rust');
+    }
   });
 });

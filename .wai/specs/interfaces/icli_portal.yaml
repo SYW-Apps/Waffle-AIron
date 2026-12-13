@@ -503,12 +503,13 @@ methods:
       command: wairon approval
   - name: clone
     description: >-
-      `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--keep-linkage]
-      [--report]`: make a new project from this project's design.
+      `wairon clone <destination> --id <id> [--depth interfaces|implementations] [--language
+      <language>] [--keep-linkage] [--report]`: make a new project from this project's design,
+      optionally realized in another language.
     signatureFrom: cli_runner.runClone
     endpoint:
       transport: CLI
       command: wairon clone <destination>
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-12T01:17:16.571Z'
+updatedAt: '2026-12-13T19:05:56.308Z'

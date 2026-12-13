@@ -3,7 +3,7 @@ name: Clone Plan Orchestrator Implementation
 description: >-
   src/core/clone-plan.ts — the clone plan as a pure function over the request, the source facts, the
   source's configuration, its chained-roots inspection, its scanned parts, its L1s, the loaded
-  profiles' depths, its implementations' reaches and its catalogue's libraries.
+  profiles' depths, its implementations' reaches, its catalogue's libraries and its L0 language.
 contract: iclone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 methods:
@@ -27,6 +27,25 @@ methods:
         error: 'invalid-id or id-taken: the clone needs a valid id of its own'
       - stepNumber: 4
         description: >-
+          Is the language asked for one the clone cannot take? Blank once trimmed, or a change of
+          language asked together with keepLinkage. A change: request.language trimmed and
+          case-folded differs from the source's language trimmed and case-folded, an absent
+          systemLanguage read as typescript, the language the validator judges a tree that names
+          none in
+        type: branch
+        condition: >-
+          request.language is given and blank once trimmed, or it changes the language and
+          request.keepLinkage is true
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, naming the language: a blank language names none, and a clone that keeps linkage
+          shares the source's code, none of which is in the new language
+        type: throw
+        error: 'invalid-language or language-with-linkage: the clone cannot take this language'
+      - stepNumber: 6
+        description: >-
           Is the destination somewhere a clone cannot go? Its parent folder must exist — the clone
           only ever creates the destination folder itself — and it must lie outside the source: not
           the source root, not inside the source's folder, not an ancestor of it. Compared exactly
@@ -39,15 +58,15 @@ methods:
         condition: >-
           source.destinationParentExists is false, or source.realDestination equals source.realRoot,
           lies inside it, or contains it
-        onTrueStep: 5
-        onFalseStep: 6
-      - stepNumber: 5
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Refuse, naming the destination and why: a missing parent folder, or the source project's
           own folder (the root, a folder inside it, or an ancestor of it)
         type: throw
         error: 'destination-parent-missing or destination-in-source: the clone cannot be made there'
-      - stepNumber: 6
+      - stepNumber: 8
         description: >-
           Would the export refuse the tree, or leave design out? The clone takes no partial tree:
           there is no allowPartial
@@ -55,21 +74,21 @@ methods:
         condition: >-
           inspection.skipped is not empty, rootsWithoutTree is not empty, or config.paths.specsDir,
           resolved against source.root, lies outside its .wai
-        onTrueStep: 7
-        onFalseStep: 8
-      - stepNumber: 7
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           Refuse, naming each skipped mount and its reason (escapes, missing, cyclic, too-deep),
           each root without a .wai (no-spec-tree), exactly as exportSpecTree would, and a specsDir
           outside .wai (the export packs only .wai)
         type: throw
         error: 'unpackable-tree: the source holds design the export cannot pack'
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
           Resolve the depth (request.depth, else implementations) and the implementations it leaves
           out: every id of implementationIds at interfaces, none at implementations
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           At depth interfaces, compare effective depths, never raw fields; an L1's effective depth
           is its own designDepth, else rules.designDepth, else profileDepths[its profile], else
@@ -83,13 +102,26 @@ methods:
           through its profile keeps components, and none goes deeper than it was or stays deeper
           than interfaces. At depth implementations nothing changes
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         description: >-
           Decide whether code linkage goes: dropped unless request.keepLinkage, since no file it
           names exists in the destination; the debt register is emptied with it, because every
           carried entry was measured against the source's code
         type: local
-      - stepNumber: 11
+      - stepNumber: 13
+        description: >-
+          Resolve the language: when request.language changes it (step 4's comparison),
+          plan.language is request.language trimmed and subsystemLanguagesCleared holds each of
+          subsystems whose targetLanguage override names another language than the new one (trimmed
+          and case-folded), by id, with that language, so the whole clone is realized in the one
+          language asked for; an override that already names the new language stays and is not
+          listed; otherwise no language and none cleared. Method names are not touched: they are
+          neutral, and code spells each in its file's language. A name the new language reserves is
+          not judged here: the clone's validation reports it — RESERVED_IDENTIFIER (an error) for a
+          word the language cannot escape, RESERVED_IDENTIFIER_ESCAPED (a notice) for one its code
+          spells escaped (Rust r#match, C# @class)
+        type: local
+      - stepNumber: 14
         description: >-
           List the kept implementations to review: when the depth keeps implementations and linkage
           is dropped, each of implementationIds whose implementationReaches name an entry of
@@ -101,7 +133,7 @@ methods:
           as they are, their reaches included: the list says where the source's stack may show, and
           rewording is the author's work
         type: local
-      - stepNumber: 12
+      - stepNumber: 15
         description: >-
           Leave every contained project member out of the copy: leftOutRoots is inspection.roots.
           Each member the configuration declares (project_config.declaredMembers) whose contained
@@ -110,14 +142,14 @@ methods:
           as a referenced member. A member nested in a left-out member goes with it and needs no
           relocation of its own
         type: local
-      - stepNumber: 13
+      - stepNumber: 16
         description: >-
           Bring every non-contained part into the copy: for each of parts whose storage is path or
           git, a part copy from the folder the scan read it from to `<alias>`, and its member entry
           relocated to that contained path. Contained parts travel with the export and are left
           alone
         type: local
-      - stepNumber: 14
+      - stepNumber: 17
         description: >-
           Can every part be copied, and is every `<alias>` path free? A path is taken when a root of
           the copy is that path or lies beneath it, compared as the file system compares names (case
@@ -128,9 +160,9 @@ methods:
           absent), its folder holds no .wai (partsWithoutTree), any part's specs folder
           (partSpecsDirs) lies outside its .wai, or its alias names a path a root of the copy
           already takes
-        onTrueStep: 15
-        onFalseStep: 16
-      - stepNumber: 15
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Refuse, naming the part and why: the clone fetches nothing over the network, copies no
           folder without a .wai, carries a part only through its .wai (a part's specs folder outside
@@ -146,7 +178,7 @@ methods:
         error: >-
           part-unavailable, part-without-tree, part-specs-outside or part-path-taken: a part the
           clone cannot bring into its copy
-      - stepNumber: 16
+      - stepNumber: 19
         description: >-
           Collect the remaining relocations, one rule for every relative location the configuration
           resolves against the project root: a sibling project member's relative source
@@ -165,9 +197,9 @@ methods:
           and resolved against the working directory (src/config/defaults.ts:61-71,
           src/core/templates.ts:36-40); targets[].outputDir, the generated outputs, which belong
           inside the clone's own folder and are regenerated there; and paths.specsDir, inside .wai
-          (step 6). Absolute paths, git and hosted sources and module names are left alone
+          (step 8). Absolute paths, git and hosted sources and module names are left alone
         type: local
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
           Can every rewritten location be expressed relative to the destination, as a folder other
           than the destination itself?
@@ -177,9 +209,9 @@ methods:
           (another drive or root), so the rewrite would come out absolute; or it resolves to
           source.destination itself, so the rewrite would come out empty and the clone would name
           itself
-        onTrueStep: 18
-        onFalseStep: 19
-      - stepNumber: 18
+        onTrueStep: 21
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
           Refuse, naming each such location and its field: an absolute member or external source is
           a problem in the clone, and a member, external or catalogue that would point at the clone
@@ -188,21 +220,22 @@ methods:
         error: >-
           relocation-not-relative: a location cannot be expressed relative to the destination, or
           names the destination itself
-      - stepNumber: 19
+      - stepNumber: 22
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
-          stateId: source.stateId, at: source.at }, the designDepth step 9 decided, dropCarriedDebt,
-          and the relocations by field; createsDestination, true when source.destinationExists is
-          false; and droppedAllowCodes, request.codeFindingCodes when linkage is dropped, else empty
+          stateId: source.stateId, at: source.at }, the designDepth step 11 decided,
+          dropCarriedDebt, and the relocations by field; createsDestination, true when
+          source.destinationExists is false; and droppedAllowCodes, request.codeFindingCodes when
+          linkage is dropped, else empty
         type: local
-      - stepNumber: 20
+      - stepNumber: 23
         description: >-
           Return the plan: the configuration write, the depth, the L1 depths (subsystemDepths), the
           roots left out, the parts copied in, the implementations left out, whether linkage is
-          dropped, the allow codes dropped with it, the implementations to review and whether the
-          clone creates the destination folder
+          dropped, the allow codes dropped with it, the language and the L1 overrides it clears, the
+          implementations to review and whether the clone creates the destination folder
         type: return
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-13T18:12:14.047Z'
+updatedAt: '2026-12-13T19:13:25.291Z'
