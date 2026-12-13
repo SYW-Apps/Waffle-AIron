@@ -73,14 +73,15 @@ methods:
       Rule method-realization. Code↔spec Level 1: every L3 contract method must be realized in its
       own source file (the method's sourcePath, else the implementation's) at its conformance tier —
       declared | anchored | off; Portals default to anchored, everything else to declared. The
-      method is looked up under its code name, naming_rule_config.methodCodeName: a per-method
-      `symbol` when set, else the contract name's words joined in the file's language convention
-      (from the code model), so a neutral contract name addParcel is found as add_parcel in a Rust
-      file and AddParcel in a C# one. The anchored default is for a Portal written as a route table;
-      a Portal whose file declares its own class (ingest_portal as IngestPortal) holds its verbs as
-      that class's members, so there a verb found only as a word (a call of it, a route entry still
-      naming it) is unrealized, unless anchored is set on purpose on the method or the
-      implementation. A method realized by a DECLARATION owes a function BODY as well: at exact
+      method is looked up under the names naming_rule_config.methodCodeNames accepts: a per-method
+      `symbol` alone when set, else the contract name's words joined in the file's language
+      convention (from the code model) and the name as the contract writes it, so a neutral contract
+      name addParcel is found as add_parcel in a Rust file and AddParcel in a C# one, and code that
+      keeps the contract's own spelling is found too. The anchored default is for a Portal written
+      as a route table; a Portal whose file declares its own class (ingest_portal as IngestPortal)
+      holds its verbs as that class's members, so there a verb found only as a word (a call of it, a
+      route entry still naming it) is unrealized, unless anchored is set on purpose on the method or
+      the implementation. A method realized by a DECLARATION owes a function BODY as well: at exact
       grade one must be reachable under the symbol, here or through the imports and republications
       this file forwards it by, so a signature, an ambient or interface declaration or a plain value
       binding stops reading as an implementation (METHOD_BODY_NOT_FOUND) — except on an abstraction,
@@ -152,49 +153,50 @@ methods:
       its collaborators through. They assert the same thing, and the step number is no part of the
       claim — this check never reads order, so it is only how a finding points at one. Forward:
       every claim must be realized by a call whose callee RESOLVES TO one of the target method's own
-      source files — the target method's code name (naming_rule_config.methodCodeName: a per-method
-      `symbol` override when set, else the contract name's words joined in that file's language
-      convention), closed transitively over the named helpers the realized function calls, and
-      resolved against every file the call CAN have reached: a `this.<field>.<method>()` receiver
-      followed through the field's DECLARED TYPE, a `new Class(...).<method>()` receiver through the
-      module its CLASS NAME came from, a plain `<name>.<method>()` receiver through the type the
-      file ANNOTATES that name with — a parameter's, or an annotated variable's, which is how a
-      module that wires its collaborators as closures writes every one of its calls — a
-      `fn(...).<method>()` receiver through the type fn RETURNS where the code settles it, and a
-      `this.<method>()` receiver through the class whose own method it sits in, and a receiver CHAIN
-      (`this.<field>.<property>.<method>()`, `<name>.<property>.<method>()`) link by link through
-      each link's declared type — a declared type read through a member-preserving utility (Pick,
-      Omit, Partial, Required, Readonly) and one alias hop; a package specifier naming a package of
-      this repository resolves like a relative one, and an export alias (`export { a as b }`, an
-      adapter object property `{ b: a }`) forwards by identity like a re-export. A matching call
-      whose origin a pure model cannot resolve is reported apart as CALL_ORIGIN_UNRESOLVED, which
-      NAMES the shape it could not follow and asks for nothing — a coverage hole in the reader,
-      reported for the reason CONFORMANCE_DEGRADED is: a silently degraded gate is worse than a
-      degraded one. Where that claim's target has no code yet — no file any of its implementations
-      names exists, the normal state after the first component of a service is implemented from its
-      brief through a port to a collaborator still planned — the call is planned rather than
-      unresolved (CALL_TARGET_PLANNED, a notice, as SOURCE_FILE_PLANNED is), and it is judged like
-      any other claim once the target's realization begins. A claim whose target is another
-      project's component (`alias::name`) is neither: this project's gate does not read that
-      project's code, so it is judged by presence alone — a call the function makes under one of the
-      target's names (an import alias included) is said as the notice CALL_TARGET_UNJUDGED, naming
-      the project, since where it lands is not judged here; a claimed call made under none of those
-      names is CALL_STEP_UNREALIZED. A finding names a landing only from the PROVEN tier so that
-      widening what a call reached can accept a claim but never accuse one, and a target that names
-      no file of its own falls back to name membership. Where a type checker read the file, a claim
-      is also realized by any call or reference in the bodies the function reaches — and in the
-      unowned code they call — that the checker lands on the target: its file under a name it is
-      realized by, a class realizing the port the call was typed by or a module function an object
-      literal typed as that port wires into it (a composition root's `threshold: { isBreach }`, read
-      in a file that imports the run's files though no spec names it), or what the target forwards
-      to by identity — whatever the receiver's spelling (a type-only or `export *` barrel, a port
-      declared in a shared module, a dependency bag typed inline); a claim it does not land keeps
-      the shape tier's answer, since the checker's landing on a declaration says what a receiver is
-      TYPED as, never where the call went instead. N:1 identity — a caller that IS the target — is
-      judged on the body, the same anchor in the same file, never on a shared name: a Portal method
-      forwarding to a same-named Orchestrator method elsewhere must make that call. Converse: a call
-      that resolves to a modelled method of ANOTHER component in the SAME file crosses a component
-      boundary while looking local, so the method must claim it — in a step or in `calls`
+      source files — one of the target method's code names (naming_rule_config.methodCodeNames: a
+      per-method `symbol` override alone when set, else the contract name's words joined in that
+      file's language convention and the name as the contract writes it), closed transitively over
+      the named helpers the realized function calls, and resolved against every file the call CAN
+      have reached: a `this.<field>.<method>()` receiver followed through the field's DECLARED TYPE,
+      a `new Class(...).<method>()` receiver through the module its CLASS NAME came from, a plain
+      `<name>.<method>()` receiver through the type the file ANNOTATES that name with — a
+      parameter's, or an annotated variable's, which is how a module that wires its collaborators as
+      closures writes every one of its calls — a `fn(...).<method>()` receiver through the type fn
+      RETURNS where the code settles it, and a `this.<method>()` receiver through the class whose
+      own method it sits in, and a receiver CHAIN (`this.<field>.<property>.<method>()`,
+      `<name>.<property>.<method>()`) link by link through each link's declared type — a declared
+      type read through a member-preserving utility (Pick, Omit, Partial, Required, Readonly) and
+      one alias hop; a package specifier naming a package of this repository resolves like a
+      relative one, and an export alias (`export { a as b }`, an adapter object property `{ b: a }`)
+      forwards by identity like a re-export. A matching call whose origin a pure model cannot
+      resolve is reported apart as CALL_ORIGIN_UNRESOLVED, which NAMES the shape it could not follow
+      and asks for nothing — a coverage hole in the reader, reported for the reason
+      CONFORMANCE_DEGRADED is: a silently degraded gate is worse than a degraded one. Where that
+      claim's target has no code yet — no file any of its implementations names exists, the normal
+      state after the first component of a service is implemented from its brief through a port to a
+      collaborator still planned — the call is planned rather than unresolved (CALL_TARGET_PLANNED,
+      a notice, as SOURCE_FILE_PLANNED is), and it is judged like any other claim once the target's
+      realization begins. A claim whose target is another project's component (`alias::name`) is
+      neither: this project's gate does not read that project's code, so it is judged by presence
+      alone — a call the function makes under one of the target's names (an import alias included)
+      is said as the notice CALL_TARGET_UNJUDGED, naming the project, since where it lands is not
+      judged here; a claimed call made under none of those names is CALL_STEP_UNREALIZED. A finding
+      names a landing only from the PROVEN tier so that widening what a call reached can accept a
+      claim but never accuse one, and a target that names no file of its own falls back to name
+      membership. Where a type checker read the file, a claim is also realized by any call or
+      reference in the bodies the function reaches — and in the unowned code they call — that the
+      checker lands on the target: its file under a name it is realized by, a class realizing the
+      port the call was typed by or a module function an object literal typed as that port wires
+      into it (a composition root's `threshold: { isBreach }`, read in a file that imports the run's
+      files though no spec names it), or what the target forwards to by identity — whatever the
+      receiver's spelling (a type-only or `export *` barrel, a port declared in a shared module, a
+      dependency bag typed inline); a claim it does not land keeps the shape tier's answer, since
+      the checker's landing on a declaration says what a receiver is TYPED as, never where the call
+      went instead. N:1 identity — a caller that IS the target — is judged on the body, the same
+      anchor in the same file, never on a shared name: a Portal method forwarding to a same-named
+      Orchestrator method elsewhere must make that call. Converse: a call that resolves to a
+      modelled method of ANOTHER component in the SAME file crosses a component boundary while
+      looking local, so the method must claim it — in a step or in `calls`
       (UNDECLARED_COLOCATED_CALL) — judged on the proven tier alone, and a same-file private helper
       is no modelled method and is never reported; a function forwarding by identity to a modelled
       method written in another file IS that method, so what it calls is that method's subject. And
@@ -522,38 +524,38 @@ methods:
       source and any file of the target realizes it — an import of a package's `__init__.py` that no
       component realizes reaching every file in that package's folder — and so does a call one of
       the source's files makes, through a field or a name, of a method the target's contract
-      declares (its code name, naming_rule_config.methodCodeName: the method's symbol when set, else
-      its name's words in snake_case), which is all a collaborator injected through a Protocol
-      writes down; an edge between a component read in one language and one read in the other is not
-      judged. And a declared edge whose target's own code drifted from its contract's signature
-      (RETURN_TYPE_MISMATCH, or a parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM,
-      UNREALIZED_PARAM) is not reported as UNREALIZED_DEPENDENCY: a port typed after the contract no
-      longer matches the class, so the edge only looks stale — the drift's consequence, held under
-      that one finding and judged again once it is fixed. The one reverse import a declared edge
-      justifies is a MOUNT: a Portal or Observer that depends on a component of its own subsystem
-      without calling it — no narrative call or dispatch step, declared call or dispatch-table
-      binding of the Portal names it — whose file imports the Portal's to dispatch inward (a server
-      mounting its Portals). A component the Portal calls is its downstream collaborator, so that
-      component importing the Portal back runs against the declared edge — an import cycle,
-      UNDECLARED_DEPENDENCY on the importer, the finding naming the edge it inverts — and such a
-      reverse import realizes no edge of a Portal that calls. An abstraction's interface file stands
-      for it, and a chain of abstractions is read transitively through ctx.abstractionsOf and
-      ctx.implementersOf: a call or edge through the declared interface type of an abstraction the
-      caller depends on that lands on the class of any transitive implementer, abstract or concrete,
-      is justified by the caller's dependsOn on that abstraction, never UNDECLARED_DEPENDENCY on the
-      implementer, and the caller's import of that interface file, type-only included, realizes its
-      dependsOn on the abstraction. Only a landing made through the interface type is justified: a
-      direct import of an implementer's file, or a direct call on an implementer's class, is judged
-      as any other edge and is not excused by the abstraction, and a direct call on an implementer's
-      class never realizes a dependsOn on the abstraction: only the import of the interface file, or
-      a call made through the interface type that the checker lands in a file of a transitive
-      implementer, does. An implementer's own file is held to no such rule towards its abstractions:
-      a local implements entry is itself the declared relation, so a runtime import, re-export or
-      call from an implementer's file to the file of any abstraction it implements, at any depth of
-      the chain (a plain import beside `implements`, an `extends` of an abstract class declaring the
-      abstraction, a Python base class imported from the abstraction's module), is justified and
-      never UNDECLARED_DEPENDENCY. The reverse is not: an abstraction's file importing an
-      implementer's is judged as any other edge.
+      declares (one of its code names, naming_rule_config.methodCodeNames: the method's symbol alone
+      when set, else its name's words in snake_case and its name as the contract writes it), which
+      is all a collaborator injected through a Protocol writes down; an edge between a component
+      read in one language and one read in the other is not judged. And a declared edge whose
+      target's own code drifted from its contract's signature (RETURN_TYPE_MISMATCH, or a
+      parameter's: PARAM_TYPE_MISMATCH, UNDECLARED_PARAM, UNREALIZED_PARAM) is not reported as
+      UNREALIZED_DEPENDENCY: a port typed after the contract no longer matches the class, so the
+      edge only looks stale — the drift's consequence, held under that one finding and judged again
+      once it is fixed. The one reverse import a declared edge justifies is a MOUNT: a Portal or
+      Observer that depends on a component of its own subsystem without calling it — no narrative
+      call or dispatch step, declared call or dispatch-table binding of the Portal names it — whose
+      file imports the Portal's to dispatch inward (a server mounting its Portals). A component the
+      Portal calls is its downstream collaborator, so that component importing the Portal back runs
+      against the declared edge — an import cycle, UNDECLARED_DEPENDENCY on the importer, the
+      finding naming the edge it inverts — and such a reverse import realizes no edge of a Portal
+      that calls. An abstraction's interface file stands for it, and a chain of abstractions is read
+      transitively through ctx.abstractionsOf and ctx.implementersOf: a call or edge through the
+      declared interface type of an abstraction the caller depends on that lands on the class of any
+      transitive implementer, abstract or concrete, is justified by the caller's dependsOn on that
+      abstraction, never UNDECLARED_DEPENDENCY on the implementer, and the caller's import of that
+      interface file, type-only included, realizes its dependsOn on the abstraction. Only a landing
+      made through the interface type is justified: a direct import of an implementer's file, or a
+      direct call on an implementer's class, is judged as any other edge and is not excused by the
+      abstraction, and a direct call on an implementer's class never realizes a dependsOn on the
+      abstraction: only the import of the interface file, or a call made through the interface type
+      that the checker lands in a file of a transitive implementer, does. An implementer's own file
+      is held to no such rule towards its abstractions: a local implements entry is itself the
+      declared relation, so a runtime import, re-export or call from an implementer's file to the
+      file of any abstraction it implements, at any depth of the chain (a plain import beside
+      `implements`, an `extends` of an abstract class declaring the abstraction, a Python base class
+      imported from the abstraction's module), is justified and never UNDECLARED_DEPENDENCY. The
+      reverse is not: an abstraction's file importing an implementer's is judged as any other edge.
     signature: 'dependencyConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -700,28 +702,31 @@ methods:
       declaration tier below it, under its `symbol` when the code-level name differs from the type's
       name — and a pure re-export barrel publishes nothing of its own, so a claim on one is never
       realized), and each of its pure methods must appear in its own file (the method's sourcePath,
-      else the type's) at the declaration tier, under the method's `symbol`, else the method's name.
-      A declaration its file does not publish yet is still PLANNED while none of the type's writers
-      has begun its code (its componentClass, else each component whose contract uses it; begun = a
-      file one of that component's implementations names exists): the file is shared, another
-      component wrote it first, and the writer adds the type when it is built (SOURCE_FILE_PLANNED,
-      naming those writers; its methods are judged with it once it is written). Once a writer has
-      begun, or when the type has none, the missing declaration is UNREALIZED_TYPE. A type that
-      names no sourcePath of its own claims no code, so nothing realizes it and nothing compares its
-      shape with the code — and that is said, never left silent, with what linking it would buy:
-      before the code of the type's subsystem has begun (no file an implementation of that subsystem
-      names exists; for a type no subsystem owns, no file of any implementation) it is unlinked
-      design (MISSING_TYPE_SOURCE_PATH, a notice — plan the type's sourcePath with the
-      implementations'). Once that code exists, what it is depends on the analysis its target
-      language gets (the type's subsystem's effective targetLanguage). TypeScript and JavaScript are
-      analyzed at exact grade, where a linked type's fields are compared with its declaration
-      (typeShape), so an unlinked one is data no check reads (a warning). Every other language is
-      analyzed below exact grade, where typeShape never runs: linking the type buys realization only
-      — its file exists and declares its name — never a field comparison, so the finding is a notice
-      and says exactly that. rules.conformance.requireCode reports the notice at error, naming the
-      setting. Findings carry the analysis grade, a file that escapes the root or could not be
-      analyzed is reported once and blocks only what it would have realized, and types under chained
-      subsystems (projectPath) validate standalone in their own project run.
+      else the type's) at the declaration tier, under one of the names
+      naming_rule_config.methodCodeNames accepts in the type file's language: the method's `symbol`
+      alone when set, else its name rendered in that language's convention and its name as the type
+      writes it. A declaration its file does not publish yet is still PLANNED while none of the
+      type's writers has begun its code (its componentClass, else each component whose contract uses
+      it; begun = a file one of that component's implementations names exists): the file is shared,
+      another component wrote it first, and the writer adds the type when it is built
+      (SOURCE_FILE_PLANNED, naming those writers; its methods are judged with it once it is
+      written). Once a writer has begun, or when the type has none, the missing declaration is
+      UNREALIZED_TYPE. A type that names no sourcePath of its own claims no code, so nothing
+      realizes it and nothing compares its shape with the code — and that is said, never left
+      silent, with what linking it would buy: before the code of the type's subsystem has begun (no
+      file an implementation of that subsystem names exists; for a type no subsystem owns, no file
+      of any implementation) it is unlinked design (MISSING_TYPE_SOURCE_PATH, a notice — plan the
+      type's sourcePath with the implementations'). Once that code exists, what it is depends on the
+      analysis its target language gets (the type's subsystem's effective targetLanguage).
+      TypeScript and JavaScript are analyzed at exact grade, where a linked type's fields are
+      compared with its declaration (typeShape), so an unlinked one is data no check reads (a
+      warning). Every other language is analyzed below exact grade, where typeShape never runs:
+      linking the type buys realization only — its file exists and declares its name — never a field
+      comparison, so the finding is a notice and says exactly that. rules.conformance.requireCode
+      reports the notice at error, naming the setting. Findings carry the analysis grade, a file
+      that escapes the root or could not be analyzed is reported once and blocks only what it would
+      have realized, and types under chained subsystems (projectPath) validate standalone in their
+      own project run.
     signature: 'typeRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1399,20 +1404,22 @@ methods:
       T` is realized by a function that completes later, and one whose returns is not, by one that
       completes now — every caller in every language with async/await is shaped by the difference,
       so a contract that hides it misleads every implementer and translation built from it. Compared
-      with source_file_facts.asyncFunctions for the method's realizing function (under its
-      `symbol`), at exact grade, and in Python by the signature reader; a body completes later when
-      it is declared async (`async def` in Python), or when its return is annotated as something
-      awaited — in TypeScript a Promise, a PromiseLike or an alias of either, resolved through the
-      checker; in Python an Awaitable or a Coroutine; where a name has several bodies only what they
-      all agree on is reported, as param-conformance does. An abstraction's method is compared with
-      its declaration, never a body: whether the signature its declaring interface, trait, Protocol
-      or abstract class states for the member completes later (member_signature_fact.completesLater,
-      per overload, read at exact grade and by the Python reader for a Protocol or an abstract base
-      class), whatever constructor, helpers or default bodies the class also holds, reported with
-      the same ASYNC_MISMATCH; where the grade cannot read member signatures nothing is compared,
-      and param-conformance's ABSTRACTION_DECLARATION_UNCOMPARED says so. A method whose file only
-      calls the function is methodRealization's finding, and a method whose conformance dial is off
-      (its own, else its implementation's) is not judged.
+      with source_file_facts.asyncFunctions for the method's realizing function (under the names
+      naming_rule_config.methodCodeNames accepts: its `symbol` alone when set, else its rendered
+      code name and its name as the contract writes it), at exact grade, and in Python by the
+      signature reader; a body completes later when it is declared async (`async def` in Python), or
+      when its return is annotated as something awaited — in TypeScript a Promise, a PromiseLike or
+      an alias of either, resolved through the checker; in Python an Awaitable or a Coroutine; where
+      a name has several bodies only what they all agree on is reported, as param-conformance does.
+      An abstraction's method is compared with its declaration, never a body: whether the signature
+      its declaring interface, trait, Protocol or abstract class states for the member completes
+      later (member_signature_fact.completesLater, per overload, read at exact grade and by the
+      Python reader for a Protocol or an abstract base class), whatever constructor, helpers or
+      default bodies the class also holds, reported with the same ASYNC_MISMATCH; where the grade
+      cannot read member signatures nothing is compared, and param-conformance's
+      ABSTRACTION_DECLARATION_UNCOMPARED says so. A method whose file only calls the function is
+      methodRealization's finding, and a method whose conformance dial is off (its own, else its
+      implementation's) is not judged.
     signature: 'asyncConformance(ctx: RuleContext): void'
     returns: void
     params:
@@ -1578,4 +1585,4 @@ methods:
           it its own file
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-12T23:47:46.636Z'
+updatedAt: '2026-12-13T00:04:49.330Z'

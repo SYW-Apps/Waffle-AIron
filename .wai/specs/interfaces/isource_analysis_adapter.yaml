@@ -72,16 +72,18 @@ methods:
       Find the tests that encode a given set of methods. Walks the declared test roots on the same
       containment terms as the source walk — each root resolved and checked within the project root,
       an absolute or parent-escaping root refused rather than walked, node_modules and
-      dot-directories skipped — and for each method searches for its `symbol`, or its name when it
-      declares none. A method that carries its realizing sourcePath (the method's own, else its
-      implementation's, as the caller resolved it) is searched by the MODULE a test imports it from:
-      a test file is `imported` only when one of its import bindings comes from that file under the
-      symbol, or from a module that re-exports it from there — aliased or not, through any chain of
-      re-exports, so a test importing it under a republished alias counts though it never spells the
-      symbol — or when it imports such a module as a namespace and names the symbol; a destructured
-      dynamic import counts like a static one. A test that binds the name to any OTHER module is
-      dropped altogether: the name in it is that module's function, neither an import of this method
-      nor a mention of it — which is what keeps removing a thin adapter named like its provider from
+      dot-directories skipped — and for each method searches for the names
+      naming_rule_config.methodCodeNames gives it: its `symbol` alone, or, when it declares none,
+      its name rendered in its realizing file's language and its name as written. A method that
+      carries its realizing sourcePath (the method's own, else its implementation's, as the caller
+      resolved it) is searched by the MODULE a test imports it from: a test file is `imported` only
+      when one of its import bindings comes from that file under the symbol, or from a module that
+      re-exports it from there — aliased or not, through any chain of re-exports, so a test
+      importing it under a republished alias counts though it never spells the symbol — or when it
+      imports such a module as a namespace and names the symbol; a destructured dynamic import
+      counts like a static one. A test that binds the name to any OTHER module is dropped
+      altogether: the name in it is that module's function, neither an import of this method nor a
+      mention of it — which is what keeps removing a thin adapter named like its provider from
       listing every test of the provider. A method that carries no sourcePath is searched by name
       alone. One method given more than once (a contract realized in several files) is one entry,
       imported from any of them. A test file that merely names the symbol is reported as
@@ -157,4 +159,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-12-02T17:45:23.176Z'
+updatedAt: '2026-12-13T00:02:23.884Z'

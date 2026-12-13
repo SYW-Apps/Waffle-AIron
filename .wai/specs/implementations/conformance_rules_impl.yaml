@@ -253,9 +253,10 @@ methods:
           an import between the files on pyGraph; an import of a package's `__init__.py` that no
           component realizes, whose folder holds a toFile; or a call site of a fromFile
           (source_file_facts.functionCallSites) through a field or a name whose method is the code
-          name of one of the target's contract methods (naming_rule_config.methodCodeName in Python:
-          the method's symbol when set, else its name's words in snake_case) — the call a
-          collaborator injected through a Protocol makes
+          name of one of the target's contract methods (one of naming_rule_config.methodCodeNames in
+          Python: the method's symbol alone when set, else its name's words in snake_case and its
+          name as the contract writes it) — the call a collaborator injected through a Protocol
+          makes
         type: branch
         condition: >-
           the edge is not a remote link (component is an Adapter and target a Portal whose transport
@@ -307,7 +308,10 @@ methods:
           fromPath) and the module its receiver's declared type names — the analysis has already
           read a receiver written through a non-null assertion, a cast or parentheses, and a local
           alias or destructuring of a field, as that field. Each toPath counts where it realizes a
-          component with a contract method the call's name is (its name or a per-method symbol): a
+          component with a contract method the call's name is (one of
+          naming_rule_config.methodCodeNames(the method's name, the symbol that component's
+          implementation declares for it, the toPath's language from the code model): the symbol
+          alone when set, else the rendered code name and the name as the contract writes it): a
           call into anything else is no modelled collaboration. A resolved landing on a MODULE
           function (a target with no container) never counts for a component that reaches that
           contract method through an exportedVia handle: that method is a member of the published
@@ -1113,12 +1117,17 @@ methods:
         type: local
       - stepNumber: 13
         description: >-
-          A method is realized under its symbol when the code names it differently — a pure type
-          method is often a free function named after its type
+          A type method is looked up under naming_rule_config.methodCodeNames(method.name,
+          method.symbol, the file's language from the code model): its symbol alone when the code
+          names it differently — a pure type method is often a free function named after its type —
+          else its name rendered in the file's language convention and its name as the type writes
+          it
         type: branch
         condition: >-
           file is not in blocked, code.factsAt(ctx.codeModel.pathKey(file)) reports it analyzed, and
-          code.declarationsAt(that key) does not hold method.symbol, else method.name
+          code.declarationsAt(that key) holds none of
+          naming_rule_config.methodCodeNames(method.name, method.symbol, the file's language from
+          the code model)
         onFalseStep: 11
       - stepNumber: 14
         description: >-
@@ -1269,11 +1278,14 @@ methods:
         onFalseStep: 6
       - stepNumber: 9
         description: >-
-          symbol = naming_rule_config.methodCodeName(method.name, methodImpl.symbol,
-          facts.language): the per-method symbol when set, else the contract name's words joined in
-          the file's language convention (add_parcel in a Rust file for the contract's addParcel);
-          inDeclared = code.declarationsAt(file) holds symbol; realized = inDeclared at tier
-          declared, and inDeclared or code.anchorsAt(file) holds symbol at any other tier
+          names = naming_rule_config.methodCodeNames(method.name, methodImpl.symbol,
+          facts.language): the per-method symbol alone when set, else the contract name's words
+          joined in the file's language convention (add_parcel in a Rust file for the contract's
+          addParcel) and the name as the contract writes it; symbol = the first of names
+          code.declarationsAt(file) holds, else the first code.anchorsAt(file) holds, else the first
+          of names (the rendered one); inDeclared = code.declarationsAt(file) holds one of names;
+          realized = inDeclared at tier declared, and inDeclared or code.anchorsAt(file) holds one
+          of names at any other tier
         type: local
       - stepNumber: 10
         description: 'A realized method is asked the second question instead: is there a body under that name?'
@@ -1286,9 +1298,9 @@ methods:
           Report UNREALIZED_METHOD (warning; spec impl.id; draft context from draft) naming the
           method (with its symbol when one is mapped), impl.contract, file, tier and
           facts.analysisGrade; adds the weak-anchor hint when the tier is declared and only
-          code.anchorsAt(file) holds symbol. The code is carryable: a design that runs ahead of its
-          code on purpose records the method in the debt register under kind owed, with its reason,
-          and the entry stops applying once the code realizes it
+          code.anchorsAt(file) holds one of names. The code is carryable: a design that runs ahead
+          of its code on purpose records the method in the debt register under kind owed, with its
+          reason, and the entry stops applying once the code realizes it
         type: local
       - stepNumber: 12
         description: 'An unrealized method is reported once: continue with the next method'
@@ -1339,55 +1351,55 @@ methods:
           sourcePath, else the implementation's) and its draft context, with unresolvable and
           chained-subproject implementations already left out. modelledAt = for every entry that
           names a sourceFile, the component and method it belongs to under that file's canonical
-          key, keyed two ways: by the body identity its anchor names
-          (naming_rule_config.methodCodeName(implMethod.name, implMethod.symbol, the file's language
-          from the code model), qualified as <exportedVia>.<symbol> when it is reached through a
-          handle), and by that bare symbol — the converse direction's whole subject, read off the
-          same descent so a component and its colocated neighbour come from one walk. sharedBodies =
-          the body identities (file and anchor) every modelled method of a component that is NOT a
-          Portal is anchored to. reach = the private unownedReach(ctx), which reads UNOWNED code as
-          part of whoever calls it: given resolved calls and the file they were written in, it
-          answers them and, for each target that is unowned — in a file no component realizes, or a
-          function that is none of its file's components' modelled methods (a contract method's code
-          name, naming_rule_config.methodCodeName in that file's language) — the resolved calls and
-          references of that function's body (ctx.codeModel's resolvedCalls of the file, else its
-          reachedCalls, those whose enclosing function and container are the target's), transitively
-          with a visited set and a depth bound of eight, each carrying the hops it was reached
-          through; a modelled method stops the walk, its calls being its own narrative's, and a
-          target in the calling file itself is left to the caller's own body walk. candidatesOf =
-          the private writeCandidates(ctx): the writes an unresolved call may be — where it recorded
-          receivers, the write- or lifecycle-effect contract methods (by their code names,
-          naming_rule_config.methodCodeName) of the components those classes' files realize, the one
-          its name names or every one when a computed key names none; otherwise, by name, those of
-          the components in the caller's own subsystem or one its component depends into.
-          verbEffect(component, method) = what a workflow verb does to state where its contract does
-          not say, read off its own narrative transitively and memoized: a declared effect is the
-          answer (write, lifecycle and io change state, read and none do not); an undeclared one on
-          an Orchestrator, Supervisor or Actor is what its claims reach (its narrative call steps or
-          its declared calls, claimsOf) — any claim reaching a method that changes state makes it
-          write, only reads or nothing at all read — and what the design leaves unsaid is unknown,
-          never guessed: a verb with no narrative and no declared calls, a dispatch step (a runtime
-          table names no method), a target outside this tree, a non-workflow method declaring no
-          effect. A verb already on the path (a cycle) adds nothing, and an answer read inside a
-          cycle is not kept
+          key, keyed two ways: by the body identity its anchor names (each name
+          naming_rule_config.methodCodeNames(implMethod.name, implMethod.symbol, the file's language
+          from the code model) accepts, qualified as <exportedVia>.<symbol> when it is reached
+          through a handle), and by each such bare symbol — the converse direction's whole subject,
+          read off the same descent so a component and its colocated neighbour come from one walk.
+          sharedBodies = the body identities (file and anchor) every modelled method of a component
+          that is NOT a Portal is anchored to. reach = the private unownedReach(ctx), which reads
+          UNOWNED code as part of whoever calls it: given resolved calls and the file they were
+          written in, it answers them and, for each target that is unowned — in a file no component
+          realizes, or a function that is none of its file's components' modelled methods (one of a
+          contract method's code names, naming_rule_config.methodCodeNames in that file's language)
+          — the resolved calls and references of that function's body (ctx.codeModel's resolvedCalls
+          of the file, else its reachedCalls, those whose enclosing function and container are the
+          target's), transitively with a visited set and a depth bound of eight, each carrying the
+          hops it was reached through; a modelled method stops the walk, its calls being its own
+          narrative's, and a target in the calling file itself is left to the caller's own body
+          walk. candidatesOf = the private writeCandidates(ctx): the writes an unresolved call may
+          be — where it recorded receivers, the write- or lifecycle-effect contract methods (by
+          their code names, naming_rule_config.methodCodeNames) of the components those classes'
+          files realize, the one its name names or every one when a computed key names none;
+          otherwise, by name, those of the components in the caller's own subsystem or one its
+          component depends into. verbEffect(component, method) = what a workflow verb does to state
+          where its contract does not say, read off its own narrative transitively and memoized: a
+          declared effect is the answer (write, lifecycle and io change state, read and none do
+          not); an undeclared one on an Orchestrator, Supervisor or Actor is what its claims reach
+          (its narrative call steps or its declared calls, claimsOf) — any claim reaching a method
+          that changes state makes it write, only reads or nothing at all read — and what the design
+          leaves unsaid is unknown, never guessed: a verb with no narrative and no declared calls, a
+          dispatch step (a runtime table names no method), a target outside this tree, a
+          non-workflow method declaring no effect. A verb already on the path (a cycle) adds
+          nothing, and an answer read inside a cycle is not kept
         type: local
       - stepNumber: 2
         label: workflowClassStop
         description: >-
           reach stops at one more kind of target: a member of the CLASS a workflow component
           (Orchestrator, Supervisor, Actor) is realized by — a class in that file holding one of the
-          component's modelled methods (source_file_facts.functionBodies under a contract method's
-          code name, naming_rule_config.methodCodeName, in that class) — which is none of its
-          modelled methods and is not the calling component's own. It is that component's code under
-          a name its contract does not declare, never unowned code read as the caller's: the reached
-          call records it (into: the component and the member) and its body is not walked. So a
-          claimed call the function answers by calling such a member instead — the shape a rename
-          made in the code alone leaves — misses with that member named (CALL_STEP_UNREALIZED: the
-          function calls it on the component's code instead, a rename made in the code only?), never
-          as a write the caller makes through that body; and a Portal's call to one no missed claim
-          names is kept apart as an undeclared member, reported with the method's unnarrated writes
-          (UNDECLARED_WRITE_CALL: a method of a workflow component's code its contract does not
-          declare, whose effect no narrative settles)
+          component's modelled methods (source_file_facts.functionBodies under one of a contract
+          method's code names, naming_rule_config.methodCodeNames, in that class) — which is none of
+          its modelled methods and is not the calling component's own. It is that component's code
+          under a name its contract does not declare, never unowned code read as the caller's: the
+          reached call records it (into: the component and the member) and its body is not walked.
+          So a claimed call the function answers by calling such a member instead — the shape a
+          rename made in the code alone leaves — misses with that member named
+          (CALL_STEP_UNREALIZED: the function calls it on the component's code instead, a rename
+          made in the code only?), never as a write the caller makes through that body; and a
+          Portal's call to one no missed claim names is kept apart as an undeclared member, reported
+          with the method's unnarrated writes (UNDECLARED_WRITE_CALL: a method of a workflow
+          component's code its contract does not declare, whose effect no narrative settles)
         type: local
       - stepNumber: 3
         label: methodLoop
@@ -1416,11 +1428,12 @@ methods:
         onFalseStep: 3
       - stepNumber: 6
         description: >-
-          fnSymbol = naming_rule_config.methodCodeName(implMethod.name, implMethod.symbol,
-          facts.language); colocated = modelledAt at that file; sites = the private
-          closedCallSites(code, file, fnSymbol, exportedVia): the ONE body the anchor means
-          (facts.bodySitesOf with the anchor's exportedVia as container — same-named functions in
-          one file are judged apart where the code settles which body a name means, and read as
+          fnSymbol = the first of naming_rule_config.methodCodeNames(implMethod.name,
+          implMethod.symbol, facts.language) the file holds a body under (facts.functionBodies),
+          else the first of them (the rendered one); colocated = modelledAt at that file; sites =
+          the private closedCallSites(code, file, fnSymbol, exportedVia): the ONE body the anchor
+          means (facts.bodySitesOf with the anchor's exportedVia as container — same-named functions
+          in one file are judged apart where the code settles which body a name means, and read as
           their union where it does not), closed transitively over the named helpers it calls, each
           hop read as the body its call reaches (bodySitesOf with the site's receiver), each site
           carrying the file its names resolve in. The forward direction closes over EVERYTHING the
@@ -1478,14 +1491,15 @@ methods:
       - stepNumber: 10
         description: >-
           target = the private resolveCallTarget over the implementations of each interface in
-          ctx.interfacesByComponent.get(claim.component): accepted = the target method's code name
-          in each target-side implementation's file (naming_rule_config.methodCodeName(claim.method,
-          the symbol that implementation declares for it, that file's language from the code model))
-          and, when that implementation declares no symbol, claim.method as the contract writes it,
-          files = each such implementation's method sourcePath, else its own, and bodies = each such
-          file paired with the anchor its method names there (its code name, qualified as
-          <exportedVia>.<symbol> when it is reached through a handle) — the ONE body that realizes
-          the target in each file
+          ctx.interfacesByComponent.get(claim.component): accepted = the names the target method may
+          carry in each target-side implementation's file
+          (naming_rule_config.methodCodeNames(claim.method, the symbol that implementation declares
+          for it, that file's language from the code model): that symbol alone when set, else the
+          rendered code name and claim.method as the contract writes it), files = each such
+          implementation's method sourcePath, else its own, and bodies = each such file paired with
+          the anchor its method names there (the one of those names the file holds a body under,
+          else the rendered one, qualified as <exportedVia>.<symbol> when it is reached through a
+          handle) — the ONE body that realizes the target in each file
         type: local
       - stepNumber: 11
         description: >-
@@ -1529,24 +1543,25 @@ methods:
           A claim on another project's component (`alias::name`) is judged by PRESENCE alone, from
           this project's own code: this gate does not read that project's code, so where a call
           lands there is never judged, but whether this function makes the call at all is read here.
-          It is present when a site of sites is written with one of target.accepted (the method's
-          code name: naming_rule_config.methodCodeName in this file's language, or the symbol the
-          target's implementation declares for it), or is a bare call whose import binding imports
-          one of those names under another local name. Present, it is realized here and appended to
-          foreignClaims (named, not judged); absent, it is unrealized with matching empty — the call
-          the narrative claims is made under none of its names. A target naming no file of its own
-          has nothing to resolve AGAINST (MISSING_SOURCE_PATH reports exactly that), so it falls
-          back to the name membership this check has always had. Otherwise a call spelled with a
-          REPUBLISHED name realizes the claim on the proven tier: the private invokedAs follows a
-          bare call's import binding, or a namespace member call's module, to the module and name it
-          imports and then through code.forwardsOf, so `b()` imported from a module republishing m's
-          `a` as `b` lands where m.a lives. A call or reference of forwardReach that the type
-          checker lands on the target realizes it — one of target.files under a name in
-          target.accepted (the declaration, or a class realizing the port the call was typed by), or
-          a (file, name) in targetForwards(target), since the checker resolves past a re-export to
-          the module that wrote the function — whatever the receiver's spelling: a type-only or
-          `export *` barrel, a port declared in a shared module, a dependency bag typed inline. And
-          a call landing in one of the target's own files realizes it: continue with the next claim
+          It is present when a site of sites is written with one of target.accepted
+          (naming_rule_config.methodCodeNames in this file's language: the symbol the target's
+          implementation declares for it alone when set, else the rendered code name and the name as
+          the contract writes it), or is a bare call whose import binding imports one of those names
+          under another local name. Present, it is realized here and appended to foreignClaims
+          (named, not judged); absent, it is unrealized with matching empty — the call the narrative
+          claims is made under none of its names. A target naming no file of its own has nothing to
+          resolve AGAINST (MISSING_SOURCE_PATH reports exactly that), so it falls back to the name
+          membership this check has always had. Otherwise a call spelled with a REPUBLISHED name
+          realizes the claim on the proven tier: the private invokedAs follows a bare call's import
+          binding, or a namespace member call's module, to the module and name it imports and then
+          through code.forwardsOf, so `b()` imported from a module republishing m's `a` as `b` lands
+          where m.a lives. A call or reference of forwardReach that the type checker lands on the
+          target realizes it — one of target.files under a name in target.accepted (the declaration,
+          or a class realizing the port the call was typed by), or a (file, name) in
+          targetForwards(target), since the checker resolves past a re-export to the module that
+          wrote the function — whatever the receiver's spelling: a type-only or `export *` barrel, a
+          port declared in a shared module, a dependency bag typed inline. And a call landing in one
+          of the target's own files realizes it: continue with the next claim
         type: branch
         condition: >-
           the claim is unrealized: target.files is empty and matching is empty, or target.files is
@@ -1655,9 +1670,9 @@ methods:
           helpers the stopping walk (the one the colocated direction takes) follows from it, never
           past a colocated modelled method, whose calls are its own narrative's — together with the
           unowned code those reach, that land, through a target in ANOTHER file, on a contract
-          method (its code name, naming_rule_config.methodCodeName) of a component other than this
-          one whose effect is write or lifecycle — or, when this component is a Portal and its
-          function is not a body a non-Portal component's modelled method is anchored to
+          method (one of its code names, naming_rule_config.methodCodeNames) of a component other
+          than this one whose effect is write or lifecycle — or, when this component is a Portal and
+          its function is not a body a non-Portal component's modelled method is anchored to
           (sharedBodies), on a verb of an Orchestrator, Supervisor or Actor whose verbEffect is not
           read — write, whether declared or read off its own narrative, or unknown, kept apart as
           undecided since nothing settles it — since a Portal changes state only by dispatching to
@@ -1853,10 +1868,11 @@ methods:
       - stepNumber: 1
         description: >-
           Build, per source file, the set of names the components realized by that file legitimately
-          answer to: every method its contracts declare, under its code name in that file's language
-          (naming_rule_config.methodCodeName), and every method name and per-method symbol its
-          implementations record. A file may realize several components — wairon's own MCP server
-          realizes eleven — so the sets union rather than compete
+          answer to: every method its contracts declare, under every name
+          naming_rule_config.methodCodeNames accepts for it in that file's language (the per-method
+          symbol its implementation records alone when set, else the rendered code name and the name
+          as the contract writes it). A file may realize several components — wairon's own MCP
+          server realizes eleven — so the sets union rather than compete
         type: local
       - stepNumber: 2
         description: >-
@@ -2131,30 +2147,31 @@ methods:
         description: >-
           For each implementation method whose conformance dial is not off (its own, else its
           implementation's, else the component's default), ask the analyzer for the parameter lists
-          of every function realizing it in its own file, under its code name
-          (naming_rule_config.methodCodeName: its `symbol` when it declares one, else the contract
-          name's words joined in the file's language convention, from the code model). A file may
-          hold two bodies under one name — a class member and the module-level facade that forwards
-          to it — and which one the contract means is not something this reader can decide, so every
-          candidate is kept. An abstraction's method is read from its declaration, never from a
-          body: its candidates are the signatures of the method-style member its declaration states
-          (type_shape_fact.signatures, one candidate per overload, read from the DECLARING shape its
-          file declares under the member's symbol — an interface, a trait, a Protocol or an abstract
-          class, whatever constructor, helpers or default bodies the class also holds, and never a
-          concrete class (type_shape_fact.declaration) — the members of a shape it extends or
-          intersects included, the shape named as the component's code name when the file declares
-          several that hold it), their parameters as parameter_fact reads them, their return
-          annotation and completesLater standing where functionReturns and asyncFunctions stand for
-          a body, so every comparison below reads a declaration exactly as it reads a body, with the
-          same codes, and an implementer stays compared with its own contract, which
-          implements-contracts holds to the abstraction's: abstraction code, its contract, the
-          implementer's contract and the implementer's code close the loop. Where the grade cannot
-          read member signatures, nothing is compared and nothing guessed. Once every method has
-          been read, each abstraction's implementation whose file exists and was read is reported
-          once as ABSTRACTION_DECLARATION_UNCOMPARED (notice; site sourcePath; units the methods)
-          when a contract method its file holds has no declaration that answered for it, naming why
-          for each: the file's language has no reader of member signatures (Rust, Go, Java today),
-          the file was read below exact grade, or the member sits only on a concrete class, which
+          of every function realizing it in its own file, under each name it may carry there
+          (naming_rule_config.methodCodeNames: its `symbol` alone when it declares one, else the
+          contract name's words joined in the file's language convention, from the code model, and
+          the name as the contract writes it). A file may hold two bodies under one name — a class
+          member and the module-level facade that forwards to it — and which one the contract means
+          is not something this reader can decide, so every candidate is kept. An abstraction's
+          method is read from its declaration, never from a body: its candidates are the signatures
+          of the method-style member its declaration states (type_shape_fact.signatures, one
+          candidate per overload, read from the DECLARING shape its file declares under the member's
+          symbol — an interface, a trait, a Protocol or an abstract class, whatever constructor,
+          helpers or default bodies the class also holds, and never a concrete class
+          (type_shape_fact.declaration) — the members of a shape it extends or intersects included,
+          the shape named as the component's code name when the file declares several that hold it),
+          their parameters as parameter_fact reads them, their return annotation and completesLater
+          standing where functionReturns and asyncFunctions stand for a body, so every comparison
+          below reads a declaration exactly as it reads a body, with the same codes, and an
+          implementer stays compared with its own contract, which implements-contracts holds to the
+          abstraction's: abstraction code, its contract, the implementer's contract and the
+          implementer's code close the loop. Where the grade cannot read member signatures, nothing
+          is compared and nothing guessed. Once every method has been read, each abstraction's
+          implementation whose file exists and was read is reported once as
+          ABSTRACTION_DECLARATION_UNCOMPARED (notice; site sourcePath; units the methods) when a
+          contract method its file holds has no declaration that answered for it, naming why for
+          each: the file's language has no reader of member signatures (Rust, Go, Java today), the
+          file was read below exact grade, or the member sits only on a concrete class, which
           declares nothing. A member the file does not hold at all is UNREALIZED_METHOD's to report,
           not this one's. The same notice in every language, so an uncompared declaration is never
           silent and never fails a gate. Every name each candidate takes is noted for its
@@ -2543,11 +2560,12 @@ methods:
         label: gather
         description: >-
           For each implementation method with a contract method, find the bodies realizing it in its
-          own file under its code name (naming_rule_config.methodCodeName: its `symbol` when it
-          declares one, else the contract name in the file's language convention), as
-          param-conformance does; for an abstraction's method, the signatures its declaring shape
-          states for the member (type_shape_fact.signatures, one per overload), which is what its
-          declaration says about completing later
+          own file under each name it may carry there (naming_rule_config.methodCodeNames: its
+          `symbol` alone when it declares one, else the contract name in the file's language
+          convention and the name as the contract writes it), as param-conformance does; for an
+          abstraction's method, the signatures its declaring shape states for the member
+          (type_shape_fact.signatures, one per overload), which is what its declaration says about
+          completing later
         type: local
       - stepNumber: 2
         description: Decide whether a body is there to read, and whether the method is to be judged at all
@@ -2771,13 +2789,14 @@ methods:
           For each module mapped to the file, the methods it realizes there: each contract method
           whose implementation method names this file (its own sourcePath, else the
           implementation's), read through facts.functionStatements and facts.functionComplexity
-          under the method's anchor (naming_rule_config.methodCodeName(method.name, method.symbol,
-          facts.language)). A method with no body in the file (a re-export, a forward by identity)
-          reads as zero; a module all of whose methods read zero is no guest. An anchor the facts
-          cannot tie to one module's code is unsettled: one that methods of more than one module
-          name (a collapse by identity, the same function realizing both), or one the file declares
-          more than one body under (facts.functionBodies: a module forwarder and the class member it
-          forwards to share a name, and the counts keep the larger body)
+          under the method's anchor (the first of naming_rule_config.methodCodeNames(method.name,
+          method.symbol, facts.language) the file holds a body under, else the rendered one). A
+          method with no body in the file (a re-export, a forward by identity) reads as zero; a
+          module all of whose methods read zero is no guest. An anchor the facts cannot tie to one
+          module's code is unsettled: one that methods of more than one module name (a collapse by
+          identity, the same function realizing both), or one the file declares more than one body
+          under (facts.functionBodies: a module forwarder and the class member it forwards to share
+          a name, and the counts keep the larger body)
         type: local
       - stepNumber: 4
         description: >-
@@ -2823,4 +2842,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-12T23:51:46.721Z'
+updatedAt: '2026-12-13T00:03:12.840Z'

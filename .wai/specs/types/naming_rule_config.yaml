@@ -61,17 +61,21 @@ methods:
       - name: observedNames
         type: list<string>
         description: >-
-          The method names of the project's own contracts (one-word names fit every casing and
-          decide nothing)
+          The method names of the project's OWN contracts, drafts included (one-word names fit every
+          casing and decide nothing). Never a method a contract takes from another project's
+          extension point (an `alias::name` entry of `implements`), never an external's pinned
+          contracts: another project's casing does not vote here
     returns: string
     description: >-
       The casing a contract method name must have in this project: the configured `methods` casing
       when set, else the casing most of the project's own multi-word method names already use
-      (camelCase, PascalCase or snake_case; a tie, or no multi-word name yet, is camelCase). The
-      target language plays no part: a Rust tree that stores snake_case keeps it, a TypeScript tree
-      keeps camelCase, and a clone into another language keeps its names. The naming-conventions
-      rule and the authoring and rename tools ask it, so define and rename accept the same names.
-      Pure
+      (camelCase, PascalCase or snake_case; a tie, or no multi-word name yet, is camelCase). Only
+      the project's own contract methods vote — drafts included; a method taken from another
+      project's extension point (an `alias::name` entry of `implements`) and an external's pinned
+      contracts never do. The target language plays no part: a Rust tree that stores snake_case
+      keeps it, a TypeScript tree keeps camelCase, and a clone into another language keeps its
+      names. The naming-conventions rule and the authoring and rename tools ask it, so define and
+      rename accept the same names. Pure
   - name: methodCodeName
     signature: 'methodCodeName(name: string, symbol: string?, language: string?): string'
     params:
@@ -88,16 +92,38 @@ methods:
           the subsystem's targetLanguage, lowercased
     returns: string
     description: >-
-      The name a contract method has in code written in this language: its symbol when set, else the
-      name's words (split at case changes, `_` and `-`) joined in the language's convention —
-      snake_case for rust, python, ruby, c and elixir; PascalCase for csharp, c# and go; camelCase
-      for any other language or none. So addParcel and add_parcel are one method: add_parcel in a
-      Rust file, AddParcel in C#, addParcel in TypeScript. Every check that looks a contract method
-      up in code (realization, call steps, parameters, Python edges) asks it, and accepts the stored
-      name as written beside it when no symbol is set, so code that keeps the contract's own
-      spelling (an unexported Go function, a C# codebase written in camelCase) is never reported for
-      it. Pure
+      The ONE name a contract method is rendered as in code written in this language: its symbol
+      when set, else the name's words (split at case changes, `_` and `-`) joined in the language's
+      convention — snake_case for rust, python, ruby, c and elixir; PascalCase for csharp, c# and
+      go; camelCase for any other language or none. So addParcel and add_parcel are one method:
+      add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript. It is what a brief tells
+      the implementer to write, what a rename pin records and what reserved words are judged
+      against; a check that looks a method up in code asks methodCodeNames, which accepts the stored
+      name beside it. Pure
+    sourcePath: src/models/method-names.ts
+  - name: methodCodeNames
+    signature: 'methodCodeNames(name: string, symbol: string?, language: string?): list<string>'
+    params:
+      - name: name
+        type: string
+        description: The contract method's name as the spec stores it
+      - name: symbol
+        type: string?
+        description: The method's per-method symbol on its implementation, when set
+      - name: language
+        type: string?
+        description: >-
+          The language of the source file the method is looked for in (from the code model), else
+          the subsystem's targetLanguage, lowercased
+    returns: list<string>
+    description: >-
+      The names a contract method may carry in code written in this language — the one
+      accepted-names answer every check that looks a contract method (or a type method) up in code
+      asks: [symbol] alone when a symbol is set; else the rendered name (methodCodeName(name, none,
+      language)) and the stored name as written, one entry when the two are equal. So code that
+      keeps the contract's own spelling (an unexported Go function, a C# codebase written in
+      camelCase) is never reported for it, and a pinned symbol is the only name that counts. Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-12T23:51:35.068Z'
+updatedAt: '2026-12-12T23:56:53.886Z'

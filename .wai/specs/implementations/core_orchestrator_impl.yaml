@@ -1105,66 +1105,83 @@ methods:
       - stepNumber: 4
         description: >-
           Guard: the new name must be an identifier (identifier.problemAs method: at most 64
-          characters, no leading digit, never __proto__), never a word the subsystem's effective
-          targetLanguage reserves for a method (identifier.reservedIn — constructor in TypeScript,
-          fn or type in Rust), and in the project's method casing:
-          naming_rule_config.methodCasingFor over the project's own contract method names (the
-          configured methods casing when set, else the casing most of them already use; the target
-          language plays no part), the casing the naming-conventions rule and the define tools judge
-          by, so define and rename accept the same names (snake_case in a project whose contracts
-          are snake_case, camelCase in one whose contracts are camelCase). A contract of the
-          component that implements another project's extension point (an `alias::name` entry of
-          `implements`) takes its method names from the producer, in the producer's language, so for
-          such a component any identifier the language allows is accepted — IMPLEMENTS_MISMATCH
-          judges the name against the producer's, and the casing rule exempts it. The exemption is
-          for `alias::name` entries only: a local abstraction's methods are this project's own and
-          follow the casing
+          characters, no leading digit, never __proto__), and never a word the subsystem's effective
+          targetLanguage reserves for a method (identifier.reservedIn, which judges the name as that
+          language's code spells it, naming_rule_config.methodCodeName(newName, none,
+          targetLanguage) — constructor in TypeScript, fn or type in Rust, and PascalCase Match in
+          Rust, rendered match). Neither question needs more than the component loaded; the
+          project's method casing is judged once the contracts are loaded (below)
         type: branch
         condition: >-
-          newName is outside the identifier grammar (identifier.problemAs), reserved in the target
-          language (identifier.reservedIn), or — when no contract of the component implements an
-          `alias::name` entry — not in that casing
+          newName is outside the identifier grammar (identifier.problemAs) or reserved in the target
+          language (identifier.reservedIn)
         onFalseStep: 6
       - stepNumber: 5
         label: invalid-name
-        description: Refuse a new name outside the grammar
+        description: Refuse a new name outside the grammar, or one the target language reserves
         type: throw
         error: >-
-          invalid-name: the new name must be an identifier in the project's method casing that the
-          target language allows (naming the casing, or the language and an alternative)
+          invalid-name: the new name must be an identifier the target language allows (naming the
+          language and an alternative)
       - stepNumber: 6
         description: >-
-          Load every interface spec, for the component's own contracts and the names they already
-          declare, and collect the contracts that move: every interface of this component that
-          declares methodName
+          Load every interface spec: the project's own contract method names the casing is judged
+          by, the component's own contracts and the names they already declare; collect the
+          contracts that move: every interface of this component that declares methodName
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
       - stepNumber: 7
+        label: casing
+        description: >-
+          Guard: the new name must be in the project's method casing:
+          naming_rule_config.methodCasingFor over the project's OWN contract method names, read from
+          the interfaces just loaded (the configured methods casing when set, else the casing most
+          of them already use; drafts vote, and neither a method a contract takes from another
+          project's extension point nor an external's pinned contract does; the target language
+          plays no part), the casing the naming-conventions rule and the define tools judge by, so
+          define and rename accept the same names (snake_case in a project whose contracts are
+          snake_case, camelCase in one whose contracts are camelCase). A contract of the component
+          that implements another project's extension point (an `alias::name` entry of `implements`)
+          takes its method names from the producer, so for such a component any identifier the
+          language allows is accepted — IMPLEMENTS_MISMATCH judges the name against the producer's,
+          and the casing rule exempts it. The exemption is for `alias::name` entries only: a local
+          abstraction's methods are this project's own and follow the casing
+        type: branch
+        condition: >-
+          no contract of the component implements an `alias::name` entry, and newName is not in that
+          casing
+        onFalseStep: 9
+      - stepNumber: 8
+        label: invalid-casing
+        description: Refuse a new name outside the project's method casing
+        type: throw
+        error: 'invalid-name: the new name must be in the project''s method casing (naming the casing)'
+      - stepNumber: 9
         description: 'Guard: the component must declare the method'
         type: branch
         condition: no contract of the component declares methodName
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 11
+      - stepNumber: 10
         label: method-missing
         description: Refuse a method the component does not declare
         type: throw
         error: 'method-missing: no contract of this component declares that method'
-      - stepNumber: 9
+      - stepNumber: 11
         description: 'Guard: the new name must be free on every contract that moves, and not retired there'
         type: branch
         condition: >-
           one of those contracts already declares a method under newName, or one of its methods
           lists `<that contract>.<newName>` in its rename trace (previousNames)
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 13
+      - stepNumber: 12
         label: name-taken
         description: >-
           Refuse a new name already declared on that interface (name-taken), or retired by one of
           its methods (name-retired, naming the method whose previousNames holds it)
         type: throw
         error: 'name-taken or name-retired: that interface already declares, or retired, the new name'
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Find the implementers of this project the rename follows onto, directly or through a chain
           of abstractions, each with the contract that declares the method or lists it in omits, and
@@ -1179,14 +1196,14 @@ methods:
         type: call
         targetComponent: core_orchestrator
         targetMethod: planRenameCascade
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Load every implementation spec, for the realizations of those contracts, those of each
           implementer that follows, and the narratives that refer to the method
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Describe the move as the debt register and the lint allows key findings by it
           (identity_rename: the method on this component, and on each implementer that follows,
@@ -1197,7 +1214,7 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 14
+      - stepNumber: 16
         label: write-reach
         description: >-
           Judge every spec the rename would write against the hosted request's write reach before
@@ -1210,14 +1227,14 @@ methods:
           (assertContractsWritable: PartReadOnly), dry run included, so a follower there never
           leaves the rename half-applied
         type: local
-      - stepNumber: 15
+      - stepNumber: 17
         label: dry-run
         description: Asked for a dry run?
         type: branch
         condition: dryRun is true
-        onTrueStep: 16
-        onFalseStep: 17
-      - stepNumber: 16
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Answer what the rename WOULD do, writing nothing: the specs the method would move in (the
           contracts that declare it and the implementations realizing it, on the component and on
@@ -1227,7 +1244,7 @@ methods:
           edits the dry rekey above computed — marked dryRun
         type: return
         outcome: dry run
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Move the method on the component and on every implementer that follows it, the same move
           for each
@@ -1236,27 +1253,29 @@ methods:
         over: >-
           the component itself, then each implementer of the cascade, abstract and concrete, in the
           order planRenameCascade answered
-        endStep: 18
-      - stepNumber: 18
+        endStep: 20
+      - stepNumber: 20
         description: >-
           Move the method on this component's contracts and implementations: each contract with the
           method under newName, its former key appended to its rename trace and its signature text
           re-derived, each implementation with the method under newName carrying its narrative,
-          sourcePath, symbol and intent, a pin of the old name when no symbol is declared and the
-          code exists (pinSymbol) — an abstraction's implementation that lists no entry for the
-          method (code linkage only) gets one naming just that pinned symbol, so its declaration
-          keeps binding too — and an omits entry naming it renamed in place
+          sourcePath, symbol and intent, a pin of the name the code already carries
+          (naming_rule_config.methodCodeName(the old name, none, the realizing file's language))
+          when no symbol is declared and the code exists (pinSymbol) — an abstraction's
+          implementation that lists no entry for the method (code linkage only) gets one naming just
+          that pinned symbol, so its declaration keeps binding too — and an omits entry naming it
+          renamed in place
         type: call
         targetComponent: core_orchestrator
         targetMethod: moveContractMethod
-      - stepNumber: 19
+      - stepNumber: 21
         description: >-
           Drop the cached spec index, so the retargeting below reads the moved names rather than the
           cached ones
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 20
+      - stepNumber: 22
         description: >-
           Retarget every reference to the method, for the component and for each implementer that
           followed it, with the provisioning rewriter, which persists what it changes: narrative
@@ -1267,7 +1286,7 @@ methods:
           the method on a spec it moved in follows to newName, and a covered <component>.<method>
           unit anywhere follows too, for each of them. Record the specs either rewrote
         type: local
-      - stepNumber: 21
+      - stepNumber: 23
         description: >-
           Collect what names the method but is left alone: the specs whose description, intent or
           narrative text still carries the old name, and the gRPC endpoint bindings whose wire
@@ -1277,7 +1296,7 @@ methods:
           there, which is reported for each renamed method as for the first, never prevented.
           Another project's implementers are not written; the consumer-impact report names them
         type: local
-      - stepNumber: 22
+      - stepNumber: 24
         description: >-
           Rekey the debt register for real: every carried entry anchored at the method on a spec it
           moved in, or naming <component>.<method> in a covered unit, for the component and for each
@@ -1286,7 +1305,7 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 23
+      - stepNumber: 25
         description: >-
           Return the report: the component, from and to, the specs the method moved in, on the
           component and on every implementer that followed it, the implementer methods that followed
@@ -3098,9 +3117,12 @@ methods:
           Read the implementations and collect codeToRename: for each method the parameter moves on
           (the component's and each implementer's that follows), the realizing function each
           implementation of its contract names (the method's sourcePath, else the implementation's,
-          with its symbol, else the method's name), an abstraction's declaration included, as
-          <file>: <symbol>. The code keeps the old name until edited, and the next validate reports
-          PARAM_NAME_MISMATCH there; nothing reads or writes the code
+          under the name the code carries: naming_rule_config.methodCodeName(the method's name, its
+          symbol, that file's language by its extension) — its symbol when set, else the name
+          rendered in the file's language, never the stored spelling where the two differ), an
+          abstraction's declaration included, as <file>: <symbol>. The code keeps the old name until
+          edited, and the next validate reports PARAM_NAME_MISMATCH there; nothing reads or writes
+          the code
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -4199,8 +4221,11 @@ methods:
         onFalseStep: 10
       - stepNumber: 9
         description: >-
-          Pin it: declare symbol <the old name> on the moved method, so that function keeps binding,
-          and record it as the pinned symbol
+          Pin it: declare symbol = naming_rule_config.methodCodeName(the old name, none, the
+          language of the file realizing the method, by its extension) on the moved method — the
+          name the code already carries (add_parcel in a Rust file for the old addParcel), never the
+          old name as the spec stored it — so that function keeps binding, and record it as the
+          pinned symbol
         type: local
       - stepNumber: 10
         description: >-
@@ -4635,4 +4660,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T23:43:20.954Z'
+updatedAt: '2026-12-13T00:00:48.818Z'

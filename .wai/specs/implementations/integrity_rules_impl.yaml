@@ -1463,7 +1463,9 @@ methods:
       - stepNumber: 4
         description: >-
           Ask identifier.reservedIn for every method, parameter and field name against the target
-          language, by its kind
+          language, by its kind: a method name as that language's code spells it,
+          naming_rule_config.methodCodeName(name, none, the target language) (PascalCase Match is
+          reserved in Rust as match; lock is fine in C# as Lock), a parameter or field as written
         type: local
       - stepNumber: 5
         label: reserved
@@ -2222,4 +2224,4 @@ methods:
     exportedVia: kindedTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-12T23:42:47.056Z'
+updatedAt: '2026-12-13T00:05:01.888Z'

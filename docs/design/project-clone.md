@@ -152,7 +152,8 @@ would be the second spelling of one fact that the review checklist warns about.
   casing (`rules.naming.methods`, else the casing its methods already use), whatever language
   realizes it, and code is matched by the name rendered in each source file's language
   (`methodCodeName`: add_parcel in Rust, AddParcel in C#). So a language change renames nothing.
-  A name that is a reserved word in the new language is reported, and the human picks the name.
+  A name whose rendered code name is a reserved word in the new language (`Match` becomes `match`
+  in Rust) is reported, and the human picks the name.
 - Narrative steps that use a construct the new language lacks already raise their finding. The clone
   reports them and does not rewrite them.
 

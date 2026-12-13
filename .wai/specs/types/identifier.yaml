@@ -51,14 +51,20 @@ methods:
     returns: string?
     description: >-
       Why the target language cannot use the text as this kind of identifier, naming the language
-      and offering an alternative that fits the casing, or none. Small per-language tables, each
+      and offering an alternative that fits the casing, or none. A METHOD name is judged as code in
+      that language spells it — naming_rule_config.methodCodeName(name, none, targetLanguage), the
+      contract's neutral name rendered in the language's convention — never as the spec stores it:
+      PascalCase `Match` is reserved in Rust (rendered `match`), while `lock` is fine in C#
+      (rendered `Lock`). A parameter or field is judged as written. Small per-language tables, each
       applied only where the language forbids the word: TypeScript and JavaScript allow a keyword as
       a method or a field (obj.delete()), never as a parameter, and never constructor as a method;
       Ruby likewise refuses keywords as parameters only; Rust, Python, Go, Java, C#, C and Kotlin
       refuse their keywords as every kind. A language without a table reserves nothing. A tree that
       declares NO targetLanguage is judged by the TypeScript table, and the answer says it judged it
       so; the casing of the alternative is the project's own (the casing argument), whatever table
-      judged the word. Pure. A word the language can escape (identifier.escapedIn) is none here.
+      judged the word. Every caller that checks a method name for reserved words (member names, the
+      authoring and rename tools, param derivation) asks it the same way. Pure. A word the language
+      can escape (identifier.escapedIn) is none here.
     symbol: reservedWordProblem
   - name: entryIn
     signature: 'entryIn(record: map<string, any>): any'
@@ -98,10 +104,11 @@ methods:
       A notice for a name the target language reserves but can spell as an ordinary identifier,
       naming that spelling (Rust r#type, C# @class, Kotlin backticks), or none: when the word is not
       reserved, when no escape reaches it (Rust crate, self, Self, super), or when the language has
-      none (Python, Go, Java, C, and TypeScript parameters). It suggests no rename: the name is
-      legal, and is often a wire name.
+      none (Python, Go, Java, C, and TypeScript parameters). A method name is judged as reservedIn
+      judges it, by its rendered code name (naming_rule_config.methodCodeName(name, none,
+      targetLanguage)). It suggests no rename: the name is legal, and is often a wire name.
     symbol: reservedWordEscape
 sourcePath: src/models/identifiers.ts
 holds: string
 createdAt: '2026-10-07T21:43:22.463Z'
-updatedAt: '2026-12-12T23:42:59.699Z'
+updatedAt: '2026-12-12T23:59:34.024Z'

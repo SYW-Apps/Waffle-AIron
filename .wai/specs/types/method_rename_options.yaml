@@ -16,9 +16,9 @@ fields:
     type: bool
     description: >-
       --no-pin-symbol sets it false: an implementation that declares no symbol is not pinned to the
-      old name (code not written yet)
+      name its code carries for the old name (code not written yet)
     optional: true
 methods: []
 sourcePath: src/commands/method.ts
 createdAt: '2026-10-07T18:41:49.665Z'
-updatedAt: '2026-10-07T18:41:50.333Z'
+updatedAt: '2026-12-13T00:06:24.534Z'

@@ -931,9 +931,12 @@ methods:
         description: >-
           tier = implMethod.conformance, else impl.conformance, else
           component.defaultConformanceTier() (declared when the component does not resolve); file =
-          implMethod.sourceFile(impl.sourcePath); symbol = implMethod.symbol, else implMethod.name;
-          limit = ctx.complexityConfigFor(component?.subsystem)?.maxUnnarratedComplexity, else the
-          private DEFAULT_MAX_UNNARRATED_COMPLEXITY (8)
+          implMethod.sourceFile(impl.sourcePath); symbol = the first of
+          naming_rule_config.methodCodeNames(the contract method's name, implMethod.symbol, the
+          file's language from the code model) the file holds a body under, else the first of them
+          (the rendered one); limit =
+          ctx.complexityConfigFor(component?.subsystem)?.maxUnnarratedComplexity, else the private
+          DEFAULT_MAX_UNNARRATED_COMPLEXITY (8)
         type: local
       - stepNumber: 5
         description: >-
@@ -1011,4 +1014,4 @@ methods:
     exportedVia: catchErrorsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-08T22:51:46.220Z'
+updatedAt: '2026-12-13T00:02:14.421Z'
