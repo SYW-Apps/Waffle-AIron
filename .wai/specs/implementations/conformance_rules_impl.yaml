@@ -1361,18 +1361,19 @@ methods:
           UNOWNED code as part of whoever calls it: given resolved calls and the file they were
           written in, it answers them and, for each target that is unowned — in a file no component
           realizes, or a function that is none of its file's components' modelled methods (one of a
-          contract method's code names, naming_rule_config.methodCodeNames in that file's language)
-          — the resolved calls and references of that function's body (ctx.codeModel's resolvedCalls
-          of the file, else its reachedCalls, those whose enclosing function and container are the
-          target's), transitively with a visited set and a depth bound of eight, each carrying the
-          hops it was reached through; a modelled method stops the walk, its calls being its own
-          narrative's, and a target in the calling file itself is left to the caller's own body
-          walk. candidatesOf = the private writeCandidates(ctx): the writes an unresolved call may
-          be — where it recorded receivers, the write- or lifecycle-effect contract methods (by
-          their code names, naming_rule_config.methodCodeNames, the contract's other methods' stored
-          names and symbols as siblingNames) of the components those classes' files realize, the one
-          its name names or every one when a computed key names none; otherwise, by name, those of
-          the components in the caller's own subsystem or one its component depends into.
+          contract method's code names, naming_rule_config.methodCodeNames in that file's language,
+          the contract's other methods' stored names and symbols as siblingNames) — the resolved
+          calls and references of that function's body (ctx.codeModel's resolvedCalls of the file,
+          else its reachedCalls, those whose enclosing function and container are the target's),
+          transitively with a visited set and a depth bound of eight, each carrying the hops it was
+          reached through; a modelled method stops the walk, its calls being its own narrative's,
+          and a target in the calling file itself is left to the caller's own body walk.
+          candidatesOf = the private writeCandidates(ctx): the writes an unresolved call may be —
+          where it recorded receivers, the write- or lifecycle-effect contract methods (by their
+          code names, naming_rule_config.methodCodeNames, the contract's other methods' stored names
+          and symbols as siblingNames) of the components those classes' files realize, the one its
+          name names or every one when a computed key names none; otherwise, by name, those of the
+          components in the caller's own subsystem or one its component depends into.
           verbEffect(component, method) = what a workflow verb does to state where its contract does
           not say, read off its own narrative transitively and memoized: a declared effect is the
           answer (write, lifecycle and io change state, read and none do not); an undeclared one on
@@ -1547,23 +1548,24 @@ methods:
           this project's own code: this gate does not read that project's code, so where a call
           lands there is never judged, but whether this function makes the call at all is read here.
           It is present when a site of sites is written with one of target.accepted
-          (naming_rule_config.methodCodeNames in this file's language), or is a bare call whose
-          import binding imports one of those names under another local name. Present, it is
-          realized here and appended to foreignClaims (named, not judged); absent, it is unrealized
-          with matching empty — the call the narrative claims is made under none of its names. A
-          target naming no file of its own has nothing to resolve AGAINST (MISSING_SOURCE_PATH
-          reports exactly that), so it falls back to the name membership this check has always had.
-          Otherwise a call spelled with a REPUBLISHED name realizes the claim on the proven tier:
-          the private invokedAs follows a bare call's import binding, or a namespace member call's
-          module, to the module and name it imports and then through code.forwardsOf, so `b()`
-          imported from a module republishing m's `a` as `b` lands where m.a lives. A call or
-          reference of forwardReach that the type checker lands on the target realizes it — one of
-          target.files under a name in target.accepted (the declaration, or a class realizing the
-          port the call was typed by), or a (file, name) in targetForwards(target), since the
-          checker resolves past a re-export to the module that wrote the function — whatever the
-          receiver's spelling: a type-only or `export *` barrel, a port declared in a shared module,
-          a dependency bag typed inline. And a call landing in one of the target's own files
-          realizes it: continue with the next claim
+          (naming_rule_config.methodCodeNames in this file's language, with the other methods of
+          that project's contract — its pinned contract for an external — as siblingNames), or is a
+          bare call whose import binding imports one of those names under another local name.
+          Present, it is realized here and appended to foreignClaims (named, not judged); absent, it
+          is unrealized with matching empty — the call the narrative claims is made under none of
+          its names. A target naming no file of its own has nothing to resolve AGAINST
+          (MISSING_SOURCE_PATH reports exactly that), so it falls back to the name membership this
+          check has always had. Otherwise a call spelled with a REPUBLISHED name realizes the claim
+          on the proven tier: the private invokedAs follows a bare call's import binding, or a
+          namespace member call's module, to the module and name it imports and then through
+          code.forwardsOf, so `b()` imported from a module republishing m's `a` as `b` lands where
+          m.a lives. A call or reference of forwardReach that the type checker lands on the target
+          realizes it — one of target.files under a name in target.accepted (the declaration, or a
+          class realizing the port the call was typed by), or a (file, name) in
+          targetForwards(target), since the checker resolves past a re-export to the module that
+          wrote the function — whatever the receiver's spelling: a type-only or `export *` barrel, a
+          port declared in a shared module, a dependency bag typed inline. And a call landing in one
+          of the target's own files realizes it: continue with the next claim
         type: branch
         condition: >-
           the claim is unrealized: target.files is empty and matching is empty, or target.files is
@@ -2850,4 +2852,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-13T02:34:31.051Z'
+updatedAt: '2026-12-13T02:39:46.899Z'

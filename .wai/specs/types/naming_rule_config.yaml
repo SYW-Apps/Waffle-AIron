@@ -112,9 +112,9 @@ methods:
       its code holds. A symbol that is not a plain identifier (a CLI command such as `set-tier
       <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is returned as written. It is what
       reserved words are judged against; a brief, which knows the contract, tells the implementer to
-      write the first entry of methodCodeNames with the contract's siblings instead (the rendered
-      name unless a sibling claims it, else the stored name as written); a check that looks a method
-      up in code asks methodCodeNames, which also accepts the spelling as written. Pure
+      write the first entry of methodCodeNames with the contract's siblings instead; a check that
+      looks a method up in code asks methodCodeNames, which also accepts the spelling as written.
+      Pure
     sourcePath: src/models/method-names.ts
   - name: methodCodeNames
     signature: >-
@@ -159,16 +159,17 @@ methods:
       kept by neither, so each answers to its stored name as written and its other entries
       (addParcel and add_parcel both render AddParcel in Go or C#; addParcel and AddParcel both
       render add_parcel in Rust). When any entry of the method's own symbol is dropped, the symbol
-      is dropped whole, as written and rendered, and the method falls back to its stored name's
-      entries (the stored name rendered and as written), so the list is never empty. So a method
-      renamed from addParcel keeps its pin addParcel only until a method stored as addParcel
-      appears, in every language (in a Rust file the pin's add_parcel goes with it); and in a Rust
-      file a method stored as addParcel beside one stored as add_parcel no longer accepts
-      add_parcel, which binds the sibling stored under it. So code that keeps the contract's own
-      spelling (an unexported Go function, a C# codebase written in camelCase) is never reported for
-      it, and a rename's pin of the old stored name keeps binding the function in every language
-      (add_parcel in Rust, addParcel in Go). Pure
+      is dropped whole, as written and rendered, and the method falls back to its stored name's full
+      entries — the entries it would have with no symbol: the stored name rendered, as written and,
+      in Go, its camelCase rendering, in the same order — to which the clash rules above apply
+      again, so the list is never empty. So a method renamed from addParcel keeps its pin addParcel
+      only until a method stored as addParcel appears, in every language (in a Rust file the pin's
+      add_parcel goes with it); and in a Rust file a method stored as addParcel beside one stored as
+      add_parcel no longer accepts add_parcel, which binds the sibling stored under it. So code that
+      keeps the contract's own spelling (an unexported Go function, a C# codebase written in
+      camelCase) is never reported for it, and a rename's pin of the old stored name keeps binding
+      the function in every language (add_parcel in Rust, addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T02:32:06.642Z'
+updatedAt: '2026-12-13T02:37:55.837Z'
