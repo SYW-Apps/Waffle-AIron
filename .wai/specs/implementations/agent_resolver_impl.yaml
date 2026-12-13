@@ -304,8 +304,11 @@ methods:
           write table (type_dialect.mappingFor — a shipped dialect's, or a mapping-only table for a
           language no analyzer reads yet, which says so) and, when there is one, carry it as the
           brief's typeMapping and as a '## Types in <language>' section of the instructions — so an
-          implementer maps `list<T>`, `T?`, `async T` and an enum by rule rather than by guess. The
-          same section states how the contract's method names are written in that language's code
+          implementer maps `list<T>`, `T?`, `async T` and an enum by rule rather than by guess.
+          Whether or not that language has a type table, the brief states how the contract's method
+          names are written in that language's code — inside the '## Types in <language>' section
+          when there is one, else in a '## Method names in <language>' section of its own, so a C#
+          or Go brief, where PascalCase makes most names differ, carries it too
           (naming_rule_config.methodCodeName: the symbol when set, else the stored name, rendered in
           the language's convention, a symbol that is no plain identifier as written), naming each
           of the record's contract methods whose code name differs from its contract name — contract
@@ -459,4 +462,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T00:26:26.157Z'
+updatedAt: '2026-12-13T02:00:33.181Z'

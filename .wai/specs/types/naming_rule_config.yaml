@@ -71,11 +71,15 @@ methods:
       when set, else the casing most of the project's own multi-word method names already use
       (camelCase, PascalCase or snake_case; a tie, or no multi-word name yet, is camelCase). Only
       the project's own contract methods vote — drafts included; a method taken from another
-      project's extension point (an `alias::name` entry of `implements`) and an external's pinned
-      contracts never do. The target language plays no part: a Rust tree that stores snake_case
-      keeps it, a TypeScript tree keeps camelCase, and a clone into another language keeps its
-      names. The naming-conventions rule and the authoring and rename tools ask it, so define and
-      rename accept the same names. Pure
+      project's extension point (an `alias::name` entry of `implements`, the methods that entry
+      declares, never the contract's other methods) and an external's pinned contracts never do. The
+      same voters decide everywhere — the naming-conventions rule and the authoring, derive and
+      rename tools — and a name being written does not vote for itself: define and update judge a
+      new or changed contract's names against the casing the project's other methods already hold,
+      and rename against the project's methods without the one renamed, so one write never flips a
+      project's casing. A project that wants another casing sets rules.naming.methods. The target
+      language plays no part: a Rust tree that stores snake_case keeps it, a TypeScript tree keeps
+      camelCase, and a clone into another language keeps its names. Pure
   - name: methodCodeName
     signature: 'methodCodeName(name: string, symbol: string?, language: string?): string'
     params:
@@ -125,13 +129,19 @@ methods:
       asks, and every report that names a method's code (find references, search, a rename's
       code-to-rename list): when a symbol is set, the symbol as written and the symbol rendered in
       the language's convention; else the name rendered in the language's convention
-      (methodCodeName(name, none, language)) and the stored name as written; one entry when the two
-      are equal. A symbol that is not a plain identifier (a CLI command such as `set-tier <tier>`,
-      or a qualified `<exportedVia>.<symbol>` anchor) is accepted as written only, never rendered.
-      So code that keeps the contract's own spelling (an unexported Go function, a C# codebase
-      written in camelCase) is never reported for it, and a rename's pin of the old stored name
-      keeps binding the function in every language (add_parcel in Rust, addParcel in Go). Pure
+      (methodCodeName(name, none, language)) and the stored name as written; in Go, where the case
+      of a name's first letter only says whether it is exported, the camelCase rendering too; one
+      entry each, the rendered name first. A symbol that is not a plain identifier (a CLI command
+      such as `set-tier <tier>`, or a qualified `<exportedVia>.<symbol>` anchor) is accepted as
+      written only, never rendered. When one file declares more than one of these names, the first
+      in this order is the method and the others are other functions (an exported Go Close beside
+      its unexported helper close binds Close). And when another method of the same contract is
+      stored, or declares a symbol, under a name this list holds, that method's own name wins (a
+      method renamed from addParcel keeps the pin addParcel only until a method stored as addParcel
+      appears). So code that keeps the contract's own spelling (an unexported Go function, a C#
+      codebase written in camelCase) is never reported for it, and a rename's pin of the old stored
+      name keeps binding the function in every language (add_parcel in Rust, addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T00:23:24.198Z'
+updatedAt: '2026-12-13T01:59:14.484Z'
