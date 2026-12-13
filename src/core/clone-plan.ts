@@ -31,6 +31,8 @@ export interface CloneRequest {
   id: string;
   /** How much of the design the clone keeps; omitted, implementations. */
   depth?: CloneDepth;
+  /** The language the clone is realized in, written as its L0 targetLanguage; omitted, the source's languages stay. */
+  language?: string;
   /** Keep every spec's code linkage, every allow's evidence and the allows of code findings. */
   keepLinkage?: boolean;
   /** Answer the plan and write nothing in the source or the destination. */
@@ -119,6 +121,10 @@ export interface ClonePlan {
    * Empty at depth interfaces and when linkage is kept.
    */
   implementationsToReview: Record<string, string[]>;
+  /** The L0 targetLanguage the clone writes, trimmed; none when the language does not change. */
+  language: string | null;
+  /** When the language changes, each own L1 whose override names another language, with that language: the clone clears it. */
+  subsystemLanguagesCleared: Record<string, string>;
 }
 
 /** clone_report — what a clone did, or under dryRun would do. */
@@ -157,6 +163,7 @@ export function derive(
   partSpecsDirs: Record<string, string>,
   implementationReaches: Record<string, string[]>,
   libraries: Set<string>,
+  systemLanguage: string | null | undefined,
 ): ClonePlan {
   // Step 1: judge the clone's id against the project-id grammar.
   const idProblem = identifierProblem(request.id, 'project-id');
@@ -167,51 +174,68 @@ export function derive(
       ? `Refusing the clone: invalid-id — ${idProblem}.`
       : `Refusing the clone: id-taken — "${request.id}" is the source project's own id; a clone is a new project and needs an id of its own.`);
   }
-  // Step 4: is the destination somewhere a clone cannot go?
+  // Step 4: is the language asked for one the clone cannot take — blank, or a change asked with keepLinkage?
+  const language = request.language;
+  const changesLanguage = language !== undefined && language.trim() !== '' && languageKey(language) !== languageKey(systemLanguage ?? 'typescript');
+  if (language !== undefined && (language.trim() === '' || (changesLanguage && request.keepLinkage === true))) {
+    // Step 5: refuse, naming the language.
+    throw new WaironError(language.trim() === ''
+      ? 'Refusing the clone: invalid-language — --language names no language.'
+      : `Refusing the clone: language-with-linkage — "${language.trim()}" is another language than the source's, and a clone that keeps linkage shares the source's code, none of which is in "${language.trim()}".`);
+  }
+  // Step 6: is the destination somewhere a clone cannot go?
   const placement = destinationProblem(source);
   if (placement !== null) {
-    // Step 5: refuse, naming the destination and why.
+    // Step 7: refuse, naming the destination and why.
     throw new WaironError(`Refusing the clone into ${source.destination}: ${placement}.`);
   }
-  // Step 6: would the export refuse the tree, or leave design out?
+  // Step 8: would the export refuse the tree, or leave design out?
   const unpackable = unpackableTree(source, config, inspection, rootsWithoutTree);
   if (unpackable.length > 0) {
-    // Step 7: refuse, naming each skipped mount, root without a .wai and specsDir outside .wai.
+    // Step 9: refuse, naming each skipped mount, root without a .wai and specsDir outside .wai.
     throw new WaironError(`Refusing the clone: unpackable-tree — the source holds design the export cannot pack: ${unpackable.join('; ')}. The clone takes no partial tree.`);
   }
-  // Step 8: the depth and the implementations it leaves out.
+  // Step 10: the depth and the implementations it leaves out.
   const depth: CloneDepth = request.depth ?? 'implementations';
   const droppedImplementations = depth === 'interfaces' ? [...implementationIds] : [];
-  // Step 9: the project's and each L1's design depth, by effective depth.
+  // Step 11: the project's and each L1's design depth, by effective depth.
   const depths = depthsFor(depth, config, subsystems, profileDepths);
-  // Step 10: code linkage goes unless kept, and the debt register with it.
+  // Step 12: code linkage goes unless kept, and the debt register with it.
   const dropLinkage = request.keepLinkage !== true;
-  // Step 11: the kept implementations to review — only when implementations are kept and linkage goes.
+  // Step 13: the language, and the L1 overrides naming another language that it clears.
+  const subsystemLanguagesCleared: Record<string, string> = {};
+  if (changesLanguage) {
+    for (const subsystem of subsystems) {
+      const override = subsystem.targetLanguage;
+      if (override !== undefined && override.trim() !== '' && languageKey(override) !== languageKey(language)) subsystemLanguagesCleared[subsystem.id] = override;
+    }
+  }
+  // Step 14: the kept implementations to review — only when implementations are kept and linkage goes.
   const implementationsToReview = depth === 'implementations' && dropLinkage
     ? reviewList(implementationIds, implementationReaches, libraries)
     : {};
-  // Step 12: every contained project member stays out of the copy, referenced from the source's folder.
+  // Step 15: every contained project member stays out of the copy, referenced from the source's folder.
   const leftOutRoots = [...inspection.roots];
   const memberRelocations = leftOutMemberRelocations(source, config, leftOutRoots);
-  // Step 13: every non-contained part comes into the copy at `<alias>`.
+  // Step 16: every non-contained part comes into the copy at `<alias>`.
   const copiedParts = partCopies(parts);
   for (const copy of copiedParts) memberRelocations.push({ alias: copy.alias, from: memberSourceOf(config, copy.alias), to: copy.to });
-  // Step 14: can every part be copied, and is every `<alias>` path free?
+  // Step 17: can every part be copied, and is every `<alias>` path free?
   const partProblems = partRefusals(parts, partsWithoutTree, partSpecsDirs, inspection, copiedParts);
   if (partProblems.length > 0) {
-    // Step 15: refuse, naming the part and why.
+    // Step 18: refuse, naming the part and why.
     throw new WaironError(`Refusing the clone: a part the clone cannot bring into its copy — ${partProblems.join('; ')}.`);
   }
-  // Step 16: the remaining relocations, one rule for every relative location resolved against the root.
+  // Step 19: the remaining relocations, one rule for every relative location resolved against the root.
   const carried = carriedWaiDirs(source.root, inspection.parts, leftOutRoots);
   const located = relocate(source, config, carried, copiedParts, memberRelocations);
-  // Step 17: can every rewritten location be expressed relative to the destination?
+  // Step 20: can every rewritten location be expressed relative to the destination?
   const unreachable = located.unreachable;
   if (unreachable.length > 0) {
-    // Step 18: refuse, naming each such location and its field.
+    // Step 21: refuse, naming each such location and its field.
     throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')}: a location must be expressed relative to ${source.destination} as a folder other than the destination itself — an absolute location is a problem in the clone, and one naming the clone itself is no location at all.`);
   }
-  // Step 19: assemble the configuration write, and the allow codes that go with the linkage.
+  // Step 22: assemble the configuration write, and the allow codes that go with the linkage.
   const change: CloneConfigChange = {
     id: request.id,
     clonedFrom: { project: source.projectId, stateId: source.stateId, at: source.at },
@@ -222,7 +246,7 @@ export function derive(
     catalogue: located.catalogue,
     packPaths: located.packPaths,
   };
-  // Step 20: return the plan.
+  // Step 23: return the plan.
   return {
     config: change,
     depth,
@@ -234,10 +258,17 @@ export function derive(
     subsystemDepths: depths.subsystemDepths,
     droppedAllowCodes: dropLinkage ? new Set(request.codeFindingCodes ?? []) : new Set<string>(),
     implementationsToReview,
+    language: changesLanguage ? language.trim() : null,
+    subsystemLanguagesCleared,
   };
 }
 
-// ── step 11: the implementations to review ─────────────────────────────────
+/** A language as the clone compares it: trimmed and case-folded. */
+function languageKey(language: string): string {
+  return language.trim().toLowerCase();
+}
+
+// ── step 14: the implementations to review ─────────────────────────────────
 
 /**
  * Each implementation whose reaches name a catalogue library, with those
@@ -259,7 +290,7 @@ function reviewList(
   return out;
 }
 
-// ── step 4: the destination ─────────────────────────────────────────────────
+// ── step 6: the destination ─────────────────────────────────────────────────
 
 /** A path's segments, either separator, compared exactly. */
 function segmentsOf(p: string): string[] {
@@ -287,7 +318,7 @@ function destinationProblem(source: CloneSource): string | null {
   return null;
 }
 
-// ── step 6: what the export would refuse ────────────────────────────────────
+// ── step 8: what the export would refuse ────────────────────────────────────
 
 /** Whether `inner` lies inside `outer` (or is it), on resolved paths. */
 function inside(inner: string, outer: string): boolean {
@@ -311,7 +342,7 @@ function unpackableTree(
   return reasons;
 }
 
-// ── step 9: depths ──────────────────────────────────────────────────────────
+// ── step 11: depths ──────────────────────────────────────────────────────────
 
 /** The shallower of two design depths. */
 function shallower(a: DesignDepth, b: DesignDepth): DesignDepth {
@@ -342,7 +373,7 @@ function depthsFor(
   return { designDepth, subsystemDepths };
 }
 
-// ── steps 12-13: members left out, parts copied in ──────────────────────────
+// ── steps 15-16: members left out, parts copied in ──────────────────────────
 
 /** A location relative to the destination, in forward slashes; absolute when none reaches it. */
 function fromDestination(destination: string, target: string): string {
@@ -417,7 +448,7 @@ function partRefusals(
   return reasons;
 }
 
-// ── step 16: relocations ────────────────────────────────────────────────────
+// ── step 19: relocations ────────────────────────────────────────────────────
 
 /**
  * Every .wai the copy carries at the same relative path: the project's own and

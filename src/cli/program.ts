@@ -1294,9 +1294,10 @@ export function buildProgram(): Command {
 
   program
     .command('clone <destination>')
-    .description("Make a new project at <destination> from this project's design: its own id, no lock, code linkage dropped unless --keep-linkage; contained project members stay where they are (the clone references them) and every part comes along. Validates the clone and lists its findings as the to-do list. --report prints the plan and writes nothing")
+    .description("Make a new project at <destination> from this project's design, optionally in another --language: its own id, no lock, code linkage dropped unless --keep-linkage; contained project members stay where they are (the clone references them) and every part comes along. Validates the clone and lists its findings as the to-do list. --report prints the plan and writes nothing")
     .requiredOption('--id <id>', "the clone's project id")
     .option('--depth <depth>', 'interfaces (L0-L3 and the types) or implementations (everything; the default)')
+    .option('--language <language>', "the language the clone is realized in (its L0 targetLanguage); method names stay as they are")
     .option('--keep-linkage', "keep code linkage and allow evidence, for a clone that shares the source's code")
     .option('--report', 'print the plan and write nothing anywhere')
     .action(async (destination: string, opts) => {

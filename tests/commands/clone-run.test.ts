@@ -33,6 +33,8 @@ vi.mock('../../src/commands/adapters/core.js', async (importOriginal) => {
           subsystemDepths: {},
           droppedAllowCodes: new Set(request.codeFindingCodes ?? []),
           implementationsToReview: { store_impl: ['efcore', 'npgsql'] },
+          language: null,
+          subsystemLanguagesCleared: {},
         },
       } as unknown as CloneReport;
     },

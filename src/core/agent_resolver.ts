@@ -996,7 +996,13 @@ function methodNamesSection(record: AgentRecord, language: string): string {
   const owned = new Set(record.ownedPaths);
   const contracts = new Map(loadInterfaceSpecs().map((i) => [i.id, i]));
   const lines = new Set<string>();
-  for (const impl of loadImplementationSpecs().filter((i) => implementationSourceFiles(i).some((file) => owned.has(file)))) {
+  // The record's contract methods: the implementations of the components it
+  // implements, and any whose files it owns — a design with no code yet (a
+  // fresh clone, a planned component) is briefed as well as a written one.
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  const scopedContracts = new Set([...contracts.values()].filter((c) => scope.has(c.component)).map((c) => c.id));
+  const realizations = loadImplementationSpecs().filter((i) => scopedContracts.has(i.contract) || implementationSourceFiles(i).some((file) => owned.has(file)));
+  for (const impl of realizations) {
     // One sibling index per realization: every method's set from one pass.
     const siblingsOf = siblingIndex(contracts.get(impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath, language });
     for (const method of contracts.get(impl.contract)?.methods ?? []) {

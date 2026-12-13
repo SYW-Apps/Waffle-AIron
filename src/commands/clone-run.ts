@@ -17,6 +17,8 @@ export interface CloneCommandOptions {
   id: string;
   /** --depth <depth>: interfaces or implementations (default implementations). */
   depth?: string;
+  /** --language <language>: the language the clone is realized in (its L0 targetLanguage); omitted, the source's languages stay. */
+  language?: string;
   /** --keep-linkage: keep code linkage, allow evidence and the allows of code findings. */
   keepLinkage?: boolean;
   /** --report: print the plan and write nothing. */
@@ -44,6 +46,7 @@ export async function runClone(destination: string, options: CloneCommandOptions
   const request: CloneRequest = {
     id: options.id,
     depth: depth as CloneRequest['depth'],
+    ...(options.language !== undefined ? { language: options.language } : {}),
     keepLinkage: options.keepLinkage === true,
     dryRun: options.report === true,
     codeFindingCodes,
@@ -61,7 +64,7 @@ export async function runClone(destination: string, options: CloneCommandOptions
   const issues = runWithProjectRoot(report.destination, () => validateProject(cloneGateOptions()).issues);
   // Step 11: print what the clone did, then its findings as the to-do list.
   printClone(report);
-  printFindings(issues);
+  printFindings(issues, report.plan.language !== null);
   // Step 12: done.
 }
 
@@ -78,6 +81,12 @@ function planLines(plan: ClonePlan): string[] {
   lines.push(`id: ${plan.config.id} (cloned from ${from.project} at ${from.stateId})`);
   lines.push(`depth: ${plan.depth}${plan.config.designDepth ? `, rules.designDepth set to ${plan.config.designDepth}` : ''}`);
   for (const [id, depth] of Object.entries(plan.subsystemDepths)) lines.push(`  subsystem ${id}: designDepth ${depth}`);
+  if (plan.language !== null) {
+    lines.push(`language: ${plan.language} (the L0 targetLanguage; method names stay as they are, and code spells each in its language)`);
+    for (const [id, overridden] of Object.entries(plan.subsystemLanguagesCleared)) {
+      lines.push(`  subsystem ${id}: its targetLanguage override ${overridden} cleared (set it back if it really is another stack)`);
+    }
+  }
   if (plan.droppedImplementations.length > 0) {
     lines.push(`implementations left out (${plan.droppedImplementations.length}): ${plan.droppedImplementations.join(', ')}`);
   }
@@ -125,9 +134,13 @@ function printClone(report: CloneReport): void {
   if (report.stagingLeftBehind) logger.warn(`the staging directory could not be removed: ${report.stagingLeftBehind} — remove it by hand`);
 }
 
-/** Step 11: the clone's findings, grouped by code, as its to-do list; they never change the exit code. */
-function printFindings(issues: ValidationIssue[]): void {
-  const counted = issues.filter((issue) => issue.severity !== 'notice');
+/**
+ * Step 11: the clone's findings, grouped by code, as its to-do list; they never
+ * change the exit code. After a language change the escaped reserved names are
+ * listed too: the code now spells them escaped, and the author may rename.
+ */
+function printFindings(issues: ValidationIssue[], languageChanged: boolean): void {
+  const counted = issues.filter((issue) => issue.severity !== 'notice' || (languageChanged && issue.code === 'RESERVED_IDENTIFIER_ESCAPED'));
   if (counted.length === 0) {
     logger.success('The clone validates: no errors and no warnings.');
     return;

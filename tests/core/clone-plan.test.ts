@@ -41,7 +41,7 @@ function plan(
     src?: Partial<CloneSource>; cfg?: ProjectConfig; inspection?: ChainedRootsInspection; rootsWithoutTree?: string[];
     parts?: ScannedPart[]; partsWithoutTree?: string[]; subsystems?: SubsystemSpec[]; profileDepths?: Record<string, 'components' | 'interfaces' | 'implementations'>;
     implementationIds?: string[]; partSpecsDirs?: Record<string, string>;
-    implementationReaches?: Record<string, string[]>; libraries?: Set<string>;
+    implementationReaches?: Record<string, string[]>; libraries?: Set<string>; systemLanguage?: string | null;
   } = {},
 ) {
   return derive(
@@ -58,6 +58,7 @@ function plan(
     opts.partSpecsDirs ?? {},
     opts.implementationReaches ?? {},
     opts.libraries ?? new Set<string>(),
+    opts.systemLanguage ?? null,
   );
 }
 

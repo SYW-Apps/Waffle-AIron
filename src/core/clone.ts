@@ -25,6 +25,7 @@ import {
   loadInterfaceSpecs,
   loadSubsystemSpecs,
   loadSystemSpec,
+  saveSystemSpec,
   loadTypeSpecs,
   rewriteInPlace,
   type ScannedPart,
@@ -272,7 +273,7 @@ export function prepare(destination: string, request: CloneRequest): ClonePlan {
     projectId, stateId, root, destination: destDir, at,
     destinationExists, destinationParentExists, realRoot, realDestination,
   };
-  const plan = derive(request, source, config, inspection, rootsWithoutTree, parts, partsWithoutTree, subsystems, profileDepths, implementationIds, partSpecsDirs, implementationReaches, libraries);
+  const plan = derive(request, source, config, inspection, rootsWithoutTree, parts, partsWithoutTree, subsystems, profileDepths, implementationIds, partSpecsDirs, implementationReaches, libraries, system.targetLanguage ?? null);
   // Step 26: return the plan.
   return plan;
 }
@@ -334,27 +335,34 @@ export function rewriteStaged(plan: ClonePlan): void {
     deletes.push({ kind: 'implementation', id });
   }
   const writes: SpecWrite[] = [];
-  // Step 7: is there nothing else to rewrite?
-  if (plan.dropLinkage || Object.keys(plan.subsystemDepths).length > 0) {
-    // Steps 8-12: read the staged specs; the ones noted for deletion are still read here (nothing is deleted before step 16) and skipped below.
+  // Step 7: does the plan change the language?
+  if (plan.language !== null) {
+    // Step 8: the staged L0.
+    const staged = loadSystemSpec();
+    // Step 9: written back with the new targetLanguage, everything else as it was.
+    if (staged) saveSystemSpec({ ...staged, targetLanguage: plan.language });
+  }
+  // Step 10: is there nothing else to rewrite?
+  if (plan.dropLinkage || Object.keys(plan.subsystemDepths).length > 0 || Object.keys(plan.subsystemLanguagesCleared).length > 0) {
+    // Steps 11-15: read the staged specs; the ones noted for deletion are still read here (nothing is deleted before step 19) and skipped below.
     const subsystems = loadSubsystemSpecs();
     const components = loadComponentSpecs();
     const interfaces = loadInterfaceSpecs();
     const implementations = loadImplementationSpecs();
     const types = loadTypeSpecs();
     const deleted = new Set(deletes.map((ref) => `${ref.kind}|${ref.id}`));
-    // Step 13: for each spec keyed as the bound root's own whose file lies inside the staging directory, not noted for deletion
+    // Step 16: for each spec keyed as the bound root's own whose file lies inside the staging directory, not noted for deletion
     for (const spec of ownStagedSpecs(subsystems, components, interfaces, implementations, types)) {
       if (deleted.has(`${spec.kind}|${spec.value.id}`)) continue;
-      // Step 14: its clone form.
+      // Step 17: its clone form.
       const cloned = cloneFormOf(spec, plan);
-      // Step 15: noted for writing back when it differs.
+      // Step 18: noted for writing back when it differs.
       if (JSON.stringify(cloned.value) !== JSON.stringify(spec.value)) writes.push({ kind: cloned.kind, spec: cloned.value });
     }
   }
-  // Step 16: every noted delete and write in one in-place rewrite of the staged copy, under one scan of the tree.
+  // Step 19: every noted delete and write in one in-place rewrite of the staged copy, under one scan of the tree.
   if (deletes.length > 0 || writes.length > 0) rewriteInPlace(writes, deletes);
-  // Step 17 (done): the staged copy is the clone.
+  // Step 20 (done): the staged copy is the clone.
 }
 
 /** One staged spec with its kind. */
@@ -365,7 +373,7 @@ type StagedSpec =
   | { kind: 'implementation'; value: ReturnType<typeof loadImplementationSpecs>[number] }
   | { kind: 'type'; value: ReturnType<typeof loadTypeSpecs>[number] };
 
-/** Step 13: the bound root's own specs whose file lies inside the staged copy; a member's or an external's key is skipped. */
+/** Step 16: the bound root's own specs whose file lies inside the staged copy; a member's or an external's key is skipped. */
 function ownStagedSpecs(
   subsystems: ReturnType<typeof loadSubsystemSpecs>,
   components: ReturnType<typeof loadComponentSpecs>,
@@ -396,7 +404,7 @@ function stagedFileOf(spec: StagedSpec): string {
 }
 
 /**
- * Step 14: a staged spec's clone form: its L1 depth, and when the plan drops
+ * Step 17: a staged spec's clone form: its L1 depth and language override, and when the plan drops
  * linkage, without its linkage and without every allow whose code
  * plan.droppedAllowCodes names.
  */
@@ -405,7 +413,12 @@ function cloneFormOf(spec: StagedSpec, plan: ClonePlan): StagedSpec {
   switch (spec.kind) {
     case 'subsystem': {
       const depth = Object.prototype.hasOwnProperty.call(plan.subsystemDepths, spec.value.id) ? plan.subsystemDepths[spec.value.id] : undefined;
-      const pinned = depth !== undefined ? { ...spec.value, designDepth: depth } : spec.value;
+      const deepened = depth !== undefined ? { ...spec.value, designDepth: depth } : spec.value;
+      let pinned = deepened;
+      if (Object.prototype.hasOwnProperty.call(plan.subsystemLanguagesCleared, spec.value.id)) {
+        const { targetLanguage: _cleared, ...withoutLanguage } = deepened;
+        pinned = withoutLanguage as typeof deepened;
+      }
       return { kind: 'subsystem', value: plan.dropLinkage ? withoutAllowsOf(subsystemWithoutLinkage(pinned), codes) : pinned };
     }
     case 'component': return plan.dropLinkage ? { kind: 'component', value: withoutAllowsOf(componentWithoutLinkage(spec.value), codes) } : spec;
@@ -416,7 +429,7 @@ function cloneFormOf(spec: StagedSpec, plan: ClonePlan): StagedSpec {
 }
 
 /**
- * Step 14: a spec without every lint allow whose code the set names. Allows of
+ * Step 17: a spec without every lint allow whose code the set names. Allows of
  * other codes stay; a spec left with no allow and nothing else in its lint
  * block loses the block. Anything malformed passes through.
  */
