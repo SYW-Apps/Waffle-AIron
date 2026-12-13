@@ -169,11 +169,104 @@ export interface SiblingScope {
   defaultFile?: string;
   /** The language names render in when the method's file names none by its extension. */
   language?: string;
+  /**
+   * The language a file's names render in, when the caller reads it as its
+   * lookups do (the code model's reading, else the extension's, else the
+   * target language); by default the extension's, else `language`.
+   */
+  languageOf?: (file: string | undefined) => string | undefined;
 }
 
 /** A project-relative path as a comparable key. */
 function fileKey(file: string | undefined): string | undefined {
   return file?.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+/** Every method's sibling set of one contract (or type) read in one realization: siblingIndex. */
+export interface SiblingIndex {
+  /** The sibling set of one method (empty for a name the contract does not hold). */
+  of(method: string): Set<string>;
+}
+
+/**
+ * The sibling sets of every method of one contract (or type) in one
+ * realization, built once: a name-to-row map, the methods grouped by file,
+ * and, per language, the holders of each spelling — stored names and symbols,
+ * as written and rendered — so whether a sibling's symbol is safe is a lookup.
+ * Each method's set is the one siblingNamesOf describes, computed on first ask
+ * and kept.
+ */
+export function siblingIndex(
+  contractMethods: readonly { name: string }[] | undefined,
+  declared?: readonly { name: string; symbol?: string; sourcePath?: string }[],
+  scope: SiblingScope = {},
+): SiblingIndex {
+  const rows = new Map<string, { name: string; symbol?: string; sourcePath?: string }>();
+  for (const m of declared ?? []) if (m && typeof m.name === 'string' && !rows.has(m.name)) rows.set(m.name, m);
+  const names = contractMethods
+    ? contractMethods.map((m) => m?.name).filter((n): n is string => typeof n === 'string')
+    : [...rows.keys()];
+  const symbolOf = (name: string): string | undefined => rows.get(name)?.symbol;
+  const fileOf = (name: string): string | undefined => fileKey(rows.get(name)?.sourcePath || scope.defaultFile);
+  const byFile = new Map<string | undefined, string[]>();
+  for (const n of names) {
+    const f = fileOf(n);
+    const list = byFile.get(f);
+    if (list) list.push(n); else byFile.set(f, [n]);
+  }
+  /** Per language: who holds each spelling, as a stored name or as a symbol, written and rendered. */
+  interface Holders { nameWritten: Map<string, string[]>; nameRendered: Map<string, string[]>; symWritten: Map<string, string[]>; symRendered: Map<string, string[]>; render(text: string): string }
+  const holdersByLanguage = new Map<string | undefined, Holders>();
+  const holdersFor = (language: string | undefined): Holders => {
+    let h = holdersByLanguage.get(language);
+    if (h) return h;
+    const render = (text: string): string => methodCodeName(text, undefined, language);
+    const push = (map: Map<string, string[]>, key: string, who: string): void => {
+      const list = map.get(key);
+      if (list) list.push(who); else map.set(key, [who]);
+    };
+    h = { nameWritten: new Map(), nameRendered: new Map(), symWritten: new Map(), symRendered: new Map(), render };
+    for (const n of names) {
+      push(h.nameWritten, n, n);
+      push(h.nameRendered, render(n), n);
+      const sym = symbolOf(n);
+      if (sym !== undefined) { push(h.symWritten, sym, n); push(h.symRendered, render(sym), n); }
+    }
+    holdersByLanguage.set(language, h);
+    return h;
+  };
+  const sets = new Map<string, Set<string>>();
+  return {
+    of(method: string): Set<string> {
+      const known = sets.get(method);
+      if (known) return known;
+      const out = new Set<string>();
+      sets.set(method, out);
+      const ownFile = fileOf(method);
+      const ownSymbol = symbolOf(method);
+      const language = scope.languageOf ? scope.languageOf(ownFile) : languageOfSourcePath(ownFile ?? '') ?? scope.language;
+      let holders: Holders | undefined;
+      // Whether a sibling's symbol is safe: no method but that sibling holds
+      // it, as a stored name or a symbol, as written or rendered — the judged
+      // method's own symbol equal to it as written being a share, which never counts.
+      const safe = (sibling: string, symbol: string): boolean => {
+        holders ??= holdersFor(language);
+        const r = holders.render(symbol);
+        const others = (list: string[] | undefined): string[] => (list ?? []).filter((n) => n !== sibling);
+        if (others(holders.nameWritten.get(symbol)).length > 0 || others(holders.nameRendered.get(r)).length > 0) return false;
+        const share = (n: string): boolean => n === method && ownSymbol === symbol;
+        return [...others(holders.symWritten.get(symbol)), ...others(holders.symRendered.get(r))].every(share);
+      };
+      for (const sibling of byFile.get(ownFile) ?? []) {
+        if (sibling === method) continue;
+        const symbol = symbolOf(sibling);
+        if (symbol === undefined) { out.add(sibling); continue; }
+        if (symbol !== ownSymbol) out.add(symbol);
+        if (!safe(sibling, symbol)) out.add(sibling);
+      }
+      return out;
+    },
+  };
 }
 
 /**
@@ -189,7 +282,8 @@ function fileKey(file: string | undefined): string | undefined {
  * method's own symbol as written is a share, not a clash: it is left out, and
  * the judged method's equal symbol does not make it unsafe (every rule's
  * `check` behind its own exportedVia, one runProduce realizing two verbs).
- * Empty when the contract names no other method.
+ * Empty when the contract names no other method. A caller asking for several
+ * methods of one realization builds one siblingIndex instead.
  */
 export function siblingNamesOf(
   method: string,
@@ -197,32 +291,7 @@ export function siblingNamesOf(
   declared?: readonly { name: string; symbol?: string; sourcePath?: string }[],
   scope: SiblingScope = {},
 ): Set<string> {
-  const rows = (declared ?? []).filter((m) => m && typeof m.name === 'string');
-  const rowOf = (name: string) => rows.find((m) => m.name === name);
-  const names = contractMethods ? contractMethods.map((m) => m?.name).filter((n): n is string => typeof n === 'string') : [...new Set(rows.map((m) => m.name))];
-  const fileOf = (name: string): string | undefined => fileKey(rowOf(name)?.sourcePath ?? scope.defaultFile);
-  const ownFile = fileOf(method);
-  const ownSymbol = rowOf(method)?.symbol;
-  const language = languageOfSourcePath(ownFile ?? '') ?? scope.language;
-  const rendered = (text: string): string => methodCodeName(text, undefined, language);
-  // Whether a sibling's symbol is safe: no method but that sibling holds it,
-  // as a stored name or a symbol, as written or rendered — the judged method's
-  // own symbol equal to it as written being a share, which never counts.
-  const safe = (sibling: string, symbol: string): boolean => names.every((other) => {
-    if (other === sibling) return true;
-    const held = [other, ...(other === method && ownSymbol === symbol ? [] : [rowOf(other)?.symbol])]
-      .filter((n): n is string => typeof n === 'string');
-    return held.every((n) => n !== symbol && rendered(n) !== rendered(symbol));
-  });
-  const out = new Set<string>();
-  for (const sibling of names) {
-    if (sibling === method || fileOf(sibling) !== ownFile) continue;
-    const symbol = rowOf(sibling)?.symbol;
-    if (symbol === undefined) { out.add(sibling); continue; }
-    if (symbol !== ownSymbol) out.add(symbol);
-    if (!safe(sibling, symbol)) out.add(sibling);
-  }
-  return out;
+  return siblingIndex(contractMethods, declared, scope).of(method);
 }
 
 /**
@@ -261,13 +330,13 @@ export interface VotingContract {
  * The bound project's OWN contract method names, as the method-casing vote
  * (naming_rule_config.methodCasingFor) reads them outside a validation run:
  * every method of a contract the project itself holds (an id without `::`),
- * drafts included, except the ones `skip` names — by default every method of
- * a contract that implements another project's extension point (an
- * `alias::name` entry), whose producer names those methods.
+ * drafts included, except the ones `skip` names: the methods an `alias::name`
+ * extension-point entry declares, per method (the caller reads them, so no
+ * caller can fall back to exempting a whole contract).
  */
 export function ownContractMethodNames(
   contracts: readonly VotingContract[],
-  skip: (contract: VotingContract, method: string) => boolean = (contract) => implementsEntries(contract).some((e) => e.includes('::')),
+  skip: (contract: VotingContract, method: string) => boolean,
 ): string[] {
   const names: string[] = [];
   for (const contract of contracts) {
@@ -277,11 +346,6 @@ export function ownContractMethodNames(
   return names;
 }
 
-/** A contract's `implements` entries as a list. */
-function implementsEntries(contract: VotingContract): readonly string[] {
-  const value = contract.implements;
-  return Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
-}
 
 /**
  * The voters naming_rule_config.methodCasingFor is given when a write

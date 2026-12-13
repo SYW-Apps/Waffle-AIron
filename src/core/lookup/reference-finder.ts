@@ -12,7 +12,7 @@ import { findTestsReferencing } from '../source-analysis.js';
 import { buildCodeIndex } from '../rules/read-model.js';
 import { getProjectRoot } from '../../utils/fs.js';
 import { factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
-import { methodCodeNames, siblingNamesOf } from '../../models/method-names.js';
+import { methodCodeNames, siblingIndex, siblingNamesOf, type SiblingIndex } from '../../models/method-names.js';
 import { specIndexReferencesTo, specIndexMethodReferences, type SpecRef, type SpecReference } from '../../models/specs.js';
 import type { ResolvedExport } from '../../models/exports.js';
 import type {
@@ -35,9 +35,17 @@ interface Searched {
   siblings?: ReadonlySet<string>;
 }
 
-/** The siblings of one method of an implementation: its contract's other methods' stored names and the symbols the implementation declares for them. */
-function implSiblings(index: Index, impl: Index['implementations'][number], name: string): Set<string> {
-  return siblingNamesOf(name, index.interfaces.find((i) => i.id === impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath });
+/** One lookup's sibling indexes, one per implementation: every method's set built in one pass and kept for that lookup. */
+type SiblingMemo = Map<Index['implementations'][number], SiblingIndex>;
+
+/** The siblings of one method of an implementation, by the one set rule (siblingIndex over its contract and its rows). */
+function implSiblings(index: Index, impl: Index['implementations'][number], name: string, memo: SiblingMemo): Set<string> {
+  let siblings = memo.get(impl);
+  if (!siblings) {
+    siblings = siblingIndex(index.interfaces.find((i) => i.id === impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath });
+    memo.set(impl, siblings);
+  }
+  return siblings.of(name);
 }
 
 /** What a target is realized as: the files and symbol the code is searched for, and the specs that speak for it. */
@@ -109,20 +117,20 @@ function siblingNamesMap(searched: readonly Searched[]): Map<string, Set<string>
   return out;
 }
 
-function subjectOf(index: Index, target: LookupMatch): Subject {
-  const subject = subjectFor(index, target);
+function subjectOf(index: Index, target: LookupMatch, memo: SiblingMemo): Subject {
+  const subject = subjectFor(index, target, memo);
   if (target.kind === 'file') return subject;
   // A type is found under its own code name; a method (a contract's or a type's) under each of its code names.
   if (target.kind === 'type') return { ...subject, symbols: subject.symbol !== undefined ? new Set([subject.symbol]) : new Set(subject.searched.map((s) => s.symbol ?? s.name)) };
   return { ...subject, symbols: new Set(subject.searched.flatMap(codeNamesOf)) };
 }
 
-function subjectFor(index: Index, target: LookupMatch): Subject {
+function subjectFor(index: Index, target: LookupMatch, memo: SiblingMemo): Subject {
   const empty: Subject = { refs: [], viaType: false, files: [], searched: [], specIds: new Set([target.id]), ids: [target.id], names: [target.name] };
   const implsOfComponent = (component: string) =>
     index.implementations.filter((impl) => index.interfaces.some((i) => i.id === impl.contract && i.component === component));
   const searchedOf = (impls: Index['implementations']) =>
-    impls.flatMap((impl) => impl.methods.map((m) => ({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? impl.sourcePath, siblings: implSiblings(index, impl, m.name) })));
+    impls.flatMap((impl) => impl.methods.map((m) => ({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? impl.sourcePath, siblings: implSiblings(index, impl, m.name, memo) })));
   const filesOf = (impls: Index['implementations']): string[] => [...new Set(impls.flatMap((impl) =>
     [impl.sourcePath, ...impl.methods.map((m) => m.sourcePath)].filter((p): p is string => !!p).map(pathKey)))];
 
@@ -196,7 +204,7 @@ function subjectFor(index: Index, target: LookupMatch): Subject {
       const belowImpls = index.implementations.filter((impl) => below.abstractions.some((a) => index.interfaces.some((i) => i.id === impl.contract && i.component === a)) && realizes(impl));
       const realized = [...impls, ...belowImpls].flatMap((impl) => {
         const entries = impl.methods.filter((m) => m.name === name);
-        const siblings = implSiblings(index, impl, name);
+        const siblings = implSiblings(index, impl, name, memo);
         return entries.length > 0
           ? entries.map((m) => ({ m: m as { symbol?: string }, file: m.sourcePath ?? impl.sourcePath, siblings }))
           : [{ m: {} as { symbol?: string }, file: impl.sourcePath, siblings }];
@@ -296,7 +304,9 @@ export function collect(target: string, includeText?: boolean): LookupReferences
   // Every reference the walk finds sits in the BOUND project's tree (a member's spec is relabelled
   // below), never in the target's project: a qualified target (alias::name) lives elsewhere.
   const project = boundProjectId();
-  const subject = subjectOf(index, top);
+  // The sibling indexes this lookup builds, one per implementation.
+  const memo: SiblingMemo = new Map();
+  const subject = subjectOf(index, top, memo);
 
   // Step 5: the design's references through the index's own walk.
   const walked: SpecReference[] = subject.method
@@ -341,7 +351,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
       const method = impl?.methods.find((m) => m.name === member);
       const own = method?.sourcePath ?? impl?.sourcePath;
       if (own) callerFiles.set(entry, [pathKey(own)]);
-      callerSymbols.set(entry, codeNamesOf({ name: member, symbol: method?.symbol, sourcePath: own, ...(impl ? { siblings: implSiblings(index, impl, member) } : {}) }));
+      callerSymbols.set(entry, codeNamesOf({ name: member, symbol: method?.symbol, sourcePath: own, ...(impl ? { siblings: implSiblings(index, impl, member, memo) } : {}) }));
     }
   }
 
@@ -397,7 +407,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
       const holder = owners(file)[0];
       const place = holder ? placeOfSpec(index, project, { kind: 'implementation', id: holder.id }) : { project };
       const memberOf = (enclosing: string | undefined): string | undefined =>
-        holder?.methods.find((m) => enclosing !== undefined && codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? holder.sourcePath, siblings: implSiblings(index, holder, m.name) }).includes(enclosing))?.name;
+        holder?.methods.find((m) => enclosing !== undefined && codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? holder.sourcePath, siblings: implSiblings(index, holder, m.name, memo) }).includes(enclosing))?.name;
       const importsTarget = !own && (facts.imports ?? []).some((spec) => [...targetFiles].some((t) => importsFile(model, file, spec, t)));
       for (const rc of facts.resolvedCalls ?? []) {
         // A call lands on the target in its own files, or — through a file that
@@ -515,7 +525,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     const component = index.interfaces.find((i) => i.id === impl.contract)?.component;
     for (const m of impl.methods) {
       const file = m.sourcePath ?? impl.sourcePath;
-      if (!component || !file || !codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: file, siblings: implSiblings(index, impl, m.name) }).some((n) => forwards(pathKey(file), n))) continue;
+      if (!component || !file || !codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: file, siblings: implSiblings(index, impl, m.name, memo) }).some((n) => forwards(pathKey(file), n))) continue;
       for (const ref of specIndexMethodReferences(index, component, [m.name])) {
         const member = /^methods.([^.]+)/.exec(ref.position)?.[1];
         if (ref.kind !== 'implementation' || !member || kindOfPosition(ref.position, ref.kind) !== 'call-step') continue;

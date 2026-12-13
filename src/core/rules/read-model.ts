@@ -8,7 +8,8 @@ import {
   localTypesOf,
   memberTypesOf,
   methodCodeNames,
-  siblingNamesOf,
+  siblingIndex,
+  type SiblingIndex,
   methodSourceFile,
   nameKey,
   pathKey,
@@ -1079,16 +1080,18 @@ export function codeNamesAt(code: CodeIndex | undefined, file: string | undefine
   return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage), siblings);
 }
 
-const siblingMemo = new WeakMap<RuleContext, Map<string, ReadonlySet<string>>>();
+const siblingMemo = new WeakMap<RuleContext, Map<string, SiblingIndex>>();
 
 /**
  * The siblings naming_rule_config.methodCodeNames is given for one method of
- * a contract: the stored names of the contract's other methods and the symbols
- * an implementation declares for them. `contract` is the contract's id (the
- * implementation's `contract`), else the component whose contract declares
- * the method; `declared` the implementation (its rows and its sourcePath),
- * else the contract's stored names alone. Only siblings looked up in the
- * method's own file count. Memoized per run, by that file too.
+ * a contract, by the one set rule (siblingIndex): `contract` is the
+ * contract's id (the implementation's `contract`), else the component whose
+ * contract declares the method; `declared` the implementation (its rows and
+ * its sourcePath), else the contract's stored names alone. Only siblings
+ * looked up in the method's own file count, and names render in the language
+ * the lookup reads that file as (the code model's, else the extension's, else
+ * the subsystem's targetLanguage). One index per contract and realization per
+ * run, each method's set computed once.
  */
 export function siblingsIn(
   ctx: RuleContext,
@@ -1098,19 +1101,23 @@ export function siblingsIn(
 ): ReadonlySet<string> {
   let perRun = siblingMemo.get(ctx);
   if (!perRun) siblingMemo.set(ctx, (perRun = new Map()));
-  // The method's own file is part of the key: only siblings looked up in it count.
-  const file = declared?.methods.find((m) => m.name === method)?.sourcePath ?? declared?.sourcePath ?? '';
-  const key = `${at.contract ?? ''}|${at.component ?? ''}|${method}|${declared?.id ?? (declared ? '?' : '')}|${file}`;
-  const memo = declared === undefined || declared.id !== undefined;
-  const known = memo ? perRun.get(key) : undefined;
-  if (known) return known;
   const contract = at.contract !== undefined
     ? ctx.interfaceMap.get(at.contract)
     : (ctx.interfacesByComponent.get(at.component ?? '') ?? []).find((i) => i.methods.some((m) => m.name === method));
-  // One realization at a time: with none named, the contract's stored names alone.
-  const out = siblingNamesOf(method, contract?.methods, declared?.methods ?? [], { defaultFile: declared?.sourcePath });
-  if (memo) perRun.set(key, out);
-  return out;
+  const memo = declared === undefined || declared.id !== undefined;
+  const key = `${contract?.id ?? at.component ?? ''}|${declared?.id ?? ''}`;
+  let index = memo ? perRun.get(key) : undefined;
+  if (!index) {
+    const code = ctx.codeIndex();
+    const target = ctx.targetLanguageFor(contract ? ctx.componentMap.get(contract.component)?.subsystem : at.component ? ctx.componentMap.get(at.component)?.subsystem : undefined);
+    // One realization at a time: with none named, the contract's stored names alone.
+    index = siblingIndex(contract?.methods, declared?.methods ?? [], {
+      defaultFile: declared?.sourcePath || undefined,
+      languageOf: (file) => codeLanguageOf(code, file ? pathKey(file) : undefined, target),
+    });
+    if (memo) perRun.set(key, index);
+  }
+  return index.of(method);
 }
 
 /** The one of `names` the file holds a function body under, else the first (the rendered one). */

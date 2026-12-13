@@ -147,11 +147,11 @@ describe('the method casing is the project\'s own, never its target language\'s'
   });
 
   it('methods taken from another project\'s extension point do not vote', () => {
-    // Outside a run: a contract implementing an alias::name entry votes nothing.
+    // Outside a run: exactly the methods the caller's skip names (what the extension point declares) do not vote.
     expect(ownContractMethodNames([
-      { id: 'icarrier', methods: [{ name: 'book_parcel' }, { name: 'quote_parcel' }], implements: ['shipping::carrier'] },
+      { id: 'icarrier', methods: [{ name: 'book_parcel' }, { name: 'quote_parcel' }, { name: 'trackParcel' }], implements: ['shipping::carrier'] },
       { id: 'iledger', methods: [{ name: 'postEntry' }] },
-    ])).toEqual(['postEntry']);
+    ], (contract, method) => contract.id === 'icarrier' && method !== 'trackParcel')).toEqual(['trackParcel', 'postEntry']);
     // In a run: only the methods the extension point declares are skipped.
     const interfaces = [
       { id: 'icarrier', component: 'carrier', methods: [{ name: 'book_parcel' }, { name: 'quote_parcel' }, { name: 'trackParcel' }], implements: ['shipping::carrier'] },
@@ -493,13 +493,16 @@ describe('find references and the test search pass siblings', () => {
   });
 });
 
-describe('a rename pins nothing when the old and new names render the same', () => {
-  it('addParcel -> add_parcel over fn add_parcel in Rust writes no pin and stays realized', () => {
-    const root = parcels({ language: 'rust', methods: CAMEL, naming: { methods: '^[a-z][a-zA-Z0-9_]*$' }, storeFile: ['src/parcels.rs', 'pub fn add_parcel(parcel: String) {}\npub fn remove_parcel(parcel: String) {}\npub fn find_parcel(parcel: String) {}\n'] });
-    const report = renameMethod('parcel_store', 'addParcel', 'add_parcel');
-    expect(report.pinnedSymbol).toBeUndefined();
+describe('a rename pins the old stored name whenever code exists, even when the renderings agree', () => {
+  it('addParcel -> AddParcel over a camelCase C# addParcel() is pinned and stays realized', () => {
+    const root = parcels({
+      language: 'csharp', methods: CAMEL, naming: { methods: '^[A-Za-z][a-zA-Z0-9]*$' },
+      storeFile: ['src/Parcels.cs', 'public class ParcelStore {\n  public void addParcel(string parcel) {}\n  public void removeParcel(string parcel) {}\n  public void findParcel(string parcel) {}\n}\n'],
+    });
+    const report = renameMethod('parcel_store', 'addParcel', 'AddParcel');
+    expect(report.pinnedSymbol).toBe('addParcel');
     const stored = readYamlFile(path.join(root, '.wai', 'specs', 'implementations', 'parcel_store_impl.yaml')) as { methods: { name: string; symbol?: string }[] };
-    expect(stored.methods.find((m) => m.name === 'add_parcel')?.symbol).toBeUndefined();
+    expect(stored.methods.find((m) => m.name === 'AddParcel')?.symbol).toBe('addParcel');
     expect(findings('UNREALIZED_METHOD')).toEqual([]);
   });
 });

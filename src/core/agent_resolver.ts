@@ -40,7 +40,7 @@ import { practiceSelection } from './practice-selection.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
 import { languageOfSourcePath } from '../models/code-model.js';
-import { methodCodeNames, siblingNamesOf } from '../models/method-names.js';
+import { methodCodeNames, siblingIndex } from '../models/method-names.js';
 import { implementsChain } from './rules/read-model.js';
 import { typeMappingFor } from '../models/type-dialects.js';
 import { readYamlFile } from '../utils/yaml.js';
@@ -997,11 +997,13 @@ function methodNamesSection(record: AgentRecord, language: string): string {
   const contracts = new Map(loadInterfaceSpecs().map((i) => [i.id, i]));
   const lines = new Set<string>();
   for (const impl of loadImplementationSpecs().filter((i) => implementationSourceFiles(i).some((file) => owned.has(file)))) {
+    // One sibling index per realization: every method's set from one pass.
+    const siblingsOf = siblingIndex(contracts.get(impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath, language });
     for (const method of contracts.get(impl.contract)?.methods ?? []) {
       const entry = impl.methods.find((m) => m.name === method.name);
       const file = entry?.sourcePath ?? impl.sourcePath;
       const fileLanguage = (file ? languageOfSourcePath(file) : undefined) ?? language;
-      const siblings = siblingNamesOf(method.name, contracts.get(impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath, language });
+      const siblings = siblingsOf.of(method.name);
       const written = methodCodeNames(method.name, entry?.symbol, fileLanguage, siblings)[0];
       if (written !== method.name) lines.add(`- contract method \`${method.name}\` is \`${written}\` in this ${fileLanguage} code`);
     }

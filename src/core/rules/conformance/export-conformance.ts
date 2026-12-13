@@ -1,4 +1,4 @@
-import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingNamesOf, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
+import { defaultConformanceTier, importBindingOf, pathKey, resolveImport, routerLinkage, siblingIndex, type ClassMemberFact, type FunctionBodyFact, type ResolvedCallFact, type SourceFileFacts } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
 import { declaringShapeNames } from '../read-model.js';
 import { codeNamesAt, contractMethodsByCodeName, methodAnchorAt, siblingsIn } from '../read-model.js';
@@ -334,12 +334,13 @@ export const exportConformanceRule: SddRule = {
     for (const type of ctx.types) {
       if (!type.sourcePath) continue;
       promise(type.sourcePath, type.symbol ?? type.name);
+      const typeSiblings = siblingIndex(type.methods, type.methods, { defaultFile: type.sourcePath });
       for (const method of type.methods ?? []) {
         const at = pathKey(method.sourcePath ?? type.sourcePath);
         let names = typeMethodsAt.get(at);
         if (!names) typeMethodsAt.set(at, (names = new Set<string>()));
         // Under each of its code names (naming_rule_config.methodCodeNames in that file's language).
-        for (const name of codeNamesAt(code, at, method.name, method.symbol, undefined, siblingNamesOf(method.name, type.methods, type.methods, { defaultFile: type.sourcePath }))) {
+        for (const name of codeNamesAt(code, at, method.name, method.symbol, undefined, typeSiblings.of(method.name))) {
           promise(at, name);
           names.add(name);
         }

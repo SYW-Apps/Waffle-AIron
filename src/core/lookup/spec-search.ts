@@ -3,7 +3,7 @@ import { scanAllSpecs, projectFamily, diffAgainstApproval } from '../adapters/va
 import { current } from './code-model-loader.js';
 import { getProjectRoot } from '../../utils/fs.js';
 import { factsFor, languageOfSourcePath, pathKey, type CodeModel } from '../../models/code-model.js';
-import { methodCodeNames, siblingNamesOf } from '../../models/method-names.js';
+import { methodCodeNames, siblingIndex } from '../../models/method-names.js';
 import type { AnalysisGradeLabel } from '../../models/lock.js';
 import type {
   LookupApproval,
@@ -363,8 +363,11 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     const impls = implsOf(i.id);
     const place: LookupPlace = { ...at(i.id), subsystem: subsystemOf.get(i.component), component: i.component };
     out.push({ id: i.id, kind: 'interface', name: i.name, place, specFile: index.paths.interface[i.id], links: [], symbols: [], realizes: unique(impls.map((m) => m.sourcePath).filter((p): p is string => !!p)), endpoints: [], prose: specProse(i), briefId: i.component });
+    // One sibling index per realization, never merged across implementations, and one over the contract alone.
+    const siblingsBy = new Map(impls.map((impl) => [impl, siblingIndex(i.methods, impl.methods, { defaultFile: impl.sourcePath })] as const));
+    const contractSiblings = siblingIndex(i.methods);
     for (const m of i.methods) {
-      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol, siblings: siblingNamesOf(m.name, i.methods, impl.methods, { defaultFile: impl.sourcePath }) })));
+      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol, siblings: siblingsBy.get(impl)!.of(m.name) })));
       // A method's prose: its description, then each implementation's intent and step text for it (a step's match lands on this method).
       const prose: { site: string; text: string }[] = m.description ? [{ site: 'description', text: m.description }] : [];
       for (const impl of impls) {
@@ -378,7 +381,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
         id: `${i.component}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: i.id }, specFile: index.paths.interface[i.id],
         links: unique(own.map((o) => o.own).filter((p): p is string => !!p)),
         symbols: unique(own.map((o) => o.symbol).filter((s): s is string => !!s)),
-        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component), siblingNamesOf(m.name, i.methods)),
+        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component), contractSiblings.of(m.name)),
         realizes: unique(own.map((o) => o.file).filter((p): p is string => !!p)),
         endpoints: endpointTexts(m.endpoint), prose, briefId: i.component,
       });
@@ -401,10 +404,11 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     for (const f of t.fields ?? []) {
       out.push({ id: `${t.id}.${f.name}`, kind: 'field', name: f.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: [], symbols: [], realizes: sp, endpoints: [], prose: specProse(f) });
     }
+    const typeSiblings = siblingIndex(t.methods, t.methods, { defaultFile: t.sourcePath });
     for (const m of t.methods ?? []) {
       const own = m.sourcePath ? [m.sourcePath] : [];
       const file = m.sourcePath ?? t.sourcePath;
-      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], codeNames: codeNamesOf(m.name, [{ file, symbol: m.symbol }], t.subsystem, siblingNamesOf(m.name, t.methods, t.methods)), realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
+      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], codeNames: codeNamesOf(m.name, [{ file, symbol: m.symbol }], t.subsystem, typeSiblings.of(m.name)), realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
     }
   }
   for (const g of index.groups) {

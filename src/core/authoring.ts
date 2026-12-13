@@ -43,7 +43,7 @@ import {
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { castingVoters, ownContractMethodNames, siblingNamesOf } from '../models/method-names.js';
+import { castingVoters, ownContractMethodNames, siblingIndex } from '../models/method-names.js';
 import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
@@ -1456,9 +1456,11 @@ function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[],
   }
   const out = new Map<string, Set<string>>();
   if (!contract) return out;
+  // One index per realization: every named method's set from one pass.
+  const indexes = (realizations.length > 0 ? realizations : [{ methods: [] as Named[] }])
+    .map((r) => siblingIndex(contract, r.methods, { defaultFile: r.sourcePath }));
   for (const name of names) {
-    const sets = (realizations.length > 0 ? realizations : [{ methods: [] as Named[] }])
-      .map((r) => siblingNamesOf(name, contract, r.methods, { defaultFile: r.sourcePath }));
+    const sets = indexes.map((index) => index.of(name));
     out.set(name, sets.reduce((held, set) => new Set([...held].filter((n) => set.has(n)))));
   }
   return out;
@@ -1826,7 +1828,8 @@ export function updateSpecGated(
   if (changed.length > 0 && testRoots.length > 0) {
     // Steps 21-22: search them by the code name and the file realizing each.
     const written: Record<string, any>[] = Array.isArray(delta?.methods) ? delta.methods : [];
-    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored], bound, written);
+    // The siblings are read from the merged spec (stored + delta), the stored one placing a method the delta removed.
+    report.testsToRevisit = testsInvalidatedBy(kind, id, changed, [stored, merged as Spec | null], bound, written);
   }
 
   // Step 31: a write that changed code linkage says the code findings it may bring are not judged here.
