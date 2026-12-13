@@ -312,8 +312,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Hand the methods and the declared test roots to the source analyzer, which walks them
-          under the same containment rules as the source walk
+          Hand the methods, the declared test roots and the siblingNames map, when the caller passed
+          one, to the source analyzer, which walks them under the same containment rules as the
+          source walk
         type: call
         targetComponent: source_analysis_adapter
         targetMethod: findTestsReferencing
@@ -944,4 +945,4 @@ lint:
           (40), export tables (42-43, 46), project graph (44), export usages (47-48)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T12:04:45.711Z'
+updatedAt: '2026-12-13T02:46:11.181Z'

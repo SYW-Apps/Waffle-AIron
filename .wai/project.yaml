@@ -296,6 +296,24 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
+      - kind: owed
+        why: "Neutral contract names: the code follows this lock"
+        findings:
+          - code: UNREALIZED_PARAM
+            spec: source_analysis_adapter_impl
+            at: findTestsReferencing
+            covers:
+              - siblingNames
+          - code: UNREALIZED_PARAM
+            spec: spec_validator_impl
+            at: findTestsReferencing
+            covers:
+              - siblingNames
+          - code: UNREALIZED_PARAM
+            spec: validator_portal_impl
+            at: findTestsReferencing
+            covers:
+              - siblingNames
 execution:
   tier: off
   overrides: {}

@@ -94,7 +94,8 @@ methods:
       over file contents; an unreadable test or source file is skipped, never fatal.
     signature: >-
       findTestsReferencing(methods: list<MethodImplementation>, projectRoot: string, testRoots:
-      list<string>, specCode?: list<string>): list<TestsToRevisit>
+      list<string>, specCode?: list<string>, siblingNames?: map<string, set<string>>):
+      list<TestsToRevisit>
     returns: list<TestsToRevisit>
     params:
       - name: methods
@@ -117,6 +118,13 @@ methods:
           Project-relative files a spec names as code (an implementation's, a method's or a type's
           sourcePath): never a test, even when a test root overlaps the source, so they are left out
           of both lists and of the suite the indiscriminate threshold is a tenth of. Omitted: none
+        optional: true
+      - name: siblingNames
+        type: map<string, set<string>>
+        description: >-
+          Per method, keyed by its stored contract name: the stored names and symbols of the other
+          methods of its contract (or type), the siblingNames naming_rule_config.methodCodeNames is
+          given for it. Omitted when the caller holds no contract: no siblings are passed
         optional: true
     guarantees:
       - idempotent
@@ -158,4 +166,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-12-13T00:19:07.285Z'
+updatedAt: '2026-12-13T02:43:02.546Z'

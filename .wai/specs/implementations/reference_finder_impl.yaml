@@ -93,7 +93,8 @@ methods:
       - stepNumber: 13
         description: >-
           Find the tests that import or name the target's methods: an import is syntactic, a name
-          alone is text, both marked in a test
+          alone is text, both marked in a test; passing siblingNames: per method, keyed by its
+          stored name, the stored names and declared symbols of its contract's other methods
         type: call
         targetComponent: source_analysis_adapter
         targetMethod: findTestsReferencing
@@ -130,4 +131,4 @@ methods:
         outcome: references
 status: complete
 createdAt: '2026-10-25T19:16:15.020Z'
-updatedAt: '2026-12-13T02:12:22.450Z'
+updatedAt: '2026-12-13T02:46:09.295Z'
