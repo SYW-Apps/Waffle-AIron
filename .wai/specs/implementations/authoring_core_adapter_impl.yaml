@@ -119,6 +119,14 @@ methods:
         type: call
         targetComponent: spec_store_portal
         targetMethod: discardRehearsal
+  - name: extensionPointMethods
+    sourcePath: src/core/adapters/authoring-core.ts
+    narrative:
+      - stepNumber: 1
+        description: Call extensionPointMethods on the core portal
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: extensionPointMethods
 status: complete
 createdAt: '2026-09-18T21:43:38.007Z'
-updatedAt: '2026-10-09T17:09:34.767Z'
+updatedAt: '2026-12-13T13:39:30.898Z'

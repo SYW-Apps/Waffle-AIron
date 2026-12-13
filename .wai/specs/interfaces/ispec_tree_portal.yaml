@@ -565,6 +565,18 @@ methods:
     returns: list<family_member>
     params: []
     effect: read
+  - name: extensionPointMethods
+    description: >-
+      Forward to spec_loader.extensionPointMethods: the method names an `alias::name` extension
+      point declares (a member's live export table and contracts, or the external's pin), or null
+      when the reference resolves to no extension point exported with role implement
+    signature: 'extensionPointMethods(ref: string): list<string>?'
+    returns: list<string>?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` entry of `implements`
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:36.174Z'
+updatedAt: '2026-12-13T13:38:36.888Z'

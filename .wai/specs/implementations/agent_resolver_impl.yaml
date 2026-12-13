@@ -309,11 +309,11 @@ methods:
           names are written in that language's code — inside the '## Types in <language>' section
           when there is one, else in a '## Method names in <language>' section of its own, so a C#
           or Go brief, where PascalCase makes most names differ, carries it too (the first entry of
-          naming_rule_config.methodCodeNames with the stored names and declared symbols of the
-          contract's other methods as siblingNames), naming each of the record's contract methods
-          whose code name differs from its contract name — contract method addParcel is add_parcel
-          in this Rust code — so the implementer writes the name the conformance checks look up.
-          When no language is known at all (no source file, no planned file's extension, no
+          naming_rule_config.methodCodeNames with the contract's sibling set
+          (naming_rule_config.methodCodeNames siblingNames)), naming each of the record's contract
+          methods whose code name differs from its contract name — contract method addParcel is
+          add_parcel in this Rust code — so the implementer writes the name the conformance checks
+          look up. When no language is known at all (no source file, no planned file's extension, no
           targetLanguage), the method-names section is left out: methodCodeName would render
           camelCase, which says nothing about the code. The externals: for a component the record
           implements that reaches another project — a dependsOn, a narrative or declared call, an
@@ -464,4 +464,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T02:38:48.635Z'
+updatedAt: '2026-12-13T13:32:13.506Z'

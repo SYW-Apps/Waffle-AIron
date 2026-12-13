@@ -116,18 +116,6 @@ methods:
       naming callers must never be the thing that fails a write.
     signatureFrom: validator_portal.findReferences
     effect: read
-  - name: extensionPointMethods
-    description: >-
-      The method names an `alias::name` extension point declares, or null when the reference
-      resolves to no extension point, so a define or update exempts exactly those methods from the
-      project's method casing and leaves them out of its voters. Forwarded to the validator portal.
-    signature: 'extensionPointMethods(ref: string): list<string>?'
-    returns: list<string>?
-    params:
-      - name: ref
-        type: string
-        description: The `alias::name` entry of `implements`
-    effect: read
 status: complete
 createdAt: '2026-09-18T21:11:59.866Z'
-updatedAt: '2026-12-13T13:20:09.451Z'
+updatedAt: '2026-12-13T13:41:35.636Z'

@@ -467,22 +467,6 @@ methods:
           The bound project's direct members' entries, judged at their own roots; read only under
           composition.requireApprovedMembers
     effect: read
-  - name: extensionPointMethods
-    description: >-
-      The method names an `alias::name` extension point declares, read without writing anything —
-      what a define or update asks to exempt exactly those methods of a contract that implements it
-      from the project's method casing, and to leave them out of its voters. The producer's table is
-      read as implementsProblem reads it: a member's live L0 export table, or the external's pin.
-      Null when the reference names no member or declared external, the external is not pinned yet,
-      the table or pin has no entry of that public name, or the entry is not exported with role
-      implement. Writes nothing.
-    signature: 'extensionPointMethods(ref: string): list<string>?'
-    returns: list<string>?
-    params:
-      - name: ref
-        type: string
-        description: The `alias::name` entry of `implements`
-    effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-13T13:19:12.998Z'
+updatedAt: '2026-12-13T13:42:32.106Z'
