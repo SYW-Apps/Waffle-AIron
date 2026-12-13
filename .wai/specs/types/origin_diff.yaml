@@ -31,9 +31,9 @@ fields:
   - name: addedHere
     type: list<spec_entry>
     description: >-
-      Specs the clone holds that it did not start with and the source did not move: keys only the
-      clone holds, and keys the depth dropped that the author wrote back while the source left them
-      as they were at the clone (or is out of reach)
+      Specs the clone holds that it did not start with and that match nothing the source moved: keys
+      only the clone holds, and keys the depth dropped that the author wrote back whose copy differs
+      from the source's while the source left them as they were at the clone (or is out of reach)
     optional: false
   - name: removedHere
     type: list<spec_entry>
@@ -53,9 +53,10 @@ fields:
     type: int
     description: >-
       How many specs moved on neither side that was read (with the source out of reach, how many the
-      clone did not move), counting a spec both sides added alike, with equal digests
+      clone did not move), counting a spec both sides added alike and a written-back spec equal to
+      the source's now, each with equal digests
     optional: false
 methods: []
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:50.672Z'
-updatedAt: '2026-12-13T22:33:38.639Z'
+updatedAt: '2026-12-13T22:41:09.920Z'

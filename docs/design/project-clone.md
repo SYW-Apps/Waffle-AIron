@@ -82,8 +82,9 @@ holds:
 - `specs`: every spec the source held at the cloned state, by its approval key (its file's path from
   the project root, a part's under `members/<alias>/`, the key a lock records), each with its kind,
   its id and two design digests:
-  - `source`: the digest of the spec as the export packed it, read from the staged copy before the
-    rewrite, so it cannot drift from what was copied.
+  - `source`: the digest of the spec as the clone copied it, read from the staged copy once its
+    configuration is the clone's (a copied-in part sits at `<alias>` and keeps its
+    `members/<alias>/` key) and before any spec changes, so it cannot drift from what was copied.
   - `start`: the digest of the clone's spec as the clone wrote it, after depth, language and linkage
     were applied. A spec the depth dropped has no `start`.
 - `toReview`: the implementations the clone kept for review, each with the libraries it reaches.
@@ -102,8 +103,8 @@ The origin diff answers per spec, in disjoint lists:
 - **Added here / removed here / added at the source:** keys that moved on one side only. A spec both
   sides added alike, with equal digests, counts as unchanged.
 - **Dropped by the depth, then written back:** a spec the depth dropped that the author writes back
-  under its old key is added here while the source left it as it was, unchanged when it equals the
-  source's, and both when the source moved it since the clone.
+  under its old key is unchanged when it equals the source's version now, both when the source moved
+  it since the clone, and added here otherwise.
 - **Dropped by the depth** and **to review:** carried from `origin.json`.
 
 Specs are compared by approval key. A spec moved to another file (a regroup) on either side reads
