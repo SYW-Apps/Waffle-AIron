@@ -43,7 +43,7 @@ import {
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { ownContractMethodNames } from '../models/method-names.js';
+import { castingVoters, ownContractMethodNames, siblingNamesOf } from '../models/method-names.js';
 import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
@@ -343,16 +343,24 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
   const held = stored as { methods?: NamedMethod[]; fields?: { name?: unknown }[] } | null;
   // Step 14: the effective target language (reserved words) and the project's
   // method casing — naming_rule_config.methodCasingFor over its own contract
-  // method names, this candidate in place of its stored version; the target
-  // language plays no part.
+  // method names, this candidate in place of its stored version. The names
+  // this write introduces (the store does not hold them yet) never vote for
+  // themselves: they decide only when the project's other methods hold no
+  // multi-word name. A stored name the candidate restates keeps voting. The
+  // target language plays no part.
   const owner = kind === 'interface' ? (spec.component ? (loadSpec('component', spec.component) as ComponentSpec | null)?.subsystem : undefined) : spec.subsystem;
   const language = ((owner ? (loadSpec('subsystem', owner) as SubsystemSpec | null)?.targetLanguage : undefined)
     ?? (loadSpec('system', 'system') as SystemSpec | null)?.targetLanguage)?.trim().toLowerCase() || undefined;
   const candidateId = (candidate as { id?: string }).id;
+  const writing = kind === 'interface' && Array.isArray(spec.methods)
+    ? spec.methods.map((m) => m?.name).filter((n): n is string => typeof n === 'string' && !held?.methods?.some((h) => h?.name === n))
+    : [];
   const contracts = kind === 'interface'
-    ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId), spec as InterfaceSpec]
+    ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId),
+      { ...(spec as InterfaceSpec), methods: (Array.isArray(spec.methods) ? spec.methods : []).filter((m) => typeof m?.name === 'string' && !writing.includes(m.name)) } as InterfaceSpec]
     : scanAllSpecs({ memberDepth: 0 }).interfaces;
-  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, ownContractMethodNames(contracts));
+  const voters = namesExtensionPoint(spec.implements) ? [] : writing;
+  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, castingVoters(ownContractMethodNames(contracts), voters));
   const problems: string[] = [];
   const judge = (name: unknown, what: 'method' | 'param' | 'field', where: string, isNew: boolean): void => {
     if (typeof name !== 'string' || !isNew) return;
@@ -1355,10 +1363,68 @@ function testsInvalidatedBy(
   options: { rules?: RulesConfig },
   written: Record<string, any>[] = [],
 ): TestsToRevisit[] {
+  return testsSearchedFor([testSearchOf(kind, id, methods, specs, written)], options);
+}
+
+/** One spec's share of a test search: its methods as searchedMethods reads them, and each one's siblings by stored name. */
+interface TestSearch {
+  methods: SearchedMethod[];
+  siblings: Map<string, Set<string>>;
+}
+
+/** The test search for the named methods of one spec (searchedMethods), with their siblings (siblingNamesOfSpec). */
+function testSearchOf(kind: WritableSpecKind, id: string, methods: string[], specs: (Spec | null)[], written: Record<string, any>[] = []): TestSearch {
+  return { methods: searchedMethods(kind, id, methods, specs, written), siblings: siblingNamesOfSpec(kind, id, methods, specs) };
+}
+
+/**
+ * The tests that encode the methods of every given search, in ONE search:
+ * siblingNames keyed by stored name, and where methods of several contracts
+ * or types share a stored name, the intersection of their sibling sets under
+ * that key, so no owner's sibling drops another owner's name.
+ */
+function testsSearchedFor(searches: TestSearch[], options: { rules?: RulesConfig }): TestsToRevisit[] {
   const testRoots = options.rules?.conformance?.testRoots ?? [];
+  const methods = searches.flatMap((s) => s.methods);
   if (methods.length === 0 || testRoots.length === 0) return [];
-  const found = findTestsReferencing(searchedMethods(kind, id, methods, specs, written), getProjectRoot(), testRoots);
+  const siblingNames = new Map<string, Set<string>>();
+  for (const search of searches) {
+    for (const [name, set] of search.siblings) {
+      const held = siblingNames.get(name);
+      siblingNames.set(name, held ? new Set([...held].filter((n) => set.has(n))) : new Set(set));
+    }
+  }
+  const found = findTestsReferencing(methods, getProjectRoot(), testRoots, siblingNames);
   return withoutSpecCode(found, specCodeFiles());
+}
+
+/**
+ * Each named method's siblings, keyed by its stored name: the stored names of
+ * the other methods of its contract (or type) and the symbols declared for
+ * them — for a contract, its implementations' rows; for an implementation, its
+ * own rows over its contract's methods; for a type, its own methods. Read from
+ * the latest of the given specs that holds methods, which is what the write holds.
+ */
+function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[], specs: (Spec | null)[]): Map<string, Set<string>> {
+  type Named = { name: string; symbol?: string };
+  const latest = [...specs].reverse().find((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as { methods: Named[]; contract?: string } | undefined;
+  let contract: Named[] | undefined;
+  let declared: Named[] = [];
+  if (kind === 'interface') {
+    contract = latest?.methods;
+    declared = loadImplementationSpecs().filter((impl) => impl.contract === id).flatMap((impl) => impl.methods);
+  } else if (kind === 'implementation') {
+    const contractId = latest?.contract;
+    contract = contractId ? (loadSpec('interface', contractId) as { methods?: Named[] } | null)?.methods : undefined;
+    declared = latest?.methods ?? [];
+  } else if (kind === 'type') {
+    contract = latest?.methods;
+    declared = latest?.methods ?? [];
+  }
+  const out = new Map<string, Set<string>>();
+  if (!contract) return out;
+  for (const name of names) out.set(name, siblingNamesOf(name, contract, declared));
+  return out;
 }
 
 /** Every file a spec names as code: an implementation's, a method's or a type's sourcePath. */
@@ -1519,16 +1585,18 @@ export function deleteSpec(kind: WritableSpecKind, id: string, dryRun?: boolean,
   // Step 14: every public name a consumer reaches what goes through, read before anything goes.
   const published = publishedUsesOf(removed, []);
   // Steps 15-17: the tests the removed methods encode, found while their realizations still exist.
+  // One search over every removed method: a stored name several removed
+  // contracts or types share keys the intersection of their sibling sets.
   let tookMethods = false;
-  const testsToRevisit = eachMethodOnce(removed.flatMap((ref) => {
+  const testsToRevisit = eachMethodOnce(testsSearchedFor(removed.flatMap((ref) => {
     const spec = specOf(index, ref);
     const methods = ((spec as { methods?: { name: string }[] } | null)?.methods ?? []).map((m) => m.name);
     // A contract, implementation or type with no method left may still have a module tests import.
     if (ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type') tookMethods = true;
     return ref.kind === 'interface' || ref.kind === 'implementation' || ref.kind === 'type'
-      ? testsInvalidatedBy(ref.kind, ref.id, methods, [spec as Spec | null], bound)
+      ? [testSearchOf(ref.kind, ref.id, methods, [spec as Spec | null])]
       : [];
-  }));
+  }), bound));
   // Steps 18-24: the deletion rehearsed on a copy — what it leaves that the tree does not report now.
   const findings = rehearseWrite(['error', 'warning', 'notice'], () => {
     for (const ref of removed) coreDeleteSpec(ref.kind as WritableSpecKind, ref.id);

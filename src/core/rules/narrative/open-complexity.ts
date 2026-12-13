@@ -4,7 +4,7 @@ import {
   statesCalls,
 } from '../../../models/index.js';
 import { SddRule } from '../types.js';
-import { methodAnchorAt } from '../read-model.js';
+import { methodAnchorAt, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Open complexity. An open method (no narrative steps, no declared calls) may
@@ -56,7 +56,7 @@ export const openComplexityRule: SddRule = {
         const tier = method.conformance ?? impl.conformance ?? defaultConformanceTier(component);
         const file = methodSourceFile(method, impl.sourcePath);
         // The function under the method's code names (naming_rule_config.methodCodeNames in its file's language).
-        const symbol = file ? methodAnchorAt(code, file, method.name, method.symbol) : method.name;
+        const symbol = file ? methodAnchorAt(code, file, method.name, method.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, method.name, impl)) : method.name;
         const limit = ctx.complexityConfigFor(component?.subsystem)?.maxUnnarratedComplexity
           ?? DEFAULT_MAX_UNNARRATED_COMPLEXITY;
         if (!file || tier === 'off') continue;

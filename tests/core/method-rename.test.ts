@@ -322,7 +322,8 @@ describe('renameMethod', () => {
       ['a new name with an uppercase first letter', 'ledger', 'post', 'Append', /invalid-name/],
       ['a new name carrying a namespace separator', 'ledger', 'post', 'ext::append', /invalid-name/],
       ['a new name with a space', 'ledger', 'post', 'append entry', /invalid-name/],
-      ['a new name outside camel case', 'ledger', 'post', 'append_entry', /invalid-name/],
+      // Every other method name is one word, so the new name decides the casing: one in no casing at all is refused.
+      ['a new name in no casing', 'ledger', 'post', 'Append_entry', /invalid-name/],
       ['a method the component does not declare', 'ledger', 'missing', 'append', /method-missing/],
       ['a method only another component declares', 'mailer', 'audit', 'append', /method-missing/],
       ['a new name a moving contract already declares', 'ledger', 'post', 'audit', /name-taken/],
@@ -461,6 +462,12 @@ describe('renameMethod — the method casing is the project\'s own (naming_rule_
     invalidateSpecCache();
   }
 
+  /** Give the project camelCase contract method names, so its own casing is camelCase (with only one-word names, a new name decides). */
+  function camelContracts(dir: string): void {
+    writeYamlFile(path.join(dir, '.wai', 'specs', 'interfaces', 'imailer_queue.yaml'), intf('imailer_queue', 'mailer', ['sendReceipt', 'queueReceipt']));
+    invalidateSpecCache();
+  }
+
   /** Give the project snake_case contract method names, so its own casing is snake_case. */
   function snakeContracts(dir: string): void {
     writeYamlFile(path.join(dir, '.wai', 'specs', 'interfaces', 'imailer_queue.yaml'), intf('imailer_queue', 'mailer', ['send_receipt', 'queue_receipt']));
@@ -481,6 +488,7 @@ describe('renameMethod — the method casing is the project\'s own (naming_rule_
   it('a Python tree whose contracts are camelCase refuses snake_case: the target language plays no part', () => {
     root = books();
     speak(root, 'python');
+    camelContracts(root);
     const before = snapshot(root);
     expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
     expect(snapshot(root)).toEqual(before);
@@ -490,6 +498,7 @@ describe('renameMethod — the method casing is the project\'s own (naming_rule_
   it('a TypeScript tree refuses snake_case, naming the casing it asks for', () => {
     root = books();
     speak(root, 'typescript');
+    camelContracts(root);
     expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
   });
 

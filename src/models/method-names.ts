@@ -35,23 +35,45 @@ function conventionOf(language: string | undefined): 'snake_case' | 'PascalCase'
   return Object.prototype.hasOwnProperty.call(LANGUAGE_CONVENTION, resolved) ? LANGUAGE_CONVENTION[resolved] : 'camelCase';
 }
 
-/** A name's words: split at `_`, `-` and case changes (an acronym stays one word). */
+/**
+ * A name's words: split at `_`, `-` and case changes. An acronym stays one
+ * word, and digits stay with the word before them, a capital's included
+ * (toV7 is to + V7, SHA256Hex is SHA256 + Hex), so a rendering round-trips
+ * (to_v7 and toV7 are one name).
+ */
 export function nameWords(name: string): string[] {
   return name
     .split(/[_-]+/)
-    .flatMap((chunk) => chunk.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+|[0-9]+/g) ?? [])
+    .flatMap((chunk) => chunk.match(/[A-Z]+(?![a-z])[0-9]*|[A-Z]?[a-z0-9]+|[0-9]+/g) ?? [])
     .filter((w) => w.length > 0);
 }
 
-/** Render a plain identifier in a convention, keeping a leading underscore. */
+/**
+ * Render a plain identifier in a convention. Leading and trailing underscores
+ * are kept as written (`_private`, `class_`, `__call__`), so an escape a name
+ * carries survives the rendering and its reserved-word check; a run of
+ * separators inside the name is kept in snake_case (`a__b`) and is a word
+ * break in the other two.
+ */
 function render(name: string, convention: 'snake_case' | 'PascalCase' | 'camelCase'): string {
   const lead = /^_+/.exec(name)?.[0] ?? '';
-  const words = nameWords(name.slice(lead.length));
+  const trail = name.length > lead.length ? (/_+$/.exec(name)?.[0] ?? '') : '';
+  const inner = name.slice(lead.length, name.length - trail.length);
+  const parts = inner.split(/([_-]+)/);
+  const chunks = parts.filter((_, i) => i % 2 === 0).map((chunk) => nameWords(chunk));
+  const words = chunks.flat();
   if (words.length === 0) return name;
   const upperFirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1);
-  if (convention === 'snake_case') return lead + words.map((w) => w.toLowerCase()).join('_');
-  if (convention === 'PascalCase') return lead + words.map(upperFirst).join('');
-  return lead + words[0].toLowerCase() + words.slice(1).map(upperFirst).join('');
+  if (convention === 'snake_case') {
+    let out = '';
+    chunks.forEach((chunk, i) => {
+      if (i > 0 && chunk.length > 0 && out.length > 0) out += parts[2 * i - 1].replace(/-/g, '_');
+      out += chunk.map((w) => w.toLowerCase()).join('_');
+    });
+    return lead + out + trail;
+  }
+  if (convention === 'PascalCase') return lead + words.map(upperFirst).join('') + trail;
+  return lead + words[0].toLowerCase() + words.slice(1).map(upperFirst).join('') + trail;
 }
 
 /**
@@ -61,7 +83,9 @@ function render(name: string, convention: 'snake_case' | 'PascalCase' | 'camelCa
  * (snake_case for rust, python, ruby, c and elixir; PascalCase for csharp, c#
  * and go; camelCase for any other language or none). A symbol that is not a
  * plain identifier (a CLI command, a qualified `<exportedVia>.<symbol>`) is
- * returned as written. Pure.
+ * returned as written. What reserved words are judged against; a brief, which
+ * knows the contract, writes the first entry of methodCodeNames with the
+ * contract's siblings instead. Pure.
  */
 export function methodCodeName(name: string, symbol?: string, language?: string): string {
   const source = symbol ?? name;
@@ -69,17 +93,95 @@ export function methodCodeName(name: string, symbol?: string, language?: string)
   return render(source, conventionOf(language));
 }
 
+/** Whether a language's code is Go, where a name's first letter only says whether it is exported. */
+function isGo(language: string | undefined): boolean {
+  const key = language?.trim().toLowerCase();
+  return key === 'go' || key === 'golang';
+}
+
+/** Entries in order, each once. */
+function unique(entries: readonly string[]): string[] {
+  return entries.filter((e, i) => entries.indexOf(e) === i);
+}
+
+/**
+ * A stored name's full entries, the ones a method has with no symbol: the name
+ * rendered in the language's convention, the name as written and, in Go, its
+ * camelCase rendering — each once, in that order.
+ */
+function nameEntries(name: string, language: string | undefined): string[] {
+  const entries = [methodCodeName(name, undefined, language), name];
+  if (isGo(language) && PLAIN_IDENTIFIER.test(name)) entries.push(render(name, 'camelCase'));
+  return unique(entries);
+}
+
+/** A symbol's entries: rendered and as written; a symbol that is no plain identifier, as written only. */
+function symbolEntries(name: string, symbol: string, language: string | undefined): string[] {
+  return unique([methodCodeName(name, symbol, language), symbol]);
+}
+
+/**
+ * The renderings a sibling name produces in a language: its convention's
+ * rendering and, in Go, its camelCase rendering. A name that is no plain
+ * identifier renders as itself only.
+ */
+function renderingsOf(name: string, language: string | undefined): string[] {
+  if (!PLAIN_IDENTIFIER.test(name)) return [];
+  const out = [methodCodeName(name, undefined, language)];
+  if (isGo(language)) out.push(render(name, 'camelCase'));
+  return out;
+}
+
 /**
  * naming_rule_config.methodCodeNames — every name a contract method may carry
  * in code written in this language, the rendered one first: with a symbol, the
  * symbol rendered and as written (a symbol that is no plain identifier: as
- * written only); else the name rendered and the name as the spec stores it.
- * One entry when the two are equal. Pure.
+ * written only); else the name rendered, the name as the spec stores it and,
+ * in Go, its camelCase rendering. Each entry once. When one file declares
+ * several of them, the first in this order is the method.
+ *
+ * `siblingNames` — the stored names and symbols of the contract's (or type's)
+ * other methods — decide clashes: the method's own stored name as written is
+ * never dropped; any other entry equal to a sibling as written, or to a
+ * sibling's rendering in this language, is dropped (a rendering two methods
+ * both produce, neither storing it as written, binds neither). When an entry of
+ * the method's own symbol is dropped, the symbol goes whole and the method
+ * falls back to its stored name's full entries, the same rules applied again —
+ * so the list is never empty. Pure.
  */
-export function methodCodeNames(name: string, symbol?: string, language?: string): string[] {
-  const written = symbol ?? name;
-  const rendered = methodCodeName(name, symbol, language);
-  return rendered === written ? [written] : [rendered, written];
+export function methodCodeNames(name: string, symbol?: string, language?: string, siblingNames?: Iterable<string>): string[] {
+  const entries = symbol !== undefined ? symbolEntries(name, symbol, language) : nameEntries(name, language);
+  const siblings = siblingNames ? [...siblingNames] : [];
+  if (siblings.length === 0) return entries;
+  const written = new Set(siblings);
+  const rendered = new Set(siblings.flatMap((s) => renderingsOf(s, language)));
+  const kept = (entry: string): boolean => entry === name || (!written.has(entry) && !rendered.has(entry));
+  if (symbol !== undefined) {
+    if (entries.every(kept)) return entries;
+    return nameEntries(name, language).filter(kept);
+  }
+  return entries.filter(kept);
+}
+
+/**
+ * The siblings of one method for naming_rule_config.methodCodeNames: the
+ * stored names of the contract's (or type's) other methods and the symbols
+ * declared for them (`declared`: an implementation's method rows, or the
+ * type's own methods). Empty when the contract names no other method.
+ */
+export function siblingNamesOf(
+  method: string,
+  contractMethods: readonly { name: string }[] | undefined,
+  declared?: readonly { name: string; symbol?: string }[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const m of contractMethods ?? []) if (typeof m?.name === 'string' && m.name !== method) out.add(m.name);
+  for (const m of declared ?? []) {
+    if (!m || m.name === method || typeof m.symbol !== 'string') continue;
+    if (contractMethods && !contractMethods.some((c) => c?.name === m.name)) continue;
+    out.add(m.symbol);
+  }
+  return out;
 }
 
 /**
@@ -138,4 +240,16 @@ export function ownContractMethodNames(
 function implementsEntries(contract: VotingContract): readonly string[] {
   const value = contract.implements;
   return Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+}
+
+/**
+ * The voters naming_rule_config.methodCasingFor is given when a write
+ * introduces names: the project's other method names (`others`, the stored
+ * ones a write keeps), and the names being written (`writing`: new names and
+ * names a write renames to) only when those others hold no multi-word name —
+ * a name never votes for itself, except to decide a project that has no
+ * casing yet (a new Rust project's first snake_case contract is accepted).
+ */
+export function castingVoters(others: readonly string[], writing: readonly string[]): string[] {
+  return others.some((n) => nameWords(n).length > 1) ? [...others] : [...others, ...writing];
 }

@@ -3,7 +3,7 @@ import { scanAllSpecs, projectFamily, diffAgainstApproval } from '../adapters/va
 import { current } from './code-model-loader.js';
 import { getProjectRoot } from '../../utils/fs.js';
 import { factsFor, languageOfSourcePath, pathKey, type CodeModel } from '../../models/code-model.js';
-import { methodCodeNames } from '../../models/method-names.js';
+import { methodCodeNames, siblingNamesOf } from '../../models/method-names.js';
 import type { AnalysisGradeLabel } from '../../models/lock.js';
 import type {
   LookupApproval,
@@ -338,13 +338,17 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
   const implsOf = (contractId: string) => index.implementations.filter((i) => i.contract === contractId);
   const componentOfContract = new Map(index.interfaces.map((i) => [i.id, i.component]));
   const languageOfSubsystem = new Map(index.subsystems.map((sub) => [sub.id, sub.targetLanguage?.trim().toLowerCase() || undefined]));
-  /** A method's spellings in code other than its stored name, over the languages of the files realizing it, else its subsystem's. */
-  const codeNamesOf = (name: string, realized: { file?: string; symbol?: string }[], subsystem: string | undefined): string[] => {
+  /**
+   * A method's spellings in code other than its stored name, over the languages of the files realizing it, else its
+   * subsystem's — each with its siblings (the stored names and declared symbols of its contract's or type's other methods).
+   */
+  const codeNamesOf = (name: string, realized: { file?: string; symbol?: string; siblings?: ReadonlySet<string> }[], subsystem: string | undefined, siblings?: ReadonlySet<string>): string[] => {
     const read = realized.filter((r) => r.file && languageOfSourcePath(r.file));
     const fallback = subsystem ? languageOfSubsystem.get(subsystem) : undefined;
     const names = read.length > 0
-      ? read.flatMap((r) => methodCodeNames(name, r.symbol, languageOfSourcePath(r.file!)))
-      : [...realized.map((r) => r.symbol), undefined].flatMap((symbol) => methodCodeNames(name, symbol, fallback));
+      ? read.flatMap((r) => methodCodeNames(name, r.symbol, languageOfSourcePath(r.file!), r.siblings ?? siblings))
+      : [...realized.map((r) => ({ symbol: r.symbol, siblings: r.siblings })), { symbol: undefined, siblings }]
+        .flatMap((r) => methodCodeNames(name, r.symbol, fallback, r.siblings ?? siblings));
     return unique(names.filter((n) => n !== name));
   };
 
@@ -360,7 +364,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     const place: LookupPlace = { ...at(i.id), subsystem: subsystemOf.get(i.component), component: i.component };
     out.push({ id: i.id, kind: 'interface', name: i.name, place, specFile: index.paths.interface[i.id], links: [], symbols: [], realizes: unique(impls.map((m) => m.sourcePath).filter((p): p is string => !!p)), endpoints: [], prose: specProse(i), briefId: i.component });
     for (const m of i.methods) {
-      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol })));
+      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol, siblings: siblingNamesOf(m.name, i.methods, impl.methods) })));
       // A method's prose: its description, then each implementation's intent and step text for it (a step's match lands on this method).
       const prose: { site: string; text: string }[] = m.description ? [{ site: 'description', text: m.description }] : [];
       for (const impl of impls) {
@@ -374,7 +378,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
         id: `${i.component}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: i.id }, specFile: index.paths.interface[i.id],
         links: unique(own.map((o) => o.own).filter((p): p is string => !!p)),
         symbols: unique(own.map((o) => o.symbol).filter((s): s is string => !!s)),
-        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component)),
+        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component), siblingNamesOf(m.name, i.methods, impls.flatMap((impl) => impl.methods))),
         realizes: unique(own.map((o) => o.file).filter((p): p is string => !!p)),
         endpoints: endpointTexts(m.endpoint), prose, briefId: i.component,
       });
@@ -400,7 +404,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     for (const m of t.methods ?? []) {
       const own = m.sourcePath ? [m.sourcePath] : [];
       const file = m.sourcePath ?? t.sourcePath;
-      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], codeNames: codeNamesOf(m.name, [{ file, symbol: m.symbol }], t.subsystem), realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
+      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], codeNames: codeNamesOf(m.name, [{ file, symbol: m.symbol }], t.subsystem, siblingNamesOf(m.name, t.methods, t.methods)), realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
     }
   }
   for (const g of index.groups) {

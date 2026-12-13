@@ -73,7 +73,7 @@ import { getProjectRoot, runWithProjectRoot, ensureDir, listFilesRecursive, remo
 import { readYamlFile, writeYamlFile } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { methodCodeNames, ownContractMethodNames, type VotingContract } from '../models/method-names.js';
+import { castingVoters, methodCodeName, methodCodeNames, ownContractMethodNames, siblingNamesOf, type VotingContract } from '../models/method-names.js';
 import { languageOfSourcePath } from '../models/code-model.js';
 import { aliasGrammarProblem, admits, declaredMembers, DesignDepthSchema, methodCasingFor, readExternalSource, type ExternalDeclaration, type ExternalSource, effectiveProjectId, memberLocationOf, parseMemberSource, requiredPolicies, EXTERNAL_ALIAS_RE, type InternalizeDestination, type MemberDeclaration, type MemberKind, type MemberStorage, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 // extension_orchestrator: the installed packs a member's required packs are pinned from.
@@ -4496,9 +4496,12 @@ function methodNameFits(name: string, casing: string): boolean {
  * another project's extension point does not, nor does a contained member's
  * contract), under the configured naming. The target language plays no part.
  * `renaming` names a method a rename is moving, which does not vote under its
- * old name on the components that move it.
+ * old name on the components that move it, and the new name it is renamed to,
+ * which never votes for itself — unless the project's other methods hold no
+ * multi-word name, when the new name decides (naming_rule_config.methodCasingFor's
+ * one voter set, castingVoters).
  */
-function projectMethodCasing(contracts: readonly InterfaceSpec[], renaming?: { components: ReadonlySet<string>; method: string }): string {
+export function projectMethodCasing(contracts: readonly InterfaceSpec[], renaming?: { components: ReadonlySet<string>; method: string; to?: string }): string {
   const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
   const owners = graph().owners;
   const dictated = new Map<string, Set<string>>();
@@ -4513,7 +4516,8 @@ function projectMethodCasing(contracts: readonly InterfaceSpec[], renaming?: { c
     return names.has(name);
   };
   const own = contracts.filter((i) => (owners.get(i.id) ?? '') === '');
-  return methodCasingFor(projectConfigRepository.load()?.rules?.naming, ownContractMethodNames(own, taken));
+  const others = ownContractMethodNames(own, taken);
+  return methodCasingFor(projectConfigRepository.load()?.rules?.naming, castingVoters(others, renaming?.to !== undefined ? [renaming.to] : []));
 }
 
 /** The components a rename of a method on `componentId` moves it on: the component and every local implementer, through any chain. */
@@ -4636,14 +4640,26 @@ export interface MethodMove {
  * asked nothing, only when its code exists: the file realizing it (its own
  * sourcePath, else the implementation's) is on disk. With no code written there
  * is no function to keep binding, and a pin would hold the old name for code
- * that will be written under the new one.
+ * that will be written under the new one. Asked nothing, a rename whose old
+ * and new names render the same in the implementation's language
+ * (naming_rule_config.methodCodeName: addParcel and add_parcel are both
+ * add_parcel in Rust) pins nothing either: the new name already binds the
+ * function the code holds.
  */
-function shouldPinSymbol(implementation: ImplementationSpec, methodName: string, pinSymbol: boolean | undefined): boolean {
+function shouldPinSymbol(implementation: ImplementationSpec, methodName: string, newName: string, pinSymbol: boolean | undefined): boolean {
   const realization = implementation.methods.find((m) => m.name === methodName);
   if (!realization || realization.symbol !== undefined || pinSymbol === false) return false;
   if (pinSymbol === true) return true;
   const file = realization.sourcePath ?? implementation.sourcePath;
-  return file !== undefined && file !== '' && ioFiles.exists(path.resolve(getProjectRoot(), file));
+  return file !== undefined && file !== '' && ioFiles.exists(path.resolve(getProjectRoot(), file))
+    && !rendersAlike(implementation, file, methodName, newName);
+}
+
+/** Whether two method names are spelled the same in the code of an implementation's file (its extension's language, else its subsystem's targetLanguage). */
+function rendersAlike(implementation: ImplementationSpec, file: string, from: string, to: string): boolean {
+  const component = loadInterfaceSpecs().find((i) => i.id === implementation.contract)?.component;
+  const language = languageOfSourcePath(file) ?? languageOf(component !== undefined ? loadComponentSpec(component)?.subsystem : undefined);
+  return methodCodeName(from, undefined, language) === methodCodeName(to, undefined, language);
 }
 
 /**
@@ -4652,11 +4668,12 @@ function shouldPinSymbol(implementation: ImplementationSpec, methodName: string,
  * the old name (renameMethod step 18): the same pinSymbol rules as shouldPinSymbol —
  * never when declined, always when asked, else only when its code exists.
  */
-function pinsLinkageOnly(implementation: ImplementationSpec, abstraction: boolean, methodName: string, pinSymbol: boolean | undefined): boolean {
+function pinsLinkageOnly(implementation: ImplementationSpec, abstraction: boolean, methodName: string, newName: string, pinSymbol: boolean | undefined): boolean {
   if (!abstraction || implementation.methods.some((m) => m.name === methodName) || pinSymbol === false) return false;
   if (pinSymbol === true) return true;
   const file = implementation.sourcePath;
-  return file !== undefined && file !== '' && ioFiles.exists(path.resolve(getProjectRoot(), file));
+  return file !== undefined && file !== '' && ioFiles.exists(path.resolve(getProjectRoot(), file))
+    && !rendersAlike(implementation, file, methodName, newName);
 }
 
 /**
@@ -4673,6 +4690,18 @@ function localImplementsEntry(components: ReadonlyMap<string, ComponentSpec>, co
 function implementsExtensionPoint(componentId: string, contracts: readonly InterfaceSpec[]): boolean {
   const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
   return contracts.some((i) => i.component === componentId && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e)));
+}
+
+/**
+ * Whether `methodName` is a method an `alias::name` entry of the component's
+ * `implements` declares — the producer names it, so its casing is exempt. The
+ * exemption is per method: the contract's other methods, and a local
+ * abstraction's methods, are this project's own and follow the casing.
+ */
+function dictatedMethod(componentId: string, methodName: string, contracts: readonly InterfaceSpec[]): boolean {
+  const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
+  return contracts.some((i) => i.component === componentId
+    && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e) && extensionPointMethodNames(e).includes(methodName)));
 }
 
 /**
@@ -4807,7 +4836,7 @@ export function planRenameCascade(componentId: string, methodName: string, newNa
         }
       }
     }
-    const refusal = memberNameRefusal(newName, 'method', follower.subsystem, () => projectMethodCasing(contracts));
+    const refusal = memberNameRefusal(newName, 'method', follower.subsystem, () => projectMethodCasing(contracts, { components: renamingComponents(componentId, contracts), method: methodName, to: newName }));
     if (refusal !== null) throw new WaironError(`invalid-name: ${refusal} (implementer "${f.component}", subsystem "${follower.subsystem}").`);
   }
   // Step 8.
@@ -4861,7 +4890,7 @@ export function moveContractMethod(componentId: string, methodName: string, newN
   for (const implementation of loadImplementationSpecs()) {
     if (!movingContracts.has(implementation.contract)) continue;
     // An abstraction's linkage-only implementation lists no entry: it gets one naming just the pinned symbol.
-    if (pinsLinkageOnly(implementation, abstraction, methodName, pinSymbol)) {
+    if (pinsLinkageOnly(implementation, abstraction, methodName, newName, pinSymbol)) {
       pinnedSymbol = methodName;
       saveImplementationSpec({ ...implementation, methods: [...implementation.methods, { name: newName, symbol: methodName, narrative: [] }] });
       renamed.push(implementation.id);
@@ -4870,7 +4899,7 @@ export function moveContractMethod(componentId: string, methodName: string, newN
     if (!implementation.methods.some((m) => m.name === methodName)) continue;
     // An implementation that named no symbol needs one now — the function it
     // binds to still carries the old name — unless the caller declined the pin.
-    const pin = shouldPinSymbol(implementation, methodName, pinSymbol);
+    const pin = shouldPinSymbol(implementation, methodName, newName, pinSymbol);
     if (pin) pinnedSymbol = methodName;
     saveImplementationSpec({
       ...implementation,
@@ -4909,21 +4938,22 @@ export function renameMethod(componentId: string, methodName: string, newName: s
   // Steps 6–7: the identifier grammar and the target language's reserved
   // words (judged by the name as that language's code spells it), whatever
   // the casing — neither needs more than the component loaded.
-  const refusal = memberNameRefusal(newName, 'method', component.subsystem, () => projectMethodCasing(loadInterfaceSpecs(), { components: renamingComponents(componentId, loadInterfaceSpecs()), method: methodName }));
+  const refusal = memberNameRefusal(newName, 'method', component.subsystem, () => projectMethodCasing(loadInterfaceSpecs(), { components: renamingComponents(componentId, loadInterfaceSpecs()), method: methodName, to: newName }));
   if (refusal !== null) throw new WaironError(`invalid-name: ${refusal}.`);
 
   // Step 8: every contract — the project's own method names the casing is
   // judged by — the component's own, and the ones declaring the method.
   const everyInterface = loadInterfaceSpecs();
   const contracts = everyInterface.filter((i) => i.component === componentId);
-  // Steps 9–10: the new name must be in the project's method casing — unless a
-  // contract of the component implements another project's extension point (an
-  // `alias::name` entry), whose producer names those methods in its own
-  // language: then any identifier, and IMPLEMENTS_MISMATCH judges it against
-  // the producer's. A local abstraction's methods are this project's own. The
-  // method being renamed does not vote under its old name.
-  const dictated = implementsExtensionPoint(componentId, everyInterface);
-  const casing = projectMethodCasing(everyInterface, { components: renamingComponents(componentId, everyInterface), method: methodName });
+  // Steps 9–10: the new name must be in the project's method casing — unless
+  // the method is one an `alias::name` entry of the component's `implements`
+  // declares, whose producer names it in its own language: then any
+  // identifier, and IMPLEMENTS_MISMATCH judges it against the producer's. The
+  // exemption is per method; a local abstraction's methods are this project's
+  // own. The method being renamed does not vote under its old name, and its
+  // new name votes only when the project's other methods hold no multi-word name.
+  const dictated = dictatedMethod(componentId, methodName, everyInterface);
+  const casing = projectMethodCasing(everyInterface, { components: renamingComponents(componentId, everyInterface), method: methodName, to: newName });
   if (dictated ? !IDENTIFIER.test(newName) : !methodNameFits(newName, casing)) {
     throw new WaironError(dictated
       ? `invalid-name: "${newName}" is not an identifier (a letter or underscore, then letters, digits or underscores).`
@@ -4963,7 +4993,7 @@ export function renameMethod(componentId: string, methodName: string, newName: s
     const ids = new Set(declaring(id).map((i) => i.id));
     const abstraction = loadComponentSpec(id)?.abstract === true;
     return implementations.filter((impl) => ids.has(impl.contract)
-      && (impl.methods.some((m) => m.name === methodName) || pinsLinkageOnly(impl, abstraction, methodName, pinSymbol)));
+      && (impl.methods.some((m) => m.name === methodName) || pinsLinkageOnly(impl, abstraction, methodName, newName, pinSymbol)));
   };
   // The contracts a move writes: the declaring ones and a Portal's that only lists the verb in omits.
   const written = (id: string): InterfaceSpec[] => everyContract.filter((i) => i.component === id
@@ -5018,8 +5048,8 @@ export function renameMethod(componentId: string, methodName: string, newName: s
   // Steps 15-16: a dry run answers what the rename WOULD do — refused exactly
   // as the real one above — and writes nothing.
   if (dryRun) {
-    const wouldPin = movers.some((id) => realizing(id).some((impl) => shouldPinSymbol(impl, methodName, pinSymbol)
-      || pinsLinkageOnly(impl, loadComponentSpec(id)?.abstract === true, methodName, pinSymbol)));
+    const wouldPin = movers.some((id) => realizing(id).some((impl) => shouldPinSymbol(impl, methodName, newName, pinSymbol)
+      || pinsLinkageOnly(impl, loadComponentSpec(id)?.abstract === true, methodName, newName, pinSymbol)));
     const wouldRewrite = [...rewriteRefFields(reachDir, methodRemap, undefined, true), ...rekeyLintAllows(reachDir, rename, true)];
     return {
       component: componentId,
@@ -5925,14 +5955,17 @@ export function renameParam(componentId: string, methodName: string, param: stri
 function renameParamCode(contracts: InterfaceSpec[], method: string): string[] {
   const out = new Set<string>();
   for (const impl of loadImplementationSpecs()) {
-    if (!contracts.some((c) => c.id === impl.contract)) continue;
+    const contract = contracts.find((c) => c.id === impl.contract);
+    if (!contract) continue;
+    // The siblings: the stored names of the contract's other methods and the symbols the implementation declares for them.
+    const siblings = siblingNamesOf(method, contract.methods, impl.methods);
     const entries = impl.methods.filter((x) => x.name === method);
     for (const m of entries) {
       const file = m.sourcePath ?? impl.sourcePath;
-      if (file) out.add(`${file}: ${methodCodeNames(m.name, m.symbol, languageOfSourcePath(file)).join(' or ')}`);
+      if (file) out.add(`${file}: ${methodCodeNames(m.name, m.symbol, languageOfSourcePath(file), siblings).join(' or ')}`);
     }
     // An implementation listing no entry for the method (an abstraction's, code linkage only) realizes it in its own file.
-    if (entries.length === 0 && impl.sourcePath) out.add(`${impl.sourcePath}: ${methodCodeNames(method, undefined, languageOfSourcePath(impl.sourcePath)).join(' or ')}`);
+    if (entries.length === 0 && impl.sourcePath) out.add(`${impl.sourcePath}: ${methodCodeNames(method, undefined, languageOfSourcePath(impl.sourcePath), siblings).join(' or ')}`);
   }
   return [...out];
 }

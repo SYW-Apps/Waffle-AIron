@@ -1,4 +1,4 @@
-import { fieldTypeRefs, implementationSourceFiles, methodTypeRefs, pathKey, typeMatchesRef, typeSourceFiles, type TypeSpec } from '../../../models/index.js';
+import { fieldTypeRefs, implementationSourceFiles, methodTypeRefs, pathKey, siblingNamesOf, typeMatchesRef, typeSourceFiles, type TypeSpec } from '../../../models/index.js';
 import { plannedCode } from './source-file-linkage.js';
 import { RuleContext, SddRule } from '../types.js';
 import { codeNamesAt } from '../read-model.js';
@@ -269,7 +269,7 @@ export const typeRealizationRule: SddRule = {
         if (!facts || facts.status !== 'analyzed') continue;
         // Looked up under its code names (naming_rule_config.methodCodeNames in the file's language): a
         // symbol as written and rendered, else the name rendered and as the type writes it.
-        const names = codeNamesAt(code, key, method.name, method.symbol);
+        const names = codeNamesAt(code, key, method.name, method.symbol, undefined, siblingNamesOf(method.name, type.methods, type.methods));
         if (names.some((n) => code.declarationsAt(key).has(n))) continue;
         const label = method.symbol
           ? `"${method.name}" (symbol "${method.symbol}")`

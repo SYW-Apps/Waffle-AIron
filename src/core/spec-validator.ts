@@ -149,8 +149,10 @@ export function findTestsReferencing(
   methods: ReadonlyArray<Pick<MethodImplementation, 'name' | 'symbol'>>,
   projectRoot: string,
   testRoots: readonly string[],
+  siblingNames?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TestsToRevisit[] {
-  return findTestsUnderRoots(methods, projectRoot, testRoots);
+  // Step 1: the methods, the declared test roots and the siblingNames map, when one was passed.
+  return findTestsUnderRoots(methods, projectRoot, testRoots, undefined, siblingNames);
 }
 
 function issue(

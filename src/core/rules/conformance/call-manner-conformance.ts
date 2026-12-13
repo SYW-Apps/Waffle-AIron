@@ -19,7 +19,7 @@ import {
   targetForwards,
   type CallTarget,
 } from './call-conformance.js';
-import { methodAnchorAt } from '../read-model.js';
+import { methodAnchorAt, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Code↔narrative for HOW a call runs (code↔spec Level 3, the manner of a call).
@@ -111,7 +111,7 @@ export const callMannerConformanceRule: SddRule = {
       const noManner = !exact && !facts.reads?.includes('manner');
       const here = pathKey(file);
       // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
-      const fnSymbol = methodAnchorAt(code, here, method.name, method.symbol);
+      const fnSymbol = methodAnchorAt(code, here, method.name, method.symbol, undefined, siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
       // The sites written in the method's own function, in its own file.
       const own = noManner ? undefined : bodySitesOf(facts, fnSymbol, method.exportedVia);
       if (!noManner && !own) continue;

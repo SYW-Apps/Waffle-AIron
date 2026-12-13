@@ -8,11 +8,10 @@
 // The prose `-> R` part is never read: `returns` stays as stored.
 // ---------------------------------------------------------------------------
 import { parseTypePosition } from '../models/type-grammar.js';
-import { fitsMethodCasing, methodCasingFor } from '../models/project.js';
+import { fitsMethodCasing } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
-import { ownContractMethodNames } from '../models/method-names.js';
+import { projectMethodCasing } from './provision.js';
 import type { InterfaceSpec } from '../models/index.js';
-import { projectConfigRepository } from '../config/project-config.js';
 import { WaironError } from '../utils/errors.js';
 import {
   loadComponentSpecs,
@@ -285,8 +284,11 @@ export function deriveParams(apply: boolean, replacements?: Record<string, strin
   const map = replacementMap(replacements);
   const used = new Set<string>();
   const found = collectProseOnly(scope);
-  // The project's method casing: its configured casing, else the one its own contract method names use.
-  const casing = methodCasingFor(projectConfigRepository.load()?.rules?.naming, ownContractMethodNames(loadInterfaceSpecs()));
+  // The project's method casing over the one voter set every caller gives it:
+  // its own contract method names, drafts included, minus the methods an
+  // `alias::name` extension point declares and externals' and members'
+  // contracts. A derivation writes no method name, so none is left out.
+  const casing = projectMethodCasing(loadInterfaceSpecs());
   const results = found.map((f) => deriveOne(f.contract.id, f.method, f.prose, { language: languageOf(f.subsystem), casing, map, used }));
   if (apply) adopt(found, results);
   return {

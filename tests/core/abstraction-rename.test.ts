@@ -476,7 +476,9 @@ describe('a parameter name an implementer cannot take in its own language', () =
 });
 
 describe('the method casing exemption is for alias::name entries only', () => {
-  const tree = (implementsEntries: string[]): FixtureTree => ({
+  // camel: the project's other methods hold a multi-word camelCase name, so a
+  // new name is judged by that casing rather than deciding it.
+  const tree = (implementsEntries: string[], camel = false): FixtureTree => ({
     system: { name: 'Zoo', vision: 'A zoo.', targetLanguage: 'typescript' },
     subsystems: [SUB],
     components: inZoo([
@@ -486,12 +488,13 @@ describe('the method casing exemption is for alias::name entries only', () => {
     interfaces: [
       { id: 'ianimal', component: 'animal', methods: [{ ...SPEAK, name: 'howl' }] },
       { id: 'idog', component: 'dog', implements: implementsEntries, methods: [{ ...SPEAK, name: 'howl' }, SPEAK] },
+      ...(camel ? [{ id: 'iwalker', component: 'animal', methods: [{ ...SPEAK, name: 'walkHome' }] }] : []),
     ],
     implementations: [],
   });
 
   it('refuses a snake_case name for a component implementing a local abstraction', () => {
-    project(tree(['animal']));
+    project(tree(['animal'], true));
     expect(() => renameMethod('dog', 'speak', 'make_noise')).toThrow(/invalid-name: .*method casing/);
   });
 

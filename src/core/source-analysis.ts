@@ -5785,6 +5785,7 @@ export function findTestsReferencing(
   projectRoot: string,
   testRoots: readonly string[],
   specCode: readonly string[] = [],
+  siblingNames?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TestsToRevisit[] {
   // Steps 1-2: resolve and walk the declared roots, and read what they hold.
   const code = new Set(specCode.map((p) => path.resolve(projectRoot, p)));
@@ -5797,11 +5798,13 @@ export function findTestsReferencing(
 
   // Step 3: the names to search for — naming_rule_config.methodCodeNames in
   // the realizing file's language (the symbol as written and rendered, else
-  // the name rendered and as the contract writes it) — and the files
+  // the name rendered and as the contract writes it), with the siblingNames
+  // entry keyed by its stored name (one set per name, whichever method
+  // carries it; none when the caller passed no map) — and the files
   // realizing it: one search per method, however many realizations named it.
   const searches: MethodSearch[] = [];
   for (const method of methods) {
-    const symbols = methodCodeNames(method.name, method.symbol, method.sourcePath ? languageOfSourcePath(method.sourcePath) : undefined);
+    const symbols = methodCodeNames(method.name, method.symbol, method.sourcePath ? languageOfSourcePath(method.sourcePath) : undefined, siblingNames?.get(method.name));
     let search = searches.find((s) => s.method === method.name && s.symbols.join('|') === symbols.join('|'));
     if (!search) {
       search = { method: method.name, symbols, files: [] };

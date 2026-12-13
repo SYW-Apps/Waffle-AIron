@@ -106,6 +106,16 @@ function resolverFor(ctx: RuleContext): (specId: string) => string {
     observedByProject.set(project, names);
     return names;
   };
-  return (specId: string): string =>
-    methodCasingFor(ctx.namingConfigFor(subsystemOfSpec(ctx, specId, held)), observed(ctx.projectOf(specId)));
+  // The casing per (project, naming config): the vote is counted once for each.
+  const casings = new Map<string, Map<string | undefined, string>>();
+  return (specId: string): string => {
+    const project = ctx.projectOf(specId);
+    const naming = ctx.namingConfigFor(subsystemOfSpec(ctx, specId, held));
+    let byConfig = casings.get(project);
+    if (!byConfig) casings.set(project, (byConfig = new Map()));
+    const key = naming?.methods;
+    let casing = byConfig.get(key);
+    if (casing === undefined) byConfig.set(key, (casing = methodCasingFor(naming, observed(project))));
+    return casing;
+  };
 }

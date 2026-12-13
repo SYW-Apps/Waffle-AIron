@@ -42,8 +42,9 @@ export function findTestsReferencing(
   methods: ReadonlyArray<Pick<MethodImplementation, 'name' | 'symbol'>>,
   projectRoot: string,
   testRoots: readonly string[],
+  siblingNames?: ReadonlyMap<string, ReadonlySet<string>>,
 ): TestsToRevisit[] {
-  return specValidator.findTestsReferencing(methods, projectRoot, testRoots);
+  return specValidator.findTestsReferencing(methods, projectRoot, testRoots, siblingNames);
 }
 
 /**

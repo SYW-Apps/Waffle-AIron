@@ -8,6 +8,7 @@ import {
   type ConformanceTier,
 } from '../../../models/index.js';
 import { CodeIndex, RuleContext, SddRule } from '../types.js';
+import { siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Code↔spec Level 1, second question: does the file contain the method?
@@ -156,7 +157,8 @@ export const methodRealizationRule: SddRule = {
         // The names the method may carry in this file's language: the symbol
         // as written and rendered, else the contract name rendered (add_parcel
         // in a Rust file for addParcel) and as the contract writes it.
-        const names = methodCodeNames(method.name, methodImpl?.symbol, facts.language);
+        // Its siblings decide clashes: the stored names of the contract's other methods and the symbols impl declares for them.
+        const names = methodCodeNames(method.name, methodImpl?.symbol, facts.language, siblingsIn(ctx, { contract: impl.contract }, method.name, impl));
         const symbol = codeNameIn(names, code.declarationsAt(file), code.anchorsAt(file));
         const inDeclared = names.some((n) => code.declarationsAt(file).has(n));
         const inAnchored = inDeclared || names.some((n) => code.anchorsAt(file).has(n));

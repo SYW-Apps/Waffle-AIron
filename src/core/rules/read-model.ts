@@ -8,6 +8,7 @@ import {
   localTypesOf,
   memberTypesOf,
   methodCodeNames,
+  siblingNamesOf,
   methodSourceFile,
   nameKey,
   pathKey,
@@ -1069,9 +1070,43 @@ export function declaringShapeNames(facts: SourceFileFacts, symbols: Iterable<st
 // a Rust file and AddParcel in a C# file are the contract's addParcel.
 // ---------------------------------------------------------------------------
 
-/** The names a method may carry in `file`, the rendered one first. */
-export function codeNamesAt(code: CodeIndex | undefined, file: string | undefined, name: string, symbol?: string, fallbackLanguage?: string): string[] {
-  return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage));
+/**
+ * The names a method may carry in `file`, the rendered one first, its
+ * siblings (the stored names and declared symbols of its contract's or type's
+ * other methods, siblingsIn) deciding clashes.
+ */
+export function codeNamesAt(code: CodeIndex | undefined, file: string | undefined, name: string, symbol?: string, fallbackLanguage?: string, siblings?: ReadonlySet<string>): string[] {
+  return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage), siblings);
+}
+
+const siblingMemo = new WeakMap<RuleContext, Map<string, ReadonlySet<string>>>();
+
+/**
+ * The siblings naming_rule_config.methodCodeNames is given for one method of
+ * a contract: the stored names of the contract's other methods and the symbols
+ * an implementation declares for them. `contract` is the contract's id (the
+ * implementation's `contract`), else the component whose contract declares
+ * the method; `declared` the implementation's rows, else every
+ * implementation's of that contract. Memoized per run.
+ */
+export function siblingsIn(
+  ctx: RuleContext,
+  at: { contract?: string; component?: string },
+  method: string,
+  declared?: { id?: string; methods: readonly { name: string; symbol?: string }[] },
+): ReadonlySet<string> {
+  let perRun = siblingMemo.get(ctx);
+  if (!perRun) siblingMemo.set(ctx, (perRun = new Map()));
+  const key = `${at.contract ?? ''}|${at.component ?? ''}|${method}|${declared?.id ?? (declared ? '?' : '')}`;
+  const known = declared?.id !== undefined || !declared ? perRun.get(key) : undefined;
+  if (known) return known;
+  const contract = at.contract !== undefined
+    ? ctx.interfaceMap.get(at.contract)
+    : (ctx.interfacesByComponent.get(at.component ?? '') ?? []).find((i) => i.methods.some((m) => m.name === method));
+  const rows = declared?.methods ?? (contract ? (ctx.implementationsByContract.get(contract.id) ?? []).flatMap((impl) => impl.methods) : []);
+  const out = siblingNamesOf(method, contract?.methods, rows);
+  if (declared?.id !== undefined || !declared) perRun.set(key, out);
+  return out;
 }
 
 /** The one of `names` the file holds a function body under, else the first (the rendered one). */
@@ -1101,14 +1136,17 @@ export function contractMethodsByCodeName(ctx: RuleContext, componentId: string)
   const out = new Map<string, string>();
   const code = ctx.codeIndex();
   const fallback = ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem);
-  const implementations = (ctx.interfacesByComponent.get(componentId) ?? []).flatMap((i) => ctx.implementationsByContract.get(i.id) ?? []);
-  for (const m of ctx.interfaceMethodsOf(componentId)) {
-    if (!out.has(m.name)) out.set(m.name, m.name);
-    for (const impl of implementations) {
-      const entry = impl.methods.find((x) => x.name === m.name);
-      const file = methodSourceFile(entry ?? {}, impl.sourcePath);
-      for (const name of codeNamesAt(code, file ? pathKey(file) : undefined, m.name, entry?.symbol, fallback)) {
-        if (!out.has(name)) out.set(name, m.name);
+  // The stored names first: no method's code name may take another's own name.
+  for (const m of ctx.interfaceMethodsOf(componentId)) if (!out.has(m.name)) out.set(m.name, m.name);
+  for (const contract of ctx.interfacesByComponent.get(componentId) ?? []) {
+    for (const impl of ctx.implementationsByContract.get(contract.id) ?? []) {
+      for (const m of contract.methods) {
+        const entry = impl.methods.find((x) => x.name === m.name);
+        const file = methodSourceFile(entry ?? {}, impl.sourcePath);
+        const siblings = siblingsIn(ctx, { contract: contract.id }, m.name, impl);
+        for (const name of codeNamesAt(code, file ? pathKey(file) : undefined, m.name, entry?.symbol, fallback, siblings)) {
+          if (!out.has(name)) out.set(name, m.name);
+        }
       }
     }
   }
@@ -1121,8 +1159,8 @@ export function contractMethodsByCodeName(ctx: RuleContext, componentId: string)
  * code names (naming_rule_config.methodCodeNames in that file's language) the
  * file holds a body under, else the rendered one.
  */
-export function methodAnchorAt(code: CodeIndex, file: string, name: string, symbol?: string, fallbackLanguage?: string): string {
-  return bodyNameAt(code, file, codeNamesAt(code, file, name, symbol, fallbackLanguage));
+export function methodAnchorAt(code: CodeIndex, file: string, name: string, symbol?: string, fallbackLanguage?: string, siblings?: ReadonlySet<string>): string {
+  return bodyNameAt(code, file, codeNamesAt(code, file, name, symbol, fallbackLanguage, siblings));
 }
 
 /**
@@ -1138,8 +1176,9 @@ export function signatureNameAt(
   facts: SourceFileFacts,
   method: { name: string; symbol?: string },
   component: Pick<ComponentSpec, 'id' | 'abstract'> | undefined,
+  siblings?: ReadonlySet<string>,
 ): string {
-  const names = codeNamesAt(code, file, method.name, method.symbol);
+  const names = codeNamesAt(code, file, method.name, method.symbol, undefined, siblings);
   return names.find((n) => (component?.abstract === true
     ? declaredReading(facts, n, component) !== undefined
     : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];

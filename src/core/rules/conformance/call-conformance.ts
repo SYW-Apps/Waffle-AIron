@@ -22,7 +22,7 @@ import {
 import { CodeIndex, ForwardedName, ResolvedMethod, RuleContext, SddRule } from '../types.js';
 import { dispatchBindingsOf } from '../../../models/index.js';
 import { signatureDrifts } from './param-conformance.js';
-import { bodyNameAt, codeNamesAt, contractMethodsByCodeName } from '../read-model.js';
+import { bodyNameAt, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
 // Call realization (code↔spec Level 3), both directions.
@@ -352,7 +352,7 @@ export function resolveCallTarget(ctx: RuleContext, componentId: string, methodN
       if (!method && !intf.methods.some(m => m.name === methodName)) continue;
       const file = methodSourceFile(method ?? {}, impl.sourcePath);
       const key = file ? pathKey(file) : undefined;
-      const names = codeNamesAt(ctx.codeIndex(), key, methodName, method?.symbol, ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem));
+      const names = codeNamesAt(ctx.codeIndex(), key, methodName, method?.symbol, ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem), siblingsIn(ctx, { contract: intf.id }, methodName, impl));
       for (const name of names) accepted.add(name);
       if (!key) continue;
       files.add(key);
@@ -670,7 +670,8 @@ export const callConformanceRule: SddRule = {
     // (naming_rule_config.methodCodeNames); its body is the one of them the
     // file holds a body under, else the rendered one.
     const namesOfEntry = (entry: ResolvedMethod): string[] =>
-      codeNamesAt(ctx.codeIndex(), pathKey(entry.sourceFile!), entry.method.name, entry.method.symbol, ctx.targetLanguageFor(entry.component.subsystem));
+      codeNamesAt(ctx.codeIndex(), pathKey(entry.sourceFile!), entry.method.name, entry.method.symbol, ctx.targetLanguageFor(entry.component.subsystem),
+        siblingsIn(ctx, { contract: entry.implementation.contract }, entry.method.name, entry.implementation));
     const anchorOfEntry = (entry: ResolvedMethod): string => bodyNameAt(ctx.codeIndex(), pathKey(entry.sourceFile!), namesOfEntry(entry));
     const modelledAt = new Map<string, { byKey: Map<string, Owner>; byName: Map<string, Owner> }>();
     for (const entry of methods) {
