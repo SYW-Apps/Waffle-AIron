@@ -35,6 +35,50 @@ function conventionOf(language: string | undefined): 'snake_case' | 'PascalCase'
   return Object.prototype.hasOwnProperty.call(LANGUAGE_CONVENTION, resolved) ? LANGUAGE_CONVENTION[resolved] : 'camelCase';
 }
 
+const isUpper = (c: string): boolean => c >= 'A' && c <= 'Z';
+const isLowerOrDigit = (c: string): boolean => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+
+/**
+ * One chunk's words, in one linear scan (no backtracking regex, so a long run
+ * of capitals costs linear time): a run of capitals not followed by a
+ * lowercase letter is one word with its trailing digits (SHA256, V7); before a
+ * lowercase letter the run's last capital starts the next word (HTTPServer is
+ * HTTP + Server); a lowercase or digit run is a word, with one capital before it.
+ */
+function chunkWords(chunk: string): string[] {
+  const words: string[] = [];
+  const n = chunk.length;
+  let i = 0;
+  while (i < n) {
+    const c = chunk[i];
+    if (isUpper(c)) {
+      let j = i;
+      while (j < n && isUpper(chunk[j])) j++;
+      const beforeLower = j < n && chunk[j] >= 'a' && chunk[j] <= 'z';
+      if (beforeLower && j - i > 1) {
+        words.push(chunk.slice(i, j - 1));
+        i = j - 1;
+        continue;
+      }
+      let m = j;
+      if (beforeLower) while (m < n && isLowerOrDigit(chunk[m])) m++;
+      else while (m < n && chunk[m] >= '0' && chunk[m] <= '9') m++;
+      words.push(chunk.slice(i, m));
+      i = m;
+      continue;
+    }
+    if (isLowerOrDigit(c)) {
+      let m = i;
+      while (m < n && isLowerOrDigit(chunk[m])) m++;
+      words.push(chunk.slice(i, m));
+      i = m;
+      continue;
+    }
+    i++;
+  }
+  return words;
+}
+
 /**
  * A name's words: split at `_`, `-` and case changes. An acronym stays one
  * word, and digits stay with the word before them, a capital's included
@@ -44,7 +88,7 @@ function conventionOf(language: string | undefined): 'snake_case' | 'PascalCase'
 export function nameWords(name: string): string[] {
   return name
     .split(/[_-]+/)
-    .flatMap((chunk) => chunk.match(/[A-Z]+(?![a-z])[0-9]*|[A-Z]?[a-z0-9]+|[0-9]+/g) ?? [])
+    .flatMap(chunkWords)
     .filter((w) => w.length > 0);
 }
 
@@ -56,8 +100,12 @@ export function nameWords(name: string): string[] {
  * break in the other two.
  */
 function render(name: string, convention: 'snake_case' | 'PascalCase' | 'camelCase'): string {
-  const lead = /^_+/.exec(name)?.[0] ?? '';
-  const trail = name.length > lead.length ? (/_+$/.exec(name)?.[0] ?? '') : '';
+  let leadEnd = 0;
+  while (leadEnd < name.length && name[leadEnd] === '_') leadEnd++;
+  let trailStart = name.length;
+  while (trailStart > leadEnd && name[trailStart - 1] === '_') trailStart--;
+  const lead = name.slice(0, leadEnd);
+  const trail = name.slice(trailStart);
   const inner = name.slice(lead.length, name.length - trail.length);
   const parts = inner.split(/([_-]+)/);
   const chunks = parts.filter((_, i) => i % 2 === 0).map((chunk) => nameWords(chunk));
