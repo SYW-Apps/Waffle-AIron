@@ -97,7 +97,8 @@ The origin diff answers per spec, in disjoint lists:
 - **Moved at the source:** the source's current digest differs from `source`, and the clone did not
   move the spec. **Removed at the source** is the same with the spec gone from the source.
 - **Both:** the spec moved on both sides since the clone. These are the specs to reconcile by hand.
-- **Added here / removed here / added at the source:** keys on one side only.
+- **Added here / removed here / added at the source:** keys on one side only. A spec the depth
+  dropped that the author writes back under its old key is added here, no longer dropped.
 - **Dropped by the depth** and **to review:** carried from `origin.json`.
 
 Specs are compared by approval key. A spec moved to another file (a regroup) on either side reads
@@ -109,8 +110,9 @@ there, it holds no project, or its project's id is not the one `clonedFrom` name
 why and lists only what moved in the clone. A hosted source is phase 5.
 
 The field view (`--fields`) compares each moved spec's design view in the source now with the
-clone's now, with the field diff the review cockpit uses. It needs both sides readable. The L0 of a
-clone with another language always shows its `targetLanguage`.
+clone's now, with the field diff the review cockpit uses. It needs both sides readable. What the
+clone itself rewrote always shows: the L0's `targetLanguage` after a language change, and an L1's
+`designDepth` or cleared `targetLanguage` override.
 
 The diff never writes anything. Merging a change from the source is the author's work, done
 through the usual tools. A project without `clonedFrom` is refused, and so is a clone made before

@@ -27,7 +27,9 @@ fields:
     optional: false
   - name: addedHere
     type: list<spec_entry>
-    description: Specs the clone holds that the source did not at the clone
+    description: >-
+      Specs the clone holds that it did not start with: keys the source did not hold at the clone,
+      and keys the depth dropped that the author wrote back
     optional: false
   - name: removedHere
     type: list<spec_entry>
@@ -39,13 +41,17 @@ fields:
     optional: false
   - name: droppedByDepth
     type: list<spec_entry>
-    description: Source specs the clone's depth left out, as recorded at clone time
+    description: >-
+      Source specs the clone's depth left out, as recorded at clone time, while the clone still does
+      not hold them
     optional: false
   - name: unchanged
     type: int
-    description: How many kept specs moved on neither side
+    description: >-
+      How many kept specs moved on neither side that was read: with the source out of reach, how
+      many the clone did not move
     optional: false
 methods: []
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:50.672Z'
-updatedAt: '2026-12-13T22:16:50.838Z'
+updatedAt: '2026-12-13T22:26:30.884Z'

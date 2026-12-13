@@ -39,12 +39,14 @@ methods:
     description: >-
       Sort every recorded and current spec into the origin diff's lists, from the digests the clone
       and the source hold now (the source's absent when it is out of reach). A recorded spec with no
-      start digest is droppedByDepth. A kept spec the clone no longer holds is removedHere. A kept
-      spec the clone holds is here-moved when its digest differs from its start, and there-moved
-      when the source's digests are given and the source lacks it or its digest differs from its
-      source digest: both moves is both, a here-move alone divergedHere, a there-move alone
-      movedAtSource or removedAtSource, neither counts as unchanged. A current key the record lacks
-      is addedHere for the clone and addedAtSource for the source. Each list is sorted by key.
+      start digest (the depth dropped it) is droppedByDepth while the clone does not hold its key,
+      and addedHere once the clone holds it again (the author wrote it back). A kept spec the clone
+      no longer holds is removedHere. A kept spec the clone holds is here-moved when its digest
+      differs from its start, and there-moved when the source's digests are given and the source
+      lacks it or its digest differs from its source digest: both moves is both, a here-move alone
+      divergedHere, a there-move alone movedAtSource or removedAtSource, neither counts as
+      unchanged. A current key the record lacks is addedHere for the clone and addedAtSource for the
+      source. Each list is sorted by key.
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:57.301Z'
-updatedAt: '2026-12-13T22:16:57.427Z'
+updatedAt: '2026-12-13T22:26:28.753Z'
