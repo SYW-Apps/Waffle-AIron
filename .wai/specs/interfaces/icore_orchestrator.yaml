@@ -471,35 +471,36 @@ methods:
       reported for each renamed method as for the first; the dry run and the report name every
       implementer method that follows (followed). Another project's implementers are never written:
       the consumer-impact report names them. An implementation that declared no symbol is pinned,
-      when its code exists — the file realizing the method is on disk — to the name that code
-      already carries: naming_rule_config.methodCodeName(the old name, none, that file's language),
-      add_parcel in a Rust file for the old addParcel, never the old name as the spec stored it; so
-      the function it already binds to keeps binding. With no code written yet nothing binds, and no
-      pin is set unless pinSymbol is true. pinSymbol false never pins. Prose is never rewritten and
-      a gRPC endpoint binding keeps its wire method — renaming a contract method must not silently
-      rename an RPC; both are reported as mentions. When the contract is exported (an L1 or L0
-      entry), the rename changes a published member: the report names those entries (publishedIn),
-      and nothing prevents it. Refuses, before the first write: a component or method that does not
-      exist, a name already declared on that interface or retired there by one of its methods
-      (name-retired), a name outside the identifier grammar or one the target language reserves
-      (judged by its rendered code name, identifier.reservedIn), a name outside the project's method
-      casing (judged once the contracts are loaded, over the project's own contract method names; a
-      component implementing another project's extension point is exempt), a component inside a
-      chained subproject (rename it from that project's root), a register that cannot be rewritten
-      that precisely, an implementer that already declares the new name or retired it (name-taken,
-      name-retired, naming the implementer), an implementer whose own subsystem's language does not
-      accept the new name (invalid-name, naming the implementer), an implementer that also
-      implements, outside the renamed abstraction's chain, an abstraction or extension point that
-      declares the old name, since one method cannot follow both (follow-conflict), and a rename
-      asked of an implementer for a method an abstraction it implements still declares
-      (declared-above, naming the topmost abstraction to rename instead). When the abstraction no
-      longer declares the old name, a manual edit having moved it, renaming the implementer is
-      allowed: that is the repair. IMPLEMENTS_MISMATCH stays the check for a manual edit. A lock
-      goes stale as with any edit. Inside a hosted request every spec the rename would write — the
-      component's, each implementer's that follows and every one it retargets — is judged against
-      the request's write reach before the first write: a rename that would change a spec of a
-      subsystem the request may not change is refused (SubsystemWriteDenied), naming every such
-      subsystem and the rung that decided each, and nothing is written.
+      when its code exists — the file realizing the method is on disk — to the old name as the spec
+      stored it; a lookup accepts a symbol as written and rendered in the file's language
+      (naming_rule_config.methodCodeNames), so the function it already binds to keeps binding
+      whichever spelling the code carries (add_parcel in a Rust file, addParcel in a Go file). With
+      no code written yet nothing binds, and no pin is set unless pinSymbol is true. pinSymbol false
+      never pins. Prose is never rewritten and a gRPC endpoint binding keeps its wire method —
+      renaming a contract method must not silently rename an RPC; both are reported as mentions.
+      When the contract is exported (an L1 or L0 entry), the rename changes a published member: the
+      report names those entries (publishedIn), and nothing prevents it. Refuses, before the first
+      write: a component or method that does not exist, a name already declared on that interface or
+      retired there by one of its methods (name-retired), a name outside the identifier grammar or
+      one the target language reserves (judged by its rendered code name, identifier.reservedIn), a
+      name outside the project's method casing (judged once the contracts are loaded, over the
+      project's own contract method names; a component implementing another project's extension
+      point is exempt), a component inside a chained subproject (rename it from that project's
+      root), a register that cannot be rewritten that precisely, an implementer that already
+      declares the new name or retired it (name-taken, name-retired, naming the implementer), an
+      implementer whose own subsystem's language does not accept the new name (invalid-name, naming
+      the implementer), an implementer that also implements, outside the renamed abstraction's
+      chain, an abstraction or extension point that declares the old name, since one method cannot
+      follow both (follow-conflict), and a rename asked of an implementer for a method an
+      abstraction it implements still declares (declared-above, naming the topmost abstraction to
+      rename instead). When the abstraction no longer declares the old name, a manual edit having
+      moved it, renaming the implementer is allowed: that is the repair. IMPLEMENTS_MISMATCH stays
+      the check for a manual edit. A lock goes stale as with any edit. Inside a hosted request every
+      spec the rename would write — the component's, each implementer's that follows and every one
+      it retargets — is judged against the request's write reach before the first write: a rename
+      that would change a spec of a subsystem the request may not change is refused
+      (SubsystemWriteDenied), naming every such subsystem and the rung that decided each, and
+      nothing is written.
     signature: >-
       renameMethod(componentId: string, methodName: string, newName: string, pinSymbol?: bool,
       dryRun?: bool): MethodRename
@@ -1753,12 +1754,12 @@ methods:
       the implementations of those contracts the method renamed carrying narrative, sourcePath,
       symbol and intent unchanged; an implementation that named no symbol is pinned when its code
       exists (the file realizing the method is on disk) and pinSymbol is not false, or when
-      pinSymbol is true — pinned to the name the code already carries,
-      naming_rule_config.methodCodeName(the old name, none, the realizing file's language), never
-      the old stored name. A Portal contract that lists the method in omits has that entry renamed
-      in place, keeping its reason. The shared move beneath renameMethod: the component asked about
-      and each implementer that follows it take the same one, so every level follows by the same
-      rule. Refreshes the loader cache after it writes.
+      pinSymbol is true — pinned to the old name as the spec stored it, which a lookup accepts as
+      written and rendered in the file's language (naming_rule_config.methodCodeNames). A Portal
+      contract that lists the method in omits has that entry renamed in place, keeping its reason.
+      The shared move beneath renameMethod: the component asked about and each implementer that
+      follows it take the same one, so every level follows by the same rule. Refreshes the loader
+      cache after it writes.
     signature: >-
       moveContractMethod(componentId: string, methodName: string, newName: string, pinSymbol?:
       bool): MethodMove
@@ -1937,4 +1938,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T00:06:09.462Z'
+updatedAt: '2026-12-13T00:11:00.068Z'

@@ -2712,8 +2712,11 @@ methods:
       - stepNumber: 3
         description: >-
           Find the call sites call-conformance matched to the claim — those that land on the
-          target's code, by the same resolution — and keep only those written directly in the
-          method's own function in its own file, read where the file's reading records manner
+          target's code, by the same resolution and under the same names
+          (naming_rule_config.methodCodeNames of the target method in its file's language) — and
+          keep only those written directly in the method's own function in its own file, found under
+          the method's own code names (methodCodeNames in that file's language), read where the
+          file's reading records manner
         type: local
       - stepNumber: 4
         description: Is the claim's stated manner unjudgeable here?
@@ -2748,10 +2751,11 @@ methods:
         type: local
       - stepNumber: 9
         description: >-
-          For a claim not marked detach whose target method's realizing function completes later
-          (source_file_facts.asyncFunctions at the target's file), when no remaining site records
-          awaited: report CALL_NOT_AWAITED (a call step exists only in a written narrative, which is
-          the whole flow); the finding names the step, the target, the function and the line
+          For a claim not marked detach whose target method's realizing function (found under its
+          code names, methodCodeNames) completes later (source_file_facts.asyncFunctions at the
+          target's file), when no remaining site records awaited: report CALL_NOT_AWAITED (a call
+          step exists only in a written narrative, which is the whole flow); the finding names the
+          step, the target, the function and the line
         type: local
       - stepNumber: 10
         description: >-
@@ -2842,4 +2846,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-13T00:03:12.840Z'
+updatedAt: '2026-12-13T00:11:33.355Z'

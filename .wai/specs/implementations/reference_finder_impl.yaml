@@ -81,10 +81,13 @@ methods:
         targetMethod: current
       - stepNumber: 12
         description: >-
-          Take the code's references to the target's realizing symbol in its sourcePath: each call
-          the analysis resolved to it (evidence resolved, with its line), each import of that file
-          (syntactic), and each call it left unbound under the same name (unresolved); a reference
-          in a test file or under the testRoots is marked in a test
+          Take the code's references to the target's realizing function in its sourcePath, found
+          under every name the method may carry there (naming_rule_config.methodCodeNames(the
+          method's name, its symbol, that file's language), so add_parcel in a Rust file and
+          AddParcel in a C# file are the target addParcel): each call the analysis resolved to it
+          (evidence resolved, with its line), each import of that file (syntactic), and each call it
+          left unbound under one of those names (unresolved); a reference in a test file or under
+          the testRoots is marked in a test
         type: local
       - stepNumber: 13
         description: >-
@@ -108,9 +111,9 @@ methods:
         label: join
         description: >-
           Join the design with the code: a declared call whose caller's realizing file has a
-          resolved call to the target is confirmed on both; a declared one with none is
-          declared-only; a code call no declared edge covers is observed-only; a text mention, or
-          code read below exact grade, is unjudged
+          resolved call to the target under one of its code names (methodCodeNames) is confirmed on
+          both; a declared one with none is declared-only; a code call no declared edge covers is
+          observed-only; a text mention, or code read below exact grade, is unjudged
         type: local
       - stepNumber: 17
         description: >-
@@ -125,4 +128,4 @@ methods:
         outcome: references
 status: complete
 createdAt: '2026-10-25T19:16:15.020Z'
-updatedAt: '2026-11-23T07:00:59.469Z'
+updatedAt: '2026-12-13T00:11:06.702Z'

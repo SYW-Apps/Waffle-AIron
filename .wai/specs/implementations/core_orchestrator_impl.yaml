@@ -1259,12 +1259,12 @@ methods:
           Move the method on this component's contracts and implementations: each contract with the
           method under newName, its former key appended to its rename trace and its signature text
           re-derived, each implementation with the method under newName carrying its narrative,
-          sourcePath, symbol and intent, a pin of the name the code already carries
-          (naming_rule_config.methodCodeName(the old name, none, the realizing file's language))
-          when no symbol is declared and the code exists (pinSymbol) — an abstraction's
-          implementation that lists no entry for the method (code linkage only) gets one naming just
-          that pinned symbol, so its declaration keeps binding too — and an omits entry naming it
-          renamed in place
+          sourcePath, symbol and intent, a pin of the old name as the spec stored it when no symbol
+          is declared and the code exists (pinSymbol) — a lookup accepts a symbol as written and
+          rendered in the file's language (naming_rule_config.methodCodeNames), so the function
+          keeps binding whichever spelling the code carries — an abstraction's implementation that
+          lists no entry for the method (code linkage only) gets one naming just that pinned symbol,
+          so its declaration keeps binding too — and an omits entry naming it renamed in place
         type: call
         targetComponent: core_orchestrator
         targetMethod: moveContractMethod
@@ -3117,12 +3117,11 @@ methods:
           Read the implementations and collect codeToRename: for each method the parameter moves on
           (the component's and each implementer's that follows), the realizing function each
           implementation of its contract names (the method's sourcePath, else the implementation's,
-          under the name the code carries: naming_rule_config.methodCodeName(the method's name, its
-          symbol, that file's language by its extension) — its symbol when set, else the name
-          rendered in the file's language, never the stored spelling where the two differ), an
-          abstraction's declaration included, as <file>: <symbol>. The code keeps the old name until
-          edited, and the next validate reports PARAM_NAME_MISMATCH there; nothing reads or writes
-          the code
+          under the names the code may carry: naming_rule_config.methodCodeNames(the method's name,
+          its symbol, that file's language by its extension), joined with " or " when there are
+          two), an abstraction's declaration included, as <file>: <names>. The code keeps the old
+          name until edited, and the next validate reports PARAM_NAME_MISMATCH there; nothing reads
+          or writes the code
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
@@ -4221,11 +4220,11 @@ methods:
         onFalseStep: 10
       - stepNumber: 9
         description: >-
-          Pin it: declare symbol = naming_rule_config.methodCodeName(the old name, none, the
-          language of the file realizing the method, by its extension) on the moved method — the
-          name the code already carries (add_parcel in a Rust file for the old addParcel), never the
-          old name as the spec stored it — so that function keeps binding, and record it as the
-          pinned symbol
+          Pin it: declare symbol = the old name as the spec stored it on the moved method, and
+          record it as the pinned symbol. A lookup accepts a symbol as written and rendered in the
+          file's language (naming_rule_config.methodCodeNames), so the function keeps binding
+          whichever spelling the code carries (add_parcel in a Rust file, addParcel in a Go or
+          camelCase C# file); nothing reads the code here
         type: local
       - stepNumber: 10
         description: >-
@@ -4660,4 +4659,4 @@ methods:
         outcome: detail_retirement
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T00:00:48.818Z'
+updatedAt: '2026-12-13T00:10:37.007Z'
