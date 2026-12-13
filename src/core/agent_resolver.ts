@@ -1001,7 +1001,7 @@ function methodNamesSection(record: AgentRecord, language: string): string {
       const entry = impl.methods.find((m) => m.name === method.name);
       const file = entry?.sourcePath ?? impl.sourcePath;
       const fileLanguage = (file ? languageOfSourcePath(file) : undefined) ?? language;
-      const siblings = siblingNamesOf(method.name, contracts.get(impl.contract)?.methods, impl.methods);
+      const siblings = siblingNamesOf(method.name, contracts.get(impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath, language });
       const written = methodCodeNames(method.name, entry?.symbol, fileLanguage, siblings)[0];
       if (written !== method.name) lines.add(`- contract method \`${method.name}\` is \`${written}\` in this ${fileLanguage} code`);
     }

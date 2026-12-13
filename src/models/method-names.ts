@@ -163,31 +163,65 @@ export function methodCodeNames(name: string, symbol?: string, language?: string
   return entries.filter(kept);
 }
 
+/** Where a sibling set is read: the implementation's (or type's) own file, and the language a name renders in. */
+export interface SiblingScope {
+  /** The file a method naming no sourcePath of its own is looked up in: its implementation's, or its type's. */
+  defaultFile?: string;
+  /** The language names render in when the method's file names none by its extension. */
+  language?: string;
+}
+
+/** A project-relative path as a comparable key. */
+function fileKey(file: string | undefined): string | undefined {
+  return file?.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
 /**
  * The siblings of one method for naming_rule_config.methodCodeNames — the one
- * rule every caller builds the set by: the stored names of the contract's (or
- * type's) other methods and the symbols declared for them (`declared`: an
- * implementation's method rows, or the type's own methods), leaving out each
- * sibling symbol equal to this method's own symbol AS WRITTEN — a share, not a
- * clash, since a function shared by identity is legal (every rule's `check`
- * behind its own exportedVia, one runProduce realizing two verbs). A sibling
- * symbol that only renders equal stays in and clashes, and so does a sibling's
- * stored name equal to the symbol. Empty when the contract names no other
- * method.
+ * rule every caller builds the set by. Only siblings looked up in the same
+ * file count: the contract's (or type's) other methods whose file (their own
+ * sourcePath in `declared`, else `scope.defaultFile`) is this method's file.
+ * Each contributes its symbol as written, and its stored name — always when it
+ * has no symbol, and when it has one unless that symbol is safe: no other
+ * method of the contract holds a stored name or a symbol equal to it, as
+ * written or rendered in this language (raw names, no fixpoint), so a name in
+ * doubt stays in and this method yields. A sibling symbol equal to this
+ * method's own symbol as written is a share, not a clash: it is left out, and
+ * the judged method's equal symbol does not make it unsafe (every rule's
+ * `check` behind its own exportedVia, one runProduce realizing two verbs).
+ * Empty when the contract names no other method.
  */
 export function siblingNamesOf(
   method: string,
   contractMethods: readonly { name: string }[] | undefined,
-  declared?: readonly { name: string; symbol?: string }[],
+  declared?: readonly { name: string; symbol?: string; sourcePath?: string }[],
+  scope: SiblingScope = {},
 ): Set<string> {
-  const own = new Set((declared ?? []).filter((m) => m?.name === method && typeof m.symbol === 'string').map((m) => m.symbol!));
+  const rows = (declared ?? []).filter((m) => m && typeof m.name === 'string');
+  const rowOf = (name: string) => rows.find((m) => m.name === name);
+  const names = contractMethods ? contractMethods.map((m) => m?.name).filter((n): n is string => typeof n === 'string') : [...new Set(rows.map((m) => m.name))];
+  const fileOf = (name: string): string | undefined => fileKey(rowOf(name)?.sourcePath ?? scope.defaultFile);
+  const ownFile = fileOf(method);
+  const ownSymbol = rowOf(method)?.symbol;
+  const language = languageOfSourcePath(ownFile ?? '') ?? scope.language;
+  const rendered = (text: string): string => methodCodeName(text, undefined, language);
+  // Whether a sibling's symbol is safe: no method but that sibling holds it,
+  // as a stored name or a symbol, as written or rendered — the judged method's
+  // own symbol equal to it as written being a share, which never counts.
+  const safe = (sibling: string, symbol: string): boolean => names.every((other) => {
+    if (other === sibling) return true;
+    const held = [other, ...(other === method && ownSymbol === symbol ? [] : [rowOf(other)?.symbol])]
+      .filter((n): n is string => typeof n === 'string');
+    return held.every((n) => n !== symbol && rendered(n) !== rendered(symbol));
+  });
   const out = new Set<string>();
-  for (const m of declared ?? []) {
-    if (!m || m.name === method || typeof m.symbol !== 'string' || own.has(m.symbol)) continue;
-    if (contractMethods && !contractMethods.some((c) => c?.name === m.name)) continue;
-    out.add(m.symbol);
+  for (const sibling of names) {
+    if (sibling === method || fileOf(sibling) !== ownFile) continue;
+    const symbol = rowOf(sibling)?.symbol;
+    if (symbol === undefined) { out.add(sibling); continue; }
+    if (symbol !== ownSymbol) out.add(symbol);
+    if (!safe(sibling, symbol)) out.add(sibling);
   }
-  for (const m of contractMethods ?? []) if (typeof m?.name === 'string' && m.name !== method) out.add(m.name);
   return out;
 }
 

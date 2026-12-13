@@ -563,3 +563,38 @@ describe('a symbol two methods share as written is a share, not a clash', () => 
     expect(findings('UNREALIZED_METHOD')).toEqual([]);
   });
 });
+
+describe('siblings clash only within one file, and a stored name stays unless its symbol is safe', () => {
+  const names = (method: string, symbol: string | undefined, contract: string[], rows: { name: string; symbol?: string; sourcePath?: string }[], defaultFile?: string) =>
+    methodCodeNames(method, symbol, 'typescript', siblingNamesOf(method, contract.map((name) => ({ name })), rows, { defaultFile }));
+
+  it('A stored bar pinned foo, B stored foo pinned x, C stored x: B\'s symbol is not safe, so A yields to bar', () => {
+    const rows = [{ name: 'bar', symbol: 'foo' }, { name: 'foo', symbol: 'x' }, { name: 'x' }];
+    expect([...siblingNamesOf('bar', [{ name: 'bar' }, { name: 'foo' }, { name: 'x' }], rows)].sort()).toEqual(['foo', 'x']);
+    expect(names('bar', 'foo', ['bar', 'foo', 'x'], rows)).toEqual(['bar']);
+  });
+
+  it('executionShow pinned to show keeps it beside a sibling stored as show whose symbol show <id> no method holds', () => {
+    const rows = [{ name: 'executionShow', symbol: 'show' }, { name: 'show', symbol: 'show <id>' }];
+    expect([...siblingNamesOf('executionShow', [{ name: 'executionShow' }, { name: 'show' }], rows)]).toEqual(['show <id>']);
+    expect(names('executionShow', 'show', ['executionShow', 'show'], rows)).toEqual(['show']);
+  });
+
+  it('localStatus pinned to runStatus in another file does not clash with the method stored as runStatus', () => {
+    const rows = [{ name: 'localStatus', symbol: 'runStatus', sourcePath: 'src/commands/status.ts' }, { name: 'runStatus' }];
+    expect(names('localStatus', 'runStatus', ['localStatus', 'runStatus'], rows, 'src/cli/runner.ts')).toEqual(['runStatus']);
+    // In the same file it yields.
+    expect(names('localStatus', 'runStatus', ['localStatus', 'runStatus'], [{ name: 'localStatus', symbol: 'runStatus' }, { name: 'runStatus' }], 'src/cli/runner.ts')).toEqual(['localStatus']);
+  });
+
+  it('a rename pin yields to a new method stored under it in the same file, and keeps binding beside one in another file', () => {
+    expect(names('addShipment', 'addParcel', ['addShipment', 'addParcel'], [{ name: 'addShipment', symbol: 'addParcel' }, { name: 'addParcel' }], 'src/store.ts')).toEqual(['addShipment']);
+    expect(names('addShipment', 'addParcel', ['addShipment', 'addParcel'], [{ name: 'addShipment', symbol: 'addParcel' }, { name: 'addParcel', sourcePath: 'src/other.ts' }], 'src/store.ts')).toEqual(['addParcel']);
+  });
+
+  it('a top-level command and a group subcommand pinned to one word share it', () => {
+    const rows = [{ name: 'lock', symbol: 'lock' }, { name: 'hostLock', symbol: 'lock' }];
+    expect(names('hostLock', 'lock', ['lock', 'hostLock'], rows)).toEqual(['lock']);
+    expect(names('lock', 'lock', ['lock', 'hostLock'], rows)).toEqual(['lock']);
+  });
+});

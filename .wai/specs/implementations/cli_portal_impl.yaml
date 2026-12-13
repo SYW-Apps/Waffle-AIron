@@ -61,6 +61,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runLock
+    symbol: lock
   - name: validate
     sourcePath: src/cli/program.ts
     narrative:
@@ -77,6 +78,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStatus
+    symbol: status
   - name: doctor
     sourcePath: src/cli/program.ts
     narrative:
@@ -154,6 +156,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runDiagram
+    symbol: diagram
   - name: list
     sourcePath: src/cli/program.ts
     narrative:
@@ -162,6 +165,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runList
+    symbol: list
   - name: show
     sourcePath: src/cli/program.ts
     narrative:
@@ -327,6 +331,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runServe
+    symbol: serve
   - name: dev
     sourcePath: src/cli/program.ts
     narrative:
@@ -801,4 +806,4 @@ methods:
     symbol: clone <destination>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-12T01:17:21.562Z'
+updatedAt: '2026-12-13T14:59:38.595Z'

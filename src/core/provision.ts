@@ -5937,7 +5937,7 @@ function renameParamCode(contracts: InterfaceSpec[], method: string): string[] {
     const contract = contracts.find((c) => c.id === impl.contract);
     if (!contract) continue;
     // The siblings: the stored names of the contract's other methods and the symbols the implementation declares for them.
-    const siblings = siblingNamesOf(method, contract.methods, impl.methods);
+    const siblings = siblingNamesOf(method, contract.methods, impl.methods, { defaultFile: impl.sourcePath });
     const entries = impl.methods.filter((x) => x.name === method);
     for (const m of entries) {
       const file = m.sourcePath ?? impl.sourcePath;

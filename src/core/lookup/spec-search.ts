@@ -364,7 +364,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     const place: LookupPlace = { ...at(i.id), subsystem: subsystemOf.get(i.component), component: i.component };
     out.push({ id: i.id, kind: 'interface', name: i.name, place, specFile: index.paths.interface[i.id], links: [], symbols: [], realizes: unique(impls.map((m) => m.sourcePath).filter((p): p is string => !!p)), endpoints: [], prose: specProse(i), briefId: i.component });
     for (const m of i.methods) {
-      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol, siblings: siblingNamesOf(m.name, i.methods, impl.methods) })));
+      const own = impls.flatMap((impl) => impl.methods.filter((im) => im.name === m.name).map((im) => ({ own: im.sourcePath, file: im.sourcePath ?? impl.sourcePath, symbol: im.symbol, siblings: siblingNamesOf(m.name, i.methods, impl.methods, { defaultFile: impl.sourcePath }) })));
       // A method's prose: its description, then each implementation's intent and step text for it (a step's match lands on this method).
       const prose: { site: string; text: string }[] = m.description ? [{ site: 'description', text: m.description }] : [];
       for (const impl of impls) {
@@ -378,7 +378,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
         id: `${i.component}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: i.id }, specFile: index.paths.interface[i.id],
         links: unique(own.map((o) => o.own).filter((p): p is string => !!p)),
         symbols: unique(own.map((o) => o.symbol).filter((s): s is string => !!s)),
-        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component), siblingNamesOf(m.name, i.methods, impls.flatMap((impl) => impl.methods))),
+        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component), siblingNamesOf(m.name, i.methods)),
         realizes: unique(own.map((o) => o.file).filter((p): p is string => !!p)),
         endpoints: endpointTexts(m.endpoint), prose, briefId: i.component,
       });

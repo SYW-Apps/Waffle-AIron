@@ -1430,31 +1430,37 @@ function testsSearchedFor(searches: TestSearch[], options: { rules?: RulesConfig
 }
 
 /**
- * Each named method's siblings, keyed by its stored name: the stored names of
- * the other methods of its contract (or type) and the symbols declared for
- * them — for a contract, its implementations' rows; for an implementation, its
- * own rows over its contract's methods; for a type, its own methods. Read from
- * the latest of the given specs that holds methods, which is what the write holds.
+ * Each named method's siblings, keyed by its stored name, by the one set rule
+ * (naming_rule_config.methodCodeNames siblingNames): the same-file siblings of
+ * its contract (or type), each realization read on its own — for a contract,
+ * one set per implementation realizing it, intersected under the shared key;
+ * for an implementation, its own rows over its contract's methods; for a type,
+ * its own methods. Read from the latest of the given specs that holds
+ * methods, which is what the write holds.
  */
 function siblingNamesOfSpec(kind: WritableSpecKind, id: string, names: string[], specs: (Spec | null)[]): Map<string, Set<string>> {
-  type Named = { name: string; symbol?: string };
-  const latest = [...specs].reverse().find((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as { methods: Named[]; contract?: string } | undefined;
+  type Named = { name: string; symbol?: string; sourcePath?: string };
+  const latest = [...specs].reverse().find((spec) => Array.isArray((spec as { methods?: unknown } | null)?.methods)) as { methods: Named[]; contract?: string; sourcePath?: string } | undefined;
   let contract: Named[] | undefined;
-  let declared: Named[] = [];
+  let realizations: { methods: Named[]; sourcePath?: string }[] = [];
   if (kind === 'interface') {
     contract = latest?.methods;
-    declared = loadImplementationSpecs().filter((impl) => impl.contract === id).flatMap((impl) => impl.methods);
+    realizations = loadImplementationSpecs().filter((impl) => impl.contract === id);
   } else if (kind === 'implementation') {
     const contractId = latest?.contract;
     contract = contractId ? (loadSpec('interface', contractId) as { methods?: Named[] } | null)?.methods : undefined;
-    declared = latest?.methods ?? [];
+    realizations = latest ? [latest] : [];
   } else if (kind === 'type') {
     contract = latest?.methods;
-    declared = latest?.methods ?? [];
+    realizations = latest ? [latest] : [];
   }
   const out = new Map<string, Set<string>>();
   if (!contract) return out;
-  for (const name of names) out.set(name, siblingNamesOf(name, contract, declared));
+  for (const name of names) {
+    const sets = (realizations.length > 0 ? realizations : [{ methods: [] as Named[] }])
+      .map((r) => siblingNamesOf(name, contract, r.methods, { defaultFile: r.sourcePath }));
+    out.set(name, sets.reduce((held, set) => new Set([...held].filter((n) => set.has(n)))));
+  }
   return out;
 }
 

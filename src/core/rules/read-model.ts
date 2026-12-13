@@ -1086,26 +1086,30 @@ const siblingMemo = new WeakMap<RuleContext, Map<string, ReadonlySet<string>>>()
  * a contract: the stored names of the contract's other methods and the symbols
  * an implementation declares for them. `contract` is the contract's id (the
  * implementation's `contract`), else the component whose contract declares
- * the method; `declared` the implementation's rows, else every
- * implementation's of that contract. Memoized per run.
+ * the method; `declared` the implementation (its rows and its sourcePath),
+ * else the contract's stored names alone. Only siblings looked up in the
+ * method's own file count. Memoized per run, by that file too.
  */
 export function siblingsIn(
   ctx: RuleContext,
   at: { contract?: string; component?: string },
   method: string,
-  declared?: { id?: string; methods: readonly { name: string; symbol?: string }[] },
+  declared?: { id?: string; sourcePath?: string; methods: readonly { name: string; symbol?: string; sourcePath?: string }[] },
 ): ReadonlySet<string> {
   let perRun = siblingMemo.get(ctx);
   if (!perRun) siblingMemo.set(ctx, (perRun = new Map()));
-  const key = `${at.contract ?? ''}|${at.component ?? ''}|${method}|${declared?.id ?? (declared ? '?' : '')}`;
-  const known = declared?.id !== undefined || !declared ? perRun.get(key) : undefined;
+  // The method's own file is part of the key: only siblings looked up in it count.
+  const file = declared?.methods.find((m) => m.name === method)?.sourcePath ?? declared?.sourcePath ?? '';
+  const key = `${at.contract ?? ''}|${at.component ?? ''}|${method}|${declared?.id ?? (declared ? '?' : '')}|${file}`;
+  const memo = declared === undefined || declared.id !== undefined;
+  const known = memo ? perRun.get(key) : undefined;
   if (known) return known;
   const contract = at.contract !== undefined
     ? ctx.interfaceMap.get(at.contract)
     : (ctx.interfacesByComponent.get(at.component ?? '') ?? []).find((i) => i.methods.some((m) => m.name === method));
-  const rows = declared?.methods ?? (contract ? (ctx.implementationsByContract.get(contract.id) ?? []).flatMap((impl) => impl.methods) : []);
-  const out = siblingNamesOf(method, contract?.methods, rows);
-  if (declared?.id !== undefined || !declared) perRun.set(key, out);
+  // One realization at a time: with none named, the contract's stored names alone.
+  const out = siblingNamesOf(method, contract?.methods, declared?.methods ?? [], { defaultFile: declared?.sourcePath });
+  if (memo) perRun.set(key, out);
   return out;
 }
 

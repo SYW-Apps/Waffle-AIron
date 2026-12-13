@@ -339,7 +339,7 @@ export const exportConformanceRule: SddRule = {
         let names = typeMethodsAt.get(at);
         if (!names) typeMethodsAt.set(at, (names = new Set<string>()));
         // Under each of its code names (naming_rule_config.methodCodeNames in that file's language).
-        for (const name of codeNamesAt(code, at, method.name, method.symbol, undefined, siblingNamesOf(method.name, type.methods, type.methods))) {
+        for (const name of codeNamesAt(code, at, method.name, method.symbol, undefined, siblingNamesOf(method.name, type.methods, type.methods, { defaultFile: type.sourcePath }))) {
           promise(at, name);
           names.add(name);
         }

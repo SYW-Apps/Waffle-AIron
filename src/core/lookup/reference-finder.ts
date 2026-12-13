@@ -37,7 +37,7 @@ interface Searched {
 
 /** The siblings of one method of an implementation: its contract's other methods' stored names and the symbols the implementation declares for them. */
 function implSiblings(index: Index, impl: Index['implementations'][number], name: string): Set<string> {
-  return siblingNamesOf(name, index.interfaces.find((i) => i.id === impl.contract)?.methods, impl.methods);
+  return siblingNamesOf(name, index.interfaces.find((i) => i.id === impl.contract)?.methods, impl.methods, { defaultFile: impl.sourcePath });
 }
 
 /** What a target is realized as: the files and symbol the code is searched for, and the specs that speak for it. */
@@ -183,7 +183,7 @@ function subjectFor(index: Index, target: LookupMatch): Subject {
         const symbol = m?.symbol ?? name;
         return {
           ...empty, refs: [{ kind: 'type', id: owner }], viaType: true, files: file ? [pathKey(file)] : [], symbol,
-          searched: [{ name, symbol, sourcePath: file, siblings: siblingNamesOf(name, type.methods, type.methods) }], specIds: new Set([owner]), methodName: name, names: name.length >= 5 ? [name] : [],
+          searched: [{ name, symbol, sourcePath: file, siblings: siblingNamesOf(name, type.methods, type.methods, { defaultFile: type.sourcePath }) }], specIds: new Set([owner]), methodName: name, names: name.length >= 5 ? [name] : [],
         };
       }
       const contracts = index.interfaces.filter((i) => i.component === owner && i.methods.some((m) => m.name === name));
