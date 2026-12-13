@@ -176,7 +176,7 @@ export function derive(
   }
   // Step 4: is the language asked for one the clone cannot take — blank, or a change asked with keepLinkage?
   const language = request.language;
-  const changesLanguage = language !== undefined && language.trim() !== '' && languageKey(language) !== languageKey(systemLanguage ?? 'typescript');
+  const changesLanguage = language !== undefined && language.trim() !== '' && languageKey(language) !== languageKey(systemLanguage?.trim() || 'typescript');
   if (language !== undefined && (language.trim() === '' || (changesLanguage && request.keepLinkage === true))) {
     // Step 5: refuse, naming the language.
     throw new WaironError(language.trim() === ''

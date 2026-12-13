@@ -240,3 +240,12 @@ describe('derive — the implementations to review', () => {
     expect(plan({ keepLinkage: true }, opts).implementationsToReview).toEqual({});
   });
 });
+
+describe('derive — the language', () => {
+  it('reads a source L0 naming no language, or a blank one, as typescript', () => {
+    for (const systemLanguage of [null, '', '  ']) {
+      expect(plan({ language: 'TypeScript', keepLinkage: true }, { systemLanguage }).language).toBeNull();
+      expect(plan({ language: 'rust' }, { systemLanguage }).language).toBe('rust');
+    }
+  });
+});
