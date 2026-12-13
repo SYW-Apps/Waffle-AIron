@@ -296,33 +296,6 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
-      - kind: owed
-        why: "Neutral contract names: the code follows this lock"
-        findings:
-          - code: UNREALIZED_METHOD
-            spec: spec_loader_impl
-            at: extensionPointMethods
-          - code: UNREALIZED_METHOD
-            spec: spec_tree_portal_impl
-            at: extensionPointMethods
-          - code: UNREALIZED_METHOD
-            spec: authoring_core_adapter_impl
-            at: extensionPointMethods
-          - code: CALL_STEP_UNREALIZED
-            spec: authoring_orchestrator_impl
-            at: updateSpecGated
-            covers:
-              - 12:authoring_core_adapter.extensionPointMethods
-          - code: CALL_STEP_UNREALIZED
-            spec: authoring_orchestrator_impl
-            at: writeSpec
-            covers:
-              - 10:authoring_core_adapter.extensionPointMethods
-          - code: CALL_STEP_UNREALIZED
-            spec: core_orchestrator_impl
-            at: renameMethod
-            covers:
-              - 7:spec_loader.extensionPointMethods
 execution:
   tier: off
   overrides: {}

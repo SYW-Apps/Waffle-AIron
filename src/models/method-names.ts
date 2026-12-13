@@ -164,23 +164,30 @@ export function methodCodeNames(name: string, symbol?: string, language?: string
 }
 
 /**
- * The siblings of one method for naming_rule_config.methodCodeNames: the
- * stored names of the contract's (or type's) other methods and the symbols
- * declared for them (`declared`: an implementation's method rows, or the
- * type's own methods). Empty when the contract names no other method.
+ * The siblings of one method for naming_rule_config.methodCodeNames — the one
+ * rule every caller builds the set by: the stored names of the contract's (or
+ * type's) other methods and the symbols declared for them (`declared`: an
+ * implementation's method rows, or the type's own methods), leaving out each
+ * sibling symbol equal to this method's own symbol AS WRITTEN — a share, not a
+ * clash, since a function shared by identity is legal (every rule's `check`
+ * behind its own exportedVia, one runProduce realizing two verbs). A sibling
+ * symbol that only renders equal stays in and clashes, and so does a sibling's
+ * stored name equal to the symbol. Empty when the contract names no other
+ * method.
  */
 export function siblingNamesOf(
   method: string,
   contractMethods: readonly { name: string }[] | undefined,
   declared?: readonly { name: string; symbol?: string }[],
 ): Set<string> {
+  const own = new Set((declared ?? []).filter((m) => m?.name === method && typeof m.symbol === 'string').map((m) => m.symbol!));
   const out = new Set<string>();
-  for (const m of contractMethods ?? []) if (typeof m?.name === 'string' && m.name !== method) out.add(m.name);
   for (const m of declared ?? []) {
-    if (!m || m.name === method || typeof m.symbol !== 'string') continue;
+    if (!m || m.name === method || typeof m.symbol !== 'string' || own.has(m.symbol)) continue;
     if (contractMethods && !contractMethods.some((c) => c?.name === m.name)) continue;
     out.add(m.symbol);
   }
+  for (const m of contractMethods ?? []) if (typeof m?.name === 'string' && m.name !== method) out.add(m.name);
   return out;
 }
 

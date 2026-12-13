@@ -127,6 +127,8 @@ export {
   lockTree,
   unlockTree,
   readPinnedSpec,
+  // extensionPointMethods: the method names an `alias::name` extension point declares (spec_loader).
+  extensionPointMethods,
   // readProjectSystem: the L0 an `alias::name` id names, or why none answers.
   readProjectSystem,
   // spec_tree_portal inspectLock: the bound tree's write lock as its file

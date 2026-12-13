@@ -56,7 +56,7 @@ import {
   type WritableSpecKind,
   assertSpecsInReach,
   assertContractsWritable,
-  readPinnedSpec,
+  extensionPointMethods,
   PartReadOnly,
   signatureFacts,
   crossProjectWriteRefusal,
@@ -4510,7 +4510,7 @@ export function projectMethodCasing(contracts: readonly InterfaceSpec[], renamin
     let names = dictated.get(contract.id);
     if (!names) {
       const entries = (contract as InterfaceSpec).implements ?? [];
-      names = new Set(entries.filter((e) => !localImplementsEntry(components, contract.id, e)).flatMap((e) => extensionPointMethodNames(e)));
+      names = new Set(entries.filter((e) => !localImplementsEntry(components, contract.id, e)).flatMap((e) => (extensionPointMethods(e) ?? [])));
       dictated.set(contract.id, names);
     }
     return names.has(name);
@@ -4701,28 +4701,7 @@ function implementsExtensionPoint(componentId: string, contracts: readonly Inter
 function dictatedMethod(componentId: string, methodName: string, contracts: readonly InterfaceSpec[]): boolean {
   const components = new Map(loadComponentSpecs().map((c) => [c.id, c] as const));
   return contracts.some((i) => i.component === componentId
-    && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e) && extensionPointMethodNames(e).includes(methodName)));
-}
-
-/**
- * The method names an `alias::name` implements entry asks for: a contained
- * member's live export table, else the declared external's pin. None when
- * neither is read — the producer names those methods and IMPLEMENTS_MISMATCH
- * judges them, so an unread point cannot be shown to conflict.
- */
-function extensionPointMethodNames(entry: string): string[] {
-  const at = entry.indexOf('::');
-  if (at <= 0) return [];
-  const key = graph().nodes.find((n) => n.namespace === '')?.aliases.get(entry.slice(0, at));
-  if (key !== undefined && key !== '') {
-    const exported = resolveProjectExports(key).entries.find((e) => e.kind === 'component' && e.publicName === entry.slice(at + 2) && e.role === 'implement');
-    if (!exported?.component) return [];
-    return loadInterfaceSpecs()
-      .filter((i) => i.component === exported.component && (exported.interface === undefined || i.id === exported.interface))
-      .flatMap((i) => i.methods.map((m) => m.name));
-  }
-  const pinned = readPinnedSpec('interface', entry)?.spec as { methods?: { name?: unknown }[] } | undefined;
-  return (pinned?.methods ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string');
+    && (i.implements ?? []).some((e) => !localImplementsEntry(components, i.id, e) && (extensionPointMethods(e) ?? []).includes(methodName)));
 }
 
 /**
@@ -4830,7 +4809,7 @@ export function planRenameCascade(componentId: string, methodName: string, newNa
       for (const entry of contract.implements ?? []) {
         const conflicts = isLocal(contract, entry)
           ? !chain.has(entry) && declares(entry)
-          : extensionPointMethodNames(entry).includes(methodName);
+          : (extensionPointMethods(entry) ?? []).includes(methodName);
         if (conflicts) {
           throw new WaironError(`follow-conflict: implementer "${f.component}" also implements "${entry}", outside the chain of "${componentId}", which declares "${methodName}" too — one method cannot follow both abstractions.`);
         }

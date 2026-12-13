@@ -15,6 +15,7 @@ import {
   methodCodeName,
   methodCodeNames,
   nameWords,
+  siblingNamesOf,
   ownContractMethodNames,
   reservedWordEscape,
   reservedWordProblem,
@@ -541,5 +542,24 @@ describe('the source analyzer\'s test search applies siblings', () => {
     expect(without).toEqual(['addParcel', 'add_parcel']);
     const siblings = new Map([['addParcel', new Set(['add_parcel'])], ['add_parcel', new Set(['addParcel'])]]);
     expect(sourceAnalysis.findTestsReferencing(methods, root, ['tests'], [], siblings).map((t) => t.method)).toEqual(['add_parcel']);
+  });
+});
+
+describe('a symbol two methods share as written is a share, not a clash', () => {
+  it('siblingNamesOf leaves out a sibling symbol equal to the own symbol as written, and only that', () => {
+    const contract = [{ name: 'configure' }, { name: 'produce' }, { name: 'runProduce' }];
+    expect([...siblingNamesOf('configure', contract, [{ name: 'configure', symbol: 'runProduce' }, { name: 'produce', symbol: 'runProduce' }])].sort())
+      .toEqual(['produce', 'runProduce']); // the sibling's stored name runProduce stays
+    expect([...siblingNamesOf('configure', contract.slice(0, 2), [{ name: 'configure', symbol: 'runProduce' }, { name: 'produce', symbol: 'run_produce' }])].sort())
+      .toEqual(['produce', 'run_produce']); // only rendering-equal: stays and clashes
+    expect(methodCodeNames('configure', 'runProduce', 'typescript', siblingNamesOf('configure', contract.slice(0, 2), [{ name: 'configure', symbol: 'runProduce' }, { name: 'produce', symbol: 'runProduce' }]))).toEqual(['runProduce']);
+  });
+
+  it('two methods realized by one function under one symbol are both realized', () => {
+    parcels({
+      language: 'typescript', methods: ['addParcel', 'removeParcel'], symbols: { addParcel: 'storeParcel', removeParcel: 'storeParcel' },
+      storeFile: ['src/store.ts', 'export function storeParcel(parcel: string): void {}\n'],
+    });
+    expect(findings('UNREALIZED_METHOD')).toEqual([]);
   });
 });
