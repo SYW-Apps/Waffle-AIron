@@ -73,8 +73,7 @@ methods:
       containment terms as the source walk — each root resolved and checked within the project root,
       an absolute or parent-escaping root refused rather than walked, node_modules and
       dot-directories skipped — and for each method searches for the names
-      naming_rule_config.methodCodeNames gives it: its `symbol` alone, or, when it declares none,
-      its name rendered in its realizing file's language and its name as written. A method that
+      naming_rule_config.methodCodeNames gives it in its realizing file's language. A method that
       carries its realizing sourcePath (the method's own, else its implementation's, as the caller
       resolved it) is searched by the MODULE a test imports it from: a test file is `imported` only
       when one of its import bindings comes from that file under the symbol, or from a module that
@@ -159,4 +158,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-07-11T17:52:00.756Z'
-updatedAt: '2026-12-13T00:02:23.884Z'
+updatedAt: '2026-12-13T00:19:07.285Z'

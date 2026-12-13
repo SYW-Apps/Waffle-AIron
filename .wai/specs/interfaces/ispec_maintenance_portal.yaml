@@ -130,10 +130,11 @@ methods:
       - name: pinSymbol
         type: bool
         description: >-
-          Whether an implementation that declares no symbol is pinned to the name its code carries
-          for the old name (the old name rendered in that file's language) so its function still
-          binds: omitted, it is pinned only when the file realizing the method exists (no code,
-          nothing to keep binding); true always pins, false never does
+          Whether an implementation that declares no symbol is pinned to the old name as the spec
+          stored it, which a lookup accepts as written and rendered in the file's language
+          (naming_rule_config.methodCodeNames), so its function still binds: omitted, it is pinned
+          only when the file realizing the method exists (no code, nothing to keep binding); true
+          always pins, false never does
         optional: true
       - name: dryRun
         type: bool
@@ -411,4 +412,4 @@ methods:
           (codeFindingCodes), whose allows go with the linkage
 status: complete
 createdAt: '2026-09-25T17:33:03.747Z'
-updatedAt: '2026-12-13T00:06:22.337Z'
+updatedAt: '2026-12-13T00:17:28.318Z'

@@ -543,10 +543,9 @@ methods:
       - stepNumber: 3
         description: >-
           For each method take the names to search for — naming_rule_config.methodCodeNames(its
-          name, its symbol, the language of the file realizing it by its extension, else none): its
-          `symbol` alone when it declares one, otherwise its name rendered in that language and its
-          own name as written — and the file realizing it when it carries a sourcePath; a method
-          given more than once becomes one search over every file it names
+          name, its symbol, the language of the file realizing it by its extension, else none) — and
+          the file realizing it when it carries a sourcePath; a method given more than once becomes
+          one search over every file it names
         type: local
       - stepNumber: 4
         description: >-
@@ -608,4 +607,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-13T00:02:16.290Z'
+updatedAt: '2026-12-13T00:18:56.918Z'

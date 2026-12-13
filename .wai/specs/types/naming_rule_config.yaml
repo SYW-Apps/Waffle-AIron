@@ -96,9 +96,11 @@ methods:
       when set, else the name's words (split at case changes, `_` and `-`) joined in the language's
       convention — snake_case for rust, python, ruby, c and elixir; PascalCase for csharp, c# and
       go; camelCase for any other language or none. So addParcel and add_parcel are one method:
-      add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript. It is what a brief tells
-      the implementer to write and what reserved words are judged against; a check that looks a
-      method up in code asks methodCodeNames, which also accepts the stored spelling. Pure
+      add_parcel in a Rust file, AddParcel in C#, addParcel in TypeScript. A symbol that is not a
+      plain identifier (a CLI command such as `set-tier <tier>`, or a qualified
+      `<exportedVia>.<symbol>` anchor) is returned as written. It is what a brief tells the
+      implementer to write and what reserved words are judged against; a check that looks a method
+      up in code asks methodCodeNames, which also accepts the stored spelling. Pure
     sourcePath: src/models/method-names.ts
   - name: methodCodeNames
     signature: 'methodCodeNames(name: string, symbol: string?, language: string?): list<string>'
@@ -122,10 +124,12 @@ methods:
       code-to-rename list): when a symbol is set, the symbol as written and the symbol rendered in
       the language's convention; else the name rendered in the language's convention
       (methodCodeName(name, none, language)) and the stored name as written; one entry when the two
-      are equal. So code that keeps the contract's own spelling (an unexported Go function, a C#
-      codebase written in camelCase) is never reported for it, and a rename's pin of the old stored
-      name keeps binding the function in every language (add_parcel in Rust, addParcel in Go). Pure
+      are equal. A symbol that is not a plain identifier (a CLI command such as `set-tier <tier>`,
+      or a qualified `<exportedVia>.<symbol>` anchor) is accepted as written only, never rendered.
+      So code that keeps the contract's own spelling (an unexported Go function, a C# codebase
+      written in camelCase) is never reported for it, and a rename's pin of the old stored name
+      keeps binding the function in every language (add_parcel in Rust, addParcel in Go). Pure
     sourcePath: src/models/method-names.ts
 sourcePath: src/models/project.ts
 createdAt: '2026-07-06T20:47:01.138Z'
-updatedAt: '2026-12-13T00:09:37.528Z'
+updatedAt: '2026-12-13T00:14:09.606Z'
