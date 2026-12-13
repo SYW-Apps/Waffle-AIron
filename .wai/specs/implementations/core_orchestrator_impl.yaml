@@ -4088,7 +4088,7 @@ methods:
         description: Is this a parameter rename?
         type: branch
         condition: param is set
-        onTrueStep: 11
+        onTrueStep: 12
         onFalseStep: 6
       - stepNumber: 6
         description: >-
@@ -4111,6 +4111,16 @@ methods:
           declared-above: an abstraction this component implements still declares the method; rename
           it on the topmost one
       - stepNumber: 8
+        label: extension-points
+        description: >-
+          For each `alias::name` entry a follower's contract implements outside the renamed
+          abstraction's chain, read the method names that extension point declares (null for an
+          entry that resolves to none): what the follow-conflict check below asks of an extension
+          point
+        type: call
+        targetComponent: spec_loader
+        targetMethod: extensionPointMethods
+      - stepNumber: 9
         description: >-
           Can every follower follow? A follower already declaring newName or retiring it in its
           trace cannot; one that also implements, outside the renamed abstraction's chain, an
@@ -4124,8 +4134,8 @@ methods:
           method's previousNames, or a follower implements, outside the chain, an abstraction or an
           extension point (local or alias::name) that declares methodName, or newName is outside the
           identifier grammar or reserved in the effective targetLanguage of a follower's subsystem
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         label: follow-blocked
         description: >-
           Refuse before any write, naming the implementer and the reason: name-taken, name-retired,
@@ -4133,20 +4143,20 @@ methods:
           is not acceptable in that implementer's subsystem language)
         type: throw
         error: name-taken, name-retired, follow-conflict or invalid-name, naming the implementer
-      - stepNumber: 10
+      - stepNumber: 11
         description: Answer the followers, empty when nothing implements the component
         type: return
         outcome: >-
           the followers: each implementer's component, the contract holding the method and whether
           only its omits entry names it
-      - stepNumber: 11
+      - stepNumber: 12
         label: paramFollowers
         description: >-
           For a parameter rename, keep each follower whose method holds the parameter under the old
           name at the same position as the component's own method; an implementer that holds it
           under another name, or does not declare the method, is left alone
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Can every kept follower take the new name? One whose method already holds newName on
           another parameter, or retired it in a parameter's trace, cannot; and newName must be
@@ -4158,8 +4168,8 @@ methods:
           a kept follower's method has a parameter, other than the one renamed, named newName, or a
           parameter whose previousNames hold newName, or newName is outside the identifier grammar
           or reserved for a parameter in the effective targetLanguage of that follower's subsystem
-        onFalseStep: 14
-      - stepNumber: 13
+        onFalseStep: 15
+      - stepNumber: 14
         label: param-follow-blocked
         description: >-
           Refuse before any write, naming the implementer, its method and the reason: name-taken
@@ -4167,7 +4177,7 @@ methods:
           not acceptable in that implementer's subsystem language)
         type: throw
         error: name-taken, name-retired or invalid-name, naming the implementer and its method
-      - stepNumber: 14
+      - stepNumber: 15
         description: Answer the followers whose parameter follows
         type: return
         outcome: the kept followers
@@ -4695,4 +4705,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:49:18.953Z'
+updatedAt: '2026-12-13T14:42:17.740Z'
