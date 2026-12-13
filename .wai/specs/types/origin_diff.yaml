@@ -22,22 +22,23 @@ fields:
   - name: both
     type: list<spec_entry>
     description: >-
-      Kept specs that moved on both sides (changed or removed at the source, changed in the clone):
-      the ones to reconcile by hand
+      Specs that moved on both sides: a kept spec changed or removed in the clone and changed or
+      removed at the source, or a spec both sides added since the clone with different digests. The
+      ones to reconcile by hand
     optional: false
   - name: addedHere
     type: list<spec_entry>
     description: >-
-      Specs the clone holds that it did not start with: keys the source did not hold at the clone,
-      and keys the depth dropped that the author wrote back
+      Specs only the clone holds that it did not start with: keys the source did not hold at the
+      clone, and keys the depth dropped that the author wrote back
     optional: false
   - name: removedHere
     type: list<spec_entry>
-    description: Kept specs the clone no longer holds
+    description: Kept specs the clone no longer holds, while the source did not move them
     optional: false
   - name: addedAtSource
     type: list<spec_entry>
-    description: Specs the source holds that it did not at the clone
+    description: Specs only the source holds that it did not hold at the clone
     optional: false
   - name: droppedByDepth
     type: list<spec_entry>
@@ -48,10 +49,10 @@ fields:
   - name: unchanged
     type: int
     description: >-
-      How many kept specs moved on neither side that was read: with the source out of reach, how
-      many the clone did not move
+      How many specs moved on neither side that was read (with the source out of reach, how many the
+      clone did not move), counting a spec both sides added alike, with equal digests
     optional: false
 methods: []
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:50.672Z'
-updatedAt: '2026-12-13T22:26:30.884Z'
+updatedAt: '2026-12-13T22:30:17.019Z'

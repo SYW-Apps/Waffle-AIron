@@ -57,10 +57,12 @@ methods:
         targetMethod: at
       - stepNumber: 10
         description: >-
-          Is the source out of reach: no folder, no project there, or a project whose id is not
-          clonedFrom's?
+          Is the source out of reach: no folder, no project there, or — for the folder the record
+          names, not one the caller gave — a project whose id is not clonedFrom's? A folder the
+          caller named is read whatever its project's id, and an id other than clonedFrom's is
+          reported as sourceProject (the source was renamed)
         type: branch
-        condition: the folder does not hold the project clonedFrom names
+        condition: the folder holds no project, or the record's folder holds another project
         onTrueStep: 11
         onFalseStep: 12
       - stepNumber: 11
@@ -111,10 +113,11 @@ methods:
         type: local
       - stepNumber: 20
         description: >-
-          The report: clonedFrom, the source folder, why it was not read when it was not, the diff,
-          the record's toReview and the field view when made
+          The report: clonedFrom, the source folder, why it was not read when it was not, the
+          source's project id when a folder the caller named holds another id than clonedFrom's, the
+          diff, the record's toReview and the field view when made
         type: return
         outcome: diffed
 status: complete
 createdAt: '2026-12-13T22:18:20.214Z'
-updatedAt: '2026-12-13T22:18:20.377Z'
+updatedAt: '2026-12-13T22:30:30.733Z'

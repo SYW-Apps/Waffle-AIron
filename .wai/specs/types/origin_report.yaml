@@ -17,8 +17,8 @@ fields:
   - name: sourceUnreached
     type: string?
     description: >-
-      Why the source was not read (no folder there, no project, another project's id), so only the
-      clone's side is answered; none when it was read
+      Why the source was not read (no folder there, no project, or, for the folder the record names,
+      another project's id), so only the clone's side is answered; none when it was read
     optional: false
   - name: diff
     type: origin_diff
@@ -37,7 +37,13 @@ fields:
       the field changes from the source's design view to the clone's, by approval key; a spec
       without changes is absent
     optional: false
+  - name: sourceProject
+    type: string?
+    description: >-
+      The id the read source's project carries now when it is not the one clonedFrom names: read
+      only from a folder the caller named explicitly (the source was renamed); none otherwise
+    optional: false
 methods: []
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:17:04.642Z'
-updatedAt: '2026-12-13T22:17:04.771Z'
+updatedAt: '2026-12-13T22:30:18.604Z'

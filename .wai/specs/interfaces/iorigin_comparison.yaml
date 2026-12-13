@@ -5,13 +5,15 @@ component: origin_comparison
 methods:
   - name: diff
     description: >-
-      How the bound clone and its source moved since the clone, spec by spec: diverged here, moved
-      at the source (changed or removed), both, added on either side, removed here, dropped by the
-      depth, with the implementations listed for review, and with fields the field view of each
-      moved spec both sides hold. The source is read from the folder the origin record names,
-      resolved against the clone's root, or from the caller's override; when no folder is there, it
-      holds no project, or its project's id is not the one clonedFrom names, the answer says why and
-      lists only what moved in the clone. Refuses a project without clonedFrom (not a clone) and a
+      How the bound clone and its source moved since the clone, spec by spec, each spec in one list:
+      diverged here, moved or removed at the source, both, added on either side, removed here,
+      dropped by the depth, with the implementations listed for review, and with fields the field
+      view of each moved spec both sides hold. The source is read from the folder the origin record
+      names, resolved against the clone's root, or from the caller's override. When no folder is
+      there or it holds no project, or the record's folder holds a project whose id is not the one
+      clonedFrom names, the answer says why and lists only what moved in the clone. A folder the
+      caller names is read whatever its project's id (a source renamed since the clone), and an id
+      other than clonedFrom's is reported. Refuses a project without clonedFrom (not a clone) and a
       clone without an origin record (made before clones recorded their origin), naming each. Writes
       nothing in the clone or the source; reading the source, as every command does, may fill the
       shared git cache.
@@ -33,4 +35,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-13T22:18:09.934Z'
-updatedAt: '2026-12-13T22:18:10.453Z'
+updatedAt: '2026-12-13T22:30:25.724Z'
