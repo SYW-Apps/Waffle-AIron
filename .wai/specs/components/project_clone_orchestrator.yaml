@@ -41,6 +41,7 @@ dependsOn:
   - tree_archive_adapter
   - files_adapter
   - extension_orchestrator
+  - external_catalogue
 status: complete
 createdAt: '2026-12-12T01:14:33.761Z'
-updatedAt: '2026-12-12T13:04:25.994Z'
+updatedAt: '2026-12-13T18:12:25.369Z'

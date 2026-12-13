@@ -3,9 +3,10 @@ id: clone_plan
 name: ClonePlan
 description: >-
   What a clone does, derived from the source before anything is staged: the configuration write, the
-  implementations it drops, the contained project members it leaves out of the copy, and whether
-  code linkage is dropped. The same plan is what --report prints; deriving it is pure and writes
-  nothing (preparing its inputs writes nothing in the source or the destination).
+  implementations it drops, the contained project members it leaves out of the copy, whether code
+  linkage is dropped, and the kept implementations to review when the clone moves to another stack.
+  The same plan is what --report prints; deriving it is pure and writes nothing (preparing its
+  inputs writes nothing in the source or the destination).
 fields:
   - name: config
     type: clone_config_change
@@ -69,8 +70,19 @@ fields:
       does not carry, and would silence a finding about code written later), empty when linkage is
       kept. Allows of design codes always travel
     optional: false
+  - name: implementationsToReview
+    type: map<string, list<string>>
+    description: >-
+      The implementations the clone keeps that reach a catalogue system of kind library, by id, each
+      with the ids of those libraries (without a version), ordered by implementation id and then by
+      library id: their steps may name a mechanism of the source's stack, so they are the ones to
+      review when the clone moves to another one. The clone keeps them as they are, their reaches
+      included. Empty at depth interfaces (no implementation is kept) and when linkage is kept (that
+      clone shares the source's code, and so its stack). An api, partner, tool or runtime entry
+      never puts an implementation on the list, nor does a reach the catalogue does not hold
+    optional: false
 methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-12T13:14:29.125Z'
+updatedAt: '2026-12-13T18:11:12.768Z'
