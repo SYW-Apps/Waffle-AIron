@@ -16,6 +16,8 @@ import {
 import { RuleContext, SddRule } from '../types.js';
 import { declaredReading, judgedShapes, signatureMethods } from '../read-model.js';
 import type { ComponentSpec, ImplementationSpec } from '../../../models/index.js';
+import { codeNamesAt, signatureNameAt } from '../read-model.js';
+import { codeNameIn } from '../../../models/method-names.js';
 
 // ---------------------------------------------------------------------------
 // Code↔spec for the SIGNATURE: does the code take the arguments the contract
@@ -899,7 +901,7 @@ export function returnDrifts(ctx: RuleContext): ReturnDrift[] {
     const file = pathKey(sourceFile);
     const facts = code.factsAt(file);
     if (!facts || facts.status !== 'analyzed' || !(facts.analysisGrade === 'exact' || facts.reads?.includes('returns'))) continue;
-    const symbol = method.symbol ?? method.name;
+    const symbol = signatureNameAt(code, file, facts, method, component);
     let annotated: (string | null)[];
     if (component?.abstract === true) {
       // An abstraction has no body: its return annotations are the ones its declaration states.
@@ -958,7 +960,8 @@ function reportUncomparedDeclarations(ctx: RuleContext): void {
     const file = pathKey(sourceFile);
     const facts = code.factsAt(file);
     if (!facts || facts.status !== 'analyzed') continue;
-    const symbol = method.symbol ?? method.name;
+    // The member under the method's code names (naming_rule_config.methodCodeNames in this file's language).
+    const symbol = codeNameIn(codeNamesAt(code, file, method.name, method.symbol), code.declarationsAt(file));
     // A member the file does not hold at all is UNREALIZED_METHOD's.
     if (!code.declarationsAt(file).has(symbol)) continue;
     if (declaredReading(facts, symbol, component)) continue;
@@ -1083,7 +1086,8 @@ function paramJudgements(ctx: RuleContext): ParamJudgements {
     // Read at exact grade, or by a reader that read this language's
     // signatures without a type checker (the Python reader says so in `reads`).
     if (!facts || facts.status !== 'analyzed' || !(facts.analysisGrade === 'exact' || facts.reads?.includes('params'))) continue;
-    const symbol = method.symbol ?? method.name;
+    // The function under the method's code names (naming_rule_config.methodCodeNames in this file's language).
+    const symbol = signatureNameAt(code, file, facts, method, component);
     // An abstraction has no body to read: what it takes is what its declaration states, one signature
     // per overload; with no signature recorded for the member nothing is compared.
     let written: ParameterFact[][];

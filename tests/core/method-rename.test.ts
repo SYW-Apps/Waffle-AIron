@@ -438,7 +438,7 @@ describe('renameMethod — the debt register and the lint allows (F78)', () => {
   });
 });
 
-describe('renameMethod — the method casing follows the tree (naming_rule_config.methodCasingFor)', () => {
+describe('renameMethod — the method casing is the project\'s own (naming_rule_config.methodCasingFor)', () => {
   let root: string | undefined;
 
   afterEach(() => {
@@ -461,9 +461,16 @@ describe('renameMethod — the method casing follows the tree (naming_rule_confi
     invalidateSpecCache();
   }
 
-  it('a Rust tree takes a snake_case name, and its trace (the pinned symbol) is kept', () => {
+  /** Give the project snake_case contract method names, so its own casing is snake_case. */
+  function snakeContracts(dir: string): void {
+    writeYamlFile(path.join(dir, '.wai', 'specs', 'interfaces', 'imailer_queue.yaml'), intf('imailer_queue', 'mailer', ['send_receipt', 'queue_receipt']));
+    invalidateSpecCache();
+  }
+
+  it('a project whose contracts are snake_case takes a snake_case name, and its trace (the pinned symbol) is kept', () => {
     root = books();
     speak(root, 'rust');
+    snakeContracts(root);
     const report = renameMethod('ledger', 'post', 'append_entry', true);
     expect(report.to).toBe('append_entry');
     expect(method(root, 'ledger_impl', 'append_entry').symbol).toBe('post');
@@ -471,12 +478,13 @@ describe('renameMethod — the method casing follows the tree (naming_rule_confi
     expect(report.pinnedSymbol).toBe('post');
   });
 
-  it('a Python tree takes snake_case too, and refuses camelCase', () => {
+  it('a Python tree whose contracts are camelCase refuses snake_case: the target language plays no part', () => {
     root = books();
     speak(root, 'python');
     const before = snapshot(root);
-    expect(() => renameMethod('ledger', 'post', 'appendEntry')).toThrow(/invalid-name: .*snake_case/);
+    expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
     expect(snapshot(root)).toEqual(before);
+    expect(renameMethod('ledger', 'post', 'appendEntry').to).toBe('appendEntry');
   });
 
   it('a TypeScript tree refuses snake_case, naming the casing it asks for', () => {
@@ -485,7 +493,7 @@ describe('renameMethod — the method casing follows the tree (naming_rule_confi
     expect(() => renameMethod('ledger', 'post', 'append_entry')).toThrow(/invalid-name: .*camelCase/);
   });
 
-  it('the configured rules.naming.methods casing wins over the language convention', () => {
+  it('the configured rules.naming.methods casing wins over the project\'s own', () => {
     root = books();
     speak(root, 'typescript', 'snake_case');
     expect(renameMethod('ledger', 'post', 'append_entry').to).toBe('append_entry');

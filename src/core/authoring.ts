@@ -43,6 +43,7 @@ import {
 } from '../models/type-grammar.js';
 import { fitsMethodCasing, methodCasingFor, type RulesConfig } from '../models/project.js';
 import { identifierProblem, reservedWordProblem } from '../models/identifiers.js';
+import { ownContractMethodNames } from '../models/method-names.js';
 import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, SpecWriteHooks, WritableSpecKind } from './specs.js';
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
@@ -332,7 +333,7 @@ interface NamedMethod { name?: unknown; params?: { name?: unknown }[] }
  * judged by the identifier grammar (identifier.problemAs), the target
  * language's reserved words (identifier.reservedIn), uniqueness in its place,
  * and, for a new contract method of a contract that implements no other
- * project's extension point, the tree's method casing — exactly what the
+ * project's extension point, the project's method casing — exactly what the
  * rename tools refuse, so define and rename accept the same names. Answers one
  * sentence per problem; empty when every name is acceptable.
  */
@@ -340,11 +341,18 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
   if ((kind !== 'interface' && kind !== 'type') || !candidate || typeof candidate !== 'object') return [];
   const spec = candidate as { component?: string; subsystem?: string; implements?: string | string[]; methods?: NamedMethod[]; fields?: { name?: unknown }[] };
   const held = stored as { methods?: NamedMethod[]; fields?: { name?: unknown }[] } | null;
-  // Step 14: the effective target language and the method casing of the tree.
+  // Step 14: the effective target language (reserved words) and the project's
+  // method casing — naming_rule_config.methodCasingFor over its own contract
+  // method names, this candidate in place of its stored version; the target
+  // language plays no part.
   const owner = kind === 'interface' ? (spec.component ? (loadSpec('component', spec.component) as ComponentSpec | null)?.subsystem : undefined) : spec.subsystem;
   const language = ((owner ? (loadSpec('subsystem', owner) as SubsystemSpec | null)?.targetLanguage : undefined)
     ?? (loadSpec('system', 'system') as SystemSpec | null)?.targetLanguage)?.trim().toLowerCase() || undefined;
-  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, language);
+  const candidateId = (candidate as { id?: string }).id;
+  const contracts = kind === 'interface'
+    ? [...scanAllSpecs({ memberDepth: 0 }).interfaces.filter((i) => i.id !== candidateId), spec as InterfaceSpec]
+    : scanAllSpecs({ memberDepth: 0 }).interfaces;
+  const casing = methodCasingFor(loadProjectConfig()?.rules?.naming, ownContractMethodNames(contracts));
   const problems: string[] = [];
   const judge = (name: unknown, what: 'method' | 'param' | 'field', where: string, isNew: boolean): void => {
     if (typeof name !== 'string' || !isNew) return;
@@ -367,7 +375,7 @@ function introducedNameProblems(kind: WritableSpecKind, candidate: unknown, stor
     judge(m?.name, 'method', `method "${String(m?.name)}"`, !before);
     if (kind === 'interface' && !before && !namesExtensionPoint(spec.implements) && typeof m?.name === 'string'
       && identifierProblem(m.name, 'method') === null && !fitsMethodCasing(m.name, casing)) {
-      problems.push(`method "${m.name}": not an identifier in this tree's method casing (${casing}) — sdd_rename_method refuses it the same way`);
+      problems.push(`method "${m.name}": not an identifier in this project's method casing (${casing}) — sdd_rename_method refuses it the same way`);
     }
     const params = Array.isArray(m?.params) ? m.params : [];
     duplicates(params.map((p) => p?.name), `the parameters of method "${String(m?.name)}"`);

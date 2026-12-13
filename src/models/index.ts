@@ -6,6 +6,7 @@ export * from './template.js';
 export * from './specs.js';
 export * from './spec-write.js';
 export * from './identifiers.js';
+export * from './method-names.js';
 export * from './external-systems.js';
 export * from './technology-packages.js';
 export * from './type-references.js';

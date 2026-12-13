@@ -11,7 +11,8 @@ import { find } from './spec-search.js';
 import { findTestsReferencing } from '../source-analysis.js';
 import { buildCodeIndex } from '../rules/read-model.js';
 import { getProjectRoot } from '../../utils/fs.js';
-import { factsFor, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
+import { factsFor, languageOfSourcePath, pathKey, type CodeModel, type ResolvedCallFact, type SourceFileFacts } from '../../models/code-model.js';
+import { methodCodeNames } from '../../models/method-names.js';
 import { specIndexReferencesTo, specIndexMethodReferences, type SpecRef, type SpecReference } from '../../models/specs.js';
 import type { ResolvedExport } from '../../models/exports.js';
 import type {
@@ -75,9 +76,21 @@ function implementersBelow(index: Index, component: string, method: string): Non
 
 const LEVEL: Record<Exclude<LookupImpact, 'none' | 'public'>, number> = { component: 0, subsystem: 1, project: 2, family: 3 };
 
+/**
+ * The names a method may carry in its realizing file's code
+ * (naming_rule_config.methodCodeNames in that file's language), so add_parcel
+ * in a Rust file and AddParcel in a C# file are the contract's addParcel.
+ */
+function codeNamesOf(searched: { name: string; symbol?: string; sourcePath?: string }): string[] {
+  return methodCodeNames(searched.name, searched.symbol, searched.sourcePath ? languageOfSourcePath(searched.sourcePath) : undefined);
+}
+
 function subjectOf(index: Index, target: LookupMatch): Subject {
   const subject = subjectFor(index, target);
-  return target.kind === 'file' ? subject : { ...subject, symbols: subject.symbol !== undefined ? new Set([subject.symbol]) : new Set(subject.searched.map((s) => s.symbol ?? s.name)) };
+  if (target.kind === 'file') return subject;
+  // A type is found under its own code name; a method (a contract's or a type's) under each of its code names.
+  if (target.kind === 'type') return { ...subject, symbols: subject.symbol !== undefined ? new Set([subject.symbol]) : new Set(subject.searched.map((s) => s.symbol ?? s.name)) };
+  return { ...subject, symbols: new Set(subject.searched.flatMap(codeNamesOf)) };
 }
 
 function subjectFor(index: Index, target: LookupMatch): Subject {
@@ -303,7 +316,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
       const method = impl?.methods.find((m) => m.name === member);
       const own = method?.sourcePath ?? impl?.sourcePath;
       if (own) callerFiles.set(entry, [pathKey(own)]);
-      callerSymbols.set(entry, method?.symbol ?? member);
+      callerSymbols.set(entry, codeNamesOf({ name: member, symbol: method?.symbol, sourcePath: own })[0]);
     }
   }
 
@@ -359,7 +372,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
       const holder = owners(file)[0];
       const place = holder ? placeOfSpec(index, project, { kind: 'implementation', id: holder.id }) : { project };
       const memberOf = (enclosing: string | undefined): string | undefined =>
-        holder?.methods.find((m) => (m.symbol ?? m.name) === enclosing)?.name;
+        holder?.methods.find((m) => enclosing !== undefined && codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: m.sourcePath ?? holder.sourcePath }).includes(enclosing))?.name;
       const importsTarget = !own && (facts.imports ?? []).some((spec) => [...targetFiles].some((t) => importsFile(model, file, spec, t)));
       for (const rc of facts.resolvedCalls ?? []) {
         // A call lands on the target in its own files, or — through a file that
@@ -370,7 +383,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
           if (targetFiles.has(at)) return subject.symbols === undefined || subject.symbols.has(t.member);
           return importsTarget && landings.has(`${at}#${t.member}`);
         });
-        const unresolved = !resolved && rc.unresolved === true && rc.targets.length === 0 && subject.symbol !== undefined && rc.name === subject.symbol;
+        const unresolved = !resolved && rc.unresolved === true && rc.targets.length === 0 && subject.symbol !== undefined && (subject.symbols?.has(rc.name) ?? rc.name === subject.symbol);
         if (!resolved && !unresolved) continue;
         const lines = unresolved ? [] : linesOf(facts, rc);
         for (const line of lines.length > 0 ? lines : [undefined]) {
@@ -477,7 +490,7 @@ export function collect(target: string, includeText?: boolean): LookupReferences
     const component = index.interfaces.find((i) => i.id === impl.contract)?.component;
     for (const m of impl.methods) {
       const file = m.sourcePath ?? impl.sourcePath;
-      if (!component || !file || !forwards(pathKey(file), m.symbol ?? m.name)) continue;
+      if (!component || !file || !codeNamesOf({ name: m.name, symbol: m.symbol, sourcePath: file }).some((n) => forwards(pathKey(file), n))) continue;
       for (const ref of specIndexMethodReferences(index, component, [m.name])) {
         const member = /^methods.([^.]+)/.exec(ref.position)?.[1];
         if (ref.kind !== 'implementation' || !member || kindOfPosition(ref.position, ref.kind) !== 'call-step') continue;

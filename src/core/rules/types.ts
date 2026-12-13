@@ -791,6 +791,16 @@ export interface RuleContext {
   complexityConfigFor(subsystemId?: string): ComplexityRuleConfig | undefined;
   /** The documentation rule config in force for a subsystem: the project's, overlaid with its profile pack's when the pack sets one. */
   documentationConfigFor(subsystemId?: string): DocumentationRuleConfig | undefined;
+  /**
+   * rule_context.methodCasingOf — the method casing of the project that owns
+   * the spec: naming_rule_config.methodCasingFor over that project's OWN
+   * contract method names (drafts vote; a method taken from another project's
+   * extension point, an external's pinned contract and a contained member
+   * project's contract do not), under the configured `methods` casing when
+   * set. Read once per project per run and kept. The target language plays no
+   * part.
+   */
+  methodCasingOf(specId: string): string;
   /** The naming rule config in force for a subsystem: the project's, overlaid with its profile pack's when the pack sets one, stereotype patterns merged key by key. */
   namingConfigFor(subsystemId?: string): NamingRuleConfig | undefined;
   /** Whether a type identifier is in the language-agnostic builtin vocabulary, compared ignoring case. */

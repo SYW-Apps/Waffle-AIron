@@ -1,4 +1,4 @@
-import { conceptNoun, headNoun, methodCasingFor } from '../../../models/index.js';
+import { conceptNoun, headNoun } from '../../../models/index.js';
 import type { ComponentSpec, InterfaceSpec, MethodSignature } from '../../../models/index.js';
 import { SddRule } from '../types.js';
 import { ownGet } from '../../../utils/own.js';
@@ -167,7 +167,7 @@ export const namingDisciplineRule: SddRule = {
       // policy_repository repeats it, while getPackPolicy qualifies it and is
       // a different thing entirely.
       const methodWords = words(method.name);
-      const casing = methodCasingFor(ctx.namingConfigFor(comp.subsystem), ctx.targetLanguageFor(comp.subsystem));
+      const casing = ctx.methodCasingOf(intf.id);
       if (methodWords.length < 2 || !isSameNoun(methodWords[1], concept)) continue;
       ctx.addIssue(
         'warning',

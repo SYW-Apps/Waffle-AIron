@@ -2901,8 +2901,8 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       inputSchema: {
         id: z.string().describe('The component whose method is renamed (namespaced if needed)'),
         method: z.string().describe('The method name as it stands'),
-        newName: z.string().describe('Its new name: an identifier in the method casing of the tree (snake_case in a Rust or Python tree, camelCase in a TypeScript one); any identifier for a component one of whose contracts implements another project\'s extension point (an `alias::name` entry), since the producer names those methods — a local abstraction\'s methods follow the casing'),
-        pinSymbol: z.boolean().optional().describe('Whether an implementation that declares no symbol is pinned to the old name so its function still binds: omitted, only when the file realizing the method exists; true always pins, false never does'),
+        newName: z.string().describe('Its new name: an identifier in the project\'s method casing (rules.naming.methods, else the casing its own contract method names use; never its target language); any identifier for a component one of whose contracts implements another project\'s extension point (an `alias::name` entry), since the producer names those methods — a local abstraction\'s methods follow the casing'),
+        pinSymbol: z.boolean().optional().describe('Whether an implementation that declares no symbol is pinned to the old name as the spec stored it, which a lookup accepts as written and rendered in the file\'s language, so its function still binds: omitted, only when the file realizing the method exists; true always pins, false never does'),
         dryRun: z.boolean().optional().describe('Answer what the rename would move, retarget and break (the consumers that call the method through an export), and write nothing'),
         search: z.array(z.string()).optional().describe('Folders to scan for consumer checkouts outside the family (e.g. the folder holding sibling checkouts), relative to the bound project root or absolute'),
       },

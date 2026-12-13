@@ -40,6 +40,7 @@ import { practiceSelection } from './practice-selection.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
 import { languageOfSourcePath } from '../models/code-model.js';
+import { methodCodeName } from '../models/method-names.js';
 import { implementsChain } from './rules/read-model.js';
 import { typeMappingFor } from '../models/type-dialects.js';
 import { readYamlFile } from '../utils/yaml.js';
@@ -744,7 +745,7 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   const language = implementationLanguage(record);
   const typeMapping = (language ? typeMappingFor(language) : null) ?? undefined;
   if (typeMapping) {
-    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${typeMapping.map((line) => `- ${line}`).join('\n')}\n`;
+    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${typeMapping.map((line) => `- ${line}`).join('\n')}\n\n${methodNamesSection(record, language!)}`;
   }
 
   // The externals a consumer codes against: each other project this record's
@@ -977,6 +978,31 @@ function detailSection(record: AgentRecord): string | null {
  * source files are analyzed as. Undefined when the record implements nothing
  * (the architect, a delegating member owner) or no file names a language.
  */
+/**
+ * How the contracts' neutral method names are written in this language's code
+ * (naming_rule_config.methodCodeName: the symbol when set, else the stored
+ * name, rendered in the language's convention; a symbol that is no plain
+ * identifier as written), naming each of the record's contract methods whose
+ * code name differs from its contract name — so the implementer writes the
+ * name the conformance checks look up.
+ */
+function methodNamesSection(record: AgentRecord, language: string): string {
+  const owned = new Set(record.ownedPaths);
+  const contracts = new Map(loadInterfaceSpecs().map((i) => [i.id, i]));
+  const lines = new Set<string>();
+  for (const impl of loadImplementationSpecs().filter((i) => implementationSourceFiles(i).some((file) => owned.has(file)))) {
+    for (const method of contracts.get(impl.contract)?.methods ?? []) {
+      const entry = impl.methods.find((m) => m.name === method.name);
+      const file = entry?.sourcePath ?? impl.sourcePath;
+      const fileLanguage = (file ? languageOfSourcePath(file) : undefined) ?? language;
+      const written = methodCodeName(method.name, entry?.symbol, fileLanguage);
+      if (written !== method.name) lines.add(`- contract method \`${method.name}\` is \`${written}\` in this ${fileLanguage} code`);
+    }
+  }
+  const rule = `Contract method names are neutral: ${language} code writes each in its own convention (a symbol the implementation pins is rendered the same way), and the conformance checks look the method up under that spelling — the spelling the contract stores is accepted too; a wire name stays on the endpoint.`;
+  return lines.size > 0 ? `${rule} Here:\n\n${[...lines].join('\n')}\n` : `${rule}\n`;
+}
+
 function implementationLanguage(record: AgentRecord): string | undefined {
   const owned = new Set(record.ownedPaths);
   const implementations = loadImplementationSpecs()

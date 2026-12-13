@@ -2,7 +2,8 @@ import * as path from 'path';
 import { scanAllSpecs, projectFamily, diffAgainstApproval } from '../adapters/validator-core.js';
 import { current } from './code-model-loader.js';
 import { getProjectRoot } from '../../utils/fs.js';
-import { factsFor, pathKey, type CodeModel } from '../../models/code-model.js';
+import { factsFor, languageOfSourcePath, pathKey, type CodeModel } from '../../models/code-model.js';
+import { methodCodeNames } from '../../models/method-names.js';
 import type { AnalysisGradeLabel } from '../../models/lock.js';
 import type {
   LookupApproval,
@@ -45,6 +46,12 @@ interface Entry {
   /** The files the element's specs name for it: what a path or symbol query is matched against. */
   links: string[];
   symbols: string[];
+  /**
+   * A method's other spellings in code (naming_rule_config.methodCodeNames over
+   * its implementations' files' languages, else its subsystem's
+   * targetLanguage): add_parcel and AddParcel for the method stored addParcel.
+   */
+  codeNames?: string[];
   /** Where the element is realized, for display and the planned mark. */
   realizes: string[];
   endpoints: string[];
@@ -187,6 +194,7 @@ export function find(query: string, limit?: number): LookupSearchResult {
       if (pathForm && (k === pq || k.endsWith(`/${pq}`))) keep(entry, { evidence: 'declared', matchedOn: `sourcePath ${link}` });
     }
     if (q.length > 0 && entry.symbols.includes(q)) keep(entry, { evidence: 'declared', matchedOn: `symbol ${q}` });
+    else if (q.length > 0 && entry.codeNames?.includes(q)) keep(entry, { evidence: 'declared', matchedOn: `code name ${q}` });
   }
 
   // Step 5: the design's prose a whole id or name did not already match — the
@@ -230,7 +238,7 @@ export function find(query: string, limit?: number): LookupSearchResult {
       });
     } else if (declHit) {
       const exact = owners.filter((e) => e.kind === 'method' || e.kind === 'type');
-      const chosen = exact.filter((e) => e.symbols.includes(q) || e.name === q);
+      const chosen = exact.filter((e) => e.symbols.includes(q) || e.name === q || (e.codeNames?.includes(q) ?? false));
       const targets = chosen.length > 0 ? chosen : owners.filter((e) => e.kind === 'implementation');
       for (const entry of targets) keep(entry, { evidence: 'resolved', matchedOn: `declaration ${q} in ${p}` });
     }
@@ -329,6 +337,16 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
   const subsystemOf = new Map(index.components.map((c) => [c.id, c.subsystem]));
   const implsOf = (contractId: string) => index.implementations.filter((i) => i.contract === contractId);
   const componentOfContract = new Map(index.interfaces.map((i) => [i.id, i.component]));
+  const languageOfSubsystem = new Map(index.subsystems.map((sub) => [sub.id, sub.targetLanguage?.trim().toLowerCase() || undefined]));
+  /** A method's spellings in code other than its stored name, over the languages of the files realizing it, else its subsystem's. */
+  const codeNamesOf = (name: string, realized: { file?: string; symbol?: string }[], subsystem: string | undefined): string[] => {
+    const read = realized.filter((r) => r.file && languageOfSourcePath(r.file));
+    const fallback = subsystem ? languageOfSubsystem.get(subsystem) : undefined;
+    const names = read.length > 0
+      ? read.flatMap((r) => methodCodeNames(name, r.symbol, languageOfSourcePath(r.file!)))
+      : [...realized.map((r) => r.symbol), undefined].flatMap((symbol) => methodCodeNames(name, symbol, fallback));
+    return unique(names.filter((n) => n !== name));
+  };
 
   for (const s of index.subsystems) {
     out.push({ id: s.id, kind: 'subsystem', name: s.name, place: { ...at(s.id), subsystem: s.id }, specFile: index.paths.subsystem[s.id], links: [], symbols: [], realizes: [], endpoints: [], prose: specProse(s) });
@@ -356,6 +374,7 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
         id: `${i.component}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: i.id }, specFile: index.paths.interface[i.id],
         links: unique(own.map((o) => o.own).filter((p): p is string => !!p)),
         symbols: unique(own.map((o) => o.symbol).filter((s): s is string => !!s)),
+        codeNames: codeNamesOf(m.name, own, subsystemOf.get(i.component)),
         realizes: unique(own.map((o) => o.file).filter((p): p is string => !!p)),
         endpoints: endpointTexts(m.endpoint), prose, briefId: i.component,
       });
@@ -380,7 +399,8 @@ function specEntries(index: ReturnType<typeof scanAllSpecs>, project: string, pr
     }
     for (const m of t.methods ?? []) {
       const own = m.sourcePath ? [m.sourcePath] : [];
-      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
+      const file = m.sourcePath ?? t.sourcePath;
+      out.push({ id: `${t.id}.${m.name}`, kind: 'method', name: m.name, place: { ...place, container: t.id }, specFile: index.paths.type[t.id], links: own, symbols: m.symbol ? [m.symbol] : [], codeNames: codeNamesOf(m.name, [{ file, symbol: m.symbol }], t.subsystem), realizes: own.length ? own : sp, endpoints: [], prose: specProse(m) });
     }
   }
   for (const g of index.groups) {

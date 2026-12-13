@@ -1,11 +1,13 @@
 import {
   aliasTargetOf,
+  codeLanguageOf,
   fieldTypesOf,
   implementationSourceFiles,
   importBindingOf,
   isPattern,
   localTypesOf,
   memberTypesOf,
+  methodCodeNames,
   methodSourceFile,
   nameKey,
   pathKey,
@@ -1057,4 +1059,88 @@ export function declaringShapeNames(facts: SourceFileFacts, symbols: Iterable<st
   const names = new Set<string>();
   for (const symbol of symbols) for (const [name] of holdingShapes(facts, symbol, component, true)) names.add(name);
   return names;
+}
+
+// ---------------------------------------------------------------------------
+// A contract method's names in one file's code: naming_rule_config.
+// methodCodeNames in the language the code model read that file as (else its
+// extension's, else the fallback — the subsystem's targetLanguage). Every
+// conformance lookup of a contract or type method asks here, so add_parcel in
+// a Rust file and AddParcel in a C# file are the contract's addParcel.
+// ---------------------------------------------------------------------------
+
+/** The names a method may carry in `file`, the rendered one first. */
+export function codeNamesAt(code: CodeIndex | undefined, file: string | undefined, name: string, symbol?: string, fallbackLanguage?: string): string[] {
+  return methodCodeNames(name, symbol, codeLanguageOf(code, file, fallbackLanguage));
+}
+
+/** The one of `names` the file holds a function body under, else the first (the rendered one). */
+export function bodyNameAt(code: CodeIndex, file: string, names: readonly string[]): string {
+  const bodies = code.factsAt(file)?.functionBodies;
+  if (bodies) {
+    const held = names.find((n) => Object.prototype.hasOwnProperty.call(bodies, n));
+    if (held !== undefined) return held;
+  }
+  return names[0];
+}
+
+const byCodeNameMemo = new WeakMap<RuleContext, Map<string, ReadonlyMap<string, string>>>();
+
+/**
+ * Every name a component's contract methods answer to in code, mapped to the
+ * contract method's own name: for each method, its name as the contract
+ * writes it and every name naming_rule_config.methodCodeNames gives it in each
+ * realizing implementation's file (a per-method symbol as written and
+ * rendered, else the name rendered in that file's language). Memoized per run.
+ */
+export function contractMethodsByCodeName(ctx: RuleContext, componentId: string): ReadonlyMap<string, string> {
+  let perRun = byCodeNameMemo.get(ctx);
+  if (!perRun) byCodeNameMemo.set(ctx, (perRun = new Map()));
+  const known = perRun.get(componentId);
+  if (known) return known;
+  const out = new Map<string, string>();
+  const code = ctx.codeIndex();
+  const fallback = ctx.targetLanguageFor(ctx.componentMap.get(componentId)?.subsystem);
+  const implementations = (ctx.interfacesByComponent.get(componentId) ?? []).flatMap((i) => ctx.implementationsByContract.get(i.id) ?? []);
+  for (const m of ctx.interfaceMethodsOf(componentId)) {
+    if (!out.has(m.name)) out.set(m.name, m.name);
+    for (const impl of implementations) {
+      const entry = impl.methods.find((x) => x.name === m.name);
+      const file = methodSourceFile(entry ?? {}, impl.sourcePath);
+      for (const name of codeNamesAt(code, file ? pathKey(file) : undefined, m.name, entry?.symbol, fallback)) {
+        if (!out.has(name)) out.set(name, m.name);
+      }
+    }
+  }
+  perRun.set(componentId, out);
+  return out;
+}
+
+/**
+ * The anchor a method's function is read under in `file`: the first of its
+ * code names (naming_rule_config.methodCodeNames in that file's language) the
+ * file holds a body under, else the rendered one.
+ */
+export function methodAnchorAt(code: CodeIndex, file: string, name: string, symbol?: string, fallbackLanguage?: string): string {
+  return bodyNameAt(code, file, codeNamesAt(code, file, name, symbol, fallbackLanguage));
+}
+
+/**
+ * The name a method's signature is read under in a file: the first of its
+ * code names (naming_rule_config.methodCodeNames in that file's language) the
+ * file records a signature for — for an abstraction, its declaration's member
+ * signatures (declaredReading); else a function's parameters — else the
+ * rendered one.
+ */
+export function signatureNameAt(
+  code: CodeIndex,
+  file: string,
+  facts: SourceFileFacts,
+  method: { name: string; symbol?: string },
+  component: Pick<ComponentSpec, 'id' | 'abstract'> | undefined,
+): string {
+  const names = codeNamesAt(code, file, method.name, method.symbol);
+  return names.find((n) => (component?.abstract === true
+    ? declaredReading(facts, n, component) !== undefined
+    : facts.functionParams !== undefined && Object.prototype.hasOwnProperty.call(facts.functionParams, n))) ?? names[0];
 }
