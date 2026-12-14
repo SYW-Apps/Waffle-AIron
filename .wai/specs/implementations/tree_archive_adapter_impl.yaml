@@ -385,7 +385,7 @@ methods:
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
       - stepNumber: 7
-        description: Return the id that was replaced (empty when the configuration named none)
+        description: Return the id that was replaced, or nothing when the configuration named none
         type: return
         outcome: the old id
       - stepNumber: 8
@@ -394,4 +394,4 @@ methods:
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T18:47:26.246Z'
+updatedAt: '2026-12-14T18:53:42.351Z'

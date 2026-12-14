@@ -198,7 +198,9 @@ methods:
         type: try
         endStep: 14
         catches:
-          - error: any failure extracting or dropping approvals
+          - error: >-
+              any failure extracting, dropping approvals or adopting the project id (a refused
+              archive without configuration included)
             step: 17
       - stepNumber: 12
         description: Extract the archive into the staging directory.
@@ -216,10 +218,10 @@ methods:
       - stepNumber: 14
         description: >-
           When the caller asked for a projectId (every hosted import asks for its record's id), give
-          the staged top root that id: a different id the archive carried is replaced and the root's
-          approval record left out, since it approved the design under the other id; the replaced id
-          becomes the stage's renamedFrom, and the top root joins the roots whose approval was left
-          out when one was removed
+          the staged top root that id: a different id the archive carried, or none, is replaced and
+          the root's approval record left out, since it approved the design under another identity;
+          a replaced id becomes the stage's renamedFrom (none when the configuration named no id),
+          and the top root joins the roots whose approval was left out when one was removed
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: adoptStagedProjectId
@@ -389,4 +391,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-14T18:34:18.929Z'
+updatedAt: '2026-12-14T18:53:43.744Z'

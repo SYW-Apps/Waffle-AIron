@@ -17,6 +17,7 @@ dependsOn:
   - admin_orchestrator
   - transfer_link_store
   - audit_repository
+  - project_repository
 status: complete
 createdAt: '2026-12-14T18:36:08.567Z'
-updatedAt: '2026-12-14T18:48:17.265Z'
+updatedAt: '2026-12-14T18:54:00.307Z'

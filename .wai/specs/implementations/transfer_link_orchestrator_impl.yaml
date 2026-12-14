@@ -38,10 +38,11 @@ methods:
         targetMethod: authenticateCredential
       - stepNumber: 5
         description: >-
-          A credential with no user behind it (the bootstrap master credential) gets no link: a
-          link's authority is evaluated for a user when it is redeemed
+          A credential with no user behind it — the bootstrap master credential, whose principal
+          carries the bootstrap subject — gets no link: a link's authority is evaluated for a user
+          when it is redeemed
         type: branch
-        condition: the principal carries no subject
+        condition: the principal carries no subject, or its subject's kind is bootstrap
         onFalseStep: 7
       - stepNumber: 6
         description: Refuse the link, naming inline delivery or the admin API as the way for this credential
@@ -87,9 +88,11 @@ methods:
         type: throw
         error: Forbidden — importing a project's spec tree requires project:admin over it
       - stepNumber: 5
-        description: A credential with no user behind it gets no link
+        description: >-
+          A credential with no user behind it (the bootstrap master credential, whose principal
+          carries the bootstrap subject) gets no link
         type: branch
-        condition: the principal carries no subject
+        condition: the principal carries no subject, or its subject's kind is bootstrap
         onFalseStep: 7
       - stepNumber: 6
         description: Refuse the link, naming inline import (archiveBase64) as the way for this credential
@@ -130,27 +133,44 @@ methods:
         type: throw
         error: no such transfer link
       - stepNumber: 4
+        description: >-
+          Is the project still registered? A permission can answer yes without looking at the
+          project (an instance admin, an instance-wide grant), so a deleted project is checked here,
+          not left to the permission
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: No record any more?
+        type: branch
+        condition: the project has no record
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse as not found: the link''s project is gone'
+        type: throw
+        error: no such transfer link
+      - stepNumber: 7
         description: Resolve the recorded subject to its principal now
         type: call
         targetComponent: authentication
         targetMethod: principalOfSubject
-      - stepNumber: 5
+      - stepNumber: 8
         description: >-
-          Resolve that principal's project:read over the project now (an unauthenticated principal,
-          or a project gone, answers no)
+          Resolve that principal's project:read over the project now (an unauthenticated principal
+          answers no)
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 6
+      - stepNumber: 9
         description: Not yes?
         type: branch
         condition: the effective value is not yes
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 11
+      - stepNumber: 10
         description: Refuse as forbidden
         type: throw
         error: Forbidden — the user who asked for this link may no longer read the project
-      - stepNumber: 8
+      - stepNumber: 11
         description: Answer the kept archive and its file name
         type: return
         outcome: the archive
@@ -216,11 +236,18 @@ methods:
         targetMethod: append
         catches:
           - error: audit append failure
-            step: 11
+            step: 12
       - stepNumber: 11
+        description: 'Appended: go to the return, past the audit-failure handler'
+        type: jump
+        toStep: 13
+      - stepNumber: 12
+        description: Log the failed append (the import stands)
+        type: local
+      - stepNumber: 13
         description: Answer the import result, or let its CommitFailure rise unchanged
         type: return
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T18:48:19.204Z'
+updatedAt: '2026-12-14T18:55:02.834Z'

@@ -495,33 +495,46 @@ methods:
   - name: principalOfSubject
     narrative:
       - stepNumber: 1
+        description: The bootstrap subject (kind bootstrap, the master credential's)?
+        type: branch
+        condition: the subject's kind is bootstrap
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Return an unauthenticated principal: the master credential's authority is never carried by
+          a recorded subject
+        type: return
+        outcome: unauthenticated
+      - stepNumber: 3
         description: >-
           Resolve the subject's user by record id or subject userId to read its roleBindings (null
           for the built-in super-admin)
         type: call
         targetComponent: user_repository
         targetMethod: findByRecordOrSubjectId
-      - stepNumber: 2
-        description: A user that is gone (and not the built-in super-admin) or DEACTIVATED?
+      - stepNumber: 4
+        description: >-
+          A user that is gone (and not the built-in super-admin or, in devMode, the local developer)
+          or DEACTIVATED?
         type: branch
         condition: no active user stands behind the subject
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 5
         description: Return an unauthenticated principal
         type: return
         outcome: unauthenticated
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
           Assemble the Principal: the subject, its permissionSubject (roleBindings, and
-          instanceAdmin true only for the built-in super-admin by its FULL reserved tuple, as the
-          session path decides it), keyNarrowing when one was recorded (which also withholds the
-          instance-admin bypass, as a narrowed key's does), the display projection, and an empty
-          tokenId
+          instanceAdmin true only for the built-in super-admin, or in devMode the local-developer
+          subject, by its FULL reserved tuple, as the session path decides it), keyNarrowing when
+          one was recorded (which also withholds the instance-admin bypass, as a narrowed key's
+          does), the display projection, and an empty tokenId
         type: local
-      - stepNumber: 5
+      - stepNumber: 7
         description: Return the principal
         type: return
         outcome: authenticated principal
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-12-14T18:34:58.865Z'
+updatedAt: '2026-12-14T18:53:48.830Z'
