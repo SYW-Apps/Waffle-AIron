@@ -1106,9 +1106,9 @@ methods:
         toStep: 18
       - stepNumber: 16
         description: >-
-          Release the reserved record: its owner placement, its record and its folder, best effort —
-          a release failure is set aside (logged as a server diagnostic) and never replaces the
-          clone's
+          Release the reserved record: its owner placement, its record and its folder. The release
+          never raises; the parts it answers as left behind are logged as a server diagnostic, and
+          the clone's failure is what step 17 raises
         type: call
         targetComponent: admin_orchestrator
         targetMethod: executeApprovedRelease
@@ -1164,4 +1164,4 @@ methods:
         outcome: HostedCloneResult
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:24:44.253Z'
+updatedAt: '2026-12-14T07:29:03.815Z'

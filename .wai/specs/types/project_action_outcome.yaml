@@ -22,7 +22,7 @@ fields:
     type: string
     description: >-
       Human-readable outcome (for completed, the result detail; for pending-approval, that an init
-      request was submitted).
+      or a clone request was submitted).
     optional: false
   - name: approval
     type: ApprovalRequest
@@ -50,4 +50,4 @@ fields:
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-12-14T07:02:29.879Z'
+updatedAt: '2026-12-14T07:29:15.159Z'
