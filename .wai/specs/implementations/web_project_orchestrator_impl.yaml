@@ -125,7 +125,21 @@ methods:
         description: Keep the unreadable ones as problems - member qualifier, declared path, reason
         type: local
       - stepNumber: 6
-        description: Answer devMode true with the problems and the wairon version this server process runs
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 7
+        description: >-
+          Load the served project's configuration at that root for its clonedFrom, when it is a
+          clone; a configuration that cannot be read leaves it out, as the problems already say why
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 8
+        description: >-
+          Answer devMode true with the problems, the wairon version this server process runs and the
+          served project's clonedFrom when it is a clone
         type: return
         outcome: dev status
   - name: review
@@ -166,4 +180,4 @@ methods:
         targetMethod: configureProject
 status: complete
 createdAt: '2026-07-13T20:36:25.016Z'
-updatedAt: '2026-12-07T18:29:20.353Z'
+updatedAt: '2026-12-14T07:05:15.885Z'

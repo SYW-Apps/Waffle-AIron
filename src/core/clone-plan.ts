@@ -43,6 +43,22 @@ export interface CloneRequest {
    * when linkage is dropped; omitted, no allow is dropped for its code.
    */
   codeFindingCodes?: Set<string> | null;
+  /**
+   * Given by a hosted clone, whose folders are server-internal: the origin
+   * record names `hosted:<sourceId>`, each directly declared contained project
+   * member left out is declared by its hosted record (refused without one), and
+   * every other location that would be rewritten as a path is refused.
+   * Omitted, a local clone: paths relative to the destination.
+   */
+  hostedRecords?: CloneHostedRecords;
+}
+
+/** clone_hosted_records — the hosted records a hosted clone copies from. */
+export interface CloneHostedRecords {
+  /** The source's hosted record id: the origin record's source is `hosted:<sourceId>`. */
+  sourceId: string;
+  /** Each member record whose parent is the source, by its memberPath (relative to the source root, forward slashes), to its record id. */
+  members: Record<string, string>;
 }
 
 /** clone_source — the facts about the source and where the clone goes, gathered before the plan. */
@@ -215,8 +231,10 @@ export function derive(
     ? reviewList(implementationIds, implementationReaches, libraries)
     : {};
   // Step 15: every contained project member stays out of the copy, referenced from the source's folder.
+  //   Under request.hostedRecords each is declared by its member record instead; one without a record is refused at step 21.
   const leftOutRoots = [...inspection.roots];
-  const memberRelocations = leftOutMemberRelocations(source, config, leftOutRoots);
+  const leftOut = leftOutMemberRelocations(source, config, leftOutRoots, request.hostedRecords);
+  const memberRelocations = leftOut.relocations;
   // Step 16: every non-contained part comes into the copy at `<alias>`.
   const copiedParts = partCopies(parts);
   for (const copy of copiedParts) memberRelocations.push({ alias: copy.alias, from: memberSourceOf(config, copy.alias), to: copy.to });
@@ -227,13 +245,16 @@ export function derive(
     throw new WaironError(`Refusing the clone: a part the clone cannot bring into its copy — ${partProblems.join('; ')}.`);
   }
   // Step 19: the remaining relocations, one rule for every relative location resolved against the root.
+  //   Under request.hostedRecords none is rewritten: each location this rule would rewrite is refused at step 21.
   const carried = carriedWaiDirs(source.root, inspection.parts, leftOutRoots);
-  const located = relocate(source, config, carried, copiedParts, memberRelocations);
-  // Step 20: can every rewritten location be expressed relative to the destination?
+  const hosted = request.hostedRecords !== undefined;
+  const located = relocate(source, config, carried, copiedParts, memberRelocations, hosted);
+  // Step 20: can every rewritten location be expressed relative to the destination, and, hosted, is there none to rewrite and a record for every left-out member?
   const unreachable = located.unreachable;
-  if (unreachable.length > 0) {
+  const hostedProblems = [...leftOut.withoutRecord, ...located.hostedPaths];
+  if (unreachable.length > 0 || hostedProblems.length > 0) {
     // Step 21: refuse, naming each such location and its field.
-    throw new WaironError(`Refusing the clone: relocation-not-relative — ${unreachable.join('; ')}: a location must be expressed relative to ${source.destination} as a folder other than the destination itself — an absolute location is a problem in the clone, and one naming the clone itself is no location at all.`);
+    throw new WaironError(relocationRefusal(unreachable, hostedProblems, source.destination));
   }
   // Step 22: assemble the configuration write, and the allow codes that go with the linkage.
   const change: CloneConfigChange = {
@@ -261,6 +282,23 @@ export function derive(
     language: changesLanguage ? language.trim() : null,
     subsystemLanguagesCleared,
   };
+}
+
+/**
+ * Step 21's refusal: each location no relative path reaches, and, for a hosted
+ * clone, each location it would record as a path and each left-out member
+ * without a record. The hosted part names locations only as written, never a
+ * server folder.
+ */
+function relocationRefusal(unreachable: string[], hostedProblems: string[], destination: string): string {
+  const reasons: string[] = [];
+  if (unreachable.length > 0) {
+    reasons.push(`relocation-not-relative — ${unreachable.join('; ')}: a location must be expressed relative to ${destination} as a folder other than the destination itself — an absolute location is a problem in the clone, and one naming the clone itself is no location at all`);
+  }
+  if (hostedProblems.length > 0) {
+    reasons.push(`relocation-hosted — ${hostedProblems.join('; ')}: a hosted project reaches another root only by a \`hosted:\` location, so a hosted clone records no path`);
+  }
+  return `Refusing the clone: ${reasons.join('. ')}.`;
 }
 
 /** A language as the clone compares it: trimmed and case-folded. */
@@ -388,16 +426,32 @@ function memberSourceOf(config: ProjectConfig, alias: string): string {
   return value?.source ?? '';
 }
 
-/** Each directly declared contained project member, pointed at the source's member folder. */
-function leftOutMemberRelocations(source: CloneSource, config: ProjectConfig, leftOutRoots: string[]): CloneRelocation[] {
+/**
+ * Each directly declared contained project member, pointed at the source's
+ * member folder, or, under hosted records, at `hosted:<its member record id>`;
+ * a member with no record there is named in withoutRecord.
+ */
+function leftOutMemberRelocations(
+  source: CloneSource,
+  config: ProjectConfig,
+  leftOutRoots: string[],
+  hostedRecords: CloneHostedRecords | undefined,
+): { relocations: CloneRelocation[]; withoutRecord: string[] } {
   const relocations: CloneRelocation[] = [];
+  const withoutRecord: string[] = [];
   for (const member of declaredMembers(config)) {
     if (member.storage !== 'contained' || member.path === undefined || member.problem) continue;
     const rel = path.relative(source.root, path.resolve(source.root, member.path)).split(path.sep).join('/');
     if (!leftOutRoots.includes(rel)) continue;
-    relocations.push({ alias: member.alias, from: member.path, to: fromDestination(source.destination, path.resolve(source.root, member.path)) });
+    if (hostedRecords === undefined) {
+      relocations.push({ alias: member.alias, from: member.path, to: fromDestination(source.destination, path.resolve(source.root, member.path)) });
+      continue;
+    }
+    const record = Object.prototype.hasOwnProperty.call(hostedRecords.members, rel) ? hostedRecords.members[rel] : undefined;
+    if (record === undefined) withoutRecord.push(`members "${member.alias}" (${member.path}) has no hosted record`);
+    else relocations.push({ alias: member.alias, from: member.path, to: `hosted:${record}` });
   }
-  return relocations;
+  return { relocations, withoutRecord };
 }
 
 /** Each non-contained part (sibling or git) as a copy into `<alias>`. */
@@ -482,6 +536,8 @@ interface Relocated {
   catalogue: string | null;
   packPaths: CloneRelocation[];
   unreachable: string[];
+  /** Under hosted records: each location the rule would rewrite as a path, named as written. */
+  hostedPaths: string[];
 }
 
 /** The configuration's relocations by field, and each location no relative path from the destination reaches. */
@@ -491,8 +547,9 @@ function relocate(
   carried: string[],
   copiedParts: ClonePartCopy[],
   memberRelocations: CloneRelocation[],
+  hosted: boolean,
 ): Relocated {
-  const out: Relocated = { members: [], externals: [], catalogue: null, packPaths: [], unreachable: [] };
+  const out: Relocated = { members: [], externals: [], catalogue: null, packPaths: [], unreachable: [], hostedPaths: [] };
   // The rule every relative location follows: kept inside a carried .wai, else rewritten from the destination.
   const rewrite = (from: string): string | null => {
     const target = path.resolve(source.root, from);
@@ -500,7 +557,8 @@ function relocate(
     return fromDestination(source.destination, target);
   };
   const record = (field: string, list: CloneRelocation[], alias: string, from: string, to: string): void => {
-    if (path.isAbsolute(to) || /^[A-Za-z]:/.test(to)) out.unreachable.push(`${field} "${alias}" (${from}) cannot be expressed relative to the destination (another drive or root)`);
+    if (hosted && !to.startsWith('hosted:') && !copiedParts.some((copy) => copy.alias === alias && copy.to === to)) out.hostedPaths.push(`${field} "${alias}" (${from}) would be recorded as a path`);
+    else if (path.isAbsolute(to) || /^[A-Za-z]:/.test(to)) out.unreachable.push(`${field} "${alias}" (${from}) cannot be expressed relative to the destination (another drive or root)`);
     else if (to === '' || to === '.') out.unreachable.push(`${field} "${alias}" (${from}) resolves to the destination itself`);
     else if (to !== from) list.push({ alias, from, to });
   };

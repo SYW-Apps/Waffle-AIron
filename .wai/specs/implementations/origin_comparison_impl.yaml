@@ -40,8 +40,17 @@ methods:
         error: no-origin-record
       - stepNumber: 7
         description: >-
-          The source folder: the override when given, else the record's source, resolved against the
-          clone's root
+          Resolve the source location, the override when given, else the record's. A `hosted:<id>`
+          location resolves to the root the request binding's hosted record lookup answers: none
+          outside a hosted request, and none for a record the caller's credential does not cover or
+          may not read (project:read), unknown and unreadable alike, so the diff never says whether
+          a record exists. A path resolves against the clone's root, and only outside a hosted
+          request: inside one (a hosted data-plane call, the dev server's MCP endpoint) a path is
+          never resolved nor read, the record's and a caller-named one alike, since a hosted project
+          reaches another root only by a `hosted:` location. An unresolved location leaves the
+          source out of reach with its reason. The report names the folder for a path read outside a
+          hosted request, and otherwise the location as written, so neither the report nor a reason
+          ever names a server folder
         type: local
       - stepNumber: 8
         description: The clone's own specs now
@@ -50,19 +59,21 @@ methods:
         targetMethod: designDigests
       - stepNumber: 9
         description: >-
-          The configuration bound to the source folder, a read only; none when the folder holds no
-          project
+          The configuration bound to the resolved source folder, a read only; none when the location
+          resolved to no folder or the folder holds no project
         type: call
         targetComponent: project_config_repository
         targetMethod: at
       - stepNumber: 10
         description: >-
-          Is the source out of reach: no folder, no project there, or — for the folder the record
-          names, not one the caller gave — a project whose id is not clonedFrom's? A folder the
-          caller named is read whatever its project's id, and an id other than clonedFrom's is
-          reported as sourceProject (the source was renamed)
+          Is the source out of reach: a location that resolved to no folder, no project there, or —
+          for the location the record names, not one the caller gave — a project whose id is not
+          clonedFrom's? A location the caller named is read whatever its project's id, and an id
+          other than clonedFrom's is reported as sourceProject (the source was renamed)
         type: branch
-        condition: the folder holds no project, or the record's folder holds another project
+        condition: >-
+          the location resolved to no folder, the folder holds no project, or the record's location
+          holds another project
         onTrueStep: 11
         onFalseStep: 12
       - stepNumber: 11
@@ -120,4 +131,4 @@ methods:
         outcome: diffed
 status: complete
 createdAt: '2026-12-13T22:18:20.214Z'
-updatedAt: '2026-12-13T22:30:30.733Z'
+updatedAt: '2026-12-14T07:24:14.677Z'

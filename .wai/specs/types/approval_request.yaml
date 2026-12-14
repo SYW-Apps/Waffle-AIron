@@ -14,8 +14,8 @@ fields:
   - name: kind
     type: string
     description: >-
-      Requested action kind, such as "project:init", "token:mint", "pack:install", or
-      "policy:change". A lock is never a request kind: it is an action, taken once the design is
+      Requested action kind, such as "project:init", "project:clone", "token:mint", "pack:install",
+      or "policy:change". A lock is never a request kind: it is an action, taken once the design is
       approved on its review page.
     optional: false
   - name: status
@@ -78,11 +78,13 @@ fields:
       (from the init's GovernedProjectCreation), so whoever reads the approval — getApprovalStatus,
       awaitApproval, the decider — sees what the unattended init changed. The full impacts are in
       the init's GovernedProjectCreation; the project.init.policy audit event records a compact
-      form. On a CANCELLED request it records why instead: that the requester withdrew it, or that
-      the instance upgrade closed a retired project:lock request. Absent for every other kind and
-      before execution.
+      form. Set too when an approved project:clone is executed: the new project's id, one line per
+      required pack the policy installed, and the required packs the instance could not resolve. On
+      a CANCELLED request it records why instead: that the requester withdrew it, or that the
+      instance upgrade closed a retired project:lock request. Absent for every other kind and before
+      execution.
     optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-09T07:18:44.031Z'
-updatedAt: '2026-12-03T20:13:35.534Z'
+updatedAt: '2026-12-14T07:42:03.228Z'

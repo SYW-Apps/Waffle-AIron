@@ -5,7 +5,7 @@ import { AsyncButton, AsyncView, Badge, Button, ErrorNote, Modal, Select, Spinne
 import { SywSegmented } from '@syw/design-react';
 import { ThemeSections } from '../ThemeControls';
 import { copyText } from '../components/CopyId';
-import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, MemberApproval } from '../types';
+import type { ApprovalSettings, DesignReview, DevCommandResult, DevReviewState, DevStatus, MemberApproval, SpecChange } from '../types';
 import {
   memberReviewOffer,
   agentApproves,
@@ -300,6 +300,12 @@ export function FieldChanges(props: { review?: DevReviewState; spec: MovedSpec }
   if (props.spec.mark !== '~') return null;
   const changes = fieldChangesOf(props.review, props.spec);
   if (!changes) return <div className="field-changes dim">changed as a whole</div>;
+  return <ChangeRows changes={changes} />;
+}
+
+/** A spec's field changes as rows: path, kind, and before -> after. */
+export function ChangeRows(props: { changes: SpecChange[] }) {
+  const changes = props.changes;
   if (changes.length === 0) return null;
   return (
     <ul className="field-changes">

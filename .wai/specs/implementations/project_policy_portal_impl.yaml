@@ -3,7 +3,8 @@ name: Project Policy Portal Implementation
 description: >-
   Control-plane HTTP boundary for profile-aware project initialization and pack/profile policy
   administration: forwards each operation to the project policy orchestrator. The pre-authorized
-  entries (executeApprovedInit, evaluateInitRequest) are intentionally not exposed here.
+  entries (executeApprovedInit, evaluateInitRequest, executeApprovedClone, evaluateCloneRequest) are
+  intentionally not exposed here.
 contract: iproject_policy_portal
 sourcePath: src/server/policy-portal.ts
 injectedParams:
@@ -47,4 +48,4 @@ methods:
         targetMethod: setPackPolicy
 status: complete
 createdAt: '2026-07-09T20:50:26.189Z'
-updatedAt: '2026-12-07T18:28:17.796Z'
+updatedAt: '2026-12-14T07:35:56.187Z'

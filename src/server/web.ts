@@ -11,7 +11,7 @@ import { appDocument, getGraph, getProjectCanvas, getProjectCanvasModel, getProj
 import * as shareadmin from './shareadmin.js';
 import * as devCockpit from './dev-commands.js';
 import type { DevApproval, DevCommandResult, DevReviewState, DevFamilyAction, DevFamilyCommand, DevUpgradeNeed, DevOpenResult } from './dev-commands.js';
-import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview } from '../core/index.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, OriginReport } from '../core/index.js';
 import { generateLandscape } from './landscape.js';
 import { sendJson, sendJsonTagged, setSessionCookie, clearSessionCookie, errorText } from './httpio.js';
 import { publishNudge } from './realtime.js';
@@ -137,6 +137,11 @@ export function setDevApprovalSettings(
 /** Forward the session to the dev cockpit orchestrator: the served project's approval state. */
 export function getDevApproval(cfg: HostConfig, sessionId: string): DevApproval {
   return devCockpit.approval(cfg, sessionId); // step 1 (call)
+}
+
+/** Forward the session and the fields flag to the dev cockpit orchestrator: the served project's origin diff, for the dev page's Origin tab. */
+export function getDevOrigin(cfg: HostConfig, sessionId: string, fields?: boolean): OriginReport {
+  return devCockpit.origin(cfg, sessionId, fields); // step 1 (call)
 }
 
 /** Forward the session and the decoded arguments to the dev cockpit orchestrator: run one command the CLI handed the server. */
@@ -2841,6 +2846,10 @@ export async function handleWebRequest(
     // POST /web/dev/review/approve { member? } → the human's approval, as recorded.
     if (cfg.devMode === true && req.method === 'POST' && parts.length === 4 && parts[1] === 'dev' && parts[2] === 'review' && parts[3] === 'approve') {
       return sendJson(res, 200, approveDevDesign(cfg, sessionId, memberOf(body)));
+    }
+    // GET /web/dev/origin?fields=1 → the served project's origin diff (the dev page's Origin tab), with the field view when asked.
+    if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'origin') {
+      return sendJson(res, 200, getDevOrigin(cfg, sessionId, url.searchParams.get('fields') === '1'));
     }
     // GET /web/dev/approval → the served project's approval state (the lock bar and the lock confirmation).
     if (cfg.devMode === true && req.method === 'GET' && parts.length === 3 && parts[1] === 'dev' && parts[2] === 'approval') {

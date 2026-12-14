@@ -8,7 +8,9 @@ import { routeData } from '../../src/server/http.js';
 import { registerLocalDevProject } from '../../src/server/local-dev-registration.js';
 import { bootstrapInstance } from '../../src/server/instance-bootstrap.js';
 import { startDevSession } from '../../src/server/web-session.js';
-import { approval, approve, configure, family, familyProblem, producers, review, run, settings } from '../../src/server/dev-commands.js';
+import { approval, approve, configure, family, familyProblem, origin, producers, review, run, settings } from '../../src/server/dev-commands.js';
+import { devStatus } from '../../src/server/webproject.js';
+import { cloneProject } from '../../src/core/index.js';
 import type { DevCommandResult, DevCommands, DevFamilyCommand } from '../../src/server/dev-commands.js';
 import { runWithProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache, saveSystemSpec, saveSpec, saveComponentSpec } from '../../src/core/specs.js';
@@ -523,5 +525,98 @@ describe('dev cockpit (sdd_host)', () => {
     expect(channelsForWebMutation('/web/dev/reviews/decide', {})).toEqual(['reviews', 'project:local']);
     expect(channelsForWebMutation('/web/dev/commands', {})).toEqual(['project:local']);
     expect(channelsForWebMutation('/web/dev/family', {})).toEqual(['project:local', 'projects', 'externals']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Clone phase 5: the dev page's Origin tab. dev_cockpit_orchestrator.origin
+// reads the served clone's origin diff at its root outside any hosted binding
+// (the recorded path read as the CLI reads it), on the local development server
+// only, behind GET /web/dev/origin (?fields=1); the dev status carries the
+// served project's clonedFrom so the tab is decided without computing a diff.
+// ---------------------------------------------------------------------------
+
+describe('dev cockpit: the Origin tab (clone phase 5)', () => {
+  let dataDir: string;
+  let parent: string;
+  let source: string;
+  let clone: string;
+  let cfg: HostConfig;
+  let session: string;
+  let server: http.Server | undefined;
+  let base: string;
+
+  const serve = (dir: string): void => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-cockpit-origin-data-'));
+    cfg = { host: '127.0.0.1', port: 0, adminHost: '127.0.0.1', adminPort: 0, dataDir, authEnabled: false, devMode: true };
+    registerLocalDevProject(cfg, 'local', dir);
+    bootstrapInstance(cfg);
+    session = startDevSession(cfg);
+  };
+
+  beforeEach(() => {
+    parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-cockpit-origin-')));
+    source = path.join(parent, 'src');
+    clone = path.join(parent, 'clone');
+    makeProject(source);
+    runWithProjectRoot(source, () => cloneProject(clone, { id: 'cloned' }));
+    invalidateSpecCache();
+  });
+  afterEach(async () => {
+    if (server) await new Promise<void>((r) => server!.close(() => r()));
+    server = undefined;
+    for (const d of [dataDir, parent]) {
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* windows file locks */ }
+    }
+  });
+
+  const startServer = async (c: HostConfig): Promise<void> => {
+    server = http.createServer((req, res) => { void routeData(c, req, res); });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+  };
+  const get = async (p: string): Promise<{ status: number; json: any }> => {
+    const res = await fetch(base + p, { headers: { cookie: `wairon_session=${session}`, origin: base } });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not json */ }
+    return { status: res.status, json };
+  };
+
+  it('the dev status carries the served clone\'s clonedFrom, and none for a project that is not a clone', () => {
+    serve(clone);
+    expect(devStatus(cfg, session).clonedFrom).toMatchObject({ project: 'cockpit-sys' });
+    serve(source);
+    expect(devStatus(cfg, session).clonedFrom).toBeUndefined();
+  });
+
+  it('origin reads the recorded path at the served root, as the CLI reads it, with the field view when asked', () => {
+    serve(clone);
+    const report = origin(cfg, session);
+    expect(report.source).toBe(source);
+    expect(report.sourceUnreached).toBeNull();
+    expect(report.fields).toBeNull();
+    expect(origin(cfg, session, true).fields).toEqual({});
+    expect(() => origin({ ...cfg, devMode: false }, session)).toThrow(/not the local development server/);
+  });
+
+  it('serves GET /web/dev/origin (?fields=1) in dev mode only, and raises the diff\'s own refusal', async () => {
+    serve(clone);
+    await startServer(cfg);
+    const plain = await get('/web/dev/origin');
+    expect(plain.status).toBe(200);
+    expect(plain.json).toMatchObject({ source, sourceUnreached: null, fields: null, clonedFrom: { project: 'cockpit-sys' } });
+    const withFields = await get('/web/dev/origin?fields=1');
+    expect(withFields.status).toBe(200);
+    expect(withFields.json.fields).toEqual({});
+    await new Promise<void>((r) => server!.close(() => r()));
+    await startServer({ ...cfg, devMode: false, authEnabled: true });
+    expect((await get('/web/dev/origin')).status).not.toBe(200);
+    await new Promise<void>((r) => server!.close(() => r()));
+    serve(source);
+    await startServer(cfg);
+    const refused = await get('/web/dev/origin');
+    expect(refused.status).not.toBe(200);
+    expect(JSON.stringify(refused.json)).toMatch(/not-a-clone/);
   });
 });

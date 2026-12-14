@@ -42,6 +42,16 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
         ownerUnitId: z.string().describe('REQUIRED organization unit that owns the new project (every project is placed at creation)'),
       },
     }, hostedStub);
+    reg<{ sourceProjectId: string; id: string; ownerUnitId: string; depth?: 'interfaces' | 'implementations'; language?: string }>(server, 'sdd_host_clone_project', {
+      description: 'Hosted project lifecycle (execute-primary): make a new hosted project from a hosted project\'s design, into its REQUIRED owner organization unit. You need project:read over the source (an unknown and an unreadable source are refused alike). The source\'s packs are judged against the pack policy first; then executes directly when your project:create over the unit is yes, or files a pending project:clone request (decided by an instance admin) when it is approval. The answer names the new project, the plan applied and the packs installed, never a server path; the clone is never locked.',
+      inputSchema: {
+        sourceProjectId: z.string().describe('The hosted project to clone'),
+        id: z.string().describe('The new project id (the project-id grammar), unused on the instance'),
+        ownerUnitId: z.string().describe('REQUIRED organization unit that owns the new project'),
+        depth: z.enum(['interfaces', 'implementations']).optional().describe('How much of the design the clone keeps; omitted, implementations'),
+        language: z.string().optional().describe('The language the clone is realized in; omitted, the source\'s'),
+      },
+    }, hostedStub);
     reg<{ requestId: string }>(server, 'sdd_host_get_approval_status', {
       description: 'Hosted project lifecycle: read the status of one of your approval requests.',
       inputSchema: { requestId: z.string() },

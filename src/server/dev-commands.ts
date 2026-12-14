@@ -4,7 +4,7 @@ import { runWithProjectRoot } from '../utils/fs.js';
 import * as hostCore from './adapters/core.js';
 import { ForbiddenError, UnauthenticatedError } from './errors.js';
 import type { ApprovalVerdict } from '../core/approval.js';
-import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, ReviewBaselineDiff } from '../core/index.js';
+import type { ApprovalSettings, ApprovalSettingsLevel, ApprovalSettingsOverride, DesignReview, LockReadiness, OriginReport, ReviewBaselineDiff } from '../core/index.js';
 import { describeApprover, lockRatified, type ProjectApproval } from '../models/lock.js';
 import { familyApprovals, computeApprovalId } from './adapters/validator.js';
 import type { HostConfig } from './types.js';
@@ -250,6 +250,21 @@ export function approve(cfg: HostConfig, sessionId: string, member?: string): De
     const id = computeApprovalId();
     return hostCore.approveDesign(`${id.algorithm}:${id.digest}`);
   });
+}
+
+/**
+ * dev_cockpit_orchestrator.origin — the served project's origin diff for the
+ * dev page's Origin tab, read at its root outside any hosted binding, so the
+ * location its origin record names is read as the CLI reads it. The diff's own
+ * refusals (not a clone, no origin record) are raised.
+ */
+export function origin(cfg: HostConfig, sessionId: string, fields?: boolean): OriginReport {
+  // Steps 1-4: refused outside the local development server; the session authenticated; the served root.
+  const root = servedRoot(cfg, sessionId);
+  // Step 5: bound to that root — a web route runs in no hosted request, so no record lookup is carried — and the diff read there.
+  const report = runWithProjectRoot(root, () => hostCore.diffOrigin(undefined, fields === true));
+  // Step 6: the report.
+  return report;
 }
 
 /** dev_cockpit_orchestrator.settings — the approval settings in force for the served project, each with the level it came from. */

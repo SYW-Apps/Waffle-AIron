@@ -312,6 +312,20 @@ methods:
         type: call
         targetComponent: approval_portal
         targetMethod: recordAgentReview
+  - name: cloneProject
+    narrative:
+      - stepNumber: 1
+        description: Forward the clone to the core portal
+        type: call
+        targetComponent: spec_maintenance_portal
+        targetMethod: cloneProject
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Forward the origin diff to the core portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: diffOrigin
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-07T18:27:22.393Z'
+updatedAt: '2026-12-14T07:02:53.728Z'

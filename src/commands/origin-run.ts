@@ -11,7 +11,7 @@ import type { OriginReport, SpecEntry } from '../core/index.js';
 
 /** origin_command_options — the flags of `wairon origin diff`, as the CLI parses them. */
 export interface OriginCommandOptions {
-  /** --source <path>: the source project's root folder, resolved against the working directory, read instead of the one the origin record names. */
+  /** --source <location>: the source project's root folder, resolved against the working directory, or a `hosted:<id>` location passed as written (read only through a hosted server, so the local diff reports it out of reach), read instead of the location the origin record names. */
   source?: string;
   /** --fields: add the field view. */
   fields?: boolean;
@@ -38,8 +38,10 @@ const LISTS: ReadonlyArray<[keyof Omit<OriginReport['diff'], 'unchanged'>, strin
  * to the clone.
  */
 export async function runOriginDiff(options: OriginCommandOptions): Promise<void> {
-  // Step 1: the flags — --source resolved against the working directory when given, and --fields.
-  const source = options.source !== undefined ? path.resolve(process.cwd(), options.source) : undefined;
+  // Step 1: the flags — --source when given, a folder resolved against the working directory or a `hosted:<id>` location passed as written, and --fields.
+  const source = options.source === undefined
+    ? undefined
+    : options.source.startsWith('hosted:') ? options.source : path.resolve(process.cwd(), options.source);
   const fields = options.fields === true;
   // Step 2: the bound clone's origin diff; a refusal raises a WaironError the portal prints, exiting 1.
   const report = diffOrigin(source, fields);

@@ -11,7 +11,8 @@ methods:
       id replacing the source's, clonedFrom from the source's id and state and the clone's time,
       rules.designDepth set to interfaces at depth interfaces when the project's effective depth is
       deeper, the debt register emptied when linkage goes, and the rewritten locations: each
-      contained project member pointed at the source's member folder, each non-contained part
+      directly declared contained project member the copy leaves out pointed at the source's member
+      folder, or at `hosted:<its record id>` under request.hostedRecords, each non-contained part
       pointed at its contained path `<alias>`, and each relative location the configuration resolves
       against the project root — a sibling project member's source, an external path source, a
       legacy pack path entry of extensions.packs and the catalogue folder. The copy carries only
@@ -20,18 +21,19 @@ methods:
       contained part's, never one beneath a contained project member the copy leaves out), outside
       its machine-local and derived folders; any other — a copied-in part's source .wai included,
       which the copy carries at `<alias>/.wai` — is rewritten relative to the destination so it
-      still names the source's folder. paths.specsDir travels unchanged inside .wai;
-      globalTemplatesDir, resolved against the working directory rather than the project root, and
-      targets[].outputDir, generated inside the clone, stay as written), the L1 depths
-      (subsystemDepths: each L1 whose effective depth in the clone would differ from the shallower
-      of its source depth and interfaces gets that as its own designDepth, so no L1 goes deeper than
-      it was), the contained project members' roots left out of the copy, the non-contained parts
-      brought into it, the implementations the depth leaves out (all of the project's own at
-      interfaces, none at implementations), whether code linkage is dropped (unless keepLinkage) and
-      the allow codes dropped with it (droppedAllowCodes: request.codeFindingCodes when linkage is
-      dropped, else empty), the language the clone writes (language: request.language trimmed, when
-      it differs from systemLanguage compared trimmed and case-folded, an absent systemLanguage read
-      as typescript, else none) and the L1 language overrides it clears (subsystemLanguagesCleared:
+      still names the source's folder, except under request.hostedRecords, where no location is
+      rewritten as a path. paths.specsDir travels unchanged inside .wai; globalTemplatesDir,
+      resolved against the working directory rather than the project root, and targets[].outputDir,
+      generated inside the clone, stay as written), the L1 depths (subsystemDepths: each L1 whose
+      effective depth in the clone would differ from the shallower of its source depth and
+      interfaces gets that as its own designDepth, so no L1 goes deeper than it was), the contained
+      project members' roots left out of the copy, the non-contained parts brought into it, the
+      implementations the depth leaves out (all of the project's own at interfaces, none at
+      implementations), whether code linkage is dropped (unless keepLinkage) and the allow codes
+      dropped with it (droppedAllowCodes: request.codeFindingCodes when linkage is dropped, else
+      empty), the language the clone writes (language: request.language trimmed, when it differs
+      from systemLanguage compared trimmed and case-folded, an absent systemLanguage read as
+      typescript, else none) and the L1 language overrides it clears (subsystemLanguagesCleared:
       when the language changes, each of the project's own L1s whose targetLanguage override names
       another language than the new one, with that language), the kept implementations to review
       (implementationsToReview: when the clone keeps implementations and drops linkage, each of
@@ -48,9 +50,11 @@ methods:
       outside .wai, which the export does not pack; a part it cannot copy (a git part not fetched
       locally, an absent sibling folder, a folder holding no .wai, a specs folder outside its .wai)
       or whose `<alias>` path a root of the copy takes (compared as the file system compares names,
-      so `Docs` takes `docs` where case is folded); and a location to relocate that cannot be
-      expressed relative to the destination (another drive) or that resolves to the destination
-      itself.
+      so `Docs` takes `docs` where case is folded); a location to relocate that cannot be expressed
+      relative to the destination (another drive) or that resolves to the destination itself; and,
+      under request.hostedRecords (a hosted clone, which records no path), a location it would
+      rewrite as a path, or a directly declared left-out member with no record in
+      hostedRecords.members.
     signature: >-
       derive(request: clone_request, source: clone_source, config: project_config, inspection:
       chained_roots_inspection, rootsWithoutTree: list<string>, parts: list<ScannedPart>,
@@ -122,4 +126,4 @@ methods:
     effect: none
 status: complete
 createdAt: '2026-12-12T01:14:40.800Z'
-updatedAt: '2026-12-13T19:14:00.445Z'
+updatedAt: '2026-12-14T07:19:22.246Z'

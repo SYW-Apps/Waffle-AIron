@@ -879,6 +879,70 @@ methods:
         description: Return the lock record of the HostedLockOutcome the lock answered
         type: return
         outcome: lock record
+  - name: executeApprovedAllocate
+    narrative:
+      - stepNumber: 1
+        description: 'Allocate and register the project: its empty isolated root and its record'
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 2
+        description: >-
+          Place the new project in the required owner organization unit (from the request's
+          ownerUnitId); no spec tree is bootstrapped, the caller fills the root
+        type: call
+        targetComponent: organization_repository
+        targetMethod: placeProject
+      - stepNumber: 3
+        description: Return the created project record
+        type: return
+        outcome: created project record
+  - name: executeApprovedRelease
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remove the owner placement, a failure noted rather than raised so the record is still
+          released
+        type: try
+        endStep: 3
+        catches:
+          - error: placement removal failure
+            step: 4
+      - stepNumber: 2
+        description: Remove the record's owner placement
+        type: call
+        targetComponent: organization_repository
+        targetMethod: deletePlacement
+      - stepNumber: 3
+        description: 'Removed: continue to the record'
+        type: jump
+        toStep: 5
+      - stepNumber: 4
+        description: Note the placement failure
+        type: local
+      - stepNumber: 5
+        description: Deregister the record and remove its folder, a failure noted rather than raised
+        type: try
+        endStep: 7
+        catches:
+          - error: record removal failure
+            step: 8
+      - stepNumber: 6
+        description: Deregister the record and remove its folder (a family root's isolated tree goes with it)
+        type: call
+        targetComponent: project_repository
+        targetMethod: remove
+      - stepNumber: 7
+        description: 'Removed: continue to the verdict'
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        description: Note the record failure
+        type: local
+      - stepNumber: 9
+        description: Answer the parts noted as left behind, empty when both were removed; never raise
+        type: return
+        outcome: the parts left behind
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-12T14:13:12.550Z'
+updatedAt: '2026-12-14T07:28:58.795Z'

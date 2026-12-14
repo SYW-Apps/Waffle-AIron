@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { asList, download, get, post, postBinary } from '../api';
+import { asList, download, get, mcpCall, post, postBinary } from '../api';
+import { Link } from 'react-router-dom';
 import {
   AsyncButton,
   AsyncView,
@@ -39,6 +40,9 @@ import {
   type ScopeNode,
 } from './devCockpitLogic';
 import { FamilyPanel } from './FamilyPanel';
+import { OriginPanel } from './OriginPanel';
+import { UnitSelect } from '../components/UnitSelect';
+import { EMPTY_CLONE_FORM, cloneArgs, cloneProblem, cloneResult, hasOrigin, type CloneForm } from './originLogic';
 import { externalTone } from './familyPanelLogic';
 import { SpecsTab } from './SpecsEditor';
 import type {
@@ -48,7 +52,11 @@ import type {
   DevReviewState,
   DoctrineChange,
   GitBackingStatus,
+  ClonedFrom,
+  CloneOutcome,
   ImpactFinding,
+  OrganizationUnitRecord,
+  OriginReport,
   PackDescriptor,
   PackImpact,
   PolicyEvaluationResult,
@@ -1201,6 +1209,124 @@ const OPS_TABS = [
   { id: 'relations', label: 'Relations' },
 ];
 
+// ── Clone and origin ─────────────────────────────────────────────────────────
+
+/** The Origin tab: where this clone came from and how the two have moved apart. */
+function OriginTab({ projectId }: { projectId: string }) {
+  const report = useAsync<OriginReport>(() => mcpCall<OriginReport>(projectId, 'sdd_origin_diff', { fields: true }), [projectId], [`project:${projectId}`]);
+  return <AsyncView state={report}>{(r) => <OriginPanel report={r} />}</AsyncView>;
+}
+
+/** The Clone action's form: new id, owner unit, depth and language; the answer is a completed clone or a pending request. */
+function CloneModal(props: { projectId: string; onClose: () => void }) {
+  const toast = useToast();
+  const units = useAsync<{ units: OrganizationUnitRecord[] }>(
+    () => get<{ units: OrganizationUnitRecord[] }>('/web/admin/org/units').catch(() => ({ units: [] as OrganizationUnitRecord[] })),
+    [],
+  );
+  const [form, setForm] = useState<CloneForm>(EMPTY_CLONE_FORM);
+  const [done, setDone] = useState<ReturnType<typeof cloneResult> | null>(null);
+  const set = (p: Partial<CloneForm>) => setForm((f) => ({ ...f, ...p }));
+  const problem = cloneProblem(form);
+
+  async function clone() {
+    const outcome = await mcpCall<CloneOutcome>(props.projectId, 'sdd_host_clone_project', cloneArgs(props.projectId, form));
+    const result = cloneResult(outcome, form.id.trim());
+    toast.ok(result.message);
+    setDone(result);
+  }
+
+  if (done) {
+    return (
+      <Modal
+        title={done.pending ? 'Clone requested' : 'Project cloned'}
+        onClose={props.onClose}
+        footer={
+          <Button variant="primary" onClick={props.onClose}>
+            Done
+          </Button>
+        }
+      >
+        <div className="stack-lg">
+          <p>{done.message}</p>
+          {done.projectId && (
+            <p>
+              <Link to={`/projects/${encodeURIComponent(done.projectId)}`}>Open {done.projectId}</Link>
+            </p>
+          )}
+          {done.unresolvedPacks.length > 0 && (
+            <div className="stack-sm">
+              <strong>Packs not resolved</strong>
+              <ul>
+                {done.unresolvedPacks.map((p) => (
+                  <li key={p}>
+                    <code>{p}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {done.toReview.length > 0 && (
+            <div className="stack-sm">
+              <strong>Implementations to review</strong>
+              <ul>
+                {done.toReview.map((p) => (
+                  <li key={p}>
+                    <code>{p}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      title={`Clone · ${props.projectId}`}
+      onClose={props.onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose}>
+            Cancel
+          </Button>
+          <AsyncButton variant="primary" action={clone} onError={toast.bad} disabled={!!problem}>
+            Clone
+          </AsyncButton>
+        </>
+      }
+    >
+      <div className="stack-lg">
+        <Field label="New project id">
+          <TextInput value={form.id} onChange={(id) => set({ id })} placeholder="my-clone" />
+        </Field>
+        <Field label="Owner unit">
+          {(units.data?.units.length ?? 0) === 0 ? (
+            <span className="hint">No units to choose from.</span>
+          ) : (
+            <UnitSelect units={units.data?.units ?? []} value={form.ownerUnitId} onChange={(ownerUnitId) => set({ ownerUnitId })} allowEmpty={false} placeholder="Choose the owner unit…" />
+          )}
+        </Field>
+        <Field label="Depth" hint="Implementations carries the whole design; interfaces carries contracts only.">
+          <Select
+            value={form.depth}
+            onChange={(depth) => set({ depth })}
+            options={[
+              { value: 'implementations', label: 'implementations' },
+              { value: 'interfaces', label: 'interfaces' },
+            ]}
+          />
+        </Field>
+        <Field label="Language (optional)">
+          <TextInput value={form.language} onChange={(language) => set({ language })} placeholder="e.g. rust" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
 export function ProjectOps() {
   const params = useParams();
   const projectId = params.projectId ?? '';
@@ -1211,13 +1337,20 @@ export function ProjectOps() {
   const projects = useAsync<{ projects: ProjectRecord[] }>(() => get('/web/projects'), [], ['projects']);
   const listed = projects.data?.projects ?? [];
   const self = listed.find((p) => p.id === projectId);
+  const [cloning, setCloning] = useState(false);
+  // The config view carries `clonedFrom` for a clone; absent or unreadable, the Origin tab stays hidden.
+  const config = useAsync<{ clonedFrom?: ClonedFrom } | null>(
+    () => get<{ clonedFrom?: ClonedFrom }>(`/web/projects/config?projectId=${encodeURIComponent(projectId)}`).catch(() => null),
+    [projectId],
+  );
+  const tabs = hasOrigin(config.data?.clonedFrom) ? [...OPS_TABS, { id: 'origin', label: 'Origin' }] : OPS_TABS;
 
   // The tab (and, on Specs, the open spec) live in the URL path so a view is
   // shareable and the canvas can deep-link into it. `/projects/<id>` → Specs;
   // `/projects/<id>/<tab>`; `/projects/<id>/specs/<kind>/<id…>` opens a spec,
   // the qualified id's `::` mapped to `/` path segments (so no %3A).
   const segs = splat.split('/').filter(Boolean);
-  const tab = segs[0] && OPS_TABS.some((t) => t.id === segs[0]) ? segs[0] : 'specs';
+  const tab = segs[0] && tabs.some((t) => t.id === segs[0]) ? segs[0] : 'specs';
   const selection = useMemo(() => {
     if (tab !== 'specs' || segs.length < 3) return null;
     return { kind: segs[1], id: segs.slice(2).map(decodeURIComponent).join('::') };
@@ -1242,11 +1375,17 @@ export function ProjectOps() {
           <h2>{projectId} · operations</h2>
           <MemberLinks projectId={projectId} projects={listed} />
         </div>
-        <Button variant="ghost" onClick={() => nav(`/canvas/${encodeURIComponent(projectId)}`)}>
-          Open canvas
-        </Button>
+        <div className="row">
+          <Button variant="ghost" onClick={() => setCloning(true)}>
+            Clone
+          </Button>
+          <Button variant="ghost" onClick={() => nav(`/canvas/${encodeURIComponent(projectId)}`)}>
+            Open canvas
+          </Button>
+        </div>
       </div>
-      <Tabs idBase="project-ops" label="Project sections" tabs={OPS_TABS} active={tab} onSelect={selectTab} />
+      {cloning && <CloneModal projectId={projectId} onClose={() => setCloning(false)} />}
+      <Tabs idBase="project-ops" label="Project sections" tabs={tabs} active={tab} onSelect={selectTab} />
       <TabPanel idBase="project-ops" id={tab}>
         {tab === 'specs' && <SpecsTab projectId={projectId} selection={selection} onSelectSpec={selectSpec} />}
         {tab === 'review' && <ProjectReviewTab projectId={projectId} />}
@@ -1256,6 +1395,7 @@ export function ProjectOps() {
         {tab === 'git' && <GitTab projectId={projectId} />}
         {tab === 'transfer' && <TransferTab projectId={projectId} />}
         {tab === 'sharing' && <SharingTab projectId={projectId} />}
+        {tab === 'origin' && <OriginTab projectId={projectId} />}
         {tab === 'relations' && <FamilyPanel projectId={projectId} actions={false} />}
       </TabPanel>
     </div>

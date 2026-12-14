@@ -1,20 +1,22 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
-import { runWithProjectRoot, replaceFile, readJsonForUpdate } from '../utils/fs.js';
+import { runWithProjectBinding, runWithProjectRoot, replaceFile, readJsonForUpdate } from '../utils/fs.js';
 import { withFileLock } from '../utils/file-lock.js';
 import { parseYaml } from '../utils/yaml.js';
 import type { ProjectConfig } from '../models/project.js';
 import { impactHeadline, type PackCandidate, type PackDoctrine, type PackImpact } from '../models/pack-impact.js';
 import { authenticateCredential } from './auth.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
-import { executeApprovedCreate } from './admin.js';
-import { resolveProjectRoot } from './projects.js';
+import { executeApprovedAllocate, executeApprovedCreate, executeApprovedRelease } from './admin.js';
+import { pathRelativeTo, textRelativeTo } from './project-relative.js';
+import { existingProjectRoot, listFamilyRecords, resolveProjectRoot } from './projects.js';
 import { authorize } from './authorization.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import * as packs from './packs.js';
 import * as hostCore from './adapters/core.js';
 import * as hostValidator from './adapters/validator.js';
 import { computeApprovalId } from './adapters/validator.js';
+import type { CloneHostedRecords, CloneReport, CloneRequest } from '../core/clone-plan.js';
 import type {
   AuditEvent,
   AuditLevel,
@@ -22,6 +24,8 @@ import type {
   GovernedProjectCreation,
   HostConfig,
   HostExposurePolicy,
+  HostedCloneResult,
+  HostedProjectRecord,
   IdentityProviderConfig,
   InstancePackPolicy,
   PackResolution,
@@ -29,6 +33,7 @@ import type {
   ResolvedGlobalPack,
   Principal,
   PrincipalSubject,
+  ProjectCloneRequest,
   ProjectConfigView,
   ProjectInitRequest,
   ProjectProfileSelection,
@@ -1094,6 +1099,167 @@ export function evaluateInitRequest(cfg: HostConfig, request: ProjectInitRequest
   return { ...evaluation, doctrine };
 }
 
+// ── cloning ──────────────────────────────────────────────────────────────────
+
+/**
+ * Pre-creation policy evaluation of a clone, with no side effects and no
+ * authentication (the caller authenticated upstream and checked project:read
+ * over the source): each pack the source registers that the policy blocks is a
+ * violation; a required pack the source lacks is not one, since the clone
+ * installs it, and is listed in missingPackNames for that install. Refuses a
+ * source that is no longer registered.
+ */
+export function evaluateCloneRequest(cfg: HostConfig, request: ProjectCloneRequest): PolicyEvaluationResult {
+  // Steps 1-2: the active policy, or the permissive default when none was configured.
+  const policy = effectivePolicy(cfg.dataDir);
+  // Step 3: the source record's root, unscoped.
+  const sourceRoot = existingProjectRoot(cfg.dataDir, request.sourceProjectId);
+  // Step 4: is the source gone?
+  if (sourceRoot === null) {
+    // Step 5: refuse.
+    throw new Error(`unknown source project "${request.sourceProjectId}"`);
+  }
+  // Step 6: the source's configuration, read under a binding whose hosted record lookup answers no record.
+  const config = withoutHostedRecords(sourceRoot, () => hostCore.loadProjectConfig());
+  // Step 7: the source's packs judged against the effective policy.
+  const presentPackNames = installedPackNames(cfg, request.sourceProjectId, config);
+  // Step 8: the evaluation.
+  return cloneEvaluation(policy, presentPackNames);
+}
+
+/**
+ * Step 7 of evaluateCloneRequest: blocked packs the source registers are the
+ * only violation; required packs it lacks are listed for the clone to install.
+ * Profiles play no part: the clone keeps the source's type.
+ */
+function cloneEvaluation(policy: InstancePackPolicy, presentPackNames: string[]): PolicyEvaluationResult {
+  const present = new Set(presentPackNames);
+  const blocked = new Set(policy.blockedPackNames ?? []);
+  const blockedPackNames = presentPackNames.filter((n) => blocked.has(n));
+  const missingPackNames = [...new Set(policy.requiredGlobalPacks)].filter((n) => !present.has(n));
+  const messages = [
+    ...blockedPackNames.map((n) => `Pack "${n}" is blocked by policy.`),
+    ...missingPackNames.map((n) => `Required pack "${n}" is not registered by the source; the clone installs it.`),
+  ];
+  return {
+    compliant: blockedPackNames.length === 0,
+    mode: policy.enforcementMode,
+    missingPackNames,
+    blockedPackNames,
+    missingProfileIds: [],
+    unresolvedPacks: [],
+    unappliedProfileIds: [],
+    messages,
+  };
+}
+
+/** Run `fn` bound to a hosted root under a binding whose record lookup answers no record: no other root is read. */
+function withoutHostedRecords<T>(root: string, fn: () => T): T {
+  return runWithProjectBinding(root, { topRoot: root, parentReach: false, hostedLookup: () => null }, fn);
+}
+
+/**
+ * Pre-authorized entry for the project-lifecycle chain: performs NO
+ * authentication (the caller enforced project:read over the source and
+ * project:create over the unit, or an instance admin approved the request).
+ * Re-evaluates the clone rule, reserves the new record, clones the source into
+ * it with the hosted records under a binding that reads no other root, releases
+ * the record when the clone fails, installs the required packs the clone lacks
+ * and audits 'project.cloned'. Never exposed on any portal.
+ */
+export function executeApprovedClone(cfg: HostConfig, request: ProjectCloneRequest, placedBy?: PrincipalSubject): HostedCloneResult {
+  // Step 1: the clone rule again — the policy may have changed while a request waited.
+  const evaluation = evaluateCloneRequest(cfg, request);
+  // Step 2: does an enforcing policy find a violation?
+  if (evaluation.mode === 'block' && !evaluation.compliant) {
+    // Step 3: reject.
+    throw new Error('policy violation — project clone rejected under the active pack policy');
+  }
+  // Step 4: the source record's root, unscoped.
+  const sourceRoot = existingProjectRoot(cfg.dataDir, request.sourceProjectId)!;
+  // Step 5: the source's hosted family — its direct member records by memberPath.
+  const hostedRecords = hostedRecordsOf(listFamilyRecords(cfg.dataDir, request.sourceProjectId), request.sourceProjectId);
+  // Step 6: reserve the new record: its empty root, placed in the owner unit.
+  const record = executeApprovedAllocate(cfg, request.id, request.ownerUnitId, placedBy);
+  // Step 7: clone into the reserved root; any failure releases the record.
+  let report: CloneReport;
+  try {
+    // Steps 8-9: bound to the source under a binding that reads no other root, cloned with the hosted records.
+    report = withoutHostedRecords(sourceRoot, () => hostCore.cloneProject(record.rootPath, coreCloneRequest(request, hostedRecords)));
+    // Step 10: cloned — past the failure handler.
+  } catch (failure) {
+    // Step 11: release the reserved record (never raises); what it leaves behind is a server diagnostic.
+    const leftBehind = executeApprovedRelease(cfg, request.id);
+    if (leftBehind.length > 0) console.error(`[policy] releasing the failed clone "${request.id}" left behind: ${leftBehind.join('; ')}`);
+    // Step 12: the clone's failure, never a cleanup failure — its paths restated relative to the new project, so no server path is raised.
+    throw failureRelativeTo(record.rootPath, failure);
+  }
+  // Step 13: the clone's configuration as committed.
+  const config = loadConfigAt(record.rootPath);
+  // Step 14: the required packs the source lacked, resolved; the unresolvable ones kept.
+  const resolution = packs.executeApprovedResolveGlobalPacks(evaluation.missingPackNames);
+  // Steps 15-18: each resolved one the clone does not register, measured, vendored and registered.
+  const registered = new Set(installedPackNames(cfg, record.id, config));
+  const toApply = resolution.resolved.filter((pack) => !registered.has(pack.name));
+  const packImpacts = toApply.length > 0 ? installResolvedPacks(cfg, record.id, record.rootPath, { resolved: toApply, unresolved: [] }) : [];
+  // Step 19: the project.cloned audit, best-effort.
+  tryAppendAudit(cfg, clonedAuditEvent(request, placedBy, packImpacts, resolution.unresolved));
+  // Step 20: the result; no server path.
+  return { projectId: record.id, sourceProjectId: request.sourceProjectId, plan: report.plan, packImpacts, unresolvedPacks: resolution.unresolved };
+}
+
+/**
+ * Step 12: the clone's failure with every path restated as importProjectTree
+ * restates an import's: a path beneath the new record's root relative to it,
+ * any other path on its volume under the same topmost folder (the source's
+ * root, the data dir) named as outside the project. The failure keeps its
+ * identity (class, name), and a CommitFailure its leftovers and cause, so a
+ * caller still sees what failed.
+ */
+function failureRelativeTo(root: string, failure: unknown): unknown {
+  if (!(failure instanceof Error)) return failure;
+  const commit = failure as Error & { cause?: unknown; leftovers?: unknown };
+  if (Array.isArray(commit.leftovers)) commit.leftovers = commit.leftovers.map((p) => pathRelativeTo(root, String(p)));
+  if (commit.cause instanceof Error) commit.cause.message = textRelativeTo(root, commit.cause.message);
+  else if (typeof commit.cause === 'string') commit.cause = textRelativeTo(root, commit.cause);
+  failure.message = textRelativeTo(root, failure.message);
+  return failure;
+}
+
+/** Step 5: the source's direct member records, by memberPath (forward slashes), for the clone's hosted records. */
+function hostedRecordsOf(family: HostedProjectRecord[], sourceId: string): CloneHostedRecords {
+  const members: Record<string, string> = {};
+  for (const member of family) {
+    if (member.parentProjectId === sourceId && member.memberPath !== undefined) members[member.memberPath.split('\\').join('/')] = member.id;
+  }
+  return { sourceId, members };
+}
+
+/** Step 9's request: the id, depth and language asked, with the hosted records; linkage dropped (no codeFindingCodes: hosted projects hold no code), never a dry run. */
+function coreCloneRequest(request: ProjectCloneRequest, hostedRecords: CloneHostedRecords): CloneRequest {
+  return {
+    id: request.id,
+    ...(request.depth !== undefined ? { depth: request.depth } : {}),
+    ...(request.language !== undefined ? { language: request.language } : {}),
+    hostedRecords,
+  };
+}
+
+/** Step 19: the redacted project.cloned event — the new id, the source, the depth and the language, the installed packs and the unresolved ones. */
+function clonedAuditEvent(request: ProjectCloneRequest, placedBy: PrincipalSubject | undefined, packImpacts: PackImpact[], unresolvedPacks: string[]): AuditEvent {
+  return buildAuditEvent(placedBy ?? SYSTEM_SUBJECT, 'project.cloned', 'info', 'project', {
+    target: request.id,
+    projectId: request.id,
+    metadata: JSON.stringify({
+      sourceProjectId: request.sourceProjectId,
+      depth: request.depth ?? 'implementations',
+      language: request.language ?? null,
+      packImpacts: packImpacts.map(auditedImpact),
+      ...(unresolvedPacks.length > 0 ? { unresolvedPacks } : {}),
+    }),
+  });
+}
+
 /**
  * Authenticate the caller and authorize by the RESOLVED, org-unit-aware mcp:write
  * scope covering the project (a grant on the project itself, a unit-scoped grant
@@ -1302,6 +1468,7 @@ export function getProjectConfig(
     overridingSubsystemIds: overriding,
   };
   if (classified.source) view.profileSource = classified.source;
+  if (config?.clonedFrom) view.clonedFrom = config.clonedFrom;
   return view;
 }
 
@@ -1366,6 +1533,8 @@ export function setProjectType(
     impact,
   };
   if (application.adoptedPackName) view.adoptedPackName = application.adoptedPackName;
+  // clonedFrom is never written by this call: the configuration as now written carries the one it had.
+  if (config?.clonedFrom) view.clonedFrom = config.clonedFrom;
   return view;
 }
 

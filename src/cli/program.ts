@@ -1312,7 +1312,7 @@ export function buildProgram(): Command {
   originCmd
     .command('diff')
     .description('How this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review. When the source folder is out of reach it says why and lists only what moved in the clone. A read: writes nothing, and exits 0 whatever moved')
-    .option('--source <path>', "the source project's root folder, read instead of the one the origin record names (the source was moved, or is checked out elsewhere)")
+    .option('--source <location>', "the source project's root folder, or a `hosted:<id>` location passed as written (read only through a hosted server, so the local diff reports it out of reach), read instead of the location the origin record names (the source was moved, or is checked out elsewhere)")
     .option('--fields', "add each moved spec's field changes from the source to the clone")
     .action(async (opts) => {
       await runOriginDiff(opts);

@@ -4445,16 +4445,16 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  // Local only: the origin diff reads the source folder from this machine's disk (the record's
-  // folder, or one the caller names), and a hosted source is clone phase 5. Not advertised on the
-  // hosted data plane, where a caller-named folder would read outside the bound project.
-  if (!options.hostedTools) {
+  // Served locally and on the hosted data plane as a read: inside a hosted request the diff reads
+  // no path (the record's or a caller-named one) and reaches a source only as `hosted:<id>`
+  // through the request's record lookup, so a caller can never point it at a server folder.
+  {
     reg<{ source?: string; fields?: boolean }>(server,
       'sdd_origin_diff',
       {
-        description: 'The bound clone\'s origin diff — how this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review; with fields, each moved spec\'s field changes from the source to the clone. When the source folder is out of reach the answer says why and lists only what moved in the clone. The structured content carries the report. A read: writes nothing. Refuses a project that is not a clone, or a clone without an origin record.',
+        description: 'The bound clone\'s origin diff — how this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review; with fields, each moved spec\'s field changes from the source to the clone. When the source is out of reach the answer says why and lists only what moved in the clone. Served locally and on the hosted data plane as a read (project:read over the bound clone); hosted, the source is reached only as `hosted:<id>`, through a record the caller may read, and no path is read. The structured content carries the report. A read: writes nothing. Refuses a project that is not a clone, or a clone without an origin record.',
         inputSchema: {
-          source: z.string().optional().describe('The source project\'s root folder, absolute or relative to the project root, read instead of the one the origin record names (the source was moved, or is checked out elsewhere)'),
+          source: z.string().optional().describe('The source\'s location read instead of the one the origin record names (the source was moved, renamed or is checked out elsewhere): a folder, absolute or relative to the project root, or `hosted:<id>`'),
           fields: z.boolean().optional().describe('Add the field view: each moved spec\'s field changes from the source to the clone'),
         },
         outputSchema: originDiffOutput,
@@ -4463,7 +4463,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         try {
           // mcp_portal.diffOrigin: dispatch to the origin diff workflow; a refusal is answered as an error.
           // mcp_orchestrator.diffOrigin step 1: the bound clone's origin diff through the core client adapter,
-          // the source override as given (core resolves it against the project root).
+          // the source location override passed as given (a folder the diff resolves against the project root, or hosted:<id>).
           const report = diffOrigin(source, fields);
           // Step 2: the report, as text and structured content.
           return structured(originDiffText(report), { ...report });

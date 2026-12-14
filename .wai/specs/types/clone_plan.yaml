@@ -34,9 +34,10 @@ fields:
     description: >-
       The project-relative roots of the source's contained project members (each with its own id and
       lock), nested ones included: the clone never copies them. Each directly declared one is
-      relocated in the configuration write to point at the source's member folder, so the clone
-      keeps the same producer. Contained parts are not listed: they are the project's own subsystems
-      and travel with the copy
+      relocated in the configuration write to point at the source's member folder, or at
+      `hosted:<its member record id>` for a hosted clone, so the clone keeps the same producer; a
+      nested one goes with its member. Contained parts are not listed: they are the project's own
+      subsystems and travel with the copy
     optional: false
   - name: copiedParts
     type: list<clone_part_copy>
@@ -102,4 +103,4 @@ methods: []
 componentClass: clone_plan_orchestrator
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:29.169Z'
-updatedAt: '2026-12-13T19:13:28.004Z'
+updatedAt: '2026-12-14T07:19:31.984Z'

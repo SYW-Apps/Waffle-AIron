@@ -7,6 +7,8 @@ import type { ProfileFamily } from '../core/extensions.js';
 import type { GitPublish } from '../git/types.js';
 import type { MigrationPlan, TransactionOutcome } from '../migrations/types.js';
 import type { DevCommands } from './dev-commands.js';
+import type { CloneDepth, ClonePlan } from '../core/clone-plan.js';
+import type { ClonedFrom } from '../models/clone-origin.js';
 
 // ---------------------------------------------------------------------------
 // Hosting value types (sdd_host)
@@ -236,6 +238,8 @@ export interface DevStatus {
   problems: DevStartProblem[];
   /** The wairon version this development server process runs (the one it started with); absent on a hosted instance. */
   version?: string;
+  /** Where the served project was cloned from (its project.yaml clonedFrom), so the dev page shows its Origin tab; absent when it is not a clone, and on a hosted instance. */
+  clonedFrom?: ClonedFrom;
 }
 
 /** dev_family_registration — what registering the local development project answered. */
@@ -710,6 +714,40 @@ export interface ProjectInitRequest {
    *  initializing projects. */
   ownerUnitId: string;
   profileSelection?: ProjectProfileSelection;
+}
+
+/** project_clone_request — a hosted clone request (sdd_host_clone_project): the
+ *  source record, the new project's id and required owner unit, and how deep and
+ *  in which language the clone is made. It names no filesystem path, and it is
+ *  the payload a pending project:clone approval carries. */
+export interface ProjectCloneRequest {
+  /** The hosted record cloned; the caller needs project:read over it. */
+  sourceProjectId: string;
+  /** The new project's id (the project-id grammar), unused on the instance. */
+  id: string;
+  /** The organization unit the new project is placed in; project:create over it decides. */
+  ownerUnitId: string;
+  /** How much of the design the clone keeps; omitted, implementations. */
+  depth?: CloneDepth;
+  /** The language the clone is realized in; omitted, the source's. */
+  language?: string;
+}
+
+/** hosted_clone_result — what an executed hosted clone created. It carries no
+ *  server path: the record's root and the clone report's destination, staging
+ *  and backup paths stay on the server, and the plan names only locations inside
+ *  the project and hosted ones. */
+export interface HostedCloneResult {
+  /** The new project's record id. */
+  projectId: string;
+  /** The record it was cloned from. */
+  sourceProjectId: string;
+  /** The plan the clone applied; its paths are relative to the project, never a server folder. */
+  plan: ClonePlan;
+  /** One per required pack the policy installed because the clone lacked it, in application order. */
+  packImpacts: PackImpact[];
+  /** The required packs the clone lacked that the instance could not resolve, so none was installed. */
+  unresolvedPacks: string[];
 }
 
 /** How the instance pack policy is enforced on a project. */
@@ -1406,6 +1444,10 @@ export interface ProjectConfigView {
    *  new governing profile (and the pack registered to contribute it, when one
    *  was) measured before the write. */
   impact?: PackImpact;
+  /** Where the project was cloned from (its project.yaml clonedFrom), so the
+   *  project page shows its Origin tab; absent for a project that is not a
+   *  clone. Read-only: no write sets it. */
+  clonedFrom?: ClonedFrom;
 }
 
 /** The pre-auth login-options projection the login screen renders from: which
@@ -1586,9 +1628,9 @@ export interface InstanceIdentity {
 export type ProjectActionStatus = 'completed' | 'pending-approval';
 
 /** The project lifecycle actions that run execute-primary. */
-export type ProjectAction = 'project:init' | 'project:lock';
+export type ProjectAction = 'project:init' | 'project:lock' | 'project:clone';
 
-/** The standardized result of a project lifecycle action (initialize/lock).
+/** The standardized result of a project lifecycle action (initialize/clone/lock).
  *  EXECUTE-PRIMARY: when the caller is authorized the action RUNS and status is
  *  'completed' with the natural result; when their effective permission is
  *  'approval' the action is not run and status is 'pending-approval' carrying
@@ -1606,6 +1648,9 @@ export interface ProjectActionOutcome {
   /** A project:init executed in this call only: the created record with the
    *  impacts of every pack and of the governing-profile step the init applied. */
   creation?: GovernedProjectCreation;
+  /** A project:clone executed in this call only: the new record, the plan
+   *  applied and the packs the policy installed. */
+  clone?: HostedCloneResult;
 }
 
 /** A verified short-lived capability to view one project's diagram in a browser —

@@ -812,7 +812,9 @@ methods:
     params:
       - name: source
         type: string
-        description: The source project's root folder to read instead of the one the origin record names
+        description: >-
+          The source's location to read instead of the one the origin record names: a folder, or
+          `hosted:<id>`
         optional: true
       - name: fields
         type: bool
@@ -823,4 +825,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:19:12.369Z'
+updatedAt: '2026-12-14T07:02:45.715Z'

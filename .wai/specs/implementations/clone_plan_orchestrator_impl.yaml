@@ -139,8 +139,11 @@ methods:
           Each member the configuration declares (project_config.declaredMembers) whose contained
           path resolves to one of those roots is relocated to the path from source.destination to
           source.root joined with that path, in forward slashes: the clone reaches the same producer
-          as a referenced member. A member nested in a left-out member goes with it and needs no
-          relocation of its own
+          as a referenced member. Under request.hostedRecords it is relocated to `hosted:<the record
+          id hostedRecords.members names for that path>` instead, so a hosted clone reaches the
+          member's own record and records no server path; a member with no record there is refused
+          at step 21. A member nested in a left-out member goes with it and needs no relocation of
+          its own
         type: local
       - stepNumber: 16
         description: >-
@@ -192,34 +195,41 @@ methods:
           folder, in forward slashes, so it still names the source's folder: `catalogue: catalogue`
           at the project root, a legacy pack `./packs/x`, a path external `./libs/foo`, and a
           location inside a left-out project member's .wai or inside a copied-in part's source .wai
-          (carried at `<alias>/.wai`, not at the same relative path). Stay as written, by design:
-          globalTemplatesDir, which is not resolved against the project root but returned as given
-          and resolved against the working directory (src/config/defaults.ts:61-71,
-          src/core/templates.ts:36-40); targets[].outputDir, the generated outputs, which belong
-          inside the clone's own folder and are regenerated there; and paths.specsDir, inside .wai
-          (step 8). Absolute paths, git and hosted sources and module names are left alone
+          (carried at `<alias>/.wai`, not at the same relative path). Under request.hostedRecords
+          none is rewritten: each location this rule would rewrite is refused at step 21, since a
+          hosted project reaches another root only by a `hosted:` location and a path into the
+          server's folders is never recorded. Stay as written, by design: globalTemplatesDir, which
+          is not resolved against the project root but returned as given and resolved against the
+          working directory (src/config/defaults.ts:61-71, src/core/templates.ts:36-40);
+          targets[].outputDir, the generated outputs, which belong inside the clone's own folder and
+          are regenerated there; and paths.specsDir, inside .wai (step 8). Absolute paths, git and
+          hosted sources and module names are left alone
         type: local
       - stepNumber: 20
         description: >-
           Can every rewritten location be expressed relative to the destination, as a folder other
-          than the destination itself?
+          than the destination itself, and, for a hosted clone, is there none to rewrite and a
+          record for every left-out member?
         type: branch
         condition: >-
           a location to relocate sits where no relative path from source.destination reaches it
           (another drive or root), so the rewrite would come out absolute; or it resolves to
           source.destination itself, so the rewrite would come out empty and the clone would name
-          itself
+          itself; or request.hostedRecords is given and a location would be rewritten as a path, or
+          a directly declared left-out project member (step 15; a nested one goes with its member)
+          has no record in hostedRecords.members
         onTrueStep: 21
         onFalseStep: 22
       - stepNumber: 21
         description: >-
           Refuse, naming each such location and its field: an absolute member or external source is
-          a problem in the clone, and a member, external or catalogue that would point at the clone
-          itself is no location at all, so none is written
+          a problem in the clone, a member, external or catalogue that would point at the clone
+          itself is no location at all, and a hosted clone records no path, so none is written
         type: throw
         error: >-
           relocation-not-relative: a location cannot be expressed relative to the destination, or
-          names the destination itself
+          names the destination itself; relocation-hosted: a hosted clone would record a path, or a
+          left-out member has no hosted record
       - stepNumber: 22
         description: >-
           Assemble the configuration write: the clone's id, clonedFrom { project: source.projectId,
@@ -238,4 +248,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-13T19:13:25.291Z'
+updatedAt: '2026-12-14T07:19:33.601Z'

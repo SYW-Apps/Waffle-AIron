@@ -1,11 +1,11 @@
 id: iproject_policy_orchestrator
 name: Project Policy Orchestrator Interface
 description: >-
-  Contract for profile-aware hosted project initialization and pack/profile policy enforcement.
-  Credential-bearing methods authenticate the caller and resolve their permissions through the
-  authorization seam; two pre-authorized entries (executeApprovedInit, evaluateInitRequest) serve
-  the project-lifecycle chain and are never exposed on a portal. Identity-provider (SSO)
-  configuration is deferred to Phase 5.
+  Contract for profile-aware hosted project initialization and cloning and pack/profile policy
+  enforcement. Credential-bearing methods authenticate the caller and resolve their permissions
+  through the authorization seam; four pre-authorized entries (executeApprovedInit,
+  evaluateInitRequest, executeApprovedClone, evaluateCloneRequest) serve the project-lifecycle chain
+  and are never exposed on a portal. Identity-provider (SSO) configuration is deferred to Phase 5.
 component: project_policy_orchestrator
 methods:
   - name: initializeProjectWithProfile
@@ -277,6 +277,55 @@ methods:
       - name: event
         type: AuditEvent
         description: The redacted event to append
+  - name: executeApprovedClone
+    description: >-
+      Pre-authorized entry for the project-lifecycle chain: performs NO authentication. Its caller
+      has enforced the authority: on the direct path project_lifecycle_orchestrator checked the
+      caller's project:read over the source and project:create over the unit; on the approval path
+      an instance admin approved the project:clone request (which carries no projectId), the
+      requester's read having been checked when it was filed. Never exposed on any portal. Evaluates
+      the source's packs against the active pack policy (under an enforcing policy, throws on a
+      blocked pack), reserves the new record with an empty root placed in the owner unit
+      (admin_orchestrator.executeApprovedAllocate), and clones the source into it under a binding
+      whose hosted record lookup answers no record, with the hosted records: the origin record names
+      `hosted:<source id>`, a directly declared contained project member the clone leaves out is
+      declared `hosted:<its member record id>` (one nested in it goes with it), and any location the
+      clone would rewrite as a path refuses it, as does a part the source reaches by a `../` or git
+      location, so no server path is recorded or read. When the clone fails it releases the record
+      (its placement, its record and its folder) and raises the clone's failure. Then installs each
+      of the policy's requiredGlobalPacks the clone does not already register, each measured before
+      its write; the defaultProjectPacks and the profile selection of a new project are not applied,
+      the clone's packs and type being the source's. The clone carries no lock. Audits
+      'project.cloned', naming the source, the depth and the language. Shared by the direct path and
+      approval execution.
+    signature: >-
+      executeApprovedClone(request: project_clone_request, placedBy?: PrincipalSubject):
+      hosted_clone_result
+    returns: hosted_clone_result
+    params:
+      - name: request
+        type: project_clone_request
+      - name: placedBy
+        type: PrincipalSubject
+        description: Who asked, recorded on the placement and the audit; none for an approval executed later
+        optional: true
+    effect: write
+  - name: evaluateCloneRequest
+    description: >-
+      Pre-creation policy evaluation of a clone, with no side effects and no authentication (the
+      caller authenticated upstream and checked project:read over the source): read the active pack
+      policy (or the documented permissive default when unset) and evaluate the source's packs
+      against it — each pack the policy blocks is a violation; a required pack the source lacks is
+      not one, since the clone installs it. Used by the project lifecycle orchestrator to refuse a
+      non-compliant clone before running it or filing an approval request, as an init is refused;
+      executeApprovedClone evaluates again when the clone runs, since the policy may change while a
+      request waits.
+    signature: 'evaluateCloneRequest(request: project_clone_request): PolicyEvaluationResult'
+    returns: PolicyEvaluationResult
+    params:
+      - name: request
+        type: project_clone_request
+    effect: read
 status: complete
 createdAt: '2026-07-08T21:59:46.667Z'
-updatedAt: '2026-10-04T10:19:21.512Z'
+updatedAt: '2026-12-14T07:35:53.148Z'

@@ -284,6 +284,46 @@ methods:
       - name: replaceExisting
         type: bool
         optional: true
+  - name: executeApprovedAllocate
+    description: >-
+      Pre-authorized entry for the clone workflow: creates the project record with an empty isolated
+      root and places it in the REQUIRED owner unit, WITHOUT bootstrapping a spec tree, so the
+      caller fills the root (a hosted clone copies a design into it). Like executeApprovedCreate it
+      performs no authentication (the caller enforced permission-based authorization) and is never
+      exposed on any portal. The record reserves its id from the start; the caller removes it when
+      filling the root fails.
+    signature: >-
+      executeApprovedAllocate(id: string, unitId: string, placedBy?: PrincipalSubject):
+      HostedProjectRecord
+    returns: HostedProjectRecord
+    params:
+      - name: id
+        type: string
+      - name: unitId
+        type: string
+        description: >-
+          REQUIRED owner organization unit the new project is placed in (from
+          ProjectCloneRequest.ownerUnitId).
+      - name: placedBy
+        type: PrincipalSubject
+        description: Who placed it, recorded on the placement
+        optional: true
+    effect: write
+  - name: executeApprovedRelease
+    description: >-
+      Pre-authorized undo of executeApprovedAllocate, for a clone that failed to fill the reserved
+      root: removes the record's owner placement and deregisters the record with its folder, so a
+      project later registered under the same id inherits nothing. Performs no authentication; never
+      exposed on any portal. Best effort and never raises, so it can run inside a failure handler
+      without replacing that failure: each part is tried whatever happened to the other, and the
+      answer names each part that could not be removed (empty when both were).
+    signature: 'executeApprovedRelease(id: string): list<string>'
+    returns: list<string>
+    params:
+      - name: id
+        type: string
+        description: The record executeApprovedAllocate reserved
+    effect: write
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-12T14:13:10.276Z'
+updatedAt: '2026-12-14T07:28:48.471Z'

@@ -261,6 +261,9 @@ rules:
       # The pack manifest schemas and the pack entry-file lookup the extension
       # orchestrator, the pack source and the pack store share.
       - src/core/packs-shared.ts
+      - web/src/views/OriginPanel.tsx
+      - web/src/views/originLogic.ts
+      - src/server/project-relative.ts
     # The conformance debt register: the code-vs-spec findings this tree carries
     # as DECLARED debt, grouped by the reason that explains them. `unclaimed`'s
     # one-way shape, for findings about code a spec does name.

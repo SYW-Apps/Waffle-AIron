@@ -560,6 +560,39 @@ methods:
         description: Answer the settings now in force
         type: return
         outcome: the settings
+  - name: origin
+    narrative:
+      - stepNumber: 1
+        description: Refuse outside the local development server
+        type: branch
+        condition: the server is not the local development server
+        onTrueStep: 2
+        onFalseStep: 3
+      - stepNumber: 2
+        description: 'Refuse: the origin tab is a local development server''s'
+        type: throw
+        error: not the local development server
+      - stepNumber: 3
+        description: Authenticate the session
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateSession
+      - stepNumber: 4
+        description: Resolve the served project's root
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 5
+        description: >-
+          Bind that root outside any hosted binding (no hosted record lookup), and read the origin
+          diff there, with the field view when asked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 6
+        description: Answer the report
+        type: return
+        outcome: the origin report
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -573,4 +606,4 @@ lint:
           :153 and :452, and tested at :143, :311, :429, :484 to refuse a second command.
 status: complete
 createdAt: '2026-11-07T02:41:56.569Z'
-updatedAt: '2026-12-11T12:03:25.877Z'
+updatedAt: '2026-12-14T07:05:27.144Z'

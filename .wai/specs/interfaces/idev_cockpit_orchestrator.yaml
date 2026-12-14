@@ -187,6 +187,23 @@ methods:
         description: Drop the level's override first
         optional: true
     effect: write
+  - name: origin
+    description: >-
+      The served project's origin diff for the dev page's Origin tab, read at the served project's
+      root outside any hosted binding, so the location its origin record names is read as the CLI
+      reads it (a path; a `hosted:` location is reported out of reach). Refused outside the local
+      development server; the diff's own refusals (not a clone, no origin record) are raised.
+    signature: 'origin(sessionId: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: sessionId
+        type: string
+        description: The dev session
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-11-07T02:41:40.170Z'
-updatedAt: '2026-12-11T17:46:08.145Z'
+updatedAt: '2026-12-14T07:05:24.362Z'

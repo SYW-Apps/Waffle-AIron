@@ -123,7 +123,9 @@ methods:
           - value: sdd_lock
             step: 7
           - value: sdd_review
-            step: 44
+            step: 47
+          - value: sdd_host_clone_project
+            step: 43
         defaultStep: 5
       - stepNumber: 5
         description: >-
@@ -135,7 +137,7 @@ methods:
       - stepNumber: 6
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 7
         description: >-
           Lock the BOUND record - a member's own record when a member is bound, so its review page,
@@ -153,7 +155,7 @@ methods:
       - stepNumber: 8
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 9
         description: Get the approval-request status, passing the credential and request id
         type: call
@@ -162,19 +164,19 @@ methods:
       - stepNumber: 10
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 11
         description: >-
-          Long-poll for a decision on the caller's approval request (a project:init request - a lock
-          is no request), passing the credential, request id, and timeout: sdd_host_await_approval
-          names its request
+          Long-poll for a decision on the caller's approval request (a project:init or project:clone
+          request - a lock is no request), passing the credential, request id, and timeout:
+          sdd_host_await_approval names its request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: awaitApproval
       - stepNumber: 12
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 13
         label: await_review
         description: >-
@@ -189,7 +191,7 @@ methods:
       - stepNumber: 14
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 15
         description: Dispatch the reachable-projects discovery with currentProjectId = the bound project
         type: call
@@ -198,7 +200,7 @@ methods:
       - stepNumber: 16
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 17
         description: >-
           Dispatch the reachable-target interface discovery (currentProjectId = bound project,
@@ -209,7 +211,7 @@ methods:
       - stepNumber: 18
         description: Continue to shape the response (reachable-interfaces path)
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 19
         description: >-
           Dispatch the visibility-resolved discovery catalog (currentProjectId = the BOUND project;
@@ -220,7 +222,7 @@ methods:
       - stepNumber: 20
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 21
         description: >-
           Dispatch the contract-grade surface fetch (currentProjectId = the BOUND project;
@@ -231,7 +233,7 @@ methods:
       - stepNumber: 22
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 23
         description: >-
           Dispatch the per-project pack listing (project = the BOUND project) — project:read gated
@@ -242,7 +244,7 @@ methods:
       - stepNumber: 24
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 25
         description: >-
           Dispatch the per-project declarative pack install (project = the BOUND project,
@@ -253,7 +255,7 @@ methods:
       - stepNumber: 26
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 27
         description: >-
           Dispatch the pack/profile compliance evaluation (projectId = the BOUND project) —
@@ -264,7 +266,7 @@ methods:
       - stepNumber: 28
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 29
         description: >-
           Dispatch the pack/profile policy reconciliation (projectId = the BOUND project) —
@@ -275,7 +277,7 @@ methods:
       - stepNumber: 30
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 31
         description: >-
           Dispatch the producer projection run (project = the BOUND project, target from arguments)
@@ -286,7 +288,7 @@ methods:
       - stepNumber: 32
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 33
         description: >-
           Dispatch the deliberate .wai/-scoped commit+push (project = the BOUND project — the data
@@ -298,7 +300,7 @@ methods:
       - stepNumber: 34
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 35
         description: >-
           Export the BOUND record's tree as a .waitree archive — a member's own tree when a member
@@ -310,7 +312,7 @@ methods:
       - stepNumber: 36
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 37
         description: >-
           Import a base64-decoded .waitree archive into the BOUND record's tree — project:admin
@@ -327,7 +329,7 @@ methods:
       - stepNumber: 38
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 39
         label: pack_impact
         description: >-
@@ -341,7 +343,7 @@ methods:
       - stepNumber: 40
         description: Continue to shape the response
         type: jump
-        toStep: 42
+        toStep: 45
       - stepNumber: 41
         label: withdraw_request
         description: >-
@@ -352,14 +354,31 @@ methods:
         targetComponent: project_lifecycle_orchestrator
         targetMethod: withdrawRequest
       - stepNumber: 42
+        description: Continue to shape the response
+        type: jump
+        toStep: 45
+      - stepNumber: 43
+        label: host_clone
+        description: >-
+          Execute-or-request a clone of the hosted project the arguments name (sourceProjectId, id,
+          ownerUnitId, depth, language), passing the credential; the bound record plays no part.
+          Returns a ProjectActionOutcome
+        type: call
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: cloneProject
+      - stepNumber: 44
+        description: Continue to shape the response
+        type: jump
+        toStep: 45
+      - stepNumber: 45
         label: shape
         description: Shape the project-lifecycle or landscape result into the JSON-RPC tool response envelope
         type: local
-      - stepNumber: 43
+      - stepNumber: 46
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
-      - stepNumber: 44
+      - stepNumber: 47
         label: review_record
         description: >-
           Record the agent reviewer's verdict on the BOUND record's design as it stands: the
@@ -373,13 +392,13 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
-      - stepNumber: 45
+      - stepNumber: 48
         description: >-
           Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
           the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
           response envelope, as the common tail does
         type: local
-      - stepNumber: 46
+      - stepNumber: 49
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
@@ -567,8 +586,11 @@ methods:
           Classify the called tool: a read when its name starts with sdd_get_ or sdd_validate_
           (sdd_get_externals_status and sdd_get_network_flows among them), or when it is one of the
           explicitly listed read tools — the topology reads listAgents, getAgent, listDomains,
-          validateTopology and getProjectConfig, and sdd_explain_flow — requiring project:read; ANY
-          other tool — the explicit write prefixes
+          validateTopology and getProjectConfig, sdd_explain_flow, sdd_list_consumers,
+          sdd_search_specs, sdd_find_references, sdd_surface_diff, sdd_use_practices and
+          sdd_origin_diff (whose source is reached only through the request's hosted record lookup,
+          which gates that record's own project:read) — requiring project:read; ANY other tool — the
+          explicit write prefixes
           (sdd_add_/sdd_update_/sdd_delete_/sdd_write_/sdd_define_/sdd_set_/sdd_initialize_/sdd_externalize_/sdd_internalize_/sdd_move_/sdd_rename_/sdd_pin_/sdd_attach_/sdd_detach_/sdd_adopt_/sdd_promote_/sdd_demote_),
           AND any unrecognized or newly added name — is treated as a write requiring project:write
           (fail closed: an unknown tool never falls through to read-level gating, and a tool added
@@ -742,7 +764,7 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         dispatchProjectLifecycleTool lists its steps because it IS the hosted data plane's tool
-        table: one guard, one switch over 21 tool names, and one flat arm per tool — a call to the
+        table: one guard, one switch over 22 tool names, and one flat arm per tool — a call to the
         orchestrator that owns it, then the jump back to the one envelope-shaping step (sdd_review
         alone shapes its own envelope, and sdd_lock shares sdd_host_lock_project's arm). The count
         is the length of a closed list of tool names, not the size of a job: splitting it by owning
@@ -753,11 +775,11 @@ lint:
         rule_registry.registerBuiltinRules.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 46 steps; guard branch at step 2, switch at step 4
-          with 21 case values and defaultStep 5 (initializeProject)
+          dispatchProjectLifecycleTool narrative: 49 steps; guard branch at step 2, switch at step 4
+          with 22 case values and defaultStep 5 (initializeProject)
         - >-
-          20 call steps, 18 jumps back to the shaping local at step 42; sdd_review's arm (steps
-          44-46) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
+          21 call steps, 20 jumps back to the shaping local at step 45; sdd_review's arm (steps
+          47-49) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
           7
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: handle
@@ -788,9 +810,9 @@ lint:
         allow.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 46 steps; one guard branch (step 2), one switch
-          (step 4) with 21 case values, 20 call steps, 18 jump steps back to the one
-          envelope-shaping local (step 42); only 1 branch besides the switch
+          dispatchProjectLifecycleTool narrative: 49 steps; one guard branch (step 2), one switch
+          (step 4) with 22 case values, 21 call steps, 20 jump steps back to the one
+          envelope-shaping local (step 45); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-12T14:06:27.435Z'
+updatedAt: '2026-12-14T07:14:42.354Z'

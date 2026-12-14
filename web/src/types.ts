@@ -507,6 +507,8 @@ export interface DevStatus {
   problems: DevStartProblem[];
   /** The wairon version the dev server process runs (the one it started with). */
   version?: string;
+  /** Present when the served project is a clone: where it came from (the Origin tab shows then). */
+  clonedFrom?: ClonedFrom;
 }
 
 // ── Dev cockpit (`wairon dev`): approval, review and page-run commands ───────
@@ -636,4 +638,59 @@ export interface DevCommandResult {
   command: string;
   ok: boolean;
   output: string[];
+}
+
+// ── Project clone: origin ────────────────────────────────────────────────────
+
+/** Where a clone came from. */
+export interface ClonedFrom {
+  project: string;
+  stateId: string;
+  at: string;
+}
+
+/** One spec the clone's depth left out. */
+export interface DroppedSpec {
+  key: string;
+  kind: string;
+  id: string;
+}
+
+/** How a clone and its source have moved apart since the clone. */
+export interface OriginDiff {
+  divergedHere: string[];
+  movedAtSource: string[];
+  removedAtSource: string[];
+  both: string[];
+  addedHere: string[];
+  removedHere: string[];
+  addedAtSource: string[];
+  droppedByDepth: DroppedSpec[];
+  unchanged: number;
+}
+
+/** What `sdd_origin_diff` (hosted) and GET /web/dev/origin (dev) answer. */
+export interface OriginReport {
+  clonedFrom: ClonedFrom;
+  source: string;
+  sourceUnreached?: string;
+  sourceProject?: string;
+  diff: OriginDiff;
+  toReview: Record<string, string[]>;
+  fields?: Record<string, SpecChange[]>;
+}
+
+/** The answer of `sdd_host_clone_project`. */
+export interface CloneOutcome {
+  status: 'completed' | 'pending-approval';
+  action: string;
+  summary: string;
+  approval?: unknown;
+  clone?: {
+    projectId: string;
+    sourceProjectId: string;
+    plan?: { implementationsToReview?: Record<string, string[]> } & Record<string, unknown>;
+    packImpacts?: unknown[];
+    unresolvedPacks?: string[];
+  };
 }

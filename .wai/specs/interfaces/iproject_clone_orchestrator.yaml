@@ -13,11 +13,14 @@ methods:
       parts included), stage it inside the destination without its lock, leave the contained project
       members (and every root beneath one) out of what is committed, copy each non-contained part
       into the staged copy at `<alias>/`, apply the plan to the staged copy, write the clone's
-      origin record (.wai/origin.json: the source's location relative to the destination, every
-      copied spec's design digest as copied and as the clone wrote it, both read from the staged
-      copy, and the implementations to review) into the staged copy, and commit it. The clone
-      carries no lock and no review records, and never the source's own origin record. Before the
-      commit the only things written are the staging directory inside the destination and the
+      origin record (.wai/origin.json: the source's location — relative to the destination, or
+      `hosted:<sourceId>` when the request carries hosted records — every copied spec's design
+      digest as copied and as the clone wrote it, both read from the staged copy, and the
+      implementations to review) into the staged copy, and commit it. A request carrying hosted
+      records (a hosted clone) records no path: a left-out contained project member is declared by
+      its hosted record, and a location a local clone would rewrite as a path refuses the clone. The
+      clone carries no lock and no review records, and never the source's own origin record. Before
+      the commit the only things written are the staging directory inside the destination and the
       destination folder itself when it did not exist (its parent must exist: the clone never
       creates any other folder). Any failure the process sees, the commit included, leaves the
       destination as it was: the commit is all or nothing within the process and undoes its own
@@ -34,9 +37,11 @@ methods:
       the grammar, or the source's own), a blank language or a language change asked with
       keepLinkage, a part the clone cannot copy (a git part not fetched locally, an absent sibling
       folder, a folder holding no .wai, a specs folder outside its .wai) or whose `<alias>` path is
-      taken, and a location that cannot be expressed relative to the destination. Answers the plan
-      applied, the roots carried, the roots whose lock was left out and the backup path when the
-      import set an unauthored tree aside; the caller validates the destination for the findings.
+      taken, a location that cannot be expressed relative to the destination, and, for a hosted
+      clone, a location it would rewrite as a path or a directly declared left-out member with no
+      hosted record. Answers the plan applied, the roots carried, the roots whose lock was left out
+      and the backup path when the import set an unauthored tree aside; the caller validates the
+      destination for the findings.
     signature: 'copyInto(destination: string, request: clone_request): clone_report'
     returns: clone_report
     params:
@@ -95,4 +100,4 @@ methods:
         description: The plan prepared from the source
 status: complete
 createdAt: '2026-12-12T01:14:45.083Z'
-updatedAt: '2026-12-13T22:41:03.014Z'
+updatedAt: '2026-12-14T07:19:01.235Z'

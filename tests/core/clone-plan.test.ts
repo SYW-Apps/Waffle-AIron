@@ -249,3 +249,63 @@ describe('derive — the language', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Clone phase 5: a hosted clone (request.hostedRecords) records no server path.
+// A directly declared left-out project member is declared by its hosted record,
+// refused without one (a nested member goes with its member and needs none),
+// and every location a local clone would rewrite as a path is refused
+// (relocation-hosted), naming it only as written.
+// ---------------------------------------------------------------------------
+
+describe('derive — hosted records', () => {
+  const hosted = (members: Record<string, string> = { 'members/inner': 'inner-rec' }) => ({ hostedRecords: { sourceId: 'src-rec', members } });
+  const memberOnly = config({ members: { inner: 'members/inner' } });
+  const inspection: ChainedRootsInspection = { roots: ['members/inner', 'members/inner/deep'], skipped: [], parts: [] };
+
+  it('relocates a left-out member to hosted:<its record id>, never a path', () => {
+    const p = plan(hosted(), { cfg: memberOnly, inspection });
+    expect(p.config.members).toEqual([{ alias: 'inner', from: 'members/inner', to: 'hosted:inner-rec' }]);
+    expect(p.leftOutRoots).toEqual(['members/inner', 'members/inner/deep']);
+    // The same source without hosted records points at the source's folder.
+    expect(plan({}, { cfg: memberOnly, inspection }).config.members).toEqual([{ alias: 'inner', from: 'members/inner', to: '../src/members/inner' }]);
+  });
+
+  it('needs no record for a member nested in a left-out member: it goes with its member', () => {
+    expect(() => plan(hosted({ 'members/inner': 'inner-rec' }), { cfg: memberOnly, inspection })).not.toThrow();
+  });
+
+  it('refuses a directly declared left-out member with no hosted record', () => {
+    expect(() => plan(hosted({}), { cfg: memberOnly, inspection })).toThrow(/relocation-hosted — members "inner" \(members\/inner\) has no hosted record/);
+  });
+
+  it('refuses every location a local clone would rewrite as a path, naming it as written and no server folder', () => {
+    const cases: [ProjectConfig, RegExp][] = [
+      [config({ externals: { lib: { source: '../libs/lib' } } }), /externals "lib" \(\.\.\/libs\/lib\) would be recorded as a path/],
+      [config({ catalogue: 'catalogue' }), /catalogue "catalogue" \(catalogue\) would be recorded as a path/],
+      [config({ extensions: { packs: ['./packs/x.yaml'] } }), /extensions\.packs "\.\/packs\/x\.yaml"/],
+      // A sibling path member a local clone keeps as written (it reads the same from either) still records a server path.
+      [config({ members: { sib: '../sib-project' } }), /members "sib" \(\.\.\/sib-project\) would be recorded as a path/],
+    ];
+    for (const [cfg, expected] of cases) {
+      let message = '';
+      try { plan(hosted({}), { cfg }); } catch (e) { message = (e as Error).message; }
+      expect(message).toMatch(/relocation-hosted/);
+      expect(message).toMatch(expected);
+      expect(message).not.toContain(ROOT);
+      expect(message).not.toContain(DEST);
+    }
+  });
+
+  it('keeps a location inside a carried .wai as written: nothing to rewrite, nothing refused', () => {
+    const p = plan(hosted({}), { cfg: config({ externals: { inwai: { source: './.wai/vendored/lib' } }, catalogue: '.wai/catalogue' }) });
+    expect(p.config.externals).toEqual([]);
+    expect(p.config.catalogue).toBeNull();
+  });
+
+  it('leaves a hosted member and an absolute or module location alone', () => {
+    const p = plan(hosted({}), { cfg: config({ members: { peer: 'hosted:peer-rec' }, extensions: { packs: ['some-module'] } }) });
+    expect(p.config.members).toEqual([]);
+    expect(p.config.packPaths).toEqual([]);
+  });
+});

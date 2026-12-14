@@ -94,13 +94,15 @@ methods:
   - name: decideRequest
     description: >-
       Authenticate the caller and resolve their approval:decide permission over the decided
-      request's project (must be yes); reject self-approval (decidedBy MUST differ from requestedBy
-      - a yes-permission caller executes directly and never enters the approval path, so this guard
-      cannot deadlock); record the approve/deny decision, which is refused for a request no longer
-      pending (a withdrawn one included); then AUTO-EXECUTE an approved request immediately through
-      the pre-authorized entrypoint of its kind (project:init -> executeApprovedInit) and mark it
-      completed. Audit at security level. Any failure at execution leaves the approval approved, not
-      completed (retryable via executeApprovedRequest).
+      request's project (must be yes; a project:init or project:clone request carries no projectId,
+      so only an instance admin decides it); reject self-approval (decidedBy MUST differ from
+      requestedBy - a yes-permission caller executes directly and never enters the approval path, so
+      this guard cannot deadlock); record the approve/deny decision, which is refused for a request
+      no longer pending (a withdrawn one included); then AUTO-EXECUTE an approved request
+      immediately through the pre-authorized entrypoint of its kind (project:init ->
+      executeApprovedInit, project:clone -> executeApprovedClone) and mark it completed. Audit at
+      security level. Any failure at execution leaves the approval approved, not completed
+      (retryable via executeApprovedRequest).
     signature: 'decideRequest(credential: string, decision: ApprovalDecision): ApprovalRequest'
     returns: ApprovalRequest
     params:
@@ -116,9 +118,10 @@ methods:
       require the request to be approved and unexpired, then dispatch by kind: project:init to the
       policy orchestrator's pre-authorized executeApprovedInit (which enforces pack policy,
       provisions the project via the admin plane, applies required/default packs, and records the
-      profile selection); mark the approval completed, and audit the execution at security level.
-      Rejects pending, denied, expired, completed, cancelled, or unauthorized requests, and any
-      other kind (a lock is no request: it is an action).
+      profile selection), project:clone to its pre-authorized executeApprovedClone; mark the
+      approval completed, and audit the execution at security level. Rejects pending, denied,
+      expired, completed, cancelled, or unauthorized requests, and any other kind (a lock is no
+      request: it is an action).
     signature: 'executeApprovedRequest(credential: string, requestId: string): string'
     returns: string
     params:
@@ -266,6 +269,31 @@ methods:
         description: How long to wait for the design to become ready; none reads once
         optional: true
     effect: read
+  - name: cloneProject
+    description: >-
+      sdd_host_clone_project: make a new hosted project from a hosted project's design,
+      execute-primary like initializeProject. The caller is authenticated; the request is validated
+      (id grammar, owner unit named) and an id already in use is refused; the caller needs
+      project:read over the source, and an unknown and an unreadable source get the same refusal, so
+      it never says whether a record exists. The source's packs are then evaluated against the
+      active pack policy (project_policy_orchestrator.evaluateCloneRequest): under an enforcing
+      policy (block) a non-compliant clone is refused before it runs or files a request; warn-mode
+      findings go into a pending request's summary, so its decider sees them, as an init request
+      carries its own. project:create over the owner unit decides: yes clones now
+      (project_policy_orchestrator.executeApprovedClone) and completes with the clone result, which
+      names any required pack the instance could not resolve; no raises Forbidden; approval files a
+      pending project:clone request carrying the request and, like an init's, no projectId, so only
+      an instance admin decides it: that admin's approval is the authority the later execution runs
+      on, the requester's read over the source having been checked when the request was filed.
+      Audited like an init.
+    signature: 'cloneProject(credential: string, request: project_clone_request): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: request
+        type: project_clone_request
+    effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-11T20:25:06.205Z'
+updatedAt: '2026-12-14T07:39:45.627Z'

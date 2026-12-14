@@ -387,8 +387,29 @@ methods:
       stands, under the settings the caller passes (a hosted instance's).
     signatureFrom: approval_portal.recordAgentReview
     effect: write
+  - name: cloneProject
+    description: >-
+      Clone the bound project's design into a new project at a destination folder. Forwarded to the
+      core portal. The hosted caller binds the source record's root, names the new record's folder
+      as the destination and passes the hosted records (the source's record id and its member
+      records), so the clone records hosted locations and no server path.
+    signatureFrom: spec_maintenance_portal.cloneProject
+  - name: diffOrigin
+    description: The bound clone's origin diff. Forwarded to the core portal.
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: The source's location read instead of the one the origin record names
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    effect: read
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-12T02:32:45.784Z'
+updatedAt: '2026-12-14T07:14:13.951Z'

@@ -74,6 +74,12 @@ export {
   // about the tree as it stands.
   approvalRecord,
   approvalVerdict,
+  // A hosted clone (spec_maintenance_portal cloneProject): the bound source copied into a new
+  // record's folder with the hosted records, so it records no server path.
+  cloneProject,
+  // The bound clone's origin diff (approval_portal diffOrigin): the hosted sdd_origin_diff and the
+  // dev page's Origin tab.
+  diffOrigin,
 } from '../../core/index.js';
 
 /** ihost_core_adapter.familyMembers — the bound project's declared members; no validation runs. */
