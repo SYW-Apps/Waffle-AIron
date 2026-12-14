@@ -2,14 +2,14 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "05dcde1c5c41390d9c7366bea351fd53c75e0c6008d8e3c35be8a8623f0c3157"
+    "digest": "547f604abeb05aa79cbc30c11921b53d3ff019d299b99dbe73e4ff385254064a"
   },
-  "lockedAt": "2026-12-14T19:53:10.746Z",
+  "lockedAt": "2026-12-14T21:09:47.450Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
-  "validatorVersion": "7.0.0-dev.61",
+  "validatorVersion": "7.0.0-dev.63",
   "validationResult": {
     "valid": true,
     "errors": 0,
@@ -513,7 +513,7 @@
     ".wai/specs/implementations/host_producer_adapter_impl.yaml": "81032b443baee66e92bc745a1a95ec0f21bf1613c9f3c7552ee33cfb6a5f5f5c",
     ".wai/specs/implementations/host_request_orchestrator_impl.yaml": "3041bccb7a72609aa24ff74e141c4ce2735da74a6bec6c1e13c3d4961303031a",
     ".wai/specs/implementations/host_sdk_adapter_impl.yaml": "18b24d84942f64f34428b98e01f20038e0a1f372e8e9ef9837c32392bf329cb9",
-    ".wai/specs/implementations/host_server_impl.yaml": "837642e5f8b0d652454639f1f056b6be01be77911370117749ddfe570ba74492",
+    ".wai/specs/implementations/host_server_impl.yaml": "c5e185aa56a2cdb64b3a577212cfff8b9116d70827550e469df94920bbe4ea03",
     ".wai/specs/implementations/host_surfaces_adapter_impl.yaml": "efbc60a14b52ee8684507263e42518e001fb820fa665186baed7d1ba9f3917c8",
     ".wai/specs/implementations/host_upgrade_adapter_impl.yaml": "f55f88ad71315386566ef0916e83f896e1e4cdb6ce87d05978666b75e1756f5c",
     ".wai/specs/implementations/host_validator_adapter_impl.yaml": "52522a01643cab50d43e78deac7a06500a78f177f9bd5104b82bbdc680c55350",
@@ -1993,18 +1993,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "cda8bd816c152bc6a6b8bc01f95d794fd600b8a70b21f396175c9b0eb5d9ba0f",
+    "design": "e3fa795995b24855feb0f140f2c7c54bcc620fd421f485c8c3d61673d57aa672",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
-      "validatorVersion": "7.0.0-dev.61",
+      "validatorVersion": "7.0.0-dev.63",
       "doctrineDigest": "4a5c26763fff9fc911baa2ab6bd1e5021b1b9a08cc106940e1370583109984d7",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 22,
-    "notices": 126
+    "warnings": 0,
+    "notices": 116
   }
 }
