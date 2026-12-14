@@ -1097,8 +1097,10 @@ methods:
       - stepNumber: 14
         description: >-
           Resolve the required packs the evaluation found the source lacking (its missingPackNames)
-          to their declarative content via the pack store; the defaultProjectPacks are a new
-          project's defaults and are not applied to a clone
+          to their declarative content via the pack store, yielding the resolved packs and any names
+          the instance cannot resolve, which are kept for the result and the audit, never silently
+          skipped; the defaultProjectPacks are a new project's defaults and are not applied to a
+          clone
         type: call
         targetComponent: pack_store
         targetMethod: executeApprovedResolveGlobalPacks
@@ -1126,14 +1128,15 @@ methods:
       - stepNumber: 19
         description: >-
           Append the redacted project.cloned audit event best-effort: the new id, the source id, the
-          depth and the language, and each installed pack's compact impact
+          depth and the language, each installed pack's compact impact and the required packs the
+          instance could not resolve
         type: call
         targetComponent: project_policy_orchestrator
         targetMethod: appendAuditBestEffort
       - stepNumber: 20
         description: >-
-          Return the HostedCloneResult: the new record's id, the source id, the clone plan applied
-          and the installed packs' impacts; no server path
+          Return the HostedCloneResult: the new record's id, the source id, the clone plan applied,
+          the installed packs' impacts and the unresolved required packs; no server path
         type: return
         outcome: HostedCloneResult
   - name: evaluateCloneRequest
@@ -1186,4 +1189,4 @@ methods:
         outcome: policy evaluation result
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:35:58.595Z'
+updatedAt: '2026-12-14T07:39:34.905Z'

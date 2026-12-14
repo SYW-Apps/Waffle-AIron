@@ -30,7 +30,14 @@ fields:
       One per required pack the policy installed because the clone lacked it, in application order;
       empty when it lacked none
     optional: false
+  - name: unresolvedPacks
+    type: list<string>
+    description: >-
+      The required packs the clone lacked that the instance could not resolve, so none was
+      installed; never silently skipped: the project.cloned audit names them too. Empty when every
+      one resolved
+    optional: false
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-14T07:02:25.829Z'
-updatedAt: '2026-12-14T07:14:34.644Z'
+updatedAt: '2026-12-14T07:39:32.353Z'

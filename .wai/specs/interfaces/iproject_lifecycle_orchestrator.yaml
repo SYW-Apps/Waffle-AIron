@@ -277,14 +277,15 @@ methods:
       project:read over the source, and an unknown and an unreadable source get the same refusal, so
       it never says whether a record exists. The source's packs are then evaluated against the
       active pack policy (project_policy_orchestrator.evaluateCloneRequest): under an enforcing
-      policy (block) a non-compliant clone is refused before it runs or files a request, and
-      warn-mode findings are attached to the outcome's summary, as for an init. project:create over
-      the owner unit decides: yes clones now (project_policy_orchestrator.executeApprovedClone) and
-      completes with the clone result; no raises Forbidden; approval files a pending project:clone
-      request carrying the request and, like an init's, no projectId, so only an instance admin
-      decides it: that admin's approval is the authority the later execution runs on, the
-      requester's read over the source having been checked when the request was filed. Audited like
-      an init.
+      policy (block) a non-compliant clone is refused before it runs or files a request; warn-mode
+      findings go into a pending request's summary, so its decider sees them, as an init request
+      carries its own. project:create over the owner unit decides: yes clones now
+      (project_policy_orchestrator.executeApprovedClone) and completes with the clone result, which
+      names any required pack the instance could not resolve; no raises Forbidden; approval files a
+      pending project:clone request carrying the request and, like an init's, no projectId, so only
+      an instance admin decides it: that admin's approval is the authority the later execution runs
+      on, the requester's read over the source having been checked when the request was filed.
+      Audited like an init.
     signature: 'cloneProject(credential: string, request: project_clone_request): ProjectActionOutcome'
     returns: ProjectActionOutcome
     params:
@@ -295,4 +296,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-14T07:36:02.624Z'
+updatedAt: '2026-12-14T07:39:45.627Z'

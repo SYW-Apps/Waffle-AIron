@@ -1083,8 +1083,8 @@ methods:
       - stepNumber: 9
         description: >-
           Evaluate the clone against the active instance pack policy via the policy orchestrator's
-          pre-authorized evaluation (the source's packs); its warn-mode messages are kept for the
-          redacted summary, as an init attaches its own
+          pre-authorized evaluation (the source's packs); its warn-mode messages are kept for a
+          pending request's summary
         type: call
         targetComponent: project_policy_orchestrator
         targetMethod: evaluateCloneRequest
@@ -1138,8 +1138,9 @@ methods:
       - stepNumber: 18
         description: >-
           Approval required: build a pending project:clone ApprovalRequest with no projectId, so
-          only an instance admin decides it as for an init (redacted summary naming the source and
-          the new id, the request as its payload)
+          only an instance admin decides it as for an init: its redacted summary names the source
+          and the new id and carries the warn-mode policy findings, so the decider sees them, as an
+          init request carries its own; the request is its payload
         type: local
       - stepNumber: 19
         description: Create the pending approval request
@@ -1176,4 +1177,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:36:19.277Z'
+updatedAt: '2026-12-14T07:39:37.176Z'

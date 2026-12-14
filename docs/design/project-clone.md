@@ -402,7 +402,8 @@ clone; the source needs its own `project:read` through the lookup).
 2. The caller needs `project:read` over the source. An unknown and an unreadable source get the same
    refusal. The source's packs are then evaluated against the pack policy, as an init's request is:
    in `block` mode a non-compliant clone is refused before it runs or files a request, and in
-   `warn` mode the findings are attached to the answer's summary. A required pack the source lacks
+   `warn` mode the findings go into a pending request's summary, so its decider sees them, as an
+   init request carries its own. A required pack the source lacks
    is no violation: the clone installs it.
 3. `project:create` over the unit decides: `yes` runs the clone now, `no` refuses, `approval` files
    a pending request of kind `project:clone`. Like a `project:init` request it carries no project,
@@ -418,7 +419,8 @@ clone; the source needs its own `project:read` through the lookup).
      or git location is therefore refused, never read from the server's disk.
    - When the clone fails, the record is released (its placement, its record and its folder) and
      the clone's failure is raised.
-   - The policy's required packs the clone lacks are installed. The default packs and the profile
+   - The policy's required packs the clone lacks are installed. One the instance cannot resolve is
+     named in the answer and the audit, never silently skipped. The default packs and the profile
      selection of a new project are not applied: the clone's packs and type are the source's.
    - The lock is never carried (the clone is never locked), and `project.cloned` is audited,
      naming the source, the depth and the language.
