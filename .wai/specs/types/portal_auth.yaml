@@ -40,7 +40,11 @@ fields:
     optional: true
   - name: scopes
     type: list<any>
-    description: 'oauth2 only: the offered scopes; each element is { name: string, description: string }.'
+    description: >-
+      Any scheme: the scopes (or roles) the scheme offers; each element is { name: string,
+      description: string }. A Portal verb's scopes must each be one a scheme that runs for it lists
+      (SCOPE_UNDECLARED); exported as the operation's security requirement for every scheme kind
+      (OpenAPI 3.1 allows role lists), and as the oauth2 flow's scopes for oauth2
     optional: true
   - name: flow
     type: OAuthFlow
@@ -58,7 +62,14 @@ fields:
     type: string
     description: 'Any scheme: an illustrative format example of a valid credential/token.'
     optional: true
+  - name: tokenAudience
+    type: string
+    description: >-
+      bearer, oauth2 and openIdConnect: the audience a presented token must carry. Not `audience`,
+      which already means the exposure ceiling on a surface entry. Carried on the public surface as
+      a fact
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-23T15:53:47.353Z'
-updatedAt: '2026-10-04T23:40:15.926Z'
+updatedAt: '2026-12-14T22:17:14.352Z'

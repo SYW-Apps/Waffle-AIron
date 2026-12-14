@@ -997,8 +997,8 @@ methods:
         severity: warning
         summary: >-
           A named scalar's holds disagrees with what its sourcePath declares under its name — an
-          alias of another type, or a record — so every reader is told one value of it is something
-          the code says it is not
+          alias of another type (neither the held primitive nor its wire format's `as`), or a record
+          — so every reader is told one value of it is something the code says it is not
       - code: TYPE_FIELD_TYPE_MISMATCH
         severity: warning
         summary: >-
@@ -1182,7 +1182,9 @@ methods:
         severity: warning
         summary: >-
           The realizing function takes a parameter no contract parameter names and no declared
-          injection accounts for — an argument a caller must supply that the design never mentions
+          injection accounts for — an argument a caller must supply that the design never mentions;
+          one trailing deadline or cancellation parameter on a method whose deadline policy is
+          required or optional is the deadline's carrier and is never reported
       - code: PARAM_NAME_MISMATCH
         severity: warning
         summary: >-
@@ -1370,11 +1372,14 @@ methods:
       Rule enum-values. Code-to-contract for an ENUM: an enum type's values are compared, name by
       name, with the values the declaration at its sourcePath holds — a string-literal union alias,
       the array a z.enum constant holds, or a string enum's member values
-      (source_file_facts.enumValues). `typeRealization` already asks whether the declaration exists;
-      nothing asked whether it holds the values the design lists, and an enum is read by every
-      diagram, OpenAPI document and brief as the closed set it claims. Exact grade only; a
-      declaration the analyzer reads no values from is typeRealization's question, never this
-      rule's. Order is not judged: languages differ on whether declaration order is observable.
+      (source_file_facts.enumValues). A value that states a wire spelling (enum_value.wire) is
+      compared by that spelling, since the code's literals are what the wire carries; the value's
+      name is accepted too, for code that keeps the name and maps it at the wire. `typeRealization`
+      already asks whether the declaration exists; nothing asked whether it holds the values the
+      design lists, and an enum is read by every diagram, OpenAPI document and brief as the closed
+      set it claims. Exact grade only; a declaration the analyzer reads no values from is
+      typeRealization's question, never this rule's. Order is not judged: languages differ on
+      whether declaration order is observable.
     signature: 'enumValues(ctx: RuleContext): void'
     returns: void
     params:
@@ -1576,6 +1581,101 @@ methods:
           A component sharing a source file with another module's has a method with logic of its own
           (complexity above 5, or more than 15 statements): the code shortcut no longer fits, give
           it its own file
+  - name: settingBindingRealization
+    description: >-
+      Rule setting-binding-realization. Code↔spec: each name an implementation binds a setting to
+      (implementation_spec.settingBindings) must appear in the code — looked for across EVERY source
+      file the run analyzes, not the implementation's own, because the composition root usually
+      reads it: as an exact string literal or property-access name (source_file_facts.anchoredNames:
+      "DATABASE_URL", process.env.DATABASE_URL), or as a key segment of a literal (the literal split
+      on __, :, . and /, so ConnectionStrings__SafeShipping and ConnectionStrings:SafeShipping both
+      hold SafeShipping and ConnectionStrings). Not found anywhere is SETTING_BINDING_UNREALIZED: a
+      warning when every analyzed file was read at exact grade, a notice below it, since a pattern
+      or generic scan can miss a literal. Unjudged — no finding — when the run analyzed no source,
+      and when any analyzed file reads its configuration by deserializing a whole struct
+      (source_file_facts.wholeConfigReads), where a setting's name is a field name rather than a
+      literal. A key the component does not declare is setting-bindings' finding and is not looked
+      for. An expectation code: the depth gate holds it below implementations depth, as the other
+      code findings.
+    signature: 'settingBindingRealization(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_BINDING_UNREALIZED
+        severity: warning
+        summary: >-
+          A setting's bound name appears in no analyzed source file as a literal, a key segment or a
+          property name
+  - name: guardRealization
+    description: >-
+      Rule guard-realization. Code-to-design for a Portal's request pipeline: the Portal's router
+      must register or call each of its guards. For each guard {component, method} of a concrete
+      Portal whose implementation names a router (`router`, code linkage), the rule claims the guard
+      on the router function, at exact analysis grade only, reading the call facts the
+      call-conformance analysis records for that function's body and the same-file helpers it calls:
+      the guard is realized by a call to the guard method (under one of its code names), by the
+      method taken as a value (`app.use(guard.admit)`, `.layer(from_fn(...))`), by a reference to
+      the guard implementation's `symbol` for that method, or by a reference to the class that
+      realizes the guard component (`UseMiddleware<ApiKeyCheck>()`). A guard the router does not
+      realize while some other analysed file outside the guard's own component realizes it in one of
+      those ways is registered outside the router file — a composition root, a host builder — which
+      this rule cannot place, so it is said as an unjudged notice; a guard realized nowhere is a
+      warning. A Portal naming no router, or a router route-coverage cannot read, leaves its guards
+      unjudged here (route-coverage already says so), and weaker grades never guess.
+    signature: 'guardRealization(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: GUARD_UNREALIZED
+        severity: warning
+        summary: >-
+          A Portal's guard that its router function neither calls, takes as a value, nor registers
+          by its symbol or realizing class; said as a notice (unjudged) when another analysed file
+          outside the guard's component registers it
+  - name: platformCalls
+    description: >-
+      Rule platform-calls. Logic that reads the clock or randomness directly cannot be replayed or
+      tested: pure logic takes such a value as a parameter, and read logic and workflows read it
+      through a port, a clock-variant Adapter. This rule reads the call facts of a logic component's
+      code (source_file_facts.functionCallSites) and flags each direct read of the clock or
+      randomness as PLATFORM_CALL_IN_LOGIC (warning), naming the call, the function it sits in and
+      the fix. The reads are a table, the union of what every language reader records: Date.now,
+      performance.now, Math.random, crypto.randomUUID and crypto.getRandomValues in TypeScript and
+      JavaScript; Utc::now, Local::now, SystemTime::now, Instant::now, rand::random, thread_rng and
+      Uuid::new_v4 in Rust; datetime.now, datetime.utcnow, date.today, time.time, time.monotonic,
+      random.random, random.randint and uuid.uuid4 in Python; Guid.NewGuid, Stopwatch.GetTimestamp
+      and Random.Shared.Next in C#. Only reads count: Date.now, never Date.parse or new Date(value).
+      A receiver a name an import binds is not the platform's (an imported `Date` value-object),
+      unless the import's module is one the table names for that receiver (node:crypto, chrono,
+      std::time, rand, uuid, datetime, time, random, System). A property read (DateTime.Now,
+      process.env.X) is no call fact and is not judged here; the composition-root rule for settings
+      covers environment reads. Which components are judged: a pure or read Orchestrator always
+      (pure logic takes the value as a parameter, read logic depends on the port); a workflow
+      Orchestrator or an Actor only when the project has an Adapter whose variant is clock, and the
+      message then names that Adapter. The files judged are those the component's implementations
+      and their methods name, unless the conformance dial is off, and a file also mapped to a
+      non-logic component is exempt (N:1 collapse, as hidden-state). Judged wherever the file's
+      facts carry call sites; a file read without them is not judged. The finding is carryable: it
+      measures this project's code against its design.
+    signature: 'platformCalls(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: PLATFORM_CALL_IN_LOGIC
+        severity: warning
+        summary: >-
+          Logic code reads the clock or randomness directly (Date.now, Math.random,
+          crypto.randomUUID, performance.now and their equivalents): pure logic takes the value as a
+          parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-13T00:21:05.728Z'
+updatedAt: '2026-12-14T22:21:30.737Z'

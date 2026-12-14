@@ -28,9 +28,19 @@ fields:
     type: map<string, string>
     description: >-
       Each legacy builtin with no neutral meaning (uuid, decimal, char, time, error, box, arc …) to
-      the replacement TYPE_NOT_NEUTRAL names for it
+      the replacement TYPE_NOT_NEUTRAL names for it; and each runtime mechanic a contract must not
+      name, the union over every target language so a neutral contract gets one verdict wherever it
+      is built, listed only under spellings no domain type takes: cancellation (CancellationToken,
+      CancellationTokenSource, AbortSignal, AbortController) and context handles (context.Context,
+      HttpContext), each replaced by the method's deadline; a DI container or service provider
+      (IServiceProvider, ServiceProvider, IServiceCollection, ServiceCollection), replaced by a
+      dependsOn collaborator or a setting; and HTTP request or response handles (HttpRequest,
+      HttpResponse, HttpRequestMessage, HttpResponseMessage, IncomingMessage, ServerResponse),
+      replaced by the contract's own params with the handle in injectedParams. Bare Request,
+      Response and Context are never listed: they are commonly domain type names, which vocabulary
+      would shadow
     optional: false
 methods: []
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-12-01T22:15:31.277Z'
-updatedAt: '2026-12-01T22:15:31.710Z'
+updatedAt: '2026-12-14T22:19:19.700Z'

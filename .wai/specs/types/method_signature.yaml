@@ -117,7 +117,8 @@ fields:
       reference), neither is SIGNATURE_SOURCE_UNRESOLVED. The source may not itself name a
       signatureFrom (no chains: name the level that states the signature). A method naming one
       states no params or returns of its own — a write restating them is refused
-      (SIGNATURE_SOURCE_RESTATED)
+      (SIGNATURE_SOURCE_RESTATED). It takes params and returns only, never the source's deadline,
+      which is the source method's own: a method that has a deadline states it itself
     optional: true
   - name: previousNames
     type: list<string>
@@ -129,6 +130,29 @@ fields:
       consumer resolves the interface through the interface's own trace first). The design export
       shows it as `formerly`. A method on the same contract may not take a name listed here (refused
       at write); any other conflict is RENAME_TRACE_CONFLICT. Unsetting it releases those names.
+    optional: true
+  - name: scopes
+    type: list<string>
+    description: >-
+      A Portal verb's required scopes (or roles): each must be one a scheme that runs for the verb
+      lists — an authenticating guard's auth, else the Portal's auth (SCOPE_UNDECLARED, also on a
+      method of a non-Portal contract, where no scheme runs). Exported as the operation's security
+      requirement for every scheme kind, and carried on the public surface as a fact. Design, inside
+      the approval
+    optional: true
+  - name: deadline
+    type: DeadlineDeclaration
+    description: >-
+      The method's deadline (deadline_declaration): whether a caller always passes one, may pass one
+      or passes none, and an optional upper bound. The contract never names how a language carries
+      it: no token, context or timeout parameter (RUNTIME_MECHANIC_IN_CONTRACT, DEADLINE_RESTATED).
+      Under a policy other than none the realizing function may take one trailing deadline or
+      cancellation parameter the contract does not list, without injectedParams. Absent: the
+      contract says nothing about a deadline, which the rules read as none. A property of the
+      method, never of its signature: a method taking its signature with signatureFrom does not
+      inherit its source's deadline, and the loader never resolves one into it. Design, inside the
+      approval; the policy joins the method's shape digest on a published surface, the limit is
+      carried.
     optional: true
 methods:
   - name: typeRefs
@@ -180,4 +204,4 @@ methods:
     symbol: storedMethodSignature
 sourcePath: src/models/specs.ts
 createdAt: '2026-08-11T15:28:28.921Z'
-updatedAt: '2026-12-13T00:05:04.216Z'
+updatedAt: '2026-12-14T22:19:12.548Z'

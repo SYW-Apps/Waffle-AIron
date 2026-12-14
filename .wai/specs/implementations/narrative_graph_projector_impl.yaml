@@ -79,11 +79,25 @@ methods:
         type: loop
         condition: the queue is non-empty
         loopKind: while
-        endStep: 19
+        endStep: 20
       - stepNumber: 9
         description: Dequeue the next {compId, methodName} from the front of the queue.
         type: local
       - stepNumber: 10
+        label: guardEdges
+        description: >-
+          A Portal's guards run for its verbs as its dispatch table routes its capabilities, so they
+          are reached the same way, as if every verb a guard runs for called it: when compId is a
+          Portal declaring guards, for each guard g of its pipeline that runs for methodName (g
+          states no verbs, or lists methodName, or, on a generic dispatch Portal, lists a capability
+          of a binding of its dispatch table) whose component is in ctx.componentMap, reach
+          g.component (the shared reach-a-component behavior above) and, if
+          reach.reachesMethod(g.component, g.method) is false, reach it as a method (add
+          methodKey(g.component, g.method) to reachedMethods and push it onto the queue, with its
+          counterparts). A guard that names an unknown component or method contributes nothing
+          (guard-bindings reports it).
+        type: local
+      - stepNumber: 11
         description: >-
           Resolve the method's implementation: for each interface in
           ctx.interfacesByComponent.get(compId), look up
@@ -91,25 +105,25 @@ methods:
           one named methodName; take the first (impl, methodImpl) match found, else leave both
           undefined.
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Did the method resolve to a real implementation?
         type: branch
         condition: impl or methodImpl is undefined (no implementation resolved for this method)
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 14
+      - stepNumber: 13
         description: >-
           A reached method with no implementation contributes nothing — continue to the next queued
           entry.
         type: jump
         toStep: 8
-      - stepNumber: 13
+      - stepNumber: 14
         label: narrativeLoop
         description: 'For each step in the resolved method''s narrative:'
         type: loop
         loopKind: forEach
         over: methodImpl.narrative
-        endStep: 15
-      - stepNumber: 14
+        endStep: 16
+      - stepNumber: 15
         description: >-
           Derive which reachability edges this narrative step contributes, from the step itself, the
           tree's components and whether register handoffs count; a step type that carries no edge
@@ -117,7 +131,7 @@ methods:
         type: call
         targetComponent: narrative_graph_projector
         targetMethod: stepEdges
-      - stepNumber: 15
+      - stepNumber: 16
         label: applyEdges
         description: >-
           Apply each derived edge: reach its component (the shared reach-a-component behavior above)
@@ -126,7 +140,7 @@ methods:
           methodName} onto the queue, with its counterparts). Then continue to the next narrative
           step; this is also the narrative loop's last body step.
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: declaredCallLoop
         description: >-
           For each reference in the resolved method's declared calls (none when it declares none):
@@ -136,8 +150,8 @@ methods:
         type: loop
         loopKind: forEach
         over: methodImpl.calls
-        endStep: 18
-      - stepNumber: 17
+        endStep: 19
+      - stepNumber: 18
         label: declaredCallParse
         description: >-
           Read the reference apart into the component it names and the method on it; a reference
@@ -145,7 +159,7 @@ methods:
           hold, contributes no edge and the walk moves to the next reference
           (narrative-target-references is what reports either).
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         label: declaredCallApply
         description: >-
           Reach the named component (the shared reach-a-component behavior above) and, if
@@ -153,12 +167,12 @@ methods:
           methodKey(component, method) to reachedMethods and push {compId, methodName} onto the
           queue, with its counterparts). This is also the declared-call loop's last body step.
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         label: bfsContinue
         description: Continue to the next queued entry.
         type: jump
         toStep: 8
-      - stepNumber: 20
+      - stepNumber: 21
         description: 'The queue is empty: return the walk''s reach.'
         type: return
         outcome: the accumulated NarrativeReach (reachedComponents, reachedMethods)
@@ -225,4 +239,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-09-14T23:13:09.851Z'
-updatedAt: '2026-12-08T22:53:06.553Z'
+updatedAt: '2026-12-14T22:23:21.459Z'

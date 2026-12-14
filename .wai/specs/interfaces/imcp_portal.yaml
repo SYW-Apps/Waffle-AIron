@@ -49,19 +49,29 @@ methods:
       the target's is ADAPTER_TRANSPORT_MISMATCH). A component may state `abstract: true` to be an
       abstraction several other components implement, on any building block but an Observer, a
       pattern or a UI block (an abstract Portal states no transport, endpoints, auth, basePath,
-      dispatch or entry, and an abstract Store no durability); abstractions chain, an abstraction's
-      own contract implementing abstractions in turn (Animal, Dog, GoldenRetriever), each one a
-      complete contract that declares every method of what it implements, and a concrete component
-      is never implemented, so there is no class inheritance; an abstraction implemented from
-      another subsystem is published by its own subsystem with role implement
-      (ABSTRACTION_UNPUBLISHED otherwise). The tool carries the mark through and never defaults it.
-      The input may state the spec's lifecycle status, so a component can be authored straight at
-      design or complete instead of being born draft and needing a follow-up edit nobody remembers.
-      An unstated status means draft for a new spec and the stored status for a re-authoring, and a
-      stated status that would lower the stored one is refused by name: reopening a frozen spec is
-      an update, not a restatement. The answer carries the write receipt as structured content
-      beside the sentence, so a caller learns the status written and whether a spec already held
-      that id without parsing English; the sentence itself is unchanged.
+      dispatch, entry, guards or errors, and an abstract Store no durability); abstractions chain,
+      an abstraction's own contract implementing abstractions in turn (Animal, Dog,
+      GoldenRetriever), each one a complete contract that declares every method of what it
+      implements, and a concrete component is never implemented, so there is no class inheritance;
+      an abstraction implemented from another subsystem is published by its own subsystem with role
+      implement (ABSTRACTION_UNPUBLISHED otherwise). The tool carries the mark through and never
+      defaults it. A component may declare the `settings` it receives when it is built
+      (setting_declaration: name, type, default, check, secret, description), each named in the
+      project's method casing and typed by a primitive scalar or a named scalar; a setting typed by
+      anything else (a collection, an entity, a union, any) is refused with its replacement, and a
+      pure Orchestrator's settings are SETTING_ON_PURE_LOGIC. A Portal may declare its `guards`
+      (portal_guard: component, method, auth?, verbs?), the ordered request pipeline every request
+      passes before dispatch, each naming a guard-variant Orchestrator it depends on, and its
+      `errors` (error_mapping: code, status, description?), the failure values of its verbs' (and
+      guards') result failure types mapped to transport statuses; both are Portal-only, refused on
+      any other component as UNEXPECTED_PORTAL_FIELD is, and the tool stores the guards in the order
+      given. The input may state the spec's lifecycle status, so a component can be authored
+      straight at design or complete instead of being born draft and needing a follow-up edit nobody
+      remembers. An unstated status means draft for a new spec and the stored status for a
+      re-authoring, and a stated status that would lower the stored one is refused by name:
+      reopening a frozen spec is an update, not a restatement. The answer carries the write receipt
+      as structured content beside the sentence, so a caller learns the status written and whether a
+      spec already held that id without parsing English; the sentence itself is unchanged.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
     endpoint:
@@ -82,22 +92,27 @@ methods:
       is written in the neutral type grammar; today's spellings (`T[]`, `T | null`, `Promise<T>`,
       `boolean`, `Record<K, V>`, ...) are accepted and stored canonical, the receipt's respellings
       naming each, and a position that is not canonical is refused with its replacement (`number`:
-      int or float?; an inline function type: a signature type; a literal union: an enum). The
-      contract may state `implements`, a list of the abstractions it realizes: each a local abstract
-      component id, or `alias::name` for another project's extension point (a single string is read
-      as a one-element list; a concrete component is never implemented). An abstraction's own
-      contract may implement abstractions too, and is then exploded: it declares every method of
-      each itself, so each abstraction is one complete contract and nothing inherits, and a path
-      that returns to its start is ABSTRACTION_CYCLE. On a concrete Portal that implements a Portal
-      abstraction, directly or through a chain, `omits` states the verbs this transport deliberately
-      does not serve, each with a reason (an abstract Portal never omits). The input may state the
-      spec's lifecycle status, so a contract can be authored straight at design or complete instead
-      of being born draft and needing a follow-up edit nobody remembers. An unstated status means
-      draft for a new spec and the stored status for a re-authoring, and a stated status that would
-      lower the stored one is refused by name — reopening a frozen spec is an update, not a
-      restatement. The answer carries the write receipt as structured content beside the sentence,
-      so a caller learns the status written and whether a spec already held that id without parsing
-      English; the sentence itself is unchanged.
+      int or float?; an inline function type: a signature type; a literal union: an enum). A method
+      may state its `deadline` ({policy: required | optional | none, limit?: a duration literal such
+      as 30s}), a property of the method that a signatureFrom never carries; a limit that is no
+      duration literal is refused. A Portal verb may state its `scopes`, the scopes or roles a
+      caller's credential must grant, each one a scheme that runs for the verb lists
+      (SCOPE_UNDECLARED, judged by validate, not refused here). The contract may state `implements`,
+      a list of the abstractions it realizes: each a local abstract component id, or `alias::name`
+      for another project's extension point (a single string is read as a one-element list; a
+      concrete component is never implemented). An abstraction's own contract may implement
+      abstractions too, and is then exploded: it declares every method of each itself, so each
+      abstraction is one complete contract and nothing inherits, and a path that returns to its
+      start is ABSTRACTION_CYCLE. On a concrete Portal that implements a Portal abstraction,
+      directly or through a chain, `omits` states the verbs this transport deliberately does not
+      serve, each with a reason (an abstract Portal never omits). The input may state the spec's
+      lifecycle status, so a contract can be authored straight at design or complete instead of
+      being born draft and needing a follow-up edit nobody remembers. An unstated status means draft
+      for a new spec and the stored status for a re-authoring, and a stated status that would lower
+      the stored one is refused by name — reopening a frozen spec is an update, not a restatement.
+      The answer carries the write receipt as structured content beside the sentence, so a caller
+      learns the status written and whether a spec already held that id without parsing English; the
+      sentence itself is unchanged.
     signature: 'defineInterface(spec: InterfaceSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
     endpoint:
@@ -107,7 +122,13 @@ methods:
       - imcp_portal.sdd_define_interface
   - name: writeNarrative
     description: >-
-      Tool: write an L4 implementation spec with L5 method narratives. The input may state the
+      Tool: write an L4 implementation spec with L5 method narratives. Any narrative step may cite
+      the settings of its own component it uses (`settings: [name, ...]`), a method with no steps
+      cites them in its own `settings` beside its calls (refused beside a non-empty narrative, as
+      calls are), and a call step's `auth.from` may name one as `setting:<name>`; each must be a
+      setting the component declares (SETTING_UNDECLARED). The implementation may bind each setting
+      to the name its code reads it under in `settingBindings` (`{ databaseUrl: DATABASE_URL }`):
+      code linkage, outside the approval like sourcePath, never a citation. The input may state the
       spec's lifecycle status, so an implementation can be authored straight at design or complete
       instead of being born draft and needing a follow-up edit nobody remembers. An unstated status
       means draft for a new spec and the stored status for a re-authoring, and a stated status that
@@ -410,10 +431,12 @@ methods:
       canonical and named in the report's respellings; one it writes that is not canonical is
       refused with its replacement, while a stored one it leaves alone is not judged. The delta's
       arrays UPSERT by element identity rather than replace, so a delta naming one element leaves
-      the others intact, and it is deliberately open below its top level — a key that is not a field
-      at its depth is named back under NO EFFECT instead of being silently dropped. The answer
-      carries the change report as structured content beside the rendered sentence, from the one
-      report, so the prose can never disagree with the data.
+      the others intact — a Portal's errors identified by code and its guards by component and
+      method, a new guard appended to the pipeline and a second delta restating the guards in
+      another order reordering them — and it is deliberately open below its top level — a key that
+      is not a field at its depth is named back under NO EFFECT instead of being silently dropped.
+      The answer carries the change report as structured content beside the rendered sentence, from
+      the one report, so the prose can never disagree with the data.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -553,23 +576,26 @@ methods:
     description: >-
       Tool: define a type — an entity or value-object, the data the components operate on, a
       signature, a named function type, or an enum, a closed ordered set of named values (`values:
-      [{name, description?}]`, with optional pure methods and nothing else — ENUM_MEMBERS). A
+      [{name, description?, wire?}]`, with optional pure methods and nothing else — ENUM_MEMBERS; a
+      value's `wire` is its spelling on this project's wire when that differs from its name). A
       value-object may instead be a named scalar: `holds: <primitive>` (string, int, float, bool,
       bytes, date, datetime or duration) in place of fields, a newtype or type alias in every
-      language (NAMED_SCALAR_MEMBERS beside fields or on another kind). Entities are owned by a
-      subsystem; a shared value object, signature or enum names none and is system-level. Fields are
-      data; methods are PURE intrinsic behaviour only, because anything needing a collaborator
-      belongs on a component that takes the entity as an argument, and a type method may carry
-      structured params, which then derive its signature text as a contract method's do. A signature
-      carries params and returns and nothing else (SIGNATURE_TYPE_MEMBERS); a contract method takes
-      it by naming it as its signatureFrom. Every type position is written in the neutral type
-      grammar (string, int, float, bool, bytes, date, datetime, duration, void, any; list<T>,
-      set<T>, map<K, V>; `T?`; `A | B` of named types; `async T` on a returns); today's spellings
-      are accepted and stored canonical, the receipt's respellings naming each, and a position that
-      is not canonical is refused with its replacement (`number`: int or float?). A type may also
-      CLAIM code: a sourcePath names the file holding its declaration and a symbol binds the
-      code-level name, and the file must then resolve with the declaration anchored in it. The
-      answer carries the write receipt as structured content beside the sentence.
+      language (NAMED_SCALAR_MEMBERS beside fields or on another kind), and may state its `wire`
+      format ({as?, grammar?, regex?, timeZone?, spellings?: {true, false}, example?}: how it
+      travels on this project's wire; WIRE_FORMAT_INVALID on anything but a named scalar). Entities
+      are owned by a subsystem; a shared value object, signature or enum names none and is
+      system-level. Fields are data; methods are PURE intrinsic behaviour only, because anything
+      needing a collaborator belongs on a component that takes the entity as an argument, and a type
+      method may carry structured params, which then derive its signature text as a contract
+      method's do. A signature carries params and returns and nothing else (SIGNATURE_TYPE_MEMBERS);
+      a contract method takes it by naming it as its signatureFrom. Every type position is written
+      in the neutral type grammar (string, int, float, bool, bytes, date, datetime, duration, void,
+      any; list<T>, set<T>, map<K, V>; `T?`; `A | B` of named types; `async T` on a returns);
+      today's spellings are accepted and stored canonical, the receipt's respellings naming each,
+      and a position that is not canonical is refused with its replacement (`number`: int or
+      float?). A type may also CLAIM code: a sourcePath names the file holding its declaration and a
+      symbol binds the code-level name, and the file must then resolve with the declaration anchored
+      in it. The answer carries the write receipt as structured content beside the sentence.
     signature: 'addType(spec: TypeSpec, dryRun?: bool): SpecWriteReceipt'
     returns: SpecWriteReceipt
     params:
@@ -1807,4 +1833,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T19:01:49.219Z'
+updatedAt: '2026-12-14T22:26:53.837Z'

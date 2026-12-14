@@ -2222,6 +2222,185 @@ methods:
         type: local
     symbol: check
     exportedVia: kindedTypesRule
+  - name: settingDeclarations
+    sourcePath: src/core/rules/integrity/setting-declarations.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 10
+      - stepNumber: 2
+        description: seen = the names already met on this component; draft = ctx.isComponentDraft(comp.id)
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 10
+      - stepNumber: 4
+        description: Is the name already taken on this component?
+        type: branch
+        condition: seen holds setting.name
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report SETTING_NAME_DUPLICATE (error, on comp.id; draft context draft) naming the name and
+          that only one declaration of it can be handed in
+        type: local
+      - stepNumber: 6
+        description: >-
+          Add setting.name to seen; held = setting.type when it is a primitive scalar, else the
+          holds of the named scalar ctx.types resolves it to, else none (the writer's refusal:
+          nothing to judge the default against)
+        type: local
+      - stepNumber: 7
+        description: Does the default not read as a literal of the held primitive?
+        type: branch
+        condition: held is set, setting.default is set and setting.defaultFault(held) answers a fault
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Report SETTING_DEFAULT_INVALID (error, on comp.id; draft context draft) naming the
+          setting, its type, the default and the fault, with the literal form the type takes (a
+          duration as a number and a unit: 500ms, 30s, 5m, 2h)
+        type: local
+      - stepNumber: 9
+        description: Is a secret given a default?
+        type: branch
+        condition: setting.secret is true and setting.default is set
+        onFalseStep: 3
+      - stepNumber: 10
+        description: >-
+          Report SETTING_SECRET_DEFAULT (notice, on comp.id) naming the setting: a secret's fallback
+          sits in the tree, readable by everyone who reads the design; leave it required
+        type: local
+    symbol: check
+    exportedVia: settingDeclarationsRule
+  - name: settingBindings
+    sourcePath: src/core/rules/integrity/setting-bindings.ts
+    narrative:
+      - stepNumber: 1
+        description: bound = for each setting, the first (implementation, name) that binds it, per component
+        type: local
+      - stepNumber: 2
+        label: impl
+        description: For each loaded implementation that declares settingBindings
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations, in scope, whose settingBindings is non-empty
+        endStep: 11
+      - stepNumber: 3
+        description: >-
+          comp = the component of ctx.interfaceMap.get(impl.contract), resolved through
+          ctx.componentMap; declared = the names of comp.settings (none when comp is unresolved:
+          hierarchy-integrity reports the dangling contract)
+        type: local
+      - stepNumber: 4
+        label: binding
+        description: For each (setting, name) of impl.settingBindings, in written order
+        type: loop
+        loopKind: forEach
+        over: impl.settingBindings
+        endStep: 11
+      - stepNumber: 5
+        description: Does the key name a setting the component does not declare?
+        type: branch
+        condition: comp is resolved and declared lacks setting
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Report SETTING_BINDING_UNKNOWN (warning, on impl.id) naming the key, the component and the
+          settings it declares
+        type: local
+      - stepNumber: 7
+        description: 'Nothing more to judge for this binding: continue with the next'
+        type: jump
+        toStep: 4
+      - stepNumber: 8
+        description: Has another implementation of this component bound the same setting to a different name?
+        type: branch
+        condition: >-
+          bound holds (comp.id, setting) from another implementation, under a name other than this
+          one
+        onFalseStep: 11
+      - stepNumber: 9
+        description: >-
+          Report SETTING_BINDING_CONFLICT (warning, on impl.id) naming the setting, both
+          implementations and both names: one tree binds one platform until several implementations
+          per contract carry a binding each
+        type: local
+      - stepNumber: 10
+        description: 'The first binding stays recorded: continue with the next'
+        type: jump
+        toStep: 4
+      - stepNumber: 11
+        description: Record (comp.id, setting) → (impl.id, name) in bound when it holds none yet
+        type: local
+    symbol: check
+    exportedVia: settingBindingsRule
+  - name: wireFormats
+    sourcePath: src/core/rules/integrity/wire-formats.ts
+    narrative:
+      - stepNumber: 1
+        label: typeLoop
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 9
+      - stepNumber: 2
+        description: >-
+          Is it an enum? Its values' wire spellings are judged; a type-level wire on it is judged
+          below with the rest
+        type: branch
+        condition: type.kind is enum
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Group the values by their wire spelling (value.wire, else value.name, compared exactly: a
+          spelling is data) and report WIRE_FORMAT_INVALID for each group of two or more, naming the
+          enum, the values and the spelling they share, located on the enum at values
+        type: local
+      - stepNumber: 4
+        description: Does it declare a wire format?
+        type: branch
+        condition: type.wire is set
+        onFalseStep: 1
+      - stepNumber: 5
+        description: >-
+          Is it a named scalar? Report WIRE_FORMAT_INVALID naming the kind it is (an entity, an
+          enum, a signature, a value-object with fields) and continue with the next type: on
+          anything else the wire's fields mean nothing
+        type: branch
+        condition: type.kind is value-object and type.holds is set
+        onFalseStep: 1
+      - stepNumber: 6
+        description: >-
+          Read held = the canonical primitive type.holds names. Report WIRE_FORMAT_INVALID located
+          at wire.timeZone when it is set and held is neither date nor datetime, and at
+          wire.spellings when it is set and held is not bool
+        type: local
+      - stepNumber: 7
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.as when it is set and, read as a type position,
+          is not one of the primitives string, int, float, bool (an alias such as boolean reads as
+          its primitive)
+        type: local
+      - stepNumber: 8
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.regex when it is set and does not compile as a
+          regular expression, naming the compiler's reason
+        type: local
+      - stepNumber: 9
+        description: Every fault of this type is reported; continue with the next type
+        type: local
+    symbol: check
+    exportedVia: wireFormatsRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-13T00:05:01.888Z'
+updatedAt: '2026-12-14T22:19:48.145Z'

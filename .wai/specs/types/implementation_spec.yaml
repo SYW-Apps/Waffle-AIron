@@ -143,6 +143,22 @@ fields:
       tokens. Never derived from narrative steps: a reach is an architecture decision, judged before
       any narrative exists. Never this project's own code.
     optional: true
+  - name: settingBindings
+    type: map<string, string>
+    description: >-
+      Code linkage: the name each setting of this implementation's component is read under in code,
+      by setting name (`{ databaseUrl: DATABASE_URL }`, `{ databaseUrl:
+      ConnectionStrings__SafeShipping }`): how a setting reaches the code differs per language and
+      platform, so the declaration stays neutral and the binding says it. Outside the approval, like
+      sourcePath: naming, moving or removing one never reopens it. A key the component does not
+      declare is SETTING_BINDING_UNKNOWN; two implementations of one component binding one setting
+      to different names is SETTING_BINDING_CONFLICT; a bound name that no analyzed source file
+      holds as a string literal, a key segment of one or a property-access name is
+      SETTING_BINDING_UNREALIZED — every analyzed file is searched, because the composition root,
+      not this implementation's file, usually reads it. A binding is never a citation: it keeps no
+      setting from SETTING_UNUSED. With one implementation per contract a tree binds one platform;
+      bindings per language wait for several implementations per contract.
+    optional: true
 methods:
   - name: sourceFiles
     signature: 'sourceFiles(): string[]'
@@ -160,14 +176,15 @@ methods:
       This implementation as the approval sees it: the design it states with its CODE LINKAGE, its
       readiness and its volatile metadata left out. Linkage is every field that says where or how
       the design is realized in code rather than what the design is — its own sourcePath and
-      simPath, its router, its injectedParams, its spec-level conformance tier, on each method the
-      method's sourcePath, symbol, exportedVia and conformance tier, and each lint allow's evidence
-      (read through lint_allow.designView); readiness is its status (draft/design/complete says how
-      far authoring is, never what the design says); the volatile metadata is createdAt and
-      updatedAt. Everything else stays: the contract, reaches (which external systems it reaches is
-      design: EXTERNAL_LEAKAGE judges it), each method's narrative, intent and declared calls, the
-      rename trace, lint and ext. Pure: over the spec's own fields; the same spec always gives the
-      same view, so a sourcePath added, moved or removed, or a status promoted, never changes it.
+      simPath, its router, its injectedParams, its settingBindings, its spec-level conformance tier,
+      on each method the method's sourcePath, symbol, exportedVia and conformance tier, and each
+      lint allow's evidence (read through lint_allow.designView); readiness is its status
+      (draft/design/complete says how far authoring is, never what the design says); the volatile
+      metadata is createdAt and updatedAt. Everything else stays: the contract, reaches (which
+      external systems it reaches is design: EXTERNAL_LEAKAGE judges it), each method's narrative,
+      intent, declared calls and cited settings, the rename trace, lint and ext. Pure: over the
+      spec's own fields; the same spec always gives the same view, so a sourcePath or a setting
+      binding added, moved or removed, or a status promoted, never changes it.
     symbol: implementationDesignView
   - name: externalReaches
     signature: 'externalReaches(): list<external_reach>'
@@ -183,14 +200,15 @@ methods:
     returns: ImplementationSpec
     description: >-
       This implementation with its code linkage left out and everything else kept, for a copy whose
-      code is elsewhere (a clone): its own sourcePath, simPath, bindings, router, injectedParams and
-      spec-level conformance tier, on each method the method's sourcePath, symbol, exportedVia and
-      conformance tier, and each lint allow's evidence (lint_allow.withoutLinkage) are removed. Its
-      status is kept (readiness is not linkage), and createdAt and updatedAt are left to the store
-      that writes the copy. Reads the linkage half of the design-view table (DESIGN_VIEW_FIELDS), so
-      what a clone drops is exactly what the approval leaves out as linkage. Pure.
+      code is elsewhere (a clone): its own sourcePath, simPath, bindings, router, injectedParams,
+      settingBindings and spec-level conformance tier, on each method the method's sourcePath,
+      symbol, exportedVia and conformance tier, and each lint allow's evidence
+      (lint_allow.withoutLinkage) are removed. Its status is kept (readiness is not linkage), and
+      createdAt and updatedAt are left to the store that writes the copy. Reads the linkage half of
+      the design-view table (DESIGN_VIEW_FIELDS), so what a clone drops is exactly what the approval
+      leaves out as linkage. Pure.
     sourcePath: src/models/linkage.ts
     symbol: implementationWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-12T01:34:05.361Z'
+updatedAt: '2026-12-14T22:18:47.885Z'

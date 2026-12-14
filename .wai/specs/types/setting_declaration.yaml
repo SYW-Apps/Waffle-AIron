@@ -1,0 +1,76 @@
+kind: value-object
+id: setting_declaration
+name: SettingDeclaration
+description: >-
+  One setting a component receives when it is built: the composition root reads the value (from the
+  environment, a configuration file, a secret store) and hands it in, and the component never reads
+  the process environment itself. Declared in a component's `settings` (component_spec.settings) —
+  only the declaring component receives it; another component that needs the value asks the owner
+  through its contract. Logical design only: the declaration says the setting exists, its type, its
+  default and what makes a value valid, never its value per stage or environment (deployment, which
+  wairon does not model), and never the name the code reads it under
+  (implementation_spec.settingBindings, code linkage).
+fields:
+  - name: name
+    type: string
+    description: >-
+      An identifier in the project's method casing (rules.naming.methods, else the casing its
+      contracts use), unique within the component (SETTING_NAME_DUPLICATE). Neutral: never a
+      platform's spelling (DATABASE_URL, ConnectionStrings__X) — that is a binding's
+    optional: false
+  - name: type
+    type: string
+    description: >-
+      A neutral type expression naming a primitive scalar (string, int, float, bool, bytes, date,
+      datetime, duration) or a named scalar (a value-object holding one of them). The writer refuses
+      anything else — a collection, an entity, a union, any — naming the replacement (one setting
+      per value, or a named scalar)
+    optional: false
+  - name: default
+    type: string
+    description: >-
+      The value when none is given, written in the held primitive's literal form
+      (setting_declaration.defaultFault reads it): a duration as a number and a unit (500ms, 30s,
+      5m, 2h). Absent: the setting is required, and a start without it fails
+    optional: true
+  - name: check
+    type: string
+    description: >-
+      Prose: what makes a value valid, checked at start-up ("a postgres:// URL", "between 1s and
+      5m")
+    optional: true
+  - name: secret
+    type: bool
+    description: >-
+      The value is a secret: never logged, and read through a secrets port when the project has one
+      (an Adapter with the secrets variant). A secret with a default is SETTING_SECRET_DEFAULT
+    optional: true
+  - name: description
+    type: string
+    description: What the setting is for
+    optional: true
+methods:
+  - name: defaultFault
+    signature: 'defaultFault(held: string): string?'
+    params:
+      - name: held
+        type: string
+        description: >-
+          The primitive the setting's type holds: the type itself when it is a primitive, else the
+          named scalar's holds, resolved by the caller
+    returns: string?
+    description: >-
+      Why the default does not read as a literal of the held primitive, or none when it does or when
+      no default is given. The literal forms: string, anything; int, an optional sign and digits;
+      float, a decimal number (an int literal reads as one); bool, true or false; duration, a
+      non-negative number followed by one unit of ms, s, m or h (500ms, 1.5s, 30s, 5m, 2h), with no
+      space; date, a calendar day YYYY-MM-DD that exists; datetime, an RFC 3339 instant with its
+      offset (2026-12-14T09:30:00Z); bytes, base64. A held type outside these (one the writer would
+      have refused) answers none: the default is not judged. Pure: over the declaration and its
+      argument
+    sourcePath: src/models/settings.ts
+    symbol: settingDefaultFault
+sourcePath: src/models/specs.ts
+symbol: SettingDeclaration
+createdAt: '2026-12-14T22:17:39.178Z'
+updatedAt: '2026-12-14T22:17:39.356Z'

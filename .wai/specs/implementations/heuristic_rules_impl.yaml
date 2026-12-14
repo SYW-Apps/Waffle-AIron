@@ -1214,6 +1214,73 @@ methods:
         type: local
     symbol: check
     exportedVia: removableForwarderRule
+  - name: runtimeMechanics
+    sourcePath: src/core/rules/heuristic/runtime-mechanics.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Define MECHANIC_NAMES, the parameter names that mean a runtime mechanic and nothing else,
+          by nameKey: ct, cancellationToken, serviceProvider, cancel; and RESTATING_NAMES: deadline,
+          timeout
+        type: local
+      - stepNumber: 2
+        label: contractLoop
+        description: For each contract in scope
+        type: loop
+        loopKind: forEach
+        over: ctx.interfaces
+        endStep: 9
+      - stepNumber: 3
+        label: methodLoop
+        description: >-
+          For each method that states its own params (a method with a signatureFrom is judged at its
+          source)
+        type: loop
+        loopKind: forEach
+        over: the contract's methods with structured params and no signatureFrom
+        endStep: 9
+      - stepNumber: 4
+        label: paramLoop
+        description: For each of the method's params
+        type: loop
+        loopKind: forEach
+        over: method.params
+        endStep: 9
+      - stepNumber: 5
+        description: >-
+          Is the parameter named as a runtime mechanic, with a type the not-neutral list does not
+          already report?
+        type: branch
+        condition: >-
+          MECHANIC_NAMES holds nameKey(param.name) and param.type does not read as a runtime
+          mechanic of the type vocabulary's not-neutral list (TYPE_NOT_NEUTRAL reports that
+          position)
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          ctx.addIssue('warning', 'RUNTIME_MECHANIC_IN_CONTRACT') located on the contract at the
+          method and parameter, naming the parameter and the fix: a cancellation or deadline name
+          asks for a deadline on the method and for the parameter's removal; serviceProvider asks
+          for the services it reaches to be dependsOn collaborators; carrying the component's draft
+          state
+        type: local
+      - stepNumber: 7
+        description: Is the parameter named deadline or timeout on a method that declares a deadline?
+        type: branch
+        condition: RESTATING_NAMES holds nameKey(param.name) and method.deadline is set
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          ctx.addIssue('warning', 'DEADLINE_RESTATED') located on the contract at the method and
+          parameter, naming the method's policy and asking for the parameter's removal (under none:
+          the policy says the method takes no deadline, so the parameter contradicts it), carrying
+          the component's draft state
+        type: local
+      - stepNumber: 9
+        description: Continue with the next parameter
+        type: local
+    symbol: check
+    exportedVia: runtimeMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-13T14:06:58.862Z'
+updatedAt: '2026-12-14T22:20:11.278Z'

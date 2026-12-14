@@ -93,14 +93,18 @@ methods:
     description: >-
       sha256 over the snapshot's canonical CONTRACT, never over how its references or types are
       spelled: the public names with each entry's stereotype, transport, auth kind, dispatch
-      bindings and method shapes, the exported types and the closure's type shapes — a data type's
-      shape is its kind and fields, a named scalar's its kind and the primitive it holds, a
-      signature type's is its kind, its params' types and optionality in order (never their names)
-      and its returns, an enum's is its kind and its value names in declared order — every type
-      expression passed through canonicalTypeRef, every list in a fixed order — with provenance
-      (stateId, generatedAt, origin) and prose (descriptions, groups, display names) left out.
-      Because the type expressions are canonical, a producer respelling `T[]` as `list<T>` moves the
-      digest once (the day the grammar ships) and never again.
+      bindings and method shapes (a method's shape includes its deadline policy, an absent deadline
+      read as none, never its limit), the exported types and the closure's type shapes — a data
+      type's shape is its kind and fields, a named scalar's its kind, the primitive it holds and its
+      wire format (as, grammar, regex, time zone and bool spellings; never its example), a signature
+      type's is its kind, its params' types and optionality in order (never their names) and its
+      returns, an enum's is its kind and its value names in declared order, each with its wire
+      spelling when it states one — every type expression passed through canonicalTypeRef, every
+      list in a fixed order — with provenance (stateId, generatedAt, origin) and prose
+      (descriptions, groups, display names) left out. Because the type expressions are canonical, a
+      producer respelling `T[]` as `list<T>` moves the digest once (the day the grammar ships) and
+      never again; a type without a wire format and a method without a deadline hash as they did
+      before either existed, so adding the fields moves no digest of a design that uses neither.
     sourcePath: src/models/surface-references.ts
   - name: memberDigest
     signature: 'memberDigest(publicName: string, member: string): string | null'
@@ -108,17 +112,20 @@ methods:
     description: >-
       sha256 over one used member of one public name, canonicalized so only what a caller depends on
       moves it: for a contract method, its name, its parameters' types and optionality in order
-      (never their names) and its return type; for `capability:<name>`, the dispatch binding and the
-      bound method's signature so digested; for `type`, the type's shape; in every case followed by
-      the shapes of every type in the transitive closure of the types it names — a signature type's
-      closure followed through its params and returns as a data type's is through its fields, so
-      changing a named signature moves the digest of every member that names it. Every type
-      expression is passed through canonicalTypeRef before it is hashed, and the closure is found by
-      canonical id, never by the suffix match — so the rewrite `shared::native-access-kind` →
-      `native-access-kind` inside the producer moves no digest. Null when the name is not in the
-      snapshot or the member is not on it (the entry's interface narrowing included) — a removed
-      member, never a pass. A lock's `used` map holds these digests, and EXTERNAL_INCOMPATIBLE is an
-      error only because they are canonical.
+      (never their names), its return type and its deadline policy (an absent deadline read as none;
+      its limit is carried, never digested); for `capability:<name>`, the dispatch binding and the
+      bound method's signature so digested; for `type`, the type's shape (a named scalar's wire
+      format and an enum value's wire spelling included, a wire example left out); in every case
+      followed by the shapes of every type in the transitive closure of the types it names — a
+      signature type's closure followed through its params and returns as a data type's is through
+      its fields, so changing a named signature, or a wire format a member reaches, moves the digest
+      of every member that names it. Every type expression is passed through canonicalTypeRef before
+      it is hashed, and the closure is found by canonical id, never by the suffix match — so the
+      rewrite `shared::native-access-kind` → `native-access-kind` inside the producer moves no
+      digest. A member with no deadline and no wire format reached hashes as it did before either
+      existed. Null when the name is not in the snapshot or the member is not on it (the entry's
+      interface narrowing included) — a removed member, never a pass. A lock's `used` map holds
+      these digests, and EXTERNAL_INCOMPATIBLE is an error only because they are canonical.
     sourcePath: src/models/surface-references.ts
   - name: canonicalTypeRef
     signature: 'canonicalTypeRef(typeExpr: string): string'
@@ -146,8 +153,11 @@ methods:
     description: >-
       The carried facts this pinned snapshot holds differently from the live one, each named where
       it sits: per public entry its export kind, transport, abi, role, stereotype, basePath, auth
-      scheme and rename trace, per contract method its effect, its wire endpoint (an HTTP verb, path
-      or stated status, or another transport's address — named with where it went, `endpoint of
+      scheme and token audience, per-verb security (the schemes of the authenticating guards that
+      run for each verb, with their token audiences), failure mapping (each code's status: a status
+      that moved is named with where it went, since a client branches on it and no digest reads it)
+      and rename trace, per contract method its effect, its scopes, its wire endpoint (an HTTP verb,
+      path or stated status, or another transport's address — named with where it went, `endpoint of
       stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a hand-written client
       spells the route and no digest reads it) and rename trace and each parameter the producer
       renamed with a trace (named with its new name — a parameter name enters no digest, so the
@@ -293,4 +303,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-10-23T22:15:30.601Z'
+updatedAt: '2026-12-14T22:24:43.738Z'

@@ -615,8 +615,9 @@ methods:
       - code: TYPE_NOT_NEUTRAL
         severity: warning
         summary: >-
-          A type position names number (int or float?) or a legacy builtin with no neutral meaning,
-          and the message names the replacement
+          A type position names number (int or float?), a legacy builtin with no neutral meaning, or
+          a runtime mechanic (a cancellation token, a context handle, a DI container, an HTTP
+          request or response handle), and the message names the replacement
       - code: TYPE_SPELLING_STALE
         severity: warning
         summary: >-
@@ -712,9 +713,13 @@ methods:
       (no structured params) has no params to compare: its params are left uncompared and reported
       as a notice (IMPLEMENTS_PARAMS_UNCOMPARED) that names the prose-only side and suggests
       sdd_derive_params, while its returns are still compared and a returns mismatch is still
-      IMPLEMENTS_MISMATCH. Extra methods are the implementer's own and are not reported. Effects and
-      dependency class are implements-compatibility's; conflicts between entries and where omits may
-      stand are implements-consistency's.
+      IMPLEMENTS_MISMATCH. The deadline policy is part of the shape: an implementer's method whose
+      deadline policy differs from its abstraction's (an absent deadline read as none, on either
+      side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an
+      implementer that takes its signature from the abstraction with signatureFrom still states its
+      own deadline, since signatureFrom never carries one. Extra methods are the implementer's own
+      and are not reported. Effects and dependency class are implements-compatibility's; conflicts
+      between entries and where omits may stand are implements-consistency's.
     signature: 'implementsContracts(ctx: RuleContext): void'
     returns: void
     params:
@@ -726,8 +731,8 @@ methods:
         severity: error
         summary: >-
           An interface implementing an abstraction or extension point lacks one of its methods (and
-          does not list it in omits, where a Portal may), or declares one with different params or
-          returns
+          does not list it in omits, where a Portal may), or declares one with different params,
+          returns or deadline policy
       - code: IMPLEMENTS_PARAMS_UNCOMPARED
         severity: notice
         summary: >-
@@ -1108,6 +1113,82 @@ methods:
           A kinded value-object's discriminator or a field's `when` cannot stand: the discriminator
           is not an enum field of a value-object, sits beside holds or carries `when` itself, or a
           `when` names no kind of it or stands on a type with no discriminator
+  - name: settingDeclarations
+    description: >-
+      Rule setting-declarations. Judges each component's settings (component_spec.settings) on their
+      own: two settings of one component sharing a name, compared exactly (SETTING_NAME_DUPLICATE);
+      a default that does not read as a literal of the primitive its type holds — the type itself
+      when a primitive, else the named scalar's holds (setting_declaration.defaultFault)
+      (SETTING_DEFAULT_INVALID); and a secret that carries a default, which puts a secret's fallback
+      in the tree (SETTING_SECRET_DEFAULT, a notice). A type that is neither a primitive scalar nor
+      a named scalar is the writer's refusal, and its default is not judged here. Judged at validate
+      time on the component's own fields, so it holds at every design depth.
+    signature: 'settingDeclarations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_NAME_DUPLICATE
+        severity: error
+        summary: Two settings of one component share a name
+      - code: SETTING_DEFAULT_INVALID
+        severity: error
+        summary: A setting's default does not parse as a literal of its type
+      - code: SETTING_SECRET_DEFAULT
+        severity: notice
+        summary: A secret setting carries a default
+  - name: settingBindings
+    description: >-
+      Rule setting-bindings. Judges each implementation's settingBindings (code linkage) against its
+      component's declarations: a key that names no setting the component declares
+      (SETTING_BINDING_UNKNOWN), and one setting bound to different names by two implementations of
+      the same component (SETTING_BINDING_CONFLICT, reported once per setting, naming both
+      implementations and both names). Whether the code holds the bound name is conformance's
+      question (SETTING_BINDING_UNREALIZED), never a second voice here.
+    signature: 'settingBindings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_BINDING_UNKNOWN
+        severity: warning
+        summary: A setting binding names a setting the implementation's component does not declare
+      - code: SETTING_BINDING_CONFLICT
+        severity: warning
+        summary: Two implementations of one component bind one setting to different names
+  - name: wireFormats
+    description: >-
+      Rule wire-formats. A type's `wire` says how a named scalar travels on this project's own wire,
+      and an enum value's `wire` how the wire spells it; this rule judges that each is one a reader
+      can honour. WIRE_FORMAT_INVALID (error), one finding per fault, located on the type and the
+      field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a
+      value-object with fields); `timeZone` on a named scalar that holds no date or datetime;
+      `spellings` on one that holds no bool; an `as` that is not one of the primitives string, int,
+      float or bool; a `regex` that does not compile as a regular expression (it is exported as the
+      OpenAPI pattern, which every client compiles); and two values of one enum whose wire spellings
+      — a value's wire, else its name — are the same, so a reader could not tell them apart. The
+      time zone's name is not checked against the IANA list: the list differs per runtime, and a
+      wrong zone is the implementer's to catch where the code reads it. Judged on every type of the
+      project whatever its status: a wire format a reader cannot honour is unsound, not unfinished.
+      Pure.
+    signature: 'wireFormats(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: WIRE_FORMAT_INVALID
+        severity: error
+        summary: >-
+          A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
+          type holding no date or datetime, bool spellings on a type holding no bool, an `as` that
+          is not a primitive, a regex that does not compile, or two enum values sharing one wire
+          spelling
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-12T14:00:47.492Z'
+updatedAt: '2026-12-14T22:19:33.804Z'

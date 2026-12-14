@@ -112,7 +112,9 @@ methods:
       must name a component that exists (UNKNOWN_AUTH_SOURCE), that can hold or load a secret — an
       Adapter or a Store (AUTH_SOURCE_NOT_PROVIDER) — and that the presenting component depends on
       or owns (AUTH_SOURCE_UNWIRED). Opaque sources (env:/config:/vault:/free note) are design notes
-      and are never resolved; a missing source is portal-call-auth's finding.
+      and are never resolved; a checked `setting:<name>` source is a citation of the presenting
+      component's own setting, resolved by setting-citations (SETTING_UNDECLARED), never here; a
+      missing source is portal-call-auth's finding.
     signature: 'authSourceWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -599,7 +601,9 @@ methods:
         summary: abstract on an Observer, a pattern or a UI block
       - code: ABSTRACT_PORTAL_BINDS
         severity: error
-        summary: An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch or invokedBy
+        summary: >-
+          An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch, invokedBy,
+          guards or errors
       - code: ABSTRACTION_HAS_BEHAVIOUR
         severity: error
         summary: >-
@@ -723,6 +727,82 @@ methods:
           A finding code an abstraction's method declares that no concrete implementer, direct or
           through the chain, declares on that method: callers would handle a code nobody raises; a
           code only an implementer declares is its own and is never reported
+  - name: verbScopes
+    description: >-
+      Rule verb-scopes. A contract method's scopes are what a caller's credential must grant, so
+      each must be offered by a scheme that runs for that verb: the schemes of the authenticating
+      guards (guards carrying auth) of the Portal's pipeline that run for the verb, else, when none
+      does, the Portal's own auth — for every scheme kind, not only oauth2 (OpenAPI 3.1 allows role
+      lists). A scope on a method of a non-Portal contract has no scheme at all and is reported the
+      same way. An abstract Portal binds no auth, so its verbs' scopes are judged on each
+      implementer Portal, never on the abstraction.
+    signature: 'verbScopes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SCOPE_UNDECLARED
+        severity: error
+        summary: >-
+          A verb's scope that no scheme running for the verb (an authenticating guard's auth, else
+          the Portal's auth) lists, or a scope on a method of a non-Portal contract
+  - name: failureMapping
+    description: >-
+      Rule failure-mapping. A Portal's errors map failure values to transport statuses. A failure
+      value is a value of the failure type E of a verb's returns result<T, E> (async or not): an
+      enum's values, or the values of a kinded value-object's discriminator enum; the values of a
+      guard method's failure type count for every verb the guard runs for. findings are a
+      validator-style method's codes and are never failure values. Each mapped code must be such a
+      value of a verb the Portal serves or of a guard that runs for one; each status must be one the
+      Portal's transport has — an HTTP status 400-599, a gRPC status name, a JSON-RPC error code (an
+      integer), a CLI exit code 1-255 — and a Portal whose transport is any other takes no mapping.
+      A failure value no entry maps answers the transport's default failure, which is said as a
+      notice, an expectation held back while the subsystem is designed only to components (the depth
+      gate, at interfaces). Errors on a non-Portal are portal-fields' UNEXPECTED_PORTAL_FIELD, and
+      on an abstract Portal abstraction-shape's ABSTRACT_PORTAL_BINDS, so neither is judged here.
+    signature: 'failureMapping(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ERROR_CODE_UNKNOWN
+        severity: warning
+        summary: >-
+          A Portal's errors entry maps a code that is no value of the failure type of a verb it
+          serves, nor of a guard method that runs for one
+      - code: ERROR_MAPPING_TRANSPORT
+        severity: error
+        summary: >-
+          A Portal's errors entry on a transport that takes no mapping (only HTTP, gRPC, JSONRPC and
+          CLI do), or a status that is not one of the transport's (HTTP 400-599, a gRPC status name,
+          an integer JSON-RPC code, CLI exit 1-255)
+      - code: ERROR_UNMAPPED
+        severity: notice
+        summary: >-
+          A failure value of a verb the Portal serves (or of a guard that runs for it) that no
+          errors entry maps: it answers the transport's default failure
+  - name: pureLogicSettings
+    description: >-
+      Rule pure-logic-settings. Pure logic takes no settings: a value it needs comes in as a
+      parameter from its caller, so it stays a function of its arguments and is the same in every
+      deployment. A pure Orchestrator (dependencyClass pure) that declares settings is reported,
+      naming each setting and the parameter it should become (SETTING_ON_PURE_LOGIC). Read logic,
+      workflows and every other block may declare settings; which ones a shared value belongs on is
+      the author's (a shared Adapter for a value many components need).
+    signature: 'pureLogicSettings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_ON_PURE_LOGIC
+        severity: error
+        summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-12T21:08:02.897Z'
+updatedAt: '2026-12-14T22:19:40.755Z'

@@ -388,6 +388,15 @@ fields:
       one. Exact grade only, and same-named functions record their maximum — fuel for the colocation
       lint, beside functionComplexity
     optional: true
+  - name: wholeConfigReads
+    type: bool
+    description: >-
+      Whether the file reads its configuration by deserializing a whole struct or section (C#'s
+      configuration Bind or Get<T>, Rust's envy::from_env or a config crate's try_deserialize), so
+      its setting names are field names of a type and need not appear as literals. Set only by a
+      language reader that recognises such a read; the TypeScript reader records none. What leaves
+      SETTING_BINDING_UNREALIZED unjudged: a bound name such code reads is no literal to find.
+    optional: true
 methods:
   - name: resolveImport
     signature: >-
@@ -506,4 +515,4 @@ methods:
       alias or its right side names no single type
 sourcePath: src/models/code-model.ts
 createdAt: '2026-07-11T17:51:42.278Z'
-updatedAt: '2026-12-08T13:38:49.507Z'
+updatedAt: '2026-12-14T22:20:19.109Z'

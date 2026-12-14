@@ -173,6 +173,17 @@ fields:
       class per kind in Python or Java. Only on a value-object, never beside holds, and the
       discriminator field itself carries no `when` (KINDED_TYPE_INVALID)
     optional: true
+  - name: wire
+    type: WireFormat
+    description: >-
+      A named scalar's representation on this project's own wire (its Portals) where it differs from
+      what it holds: the primitive the wire carries, its grammar, regex, time zone, bool spellings
+      and an example (wire_format). Only on a named scalar: wire on an entity, an enum, a signature
+      or a value-object with fields, timeZone on one holding no date or datetime, spellings on one
+      holding no bool, an `as` that is not a primitive, or a regex that does not compile is
+      WIRE_FORMAT_INVALID (error). Design, inside the approval; it joins the type's shape digest on
+      a published surface.
+    optional: true
 methods:
   - name: qualifiedId
     signature: 'qualifiedId(): string'
@@ -250,8 +261,8 @@ methods:
       This type as the approval sees it: its design with its code linkage and volatile metadata left
       out — its own sourcePath and symbol, each method's sourcePath and symbol, createdAt/updatedAt,
       and each lint allow's evidence (read through lint_allow.designView). Its fields, methods'
-      signatures and descriptions, invariants, values, holds, rename trace, lint and ext stay. Pure:
-      over the spec's own fields.
+      signatures and descriptions, invariants, values (each value's wire spelling included), holds,
+      wire format, rename trace, lint and ext stay. Pure: over the spec's own fields.
     symbol: typeDesignView
   - name: withoutLinkage
     signature: 'withoutLinkage(): TypeSpec'
@@ -266,4 +277,4 @@ methods:
     symbol: typeWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-06T21:22:25.911Z'
-updatedAt: '2026-12-12T01:34:07.032Z'
+updatedAt: '2026-12-14T22:18:55.681Z'

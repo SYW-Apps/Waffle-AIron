@@ -414,20 +414,53 @@ methods:
           components sit in no group, in a subsystem in no group, gets no such section
         type: local
       - stepNumber: 20
+        label: settingsBrief
+        description: >-
+          Fold in the settings of the record's components, in a '## Settings' section ahead of the
+          project guidance: for each component it implements that declares settings
+          (component_spec.settings), one line per setting — its name, its type (a named scalar with
+          the primitive it holds), its default or that it is required, its check, its description,
+          and, when secret, that it is never logged and is read through the project's secrets port
+          when there is one (an Adapter with the secrets variant) — followed by the name each
+          implementation binds it to in code (implementation_spec.settingBindings), or that it is
+          unbound yet. Say once how settings reach the code: the composition root reads each value
+          and hands it to the component when it is built, the component never reads the process
+          environment itself, and a start without a required setting fails; the check is enforced at
+          start-up; each method's cited settings (method_implementation.citedSettings) are the ones
+          it uses; and the binding is code linkage the implementer declares once its code reads the
+          value under a name (sdd_update_spec settingBindings — no re-lock), looked for as a literal
+          across every analyzed file (SETTING_BINDING_UNREALIZED otherwise). A record whose
+          components declare no settings gets no such section
+        type: local
+      - stepNumber: 21
+        label: pipelineBrief
+        description: >-
+          For a record implementing a Portal that declares guards or a failure mapping, fold in a
+          '## Request pipeline' section ahead of the project guidance: each guard in order (its
+          component and method, the verbs it runs for or that it runs for every verb, and the scheme
+          it authenticates with), each verb's security (the schemes of the guards that run for it,
+          else the Portal's auth, with the verb's scopes and the token audience), and the failure
+          mapping (each failure code with its status, and the failure values of each verb that no
+          entry maps, which answer the transport's default failure). Say once that guards run before
+          dispatch in the listed order and are registered in the Portal's router (GUARD_UNREALIZED
+          otherwise), and that a verb's narrative never calls its own guards. A record with neither
+          gets no such section
+        type: local
+      - stepNumber: 22
         description: >-
           Derive the execution profile of the agent's record from the live topology, the input to
           its resource budget
         type: call
         targetComponent: execution_profiler
         targetMethod: derive
-      - stepNumber: 21
+      - stepNumber: 23
         description: >-
           Resolve the resource budget the profile earns under the project's execution tier; absent
           at tier off
         type: call
         targetComponent: budget_policy
         targetMethod: resolve
-      - stepNumber: 22
+      - stepNumber: 24
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -464,4 +497,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T13:32:13.506Z'
+updatedAt: '2026-12-14T22:34:40.052Z'

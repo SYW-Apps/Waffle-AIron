@@ -39,7 +39,12 @@ fields:
     optional: true
   - name: auth
     type: any
-    description: 'call, dispatch: the credential presented to an authed Portal and where it is loaded from.'
+    description: >-
+      call, dispatch: the credential presented to an authed Portal and where it is loaded from.
+      `from` takes an opaque source (env:NAME, a config key, vault:path) that wairon never resolves,
+      a modeled `component:<id>` (auth-source-wiring resolves it), or a checked `setting:<name>`: a
+      setting the presenting step's own component declares, resolved as a step's settings are
+      (SETTING_UNDECLARED otherwise) and counted as a citation of it.
     optional: true
   - name: detach
     type: bool
@@ -126,19 +131,29 @@ fields:
     type: string
     description: 'throw: the raised error.'
     optional: true
+  - name: settings
+    type: list<string>
+    description: >-
+      Any step type: the settings of its own component this step uses, by name (a branch reading a
+      limit, a call passing a timeout, a local building a client from a URL). Each must be one the
+      component declares (component_spec.settings; SETTING_UNDECLARED otherwise) — only the
+      declaring component receives a setting. A citation is what keeps a declared setting from
+      SETTING_UNUSED. Design: inside the approval.
+    optional: true
 methods:
   - name: foreignFields
     signature: 'foreignFields(): string[]'
     returns: list<string>
     description: >-
       The fields this step carries that its own `type` cannot: every field set on it beyond what
-      every step carries (stepNumber, label, description, type, assertsInvariants) and what its type
-      adds, in the order the step declares them. assertsGuarantees is a call and dispatch field, not
-      a common one. A field left undefined is not carried, and an empty array counts as unset, so a
-      cleared field is never reported. The one per-type table behind it is what a retype rebuilds a
-      step against and what FOREIGN_STEP_FIELD reports.
+      every step carries (stepNumber, label, description, type, assertsInvariants, settings) and
+      what its type adds, in the order the step declares them. assertsGuarantees is a call and
+      dispatch field, not a common one; settings is common, since any step can read a setting (a
+      branch's condition, a loop's bound, a call's argument). A field left undefined is not carried,
+      and an empty array counts as unset, so a cleared field is never reported. The one per-type
+      table behind it is what a retype rebuilds a step against and what FOREIGN_STEP_FIELD reports.
     sourcePath: src/models/step-config.ts
     symbol: narrativeStepForeignFields
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-13T16:53:32.013Z'
-updatedAt: '2026-12-08T22:50:18.952Z'
+updatedAt: '2026-12-14T22:17:54.658Z'

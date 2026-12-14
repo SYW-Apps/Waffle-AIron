@@ -30,8 +30,8 @@ methods:
       - code: UNEXPECTED_PORTAL_FIELD
         severity: error
         summary: >-
-          Non-Portal component with an abi or basePath, or a transport on one that is not an
-          Adapter, or an abi on a Portal whose transport is not InProcess
+          Non-Portal component with an abi, basePath, guards or errors, or a transport on one that
+          is not an Adapter, or an abi on a Portal whose transport is not InProcess
       - code: AUTH_ON_NON_PORTAL
         severity: warning
         summary: >-
@@ -83,4 +83,4 @@ methods:
         summary: dependencyClass declared on a component that is not an Orchestrator
 status: complete
 createdAt: '2026-09-14T06:06:25.571Z'
-updatedAt: '2026-11-22T02:17:13.740Z'
+updatedAt: '2026-12-14T22:19:10.333Z'

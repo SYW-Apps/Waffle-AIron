@@ -123,6 +123,21 @@ fields:
       Provenance: it enters no digest, no carried fact and no drift comparison; a fresh projection
       never carries it.
     optional: true
+  - name: verbSecurity
+    type: map<string, list<PortalAuth>>
+    description: >-
+      Per verb (or dispatch capability), the schemes of the backing Portal's authenticating guards
+      (guards carrying auth) that run for it, in pipeline order; a verb absent from the map is
+      secured by the entry's auth. Projected from the Portal's guards, so a consumer and the codec
+      read each operation's security without the producer's tree. A carried fact, never digested
+    optional: true
+  - name: errors
+    type: list<ErrorMapping>
+    description: >-
+      The backing Portal's failure mapping: each failure value of a verb's (or a guard's) result
+      failure type mapped to the transport status it answers with. The codec writes it as each
+      verb's failure responses and as x-wairon-errors. A carried fact, never digested
+    optional: true
 methods:
   - name: sameContract
     signature: 'sameContract(other: SurfaceContractEntry): boolean'
@@ -133,4 +148,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-10-08T18:47:56.734Z'
+updatedAt: '2026-12-14T22:23:59.166Z'

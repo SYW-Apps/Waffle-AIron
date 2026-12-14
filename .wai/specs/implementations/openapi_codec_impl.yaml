@@ -58,11 +58,22 @@ methods:
           round-trips auth; a document with no security yields no auth.
         type: local
       - stepNumber: 7
+        label: pipelineFacts
+        description: >-
+          Read the request pipeline facts back: an operation whose security requirement names
+          schemes other than the document-wide one records them in the entry's verbSecurity for that
+          verb (each scheme read as in the step before), the scopes its requirement lists — for any
+          scheme kind — become the method's scopes, a scheme's x-wairon-token-audience its
+          tokenAudience, and the document's x-wairon-errors (each code with its status) becomes the
+          entry's errors, so a failure mapping round-trips; a document without x-wairon-errors
+          yields no errors (its failure responses alone name no codes)
+        type: local
+      - stepNumber: 8
         description: >-
           Assemble the snapshot with origin authored, external audience, and version from the info
           block
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: Return the authored snapshot
         type: return
         outcome: SurfaceSnapshot
@@ -81,7 +92,7 @@ methods:
         type: loop
         loopKind: forEach
         over: portal partitions
-        endStep: 7
+        endStep: 8
       - stepNumber: 4
         description: >-
           For each HTTP operation of the partition, its document path: the Portal's basePath joined
@@ -141,11 +152,24 @@ methods:
           (else the snapshot's, else 0.0.0), the StateId and generatedAt.
         type: local
       - stepNumber: 7
+        label: verbSecurity
+        description: >-
+          Refine each operation by its Portal's request pipeline: its security is the schemes the
+          entry's verbSecurity lists for its verb, else the entry's auth (each scheme in
+          components.securitySchemes once, deduplicated as above, a tokenAudience written as
+          x-wairon-token-audience on its scheme), and the requirement lists the method's scopes for
+          every scheme kind (OpenAPI 3.1 allows role lists), not only oauth2; each errors entry
+          whose code is a failure value of the verb's result failure type, or of a guard that runs
+          for the verb, becomes a response under its status (HTTP only), its body E's schema and its
+          description the entry's, beside the `default` response; and the entry's whole errors list
+          is written on the document as x-wairon-errors, so an import reads the mapping back
+        type: local
+      - stepNumber: 8
         description: >-
           Wrap the rendered document as a NamedOpenApiSpec { portalId = the backing Portal id, name
           = the portal's surface name, document }.
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Return the named set — one spec per portal; distinct portals are never merged into a
           combined document.
@@ -205,4 +229,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-07T18:27:49.265Z'
+updatedAt: '2026-12-14T22:24:53.150Z'

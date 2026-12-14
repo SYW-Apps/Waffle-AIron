@@ -1685,15 +1685,15 @@ methods:
         description: Does an abstract Portal bind what only an implementer Portal binds?
         type: branch
         condition: >-
-          comp is a Portal that declares a transport, basePath, auth, dispatch or invokedBy, or
-          whose contract methods bind an endpoint or an invokedBy of their own
+          comp is a Portal that declares a transport, basePath, auth, dispatch, invokedBy, guards or
+          errors, or whose contract methods bind an endpoint or an invokedBy of their own
         onFalseStep: 8
       - stepNumber: 7
         description: >-
           Report ABSTRACT_PORTAL_BINDS (error, on comp.id; draft context
           ctx.isComponentDraft(comp.id)) naming each field and method that binds: an abstract Portal
           states only the verbs, and each implementer Portal binds its own transport, endpoints,
-          auth, basePath, dispatch and entry
+          auth, basePath, dispatch, entry, guards and failure mapping
         type: local
       - stepNumber: 8
         label: behaviour
@@ -1998,6 +1998,187 @@ methods:
         type: local
     symbol: check
     exportedVia: abstractionFindingsRule
+  - name: pureLogicSettings
+    sourcePath: src/core/rules/doctrine/pure-logic-settings.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded component
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope
+        endStep: 3
+      - stepNumber: 2
+        description: >-
+          Is it pure logic that declares settings? A retired stereotype is retired-stereotypes' to
+          report and is skipped
+        type: branch
+        condition: >-
+          comp.componentType is Orchestrator, comp.dependencyClass is pure and comp.settings is
+          non-empty
+        onFalseStep: 1
+      - stepNumber: 3
+        description: >-
+          Report SETTING_ON_PURE_LOGIC (error, on comp.id; draft context
+          ctx.isComponentDraft(comp.id)) naming each declared setting: pure logic takes the value as
+          a parameter its caller passes; move the declaration to the component that builds and calls
+          it
+        type: local
+    symbol: check
+    exportedVia: pureLogicSettingsRule
+  - name: verbScopes
+    sourcePath: src/core/rules/doctrine/verb-scopes.ts
+    narrative:
+      - stepNumber: 1
+        label: methods
+        description: Judge every contract method that declares scopes
+        type: loop
+        loopKind: forEach
+        over: >-
+          each method m, declaring a non-empty scopes list, of each interface of ctx.interfaces,
+          with comp = the component the interface belongs to in ctx.componentMap
+        endStep: 9
+      - stepNumber: 2
+        description: 'An abstract Portal binds no auth: its verbs'' scopes are judged on each implementer Portal'
+        type: branch
+        condition: comp is an abstract Portal
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Continue with the next method
+        type: jump
+        toStep: 1
+      - stepNumber: 4
+        label: schemes
+        description: >-
+          schemes = the auth of each guard of comp.guards that carries auth and runs for m.name
+          (states no verbs, or lists m.name); when none does, comp.auth alone (no scheme when comp
+          is no Portal, or declares no auth, or its auth is none). offered = the names of every
+          scope those schemes list, whatever their kind
+        type: local
+      - stepNumber: 5
+        label: scopes
+        description: Check each scope the verb requires
+        type: loop
+        loopKind: forEach
+        over: each scope s of m.scopes
+        endStep: 7
+      - stepNumber: 6
+        description: Is s offered by a scheme that runs for the verb?
+        type: branch
+        condition: offered does not hold s
+        onFalseStep: 5
+      - stepNumber: 7
+        description: >-
+          Report SCOPE_UNDECLARED (error; draft context ctx.isComponentDraft(comp.id)) on the
+          interface, at m.name, naming s and the schemes that run for the verb (or that the
+          component is no Portal and no scheme runs at all)
+        type: local
+      - stepNumber: 8
+        description: All scopes of this method read
+        type: local
+      - stepNumber: 9
+        label: next
+        description: Continue with the next method
+        type: local
+    symbol: check
+    exportedVia: verbScopesRule
+  - name: failureMapping
+    sourcePath: src/core/rules/doctrine/failure-mapping.ts
+    narrative:
+      - stepNumber: 1
+        label: portals
+        description: Judge the failure mapping of every concrete Portal
+        type: loop
+        loopKind: forEach
+        over: the components comp of ctx.components that are Portals and are not abstract
+        endStep: 16
+      - stepNumber: 2
+        description: >-
+          draft = ctx.isComponentDraft(comp.id); mapped = comp.errors, none when it declares no
+          errors
+        type: local
+      - stepNumber: 3
+        description: Only HTTP, gRPC, JSONRPC and CLI have failure statuses
+        type: branch
+        condition: mapped is non-empty and comp.transport is not HTTP, gRPC, JSONRPC or CLI
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Report ERROR_MAPPING_TRANSPORT (error; draft context from draft) on comp.id, naming its
+          transport (or that it states none) and the transports that take a mapping
+        type: local
+      - stepNumber: 5
+        description: >-
+          A mapping the transport cannot carry has no status or code worth judging: continue with
+          the next Portal
+        type: jump
+        toStep: 1
+      - stepNumber: 6
+        label: values
+        description: >-
+          values = for each verb v of ctx.interfaceMethodsOf(comp.id), the failure values of v:
+          those of the failure type E of v's returns result<T, E> (async or not) — an enum's values,
+          or the values of the discriminator enum of a kinded value-object, none for any other E or
+          another project's type — together with the failure values, read the same way, of each
+          guard method of comp.guards that runs for v (states no verbs, or lists v); known = every
+          value of values, across all verbs
+        type: local
+      - stepNumber: 7
+        label: entries
+        description: Check each mapping entry
+        type: loop
+        loopKind: forEach
+        over: each entry e of mapped
+        endStep: 11
+      - stepNumber: 8
+        description: Is e.status a status of the Portal's transport?
+        type: branch
+        condition: >-
+          e.status is not an HTTP status 400-599 on HTTP, a gRPC status name on gRPC, an integer on
+          JSONRPC, or an exit code 1-255 on CLI
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Report ERROR_MAPPING_TRANSPORT (error; draft context from draft) on comp.id, naming
+          e.code, e.status and the statuses the transport takes
+        type: local
+      - stepNumber: 10
+        label: code
+        description: Is e.code a failure value of a verb or guard of this Portal?
+        type: branch
+        condition: known does not hold e.code
+        onFalseStep: 7
+      - stepNumber: 11
+        description: >-
+          Report ERROR_CODE_UNKNOWN (warning; draft context from draft) on comp.id, naming e.code
+          and the verbs' failure types (findings are never failure values)
+        type: local
+      - stepNumber: 12
+        label: unmapped
+        description: A failure value no entry maps answers the transport's default failure
+        type: loop
+        loopKind: forEach
+        over: each verb v and failure value f of values, once per (v, f)
+        endStep: 14
+      - stepNumber: 13
+        description: Does an entry map f?
+        type: branch
+        condition: comp.transport takes a mapping and no entry of mapped has code f
+        onFalseStep: 12
+      - stepNumber: 14
+        description: >-
+          Report ERROR_UNMAPPED (notice; an expectation the depth gate holds back below interfaces
+          depth; draft context from draft) on comp.id, at v, naming f and the transport's default
+          failure it answers instead
+        type: local
+      - stepNumber: 15
+        description: 'All failure values of this Portal read: clear values and known'
+        type: local
+      - stepNumber: 16
+        label: next
+        description: Continue with the next Portal
+        type: local
+    symbol: check
+    exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-12T21:04:54.209Z'
+updatedAt: '2026-12-14T22:20:16.577Z'

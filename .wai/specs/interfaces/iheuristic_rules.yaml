@@ -346,6 +346,45 @@ methods:
           remove the hop, or keep it deliberately with a lint.allow reason
     previousNames:
       - iheuristic_rules.removableForwarders
+  - name: runtimeMechanics
+    description: >-
+      Rule runtime-mechanics. A contract is neutral: how a language cancels work, carries a request
+      scope or wires its services is the code's business, and a deadline is a property of the method
+      (its `deadline`), never a parameter. Judged the same for every target language: the lists are
+      the union of every language's mechanics, so a neutral contract gets the same verdict wherever
+      it is built. RUNTIME_MECHANIC_IN_CONTRACT (warning) flags a contract parameter NAMED as a
+      runtime mechanic, by names that mean nothing else, compared by reference_resolution.nameKey so
+      every casing counts: ct, cancellationToken, serviceProvider, cancel; it names the fix (a
+      deadline on the method, a dependsOn collaborator for a service provider). A parameter whose
+      TYPE is a runtime mechanic (a cancellation token, a context handle, a DI container or service
+      provider, an HTTP request or response handle) is TYPE_NOT_NEUTRAL's, which the type
+      vocabulary's not-neutral list reports with its replacement: such a parameter is not reported
+      here again, so each is reported once. A `request: SubmitScanRequest` or a `context:
+      ShipmentContext` is a domain type and is never reported. DEADLINE_RESTATED (warning) flags a
+      parameter named deadline or timeout (by nameKey) on a method that declares a `deadline`,
+      whatever its policy: the method already says how a deadline reaches it, so the parameter
+      restates it (or, under none, contradicts it). On a method that declares none such a parameter
+      may be real data (a delivery deadline) and is not reported. Only the parameters a contract
+      method states are judged: a method taking its signature with signatureFrom is judged at its
+      source, so each parameter is reported once, on the contract that states it. Pure.
+    signature: 'runtimeMechanics(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: RUNTIME_MECHANIC_IN_CONTRACT
+        severity: warning
+        summary: >-
+          A contract parameter is named as a runtime mechanic (ct, cancellationToken,
+          serviceProvider, cancel) that a neutral contract never names: state a deadline on the
+          method, or depend on the collaborator
+      - code: DEADLINE_RESTATED
+        severity: warning
+        summary: >-
+          A deadline or timeout parameter on a method that declares a deadline restates it: the
+          method's deadline already says how one reaches it
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-13T02:18:30.696Z'
+updatedAt: '2026-12-14T22:20:01.475Z'

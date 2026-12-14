@@ -420,6 +420,43 @@ methods:
       - code: ADAPTER_TRANSPORT_MISMATCH
         severity: error
         summary: An Adapter states a transport other than the transport of a Portal it calls
+  - name: guardBindings
+    description: >-
+      Rule guard-bindings. A Portal's guards are its request pipeline, so each must name a real
+      guard of that Portal: a component the Portal names in dependsOn whose variant is guard
+      (whether guard is an Orchestrator variant, and whether the component's stereotype is that
+      variant's base, is component-variants' business, so a project may redefine the variant), a
+      method on that component's contract, and, when it limits itself with verbs, only verbs the
+      Portal serves — its contract methods, or on a generic dispatch Portal the capabilities of its
+      dispatch table. And a guard runs for its verbs already: a verb's narrative call step, or a
+      declared call, naming a guard method that runs for that verb restates the guard, said once
+      here as a notice and never also judged as a call the code is missing (call-conformance leaves
+      such a claim to this rule). Guards on a component that is not a Portal are portal-fields'
+      UNEXPECTED_PORTAL_FIELD, and on an abstract Portal abstraction-shape's ABSTRACT_PORTAL_BINDS,
+      so neither is judged here.
+    signature: 'guardBindings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: GUARD_NOT_A_GUARD
+        severity: error
+        summary: >-
+          A Portal's guard names a component that does not resolve, that the Portal does not name in
+          dependsOn, or whose variant is not guard
+      - code: GUARD_METHOD_UNKNOWN
+        severity: error
+        summary: A Portal's guard names a method the guard component's contract does not declare
+      - code: GUARD_VERB_UNKNOWN
+        severity: error
+        summary: A guard's verbs name a verb (or dispatch capability) the Portal does not serve
+      - code: GUARD_RESTATED
+        severity: notice
+        summary: >-
+          A verb's narrative calls (or declares a call to) a guard method that already runs for that
+          verb in the Portal's pipeline
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-12-08T22:51:06.030Z'
+updatedAt: '2026-12-14T22:17:45.868Z'

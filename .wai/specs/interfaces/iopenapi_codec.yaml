@@ -18,10 +18,20 @@ methods:
       `status`. A component carrying `x-wairon-signature` decodes back into a signature type with
       its params and returns, a named component of type string carrying `enum` into an enum type, a
       named component whose schema is one primitive's (no properties) into a named scalar holding
-      it, so a wairon-rendered document round-trips; an inline anonymous enum on a parameter has no
-      name to become a type and is read as string with a description listing its values; any other
-      component is a data type, each property's description kept on its field. An http security
-      scheme `custom` reads back as a custom auth.
+      it, so a wairon-rendered document round-trips; a wire form reads back too: a named scalar
+      component carrying `x-wairon-holds` holds that primitive and takes its schema's type as its
+      wire `as`, with `pattern` its regex, `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone`
+      its time zone, `x-wairon-wire-spellings` its bool spellings and `example` its example; an enum
+      component carrying `x-wairon-enum-wire` reads its value names from that map, each value whose
+      spelling differs from its name keeping the spelling as its wire. An inline anonymous enum on a
+      parameter has no name to become a type and is read as string with a description listing its
+      values; any other component is a data type, each property's description kept on its field. An
+      http security scheme `custom` reads back as a custom auth. The request pipeline's facts read
+      back as well: an operation whose security names schemes other than the document-wide one
+      records them as that verb's security (the entry's verbSecurity), the scopes its requirement
+      lists — for any scheme kind — become the method's scopes, a scheme's `x-wairon-token-audience`
+      its tokenAudience, and the document's `x-wairon-errors` the entry's failure mapping (errors),
+      so a mapping round-trips; a document without x-wairon-errors yields none.
     signature: 'fromOpenApi(document: string, projectName: string): SurfaceSnapshot'
     returns: SurfaceSnapshot
     params:
@@ -59,24 +69,40 @@ methods:
       otherwise (a POST that acts on an existing resource, a cancel or an archive, answers 200) —
       and a method returning `result<T, E>` also answers a `default` error response whose body is
       E's schema (a method that declares no failure type answers no error response: the design
-      states none). A `custom` auth scheme becomes an apiKey scheme only where the design names its
-      header or parameter (auth.name, with auth.in, default header); naming none, it is an http
-      scheme `custom` carrying the design's description, and no header name is invented. The types
-      the document's operations reach, transitively, become JSON-Schema components — exactly one per
-      type and none it never references — every type read as its parsed canonical expression, never
-      by pattern (primitives and formats, list, set, map, `T?` admitting null, a union oneOf its
-      $refs, `async T` as T, a named type a $ref, an enum a string component with its values, a
-      named scalar the schema of what it holds, a field's description carried on its property; a
-      non-canonical position unconstrained with a description naming it). A type named `alias::name`
-      resolves from that external's pinned snapshot (or that member project's surface as it exports
-      it now) in the context; a type is identified by the project that owns it and its id there, so
-      one reached under two aliases, under a member's project id, or through another producer's
-      closure is ONE component, keyed `<alias>.<id>` by the first alias the context holds it under;
-      every key matches `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref
-      names a key the document holds. Without a pin it reads `Unresolved type`, never an invented
-      shape. A signature type is a function type with no JSON form: no `type` constraint, a
-      description saying so, and x-wairon-signature holding its params and returns. info.version is
-      the context's declared version, else the snapshot's, else 0.0.0.
+      states none). Each operation's security is the schemes of the Portal's authenticating guards
+      that run for its verb (the entry's verbSecurity), else the Portal's auth, each scheme once in
+      securitySchemes, a tokenAudience written as `x-wairon-token-audience` on its scheme; its
+      requirement lists the method's scopes for every scheme kind (OpenAPI 3.1 allows role lists),
+      not only oauth2. Each failure value the Portal's failure mapping (errors) maps for the verb —
+      a value of its, or a guard's, result failure type — is a response under its status beside the
+      `default` one, and the whole mapping is written on the document as `x-wairon-errors`, so an
+      import reads it back. A `custom` auth scheme becomes an apiKey scheme only where the design
+      names its header or parameter (auth.name, with auth.in, default header); naming none, it is an
+      http scheme `custom` carrying the design's description, and no header name is invented. The
+      types the document's operations reach, transitively, become JSON-Schema components — exactly
+      one per type and none it never references — every type read as its parsed canonical
+      expression, never by pattern (primitives and formats, list, set, map, `T?` admitting null, a
+      union oneOf its $refs, `async T` as T, a named type a $ref, an enum a string component with
+      its values, a named scalar the schema of what it holds, a field's description carried on its
+      property; a non-canonical position unconstrained with a description naming it). The schema is
+      the WIRE form, since that is what a client sends and reads: a named scalar with a wire format
+      writes `type` from its `as` (no date or date-time `format` when the wire carries text of its
+      own grammar), `pattern` from its regex, `x-wairon-wire-grammar`, `x-wairon-time-zone`, its
+      bool spellings as the `enum` of a string with `x-wairon-wire-spellings`, its example as
+      `example`, and the primitive it holds as `x-wairon-holds` when the wire carries another; an
+      enum whose values state wire spellings lists the wire spellings (a value's wire, else its
+      name) as its `enum` and maps each value name to its spelling under `x-wairon-enum-wire`, so an
+      import reads the names back. A plain `date` with no wire format exports as `format: date`, as
+      before. A type named `alias::name` resolves from that external's pinned snapshot (or that
+      member project's surface as it exports it now) in the context; a type is identified by the
+      project that owns it and its id there, so one reached under two aliases, under a member's
+      project id, or through another producer's closure is ONE component, keyed `<alias>.<id>` by
+      the first alias the context holds it under; every key matches `^[a-zA-Z0-9._-]+$` (a qualified
+      id's `::` written as `.`), and every $ref names a key the document holds. Without a pin it
+      reads `Unresolved type`, never an invented shape. A signature type is a function type with no
+      JSON form: no `type` constraint, a description saying so, and x-wairon-signature holding its
+      params and returns. info.version is the context's declared version, else the snapshot's, else
+      0.0.0.
     signature: >-
       toOpenApiSet(snapshot: SurfaceSnapshot, context?: OpenApiRenderContext):
       list<NamedOpenApiSpec>
@@ -129,4 +155,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-10-09T00:18:43.154Z'
+updatedAt: '2026-12-14T22:29:06.200Z'

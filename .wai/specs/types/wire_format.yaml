@@ -1,0 +1,48 @@
+kind: value-object
+id: wire_format
+name: WireFormat
+description: >-
+  How a named scalar travels on this project's own wire (its Portals) when that differs from the
+  primitive it holds: a date sent as `YYYY-MM-DD` in one zone, a bool sent as the string "Y". Only
+  on a named scalar (WIRE_FORMAT_INVALID otherwise). Code realizes either the held type or the wire
+  type (type-shape accepts a named scalar declared as its `as`). The OpenAPI export writes the wire
+  form; briefs and the type mapping show it beside the type, so every language's code writes the
+  same wire. It is design, inside the approval, and joins the type's shape digest on a published
+  surface. Partner-side formats (an outside API's dates) are not modelled here.
+fields:
+  - name: as
+    type: string
+    description: >-
+      The primitive the wire carries (string for a bool sent as "true"); one of string, int, float,
+      bool (WIRE_FORMAT_INVALID for anything else). Absent: the wire carries the held primitive
+    optional: true
+  - name: grammar
+    type: string
+    description: The format as readable text (YYYY-MM-DD)
+    optional: true
+  - name: regex
+    type: string
+    description: >-
+      The format as a regular expression, when one is wanted; it must compile (WIRE_FORMAT_INVALID)
+      and is exported as the OpenAPI `pattern`
+    optional: true
+  - name: timeZone
+    type: string
+    description: >-
+      An IANA time zone (Europe/Amsterdam); only on a named scalar holding date or datetime
+      (WIRE_FORMAT_INVALID otherwise)
+    optional: true
+  - name: spellings
+    type: WireBoolSpellings
+    description: >-
+      How the wire spells true and false; only on a named scalar holding bool (WIRE_FORMAT_INVALID
+      otherwise)
+    optional: true
+  - name: example
+    type: string
+    description: One valid wire value, as the wire writes it
+    optional: true
+methods: []
+sourcePath: src/models/specs.ts
+createdAt: '2026-12-14T22:18:50.033Z'
+updatedAt: '2026-12-14T22:18:50.207Z'

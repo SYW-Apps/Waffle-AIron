@@ -670,8 +670,10 @@ methods:
     description: >-
       The design depth this code needs, when the effective design depth of the spec's subsystem is
       shallower and the depth gate therefore skips the code there (UNUSED_METHOD and
-      UNUSED_COMPONENT need implementations); none when the code is judged at that depth. The
-      lint-allows audit reads it to tell an allow the depth does not judge from a stale one
+      UNUSED_COMPONENT need implementations, as do SETTING_UNUSED — a tree designed only to
+      components or interfaces writes no citations — and SETTING_BINDING_UNREALIZED, a code
+      finding); none when the code is judged at that depth. The lint-allows audit reads it to tell
+      an allow the depth does not judge from a stale one
     sourcePath: src/core/rules/depth-gate.ts
   - name: methodCasingOf
     signature: 'methodCasingOf(specId: string): string'
@@ -688,4 +690,4 @@ methods:
     sourcePath: src/core/rules/method-casing.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-13T02:18:26.831Z'
+updatedAt: '2026-12-14T22:20:47.016Z'
