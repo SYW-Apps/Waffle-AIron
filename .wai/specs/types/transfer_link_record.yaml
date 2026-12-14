@@ -22,8 +22,8 @@ fields:
   - name: subject
     type: principal_subject
     description: >-
-      The user who asked for the link; the authority is evaluated for this subject again at
-      redemption
+      The subject (a user or a service principal) whose credential asked for the link; the authority
+      is evaluated for this subject again at redemption
     optional: false
   - name: keyNarrowing
     type: list<string>
@@ -48,4 +48,4 @@ componentClass: transfer_link_store
 invariants: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-14T18:35:15.709Z'
-updatedAt: '2026-12-14T18:40:10.370Z'
+updatedAt: '2026-12-14T19:25:08.585Z'

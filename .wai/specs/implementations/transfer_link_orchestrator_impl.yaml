@@ -40,16 +40,16 @@ methods:
         targetMethod: authenticateCredential
       - stepNumber: 5
         description: >-
-          A credential with no user behind it — the bootstrap master credential, whose principal
-          carries the bootstrap subject — gets no link: a link's authority is evaluated for a user
-          when it is redeemed
+          A credential with no subject behind it — the bootstrap master credential, whose principal
+          carries the bootstrap subject — gets no link: a link's authority is evaluated for its
+          recorded subject (a user or a service principal) when it is redeemed
         type: branch
         condition: the principal carries no subject, or its subject's kind is bootstrap
         onFalseStep: 7
       - stepNumber: 6
         description: Refuse the link, naming inline delivery or the admin API as the way for this credential
         type: throw
-        error: a transfer link needs a credential with a user behind it
+        error: a transfer link needs a credential with a subject behind it
       - stepNumber: 7
         description: >-
           Mint the token (32 random bytes, base64url) and its SHA-256 digest; assemble the download
@@ -91,7 +91,7 @@ methods:
         error: Forbidden — importing a project's spec tree requires project:admin over it
       - stepNumber: 5
         description: >-
-          A credential with no user behind it (the bootstrap master credential, whose principal
+          A credential with no subject behind it (the bootstrap master credential, whose principal
           carries the bootstrap subject) gets no link
         type: branch
         condition: the principal carries no subject, or its subject's kind is bootstrap
@@ -99,7 +99,7 @@ methods:
       - stepNumber: 6
         description: Refuse the link, naming inline import (archiveBase64) as the way for this credential
         type: throw
-        error: a transfer link needs a credential with a user behind it
+        error: a transfer link needs a credential with a subject behind it
       - stepNumber: 7
         description: >-
           Mint the token and its digest; assemble the upload record: digest, the project, the
@@ -172,7 +172,7 @@ methods:
       - stepNumber: 10
         description: Refuse as forbidden
         type: throw
-        error: Forbidden — the user who asked for this link may no longer read the project
+        error: Forbidden — the subject that asked for this link may no longer read the project
       - stepNumber: 11
         description: Answer the kept archive and its file name
         type: return
@@ -230,7 +230,7 @@ methods:
       - stepNumber: 10
         description: Refuse as forbidden
         type: throw
-        error: Forbidden — the user who asked for this link may no longer import into the project
+        error: Forbidden — the subject that asked for this link may no longer import into the project
       - stepNumber: 11
         description: >-
           Resolve that principal's approval:decide over the project now: only then may the archive's
@@ -270,4 +270,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T18:58:38.654Z'
+updatedAt: '2026-12-14T19:25:06.127Z'

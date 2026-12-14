@@ -5,9 +5,9 @@ description: >-
   It hands out single-use links that live 15 minutes: a download link to an export archive kept on
   the server, or an upload link whose PUT imports the archive it carries. The token (256 random
   bits) is answered once and stored only as its SHA-256 digest. A link is issued only to a
-  credential with a user behind it, and redeeming it evaluates that user's permissions again, live.
-  Also decides how an export is delivered: inline as base64 up to 32 KiB, as a link above it, or as
-  the caller asks.
+  credential with a subject behind it — a user or a service principal, never the bootstrap master
+  credential — and redeeming it evaluates that subject's permissions again, live. Also decides how
+  an export is delivered: inline as base64 up to 32 KiB, as a link above it, or as the caller asks.
 subsystem: sdd_host
 componentType: Orchestrator
 owns: []
@@ -20,4 +20,4 @@ dependsOn:
   - project_repository
 status: complete
 createdAt: '2026-12-14T18:36:08.567Z'
-updatedAt: '2026-12-14T18:54:00.307Z'
+updatedAt: '2026-12-14T19:24:58.087Z'
