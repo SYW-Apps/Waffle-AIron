@@ -1067,8 +1067,9 @@ methods:
         error: policy violation — project clone rejected under the active pack policy
       - stepNumber: 10
         description: >-
-          The source's hosted family: each member record whose parent is the source, by its
-          memberPath, for the clone's hosted records (a left-out project member is declared by its
+          The source's hosted family: each member record whose parent is the source, whatever its
+          status (a disabled member is still the member the source declares), by its memberPath, for
+          the clone's hosted records (a directly declared left-out project member is declared by its
           record)
         type: call
         targetComponent: project_repository
@@ -1167,4 +1168,4 @@ methods:
         outcome: HostedCloneResult
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:13:45.101Z'
+updatedAt: '2026-12-14T07:19:35.065Z'

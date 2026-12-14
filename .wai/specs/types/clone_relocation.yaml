@@ -9,13 +9,15 @@ description: >-
   outside its machine-local and derived folders (.local/, transactions/, generated/, docs/); any
   other — `catalogue: catalogue` at the project root, a legacy pack `./packs/x`, a path external
   `./libs/foo` — is rewritten relative to the destination so it still names the source's folder.
-  Also: a contained project member the clone leaves out of its copy, which becomes a referenced
-  member pointing at the source's member folder (the same producer; its own lock and any pin are
-  untouched); and a non-contained part brought into the copy, whose entry becomes the contained path
-  `<alias>`. Always a relative path: a location that cannot be expressed relative to the destination
-  (another drive) is refused, never written absolute. globalTemplatesDir (resolved against the
-  working directory, not the project root) and targets[].outputDir (generated inside the clone) are
-  never relocated.
+  Also: a directly declared contained project member the clone leaves out of its copy, which becomes
+  a referenced member pointing at the source's member folder, or, for a hosted clone, at
+  `hosted:<its member record id>` (the same producer; its own lock and any pin are untouched); and a
+  non-contained part brought into the copy, whose entry becomes the contained path `<alias>`. A
+  relative path, or a `hosted:` location for a hosted clone's left-out member: a location that
+  cannot be expressed relative to the destination (another drive) is refused, never written
+  absolute, and a hosted clone refuses every relocation to a path. globalTemplatesDir (resolved
+  against the working directory, not the project root) and targets[].outputDir (generated inside the
+  clone) are never relocated.
 fields:
   - name: alias
     type: string
@@ -27,9 +29,11 @@ fields:
     optional: false
   - name: to
     type: string
-    description: The same folder, relative to the destination
+    description: >-
+      The same folder, relative to the destination; for a hosted clone's left-out member,
+      `hosted:<its member record id>`
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:11:10.342Z'
-updatedAt: '2026-12-12T02:50:26.272Z'
+updatedAt: '2026-12-14T07:19:26.023Z'

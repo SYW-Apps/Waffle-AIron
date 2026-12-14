@@ -216,7 +216,8 @@ methods:
           (another drive or root), so the rewrite would come out absolute; or it resolves to
           source.destination itself, so the rewrite would come out empty and the clone would name
           itself; or request.hostedRecords is given and a location would be rewritten as a path, or
-          a left-out project member has no record in hostedRecords.members
+          a directly declared left-out project member (step 15; a nested one goes with its member)
+          has no record in hostedRecords.members
         onTrueStep: 21
         onFalseStep: 22
       - stepNumber: 21
@@ -247,4 +248,4 @@ methods:
         outcome: the plan
 status: complete
 createdAt: '2026-12-12T01:14:57.147Z'
-updatedAt: '2026-12-14T07:13:23.006Z'
+updatedAt: '2026-12-14T07:19:33.601Z'

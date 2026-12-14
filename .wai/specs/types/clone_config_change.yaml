@@ -34,9 +34,10 @@ fields:
     type: list<clone_relocation>
     description: >-
       The members whose location the clone rewrites, each with its new source: a sibling project
-      member, relative to the destination; a contained project member left out of the copy, pointing
-      at the source's member folder; a non-contained part brought into the copy, at its contained
-      path `<alias>`
+      member, relative to the destination; a directly declared contained project member left out of
+      the copy, pointing at the source's member folder, or at `hosted:<its member record id>` for a
+      hosted clone; a non-contained part brought into the copy, at its contained path `<alias>`. A
+      hosted clone rewrites no member as a path
     optional: false
   - name: externals
     type: list<clone_relocation>
@@ -44,7 +45,7 @@ fields:
       The externals whose relative path source does not land inside a .wai the copy carries (outside
       its machine-local and derived folders), each rewritten relative to the destination so it still
       names the source's folder; one that lands inside a carried .wai keeps its path. Producer id,
-      use and pin are kept
+      use and pin are kept. Always empty for a hosted clone, which refuses such a rewrite
     optional: false
   - name: catalogue
     type: string?
@@ -52,7 +53,8 @@ fields:
       The rewritten catalogue folder, when the source names a relative one that does not land inside
       a .wai the copy carries (for example `catalogue` at the project root): rewritten relative to
       the destination so it still names the source's folder. None leaves the key as it is: absent
-      (the default .wai/catalogue travels with the copy) or inside a carried .wai
+      (the default .wai/catalogue travels with the copy) or inside a carried .wai. Always none for a
+      hosted clone, which refuses such a rewrite
     optional: false
   - name: packPaths
     type: list<clone_relocation>
@@ -60,9 +62,9 @@ fields:
       The legacy path entries of extensions.packs (a string entry read as a relative path, not a
       module name) that do not land inside a .wai the copy carries (for example `./packs/x`), each
       rewritten relative to the destination so it still names the source's folder (alias holds the
-      entry as written)
+      entry as written). Always empty for a hosted clone, which refuses such a rewrite
     optional: false
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:12:21.256Z'
-updatedAt: '2026-12-12T02:50:18.671Z'
+updatedAt: '2026-12-14T07:19:30.190Z'
