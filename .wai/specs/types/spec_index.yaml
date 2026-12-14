@@ -109,12 +109,14 @@ methods:
     returns: list<SpecReference>
     description: >-
       Every reference a spec OUTSIDE the targets holds to one of them, each with its position: a
-      component's subsystem, owns, dependsOn and dispatch; a contract's component, its local
-      implements entries (an abstraction it realizes, a single string or a list entry) and the head
-      of a signature source; an implementation's contract, a call, register or dispatch step's
-      target and a declared call; a subsystem's published interfaces, lifecycle entrypoints and
-      trusted links; the L0's export table; and every type position that names a target type by its
-      name or id. A reference from one target to another is not listed: it leaves with both.
+      component's subsystem, owns, dependsOn and dispatch, and a Portal's guards
+      (`guards[<i>].component` naming a target guard component, and `guards[<i>].method` naming a
+      method of a target contract the guard runs); a contract's component, its local implements
+      entries (an abstraction it realizes, a single string or a list entry) and the head of a
+      signature source; an implementation's contract, a call, register or dispatch step's target and
+      a declared call; a subsystem's published interfaces, lifecycle entrypoints and trusted links;
+      the L0's export table; and every type position that names a target type by its name or id. A
+      reference from one target to another is not listed: it leaves with both.
     sourcePath: src/models/specs.ts
     symbol: specIndexReferencesTo
   - name: methodReferencesTo
@@ -131,10 +133,13 @@ methods:
       Every reference a spec holds to one of the named contract methods of the component, each with
       its position: a call, register or dispatch narrative step naming component and method, a
       declared call `<component>.<method>`, a dispatch-table binding, a subsystem lifecycle
-      entrypoint, and a contract method taking its signature from it (signatureFrom). Each target is
-      the component's contract that declares the method. Pure.
+      entrypoint, a contract method taking its signature from it (signatureFrom), a Portal's guards
+      entry naming the component and the method (`guards[<i>]`, the guard method a pipeline runs),
+      and, when the component is a Portal, an entry of its own guards' verbs naming the method
+      (`guards[<i>].verbs`, a verb the guard runs for). Each target is the component's contract that
+      declares the method. Pure.
     sourcePath: src/models/specs.ts
     symbol: specIndexMethodReferences
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-25T21:05:18.930Z'
-updatedAt: '2026-11-22T02:27:35.606Z'
+updatedAt: '2026-12-14T22:48:57.526Z'

@@ -2870,14 +2870,16 @@ methods:
         description: files = every readable file of ctx.codeModel.files
         type: local
       - stepNumber: 2
-        description: Can the bindings honestly be looked for?
+        description: Was any source analyzed?
         type: branch
-        condition: files is non-empty and no file of files records wholeConfigReads
+        condition: files is non-empty
         onFalseStep: 9
       - stepNumber: 3
         description: >-
           names = the union over files of each file's anchoredNames, each literal also split on __,
-          :, . and / into its key segments; exact = every file of files was read at exact grade
+          :, . and / into its key segments; exact = every file of files was read at exact grade;
+          whole = some file of files records wholeConfigReads (it deserializes its configuration
+          into a struct, where a setting's name may be a field name rather than a literal)
         type: local
       - stepNumber: 4
         label: impl
@@ -2902,18 +2904,20 @@ methods:
         onFalseStep: 5
       - stepNumber: 7
         description: >-
-          Report SETTING_BINDING_UNREALIZED (on impl.id; a warning when exact, else a notice naming
-          the grade) naming the setting and the bound name, and that every analyzed file was
-          searched as a literal, a key segment and a property name
+          Report SETTING_BINDING_UNREALIZED (on impl.id) naming the setting and the bound name, and
+          that every analyzed file was searched as a literal, a key segment and a property name: a
+          warning when exact and not whole; else a notice, naming why it is not judged firmly — the
+          grade below exact, or the files that read configuration whole (the name may be a field of
+          the struct they deserialize). Each binding is judged on its own: a name found anywhere is
+          never reported, so one whole-config reader softens only the bindings not found, and leaves
+          no binding unjudged
         type: local
       - stepNumber: 8
         description: 'Done: every binding was looked for'
         type: return
         outcome: judged
       - stepNumber: 9
-        description: >-
-          Nothing to judge: no source was analyzed, or the code deserializes its configuration
-          whole, where a setting's name is a field name rather than a literal
+        description: 'Nothing to judge: no source was analyzed'
         type: return
         outcome: unjudged
     symbol: check
@@ -3093,4 +3097,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-14T22:30:35.301Z'
+updatedAt: '2026-12-14T22:47:50.786Z'

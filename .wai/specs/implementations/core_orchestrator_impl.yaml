@@ -1783,7 +1783,10 @@ methods:
           retired there (listed as `<receiving contract>.<name>` in a target method's
           previousNames), the target's receiving contract is decidable (none yet, one, or one named
           i<target>), no other spec already holds the id of a contract or implementation the move
-          would create, and neither component sits inside a chained subproject
+          would create, neither component sits inside a chained subproject, and, when the source is
+          a Portal, no guard of its own pipeline lists only moved verbs in its verbs (taking them
+          out would leave a list that runs the guard for none of its verbs, and an emptied list
+          reads as every verb)
         type: local
       - stepNumber: 3
         description: Decide whether the request itself is answerable
@@ -1830,6 +1833,19 @@ methods:
         targetMethod: loadImplementationSpecs
       - stepNumber: 8
         description: >-
+          Load every component to find the request pipelines that name the old home: each Portal
+          guards entry naming the source and a moved method is re-pointed at the target (the guard's
+          component becomes <to>, its method kept), the target joining that Portal's dependsOn when
+          it is not there, and the report saying that the target must be a guard-variant
+          Orchestrator for the pipeline to hold (GUARD_NOT_A_GUARD otherwise); and, when the source
+          is a Portal, each moved verb is taken out of its own guards' verbs, the report naming each
+          guard of the target Portal that now runs for the moved verb (one listing no verbs) so a
+          pipeline the verb leaves or joins is read, never assumed
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 9
+        description: >-
           Describe the move as the debt register and the lint allows key findings by it
           (identity_rename): each spec the methods left re-homes the findings anchored at a moved
           method to the spec they arrived in, and <from>.<method> becomes <to>.<method> wherever a
@@ -1837,37 +1853,37 @@ methods:
           staging each spec it changes like any other reference: an allow at a moved method moves to
           the receiving spec, a covered unit follows in place
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Decide whether a judgement was injected
         type: branch
         condition: the caller passed write hooks
-        onTrueStep: 10
-        onFalseStep: 14
-      - stepNumber: 10
-        description: >-
-          Judge the resulting source and target components at the write boundary; the hook throws to
-          refuse
-        type: local
+        onTrueStep: 11
+        onFalseStep: 15
       - stepNumber: 11
+        description: >-
+          Judge the resulting source and target components, and each Portal whose guards followed
+          the move, at the write boundary; the hook throws to refuse
+        type: local
+      - stepNumber: 12
         description: Decide on the judgement
         type: branch
         condition: the hook refused the resulting target
-        onTrueStep: 12
-        onFalseStep: 14
-      - stepNumber: 12
+        onTrueStep: 13
+        onFalseStep: 15
+      - stepNumber: 13
         description: >-
           Enumerate the other components of the source's subsystem as candidate homes and ask the
           hook to assess each without throwing, recording the dependencies each would have to add
           and the rule codes that would refuse it
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Answer with the refusal: the rule codes, and the candidates ranked cheapest legal home
           first with the requested target among them so its shortfall reads beside the rest. Nothing
           has reached disk
         type: return
         outcome: refused
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Rekey the debt register as a DRY RUN: the register edits the move makes, computed and
           proven writable without disturbing the register's comments and formatting before anything
@@ -1875,28 +1891,28 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 15
+      - stepNumber: 16
         description: Decide whether the caller wanted the write
         type: branch
         condition: the caller asked for a dry run
-        onTrueStep: 16
-        onFalseStep: 17
-      - stepNumber: 16
+        onTrueStep: 17
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Answer with the edits the move would have made, the register edits it would make, and
           write nothing
         type: return
         outcome: previewed
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Write every edit in the plan — the specs it creates, both contracts, both implementations,
-          and each referencing implementation — restoring the ones already written if any write
-          fails, and deleting any it created, because a half-moved method leaves callers naming a
-          home it no longer has
+          each referencing implementation and each Portal whose guards followed — restoring the ones
+          already written if any write fails, and deleting any it created, because a half-moved
+          method leaves callers naming a home it no longer has
         type: call
         targetComponent: spec_loader
         targetMethod: saveImplementationSpec
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Rekey the debt register for real, as the last write of the move and inside the same guard:
           a register that cannot be written restores every spec already written, so nothing moves by
@@ -1904,7 +1920,7 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Answer with what moved, what the move created, how many references followed it, the
           register edits it made, and the prose still naming the old home
@@ -4714,4 +4730,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T22:27:12.526Z'
+updatedAt: '2026-12-14T22:49:45.558Z'

@@ -128,8 +128,8 @@ fields:
     description: >-
       Per verb (or dispatch capability), the schemes of the backing Portal's authenticating guards
       (guards carrying auth) that run for it, in pipeline order; a verb absent from the map is
-      secured by the entry's auth. Projected from the Portal's guards, so a consumer and the codec
-      read each operation's security without the producer's tree. A carried fact, never digested
+      secured by the entry's auth. Derived from `guards` at projection, kept so a consumer reads
+      each operation's security without walking the pipeline. A carried fact, never digested
     optional: true
   - name: errors
     type: list<ErrorMapping>
@@ -137,6 +137,15 @@ fields:
       The backing Portal's failure mapping: each failure value of a verb's (or a guard's) result
       failure type mapped to the transport status it answers with. The codec writes it as each
       verb's failure responses and as x-wairon-errors. A carried fact, never digested
+    optional: true
+  - name: guards
+    type: list<SurfaceGuard>
+    description: >-
+      The backing Portal's request pipeline, in pipeline order: each guard with the verbs it runs
+      for, its auth when it authenticates and its method's failure values, so the codec maps a
+      guard's failures to the responses of each verb it runs for and marks each operation's guards,
+      and an import rebuilds which scheme is the Portal's own and which a guard's. Absent when the
+      Portal lists no guards. A carried fact, never digested
     optional: true
 methods:
   - name: sameContract
@@ -148,4 +157,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-12-14T22:23:59.166Z'
+updatedAt: '2026-12-14T22:44:29.948Z'

@@ -1848,15 +1848,18 @@ methods:
           below
         type: local
       - stepNumber: 8
-        description: Does the interface declare it with the same params and returns?
+        description: Does the interface declare it with the same params, returns and deadline policy?
         type: branch
         condition: >-
-          the interface lacks the method, or declares it with other returns, or — both sides stating
-          structured params — other params. Types are compared semantically, not by spelling: every
-          type expression in canonical form, the extension point's named types read as the public
-          names its producer exports them by, and the implementer's `alias::name` and the bare name
-          its `use` imports from that alias both read as `name` — so `geo::coordinate` and the
-          producer's own `coordinate` are one type
+          the interface lacks the method, or declares it with other returns, or with another
+          deadline policy (an absent deadline read as none on either side; the limit is not
+          compared, it is the method's own upper bound — an extension point's policy read from its
+          pinned or live contract entry), or — both sides stating structured params — other params.
+          Types are compared semantically, not by spelling: every type expression in canonical form,
+          the extension point's named types read as the public names its producer exports them by,
+          and the implementer's `alias::name` and the bare name its `use` imports from that alias
+          both read as `name` — so `geo::coordinate` and the producer's own `coordinate` are one
+          type
         onFalseStep: 11
       - stepNumber: 9
         description: >-
@@ -1872,10 +1875,11 @@ methods:
         description: >-
           Report IMPLEMENTS_MISMATCH (error, on intf.id, sited at the method; draft context when
           intf.status is draft or design) naming the extension point or abstraction, the method and
-          what differs — and, when the interface lacks the method but still declares a former name
-          the producer's rename trace records for it, that it was renamed from that name, to rename
-          it; for a Portal implementer lacking the verb, that it is to be served or listed in omits
-          with a reason
+          what differs — the params, the returns, or the deadline policy, naming the policy each
+          side states (`deadline required on the abstraction, none here`) — and, when the interface
+          lacks the method but still declares a former name the producer's rename trace records for
+          it, that it was renamed from that name, to rename it; for a Portal implementer lacking the
+          verb, that it is to be served or listed in omits with a reason
         type: local
       - stepNumber: 11
         label: methodsEnd
@@ -2403,4 +2407,4 @@ methods:
     exportedVia: wireFormatsRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-14T22:19:48.145Z'
+updatedAt: '2026-12-14T22:47:30.879Z'

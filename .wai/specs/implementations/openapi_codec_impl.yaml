@@ -50,30 +50,51 @@ methods:
           own), any other into a data type whose field types are read back canonical
         type: local
       - stepNumber: 6
+        label: wireForm
         description: >-
-          Read components.securitySchemes back into the entry's auth, symmetric with the x-wairon-*
-          handling: map the document's declared security scheme to a PortalAuth on the entry (scheme
-          kind, in/name, bearerFormat, oauth2 authorizationUrl/tokenUrl/refreshUrl/scopes/flow,
-          openIdConnectUrl; an http scheme `custom` a custom auth) so an OpenAPI-format exchange
-          round-trips auth; a document with no security yields no auth.
+          Read each component's wire form back: a named scalar component carrying `x-wairon-holds`
+          holds that primitive and takes its schema's `type` as its wire `as`, with `pattern` its
+          regex, `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
+          `x-wairon-wire-spellings` its bool spellings and `example` its example; a named scalar
+          component carrying any of those marks without x-wairon-holds holds its schema's primitive
+          and keeps the marks it carries as its wire format; an enum component carrying
+          `x-wairon-enum-wire` takes its value names from that map's keys, in the map's order, each
+          value whose spelling differs from its name keeping the spelling as its wire. A component
+          carrying none of these marks takes no wire format
         type: local
       - stepNumber: 7
-        label: pipelineFacts
         description: >-
-          Read the request pipeline facts back: an operation whose security requirement names
-          schemes other than the document-wide one records them in the entry's verbSecurity for that
-          verb (each scheme read as in the step before), the scopes its requirement lists — for any
-          scheme kind — become the method's scopes, a scheme's x-wairon-token-audience its
-          tokenAudience, and the document's x-wairon-errors (each code with its status) becomes the
-          entry's errors, so a failure mapping round-trips; a document without x-wairon-errors
-          yields no errors (its failure responses alone name no codes)
+          Read the Portal's own scheme back into the entry's auth: the components.securitySchemes
+          entry the document's `x-wairon-portal-auth` names, mapped to a PortalAuth (scheme kind,
+          in/name, bearerFormat, oauth2 authorizationUrl/tokenUrl/refreshUrl/scopes/flow,
+          openIdConnectUrl; an http scheme `custom` a custom auth; its x-wairon-token-audience its
+          tokenAudience). A document without the mark (one wairon did not write) takes the scheme
+          its document-wide `security` requirement names, else the only scheme it declares; with
+          several schemes and neither, the entry has no auth and each operation's security is read
+          per verb in the next step — never the first scheme in key order. A document with no
+          security yields no auth
         type: local
       - stepNumber: 8
+        label: pipelineFacts
+        description: >-
+          Read the request pipeline facts back: each operation's `x-wairon-guards` rebuilds the
+          entry's guards — one guard per component and method, in the pipeline order the operations
+          list them, its auth the scheme its `scheme` key names, its failures as listed, and its
+          verbs the operations that list it (none when every operation lists it). The entry's
+          verbSecurity is derived from those guards as the projector derives it. A document without
+          x-wairon-guards records, for an operation whose explicit security names schemes other than
+          the entry's auth, those schemes as that verb's security. The scopes an operation's
+          requirement lists — for any scheme kind — become the method's scopes, and the document's
+          x-wairon-errors (each code with its status) becomes the entry's errors, so a failure
+          mapping round-trips; a document without x-wairon-errors yields no errors (its failure
+          responses alone name no codes)
+        type: local
+      - stepNumber: 9
         description: >-
           Assemble the snapshot with origin authored, external audience, and version from the info
           block
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the authored snapshot
         type: return
         outcome: SurfaceSnapshot
@@ -92,7 +113,7 @@ methods:
         type: loop
         loopKind: forEach
         over: portal partitions
-        endStep: 8
+        endStep: 9
       - stepNumber: 4
         description: >-
           For each HTTP operation of the partition, its document path: the Portal's basePath joined
@@ -152,24 +173,45 @@ methods:
           (else the snapshot's, else 0.0.0), the StateId and generatedAt.
         type: local
       - stepNumber: 7
-        label: verbSecurity
+        label: wireForm
         description: >-
-          Refine each operation by its Portal's request pipeline: its security is the schemes the
-          entry's verbSecurity lists for its verb, else the entry's auth (each scheme in
-          components.securitySchemes once, deduplicated as above, a tokenAudience written as
-          x-wairon-token-audience on its scheme), and the requirement lists the method's scopes for
-          every scheme kind (OpenAPI 3.1 allows role lists), not only oauth2; each errors entry
-          whose code is a failure value of the verb's result failure type, or of a guard that runs
-          for the verb, becomes a response under its status (HTTP only), its body E's schema and its
-          description the entry's, beside the `default` response; and the entry's whole errors list
-          is written on the document as x-wairon-errors, so an import reads the mapping back
+          Write each reached component in its WIRE form, what a client sends and reads: a named
+          scalar stating a wire format takes its schema `type` from the format's `as` (no date or
+          date-time `format` when the wire carries text of a grammar of its own), `pattern` from its
+          regex, `x-wairon-wire-grammar` from its grammar, `x-wairon-time-zone` from its time zone,
+          its bool spellings as the `enum` of a string with `x-wairon-wire-spellings`, its example
+          as `example`, and the primitive it holds as `x-wairon-holds` when the wire carries
+          another; an enum whose values state wire spellings lists each value's wire (else its name)
+          as its `enum` and maps every value name to its spelling under `x-wairon-enum-wire`, so an
+          import reads the names back. A named scalar with no wire format, and an enum whose values
+          state none, render as in the step before (a plain `date` as `format: date`)
         type: local
       - stepNumber: 8
+        label: verbSecurity
+        description: >-
+          Refine each operation by its Portal's request pipeline: write its `security` explicitly on
+          every operation — the schemes the entry's verbSecurity lists for its verb, else the
+          entry's auth, and an empty requirement list for a verb no scheme secures, never left to a
+          document-wide default — each scheme in components.securitySchemes once (deduplicated as
+          above, a tokenAudience written as x-wairon-token-audience on its scheme), the requirement
+          listing the method's scopes for every scheme kind (OpenAPI 3.1 allows role lists), not
+          only oauth2. Mark which scheme is whose: name the key of the Portal's own auth scheme on
+          the document as `x-wairon-portal-auth` (absent when the entry has no auth), and write on
+          each operation `x-wairon-guards`, the entry's guards that run for its verb in pipeline
+          order, each as {component, method, scheme: the key of its auth scheme when it carries one,
+          failures: its method's failure values}. Each errors entry whose code is a failure value of
+          the verb's result failure type, or one of the failures of a guard that runs for the verb
+          (read from the entry's guards), becomes a response under its status (HTTP only), its body
+          E's schema and its description the entry's, beside the `default` response; and the entry's
+          whole errors list is written on the document as x-wairon-errors, so an import reads the
+          mapping back
+        type: local
+      - stepNumber: 9
         description: >-
           Wrap the rendered document as a NamedOpenApiSpec { portalId = the backing Portal id, name
           = the portal's surface name, document }.
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Return the named set — one spec per portal; distinct portals are never merged into a
           combined document.
@@ -229,4 +271,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-14T22:24:53.150Z'
+updatedAt: '2026-12-14T22:45:57.008Z'

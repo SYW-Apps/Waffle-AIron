@@ -39,9 +39,11 @@ fields:
     description: >-
       How many references were re-pointed to follow the methods, across every kind that names a
       component: narrative `call`, `register` and `dispatch` steps by their targetComponent,
-      dispatch-table bindings, lifecycle entrypoints, and `calls` entries by their
-      `<component>.<method>` string. The same set `sdd_rename_method` retargets — a move that covers
-      fewer leaves a dangling reference the validator will find later.
+      dispatch-table bindings, lifecycle entrypoints, `calls` entries by their
+      `<component>.<method>` string, and a Portal's guards entries naming the source and a moved
+      guard method (and, for a moved Portal verb, its own guards' verbs entries it leaves). The same
+      set `sdd_rename_method` retargets — a move that covers fewer leaves a dangling reference the
+      validator will find later.
     optional: false
   - name: refusals
     type: list<string>
@@ -109,4 +111,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-02T17:45:20.767Z'
+updatedAt: '2026-12-14T22:51:18.123Z'

@@ -1589,14 +1589,17 @@ methods:
       reads it: as an exact string literal or property-access name (source_file_facts.anchoredNames:
       "DATABASE_URL", process.env.DATABASE_URL), or as a key segment of a literal (the literal split
       on __, :, . and /, so ConnectionStrings__SafeShipping and ConnectionStrings:SafeShipping both
-      hold SafeShipping and ConnectionStrings). Not found anywhere is SETTING_BINDING_UNREALIZED: a
-      warning when every analyzed file was read at exact grade, a notice below it, since a pattern
-      or generic scan can miss a literal. Unjudged — no finding — when the run analyzed no source,
-      and when any analyzed file reads its configuration by deserializing a whole struct
-      (source_file_facts.wholeConfigReads), where a setting's name is a field name rather than a
-      literal. A key the component does not declare is setting-bindings' finding and is not looked
-      for. An expectation code: the depth gate holds it below implementations depth, as the other
-      code findings.
+      hold SafeShipping and ConnectionStrings). Judged per binding: a name found anywhere is never
+      reported. A name not found anywhere is SETTING_BINDING_UNREALIZED: a warning when every
+      analyzed file was read at exact grade and none reads its configuration by deserializing a
+      whole struct; a notice, naming why, when a file was read below exact grade (a pattern or
+      generic scan can miss a literal) or when any analyzed file reads configuration whole
+      (source_file_facts.wholeConfigReads), where that one name may be a field name rather than a
+      literal — so one whole-config reader softens only the bindings not found and leaves no binding
+      in the project unjudged. Unjudged — no finding — only when the run analyzed no source. A key
+      the component does not declare is setting-bindings' finding and is not looked for. An
+      expectation code: the depth gate holds it below implementations depth, as the other code
+      findings.
     signature: 'settingBindingRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1678,4 +1681,4 @@ methods:
           parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-14T22:21:30.737Z'
+updatedAt: '2026-12-14T22:47:58.524Z'

@@ -10,18 +10,22 @@ methods:
       HTTP Portal of the project's own besides, exported or not: the L0 export table governs what
       other wairon projects may consume, never what the project's own API document describes. For
       each public name it carries the full L3 contract of the name's canonical target, narrowed to
-      the entry's interface when it narrows. Every method has its params and returns resolved, and a
-      method that takes its signature from a source carries the source's signature inline (with its
-      effect, unless it declares its own) and never the signatureFrom, since a snapshot names no
-      producer-internal method. A rename trace travels as `formerly` — on an entry, a method, a type
-      and each field (and signature param) of a type — as provenance that no digest reads, so a
-      rename moves no digest beyond the name it changed and a consumer reads the rename. Each entry
-      also carries its stereotype, dispatch table, auth, base path, transport, abi, derived export
-      kind and export role. The snapshot further holds the exported types listed apart; the
+      the entry's interface when it narrows. Every method has its params and returns resolved, and
+      its deadline (policy and limit) when it states one, and a method that takes its signature from
+      a source carries the source's signature inline (with its effect, unless it declares its own)
+      and never the signatureFrom, since a snapshot names no producer-internal method. A rename
+      trace travels as `formerly` — on an entry, a method, a type and each field (and signature
+      param) of a type — as provenance that no digest reads, so a rename moves no digest beyond the
+      name it changed and a consumer reads the rename. Each entry also carries its stereotype,
+      dispatch table, auth, base path, transport, abi, derived export kind and export role, and the
+      backing Portal's request pipeline: its guards in order (each with the verbs it runs for, its
+      auth and its method's failure values), the per-verb security they give, its failure mapping
+      and each method's scopes. The snapshot further holds the exported types listed apart; the
       transitive type closure, followed through data types' fields and through signature types'
-      params and returns, a signature type arriving with both; the project's effective id beside its
-      name and its targetLanguage; and StateId provenance. Every re-export is resolved once by the
-      export index, so a consumer never walks the producer's chain. Every type reference inside the
+      params and returns, a signature type arriving with both, a named scalar with its wire format
+      and an enum with each value's wire spelling; the project's effective id beside its name and
+      its targetLanguage; and StateId provenance. Every re-export is resolved once by the export
+      index, so a consumer never walks the producer's chain. Every type reference inside the
       snapshot is written in its canonical form (surface_snapshot.canonicalTypeRef), so restating a
       reference in another legal spelling changes no byte of the snapshot.
     signature: 'projectOwnSurface(maxAudience: string, ownHttpPortals?: bool): SurfaceSnapshot'
@@ -37,4 +41,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-10T23:13:52.676Z'
-updatedAt: '2026-10-07T22:37:00.449Z'
+updatedAt: '2026-12-14T22:44:47.404Z'

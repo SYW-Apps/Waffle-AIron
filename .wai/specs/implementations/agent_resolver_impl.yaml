@@ -447,20 +447,45 @@ methods:
           gets no such section
         type: local
       - stepNumber: 22
+        label: wireAndDeadlineBrief
+        description: >-
+          Fold in the wire rules and the deadline carrier, for every language whether or not a
+          dialect is shipped. Wire: walk the named types the record's contracts reach (params and
+          returns, transitively through their types' fields and a signature type's params and
+          returns) and, for each named scalar stating a wire format, append to the brief's
+          typeMapping one line naming the type, the primitive it holds and its wire form (the `as`
+          it travels as, its grammar or regex, its time zone, its bool spellings, its example), and
+          for each enum whose values state wire spellings one line naming the type and each value
+          with its wire spelling; the lines follow the dialect's mapping lines, or stand alone when
+          the language has no type table, and are rendered into the '## Types in <language>' section
+          (else a '## Wire formats' section of their own), saying once that the code writes and
+          reads each value in exactly that form on the project's wire, the same in every language,
+          while the contract keeps the neutral type. Deadline: for each contract method the record
+          implements whose deadline policy is required or optional, one line in a '## Deadlines'
+          section naming the method, its policy (required: every caller passes one; optional: a
+          caller may) and its limit when it states one (the upper bound a deadline may carry), and
+          saying once that the code carries the deadline the way its language does — one trailing
+          deadline or cancellation parameter the contract does not list (a CancellationToken in C#,
+          an AbortSignal in TypeScript, a context.Context in Go), which needs no injectedParams —
+          and never as a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). A
+          record that reaches no wire format and implements no method with a deadline gets none of
+          these lines
+        type: local
+      - stepNumber: 23
         description: >-
           Derive the execution profile of the agent's record from the live topology, the input to
           its resource budget
         type: call
         targetComponent: execution_profiler
         targetMethod: derive
-      - stepNumber: 23
+      - stepNumber: 24
         description: >-
           Resolve the resource budget the profile earns under the project's execution tier; absent
           at tier off
         type: call
         targetComponent: budget_policy
         targetMethod: resolve
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -497,4 +522,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-14T22:34:40.052Z'
+updatedAt: '2026-12-14T22:46:59.104Z'

@@ -154,20 +154,23 @@ methods:
       The carried facts this pinned snapshot holds differently from the live one, each named where
       it sits: per public entry its export kind, transport, abi, role, stereotype, basePath, auth
       scheme and token audience, per-verb security (the schemes of the authenticating guards that
-      run for each verb, with their token audiences), failure mapping (each code's status: a status
-      that moved is named with where it went, since a client branches on it and no digest reads it)
-      and rename trace, per contract method its effect, its scopes, its wire endpoint (an HTTP verb,
-      path or stated status, or another transport's address — named with where it went, `endpoint of
-      stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a hand-written client
-      spells the route and no digest reads it) and rename trace and each parameter the producer
-      renamed with a trace (named with its new name — a parameter name enters no digest, so the
-      rename never breaks a caller, but the pin still spells the old one), per type its rename trace
-      and each field it renamed with a trace (with its new name), the producer's id and
-      targetLanguage, and the names the producer declares but no longer resolves. These are what the
-      rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads the abi), so a pin
-      whose content digest is unchanged can still be stale; prose (descriptions, display names) and
-      provenance (stateId, generatedAt) are never a fact here. Empty when the snapshot says what the
-      producer says now. Pure.
+      run for each verb, with their token audiences), the guards that run for each verb and each
+      guard method's failure values, failure mapping (each code's status: a status that moved is
+      named with where it went, since a client branches on it and no digest reads it) and rename
+      trace, per contract method its effect, its scopes, its deadline limit (the duration under its
+      policy: the policy is digested, the limit only carried, so a limit that moved is named with
+      where it went, `deadline limit of stats-api.getStats (5s → 2s)`), its wire endpoint (an HTTP
+      verb, path or stated status, or another transport's address — named with where it went,
+      `endpoint of stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a
+      hand-written client spells the route and no digest reads it) and rename trace and each
+      parameter the producer renamed with a trace (named with its new name — a parameter name enters
+      no digest, so the rename never breaks a caller, but the pin still spells the old one), per
+      type its rename trace and each field it renamed with a trace (with its new name), the
+      producer's id and targetLanguage, and the names the producer declares but no longer resolves.
+      These are what the rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads
+      the abi), so a pin whose content digest is unchanged can still be stale; prose (descriptions,
+      display names) and provenance (stateId, generatedAt) are never a fact here. Empty when the
+      snapshot says what the producer says now. Pure.
     sourcePath: src/models/surface-references.ts
   - name: changesSince
     signature: 'changesSince(older: surface_snapshot): list<surface_change>'
@@ -303,4 +306,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-14T22:24:43.738Z'
+updatedAt: '2026-12-14T22:43:53.679Z'
