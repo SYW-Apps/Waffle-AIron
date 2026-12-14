@@ -345,6 +345,86 @@ recorded here.
    hosted source in reach), the hosted Clone action, and the Origin panel on
    the dev page and the hosted project page.
 
+## Phase 5: hosted and web
+
+### Where a source is
+
+`origin.json`'s `source` is a location in the grammar members and externals already use:
+
+- a path, relative to the clone (absolute only when no relative form exists), written by a local
+  clone;
+- `hosted:<record id>`, written by a hosted clone. A hosted project's folders are server-internal
+  and isolated, so a hosted clone never records a path.
+
+`copyInto` takes the location to record (`originSource`) from its caller. Without one it records
+the relative path, as in phase 4.
+
+### The origin diff reads a location
+
+- `hosted:<id>` is read through the request's hosted record lookup, the one a `source.hosted`
+  external uses. The lookup answers only a record the caller's credential covers and may read
+  (`project:read`), and answers unknown and unreadable alike, so the diff never says whether a
+  record exists. Outside a hosted request there is no lookup, and the source is unreached with
+  that reason.
+- A path is read only outside a hosted request. Inside one (a hosted request, or the dev server's
+  MCP endpoint, which runs under the same binding) a path is never read: the source is unreached,
+  with the reason that a hosted project reaches another root only by a `hosted:` location. This
+  holds for the record's path and for a caller-named `source` alike, so a caller can never point
+  the diff at a server folder.
+- The id check is unchanged: the record's location must hold the project `clonedFrom` names; a
+  location the caller names is read whatever its id, and the id found is reported.
+- The report names the source as the location for `hosted:`, never the server folder, and as the
+  folder for a path.
+
+`sdd_origin_diff` is then served on the hosted data plane as a read (`project:read` over the bound
+clone; the source needs its own `project:read` through the lookup).
+
+### `sdd_host_clone_project`
+
+`{ sourceProjectId, id, ownerUnitId, depth?, language? }`, a project lifecycle tool beside
+`sdd_host_initialize_project`, with the same execute-or-request flow:
+
+1. The caller is authenticated; the id is in the grammar and unused; the owner unit is named.
+2. The caller needs `project:read` over the source. An unknown and an unreadable source get the same
+   refusal.
+3. `project:create` over the unit decides: `yes` runs the clone now, `no` refuses, `approval` files
+   a pending request of kind `project:clone` that an approver decides like a `project:init` one.
+4. Running it (now, or when the request is approved):
+   - The pack policy is evaluated against the source's packs, as for an init. In `block` mode a
+     non-compliant clone is refused.
+   - The new record is reserved first, with an empty folder, and placed in the owner unit, so its
+     id is taken for the whole run, as an init takes it. No tree is bootstrapped in it.
+   - The clone runs from the source's folder into that empty folder, with `originSource`
+     `hosted:<source id>`, under a binding whose record lookup answers no record. A part the
+     source reaches by a `../` or git location is therefore refused, never read from the server's
+     disk.
+   - When the clone fails, the record and its folder are removed and the clone's failure is
+     raised.
+   - The policy's required packs the clone lacks are installed. The default packs and the profile
+     selection of a new project are not applied: the clone's packs and type are the source's.
+   - The lock is never carried (the clone is never locked), and `project.cloned` is audited,
+     naming the source, the depth and the language.
+5. The answer names the new record, the plan applied and the packs installed. No server path is
+   in it.
+
+The local clone's `keepLinkage` and `dryRun` are not offered hosted: hosted projects hold no code,
+and the plan is answered after the clone.
+
+### Web
+
+- **Hosted project page.** A **Clone** action in the page header opens a form with id, unit, depth
+  and language, and calls `sdd_host_clone_project` through the page's MCP bridge. It shows a
+  completed clone with a link to the new project, or the pending request.
+- **Origin tab.** The hosted project page and the dev page get an **Origin** tab when the project
+  has `clonedFrom`. The project's config view (hosted) and the dev status (dev) carry `clonedFrom`,
+  so the tab is decided without computing a diff.
+  - Hosted, the tab calls `sdd_origin_diff` with `fields` through the MCP bridge.
+  - The dev page cannot use its MCP endpoint, which reads no path. It gets a route,
+    `GET /web/dev/origin`, that runs the diff at the served project's root outside the hosted
+    binding, so the recorded path is read as the CLI reads it.
+  - The tab shows the source and its reach, the lists, the review list and, per moved spec, its
+    field changes.
+
 ## Not proposed
 
 - Translating narrative prose or code. A clone carries the design, and code is realized again from

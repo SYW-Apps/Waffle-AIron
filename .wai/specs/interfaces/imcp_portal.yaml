@@ -1758,9 +1758,11 @@ methods:
       spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile
       by hand), added and removed on either side, dropped by the depth, and the implementations
       listed for review; with fields, each moved spec's field changes from the source to the clone.
-      When the source folder is out of reach the answer says why and lists only what moved in the
-      clone. The structured content carries the report. A read: writes nothing. Refuses a project
-      that is not a clone, or a clone without an origin record.
+      When the source is out of reach the answer says why and lists only what moved in the clone.
+      Served locally and on the hosted data plane as a read (project:read over the bound clone);
+      hosted, the source is reached only as `hosted:<id>`, through a record the caller may read, and
+      no path is read. The structured content carries the report. A read: writes nothing. Refuses a
+      project that is not a clone, or a clone without an origin record.
     signatureFrom: mcp_orchestrator.diffOrigin
     endpoint:
       transport: JSONRPC
@@ -1768,4 +1770,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:20:55.797Z'
+updatedAt: '2026-12-14T07:01:57.195Z'

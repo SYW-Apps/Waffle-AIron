@@ -1987,6 +1987,26 @@ methods:
       transport: HTTP
       method: POST
       path: /web/admin/approval-default
+  - name: getDevOrigin
+    description: >-
+      Local development server only: the served project's origin diff for the dev page's Origin tab
+      (dev_cockpit_orchestrator.origin), shown when the dev status carries clonedFrom: the source
+      and its reach, the lists, the review list and, with fields, each moved spec's field changes.
+      Mounted only under devMode.
+    signature: 'getDevOrigin(sessionId: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: sessionId
+        type: string
+      - name: fields
+        type: bool
+        description: Add the field view (?fields=1)
+        optional: true
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /web/dev/origin
+    effect: read
 status: complete
 createdAt: '2026-07-11T11:33:26.673Z'
-updatedAt: '2026-12-12T14:06:37.157Z'
+updatedAt: '2026-12-14T07:05:29.998Z'

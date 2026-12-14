@@ -1144,6 +1144,15 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: setApprovalDefault
+  - name: getDevOrigin
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Forward the session and the fields flag the router decoded to
+          dev_cockpit_orchestrator.origin, and hand back its result for the router to encode
+        type: call
+        targetComponent: dev_cockpit_orchestrator
+        targetMethod: origin
 status: complete
 createdAt: '2026-07-11T11:36:51.270Z'
-updatedAt: '2026-12-10T21:43:06.271Z'
+updatedAt: '2026-12-14T07:05:30.911Z'

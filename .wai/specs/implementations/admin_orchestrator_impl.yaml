@@ -879,6 +879,24 @@ methods:
         description: Return the lock record of the HostedLockOutcome the lock answered
         type: return
         outcome: lock record
+  - name: executeApprovedAllocate
+    narrative:
+      - stepNumber: 1
+        description: 'Allocate and register the project: its empty isolated root and its record'
+        type: call
+        targetComponent: project_repository
+        targetMethod: create
+      - stepNumber: 2
+        description: >-
+          Place the new project in the required owner organization unit (from the request's
+          ownerUnitId); no spec tree is bootstrapped, the caller fills the root
+        type: call
+        targetComponent: organization_repository
+        targetMethod: placeProject
+      - stepNumber: 3
+        description: Return the created project record
+        type: return
+        outcome: created project record
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-12T14:13:12.550Z'
+updatedAt: '2026-12-14T07:03:21.499Z'

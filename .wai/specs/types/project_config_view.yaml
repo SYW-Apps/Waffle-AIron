@@ -71,7 +71,13 @@ fields:
       Present (and true) only when a lock record exists but no longer matches the tree, so a UI
       prompts for a re-lock instead of showing the project as never locked.
     optional: true
+  - name: clonedFrom
+    type: cloned_from
+    description: >-
+      Where the project was cloned from (its project.yaml clonedFrom), so the project page shows its
+      Origin tab; absent for a project that is not a clone. Read-only: no write sets it
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-23T11:23:30.795Z'
-updatedAt: '2026-10-04T10:20:49.595Z'
+updatedAt: '2026-12-14T07:05:02.675Z'

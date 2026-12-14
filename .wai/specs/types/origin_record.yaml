@@ -12,8 +12,9 @@ fields:
   - name: source
     type: string
     description: >-
-      The source project's root folder, relative to the clone's root (absolute only when no relative
-      form exists, as across drives)
+      Where the source project is, as a location: its root folder relative to the clone's root
+      (absolute only when no relative form exists), written by a clone given no origin source, or
+      `hosted:<record id>`, written by a hosted clone
     optional: false
   - name: specs
     type: map<string, origin_spec>
@@ -54,4 +55,4 @@ methods:
       is sorted by key.
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:16:57.301Z'
-updatedAt: '2026-12-13T22:41:13.101Z'
+updatedAt: '2026-12-14T07:01:10.113Z'

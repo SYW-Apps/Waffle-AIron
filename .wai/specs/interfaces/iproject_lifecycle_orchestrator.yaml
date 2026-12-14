@@ -266,6 +266,24 @@ methods:
         description: How long to wait for the design to become ready; none reads once
         optional: true
     effect: read
+  - name: cloneProject
+    description: >-
+      sdd_host_clone_project: make a new hosted project from a hosted project's design,
+      execute-primary like initializeProject. The caller is authenticated; the request is validated
+      (id grammar, unused id, owner unit named); the caller needs project:read over the source, and
+      an unknown and an unreadable source get the same refusal, so it never says whether a record
+      exists. project:create over the owner unit decides: yes clones now
+      (project_policy_orchestrator.executeApprovedClone) and completes with the clone result; no
+      raises Forbidden; approval files a pending project:clone request carrying the request,
+      executed by the policy orchestrator when an approver approves it. Audited like an init.
+    signature: 'cloneProject(credential: string, request: project_clone_request): ProjectActionOutcome'
+    returns: ProjectActionOutcome
+    params:
+      - name: credential
+        type: string
+      - name: request
+        type: project_clone_request
+    effect: write
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-11T20:25:06.205Z'
+updatedAt: '2026-12-14T07:04:02.543Z'

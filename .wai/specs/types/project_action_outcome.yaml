@@ -2,11 +2,12 @@ kind: value-object
 id: project_action_outcome
 name: ProjectActionOutcome
 description: >-
-  The standardized result of a project lifecycle action (initialize/lock). Execute-primary: when the
-  caller is authorized the action runs and status is 'completed' with the natural result; when the
-  caller's effective permission for an initialization is 'approval' the action is not run and status
-  is 'pending-approval' carrying the created request. A lock is never pending: it completes, or it
-  is refused naming what is missing. A 'no' permission never returns this — it raises Forbidden.
+  The standardized result of a project lifecycle action (initialize/clone/lock). Execute-primary:
+  when the caller is authorized the action runs and status is 'completed' with the natural result;
+  when the caller's effective permission for an initialization or a clone is 'approval' the action
+  is not run and status is 'pending-approval' carrying the created request. A lock is never pending:
+  it completes, or it is refused naming what is missing. A 'no' permission never returns this — it
+  raises Forbidden.
 subsystem: sdd_host
 fields:
   - name: status
@@ -25,7 +26,9 @@ fields:
     optional: false
   - name: approval
     type: ApprovalRequest
-    description: The pending approval request, present only when status is 'pending-approval' (a project:init).
+    description: >-
+      The pending approval request, present only when status is 'pending-approval' (a project:init
+      or a project:clone).
     optional: true
   - name: lock
     type: LockRecord
@@ -38,7 +41,13 @@ fields:
       and of the governing-profile step the init applied, so a caller sees what the unattended
       policy write changed. Absent for a pending approval and for every other action.
     optional: true
+  - name: clone
+    type: hosted_clone_result
+    description: >-
+      A project:clone executed in this call only: the new record, the plan applied and the packs the
+      policy installed. Absent for a pending approval and for every other action.
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-07-16T00:08:34.090Z'
-updatedAt: '2026-12-03T20:13:27.595Z'
+updatedAt: '2026-12-14T07:02:29.879Z'

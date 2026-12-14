@@ -12,7 +12,9 @@ fields:
     optional: false
   - name: source
     type: string
-    description: The source root folder the diff looked for, absolute
+    description: >-
+      Where the diff looked for the source: the folder, absolute, for a path location; the location
+      itself for a `hosted:<id>` one, never a server folder
     optional: false
   - name: sourceUnreached
     type: string?
@@ -46,4 +48,4 @@ fields:
 methods: []
 sourcePath: src/models/clone-origin.ts
 createdAt: '2026-12-13T22:17:04.642Z'
-updatedAt: '2026-12-13T22:30:18.604Z'
+updatedAt: '2026-12-14T07:01:11.015Z'

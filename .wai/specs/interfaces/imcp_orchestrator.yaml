@@ -749,17 +749,20 @@ methods:
     effect: write
   - name: diffOrigin
     description: >-
-      The bound clone's origin diff, read through the core client adapter: the source folder
-      override resolved against the project root, the report answered as it is (the tool shapes its
-      text). A refusal (not a clone, no origin record) is raised for the tool to answer as an error.
+      The bound clone's origin diff, read through the core client adapter: the source location
+      override passed as given (a folder resolved against the project root by the diff, or
+      `hosted:<id>`), the report answered as it is (the tool shapes its text). A refusal (not a
+      clone, no origin record) is raised for the tool to answer as an error. Served locally and on
+      the hosted data plane, where the diff reads no path and reaches a source only as `hosted:<id>`
+      through the request's record lookup.
     signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
     returns: origin_report
     params:
       - name: source
         type: string
         description: >-
-          The source project's root folder, absolute or relative to the project root, read instead
-          of the one the origin record names
+          The source's location read instead of the one the origin record names: a folder, absolute
+          or relative to the project root, or `hosted:<id>`
         optional: true
       - name: fields
         type: bool
@@ -770,4 +773,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-13T22:19:53.361Z'
+updatedAt: '2026-12-14T07:01:51.567Z'

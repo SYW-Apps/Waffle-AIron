@@ -535,7 +535,8 @@ methods:
         description: >-
           Load the project's configuration through the core adapter and take its projectType (the
           project-level architectural profile, substituting the default 'backend' when the config
-          omits it) and its recorded profileSelection (the profile ids selected for the project).
+          omits it), its recorded profileSelection (the profile ids selected for the project) and
+          its clonedFrom, when it is a clone
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadProjectConfig
@@ -585,7 +586,8 @@ methods:
           Assemble the ProjectConfigView from the resolved projectType, the locked flag (true when
           the verdict is locked, with a stale flag when it is stale), the classified profileSource
           and profileResolvable, the recorded selection ids that are not the governing one
-          (unappliedProfileIds), and the overriding subsystem ids.
+          (unappliedProfileIds), the overriding subsystem ids, and clonedFrom when the project is a
+          clone.
         type: local
       - stepNumber: 13
         description: Return the project configuration view
@@ -1010,6 +1012,145 @@ methods:
           before, the repaired id when one was written, and the recorded selection ids
         type: return
         outcome: ProfileRepair
+  - name: executeApprovedClone
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the active instance pack/profile policy (or null when none has ever been configured);
+          this entry performs no authentication
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 2
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default
+          (empty pack lists, enforcementMode 'warn') as the effective policy
+        type: local
+      - stepNumber: 3
+        description: 'The source record''s root, unscoped: the caller authorized project:read over it'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: Is the source gone (deleted after the request was made)?
+        type: branch
+        condition: no record is registered under the source id
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: 'Refuse: the source project no longer exists'
+        type: throw
+        error: unknown source project
+      - stepNumber: 6
+        description: >-
+          The source's configuration, read at its root under a binding whose hosted record lookup
+          answers no record: the packs it registers
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 7
+        description: >-
+          Evaluate the source's packs against the effective policy: each pack the policy blocks is a
+          violation; a required pack the source lacks is not one, since the clone installs it below
+        type: local
+      - stepNumber: 8
+        description: Does an enforcing policy (block) find a violation?
+        type: branch
+        condition: >-
+          the effective policy enforces (enforcementMode 'block') and the evaluation found
+          violations
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        description: Reject the non-compliant clone
+        type: throw
+        error: policy violation — project clone rejected under the active pack policy
+      - stepNumber: 10
+        description: >-
+          Reserve the new record: its empty isolated root, placed in the request's owner unit, no
+          spec tree
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedAllocate
+      - stepNumber: 11
+        description: Clone into the reserved root; any failure removes the record
+        type: try
+        endStep: 14
+        catches:
+          - error: the clone's failure
+            step: 15
+      - stepNumber: 12
+        description: >-
+          Bind the source's root under a binding whose hosted record lookup answers no record, so
+          the clone reads no other root: a part reached by a `../` or git location is refused
+        type: local
+      - stepNumber: 13
+        description: >-
+          Clone the source into the reserved root with the request's id, depth and language and the
+          origin source `hosted:<source id>`; linkage dropped (no codeFindingCodes are passed:
+          hosted projects hold no code), never dryRun. The clone is never locked
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: cloneProject
+      - stepNumber: 14
+        description: 'Cloned: continue past the failure handler'
+        type: jump
+        toStep: 17
+      - stepNumber: 15
+        description: Remove the reserved record and its folder, best effort
+        type: call
+        targetComponent: project_repository
+        targetMethod: remove
+      - stepNumber: 16
+        description: Raise the clone's failure, never a cleanup failure
+        type: throw
+        error: the clone's failure
+      - stepNumber: 17
+        description: 'The clone''s configuration as committed, read at its root: the packs it registers'
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 18
+        description: >-
+          Resolve the policy's requiredGlobalPacks to their declarative content via the pack store;
+          the defaultProjectPacks are a new project's defaults and are not applied to a clone
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedResolveGlobalPacks
+      - stepNumber: 19
+        description: For each resolved required pack the clone does not already register
+        type: loop
+        loopKind: forEach
+        over: the resolved required packs the clone's configuration does not register
+        endStep: 22
+      - stepNumber: 20
+        description: Before the write, measure what applying this pack changes on the clone
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: measurePackImpact
+      - stepNumber: 21
+        description: Vendor the pack into the clone by its canonical name via the pre-authorized entry
+        type: call
+        targetComponent: pack_store
+        targetMethod: executeApprovedInstallProjectPack
+      - stepNumber: 22
+        description: Register its path reference in the clone's configuration (appended only when absent)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: registerPackRef
+      - stepNumber: 23
+        description: >-
+          Append the redacted project.cloned audit event best-effort: the new id, the source id, the
+          depth and the language, and each installed pack's compact impact
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: appendAuditBestEffort
+      - stepNumber: 24
+        description: >-
+          Return the HostedCloneResult: the new record's id, the source id, the clone plan applied
+          and the installed packs' impacts; no server path
+        type: return
+        outcome: HostedCloneResult
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-07T18:28:16.846Z'
+updatedAt: '2026-12-14T07:06:50.516Z'
