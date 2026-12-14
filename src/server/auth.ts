@@ -282,6 +282,42 @@ export function authenticate(dataDir: string, token: string | null): Principal {
   return resolveTokenPrincipal(dataDir, token);
 }
 
+/**
+ * iauthentication.principalOfSubject — resolve a subject recorded earlier (the
+ * one behind a credential that asked for a transfer link) to the Principal it is
+ * NOW, with no credential presented, exactly as a bearer token's owner subject
+ * is resolved. The bootstrap subject and a deactivated user resolve to
+ * UNAUTHENTICATED; a subject with no user record is a service principal.
+ */
+export function principalOfSubject(dataDir: string, subject: PrincipalSubject, keyNarrowing?: string[]): Principal {
+  // Step 1-2: the master credential's authority is never carried by a recorded subject.
+  if (subject.kind === 'bootstrap') return UNAUTHENTICATED;
+  // Step 3: the subject's user record, if any (none for a service principal).
+  const user = findUserByRecordOrSubjectId(dataDir, subject.userId);
+  // Step 4-5: a user record that exists but is not active.
+  if (user && user.status !== 'active') return UNAUTHENTICATED;
+  // Step 6-7: assemble it as a bearer key's principal is assembled.
+  return assembleSubjectPrincipal(dataDir, subject, keyNarrowing);
+}
+
+/** Step 6: the bearer path's live permission-subject resolution, the recorded narrowing, an empty tokenId. */
+function assembleSubjectPrincipal(dataDir: string, subject: PrincipalSubject, keyNarrowing?: string[]): Principal {
+  const permissionSubject = resolvePermissionSubject(dataDir, subject);
+  if (!permissionSubject) return UNAUTHENTICATED;
+  const narrowed = Array.isArray(keyNarrowing) && keyNarrowing.length > 0 && !keyNarrowing.includes('*');
+  const projects = narrowed ? [...keyNarrowing] : ['*'];
+  const principal: Principal = {
+    tokenId: '',
+    role: displayProjection(permissionSubject, projects).role,
+    projects,
+    authenticated: true,
+    subject,
+    permissionSubject,
+  };
+  if (narrowed) principal.keyNarrowing = [...keyNarrowing];
+  return principal;
+}
+
 /** Verify the control-plane master credential to the bootstrap admin Principal
  *  (or reject). The master holds the env-anchored instance-admin bypass. */
 export function authenticateMaster(credential: string | null): Principal {

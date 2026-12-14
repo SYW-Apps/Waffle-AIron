@@ -6,6 +6,7 @@ import {
   commitStagedTree,
   createStagingDir,
   discardStagingDir,
+  adoptStagedProjectId,
   dropStagedApprovals,
   dropStagedPartInputs,
   extractTreeArchive,
@@ -44,6 +45,8 @@ export interface StagedSpecTree {
   stateId: string | null;
   /** The roots whose approval records were left out of staging. */
   approvalsDropped: string[];
+  /** The id the archive's top project answered to before options.projectId replaced it; absent when none was. */
+  renamedFrom?: string;
   /** The roots that are contained parts, from the envelope's parts. */
   parts: string[];
 }
@@ -78,7 +81,7 @@ export function stageSpecTree(archive: Uint8Array, options: TreeImportOptions): 
   // Step 10 (stage): allocate a staging directory inside the destination.
   const stagingDir = createStagingDir(destDir);
   // Steps 11-13: extract and drop approvals under the stage's own cleanup.
-  const { extraction, approvalsDropped } = extractStaged(archive, stagingDir, options);
+  const { extraction, approvalsDropped, renamedFrom } = extractStaged(archive, stagingDir, options);
   // Step 14: assemble the staged tree.
   const staged: StagedSpecTree = {
     stagingDir,
@@ -91,6 +94,7 @@ export function stageSpecTree(archive: Uint8Array, options: TreeImportOptions): 
     approvalsDropped,
     parts: extraction.manifest.parts ?? [],
   };
+  if (renamedFrom !== undefined) staged.renamedFrom = renamedFrom;
   // Step 15: return the staged tree.
   return staged;
 }
@@ -132,7 +136,14 @@ function extractStaged(archive: Uint8Array, stagingDir: string, options: TreeImp
     const extraction = extractTreeArchive(archive, stagingDir, options.refuseExecutableEntries);
     // Step 13: leave the staged roots' approval records out when asked.
     const approvalsDropped = options.dropApprovals === true ? dropStagedApprovals(stagingDir, extraction.roots) : [];
-    return { extraction, approvalsDropped };
+    // Step 14: give the top project the caller's id; its approval record is then left out too.
+    let renamedFrom: string | undefined;
+    if (options.projectId !== undefined) {
+      const adoption = adoptStagedProjectId(stagingDir, options.projectId);
+      renamedFrom = adoption.renamedFrom;
+      if (adoption.approvalRemoved && !approvalsDropped.includes('.')) approvalsDropped.push('.');
+    }
+    return { extraction, approvalsDropped, renamedFrom };
   } catch (err) {
     // Step 16 (cleanupAndRethrow): discard the staging directory, best effort.
     const gone = discardStagingDir(stagingDir);
@@ -188,6 +199,7 @@ function importResultOf(staged: StagedSpecTree, moved: string[], backupPath: str
   if (backupPath) result.backupPath = backupPath;
   if (staged.stateId) result.stateId = staged.stateId;
   if (staged.approvalsDropped.length > 0) result.approvalsDropped = staged.approvalsDropped;
+  if (staged.renamedFrom !== undefined) result.renamedFrom = staged.renamedFrom;
   if (staged.parts.length > 0) result.parts = staged.parts;
   if (stagingLeftBehind !== undefined) result.stagingLeftBehind = stagingLeftBehind;
   return result;

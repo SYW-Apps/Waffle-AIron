@@ -708,43 +708,40 @@ export async function dispatchProjectLifecycleTool(
           typeof args.message === 'string' && args.message ? args.message : undefined,
         );
         break;
-      case 'sdd_host_export_tree': {
-        // The BOUND record's tree. The archive rides the
-        // JSON-RPC result as base64 and is therefore bounded by the same body
-        // cap as every other data-plane response — a tree too large for that is
-        // an honest failure pointing at the raw-upload route, never a truncation.
-        const exported = projectops.exportProjectTree(
+      case 'sdd_host_export_tree':
+        // Step 35: the BOUND record's tree, delivered as the `delivery` argument
+        // asks: inline as base64, or a single-use download link; unset, inline up
+        // to the inline limit and a link above it, the answer naming which and why.
+        value = projectops.deliverProjectTree(
           cfg,
           credential,
           projectId,
-          undefined,
           args.allowPartial === true,
-        );
-        value = {
-          projectName: exported.projectName,
-          roots: exported.roots,
-          fileCount: exported.fileCount,
-          stateId: exported.stateId,
-          suggestedFileName: exported.suggestedFileName,
-          archiveBase64: Buffer.from(exported.archive).toString('base64'),
-          skipped: exported.skipped,
-        };
-        break;
-      }
-      case 'sdd_host_import_tree': {
-        // TREE-scoped like export. The base64 argument is decoded here (a
-        // transport concern); the orchestrator takes bytes and always refuses
-        // executable entries.
-        const decoded = Buffer.from(String(args.archiveBase64 ?? ''), 'base64');
-        value = projectops.importProjectTree(
-          cfg,
-          credential,
-          projectId,
-          decoded,
-          args.replaceExisting === true,
+          args.delivery === 'inline' || args.delivery === 'link' ? args.delivery : undefined,
         );
         break;
-      }
+      case 'sdd_host_import_tree':
+        // Step 37: does the call carry the archive inline? An archiveBase64 that
+        // is present but no string is a malformed call, never a request for a link.
+        if (args.archiveBase64 !== undefined && typeof args.archiveBase64 !== 'string') {
+          throw new Error('archiveBase64 must be a base64 string — omit it to be handed an upload link instead');
+        }
+        if (typeof args.archiveBase64 === 'string') {
+          // Step 38: TREE-scoped like export. The base64 argument is decoded here
+          // (a transport concern); the orchestrator takes bytes and always refuses
+          // executable entries.
+          value = projectops.importProjectTree(
+            cfg,
+            credential,
+            projectId,
+            Buffer.from(args.archiveBase64, 'base64'),
+            args.replaceExisting === true,
+          );
+        } else {
+          // Step 40: no archive in the call — a single-use upload link for the BOUND record instead.
+          value = projectops.openTreeUpload(cfg, credential, projectId, args.replaceExisting === true);
+        }
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;

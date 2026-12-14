@@ -686,7 +686,7 @@ export function LockModal(props: {
   const [result, setResult] = useState<DevCommandResult | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const findings = useAsync<Findings>(async () => {
-    const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', {});
+    const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
     return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
   }, []);
   const moved = parseMoved(approval?.verdict.moved);
@@ -1024,7 +1024,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
   const [lockOpen, setLockOpen] = useState(false);
   const findings = useAsync<Findings>(
     async () => {
-      const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', {});
+      const r = await mcpCall<Findings>(DEV_PROJECT_ID, 'sdd_validate_tree', { all: true });
       return { errors: r.errors ?? [], warnings: r.warnings ?? [] };
     },
     [],

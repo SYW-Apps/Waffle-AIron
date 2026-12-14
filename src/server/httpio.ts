@@ -7,6 +7,9 @@ import { createHash } from 'crypto';
 // component-mapped files so importing them never couples two components.
 // ---------------------------------------------------------------------------
 
+/** The data plane's request body cap (8 MB): readBody / readRawBody refuse a larger body with 413. */
+export const MAX_BODY_BYTES = 8 * 1024 * 1024;
+
 export function bearerToken(req: IncomingMessage): string | null {
   const h = req.headers['authorization'];
   if (!h) return null;

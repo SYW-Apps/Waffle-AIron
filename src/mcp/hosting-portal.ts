@@ -123,16 +123,17 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
         message: z.string().optional().describe('Commit message; defaults to a timestamped wairon message'),
       },
     }, hostedStub);
-    reg<{ allowPartial?: boolean }>(server, 'sdd_host_export_tree', {
-      description: 'Hosted spec-tree transfer: pack the BOUND project\'s WHOLE spec tree — its own .wai plus every chained subproject — into a .waitree archive, returned as base64 with its roots, file count and state id. The migration counterpart of an import: use it to take a hosted project local, or to move it to another instance. Requires project:read over the project. Bounded by the data-plane body cap; a very large tree exports through the web download route instead. Refuses when a chained mount cannot be packed (escaping, missing, cyclic, too deep, or holding no .wai), naming every one and why, unless allowPartial is set — then the archive is built anyway and the result lists what was skipped.',
+    reg<{ allowPartial?: boolean; delivery?: 'inline' | 'link' }>(server, 'sdd_host_export_tree', {
+      description: 'Hosted spec-tree transfer: pack the BOUND project\'s WHOLE spec tree — its own .wai plus every chained subproject — into a .waitree archive, returned with its roots, file count and state id, and the bytes either inline as base64 or behind a download link (see delivery). The migration counterpart of an import: use it to take a hosted project local, or to move it to another instance. Requires project:read over the project. A link is single-use and expires in 15 minutes; fetching it removes it. Refuses when a chained mount cannot be packed (escaping, missing, cyclic, too deep, or holding no .wai), naming every one and why, unless allowPartial is set — then the archive is built anyway and the result lists what was skipped.',
       inputSchema: {
+        delivery: z.enum(['inline', 'link']).optional().describe('inline: the archive as base64 in the answer. link: the archive is built and kept, and the answer carries a single-use download link (valid 15 minutes) instead of the bytes. Unset: inline when the base64 archive is at most 32 KiB, link above it; the answer says which was chosen and why.'),
         allowPartial: z.boolean().optional().describe('Build the archive even when some members cannot be packed, listing them as skipped; default false (refuse and name them)'),
       },
     }, hostedStub);
-    reg<{ archiveBase64: string; replaceExisting?: boolean }>(server, 'sdd_host_import_tree', {
-      description: 'Hosted spec-tree transfer: REPLACE the BOUND project\'s spec tree from a base64 .waitree archive. Requires project:admin over the project (strictly above project:write — this replaces the whole design, not one spec). Refuses an occupied destination unless replaceExisting is set, always refuses executable entries (rule/code packs install only through the trusted filesystem), and moves the previous tree aside to a backup whose path is returned.',
+    reg<{ archiveBase64?: string; replaceExisting?: boolean }>(server, 'sdd_host_import_tree', {
+      description: 'Hosted spec-tree transfer: REPLACE the BOUND project\'s spec tree from a .waitree archive: given as base64 in archiveBase64, or, without it, the answer is a single-use upload link (valid 15 minutes) whose PUT with the archive as the raw body performs the import (replaceExisting is decided now), for archives too large to send as an argument. A hosted import always takes the hosted project\'s own id. Requires project:admin over the project (strictly above project:write — this replaces the whole design, not one spec). Refuses an occupied destination unless replaceExisting is set, always refuses executable entries (rule/code packs install only through the trusted filesystem), and moves the previous tree aside to a backup whose path is returned.',
       inputSchema: {
-        archiveBase64: z.string().describe('The .waitree archive bytes, base64-encoded'),
+        archiveBase64: z.string().optional().describe('The .waitree archive bytes, base64-encoded. Omit it for large archives: the tool then answers an upload link (PUT, raw body, single-use, 15 minutes) that imports it'),
         replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
       },
     }, hostedStub);

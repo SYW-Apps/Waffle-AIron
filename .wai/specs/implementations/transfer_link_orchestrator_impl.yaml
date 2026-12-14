@@ -9,6 +9,8 @@ description: >-
   or retired, or outside an API key's narrowing, is refused as the tool door refuses it.
 contract: itransfer_link_orchestrator
 sourcePath: src/server/transfer-links.ts
+injectedParams:
+  - cfg
 methods:
   - name: deliverTree
     narrative:
@@ -309,4 +311,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T19:40:46.202Z'
+updatedAt: '2026-12-14T20:00:39.315Z'

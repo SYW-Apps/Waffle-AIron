@@ -121,7 +121,7 @@ async function requestTool(target: RemoteTarget, name: string, args: Record<stri
 /** cli_remote_adapter.exportRemoteTree — sdd_host_export_tree, decoded. */
 export async function exportRemoteTree(target: RemoteTarget, allowPartial?: boolean): Promise<TreeExportResult> {
   // Step 1: call the hosted export tool and decode the base64 archive.
-  const payload = (await callTool(target, 'sdd_host_export_tree', { allowPartial: allowPartial === true })) as {
+  const payload = (await callTool(target, 'sdd_host_export_tree', { allowPartial: allowPartial === true, delivery: 'inline' })) as {
     projectName?: string;
     roots?: string[];
     fileCount?: number;
@@ -180,7 +180,7 @@ export async function importRemoteTree(
 export async function validateRemoteTree(target: RemoteTarget, subsystem?: string, family?: boolean): Promise<unknown> {
   // Step 1: call the hosted validator over the bound tree. The family run is
   // the instance's, within the credential's reach: asking never widens it.
-  return callTool(target, 'sdd_validate_tree', { ...(subsystem ? { subsystem } : {}), ...(family ? { family: true } : {}) });
+  return callTool(target, 'sdd_validate_tree', { ...(subsystem ? { subsystem } : {}), ...(family ? { family: true } : {}), all: true });
 }
 
 /** cli_remote_adapter.getRemoteStatus — sdd_get_status on the bound project. */

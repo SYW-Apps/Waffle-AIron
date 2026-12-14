@@ -180,6 +180,28 @@ methods:
         description: Answer ready when it is, not ready when the check throws
         type: return
         outcome: ready or not
+lint:
+  allow:
+    - code: UNDECLARED_WRITE_CALL
+      at: start
+      covers:
+        - transfer_link_orchestrator.redeemDownload
+        - transfer_link_orchestrator.redeemUpload
+      reason: >-
+        start hands every data-plane request to host_http_portal's router (step 7), and that router
+        (routeData) lives in the same file, so the analysis closes over it as if start made its
+        calls. The two redemptions are the portal's own verbs:
+        host_http_portal_impl.downloadTransfer and uploadTransfer narrate them, and host_http_portal
+        depends on transfer_link_orchestrator. start makes neither call. Remove once the router
+        moves into a module of its own.
+      evidence:
+        - >-
+          src/server/http.ts:890 `http.createServer((req, res) => routeData(cfg, req, res))` inside
+          startHostServer (start's symbol)
+        - >-
+          src/server/http.ts:302-315 the GET/PUT /transfer/<token> arms of routeData call
+          transferLinks.redeemDownload and transferLinks.redeemUpload
+        - host_http_portal_impl.downloadTransfer and uploadTransfer step 1/2 narrate those calls
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-07T18:27:23.278Z'
+updatedAt: '2026-12-14T20:21:56.338Z'

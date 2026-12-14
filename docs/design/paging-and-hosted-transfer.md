@@ -177,3 +177,5 @@ keeps the archive's id.
 * The upload body has the data plane's 8 MB cap.
 * A refused redemption uses up the link without an audit event; only a
   successful download or import is audited.
+* The token sits in the URL path, so a reverse proxy's access log records it;
+  anyone reading that log within 15 minutes could redeem an unused link.

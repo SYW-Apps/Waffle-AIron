@@ -1,6 +1,7 @@
 import * as packs from './packs.js';
 import * as projectPolicy from './policy.js';
 import * as admin from './admin.js';
+import * as transferLinks from './transfer-links.js';
 import * as hostedProducers from './hosted-producers.js';
 import * as identity from './identity.js';
 import * as operations from './operations.js';
@@ -23,6 +24,9 @@ import type {
   PackDescriptor,
   PolicyEvaluationResult,
   ProjectConfigView,
+  TransferLink,
+  TreeDelivery,
+  TreeDeliveryKind,
 } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -61,6 +65,27 @@ export function importProjectTree(
   replaceExisting?: boolean,
 ): TreeImportResult {
   return admin.importProjectTree(cfg, credential, project, archive, replaceExisting);
+}
+
+/** Forward to transfer_link_orchestrator.deliverTree: the tree inline or as a single-use download link. */
+export function deliverProjectTree(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  allowPartial?: boolean,
+  delivery?: TreeDeliveryKind,
+): TreeDelivery {
+  return transferLinks.deliverTree(cfg, credential, project, allowPartial, delivery);
+}
+
+/** Forward to transfer_link_orchestrator.openUpload: a single-use upload link whose PUT imports an archive. */
+export function openTreeUpload(
+  cfg: HostConfig,
+  credential: string | null,
+  project: string,
+  replaceExisting?: boolean,
+): TransferLink {
+  return transferLinks.openUpload(cfg, credential, project, replaceExisting);
 }
 
 // ── packs ─────────────────────────────────────────────────────────────────────

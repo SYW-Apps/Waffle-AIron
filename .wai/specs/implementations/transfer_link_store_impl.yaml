@@ -7,6 +7,8 @@ description: >-
   project store does.
 contract: itransfer_link_store
 sourcePath: src/server/transfer-link-store.ts
+injectedParams:
+  - dataDir
 methods:
   - name: keep
     narrative: []
@@ -35,4 +37,4 @@ methods:
       - files_adapter.removeFileIfPresent
 status: complete
 createdAt: '2026-12-14T18:36:00.459Z'
-updatedAt: '2026-12-14T18:36:00.577Z'
+updatedAt: '2026-12-14T20:00:39.950Z'

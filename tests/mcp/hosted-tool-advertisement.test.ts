@@ -47,7 +47,6 @@ const ARGUMENTS_REQUIRED = new Set([
   'sdd_host_await_approval',
   'sdd_host_clone_project',
   'sdd_host_get_approval_status',
-  'sdd_host_import_tree',
   'sdd_host_initialize_project',
   'sdd_host_pack_impact',
   'sdd_host_pack_install',
@@ -134,5 +133,21 @@ describe('advertiseHostedTools', () => {
       expect(result.isError, name).toBe(true);
       expect(result.content?.[0]?.text, name).toContain('unavailable outside a hosted request');
     }
+  });
+
+  // Tree transfer by link: the export chooses its delivery, and the import's
+  // archive is optional (without it the tool hands out an upload link).
+  it('advertises the transfer-by-link inputs: delivery on export, an optional archive on import', async () => {
+    root = project();
+    client = await connect(true);
+    const { tools } = await client.listTools();
+    const exp = tools.find((t) => t.name === 'sdd_host_export_tree')!;
+    const imp = tools.find((t) => t.name === 'sdd_host_import_tree')!;
+    const expProps = exp.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>;
+    expect(expProps.delivery?.enum).toEqual(['inline', 'link']);
+    expect(expProps.delivery?.description).toMatch(/32 KiB/);
+    expect(exp.inputSchema.required ?? []).not.toContain('delivery');
+    expect(Object.keys(imp.inputSchema.properties as object)).toContain('archiveBase64');
+    expect(imp.inputSchema.required ?? []).not.toContain('archiveBase64');
   });
 });

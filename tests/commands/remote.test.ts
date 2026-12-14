@@ -152,6 +152,52 @@ describe('wairon remote (push/pull against a live hosted instance)', () => {
     expect(specFiles(path.join(fresh, '.wai'))).toEqual(specFiles(path.join(local, '.wai')));
   });
 
+  it('a pull keeps the local project id: the hosted copy never renames the project it replaces', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+
+    const mine = mkTmp('wairon-remote-mine-');
+    initLocalProject(mine, 'Mine Local');
+    fs.writeFileSync(path.join(mine, '.wai', 'project.yaml'), `schemaVersion: 1.0.0
+name: Mine Local
+createdAt: '${now}'
+updatedAt: '${now}'
+`);
+    setProjectRoot(local);
+    invalidateSpecCache();
+    const pulled = await pullTree(target, { destDir: mine, replaceExisting: true });
+    // The hosted tree answers to its record id; the local project's own id stays.
+    expect(pulled.renamedFrom).toBe('demo');
+    const config = fs.readFileSync(path.join(mine, '.wai', 'project.yaml'), 'utf8');
+    expect(config).toMatch(/^id: mine-local$/m);
+    expect(config).toContain('Local System');
+  });
+
+  it('a forced pull repairs a destination whose project.yaml fails to load, keeping the archive id', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+    const broken = mkTmp('wairon-remote-broken-');
+    fs.mkdirSync(path.join(broken, '.wai', 'specs'), { recursive: true });
+    fs.writeFileSync(path.join(broken, '.wai', 'project.yaml'), 'name: Broken');
+    const pulled = await pullTree(target, { destDir: broken, replaceExisting: true });
+    expect(pulled.renamedFrom).toBeUndefined();
+    expect(fs.readFileSync(path.join(broken, '.wai', 'project.yaml'), 'utf8')).toContain('Local System');
+  });
+
+  it('a pull into a directory with no project brings the hosted id unchanged', async () => {
+    createPlacedProject(cfg, MASTER, 'demo');
+    const token = adminToken('demo');
+    const target = { url, projectId: 'demo', token };
+    await pushTree(target, {});
+    const fresh = mkTmp('wairon-remote-nocfg-');
+    const pulled = await pullTree(target, { destDir: fresh });
+    expect(pulled.renamedFrom).toBeUndefined();
+  });
+
   it('creates the destination project as part of a first push', async () => {
     // Creating rides the WEB plane (the data plane cannot address a project that
     // does not exist yet), so the instance must expose it.
