@@ -364,13 +364,14 @@ methods:
       on a method that declares a `deadline`, whatever its policy: the method already says how a
       deadline reaches it, so the parameter restates it (or, under none, contradicts it). On a
       method that declares none such a parameter may be real data (a delivery deadline) and is not
-      reported. RUNTIME_MECHANIC_IN_CONTRACT judges only the parameters a contract method states: a
-      method taking its signature with signatureFrom is judged at its source, so each parameter is
-      reported once, on the contract that states it. DEADLINE_RESTATED also judges a method with a
-      signatureFrom that declares its own deadline, against the params it takes from its source: the
-      deadline is the method's and never inherited, so its source, declaring none, is not reported,
-      and the finding sits on the method that declares the deadline, naming the source the parameter
-      comes from. Pure.
+      reported. RUNTIME_MECHANIC_IN_CONTRACT judges the parameters where they are stated: a contract
+      method's own params, and a signature type's params (kind signature). A method taking its
+      signature with signatureFrom is judged at its source — another contract method, or a signature
+      type — so each parameter is reported once, where it is stated. DEADLINE_RESTATED also judges a
+      method with a signatureFrom that declares its own deadline, against the params it takes from
+      its source: the deadline is the method's and never inherited, so its source, declaring none,
+      is not reported, and the finding sits on the method that declares the deadline, naming the
+      source the parameter comes from. Pure.
     signature: 'runtimeMechanics(ctx: RuleContext): void'
     returns: void
     params:
@@ -391,4 +392,4 @@ methods:
           method's deadline already says how one reaches it
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-14T23:00:01.581Z'
+updatedAt: '2026-12-14T23:05:52.903Z'

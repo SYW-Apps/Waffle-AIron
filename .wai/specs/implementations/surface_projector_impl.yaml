@@ -78,9 +78,11 @@ methods:
           auth of each guard carrying auth that runs for it (states no verbs, or lists it), in
           pipeline order, leaving out a verb no authenticating guard covers (the entry's auth
           secures it); its `errors`, the Portal's failure mapping as declared; and on each method
-          entry the contract method's `scopes`. These are carried facts, compared by
-          carriedFactChanges and entering neither memberDigest nor contentDigest, so carrying them
-          moves no existing pin; an abstract or non-Portal target carries none
+          entry the contract method's `scopes`. These pipeline facts — which guard runs, for which
+          verbs, with which failure type reference and values — are carried facts, compared by
+          carriedFactChanges and entering neither memberDigest nor contentDigest's contract entries;
+          the SHAPE of a guard's failure type is a closure type (step 10), which contentDigest does
+          hash. An abstract or non-Portal target carries none
         type: local
       - stepNumber: 10
         description: >-
@@ -99,8 +101,11 @@ methods:
           previousIds as `formerly` (outside every digest, like the contracts' trace). The wire
           format and the enum wire spellings are copied because memberDigest and contentDigest read
           them from the snapshot: a closure type that dropped them would hash as if it stated none.
-          A type that only a guard failure type brings in is carried, never digested by a member:
-          memberDigest follows a member's own closure, which a guard is not part of
+          contentDigest hashes the shape of every closure type, so a guard failure type in the
+          closure moves it, and a change to that type's shape moves it again — intended: the guard's
+          failure body is part of what a consumer reads in the responses. memberDigest follows a
+          member's own closure, which a guard is not part of, so a type that only a guard failure
+          type brings in moves no member digest
         type: local
       - stepNumber: 11
         description: >-
@@ -129,4 +134,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T22:57:26.919Z'
+updatedAt: '2026-12-14T23:04:40.861Z'

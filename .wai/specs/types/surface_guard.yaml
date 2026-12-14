@@ -4,9 +4,10 @@ name: SurfaceGuard
 description: >-
   One guard of a surface contract entry's request pipeline, projected from the backing Portal's
   guards so a consumer and the codec read the pipeline without the producer's tree: which guard runs
-  for which verb, the scheme it authenticates by, and the failure values it can reject a request
-  with, so a guard's failures map to the responses of every verb it runs for. A carried fact, never
-  digested.
+  for which verb, the scheme it authenticates by, and the failure type and values it can reject a
+  request with, so a guard's failures map to the responses of every verb it runs for. A carried fact
+  (carriedFactChanges compares it), never digested itself; the shape of its failure type is a
+  closure type, which contentDigest hashes.
 fields:
   - name: component
     type: string
@@ -44,10 +45,11 @@ fields:
     description: >-
       The guard method's failure type E, as a canonical type reference
       (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure: the body a mapped
-      guard failure answers with, never the verb's E. Absent when the method declares no result<T,
+      guard failure answers with, never the verb's E. The reference is a carried fact; the type's
+      shape is in the closure, hashed by contentDigest. Absent when the method declares no result<T,
       E>
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:44:25.324Z'
-updatedAt: '2026-12-14T22:57:17.863Z'
+updatedAt: '2026-12-14T23:05:01.362Z'
