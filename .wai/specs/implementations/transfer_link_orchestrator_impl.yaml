@@ -142,38 +142,47 @@ methods:
         targetMethod: principalOfSubject
       - stepNumber: 5
         description: >-
+          Does the recorded subject still stand? A deactivated user, or the bootstrap subject,
+          resolves to an unauthenticated principal
+        type: branch
+        condition: the principal is unauthenticated
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse as forbidden: the subject that asked for this link is no longer active'
+        type: throw
+        error: Forbidden — the subject that asked for this link is no longer active
+      - stepNumber: 7
+        description: >-
           Bind the link's project for that principal exactly as a tool call binds it: an unknown,
           disabled or retired record, or one outside the recorded key narrowing, binds nothing (a
           permission alone can answer yes without looking at the record)
         type: call
         targetComponent: project_repository
         targetMethod: resolveBinding
-      - stepNumber: 6
+      - stepNumber: 8
         description: Nothing bound?
         type: branch
         condition: no binding was resolved
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 10
+      - stepNumber: 9
         description: 'Refuse as not found: the link''s project no longer serves'
         type: throw
         error: no such transfer link
-      - stepNumber: 8
-        description: >-
-          Resolve that principal's project:read over the project now (an unauthenticated principal
-          answers no)
+      - stepNumber: 10
+        description: Resolve that principal's project:read over the project now
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 9
+      - stepNumber: 11
         description: Not yes?
         type: branch
         condition: the effective value is not yes
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 13
+      - stepNumber: 12
         description: Refuse as forbidden
         type: throw
         error: Forbidden — the subject that asked for this link may no longer read the project
-      - stepNumber: 11
+      - stepNumber: 13
         description: Answer the kept archive and its file name
         type: return
         outcome: the archive
@@ -202,50 +211,61 @@ methods:
         targetMethod: principalOfSubject
       - stepNumber: 5
         description: >-
+          Does the recorded subject still stand? A deactivated user, or the bootstrap subject,
+          resolves to an unauthenticated principal
+        type: branch
+        condition: the principal is unauthenticated
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse as forbidden: the subject that asked for this link is no longer active'
+        type: throw
+        error: Forbidden — the subject that asked for this link is no longer active
+      - stepNumber: 7
+        description: >-
           Bind the link's project for that principal exactly as a tool call binds it: an unknown,
           disabled or retired record (a part retired into its parent included, so no id is ever
           written into a part), or one outside the recorded key narrowing, binds nothing
         type: call
         targetComponent: project_repository
         targetMethod: resolveBinding
-      - stepNumber: 6
+      - stepNumber: 8
         description: Nothing bound?
         type: branch
         condition: no binding was resolved
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 10
+      - stepNumber: 9
         description: 'Refuse as not found: the link''s project no longer serves'
         type: throw
         error: no such transfer link
-      - stepNumber: 8
+      - stepNumber: 10
         description: Resolve that principal's project:admin over the project now
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 9
+      - stepNumber: 11
         description: Not yes?
         type: branch
         condition: the effective value is not yes
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 13
+      - stepNumber: 12
         description: Refuse as forbidden
         type: throw
         error: Forbidden — the subject that asked for this link may no longer import into the project
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Resolve that principal's approval:decide over the project now: only then may the archive's
           approval records ride in
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
-          Import the archive with the replace choice fixed at issue and mayApprove from step 11; the
+          Import the archive with the replace choice fixed at issue and mayApprove from step 13; the
           record's id is adopted and every path is answered relative to the project
         type: call
         targetComponent: admin_orchestrator
         targetMethod: executeApprovedImport
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Append the audit event project.tree_imported (info level) naming the project, the recorded
           subject as actor, the link as the door, the file count and any renamedFrom — best effort:
@@ -256,18 +276,18 @@ methods:
         targetMethod: append
         catches:
           - error: audit append failure
-            step: 15
-      - stepNumber: 14
+            step: 17
+      - stepNumber: 16
         description: 'Appended: go to the return, past the audit-failure handler'
         type: jump
-        toStep: 16
-      - stepNumber: 15
+        toStep: 18
+      - stepNumber: 17
         description: Log the failed append (the import stands)
         type: local
-      - stepNumber: 16
+      - stepNumber: 18
         description: Answer the import result, or let its CommitFailure rise unchanged
         type: return
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T19:25:06.127Z'
+updatedAt: '2026-12-14T19:36:11.851Z'
