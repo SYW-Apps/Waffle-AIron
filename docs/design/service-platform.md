@@ -208,9 +208,16 @@ guards:
   kind (3.1 allows role lists), not only OAuth2.
 * A dispatch table entry on a generic dispatch Portal may declare `scopes`
   too: the capability's scopes, judged by `SCOPE_UNDECLARED` as a verb's,
-  carried on the surface beside its `verbSecurity`, and documented by the
-  OpenAPI export under `x-wairon-capabilities` (an import does not rebuild
-  a dispatch table, so a capability's scopes do not round-trip).
+  carried on the surface beside its `verbSecurity`, and written by the
+  OpenAPI export with the whole dispatch table under
+  `x-wairon-capabilities` (`{capability, component, method, description,
+  scopes}`), which the import rebuilds, scopes included.
+* The export writes the whole pipeline once, on the document:
+  `x-wairon-portal-auth`, and `x-wairon-guards` listing EVERY guard in
+  pipeline order (component, method, scheme, verbs and capabilities,
+  failure type, failures), a guard narrowed to capabilities alone
+  included. Which guards run for an operation is derived from it; the
+  import rebuilds every guard from it.
 
 ### Failure mapping
 
@@ -238,8 +245,9 @@ errors:
 * The OpenAPI export writes each verb's mapped failures as its responses,
   and carries the whole map as `x-wairon-errors`, so an import reads it
   back. Every guard's failure type is always written as a document
-  component, mapped or not, so `x-wairon-guards` never names a missing key
-  and the round trip keeps the type.
+  component, mapped or not and whether or not the guard runs for any
+  operation, so `x-wairon-guards` never names a missing key and the round
+  trip keeps the type and its closure.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
   `errors` as written; the report names each entry whose code only the
   moved verb's failure type held, which becomes `ERROR_CODE_UNKNOWN`
@@ -423,7 +431,9 @@ where `Date` is bound by no import).
   facts.
 * MCP: `sdd_add_component`, `sdd_define_interface`, `sdd_add_type` and
   `sdd_write_narrative` take the new fields; the step input schema gains
-  `settings`; every new field joins the schema-coverage test. `errors` are
+  `settings`, and a dispatch entry's (strict) input schema gains `scopes`;
+  every new field joins the schema-coverage test. Briefs list each
+  dispatch capability's scopes and schemes beside the verbs'. `errors` are
   identified by `code` and `guards` by `component` and `method` in a delta;
   a new guard is appended, and a second delta reorders.
 * Renames follow: a renamed component or method rewrites `guards`; a

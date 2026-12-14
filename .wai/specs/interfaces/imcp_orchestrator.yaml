@@ -33,9 +33,10 @@ methods:
       or another home, and a regroup moves the component's files together. Its settings are carried
       through as declared; the authoring seam refuses a setting whose type is not a primitive scalar
       or a named scalar the tree holds, naming the replacement, and stores its type in canonical
-      spelling. A Portal's guards are carried through in the order given and its errors as declared;
-      the authoring seam refuses either on a component that is not a Portal
-      (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath there.
+      spelling. A Portal's dispatch table is carried through entry by entry, each entry's `scopes`
+      (dispatch_binding.scopes) with it, as declared. A Portal's guards are carried through in the
+      order given and its errors as declared; the authoring seam refuses either on a component that
+      is not a Portal (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath there.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: defineInterface
@@ -786,4 +787,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-14T22:51:00.873Z'
+updatedAt: '2026-12-14T23:41:50.627Z'

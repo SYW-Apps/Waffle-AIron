@@ -435,16 +435,19 @@ methods:
       - stepNumber: 21
         label: pipelineBrief
         description: >-
-          For a record implementing a Portal that declares guards or a failure mapping, fold in a
-          '## Request pipeline' section ahead of the project guidance: each guard in order (its
-          component and method, the verbs it runs for or that it runs for every verb, and the scheme
-          it authenticates with), each verb's security (the schemes of the guards that run for it,
-          else the Portal's auth, with the verb's scopes and the token audience), and the failure
-          mapping (each failure code with its status, and the failure values of each verb that no
-          entry maps, which answer the transport's default failure). Say once that guards run before
-          dispatch in the listed order and are registered in the Portal's router (GUARD_UNREALIZED
-          otherwise), and that a verb's narrative never calls its own guards. A record with neither
-          gets no such section
+          For a record implementing a Portal that declares guards, a failure mapping or a dispatch
+          table whose entries declare scopes, fold in a '## Request pipeline' section ahead of the
+          project guidance: each guard in order (its component and method, the verbs and dispatch
+          capabilities it runs for or that it runs for every one, and the scheme it authenticates
+          with), each verb's security (the schemes of the guards that run for it, else the Portal's
+          auth, with the verb's scopes and the token audience), each dispatch capability's security
+          beside the verbs' (the schemes of the guards that run for it, else the Portal's auth, with
+          the capability's scopes, dispatch_binding.scopes), and the failure mapping (each failure
+          code with its status, and the failure values of each verb that no entry maps, which answer
+          the transport's default failure). Say once that guards run before dispatch in the listed
+          order and are registered in the Portal's router (GUARD_UNREALIZED otherwise), that a
+          verb's narrative never calls its own guards, and that a capability's scopes are checked
+          like a verb's before it is dispatched. A record with none of these gets no such section
         type: local
       - stepNumber: 22
         label: wireAndDeadlineBrief
@@ -522,4 +525,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-14T22:46:59.104Z'
+updatedAt: '2026-12-14T23:41:59.677Z'

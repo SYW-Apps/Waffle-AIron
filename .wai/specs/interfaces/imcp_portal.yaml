@@ -59,13 +59,17 @@ methods:
       (setting_declaration: name, type, default, check, secret, description), each named in the
       project's method casing and typed by a primitive scalar or a named scalar; a setting typed by
       anything else (a collection, an entity, a union, any) is refused with its replacement, and a
-      pure Orchestrator's settings are SETTING_ON_PURE_LOGIC. A Portal may declare its `guards`
-      (portal_guard: component, method, auth?, verbs?), the ordered request pipeline every request
-      passes before dispatch, each naming a guard-variant Orchestrator it depends on, and its
-      `errors` (error_mapping: code, status, description?), the failure values of its verbs' (and
-      guards') result failure types mapped to transport statuses; both are Portal-only, refused on
-      any other component as UNEXPECTED_PORTAL_FIELD is, and the tool stores the guards in the order
-      given. The input may state the spec's lifecycle status, so a component can be authored
+      pure Orchestrator's settings are SETTING_ON_PURE_LOGIC. A generic dispatch Portal's `dispatch`
+      table takes, on each entry (dispatch_binding: capability, component, method, description?,
+      scopes?), the `scopes` a caller's credential must grant to reach that capability: the tool's
+      input schema for a dispatch entry, strict as it is, accepts `scopes` (a list of scope names)
+      beside the other fields, and the tool carries them through as declared. A Portal may declare
+      its `guards` (portal_guard: component, method, auth?, verbs?), the ordered request pipeline
+      every request passes before dispatch, each naming a guard-variant Orchestrator it depends on,
+      and its `errors` (error_mapping: code, status, description?), the failure values of its verbs'
+      (and guards') result failure types mapped to transport statuses; both are Portal-only, refused
+      on any other component as UNEXPECTED_PORTAL_FIELD is, and the tool stores the guards in the
+      order given. The input may state the spec's lifecycle status, so a component can be authored
       straight at design or complete instead of being born draft and needing a follow-up edit nobody
       remembers. An unstated status means draft for a new spec and the stored status for a
       re-authoring, and a stated status that would lower the stored one is refused by name:
@@ -1837,4 +1841,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T22:51:24.802Z'
+updatedAt: '2026-12-14T23:41:47.560Z'
