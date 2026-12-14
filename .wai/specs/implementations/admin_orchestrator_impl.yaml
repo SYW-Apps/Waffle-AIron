@@ -900,19 +900,59 @@ methods:
   - name: executeApprovedRelease
     narrative:
       - stepNumber: 1
+        description: >-
+          Remove the owner placement, a failure noted rather than raised so the record is still
+          released
+        type: try
+        endStep: 3
+        catches:
+          - error: placement removal failure
+            step: 4
+      - stepNumber: 2
         description: Remove the record's owner placement
         type: call
         targetComponent: organization_repository
         targetMethod: deletePlacement
-      - stepNumber: 2
+      - stepNumber: 3
+        description: 'Removed: continue to the record'
+        type: jump
+        toStep: 5
+      - stepNumber: 4
+        description: Note the placement failure
+        type: local
+      - stepNumber: 5
+        description: Deregister the record and remove its folder, a failure noted rather than raised
+        type: try
+        endStep: 7
+        catches:
+          - error: record removal failure
+            step: 8
+      - stepNumber: 6
         description: Deregister the record and remove its folder (a family root's isolated tree goes with it)
         type: call
         targetComponent: project_repository
         targetMethod: remove
-      - stepNumber: 3
+      - stepNumber: 7
+        description: 'Removed: continue to the verdict'
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        description: Note the record failure
+        type: local
+      - stepNumber: 9
+        description: Was any part's removal noted as failed?
+        type: branch
+        condition: a placement or record failure was noted
+        onTrueStep: 10
+        onFalseStep: 11
+      - stepNumber: 10
+        description: Raise one error naming each part that could not be removed, both having been tried
+        type: throw
+        error: 'release incomplete: the parts left behind'
+      - stepNumber: 11
         description: Return once released
         type: return
         outcome: released
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-14T07:13:35.738Z'
+updatedAt: '2026-12-14T07:24:26.746Z'

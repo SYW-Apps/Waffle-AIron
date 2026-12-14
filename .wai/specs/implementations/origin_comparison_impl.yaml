@@ -46,10 +46,11 @@ methods:
           may not read (project:read), unknown and unreadable alike, so the diff never says whether
           a record exists. A path resolves against the clone's root, and only outside a hosted
           request: inside one (a hosted data-plane call, the dev server's MCP endpoint) a path is
-          never read, the record's and a caller-named one alike, since a hosted project reaches
-          another root only by a `hosted:` location. An unresolved location leaves the source out of
-          reach with its reason. The report names the folder for a path and the location itself for
-          `hosted:`, never a server folder
+          never resolved nor read, the record's and a caller-named one alike, since a hosted project
+          reaches another root only by a `hosted:` location. An unresolved location leaves the
+          source out of reach with its reason. The report names the folder for a path read outside a
+          hosted request, and otherwise the location as written, so neither the report nor a reason
+          ever names a server folder
         type: local
       - stepNumber: 8
         description: The clone's own specs now
@@ -130,4 +131,4 @@ methods:
         outcome: diffed
 status: complete
 createdAt: '2026-12-13T22:18:20.214Z'
-updatedAt: '2026-12-14T07:01:22.809Z'
+updatedAt: '2026-12-14T07:24:14.677Z'

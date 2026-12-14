@@ -383,8 +383,12 @@ Without hosted records a clone records relative paths, as in phase 4.
   the diff at a server folder.
 - The id check is unchanged: the record's location must hold the project `clonedFrom` names; a
   location the caller names is read whatever its id, and the id found is reported.
-- The report names the source as the location for `hosted:`, never the server folder, and as the
-  folder for a path.
+- The report names the source as the folder for a path read outside a hosted request, and
+  otherwise as the location as written. Inside a hosted request a path is never resolved, so
+  neither the report nor its reason ever names a server folder.
+- A clone's `hosted:` member, like any `hosted:` reference, resolves only for a caller who may read
+  that record. A token narrowed to the clone alone does not reach it; the member is reported
+  unavailable, as for any record outside the token's reach.
 
 `sdd_origin_diff` is then served on the hosted data plane as a read (`project:read` over the bound
 clone; the source needs its own `project:read` through the lookup).

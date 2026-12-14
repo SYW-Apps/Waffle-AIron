@@ -53,13 +53,14 @@ fields:
     type: clone_hosted_records
     description: >-
       Given by a hosted clone, whose folders are server-internal: the origin record names the source
-      `hosted:<sourceId>`; each contained project member the copy leaves out is declared
-      `hosted:<its member record id>` instead of a path to the source's folder, and refused when no
-      record is registered for it; and every other location that would be rewritten as a path from
-      the destination is refused, so the clone records no server path. Omitted, a local clone: paths
+      `hosted:<sourceId>`; each directly declared contained project member the copy leaves out is
+      declared `hosted:<its member record id>` instead of a path to the source's folder, and refused
+      when no record is registered for it (a member nested in a left-out member goes with it and
+      needs no record); and every other location that would be rewritten as a path from the
+      destination is refused, so the clone records no server path. Omitted, a local clone: paths
       relative to the destination
     optional: true
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-14T07:13:13.247Z'
+updatedAt: '2026-12-14T07:24:37.899Z'

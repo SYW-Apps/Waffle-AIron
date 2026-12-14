@@ -716,12 +716,8 @@ methods:
         targetMethod: loadSubsystemSpecs
       - stepNumber: 17
         description: >-
-          Assemble the updated ProjectConfigView: the applied projectType, the locked flag (true
-          when the verdict is locked, with a stale flag when it is stale), profileSource from the
-          ensure result, profileResolvable true (the write path guarantees resolvability),
-          adoptedPackName when a pack had to be vendored, the unapplied recorded-selection
-          remainder, the ids of the subsystems that override the project-level profile, and the
-          impact measured before the write.
+          Assemble the updated ProjectConfigView — the same fields getProjectConfig returns,
+          clonedFrom included when the project is a clone — from the configuration as now written
         type: local
       - stepNumber: 18
         description: Return the updated project configuration view
@@ -1097,10 +1093,10 @@ methods:
         description: >-
           Clone the source into the reserved root with the request's id, depth and language and the
           hosted records (the source's record id and its member records), so the origin record names
-          `hosted:<source id>`, a left-out project member is declared `hosted:<its record id>` and
-          any location the clone would rewrite as a path refuses it; linkage dropped (no
-          codeFindingCodes are passed: hosted projects hold no code), never dryRun. The clone is
-          never locked
+          `hosted:<source id>`, a directly declared left-out project member is declared `hosted:<its
+          record id>` (one nested in it goes with it) and any location the clone would rewrite as a
+          path refuses it; linkage dropped (no codeFindingCodes are passed: hosted projects hold no
+          code), never dryRun. The clone is never locked
         type: call
         targetComponent: host_core_adapter
         targetMethod: cloneProject
@@ -1168,4 +1164,4 @@ methods:
         outcome: HostedCloneResult
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:19:35.065Z'
+updatedAt: '2026-12-14T07:24:44.253Z'
