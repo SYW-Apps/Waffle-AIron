@@ -1,11 +1,11 @@
 id: iproject_policy_orchestrator
 name: Project Policy Orchestrator Interface
 description: >-
-  Contract for profile-aware hosted project initialization and pack/profile policy enforcement.
-  Credential-bearing methods authenticate the caller and resolve their permissions through the
-  authorization seam; two pre-authorized entries (executeApprovedInit, evaluateInitRequest) serve
-  the project-lifecycle chain and are never exposed on a portal. Identity-provider (SSO)
-  configuration is deferred to Phase 5.
+  Contract for profile-aware hosted project initialization and cloning and pack/profile policy
+  enforcement. Credential-bearing methods authenticate the caller and resolve their permissions
+  through the authorization seam; four pre-authorized entries (executeApprovedInit,
+  evaluateInitRequest, executeApprovedClone, evaluateCloneRequest) serve the project-lifecycle chain
+  and are never exposed on a portal. Identity-provider (SSO) configuration is deferred to Phase 5.
 component: project_policy_orchestrator
 methods:
   - name: initializeProjectWithProfile
@@ -328,4 +328,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-08T21:59:46.667Z'
-updatedAt: '2026-12-14T07:31:55.277Z'
+updatedAt: '2026-12-14T07:35:53.148Z'

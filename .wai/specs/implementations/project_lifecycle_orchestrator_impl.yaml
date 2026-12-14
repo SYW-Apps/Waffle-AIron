@@ -1083,7 +1083,8 @@ methods:
       - stepNumber: 9
         description: >-
           Evaluate the clone against the active instance pack policy via the policy orchestrator's
-          pre-authorized evaluation: the source's packs
+          pre-authorized evaluation (the source's packs); its warn-mode messages are kept for the
+          redacted summary, as an init attaches its own
         type: call
         targetComponent: project_policy_orchestrator
         targetMethod: evaluateCloneRequest
@@ -1175,4 +1176,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:32:12.388Z'
+updatedAt: '2026-12-14T07:36:19.277Z'

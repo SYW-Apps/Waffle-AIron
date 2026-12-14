@@ -401,7 +401,9 @@ clone; the source needs its own `project:read` through the lookup).
 1. The caller is authenticated; the id is in the grammar and unused; the owner unit is named.
 2. The caller needs `project:read` over the source. An unknown and an unreadable source get the same
    refusal. The source's packs are then evaluated against the pack policy, as an init's request is:
-   in `block` mode a non-compliant clone is refused before it runs or files a request.
+   in `block` mode a non-compliant clone is refused before it runs or files a request, and in
+   `warn` mode the findings are attached to the answer's summary. A required pack the source lacks
+   is no violation: the clone installs it.
 3. `project:create` over the unit decides: `yes` runs the clone now, `no` refuses, `approval` files
    a pending request of kind `project:clone`. Like a `project:init` request it carries no project,
    so only an instance admin decides it; the requester's read over the source was checked when it
