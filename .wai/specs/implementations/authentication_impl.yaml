@@ -492,6 +492,36 @@ methods:
         description: Answer whether the id is present and one of the legacy reserved literals
         type: return
         outcome: whether the id is a legacy built-in literal
+  - name: principalOfSubject
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the subject's user by record id or subject userId to read its roleBindings (null
+          for the built-in super-admin)
+        type: call
+        targetComponent: user_repository
+        targetMethod: findByRecordOrSubjectId
+      - stepNumber: 2
+        description: A user that is gone (and not the built-in super-admin) or DEACTIVATED?
+        type: branch
+        condition: no active user stands behind the subject
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Return an unauthenticated principal
+        type: return
+        outcome: unauthenticated
+      - stepNumber: 4
+        description: >-
+          Assemble the Principal: the subject, its permissionSubject (roleBindings, and
+          instanceAdmin true only for the built-in super-admin by its FULL reserved tuple, as the
+          session path decides it), keyNarrowing when one was recorded (which also withholds the
+          instance-admin bypass, as a narrowed key's does), the display projection, and an empty
+          tokenId
+        type: local
+      - stepNumber: 5
+        description: Return the principal
+        type: return
+        outcome: authenticated principal
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-12-07T18:26:47.239Z'
+updatedAt: '2026-12-14T18:34:58.865Z'

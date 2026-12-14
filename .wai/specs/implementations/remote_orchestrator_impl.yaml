@@ -56,9 +56,10 @@ methods:
         description: >-
           Assemble the outcome: direction push, the instance and project addressed, what moved,
           whether the project was created, the hosted backup path, the roots whose approval record
-          the instance left out (the caller may not approve there), and the hosted import's staging
-          directory when it could not remove it (stagingLeftBehind, project-relative), which the
-          command prints.
+          the instance left out (the caller may not approve there), the local project id the hosted
+          record's id replaced (renamedFrom: the hosted copy answers to the record's id), and the
+          hosted import's staging directory when it could not remove it (stagingLeftBehind,
+          project-relative), which the command prints.
         type: local
       - stepNumber: 8
         description: Return what the migration moved.
@@ -326,4 +327,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-12T14:16:40.709Z'
+updatedAt: '2026-12-14T18:39:25.475Z'

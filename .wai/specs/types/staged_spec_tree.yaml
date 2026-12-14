@@ -46,8 +46,14 @@ fields:
     type: list<string>
     description: The roots that are contained parts, from the envelope's parts
     optional: false
+  - name: renamedFrom
+    type: string
+    description: >-
+      The project id the staged top root carried before the import's projectId replaced it; absent
+      when nothing was replaced
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/staged-tree.ts
 createdAt: '2026-12-12T01:12:37.160Z'
-updatedAt: '2026-12-12T02:02:03.071Z'
+updatedAt: '2026-12-14T18:33:47.391Z'

@@ -150,6 +150,28 @@ methods:
       - name: userId
         type: string?
         description: The user id a legacy record carries, if any.
+  - name: principalOfSubject
+    description: >-
+      Resolve a subject recorded earlier (the user behind a credential that asked for a transfer
+      link) to the Principal it is NOW, with no credential presented: its permissionSubject resolved
+      live from its user record, as a bearer token's is, narrowed by the API key narrowing recorded
+      beside it. A subject whose user is gone or deactivated resolves to unauthenticated. The
+      instance-admin bypass is never granted here, except to the built-in super-admin by its full
+      reserved tuple, exactly as a session resolves it; the tokenId is empty, since no credential is
+      presented.
+    signature: 'principalOfSubject(subject: PrincipalSubject, keyNarrowing?: list<string>): Principal'
+    returns: Principal
+    params:
+      - name: subject
+        type: PrincipalSubject
+        description: The subject recorded when the link was issued
+      - name: keyNarrowing
+        type: list<string>
+        description: >-
+          The project narrowing of the API key the link was issued under; absent for a session or an
+          unnarrowed key
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-07-04T12:49:50.542Z'
-updatedAt: '2026-11-29T23:36:40.784Z'
+updatedAt: '2026-12-14T18:34:55.713Z'

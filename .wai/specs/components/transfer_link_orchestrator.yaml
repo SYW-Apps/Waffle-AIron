@@ -1,0 +1,21 @@
+id: transfer_link_orchestrator
+name: Transfer Link Orchestrator
+description: >-
+  Moves a hosted project's spec tree to and from a caller that cannot carry it inside a tool call.
+  It hands out single-use links that live 15 minutes: a download link to an export archive kept on
+  the server, or an upload link whose PUT imports the archive it carries. The token (256 random
+  bits) is answered once and stored only as its SHA-256 digest. A link is issued only to a
+  credential with a user behind it, and redeeming it evaluates that user's permissions again, live.
+  Also decides how an export is delivered: inline as base64 up to 256 KiB, as a link above it, or as
+  the caller asks.
+subsystem: sdd_host
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - authentication
+  - authorization
+  - admin_orchestrator
+  - transfer_link_store
+status: complete
+createdAt: '2026-12-14T18:36:08.567Z'
+updatedAt: '2026-12-14T18:36:08.715Z'

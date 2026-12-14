@@ -115,17 +115,17 @@ methods:
           - value: sdd_host_import_tree
             step: 37
           - value: sdd_host_pack_impact
-            step: 39
+            step: 42
           - value: sdd_host_withdraw_request
-            step: 41
+            step: 44
           - value: sdd_await_review
             step: 13
           - value: sdd_lock
             step: 7
           - value: sdd_review
-            step: 47
+            step: 50
           - value: sdd_host_clone_project
-            step: 43
+            step: 46
         defaultStep: 5
       - stepNumber: 5
         description: >-
@@ -137,7 +137,7 @@ methods:
       - stepNumber: 6
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 7
         description: >-
           Lock the BOUND record - a member's own record when a member is bound, so its review page,
@@ -155,7 +155,7 @@ methods:
       - stepNumber: 8
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 9
         description: Get the approval-request status, passing the credential and request id
         type: call
@@ -164,7 +164,7 @@ methods:
       - stepNumber: 10
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 11
         description: >-
           Long-poll for a decision on the caller's approval request (a project:init or project:clone
@@ -176,7 +176,7 @@ methods:
       - stepNumber: 12
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 13
         label: await_review
         description: >-
@@ -191,7 +191,7 @@ methods:
       - stepNumber: 14
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 15
         description: Dispatch the reachable-projects discovery with currentProjectId = the bound project
         type: call
@@ -200,7 +200,7 @@ methods:
       - stepNumber: 16
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 17
         description: >-
           Dispatch the reachable-target interface discovery (currentProjectId = bound project,
@@ -211,7 +211,7 @@ methods:
       - stepNumber: 18
         description: Continue to shape the response (reachable-interfaces path)
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 19
         description: >-
           Dispatch the visibility-resolved discovery catalog (currentProjectId = the BOUND project;
@@ -222,7 +222,7 @@ methods:
       - stepNumber: 20
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 21
         description: >-
           Dispatch the contract-grade surface fetch (currentProjectId = the BOUND project;
@@ -233,7 +233,7 @@ methods:
       - stepNumber: 22
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 23
         description: >-
           Dispatch the per-project pack listing (project = the BOUND project) — project:read gated
@@ -244,7 +244,7 @@ methods:
       - stepNumber: 24
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 25
         description: >-
           Dispatch the per-project declarative pack install (project = the BOUND project,
@@ -255,7 +255,7 @@ methods:
       - stepNumber: 26
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 27
         description: >-
           Dispatch the pack/profile compliance evaluation (projectId = the BOUND project) —
@@ -266,7 +266,7 @@ methods:
       - stepNumber: 28
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 29
         description: >-
           Dispatch the pack/profile policy reconciliation (projectId = the BOUND project) —
@@ -277,7 +277,7 @@ methods:
       - stepNumber: 30
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 31
         description: >-
           Dispatch the producer projection run (project = the BOUND project, target from arguments)
@@ -288,7 +288,7 @@ methods:
       - stepNumber: 32
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 33
         description: >-
           Dispatch the deliberate .wai/-scoped commit+push (project = the BOUND project — the data
@@ -300,37 +300,57 @@ methods:
       - stepNumber: 34
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 35
         description: >-
           Export the BOUND record's tree as a .waitree archive — a member's own tree when a member
-          is bound — project:read gated upstream. The bytes are base64-encoded into the tool result,
-          bounded by the same body cap every data-plane response is.
+          is bound — project:read gated upstream, delivered as the `delivery` argument asks: inline
+          as base64 in the tool result, or as a single-use download link; unset, inline up to 256
+          KiB of base64 and a link above it, the answer naming which and why
         type: call
         targetComponent: project_ops_orchestrator
-        targetMethod: exportProjectTree
+        targetMethod: deliverProjectTree
       - stepNumber: 36
         description: Continue to shape the response
         type: jump
-        toStep: 45
+        toStep: 48
       - stepNumber: 37
+        description: Does the call carry the archive inline (archiveBase64)?
+        type: branch
+        condition: archiveBase64 is present
+        onFalseStep: 40
+      - stepNumber: 38
         description: >-
           Import a base64-decoded .waitree archive into the BOUND record's tree — project:admin
-          gated upstream, executable entries always refused, and the replaced tree backed up. A
-          failed import's CommitFailure answers as the tool's error result (isError) carrying
-          structured content { code: COMMIT_FAILED, cause, leftovers } beside its text, so a client
-          reads the cause and the leftovers list as data; every other failure answers as before.
-          Every path the answer names (leftovers, a backup or a staging directory left behind, a
-          path inside the cause's text) is stated relative to the project's root, so no client
-          learns the instance's folder layout
+          gated upstream, executable entries always refused, the replaced tree backed up, and the
+          record's id adopted by the imported top root (renamedFrom in the answer). A failed
+          import's CommitFailure answers as the tool's error result (isError) carrying structured
+          content { code: COMMIT_FAILED, cause, leftovers } beside its text, so a client reads the
+          cause and the leftovers list as data; every other failure answers as before. Every path
+          the answer names (leftovers, a backup or a staging directory left behind, a path inside
+          the cause's text) is stated relative to the project's root, so no client learns the
+          instance's folder layout
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: importProjectTree
-      - stepNumber: 38
+      - stepNumber: 39
         description: Continue to shape the response
         type: jump
-        toStep: 45
-      - stepNumber: 39
+        toStep: 48
+      - stepNumber: 40
+        label: open_upload
+        description: >-
+          No archive in the call: hand out a single-use upload link for the BOUND record instead
+          (project:admin gated upstream, the replaceExisting argument fixed in it), whose PUT
+          imports the archive it carries
+        type: call
+        targetComponent: project_ops_orchestrator
+        targetMethod: openTreeUpload
+      - stepNumber: 41
+        description: Continue to shape the response
+        type: jump
+        toStep: 48
+      - stepNumber: 42
         label: pack_impact
         description: >-
           Dispatch the per-project pack impact preview (project = the BOUND project; name, and the
@@ -340,11 +360,11 @@ methods:
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: previewProjectPack
-      - stepNumber: 40
+      - stepNumber: 43
         description: Continue to shape the response
         type: jump
-        toStep: 45
-      - stepNumber: 41
+        toStep: 48
+      - stepNumber: 44
         label: withdraw_request
         description: >-
           Withdraw the caller's own pending approval request, passing the credential, request id and
@@ -353,11 +373,11 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: withdrawRequest
-      - stepNumber: 42
+      - stepNumber: 45
         description: Continue to shape the response
         type: jump
-        toStep: 45
-      - stepNumber: 43
+        toStep: 48
+      - stepNumber: 46
         label: host_clone
         description: >-
           Execute-or-request a clone of the hosted project the arguments name (sourceProjectId, id,
@@ -366,19 +386,19 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: cloneProject
-      - stepNumber: 44
+      - stepNumber: 47
         description: Continue to shape the response
         type: jump
-        toStep: 45
-      - stepNumber: 45
+        toStep: 48
+      - stepNumber: 48
         label: shape
         description: Shape the project-lifecycle or landscape result into the JSON-RPC tool response envelope
         type: local
-      - stepNumber: 46
+      - stepNumber: 49
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
-      - stepNumber: 47
+      - stepNumber: 50
         label: review_record
         description: >-
           Record the agent reviewer's verdict on the BOUND record's design as it stands: the
@@ -392,13 +412,13 @@ methods:
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: recordAgentReview
-      - stepNumber: 48
+      - stepNumber: 51
         description: >-
           Shape the recorded review's summary (DesignReview.summary, without the per-spec digests
           the store keeps beside it, as the local sdd_review answers it) into the JSON-RPC tool
           response envelope, as the common tail does
         type: local
-      - stepNumber: 49
+      - stepNumber: 52
         description: Return the JSON-RPC tool response envelope the caller sends
         type: return
         outcome: the JSON-RPC tool response envelope
@@ -775,12 +795,13 @@ lint:
         rule_registry.registerBuiltinRules.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 49 steps; guard branch at step 2, switch at step 4
+          dispatchProjectLifecycleTool narrative: 52 steps; guard branch at step 2, switch at step 4
           with 22 case values and defaultStep 5 (initializeProject)
         - >-
-          21 call steps, 20 jumps back to the shaping local at step 45; sdd_review's arm (steps
-          47-49) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
-          7
+          22 call steps, 21 jumps back to the shaping local at step 48; sdd_host_import_tree's arm
+          branches once (step 37: the archive inline, or an upload link at step 40); sdd_review's
+          arm (steps 50-52) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project
+          share step 7
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: handle
       reason: >-
@@ -810,9 +831,10 @@ lint:
         allow.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 49 steps; one guard branch (step 2), one switch
-          (step 4) with 22 case values, 21 call steps, 20 jump steps back to the one
-          envelope-shaping local (step 45); only 1 branch besides the switch
+          dispatchProjectLifecycleTool narrative: 52 steps; one guard branch (step 2), one switch
+          (step 4) with 22 case values, 22 call steps, 21 jump steps back to the one
+          envelope-shaping local (step 48); 2 branches besides the switch (the guard, and
+          sdd_host_import_tree's inline-or-link choice at step 37)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-14T07:14:42.354Z'
+updatedAt: '2026-12-14T18:37:37.452Z'

@@ -202,6 +202,23 @@ methods:
         type: list<string>
         description: Every folder the commit created, in creation order
     effect: io
+  - name: adoptStagedProjectId
+    description: >-
+      Give the staged top root the project id an import was asked for: when its .wai/project.yaml
+      names another id, write projectId in its place (the old id is not added to previousIds, and
+      every other setting is kept as written) and remove that root's approval record
+      (.wai/lock.json), which approved the design under the other id. Answers the id it replaced, or
+      nothing when the ids matched or the staged root has no configuration.
+    signature: 'adoptStagedProjectId(stagingDir: string, projectId: string): string?'
+    returns: string?
+    params:
+      - name: stagingDir
+        type: string
+        description: The staging directory, laid out as a project root
+      - name: projectId
+        type: string
+        description: The id the top root must carry
+    effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T14:13:47.634Z'
+updatedAt: '2026-12-14T18:33:59.447Z'

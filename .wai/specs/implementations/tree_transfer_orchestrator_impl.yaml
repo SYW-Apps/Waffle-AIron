@@ -191,14 +191,15 @@ methods:
         targetMethod: createStagingDir
       - stepNumber: 11
         description: >-
-          Extract and drop approvals under the stage's own cleanup: a rejected, corrupt, or
-          oversized archive, or a failure leaving the approval records out, fails HERE and removes
-          the staging directory, leaving the destination untouched.
+          Extract, drop approvals and adopt the asked project id under the stage's own cleanup: a
+          rejected, corrupt, or oversized archive, or a failure leaving the approval records out or
+          writing the id, fails HERE and removes the staging directory, leaving the destination
+          untouched.
         type: try
-        endStep: 13
+        endStep: 14
         catches:
           - error: any failure extracting or dropping approvals
-            step: 16
+            step: 17
       - stepNumber: 12
         description: Extract the archive into the staging directory.
         type: call
@@ -214,19 +215,29 @@ methods:
         targetMethod: dropStagedApprovals
       - stepNumber: 14
         description: >-
+          When the caller asked for a projectId (every hosted import asks for its record's id), give
+          the staged top root that id: a different id the archive carried is replaced and the root's
+          approval record left out, since it approved the design under the other id; the replaced id
+          becomes the stage's renamedFrom, and the top root joins the roots whose approval was left
+          out when one was removed
+        type: call
+        targetComponent: tree_archive_adapter
+        targetMethod: adoptStagedProjectId
+      - stepNumber: 15
+        description: >-
           Assemble the StagedSpecTree: the staging directory, the destination, the project name,
           roots, parts and state id from the envelope, the file count, whether any taking-part
           root's destination already holds a tree (replacing, judged over the same roots the commit
-          moves), and the roots whose approval records were left out. A part root is staged and
-          later restored at its relative path inside the destination's own root, exactly where a
-          local part sits: on a hosted import that is inside the bound project's isolated root, like
-          every other root.
+          moves), the roots whose approval records were left out, and the id step 14 replaced
+          (renamedFrom). A part root is staged and later restored at its relative path inside the
+          destination's own root, exactly where a local part sits: on a hosted import that is inside
+          the bound project's isolated root, like every other root.
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Return the staged tree.
         type: return
         outcome: staged
-      - stepNumber: 16
+      - stepNumber: 17
         label: cleanupAndRethrow
         description: >-
           Discard the staging directory, best effort (the adapter never raises), so a failed stage
@@ -234,7 +245,7 @@ methods:
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: discardStagingDir
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Re-raise the original failure, never a cleanup failure, naming the staging directory when
           it could not be removed
@@ -284,7 +295,9 @@ methods:
           import never leaves one behind unnamed.
         type: local
       - stepNumber: 6
-        description: Return what was written and where the backup went.
+        description: >-
+          Return what was written and where the backup went, with the stage's approvalsDropped and
+          renamedFrom carried.
         type: return
         outcome: success
       - stepNumber: 7
@@ -376,4 +389,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-12T14:19:09.165Z'
+updatedAt: '2026-12-14T18:34:18.929Z'

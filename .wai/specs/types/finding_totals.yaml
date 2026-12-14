@@ -1,0 +1,19 @@
+kind: value-object
+id: finding_totals
+name: FindingTotals
+description: A whole validation run's finding counts by severity, whatever the page shows.
+subsystem: sdd_mcp
+fields:
+  - name: errors
+    type: int
+    optional: false
+  - name: warnings
+    type: int
+    optional: false
+  - name: notices
+    type: int
+    optional: false
+methods: []
+sourcePath: src/mcp/validation-page.ts
+createdAt: '2026-12-14T18:38:09.509Z'
+updatedAt: '2026-12-14T18:38:09.877Z'

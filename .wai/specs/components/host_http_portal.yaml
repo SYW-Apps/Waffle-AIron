@@ -12,6 +12,7 @@ dependsOn:
   - host_server
   - host_request_orchestrator
   - policy_repository
+  - transfer_link_orchestrator
 transport: HTTP
 invokedBy:
   kind: entry
@@ -20,4 +21,4 @@ invokedBy:
     "/share" to share_portal
 status: complete
 createdAt: '2026-07-04T12:33:41.703Z'
-updatedAt: '2026-10-06T18:54:58.479Z'
+updatedAt: '2026-12-14T18:37:44.841Z'

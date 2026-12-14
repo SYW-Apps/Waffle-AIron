@@ -22,6 +22,7 @@ dependsOn:
   - git_backing_orchestrator
   - hosted_producers
   - approval_policy_orchestrator
+  - transfer_link_orchestrator
 lint:
   allow:
     - code: REMOVABLE_FORWARDER
@@ -44,4 +45,4 @@ lint:
           project_ops_orchestrator in dependsOn
 status: complete
 createdAt: '2026-07-16T15:29:55.392Z'
-updatedAt: '2026-12-11T12:04:36.003Z'
+updatedAt: '2026-12-14T18:36:44.437Z'

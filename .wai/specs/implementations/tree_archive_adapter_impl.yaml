@@ -347,6 +347,40 @@ methods:
           their paths, folders left behind (empty when all was undone)
         type: return
         outcome: undone
+  - name: adoptStagedProjectId
+    narrative:
+      - stepNumber: 1
+        description: Read the staged top root's .wai/project.yaml; absent, there is no id to replace
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 2
+        description: Does the configuration exist and name an id other than projectId?
+        type: branch
+        condition: the configuration was read and its id is not projectId
+        onFalseStep: 6
+      - stepNumber: 3
+        description: >-
+          Write the configuration back with projectId as its id, every other setting as written and
+          previousIds untouched
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 4
+        description: >-
+          Remove the top root's .wai/lock.json when present: it approved the design under the other
+          id
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
+      - stepNumber: 5
+        description: Return the id that was replaced
+        type: return
+        outcome: the old id
+      - stepNumber: 6
+        description: Nothing replaced
+        type: return
+        outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-12T14:05:19.098Z'
+updatedAt: '2026-12-14T18:34:02.456Z'

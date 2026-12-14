@@ -68,8 +68,14 @@ fields:
       folder on pull, a project-relative folder of the hosted project on push; absent when it was
       removed
     optional: true
+  - name: renamedFrom
+    type: string
+    description: >-
+      Push only: the local project id the hosted record's id replaced in the hosted copy; absent
+      when they matched
+    optional: true
 methods: []
 componentClass: remote_orchestrator
 sourcePath: src/commands/remote.ts
 createdAt: '2026-08-12T18:31:17.450Z'
-updatedAt: '2026-12-12T14:16:37.518Z'
+updatedAt: '2026-12-14T18:39:31.585Z'

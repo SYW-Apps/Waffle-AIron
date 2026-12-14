@@ -91,8 +91,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_validate_tree scoped to the bound project, with family: true
-          when the family run was asked for; return the parsed report.
+          POST a tools/call for sdd_validate_tree scoped to the bound project, with all: true (the
+          CLI prints and gates on every finding, unpaged) and family: true when the family run was
+          asked for; return the parsed report.
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -129,4 +130,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-12T02:39:28.417Z'
+updatedAt: '2026-12-14T18:39:15.458Z'

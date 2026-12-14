@@ -1,0 +1,213 @@
+id: transfer_link_orchestrator_impl
+name: Transfer Link Orchestrator Implementation
+description: >-
+  The transfer-link workflows. A token is 32 random bytes in base64url; the store keeps its SHA-256
+  digest. A link lives 15 minutes. The inline limit is 256 KiB of base64, which fits an agent's tool
+  result.
+contract: itransfer_link_orchestrator
+sourcePath: src/server/transfer-links.ts
+methods:
+  - name: deliverTree
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Export the project's tree; admin_orchestrator authenticates the credential and requires
+          project:read over the project, and answers every path relative to the project
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: exportProjectTree
+      - stepNumber: 2
+        description: >-
+          Inline? The caller asked for inline, or asked for nothing and the base64 archive is at
+          most 256 KiB
+        type: branch
+        condition: delivery is inline, or delivery is unset and the base64 archive is at most 256 KiB
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer the archive's details with the archive as base64, delivery inline and why (asked,
+          or within the inline limit)
+        type: return
+        outcome: inline delivery
+      - stepNumber: 4
+        label: link
+        description: Resolve the credential to its principal again, to record who asked
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 5
+        description: >-
+          A credential with no user behind it (the bootstrap master credential) gets no link: a
+          link's authority is evaluated for a user when it is redeemed
+        type: branch
+        condition: the principal carries no subject
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Refuse the link, naming inline delivery or the admin API as the way for this credential
+        type: throw
+        error: a transfer link needs a credential with a user behind it
+      - stepNumber: 7
+        description: >-
+          Mint the token (32 random bytes, base64url) and its SHA-256 digest; assemble the download
+          record: digest, the project, the subject and any API key narrowing, the archive's file
+          name, expiry 15 minutes from now
+        type: local
+      - stepNumber: 8
+        description: Keep the record with the archive
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: keep
+      - stepNumber: 9
+        description: >-
+          Answer the archive's details without the bytes, delivery link and why (asked, or above the
+          inline limit), and the download link: /transfer/<token>, GET, application/zip, its expiry
+          and a curl line
+        type: return
+        outcome: link delivery
+  - name: openUpload
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:admin over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: Not yes?
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse
+        type: throw
+        error: Forbidden — importing a project's spec tree requires project:admin over it
+      - stepNumber: 5
+        description: A credential with no user behind it gets no link
+        type: branch
+        condition: the principal carries no subject
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Refuse the link, naming inline import (archiveBase64) as the way for this credential
+        type: throw
+        error: a transfer link needs a credential with a user behind it
+      - stepNumber: 7
+        description: >-
+          Mint the token and its digest; assemble the upload record: digest, the project, the
+          subject and any API key narrowing, the replace choice, expiry 15 minutes from now
+        type: local
+      - stepNumber: 8
+        description: Keep the record
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: keep
+      - stepNumber: 9
+        description: >-
+          Answer the upload link: /transfer/<token>, PUT, application/zip, the data plane's body
+          limit, its expiry and a curl line sending the archive file as the raw body
+        type: return
+        outcome: upload link
+  - name: redeemDownload
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the download record with the token's SHA-256 digest; taken, it is gone, whatever
+          follows
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: take
+      - stepNumber: 2
+        description: No such download link (unknown, used or expired)?
+        type: branch
+        condition: nothing was taken
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse as not found, without saying which
+        type: throw
+        error: no such transfer link
+      - stepNumber: 4
+        description: Resolve the recorded subject to its principal now
+        type: call
+        targetComponent: authentication
+        targetMethod: principalOfSubject
+      - stepNumber: 5
+        description: >-
+          Resolve that principal's project:read over the project now (an unauthenticated principal,
+          or a project gone, answers no)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: Not yes?
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Refuse as forbidden
+        type: throw
+        error: Forbidden — the user who asked for this link may no longer read the project
+      - stepNumber: 8
+        description: Answer the kept archive and its file name
+        type: return
+        outcome: the archive
+  - name: redeemUpload
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the upload record with the token's SHA-256 digest; taken, it is gone, whatever
+          follows
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: take
+      - stepNumber: 2
+        description: No such upload link (unknown, used or expired)?
+        type: branch
+        condition: nothing was taken
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse as not found, without saying which
+        type: throw
+        error: no such transfer link
+      - stepNumber: 4
+        description: Resolve the recorded subject to its principal now
+        type: call
+        targetComponent: authentication
+        targetMethod: principalOfSubject
+      - stepNumber: 5
+        description: Resolve that principal's project:admin over the project now
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: Not yes?
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Refuse as forbidden
+        type: throw
+        error: Forbidden — the user who asked for this link may no longer import into the project
+      - stepNumber: 8
+        description: >-
+          Resolve that principal's approval:decide over the project now: only then may the archive's
+          approval records ride in
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 9
+        description: >-
+          Import the archive with the replace choice fixed at issue and mayApprove from step 8; the
+          record's id is adopted and every path is answered relative to the project
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedImport
+      - stepNumber: 10
+        description: Answer the import result, or let its CommitFailure rise unchanged
+        type: return
+        outcome: imported tree
+status: complete
+createdAt: '2026-12-14T18:36:40.740Z'
+updatedAt: '2026-12-14T18:36:40.855Z'

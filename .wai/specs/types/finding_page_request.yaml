@@ -1,0 +1,36 @@
+kind: value-object
+id: finding_page_request
+name: FindingPageRequest
+description: >-
+  Which of a validation run's findings sdd_validate_tree answers: the filters and the page asked
+  for. Every filter left out matches everything.
+subsystem: sdd_mcp
+fields:
+  - name: codes
+    type: list<string>
+    description: Only findings with one of these codes
+    optional: true
+  - name: severity
+    type: IssueSeverity
+    description: Only findings of this severity
+    optional: true
+  - name: spec
+    type: string
+    description: Only findings about this spec id
+    optional: true
+  - name: limit
+    type: int
+    description: Findings per page, 1 to 500; 50 when left out
+    optional: true
+  - name: cursor
+    type: string
+    description: The nextCursor of the page before
+    optional: true
+  - name: all
+    type: bool
+    description: Every matching finding, unpaged; refused beside limit or cursor
+    optional: true
+methods: []
+sourcePath: src/mcp/validation-page.ts
+createdAt: '2026-12-14T18:38:25.653Z'
+updatedAt: '2026-12-14T18:40:27.777Z'

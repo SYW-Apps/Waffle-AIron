@@ -806,24 +806,13 @@ methods:
         targetComponent: authorization
         targetMethod: authorize
       - stepNumber: 6
-        description: Bind the project's root — a member's own root when the project is a member record
+        description: >-
+          Run the import as executeApprovedImport runs it — bind the project's root, import with the
+          record's id, answer every path relative to that root — with the caller's replace choice
+          and whether its approval:decide over the project is yes
         type: local
       - stepNumber: 7
-        description: >-
-          Import the archive within that scope, ALWAYS refusing executable entries (it arrived over
-          the wire), passing the caller's replace choice through unchanged, and asking for
-          dropApprovals unless the caller's approval:decide over the project is yes
-        type: call
-        targetComponent: host_core_adapter
-        targetMethod: importSpecTree
-      - stepNumber: 8
-        description: >-
-          Return what was written and where the replaced tree was backed up; a failed import raises
-          the CommitFailure, so the caller reports its cause and its leftovers. Either way every
-          path in the answer is first restated relative to the project's root bound in step 6
-          (destDir as `.`, the backup path, a staging directory left behind, each leftover, each
-          path inside the cause's text): this is the one place the hosted doors share, so none of
-          them answers an instance path
+        description: Return what executeApprovedImport answers, or raise its CommitFailure, unchanged
         type: return
         outcome: imported tree
   - name: lockProject
@@ -943,6 +932,32 @@ methods:
         description: Answer the parts noted as left behind, empty when both were removed; never raise
         type: return
         outcome: the parts left behind
+  - name: executeApprovedImport
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Bind the project's root — a member's own root when the project is a member record (derived
+          from its parent's root and memberPath through the containment guard); a project with no
+          record is refused
+        type: local
+      - stepNumber: 2
+        description: >-
+          Import the archive within that scope, ALWAYS refusing executable entries (it arrived over
+          the wire), passing the replace choice through unchanged, asking for dropApprovals unless
+          mayApprove, and asking for the record's id as the imported top root's projectId
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: importSpecTree
+      - stepNumber: 3
+        description: >-
+          Return what was written, where the replaced tree was backed up and any renamedFrom; a
+          failed import raises the CommitFailure, so the caller reports its cause and its leftovers.
+          Either way every path in the answer is first restated relative to the project's root bound
+          in step 1 (destDir as `.`, the backup path, a staging directory left behind, each
+          leftover, each path inside the cause's text): this is the one place the hosted doors
+          share, so none of them answers an instance path
+        type: return
+        outcome: imported tree
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-14T07:28:58.795Z'
+updatedAt: '2026-12-14T18:34:38.206Z'

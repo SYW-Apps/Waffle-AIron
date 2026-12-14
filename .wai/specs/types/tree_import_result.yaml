@@ -53,8 +53,14 @@ fields:
       The staging directory a successful commit could not remove (a lock held by another process,
       say), so the caller can name it; absent when it was removed
     optional: true
+  - name: renamedFrom
+    type: string
+    description: >-
+      The project id the archive's top root carried when projectId replaced it; absent when the ids
+      matched or no projectId was asked for
+    optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:45.971Z'
-updatedAt: '2026-12-12T14:13:14.381Z'
+updatedAt: '2026-12-14T18:33:46.400Z'

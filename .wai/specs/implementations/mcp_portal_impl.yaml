@@ -62,6 +62,18 @@ methods:
         type: call
         targetComponent: mcp_orchestrator
         targetMethod: validateTree
+      - stepNumber: 3
+        description: >-
+          Build the answer: validation_page.of over the run's result, every finding of the run (the
+          banner's notices first among the notices) and a finding_page_request of the tool's codes,
+          severity, spec, limit, cursor and all; a refused request (all beside limit or cursor, a
+          limit out of range, a cursor that does not fit these filters or this run) answers the
+          tool's error naming why and to ask again without the cursor
+        type: local
+      - stepNumber: 4
+        description: Answer the ValidationPage, the text block the same JSON as the structured content
+        type: return
+        outcome: validation page
     symbol: sdd_validate_tree
   - name: getStatus
     narrative:
@@ -537,4 +549,4 @@ methods:
     symbol: sdd_origin_diff
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:19:58.492Z'
+updatedAt: '2026-12-14T18:41:33.002Z'

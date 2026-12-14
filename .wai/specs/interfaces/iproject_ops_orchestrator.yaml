@@ -527,6 +527,16 @@ methods:
       - name: reset
         type: bool
         optional: true
+  - name: deliverProjectTree
+    description: >-
+      Forward to transfer_link_orchestrator.deliverTree: export the project's spec tree
+      (project:read upstream) inline or as a single-use download link.
+    signatureFrom: transfer_link_orchestrator.deliverTree
+  - name: openTreeUpload
+    description: >-
+      Forward to transfer_link_orchestrator.openUpload: a single-use upload link whose PUT imports
+      an archive into the project (project:admin upstream).
+    signatureFrom: transfer_link_orchestrator.openUpload
 status: complete
 createdAt: '2026-07-16T15:30:37.725Z'
-updatedAt: '2026-12-12T02:33:02.864Z'
+updatedAt: '2026-12-14T18:36:46.683Z'
