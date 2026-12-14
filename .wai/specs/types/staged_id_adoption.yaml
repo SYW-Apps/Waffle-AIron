@@ -1,0 +1,20 @@
+kind: value-object
+id: staged_id_adoption
+name: StagedIdAdoption
+description: What giving a staged top root the asked project id did.
+fields:
+  - name: renamedFrom
+    type: string
+    description: The id the configuration named before; absent when it matched or named none
+    optional: true
+  - name: approvalRemoved
+    type: bool
+    description: >-
+      Whether the top root's approval record was removed (the id was written, and a lock.json was
+      there)
+    optional: false
+methods: []
+componentClass: tree_archive_adapter
+sourcePath: src/core/treetransfer.ts
+createdAt: '2026-12-14T19:05:45.288Z'
+updatedAt: '2026-12-14T19:05:45.516Z'

@@ -220,8 +220,8 @@ methods:
           When the caller asked for a projectId (every hosted import asks for its record's id), give
           the staged top root that id: a different id the archive carried, or none, is replaced and
           the root's approval record left out, since it approved the design under another identity;
-          a replaced id becomes the stage's renamedFrom (none when the configuration named no id),
-          and the top root joins the roots whose approval was left out when one was removed
+          the adoption's renamedFrom becomes the stage's, and when it answers approvalRemoved the
+          top root joins the roots whose approval was left out
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: adoptStagedProjectId
@@ -391,4 +391,4 @@ methods:
         outcome: staged
 status: complete
 createdAt: '2026-08-12T17:26:02.381Z'
-updatedAt: '2026-12-14T18:53:43.744Z'
+updatedAt: '2026-12-14T19:06:44.763Z'

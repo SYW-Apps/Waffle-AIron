@@ -369,7 +369,7 @@ methods:
         description: Does the configuration name an id other than projectId, or none?
         type: branch
         condition: the configuration's id is absent or is not projectId
-        onFalseStep: 8
+        onFalseStep: 9
       - stepNumber: 5
         description: >-
           Write the configuration back with projectId as its id, every other setting as written and
@@ -378,20 +378,27 @@ methods:
         targetComponent: files_adapter
         targetMethod: writeText
       - stepNumber: 6
+        description: Is there an approval record at the top root to remove?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 7
         description: >-
-          Remove the top root's .wai/lock.json when present: it approved the design under the other
-          id
+          Remove the top root's .wai/lock.json when step 6 found one: it approved the design under
+          another identity
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 7
-        description: Return the id that was replaced, or nothing when the configuration named none
+      - stepNumber: 8
+        description: >-
+          Return the id that was replaced (absent when the configuration named none) and whether a
+          lock.json was removed
         type: return
         outcome: the old id
-      - stepNumber: 8
-        description: Nothing replaced
+      - stepNumber: 9
+        description: 'Nothing written: no id replaced, no approval removed'
         type: return
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T18:53:42.351Z'
+updatedAt: '2026-12-14T19:06:43.159Z'
