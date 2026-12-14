@@ -1,0 +1,388 @@
+# Service platform
+
+Status: design, 2026-12-14. Phase 1 is part of v7 stable.
+
+## Why
+
+The "one design, two languages" feedback built one service twice, in C# and
+in Rust, from one wairon design. About 40% of each codebase had no spec
+(38% C#, 44% Rust), and most of the difference between the two languages
+sat in that unspecified part:
+
+| Unspecified group | C# | Rust | What it is |
+| --- | --- | --- | --- |
+| Host and HTTP plumbing | 17 kB | 44 kB | API-key and OIDC checks, request log, error-to-HTTP mapping, health, wiring |
+| Shared helpers and outside clients | 15 kB | 30 kB | retry, background-work queue, deadline, clock, secrets |
+| Wire formats and DTOs | 48 kB | 47 kB | wire dates, booleans sent as strings, the result-code catalog |
+| Settings | 20 kB | 16 kB | names, defaults, start-up checks |
+
+21 of the 97 gaps the Rust build logged sat in this part. Builders found
+every one of them; the tree had nowhere to say them.
+
+| Ask | Today | Missing |
+| --- | --- | --- |
+| Settings | Nothing. A step's `auth.from` takes an opaque `env:NAME`; L4 `injectedParams` names a config object | A declared setting: name, type, default, start-up check |
+| Request pipeline | One Portal `auth` scheme (OpenAPI-shaped); the `gateway` variant as prose | Ordered guards; a scheme per guard; per-verb scopes; token audience; failure-to-status mapping |
+| Wire formats | Named scalars (`holds`), enums, kinded value-objects | What the wire carries, its grammar, its time zone; an enum value's wire spelling |
+| Deadline | Nothing; contracts carry `deadline?` and `ct` params by hand | A deadline as a property of the method; a rule against runtime mechanics in contracts |
+| Runtime ports | `effect: io`, shared Adapters, catalogue `kind: runtime` | A named shape for the ports a service needs, and a check that logic uses them |
+
+## Decisions (2026-12-14, with the maintainer)
+
+* Phase 1, in v7 stable: settings, Portal guards with failure mapping, wire
+  formats, and the deadline with a rule against runtime mechanics. Runtime
+  ports come as a convention (built-in Adapter variants, an example and one
+  rule), not as a new kind of block.
+* Phase 2, after: typed facts about outside contracts (an Adapter's host,
+  path, headers, attempts, backoff, timeout; a Store's columns, precision,
+  indexes), partner-side wire formats, and a lint for such facts written in
+  L4 prose; the framework a language binds (host, async runtime, DI,
+  persistence library); several L4 per contract (feedback R6), which is
+  what makes a setting's binding truly per language.
+* Settings live on the component that reads them.
+* A Portal's pipeline is a list of guard components, so each guard has a
+  contract, a narrative and code like any other block.
+
+Everything here is logical design. Which value a setting takes in which
+environment is deployment, which wairon does not model: the tree says a
+setting exists, its type, its default and what makes it valid, never its
+value per stage.
+
+## 1. Settings
+
+### The declaration
+
+A component declares the settings it receives, in `settings` on its L2 spec:
+
+```yaml
+settings:
+  - name: databaseUrl
+    type: string
+    description: The PostgreSQL connection string.
+    secret: true
+    check: a postgres:// URL
+  - name: scanClaimTimeout
+    type: duration
+    default: 30s
+    check: between 1s and 5m
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
+| `type` | A neutral type: a primitive or a named scalar |
+| `default` | The value when none is given, in the type's literal form (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
+| `check` | Prose: what makes a value valid, checked at start-up |
+| `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
+| `description` | What it is for |
+
+"Reads" means the component **receives the value when it is built**: the
+composition root reads the environment and hands the value in. The
+component does not read the process environment itself.
+
+* Only the declaring component receives a setting. Another component that
+  needs the value asks the owner through its contract.
+* A setting many components need is declared once on a **shared Adapter**
+  (a `platform_settings` Adapter, `shared: true`), which any subsystem may
+  depend on. A Store is not the place: an Adapter may not depend on one,
+  and a Store is not reachable across subsystems.
+* Pure logic takes no settings: a value it needs comes in as a parameter.
+  A `pure` Orchestrator declaring settings is `SETTING_ON_PURE_LOGIC`
+  (error).
+
+Checks on the declaration:
+
+* `SETTING_DEFAULT_INVALID` (error): the default does not parse as its type.
+* `SETTING_SECRET_DEFAULT` (notice): a secret with a default.
+* `SETTING_NAME_DUPLICATE` (error): two settings of one component share a
+  name.
+
+### Citing a setting
+
+A narrative step names the settings it uses in `settings: [name, ...]`. A
+method with no steps names them beside its `calls`, in the method's own
+`settings` (never beside a narrative, as `calls`). Each name must be one
+its component declares (`SETTING_UNDECLARED`, error).
+
+A step's `auth.from` gains a checked form, `setting:<name>`, resolved the
+same way. The opaque forms (`env:NAME`, a config key) stay accepted.
+
+A declared setting that no step, method and `auth.from` cites is
+`SETTING_UNUSED` (notice). It is held back while the tree is designed only
+to components or interfaces (the depth gate), as other completeness
+findings are. A binding is not a citation.
+
+### Binding to the code
+
+How a setting reaches the code differs per language and platform
+(`DATABASE_URL` against `ConnectionStrings__SafeShipping`). Any L4 of the
+component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
+
+* A binding is code linkage, outside the approval, like `sourcePath`.
+* A binding naming a setting the component does not declare is
+  `SETTING_BINDING_UNKNOWN` (warning). Two L4 of one component binding one
+  setting to different names is `SETTING_BINDING_CONFLICT` (warning).
+* The bound name is looked for as a string literal or a key segment across
+  every source file the project analyzes, because the composition root,
+  not the L4's file, usually reads it (`SETTING_BINDING_UNREALIZED`,
+  warning at exact grade, notice below; unjudged where the code reads its
+  configuration by deserializing a whole struct).
+* With one L4 per contract, a tree binds one platform; bindings per
+  language wait for several L4 per contract (Phase 2).
+
+### Rejected
+
+* **A settings spec file per subsystem.** One more spec kind, and the owner
+  of each setting becomes a convention again.
+* **One project-level table.** Loses ownership and grows without bound.
+* **A settings Store.** Adapters, the commonest readers, may not depend on
+  a Store, and a Store does not cross subsystems.
+* **Values per stage or environment.** Deployment, not design.
+
+## 2. The request pipeline
+
+### Guards
+
+A Portal lists the guards every request passes before dispatch, in order:
+
+```yaml
+guards:
+  - component: request_log
+    method: record
+  - component: api_key_check
+    method: admit
+    auth: { scheme: apiKey, in: header, name: X-API-Key }
+  - component: oidc_check
+    method: admit
+    auth: { scheme: openIdConnect, openIdConnectUrl: "https://issuer/.well-known/openid-configuration", tokenAudience: safe-shipping }
+    verbs: [submitScan]
+```
+
+* A guard component is an Orchestrator whose variant is `guard`
+  (`GUARD_NOT_A_GUARD`, error); whether `guard` is an Orchestrator variant
+  is the existing variant check's business, so a project may override the
+  variant. It is named in the Portal's `dependsOn`, and the method is on
+  its contract (`GUARD_METHOD_UNKNOWN`, error).
+* `verbs` limits a guard to some verbs, or capabilities on a generic
+  dispatch Portal; absent, it runs for every one. Each name must be one of
+  the Portal's (`GUARD_VERB_UNKNOWN`, error).
+* An abstract Portal binds nothing and takes no guards
+  (`ABSTRACT_PORTAL_BINDS`, the existing check, gains `guards`).
+* A guard method is reached through the Portal: reachability treats each
+  guard as called by every verb it runs for, as a dispatch table is.
+* A verb's narrative that also calls one of its own guards restates it:
+  `GUARD_RESTATED` (notice), judged once, never also a missing call.
+* The variant's guidance: a guard admits, rejects or annotates a request
+  and never dispatches it; a rejection answers through the Portal's
+  failure mapping. Request logging and timing are guards too. The
+  `gateway` variant's guidance changes to "list admission checks as
+  guards"; `gateway` stays as the name for a Portal whose job is admission.
+
+### Authentication
+
+* A Portal's `auth` stays one scheme: the scheme of every verb no
+  authenticating guard covers.
+* A guard entry may carry its own `auth` (the same OpenAPI-shaped scheme).
+  A verb's security is the schemes of the authenticating guards that run
+  for it, else the Portal's `auth`. The OpenAPI export writes each verb's
+  security from that.
+* `tokenAudience` (new field on a scheme): the audience an OIDC or bearer
+  token must carry. (`audience` already means the exposure ceiling on a
+  surface entry.)
+* Per-verb scopes: a Portal verb declares `scopes: [name, ...]` on its
+  contract method; each must be a scope one of the verb's schemes lists
+  (`SCOPE_UNDECLARED`, error). The OpenAPI export writes them as the
+  operation's security requirement, for every scheme kind (3.1 allows role
+  lists), not only OAuth2.
+
+### Failure mapping
+
+A verb that can fail returns `result<T, E>`: its failure type E already
+names its failures, usually an enum of codes or a kinded value-object. A
+Portal maps those values to transport statuses:
+
+```yaml
+errors:
+  - code: SCAN_NOT_FOUND
+    status: 404
+  - code: SCAN_ALREADY_CLAIMED
+    status: 409
+```
+
+* `code` is a value of the failure type of a verb the Portal serves (an
+  enum value, or a value of a kinded value-object's discriminator), or of a
+  guard method that runs for it (`ERROR_CODE_UNKNOWN`, warning).
+* `status` follows the Portal's transport: an HTTP status 400-599, a gRPC
+  status name, a JSON-RPC error code, a CLI exit code 1-255. Other
+  transports take no mapping (`ERROR_MAPPING_TRANSPORT`, error).
+* A value of a verb's failure type that no entry maps is `ERROR_UNMAPPED`
+  (notice; held back below interface depth); it answers the transport's
+  default failure, which the OpenAPI export already documents.
+* The OpenAPI export writes each verb's mapped failures as its responses,
+  and carries the whole map as `x-wairon-errors`, so an import reads it
+  back.
+* `findings` stays what it is: the codes a validator-style method reports,
+  with a severity. A service's failures are its failure type's values.
+
+### Code
+
+The Portal's router must register or call each guard. The check claims
+`{guard, method}` on the Portal's router function and accepts a call, the
+method taken as a value (`app.use(guard.admit)`, `.layer(from_fn(...))`),
+the guard L4's `symbol`, or a reference to the class that realizes the
+guard (`UseMiddleware<ApiKeyCheck>()`). Unresolved, it is
+`GUARD_UNREALIZED` (warning at exact grade); where registration happens
+outside the router file, an unjudged notice.
+
+## 3. Wire formats
+
+A value's representation on this project's wire (its Portals) can differ
+from its type. A named scalar says how:
+
+```yaml
+kind: value-object
+id: delivery_date
+holds: date
+wire:
+  as: string
+  grammar: YYYY-MM-DD
+  timeZone: Europe/Amsterdam
+  example: 2026-12-14
+```
+
+| Field | Meaning |
+| --- | --- |
+| `as` | The primitive the wire carries (`string` for a boolean sent as `"true"`) |
+| `grammar` | The format, as readable text |
+| `regex` | The format as a regular expression, when one is wanted; exported as OpenAPI `pattern` |
+| `timeZone` | An IANA zone; only on a date or datetime |
+| `spellings` | For a bool: `{ true: "Y", false: "N" }` |
+| `example` | One valid wire value |
+
+An enum value takes `wire: <spelling>` when the wire spells it differently
+from its name.
+
+* `WIRE_FORMAT_INVALID` (error): `wire` on anything but a named scalar,
+  `timeZone` on a type that holds no date or datetime, `spellings` on
+  anything but a bool, or an `as` that is not a primitive.
+* Code realizes the held type or the wire type: a named scalar written as
+  its `wire.as` (`type FlagText = string`) is accepted by the type-shape
+  check. The enum-values check compares code literals with an enum value's
+  `wire` when one is stated.
+* The OpenAPI export writes the wire form (`type` from `as`, `pattern`
+  from `regex`, `x-wairon-wire-grammar`, `x-wairon-time-zone`); a plain
+  `date` already exports as `format: date`.
+* Briefs and the type mapping show the wire rules beside the type, so every
+  language's code writes the same wire.
+* Partner-side formats (an outside API's dates) are Phase 2: one named
+  scalar cannot carry two partners' formats.
+
+## 4. The deadline, and no runtime mechanics in contracts
+
+### Deadline
+
+A contract method states its deadline:
+
+```yaml
+deadline:
+  policy: required   # required | optional | none
+  limit: 30s         # optional upper bound, a duration literal
+```
+
+A caller always passes one, a caller may pass one, or the method takes
+none. How a language carries it (a token, a context, a dropped future) is
+the code's business; the contract never names it.
+
+* Code: a method whose policy is not `none` may take one trailing deadline
+  or cancellation parameter that its contract does not list, without
+  `injectedParams`.
+* An implementer's deadline policy must match its abstraction's
+  (`IMPLEMENTS_MISMATCH`, the existing check, gains the policy).
+* A method taking its signature with `signatureFrom` does not inherit the
+  deadline: the deadline is the method's, not the signature's.
+
+### The rule
+
+`RUNTIME_MECHANIC_IN_CONTRACT` (warning) flags a contract parameter that is
+a runtime mechanic. It is judged the same for every target language: the
+lists are the union of every language's mechanics, so a neutral contract
+gets the same verdict wherever it is built.
+
+* By type: a cancellation token, a context handle, a DI container or
+  service provider, an HTTP request or response handle. These join the
+  type grammar's not-neutral list, so the existing `TYPE_NOT_NEUTRAL`
+  reports them once, naming the fix.
+* By name, only names that mean nothing else: `ct`, `cancellationToken`,
+  `serviceProvider`, `cancel`. A `request: SubmitScanRequest` or a
+  `context: ShipmentContext` is a domain type and never reported.
+* A `deadline` or `timeout` parameter on a method that declares a
+  `deadline` restates it: `DEADLINE_RESTATED` (warning). Elsewhere such a
+  parameter may be real data (a delivery deadline) and is not reported.
+
+Exceptions in narratives (feedback B6) are already answered: `throw` and
+`try` are wairon step types, and `LANGUAGE_FOREIGN_FLOW` judges them per
+language.
+
+### Rejected
+
+* **`LANGUAGE_NAMED_IN_DESIGN`.** A tool's own domain can be languages
+  (wairon's tree names Python 87 times), and the target language belongs in
+  L0. The noise outweighs the catch.
+
+## 5. Runtime ports
+
+No new block. wairon ships four built-in **Adapter variants**, which carry
+guidance only: `clock`, `work-lane` (background work with named lanes, a
+reader count and a per-item timeout), `secrets` and `log`. A service's
+ports are Adapters in a platform subsystem with those variants, usually
+`shared: true`. A clock is one concrete Adapter; a fixed clock for tests is
+a test double outside the tree, not a second implementation.
+
+`examples/service-platform/` holds a small platform subsystem with the four
+ports and their contracts, and the architect skill says when to add each
+and how logic depends on it.
+
+`PLATFORM_CALL_IN_LOGIC` (warning), a new code conformance rule, reads the
+call facts of a logic component's code and flags a direct read of the
+clock or randomness (`Date.now()`, `Math.random()`, `crypto.randomUUID()`,
+`performance.now()`, and their equivalents where the language reader
+records them). A name an import binds is not the platform's (an imported
+`Date` value-object), and only reads count (`Date.now`, never `Date.parse`).
+
+* Pure and read Orchestrators are judged always: pure logic takes the value
+  as a parameter, read logic depends on the port.
+* Workflow Orchestrators and Actors are judged only when the project has a
+  `clock`-variant Adapter, then pointed at it.
+* An environment read (`process.env.X`) is a property read the call facts
+  do not record; the composition-root rule for settings covers it.
+
+## Implementation notes
+
+* Fields and their homes: `settings`, `guards`, `errors` on the component
+  (design); `scopes`, `deadline` on the contract method (design); `settings`
+  on a step and on a method (design); `wire` on a type and an enum value
+  (design); `settingBindings` on the L4 (code linkage).
+* The public surface carries them: `wire` and the deadline policy join the
+  type and method shape digests (a change breaks a pinned consumer); the
+  failure statuses, scopes and token audience are carried facts.
+* MCP: `sdd_add_component`, `sdd_define_interface`, `sdd_add_type` and
+  `sdd_write_narrative` take the new fields; the step input schema gains
+  `settings`; every new field joins the schema-coverage test. `errors` are
+  identified by `code` and `guards` by `component` and `method` in a delta;
+  a new guard is appended, and a second delta reorders.
+* Renames follow: a renamed component or method rewrites `guards`; a
+  renamed Portal verb rewrites `guards[].verbs`.
+* Every new code gets rule-matrix fixtures.
+
+## Phase 2 (after v7 stable)
+
+* Typed outside-contract fields on an Adapter method: host per environment
+  name, path, headers, success rule, attempts, backoff, attempt timeout.
+* Store type fields: precision on a field, indexes, conflict mapping,
+  statement timeout.
+* Partner-side wire formats.
+* Message texts as a typed list on a method.
+* A lint for numbers, setting names and quoted texts in L4 prose that no
+  typed field holds.
+* A framework binding per language at system or subsystem level.
+* Several L4 per contract (R6), and with it per-language setting bindings.
