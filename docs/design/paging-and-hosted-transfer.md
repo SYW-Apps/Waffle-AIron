@@ -157,8 +157,13 @@ imported root's project id to the record's id when they differ:
   design under the other id;
 * the result names `renamedFrom`.
 
-Members inside the archive keep their own ids. A local import (`wairon remote
-pull`) is unchanged: it has no record.
+Members inside the archive keep their own ids.
+
+`wairon remote pull` into a folder that already holds a project keeps that
+project's own id the same way: the hosted copy's different id is replaced,
+its top-root approval left out, and the pull names `renamedFrom`. So a push
+and a later pull never rename the local project. A pull into an empty folder
+keeps the archive's id.
 
 ## Known limits
 

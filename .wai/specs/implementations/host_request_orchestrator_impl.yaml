@@ -784,15 +784,16 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         dispatchProjectLifecycleTool lists its steps because it IS the hosted data plane's tool
-        table: one guard, one switch over 22 tool names, and one flat arm per tool — a call to the
+        table: one guard, one switch over 22 tool names, and one arm per tool — a call to the
         orchestrator that owns it, then the jump back to the one envelope-shaping step (sdd_review
-        alone shapes its own envelope, and sdd_lock shares sdd_host_lock_project's arm). The count
-        is the length of a closed list of tool names, not the size of a job: splitting it by owning
-        orchestrator would invent sub-dispatchers where src/server/request.ts has one switch, and
-        each would need a default arm of its own — today the single default is the
-        sdd_host_initialize_project arm, so the new defaults would be unreachable code deciding what
-        an impossible tool name does. Same shape and same reasoning as cli_runner.runPack and
-        rule_registry.registerBuiltinRules.
+        alone shapes its own envelope, sdd_lock shares sdd_host_lock_project's arm, and
+        sdd_host_import_tree's arm makes one choice of its own: import the archive the call carries,
+        or hand out an upload link). The count is the length of a closed list of tool names, not the
+        size of a job: splitting it by owning orchestrator would invent sub-dispatchers where
+        src/server/request.ts has one switch, and each would need a default arm of its own — today
+        the single default is the sdd_host_initialize_project arm, so the new defaults would be
+        unreachable code deciding what an impossible tool name does. Same shape and same reasoning
+        as cli_runner.runPack and rule_registry.registerBuiltinRules.
       evidence:
         - >-
           dispatchProjectLifecycleTool narrative: 52 steps; guard branch at step 2, switch at step 4
@@ -823,12 +824,13 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         The score counts the arms of the hosted data plane's tool table: one guard, one switch, one
-        flat arm per tool (a call to the orchestrator that owns it, then the jump to the one
+        arm per tool (a call to the orchestrator that owns it, then the jump to the one
         envelope-shaping step). The approval tools (sdd_lock, sdd_review, sdd_await_review) added
-        three arms, which lifted it from 18 to 20 without one nested decision. Splitting it by
-        owning orchestrator would invent sub-dispatchers src/server/request.ts does not have, each
-        with an unreachable default; the same reasoning as this method's EXCESSIVE_NARRATIVE_STEPS
-        allow.
+        three arms, which lifted it from 18 to 20 without one nested decision; the only decision
+        inside an arm is sdd_host_import_tree's inline-archive-or-upload-link choice, one branch
+        deep. Splitting it by owning orchestrator would invent sub-dispatchers src/server/request.ts
+        does not have, each with an unreachable default; the same reasoning as this method's
+        EXCESSIVE_NARRATIVE_STEPS allow.
       evidence:
         - >-
           dispatchProjectLifecycleTool narrative: 52 steps; one guard branch (step 2), one switch
@@ -837,4 +839,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice at step 37)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-14T18:47:15.761Z'
+updatedAt: '2026-12-14T19:16:39.218Z'

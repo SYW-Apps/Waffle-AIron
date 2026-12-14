@@ -41,11 +41,12 @@ fields:
       The project id the imported top root must carry: when the staged root's configuration names
       another id or none, projectId is written as its id (an old id is not kept in previousIds) and
       the root's approval record is left out, since it approved the design under another identity.
-      Set by every hosted import to the hosted record's id; absent, the archive's id is kept. With
-      it set, an archive whose top root has no configuration is refused.
+      Set by every hosted import to the hosted record's id, and by `wairon remote pull` into a local
+      project to that project's own id; absent, the archive's id is kept. With it set, an archive
+      whose top root has no configuration is refused.
     optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:41.472Z'
-updatedAt: '2026-12-14T18:47:33.156Z'
+updatedAt: '2026-12-14T19:16:34.282Z'

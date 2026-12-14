@@ -807,10 +807,12 @@ methods:
         targetMethod: authorize
       - stepNumber: 6
         description: >-
-          Run the import as executeApprovedImport runs it — bind the project's root, import with the
-          record's id, answer every path relative to that root — with the caller's replace choice
-          and whether its approval:decide over the project is yes
-        type: local
+          Run the import: bind the project's root, import with the record's id, answer every path
+          relative to that root — with the caller's replace choice and whether its approval:decide
+          over the project is yes
+        type: call
+        targetComponent: admin_orchestrator
+        targetMethod: executeApprovedImport
       - stepNumber: 7
         description: Return what executeApprovedImport answers, or raise its CommitFailure, unchanged
         type: return
@@ -960,4 +962,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-14T18:34:38.206Z'
+updatedAt: '2026-12-14T19:14:32.755Z'

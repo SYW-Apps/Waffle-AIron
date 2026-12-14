@@ -350,14 +350,16 @@ methods:
   - name: adoptStagedProjectId
     narrative:
       - stepNumber: 1
-        description: Read the staged top root's .wai/project.yaml
+        description: >-
+          Does the staged top root hold a .wai/project.yaml? (probed, so an absent file is the
+          refusal below and never a raw read error)
         type: call
         targetComponent: files_adapter
-        targetMethod: readText
+        targetMethod: exists
       - stepNumber: 2
         description: No configuration at the staged top root?
         type: branch
-        condition: the configuration file is absent
+        condition: step 1 found no configuration file
         onFalseStep: 4
       - stepNumber: 3
         description: >-
@@ -366,39 +368,44 @@ methods:
         type: throw
         error: the archive's top root has no .wai/project.yaml
       - stepNumber: 4
+        description: Read the configuration
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
         description: Does the configuration name an id other than projectId, or none?
         type: branch
         condition: the configuration's id is absent or is not projectId
-        onFalseStep: 9
-      - stepNumber: 5
+        onFalseStep: 10
+      - stepNumber: 6
         description: >-
           Write the configuration back with projectId as its id, every other setting as written and
           previousIds untouched
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
-      - stepNumber: 6
+      - stepNumber: 7
         description: Is there an approval record at the top root to remove?
         type: call
         targetComponent: files_adapter
         targetMethod: exists
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
-          Remove the top root's .wai/lock.json when step 6 found one: it approved the design under
+          Remove the top root's .wai/lock.json when step 7 found one: it approved the design under
           another identity
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Return the id that was replaced (absent when the configuration named none) and whether a
           lock.json was removed
         type: return
         outcome: the old id
-      - stepNumber: 9
+      - stepNumber: 10
         description: 'Nothing written: no id replaced, no approval removed'
         type: return
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T19:06:43.159Z'
+updatedAt: '2026-12-14T19:15:26.947Z'
