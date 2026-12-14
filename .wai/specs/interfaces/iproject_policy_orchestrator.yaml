@@ -279,20 +279,24 @@ methods:
         description: The redacted event to append
   - name: executeApprovedClone
     description: >-
-      Pre-authorized entry for the project-lifecycle chain: performs NO authentication — the caller
-      (project_lifecycle_orchestrator) has already enforced permission-based authorization
-      (project:read over the source, project:create over the unit); never exposed on any portal.
-      Evaluates the source's packs against the active pack policy (under an enforcing policy, throws
-      on a blocked pack), reserves the new record with an empty root placed in the owner unit
-      (admin_orchestrator.executeApprovedAllocate), clones the source into it with the origin source
-      `hosted:<source id>` under a binding whose hosted record lookup answers no record — so a part
-      the source reaches by a `../` or git location is refused, never read from the server's disk —
-      and removes the record and its folder when the clone fails, raising the clone's failure. Then
-      installs each of the policy's requiredGlobalPacks the clone does not already register, each
-      measured before its write; the defaultProjectPacks and the profile selection of a new project
-      are not applied, the clone's packs and type being the source's. The clone carries no lock.
-      Audits 'project.cloned', naming the source, the depth and the language. Shared by the direct
-      path and approval execution.
+      Pre-authorized entry for the project-lifecycle chain: performs NO authentication. Its caller
+      has enforced the authority: on the direct path project_lifecycle_orchestrator checked the
+      caller's project:read over the source and project:create over the unit; on the approval path
+      an instance admin approved the project:clone request (which carries no projectId), the
+      requester's read having been checked when it was filed. Never exposed on any portal. Evaluates
+      the source's packs against the active pack policy (under an enforcing policy, throws on a
+      blocked pack), reserves the new record with an empty root placed in the owner unit
+      (admin_orchestrator.executeApprovedAllocate), and clones the source into it under a binding
+      whose hosted record lookup answers no record, with the hosted records: the origin record names
+      `hosted:<source id>`, a contained project member the clone leaves out is declared `hosted:<its
+      member record id>`, and any location the clone would rewrite as a path refuses it, as does a
+      part the source reaches by a `../` or git location, so no server path is recorded or read.
+      When the clone fails it releases the record (its placement, its record and its folder) and
+      raises the clone's failure. Then installs each of the policy's requiredGlobalPacks the clone
+      does not already register, each measured before its write; the defaultProjectPacks and the
+      profile selection of a new project are not applied, the clone's packs and type being the
+      source's. The clone carries no lock. Audits 'project.cloned', naming the source, the depth and
+      the language. Shared by the direct path and approval execution.
     signature: >-
       executeApprovedClone(request: project_clone_request, placedBy?: PrincipalSubject):
       hosted_clone_result
@@ -307,4 +311,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-08T21:59:46.667Z'
-updatedAt: '2026-12-14T07:03:41.343Z'
+updatedAt: '2026-12-14T07:14:12.162Z'

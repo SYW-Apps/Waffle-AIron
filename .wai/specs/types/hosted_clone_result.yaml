@@ -4,7 +4,10 @@ name: HostedCloneResult
 description: >-
   What an executed hosted clone created: the new record's id, the clone plan applied and each
   required pack the instance policy installed, measured before its write. It carries no server path:
-  the record's root and the clone report's destination, staging and backup paths stay on the server.
+  the record's root and the clone report's destination, staging and backup paths stay on the server,
+  and the plan names only locations inside the project (a left-out member's path relative to the
+  source root) and hosted ones (a relocated member's `hosted:<record id>`), since a hosted clone
+  refuses any relocation to a path.
 subsystem: sdd_host
 fields:
   - name: projectId
@@ -19,7 +22,7 @@ fields:
     type: clone_plan
     description: >-
       The plan the clone applied: what was dropped, rewritten and left out, and the implementations
-      to review
+      to review; its paths are relative to the project, never a server folder
     optional: false
   - name: packImpacts
     type: list<PackImpact>
@@ -30,4 +33,4 @@ fields:
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-14T07:02:25.829Z'
-updatedAt: '2026-12-14T07:02:26.183Z'
+updatedAt: '2026-12-14T07:14:34.644Z'

@@ -309,6 +309,20 @@ methods:
         description: Who placed it, recorded on the placement
         optional: true
     effect: write
+  - name: executeApprovedRelease
+    description: >-
+      Pre-authorized undo of executeApprovedAllocate, for a clone that failed to fill the reserved
+      root: removes the record's owner placement and deregisters the record with its folder, so a
+      project later registered under the same id inherits nothing. Performs no authentication; never
+      exposed on any portal. Best effort per part: each part that fails is named in the error it
+      raises, after the other part was tried.
+    signature: 'executeApprovedRelease(id: string): void'
+    returns: void
+    params:
+      - name: id
+        type: string
+        description: The record executeApprovedAllocate reserved
+    effect: write
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-14T07:03:19.865Z'
+updatedAt: '2026-12-14T07:13:34.014Z'

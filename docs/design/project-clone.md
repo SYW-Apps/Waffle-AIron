@@ -356,8 +356,18 @@ recorded here.
 - `hosted:<record id>`, written by a hosted clone. A hosted project's folders are server-internal
   and isolated, so a hosted clone never records a path.
 
-`copyInto` takes the location to record (`originSource`) from its caller. Without one it records
-the relative path, as in phase 4.
+A hosted clone passes `copyInto` its hosted records: the source's record id and the record id of
+each member project registered beneath it, by its path. With them the clone records no server path
+anywhere:
+
+- the origin record names the source `hosted:<source id>`;
+- a contained project member the copy leaves out is declared `hosted:<its record id>`, where a
+  local clone declares the path to the source's member folder; a member with no record refuses
+  the clone;
+- every other location a local clone rewrites as a path from the destination (a relative external,
+  catalogue or legacy pack path outside the copy) refuses the clone instead.
+
+Without hosted records a clone records relative paths, as in phase 4.
 
 ### The origin diff reads a location
 
@@ -388,24 +398,26 @@ clone; the source needs its own `project:read` through the lookup).
 2. The caller needs `project:read` over the source. An unknown and an unreadable source get the same
    refusal.
 3. `project:create` over the unit decides: `yes` runs the clone now, `no` refuses, `approval` files
-   a pending request of kind `project:clone` that an approver decides like a `project:init` one.
+   a pending request of kind `project:clone`. Like a `project:init` request it carries no project,
+   so only an instance admin decides it; the requester's read over the source was checked when it
+   was filed, and the admin's approval is the authority the later run uses.
 4. Running it (now, or when the request is approved):
    - The pack policy is evaluated against the source's packs, as for an init. In `block` mode a
      non-compliant clone is refused.
    - The new record is reserved first, with an empty folder, and placed in the owner unit, so its
      id is taken for the whole run, as an init takes it. No tree is bootstrapped in it.
-   - The clone runs from the source's folder into that empty folder, with `originSource`
-     `hosted:<source id>`, under a binding whose record lookup answers no record. A part the
-     source reaches by a `../` or git location is therefore refused, never read from the server's
-     disk.
-   - When the clone fails, the record and its folder are removed and the clone's failure is
-     raised.
+   - The clone runs from the source's folder into that empty folder, with the hosted records,
+     under a binding whose record lookup answers no record. A part the source reaches by a `../`
+     or git location is therefore refused, never read from the server's disk.
+   - When the clone fails, the record is released (its placement, its record and its folder) and
+     the clone's failure is raised.
    - The policy's required packs the clone lacks are installed. The default packs and the profile
      selection of a new project are not applied: the clone's packs and type are the source's.
    - The lock is never carried (the clone is never locked), and `project.cloned` is audited,
      naming the source, the depth and the language.
 5. The answer names the new record, the plan applied and the packs installed. No server path is
-   in it.
+   in it: the plan's paths are relative to the project, and its relocations are `hosted:`
+   locations.
 
 The local clone's `keepLinkage` and `dryRun` are not offered hosted: hosted projects hold no code,
 and the plan is answered after the clone.

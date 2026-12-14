@@ -167,9 +167,9 @@ methods:
         toStep: 45
       - stepNumber: 11
         description: >-
-          Long-poll for a decision on the caller's approval request (a project:init request - a lock
-          is no request), passing the credential, request id, and timeout: sdd_host_await_approval
-          names its request
+          Long-poll for a decision on the caller's approval request (a project:init or project:clone
+          request - a lock is no request), passing the credential, request id, and timeout:
+          sdd_host_await_approval names its request
         type: call
         targetComponent: project_lifecycle_orchestrator
         targetMethod: awaitApproval
@@ -764,7 +764,7 @@ lint:
       at: dispatchProjectLifecycleTool
       reason: >-
         dispatchProjectLifecycleTool lists its steps because it IS the hosted data plane's tool
-        table: one guard, one switch over 21 tool names, and one flat arm per tool — a call to the
+        table: one guard, one switch over 22 tool names, and one flat arm per tool — a call to the
         orchestrator that owns it, then the jump back to the one envelope-shaping step (sdd_review
         alone shapes its own envelope, and sdd_lock shares sdd_host_lock_project's arm). The count
         is the length of a closed list of tool names, not the size of a job: splitting it by owning
@@ -775,11 +775,11 @@ lint:
         rule_registry.registerBuiltinRules.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 46 steps; guard branch at step 2, switch at step 4
-          with 21 case values and defaultStep 5 (initializeProject)
+          dispatchProjectLifecycleTool narrative: 49 steps; guard branch at step 2, switch at step 4
+          with 22 case values and defaultStep 5 (initializeProject)
         - >-
-          20 call steps, 18 jumps back to the shaping local at step 42; sdd_review's arm (steps
-          44-46) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
+          21 call steps, 20 jumps back to the shaping local at step 45; sdd_review's arm (steps
+          47-49) shapes and returns its own envelope; sdd_lock and sdd_host_lock_project share step
           7
     - code: EXCESSIVE_NARRATIVE_STEPS
       at: handle
@@ -810,9 +810,9 @@ lint:
         allow.
       evidence:
         - >-
-          dispatchProjectLifecycleTool narrative: 46 steps; one guard branch (step 2), one switch
-          (step 4) with 21 case values, 20 call steps, 18 jump steps back to the one
-          envelope-shaping local (step 42); only 1 branch besides the switch
+          dispatchProjectLifecycleTool narrative: 49 steps; one guard branch (step 2), one switch
+          (step 4) with 22 case values, 21 call steps, 20 jump steps back to the one
+          envelope-shaping local (step 45); only 1 branch besides the switch
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-14T07:04:42.639Z'
+updatedAt: '2026-12-14T07:14:42.354Z'

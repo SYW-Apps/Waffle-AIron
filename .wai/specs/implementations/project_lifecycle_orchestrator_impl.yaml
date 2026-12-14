@@ -369,7 +369,8 @@ methods:
       - stepNumber: 5
         description: >-
           Resolve the caller's approval:decide permission over the request's project (a project:init
-          request resolves at the target unit/instance)
+          or project:clone request carries no projectId and resolves at the instance: only an
+          instance admin decides it)
         type: call
         targetComponent: authorization
         targetMethod: authorize
@@ -1105,8 +1106,9 @@ methods:
         error: Forbidden — caller may not create a project here
       - stepNumber: 13
         description: >-
-          Approval required: build a pending project:clone ApprovalRequest (redacted summary naming
-          the source and the new id, the request as its payload)
+          Approval required: build a pending project:clone ApprovalRequest with no projectId, so
+          only an instance admin decides it as for an init (redacted summary naming the source and
+          the new id, the request as its payload)
         type: local
       - stepNumber: 14
         description: Create the pending approval request
@@ -1143,4 +1145,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:04:23.006Z'
+updatedAt: '2026-12-14T07:14:02.668Z'

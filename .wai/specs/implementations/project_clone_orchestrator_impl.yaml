@@ -104,11 +104,11 @@ methods:
       - stepNumber: 13
         description: >-
           Write the clone's origin record into the staged .wai, replacing any the source carried:
-          the source's location — the request's originSource when given (a hosted clone's
-          `hosted:<source id>`), else the source root relative to the destination (absolute only
-          when no relative form exists) — every source spec with its kind, id and source digest and,
-          when the clone kept it, its start digest, and the plan's implementationsToReview. It
-          commits with the rest of the staged copy
+          the source's location — `hosted:<request.hostedRecords.sourceId>` for a hosted clone, else
+          the source root relative to the destination (absolute only when no relative form exists) —
+          every source spec with its kind, id and source digest and, when the clone kept it, its
+          start digest, and the plan's implementationsToReview. It commits with the rest of the
+          staged copy
         type: call
         targetComponent: origin_store
         targetMethod: write
@@ -535,4 +535,4 @@ lint:
         - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-14T07:01:27.686Z'
+updatedAt: '2026-12-14T07:13:24.757Z'

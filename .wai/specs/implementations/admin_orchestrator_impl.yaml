@@ -897,6 +897,22 @@ methods:
         description: Return the created project record
         type: return
         outcome: created project record
+  - name: executeApprovedRelease
+    narrative:
+      - stepNumber: 1
+        description: Remove the record's owner placement
+        type: call
+        targetComponent: organization_repository
+        targetMethod: deletePlacement
+      - stepNumber: 2
+        description: Deregister the record and remove its folder (a family root's isolated tree goes with it)
+        type: call
+        targetComponent: project_repository
+        targetMethod: remove
+      - stepNumber: 3
+        description: Return once released
+        type: return
+        outcome: released
 status: complete
 createdAt: '2026-07-04T12:55:04.866Z'
-updatedAt: '2026-12-14T07:03:21.499Z'
+updatedAt: '2026-12-14T07:13:35.738Z'

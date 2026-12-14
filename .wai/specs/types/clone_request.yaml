@@ -49,15 +49,17 @@ fields:
       neutral: code spells each in its file's language) and is refused together with keepLinkage,
       since no code of the source is in the new language
     optional: true
-  - name: originSource
-    type: string
+  - name: hostedRecords
+    type: clone_hosted_records
     description: >-
-      The location the clone's origin record names for its source, in place of the source root's
-      path relative to the destination: a hosted clone passes `hosted:<source record id>`, since a
-      hosted project's folders are server-internal. Omitted, the relative path (absolute only when
-      no relative form exists)
+      Given by a hosted clone, whose folders are server-internal: the origin record names the source
+      `hosted:<sourceId>`; each contained project member the copy leaves out is declared
+      `hosted:<its member record id>` instead of a path to the source's folder, and refused when no
+      record is registered for it; and every other location that would be rewritten as a path from
+      the destination is refused, so the clone records no server path. Omitted, a local clone: paths
+      relative to the destination
     optional: true
 methods: []
 sourcePath: src/core/clone-plan.ts
 createdAt: '2026-12-12T01:10:56.726Z'
-updatedAt: '2026-12-14T07:01:08.909Z'
+updatedAt: '2026-12-14T07:13:13.247Z'
