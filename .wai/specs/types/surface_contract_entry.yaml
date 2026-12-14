@@ -152,6 +152,15 @@ fields:
       included, and an import rebuilds which scheme is the Portal's own and which a guard's. Absent
       when the Portal lists no guards. A carried fact, never digested
     optional: true
+  - name: capabilities
+    type: list<SurfaceCapability>
+    description: >-
+      For a generic dispatch Portal, one entry per capability of its dispatch table: the failure
+      type and values of the method the capability targets, and the verbs that dispatch it, so the
+      codec writes a capability's mapped failures (and those of guards that run only for
+      capabilities) as responses of the operations that reach it. Derived at projection. A carried
+      fact, never digested; absent when the Portal has no dispatch table
+    optional: true
 methods:
   - name: sameContract
     signature: 'sameContract(other: SurfaceContractEntry): boolean'
@@ -162,4 +171,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-12-14T23:41:22.811Z'
+updatedAt: '2026-12-14T23:49:14.760Z'

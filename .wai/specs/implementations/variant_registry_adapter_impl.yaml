@@ -19,13 +19,15 @@ methods:
       test double outside the tree), then the global variants directory (WAIRON_VARIANTS_DIR, else
       ~/.wairon/variants), then the project's .wai/variants/. The built-in guard variant's guidance
       says a guard admits, rejects or annotates a request and never dispatches it, a rejection
-      answering through the Portal's failure mapping, and that request logging and timing are guards
-      too; the built-in gateway variant's guidance says to list admission checks as the Portal's
-      guards, gateway staying the name for a Portal whose job is admission. Each *.yaml holds one
-      variant or a list, parsed against the VariantDef schema, and a later layer wins on an id
-      collision, so a project may redefine a built-in variant (guard included). A missing or
-      unreadable directory is an empty set; a single malformed file is skipped with a diagnostic,
-      never fatal.
+      answering through the Portal's failure mapping; that request logging is a guard too, since it
+      logs the request it is handed; and that a guard runs before dispatch and never sees the
+      response, so timing a request (which needs its response) is no guard's job: it belongs in the
+      Portal's own code, or in a later phase of the design. The built-in gateway variant's guidance
+      says to list admission checks as the Portal's guards, gateway staying the name for a Portal
+      whose job is admission. Each *.yaml holds one variant or a list, parsed against the VariantDef
+      schema, and a later layer wins on an id collision, so a project may redefine a built-in
+      variant (guard included). A missing or unreadable directory is an empty set; a single
+      malformed file is skipped with a diagnostic, never fatal.
   - name: resolveVariantGuidance
     narrative: []
     intent: >-
@@ -43,4 +45,4 @@ methods:
       resolves, so an agent with no variant-tagged components carries no block at all.
 status: complete
 createdAt: '2026-07-15T12:24:24.647Z'
-updatedAt: '2026-12-14T22:27:33.329Z'
+updatedAt: '2026-12-14T23:48:11.140Z'

@@ -181,7 +181,10 @@ guards:
   `GUARD_RESTATED` (notice), judged once, never also a missing call.
 * The variant's guidance: a guard admits, rejects or annotates a request
   and never dispatches it; a rejection answers through the Portal's
-  failure mapping. Request logging and timing are guards too. The
+  failure mapping. Request logging is a guard too: it logs the request
+  it is handed. Timing is not: a guard runs before dispatch and never sees
+  the response, so timing a request belongs in the Portal's own code, or a
+  later phase. The
   `gateway` variant's guidance changes to "list admission checks as
   guards"; `gateway` stays as the name for a Portal whose job is admission.
 
@@ -217,7 +220,22 @@ guards:
   pipeline order (component, method, scheme, verbs and capabilities,
   failure type, failures), a guard narrowed to capabilities alone
   included. Which guards run for an operation is derived from it; the
-  import rebuilds every guard from it.
+  import rebuilds every guard from it. Every guard's auth scheme is in
+  `securitySchemes` and every guard's and capability's failure type is a
+  component, whether or not it answers on any operation, so neither mark
+  names a missing key.
+* A capability is reached through the Portal's dispatch operations (the
+  verbs whose narratives dispatch it, else every verb), so those
+  operations also answer the capability's own mapped failures and those of
+  guards that run only for capabilities, each with its own failure type as
+  the body. The import keeps them attributed to the capability or guard,
+  never as the verb's own E. The surface carries each capability's failure
+  type, values and dispatching verbs (`capabilities`) for this.
+* A pin's carried facts include each capability's scopes, security and
+  failure facts, and the surface diff (`sdd_surface_diff`) writes a row a
+  client can act on for each pipeline change: a scope added or removed
+  (verb or capability), a guard added, removed, reordered or re-schemed, a
+  failure status that moved, the token audience, a deadline limit.
 
 ### Failure mapping
 

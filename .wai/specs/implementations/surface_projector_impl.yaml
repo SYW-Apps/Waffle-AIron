@@ -80,21 +80,29 @@ methods:
           carrying auth that runs for it (states no verbs, or lists it), in pipeline order, leaving
           out a verb no authenticating guard covers (the entry's auth secures it); its `errors`, the
           Portal's failure mapping as declared; on each method entry the contract method's `scopes`;
-          and on each dispatch entry its `scopes` (dispatch_binding.scopes), the capability's
-          scopes, carried with the dispatch table of step 7. These pipeline facts — which guard
-          runs, for which verbs and capabilities, with which failure type reference and values, and
-          the scopes of each verb and capability — are carried facts, compared by carriedFactChanges
-          and entering neither memberDigest nor contentDigest's contract entries; the SHAPE of a
-          guard's failure type is a closure type (step 10), which contentDigest does hash. An
-          abstract or non-Portal target carries none
+          on each dispatch entry its `scopes` (dispatch_binding.scopes), the capability's scopes,
+          carried with the dispatch table of step 7; and, for a Portal with a dispatch table, its
+          `capabilities`, one SurfaceCapability per dispatch entry — the failure type E of the
+          method the binding targets (written canonical) and its failure values, read as a guard's
+          are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose narratives
+          hold a dispatch step routing this capability, or routing through the table by a runtime
+          value; absent when no verb's narrative holds one). These pipeline facts — which guard
+          runs, for which verbs and capabilities, with which failure type reference and values, the
+          scopes of each verb and capability, and each capability's failure type and dispatching
+          verbs — are carried facts, compared by carriedFactChanges and entering neither
+          memberDigest nor contentDigest's contract entries; the SHAPE of a guard's or a
+          capability's failure type is a closure type (step 10, which gathers a capability's failure
+          type as it gathers a guard's), which contentDigest does hash. An abstract or non-Portal
+          target carries none
         type: local
       - stepNumber: 10
         description: >-
           List each type entry as an exported type under its public name, and compute the transitive
-          type closure of every exported signature, every exported type and every guard failure type
-          an entry carries (so the body a mapped guard failure answers with is in the snapshot even
-          when no verb names it), gathered by qualified id so two subsystems' types of one name both
-          arrive — following the named types each parsed type expression references
+          type closure of every exported signature, every exported type, every guard failure type an
+          entry carries and every capability failure type (surface_capability.failureType) an entry
+          carries (so the body a mapped guard or capability failure answers with is in the snapshot
+          even when no verb names it), gathered by qualified id so two subsystems' types of one name
+          both arrive — following the named types each parsed type expression references
           (type_expression.namedRefs) through a data type's fields and a signature type's params and
           returns, carrying a signature type into the closure with its params and returns, an enum
           with its values in declared order, each value with its name and, when it states one, its
@@ -105,11 +113,11 @@ methods:
           previousIds as `formerly` (outside every digest, like the contracts' trace). The wire
           format and the enum wire spellings are copied because memberDigest and contentDigest read
           them from the snapshot: a closure type that dropped them would hash as if it stated none.
-          contentDigest hashes the shape of every closure type, so a guard failure type in the
-          closure moves it, and a change to that type's shape moves it again — intended: the guard's
-          failure body is part of what a consumer reads in the responses. memberDigest follows a
-          member's own closure, which a guard is not part of, so a type that only a guard failure
-          type brings in moves no member digest
+          contentDigest hashes the shape of every closure type, so a guard or capability failure
+          type in the closure moves it, and a change to that type's shape moves it again — intended:
+          the failure body is part of what a consumer reads in the responses. memberDigest follows a
+          member's own closure, which a guard or a capability is not part of, so a type that only
+          such a failure type brings in moves no member digest
         type: local
       - stepNumber: 11
         description: >-
@@ -138,4 +146,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T23:41:30.183Z'
+updatedAt: '2026-12-14T23:50:02.491Z'

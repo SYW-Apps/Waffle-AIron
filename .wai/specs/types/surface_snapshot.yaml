@@ -162,20 +162,25 @@ methods:
       run for each verb, with their token audiences), the guards that run for each verb with each
       guard method's failure type reference (failureType: which type its failure body is, named with
       where it went when it moved — the type's shape is contentDigest's, which guard points at it is
-      not) and failure values, failure mapping (each code's status: a status that moved is named
-      with where it went, since a client branches on it and no digest reads it) and rename trace,
-      per contract method its effect, its scopes, its deadline limit (the duration under its policy:
-      the policy is digested, the limit only carried, so a limit that moved is named with where it
-      went, `deadline limit of stats-api.getStats (5s → 2s)`), its wire endpoint (an HTTP verb, path
-      or stated status, or another transport's address — named with where it went, `endpoint of
-      stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a hand-written client
-      spells the route and no digest reads it) and rename trace and each parameter the producer
-      renamed with a trace (named with its new name — a parameter name enters no digest, so the
-      rename never breaks a caller, but the pin still spells the old one), per type its rename trace
-      and each field it renamed with a trace (with its new name), the producer's id and
-      targetLanguage, and the names the producer declares but no longer resolves. These are what the
-      rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads the abi), so a pin
-      whose content digest is unchanged can still be stale; prose (descriptions, display names) and
+      not) and failure values, the order of the guards in the pipeline, failure mapping (each code's
+      status: a status that moved is named with where it went, since a client branches on it and no
+      digest reads it) and rename trace, per dispatch capability its scopes
+      (dispatch_binding.scopes), its security (the schemes of the authenticating guards that run for
+      it, from verbSecurity, with their token audiences), the guards that run for it, exactly as a
+      verb's, and its SurfaceCapability facts (its failure type reference and failure values, and
+      the verbs that dispatch it), per contract method its effect, its scopes, its deadline limit
+      (the duration under its policy: the policy is digested, the limit only carried, so a limit
+      that moved is named with where it went, `deadline limit of stats-api.getStats (5s → 2s)`), its
+      wire endpoint (an HTTP verb, path or stated status, or another transport's address — named
+      with where it went, `endpoint of stats-api.getStats (GET /stats/{code} → GET
+      /v2/stats/{code})`, since a hand-written client spells the route and no digest reads it) and
+      rename trace and each parameter the producer renamed with a trace (named with its new name — a
+      parameter name enters no digest, so the rename never breaks a caller, but the pin still spells
+      the old one), per type its rename trace and each field it renamed with a trace (with its new
+      name), the producer's id and targetLanguage, and the names the producer declares but no longer
+      resolves. These are what the rules judge from a pin beside the signatures
+      (LANGUAGE_BRIDGE_MISSING reads the abi, PORTAL_AUTH_UNMET the verb's security), so a pin whose
+      content digest is unchanged can still be stale; prose (descriptions, display names) and
       provenance (stateId, generatedAt) are never a fact here. Empty when the snapshot says what the
       producer says now. Pure.
     sourcePath: src/models/surface-references.ts
@@ -198,8 +203,22 @@ methods:
       (`parameter "old" renamed to "new"`), and each method whose wire endpoint moved — its
       transport, an HTTP verb, path or stated success status, or another transport's address
       (`endpoint POST /routes/plan → POST /routes/plans`): the endpoint is part of a Portal's
-      published surface, and the one change every HTTP client breaks on. An exported type whose
-      fields keep their names and shapes but are DECLARED IN ANOTHER ORDER is a `changed` row
+      published surface, and the one change every HTTP client breaks on. The request pipeline facts
+      carriedFactChanges names each get a `changed` row on the entry, worded for a client, which
+      must act on each: a scope a verb or a dispatch capability now requires or no longer requires
+      (`getStats now requires scope "stats:read"`, `capability "report.run" no longer requires scope
+      "reports:admin"`: a caller's token must carry it, or no longer needs to); a guard added to or
+      removed from the pipeline, or one that now runs for other verbs or capabilities (`guard
+      api_key_check.admit now runs before submitScan`), and a pipeline reordered (`guards reordered:
+      request_log, oidc_check, api_key_check`), since which guard rejects first decides the failure
+      a client sees; a guard's scheme changed, or a verb's or capability's security moved
+      (`submitScan is now secured by openIdConnect instead of apiKey`: the client presents another
+      credential); a failure code whose mapped status moved, was added or was removed
+      (`SCAN_NOT_FOUND now answers 410 instead of 404`), since a client branches on the status; a
+      token audience changed (`bearer token audience is now "safe-shipping-v2"`: tokens issued for
+      the old audience are refused); and a method's deadline limit that moved (`deadline limit of
+      getStats is now 2s instead of 5s`: a caller's deadline above it is cut). An exported type
+      whose fields keep their names and shapes but are DECLARED IN ANOTHER ORDER is a `changed` row
       reading `field order changed; a consumer that encodes by position must follow`: the digest
       sorts fields, so order alone moves no pin, yet a positional encoding (a tuple, a struct
       layout, a CSV row) follows declaration order, and the approval's own lock-check already flags
@@ -313,4 +332,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-14T23:04:53.909Z'
+updatedAt: '2026-12-14T23:51:08.982Z'
