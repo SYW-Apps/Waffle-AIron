@@ -98,7 +98,7 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
       // Step 12: the staged copy's own specs as the clone wrote them (the start side).
       const started = designDigests();
       // Step 13: the clone's origin record, written into the staged .wai, replacing any the source carried.
-      writeOrigin(originRecordOf(copied, started, sourceRoot, destDir, plan), bound.stagingDir);
+      writeOrigin(originRecordOf(copied, started, originSourceOf(request, sourceRoot, destDir), plan), bound.stagingDir);
       // Step 14: remove the tree write-lock files the rewrite left in each staged .wai.
       removeStagedWriteLocks(bound);
     });
@@ -124,20 +124,29 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
 }
 
 /**
- * Step 13: the clone's origin record: the source root relative to the
- * destination (absolute only when no relative form exists), every source spec
- * with its kind, id and source digest and, when the clone kept it, its start
- * digest, and the plan's implementationsToReview.
+ * Step 13: the source's location the origin record names: `hosted:<sourceId>`
+ * for a hosted clone, else the source root relative to the destination
+ * (absolute only when no relative form exists).
  */
-function originRecordOf(copied: Record<string, SpecDigest>, started: Record<string, SpecDigest>, sourceRoot: string, destDir: string, plan: ClonePlan): OriginRecord {
+function originSourceOf(request: CloneRequest, sourceRoot: string, destDir: string): string {
+  if (request.hostedRecords !== undefined) return `hosted:${request.hostedRecords.sourceId}`;
   const relative = path.relative(destDir, sourceRoot);
   const source = path.isAbsolute(relative) ? sourceRoot : relative.split(path.sep).join('/');
+  return source === '' ? '.' : source;
+}
+
+/**
+ * Step 13: the clone's origin record: the source's location, every source
+ * spec with its kind, id and source digest and, when the clone kept it, its
+ * start digest, and the plan's implementationsToReview.
+ */
+function originRecordOf(copied: Record<string, SpecDigest>, started: Record<string, SpecDigest>, source: string, plan: ClonePlan): OriginRecord {
   const specs: Record<string, OriginSpec> = {};
   for (const [key, spec] of Object.entries(copied)) {
     const start = Object.prototype.hasOwnProperty.call(started, key) ? started[key].digest : undefined;
     specs[key] = { kind: spec.kind, id: spec.id, source: spec.digest, ...(start !== undefined ? { start } : {}) };
   }
-  return { source: source === '' ? '.' : source, specs, toReview: plan.implementationsToReview };
+  return { source, specs, toReview: plan.implementationsToReview };
 }
 
 /** The prefix of the tree write-lock entries a spec write leaves in a .wai (`.spec-write.lock`, its generations and holder files). */

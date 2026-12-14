@@ -171,3 +171,23 @@ describe('declared tool scope', () => {
     }
   });
 });
+
+// Clone phase 5: sdd_origin_diff is served on the hosted data plane as a read of
+// the bound tree (its source is reached only through the request's record
+// lookup, which gates that record's own project:read), and sdd_host_clone_project
+// is a record-level lifecycle tool its orchestrator gates, waking the projects list.
+describe('data-plane classification: the hosted clone and the origin diff', () => {
+  it('gates sdd_origin_diff as a tree-scoped read', () => {
+    expect(requiredDataPlaneCapability('sdd_origin_diff')).toBe('project:read');
+    expect(toolScope('sdd_origin_diff')).toBe('tree');
+    expect(isExplicitlyClassifiedTool('sdd_origin_diff')).toBe(true);
+  });
+
+  it('classifies sdd_host_clone_project as a record-level tool that wakes the project and the projects list', () => {
+    expect(toolScope('sdd_host_clone_project')).toBe('record');
+    expect(isExplicitlyClassifiedTool('sdd_host_clone_project')).toBe(true);
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sdd_host_clone_project', arguments: {} } };
+    const ok = { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: '{}' }] } };
+    expect(mcpChangeChannels(body, 'p', ok)).toEqual(['project:p', 'projects']);
+  });
+});

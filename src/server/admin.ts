@@ -6,7 +6,7 @@ import { runWithProjectBinding, runWithProjectRoot } from '../utils/fs.js';
 import type { LockRecord } from '../core/lockfile.js';
 import { authenticateMaster, authenticateCredential, signViewToken } from './auth.js';
 import { authorize } from './authorization.js';
-import { placeProject, listOrganizationUnits } from './organization.js';
+import { deletePlacement, placeProject, listOrganizationUnits } from './organization.js';
 import {
   hashToken,
   createCredential,
@@ -156,6 +156,69 @@ export function executeApprovedCreate(
     createdBy: placedBy ?? { userId: 'system', kind: 'service', issuer: 'local' },
   });
   return rec;
+}
+
+/**
+ * Pre-authorized entry for the clone workflow: creates the project record with
+ * an empty isolated root and places it in the REQUIRED owner unit, WITHOUT
+ * bootstrapping a spec tree, so the caller fills the root. No authentication
+ * (the caller enforced permission-based authorization); never routed from any
+ * portal. The record reserves its id from the start; executeApprovedRelease
+ * removes it when filling the root fails.
+ */
+export function executeApprovedAllocate(
+  cfg: HostConfig,
+  id: string,
+  unitId: string,
+  placedBy?: PrincipalSubject,
+): HostedProjectRecord {
+  requireExistingUnit(cfg, unitId);
+  // Step 1: allocate and register the project — its empty isolated root and its record.
+  const rec = createProjectRecord(cfg.dataDir, id);
+  // Step 2: place it in the required owner unit; no spec tree is bootstrapped.
+  placeProject(cfg.dataDir, {
+    id: reservedPlacementId(id),
+    projectId: id,
+    unitId,
+    role: 'owner',
+    createdAt: '',
+    createdBy: placedBy ?? { userId: 'system', kind: 'service', issuer: 'local' },
+  });
+  // Step 3: the created record.
+  return rec;
+}
+
+/**
+ * Pre-authorized undo of executeApprovedAllocate: removes the record's owner
+ * placement and deregisters the record with its folder. Best effort and never
+ * raises: each part is tried whatever happened to the other, and the answer
+ * names each part that could not be removed (empty when both were).
+ */
+export function executeApprovedRelease(cfg: HostConfig, id: string): string[] {
+  const leftBehind: string[] = [];
+  // Steps 1-4: remove the owner placement, a failure noted rather than raised.
+  try {
+    deletePlacement(cfg.dataDir, reservedPlacementId(id));
+  } catch (e) {
+    leftBehind.push(`the owner placement of "${id}" (${e instanceof Error ? e.message : String(e)})`);
+  }
+  // Steps 5-8: deregister the record and remove its folder, a failure noted rather than raised.
+  try {
+    removeProjectRecord(cfg.dataDir, id);
+  } catch (e) {
+    leftBehind.push(`the record of "${id}" (${e instanceof Error ? e.message : String(e)})`);
+  }
+  // Step 9: the parts left behind; never raise.
+  return leftBehind;
+}
+
+/**
+ * The owner placement id an allocation stamps, derived from the project id so
+ * its release removes exactly that placement: a UUID-shaped digest.
+ */
+function reservedPlacementId(projectId: string): string {
+  const hex = crypto.createHash('sha256').update(`allocated-owner-placement:${projectId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 export function destroyProject(cfg: HostConfig, credential: string | null, id: string): void {

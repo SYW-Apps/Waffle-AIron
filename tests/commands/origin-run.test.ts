@@ -60,6 +60,13 @@ describe('runOriginDiff', () => {
     expect(calls[1]).toEqual({ source: undefined, fields: false });
   });
 
+  it('passes a --source hosted:<id> location as written, never resolved as a folder', async () => {
+    answer = report({ source: 'hosted:src-rec', sourceUnreached: 'hosted:src-rec is a hosted record, read only through a hosted server: outside a hosted request there is no record lookup' });
+    const lines = await printed({ source: 'hosted:src-rec' });
+    expect(calls).toEqual([{ source: 'hosted:src-rec', fields: false }]);
+    expect(lines.some((l) => l.includes('source not read: hosted:src-rec is a hosted record'))).toBe(true);
+  });
+
   it('prints the source, each non-empty list with its specs, the unchanged count, the review list and the field changes', async () => {
     answer = report({
       sourceProject: 'renamed',

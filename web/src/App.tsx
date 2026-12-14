@@ -28,13 +28,17 @@ import { ThemeBuilder } from './views/ThemeBuilder';
 import { CanvasView } from './views/CanvasView';
 import { SpecsTab } from './views/SpecsEditor';
 import { FamilyPanel } from './views/FamilyPanel';
+import { OriginPanel } from './views/OriginPanel';
+import { hasOrigin } from './views/originLogic';
 import { DevBanner } from './views/DevBanner';
 import { UpgradeGate } from './views/UpgradeGate';
 import { ApprovalBanner, ApprovalToggles, BranchChip, CockpitProvider, LockInPlaceButton, SettingsCog, useApproval, useCopyRef, useProjectActions, useReviewState } from './views/DevCockpit';
 import { markedSpecs, parseMoved } from './views/devCockpitLogic';
 import { Select, Tabs } from './ui';
 import { devPageTitle, hostedPageTitle, projectLabel } from './views/devCockpitLogic';
-import { post, raw } from './api';
+import { get, post, raw } from './api';
+import type { DevStatus, OriginReport } from './types';
+import { AsyncView, useAsync } from './ui';
 
 /** The one project a `wairon dev` server ever serves: the cwd, registered as 'local'. */
 const DEV_PROJECT_ID = 'local';
@@ -195,6 +199,15 @@ function DevSpecs() {
   );
 }
 
+function DevOrigin() {
+  const report = useAsync<OriginReport>(() => get<OriginReport>('/web/dev/origin?fields=1'), [], ['project:local']);
+  return (
+    <div className="view-pad">
+      <AsyncView state={report}>{(r) => <OriginPanel report={r} />}</AsyncView>
+    </div>
+  );
+}
+
 function DevFamily() {
   return (
     <div className="view-pad view-pad-wide">
@@ -225,9 +238,11 @@ function DevFrame() {
   }, [projectName]);
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const tab = pathname.startsWith('/specs') ? 'specs' : pathname.startsWith('/family') ? 'family' : 'canvas';
+  const status = useAsync<DevStatus | null>(() => get<DevStatus>('/web/dev/status').catch(() => null), [], ['project:local', 'projects']);
+  const tabs = hasOrigin(status.data?.clonedFrom) ? [...DEV_TABS, { id: 'origin', label: 'Origin' }] : DEV_TABS;
+  const tab = pathname.startsWith('/specs') ? 'specs' : pathname.startsWith('/family') ? 'family' : pathname.startsWith('/origin') ? 'origin' : 'canvas';
 
-  const go = (id: string) => nav(id === 'specs' ? '/specs' : id === 'family' ? '/family' : '/canvas');
+  const go = (id: string) => nav(id === 'specs' ? '/specs' : id === 'family' ? '/family' : id === 'origin' ? '/origin' : '/canvas');
   return (
     <div className="shell">
       <div className="main-col">
@@ -239,9 +254,9 @@ function DevFrame() {
           <span className="dev-project" title={projectName}>
             {projectName}
           </span>
-          <Tabs label="Workspace" className="dev-tabs" tabs={DEV_TABS} active={tab} onSelect={go} />
+          <Tabs label="Workspace" className="dev-tabs" tabs={tabs} active={tab} onSelect={go} />
           <span className="dev-nav-select">
-            <Select value={tab} onChange={go} options={DEV_TABS.map((t) => ({ value: t.id, label: t.label }))} />
+            <Select value={tab} onChange={go} options={tabs.map((t) => ({ value: t.id, label: t.label }))} />
           </span>
           <span className="syw-header__spacer" />
           <BranchChip />
@@ -255,6 +270,7 @@ function DevFrame() {
             <Route path="/canvas/*" element={<DevCanvas />} />
             <Route path="/specs/*" element={<DevSpecs />} />
             <Route path="/family" element={<DevFamily />} />
+            <Route path="/origin" element={<DevOrigin />} />
             <Route path="*" element={<Navigate to="/canvas" replace />} />
           </Routes>
         </main>

@@ -22,6 +22,7 @@ import * as hostCore from './adapters/core.js';
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import {
   initializeProject,
+  cloneProject,
   lockProject,
   getApprovalStatus,
   awaitApproval,
@@ -44,6 +45,7 @@ import type {
   HostConfig,
   Principal,
   PrincipalSubject,
+  ProjectCloneRequest,
   ProjectInitRequest,
 } from './types.js';
 
@@ -157,11 +159,12 @@ export function auditToolCall(
 
 // ── Data-plane project-lifecycle + surface-exchange dispatch (steps 10–28) ───
 
-/** The five execute-primary project-lifecycle tools (initialize, lock, approval status, await approval, withdraw request) the data plane handles
+/** The six execute-primary project-lifecycle tools (initialize, clone, lock, approval status, await approval, withdraw request) the data plane handles
  *  directly, bypassing the scoped sdd_* MCP server. Every other tool falls
  *  through to it. */
 const PROJECT_LIFECYCLE_TOOLS = new Set<string>([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project',
   'sdd_host_lock_project',
   'sdd_host_get_approval_status',
   'sdd_host_await_approval',
@@ -216,6 +219,7 @@ const TREE_TRANSFER_TOOLS = new Set<string>([
  *  tools — within the member only, never its parent's. */
 const PROJECT_RECORD_TOOLS = new Set<string>([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project',
   'sdd_host_get_approval_status',
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
@@ -251,6 +255,18 @@ function jsonRpcRequests(body: unknown): JsonRpcRequest[] {
  *  first reject multi-request batches (see handleMcpRequest) — the transport
  *  dispatches EVERY message, so a second request would ride past a gate that
  *  inspected only this one. */
+/** sdd_host_clone_project's arguments as a ProjectCloneRequest: sourceProjectId, id, ownerUnitId, depth and language, nothing else. */
+function cloneRequestOf(args: Record<string, unknown>): ProjectCloneRequest {
+  const request: ProjectCloneRequest = {
+    sourceProjectId: String(args.sourceProjectId ?? ''),
+    id: String(args.id ?? ''),
+    ownerUnitId: String(args.ownerUnitId ?? ''),
+  };
+  if (typeof args.depth === 'string') request.depth = args.depth as ProjectCloneRequest['depth'] & string;
+  if (typeof args.language === 'string') request.language = args.language;
+  return request;
+}
+
 function jsonRpcRequest(body: unknown): JsonRpcRequest | undefined {
   return jsonRpcRequests(body)[0];
 }
@@ -367,6 +383,9 @@ const READ_TOOL_NAMES = new Set<string>([
   // Lists the declared practices and picks this session's own: it writes no spec
   // and no configuration, only the per-server session store.
   'sdd_use_practices',
+  // The origin diff: a read of the bound clone; its source is reached only through the
+  // request's hosted record lookup, which gates that record's own project:read.
+  'sdd_origin_diff',
 ]);
 
 /**
@@ -433,6 +452,7 @@ export function isExplicitlyClassifiedTool(toolName: string): boolean {
  *  ones (produce, commit — the spec tree itself is unchanged). */
 const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_initialize_project',
+  'sdd_host_clone_project', // a new project, or a pending request
   'sdd_host_lock_project',
   'sdd_lock', // a lock executes or requests the hosted lock
   'sdd_await_review',
@@ -562,6 +582,11 @@ export async function dispatchProjectLifecycleTool(
     switch (name) {
       case 'sdd_host_initialize_project':
         value = initializeProject(cfg, credential, args as unknown as ProjectInitRequest);
+        break;
+      case 'sdd_host_clone_project':
+        // Step 43: the SOURCE record from arguments, gated by the caller's own
+        // project:read over it; the bound record plays no part.
+        value = cloneProject(cfg, credential, cloneRequestOf(args));
         break;
       case 'sdd_host_lock_project':
         // The BOUND record (args ignored): a member's own lock, review page

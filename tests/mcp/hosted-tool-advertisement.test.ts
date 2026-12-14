@@ -13,7 +13,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 // ---------------------------------------------------------------------------
 // mcp_portal.advertiseHostedTools.
 //
-// The hosted data plane's eighteen tools are ADVERTISED by this server and
+// The hosted data plane's nineteen tools are ADVERTISED by this server and
 // executed by nobody in it: the hosting request orchestrator intercepts them
 // upstream and owns their contracts. The registrations exist so an MCP client
 // can find them, which makes "which ones, and only when hosted" the whole
@@ -23,6 +23,7 @@ import { WAIRON_MAJOR } from '../../src/config/defaults.js';
 
 const HOSTED_TOOLS = [
   'sdd_host_await_approval',
+  'sdd_host_clone_project',
   'sdd_host_commit_project',
   'sdd_host_export_tree',
   'sdd_host_get_approval_status',
@@ -44,6 +45,7 @@ const HOSTED_TOOLS = [
 
 const ARGUMENTS_REQUIRED = new Set([
   'sdd_host_await_approval',
+  'sdd_host_clone_project',
   'sdd_host_get_approval_status',
   'sdd_host_import_tree',
   'sdd_host_initialize_project',
@@ -92,11 +94,22 @@ describe('advertiseHostedTools', () => {
     if (root) fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('advertises the eighteen hosted and landscape entries when hosted tools are on', async () => {
+  it('advertises the nineteen hosted and landscape entries when hosted tools are on', async () => {
     root = project();
     client = await connect(true);
     const { tools } = await client.listTools();
     expect(hostedNames(tools.map((t) => t.name))).toEqual([...HOSTED_TOOLS].sort());
+  });
+
+  // Clone phase 5: the origin diff is served on the hosted data plane too, where it
+  // reads no path and reaches a source only as hosted:<id> through the record lookup.
+  it('registers sdd_origin_diff on the hosted server as on the local one', async () => {
+    root = project();
+    client = await connect(true);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('sdd_origin_diff');
+    await client.close();
+    client = await connect(false);
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain('sdd_origin_diff');
   });
 
   it('advertises none of them on the local stdio server', async () => {

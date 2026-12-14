@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { setProjectRoot } from '../../src/utils/fs.js';
+import { runWithProjectBinding, setProjectRoot } from '../../src/utils/fs.js';
 import { saveSystemSpec, saveSpec, invalidateSpecCache, loadComponentSpecs } from '../../src/core/specs.js';
 import { copyInto } from '../../src/core/clone.js';
 import { designDigests } from '../../src/core/approval.js';
@@ -283,3 +283,86 @@ function walk(dir: string): Record<string, string> {
   return out;
 }
 
+
+// ---------------------------------------------------------------------------
+// Clone phase 5: hosted locations. A hosted clone's origin record names
+// `hosted:<source id>`; the diff reads a `hosted:` location only through the
+// request binding's hosted record lookup, never resolves nor reads a path inside
+// a hosted request, and never names a server folder in the report or a reason.
+// ---------------------------------------------------------------------------
+
+describe('origin diff — hosted locations', () => {
+  /** Run the diff at the clone under a hosted binding with this record lookup. */
+  const hostedDiff = (dest: string, lookup: (id: string) => string | null, source?: string, fields?: boolean) =>
+    runWithProjectBinding(dest, { topRoot: dest, parentReach: false, hostedLookup: lookup }, () => diffOrigin(source, fields));
+  const hostedRecords = { sourceId: 'src-rec', members: { 'members/inner': 'inner-rec' } };
+  /** A report's JSON never naming the family's server folder, in either spelling. */
+  const namesNoFolder = (report: unknown, parent: string): void => {
+    const text = JSON.stringify(report);
+    expect(text).not.toContain(JSON.stringify(parent).slice(1, -1));
+    expect(text).not.toContain(parent.split(path.sep).join('/'));
+  };
+
+  it('a clone given hosted records names the source hosted:<source id> and its left-out member by its record', () => {
+    const { dest } = family();
+    copyInto(dest, { id: 'cloned', hostedRecords });
+    expect(readOrigin(dest)!.source).toBe('hosted:src-rec');
+    expect(fs.readFileSync(path.join(dest, '.wai', 'project.yaml'), 'utf8')).toMatch(/inner: hosted:inner-rec/);
+  });
+
+  it('reads hosted:<id> through the lookup: reachable when it answers a root, unreached (unknown and unreadable alike) when not', () => {
+    const { src, parent, dest } = family();
+    copyInto(dest, { id: 'cloned', hostedRecords });
+    reworkEngine(src, 'the engine, reworked at the source');
+    const asked: string[] = [];
+    const reached = hostedDiff(dest, (id) => { asked.push(id); return id === 'src-rec' ? src : null; }, undefined, true);
+    expect(asked).toEqual(['src-rec']);
+    expect(reached.sourceUnreached).toBeNull();
+    expect(reached.source).toBe('hosted:src-rec');
+    expect(reached.diff.movedAtSource.map((e) => e.id)).toEqual(['engine']);
+    expect(Object.keys(reached.fields ?? {})).toHaveLength(1);
+    namesNoFolder(reached, parent);
+    const unreached = hostedDiff(dest, () => null);
+    expect(unreached.sourceUnreached).toBe('no hosted record hosted:src-rec this request may read');
+    expect(unreached.source).toBe('hosted:src-rec');
+    expect(unreached.diff.movedAtSource).toEqual([]);
+  });
+
+  it('outside a hosted request a hosted: location is out of reach, saying why', () => {
+    const { dest } = family();
+    copyInto(dest, { id: 'cloned', hostedRecords });
+    bind(dest);
+    const report = diffOrigin();
+    expect(report.source).toBe('hosted:src-rec');
+    expect(report.sourceUnreached).toMatch(/outside a hosted request there is no record lookup/);
+  });
+
+  it('inside a hosted request never reads a path, the record\'s or a caller-named one, and names no server folder', () => {
+    const { src, parent, dest } = family();
+    copyInto(dest, { id: 'cloned' });
+    const lookups: string[] = [];
+    const lookup = (id: string): string | null => { lookups.push(id); return src; };
+    // The record's path names the real source, which a local diff reads; inside a hosted request it is not read.
+    const recorded = hostedDiff(dest, lookup, undefined, true);
+    expect(recorded.sourceUnreached).toBe('the path ../src is never read in a hosted request: a hosted project reaches another root only by a hosted: location');
+    expect(recorded.source).toBe('../src');
+    expect(recorded.fields).toBeNull();
+    namesNoFolder(recorded, parent);
+    // A caller-named relative folder alike: reported as written, never resolved nor read.
+    const named = hostedDiff(dest, lookup, '../src', true);
+    expect(named.sourceUnreached).toMatch(/^the path \.\.\/src is never read in a hosted request/);
+    expect(named.sourceProject).toBeNull();
+    namesNoFolder(named, parent);
+    expect(lookups).toEqual([]);
+  });
+
+  it('a hosted record holding another project is out of reach, named by its location, never its folder', () => {
+    const { src, parent, dest } = family();
+    copyInto(dest, { id: 'cloned', hostedRecords });
+    const config = path.join(src, '.wai', 'project.yaml');
+    fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace(/^id: src$/m, 'id: renamed'));
+    const report = hostedDiff(dest, () => src);
+    expect(report.sourceUnreached).toMatch(/^hosted:src-rec holds project "renamed", not "src"/);
+    namesNoFolder(report, parent);
+  });
+});

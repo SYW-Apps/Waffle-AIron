@@ -1,7 +1,10 @@
 import { WAIRON_VERSION } from '../config/defaults.js';
 import { authenticateSession } from './auth.js';
 import { visibleScopes, actionableProjectIds, isInstanceAdmin } from './authorization.js';
-import { listProjectRecords, planMemberRecords } from './projects.js';
+import { existingProjectRoot, listProjectRecords, planMemberRecords } from './projects.js';
+import * as hostCore from './adapters/core.js';
+import { runWithProjectRoot } from '../utils/fs.js';
+import type { ClonedFrom } from '../models/clone-origin.js';
 import { listProjectPlacements } from './organization.js';
 import {
   destroyProject as adminDestroyProject,
@@ -207,6 +210,19 @@ export function devStatus(cfg: HostConfig, sessionId: string): DevStatus {
       ...(m.record.memberPath ? { path: m.record.memberPath } : {}),
       reason: m.reason ?? 'it cannot be read',
     }));
-  // The version this process started with: a server left running across an install still names the older one.
-  return { devMode: true, problems, version: WAIRON_VERSION };
+  // Step 6: the served project's root.
+  const root = existingProjectRoot(cfg.dataDir, DEV_PROJECT_ID);
+  // Step 7: its configuration, for clonedFrom when it is a clone.
+  const clonedFrom = root === null ? undefined : servedClonedFrom(root);
+  // Step 8: the version this process started with (a server left running across an install still names the older one), and clonedFrom.
+  return { devMode: true, problems, version: WAIRON_VERSION, ...(clonedFrom ? { clonedFrom } : {}) };
+}
+
+/** Step 7: the served project's clonedFrom; a configuration that cannot be read leaves it out, as the problems already say why. */
+function servedClonedFrom(root: string): ClonedFrom | undefined {
+  try {
+    return runWithProjectRoot(root, () => hostCore.loadProjectConfig())?.clonedFrom;
+  } catch {
+    return undefined;
+  }
 }

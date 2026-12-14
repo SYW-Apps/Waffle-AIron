@@ -18,7 +18,7 @@ import type { DevReviewState } from './dev-commands.js';
 import type { DesignReview, LockReadiness, ReviewReport, ReviewVerdict } from '../core/index.js';
 import type { ApproverIdentity } from '../models/lock.js';
 import type { LockRecord } from '../core/lockfile.js';
-import { evaluateInitRequest, executeApprovedInit } from './policy.js';
+import { evaluateCloneRequest, evaluateInitRequest, executeApprovedClone, executeApprovedInit } from './policy.js';
 import { impactHeadline } from '../models/pack-impact.js';
 import { isValidProjectId, invalidProjectIdProblem, listProjectRecords, existingProjectRoot } from './projects.js';
 import { authorize, visibleScopes, isInstanceAdmin, actionableProjectIds, resolveFamilyReach } from './authorization.js';
@@ -30,9 +30,11 @@ import type {
   AuditLevel,
   GovernedProjectCreation,
   HostConfig,
+  HostedCloneResult,
   Principal,
   PrincipalSubject,
   ProjectActionOutcome,
+  ProjectCloneRequest,
   ProjectInitRequest,
 } from './types.js';
 
@@ -858,9 +860,33 @@ function executeApproved(cfg: HostConfig, req: ApprovalRequest): ApprovedExecuti
         executionSummary: executionSummaryOf(creation),
       };
     }
+    case 'project:clone': {
+      if (!req.payload) {
+        throw new Error(`Approved project:clone request "${req.id}" is missing its payload.`);
+      }
+      // The instance admin's approval is the authority: executeApprovedClone
+      // re-evaluates the clone rule, so a clone approved under a permissive policy
+      // still fails here if the policy has since blocked one of the source's packs.
+      const clone = JSON.parse(req.payload) as ProjectCloneRequest;
+      const result = executeApprovedClone(cfg, clone);
+      return {
+        outcome: `Cloned project "${result.sourceProjectId}" into "${result.projectId}".`,
+        executionSummary: cloneExecutionSummaryOf(result),
+      };
+    }
     default:
       throw new Error(`Unsupported approval kind "${req.kind}".`);
   }
+}
+
+/** An executed project:clone's result as an approval's executionSummary: the new
+ *  project, one headline per required pack the policy installed, and the required
+ *  packs the instance could not resolve. */
+function cloneExecutionSummaryOf(result: HostedCloneResult): string {
+  const lines = [`Cloned "${result.sourceProjectId}" into project "${result.projectId}".`];
+  for (const impact of result.packImpacts) lines.push(`Applied pack ${impactHeadline(impact)}`);
+  if (result.unresolvedPacks.length > 0) lines.push(`Required packs the instance could not resolve: ${result.unresolvedPacks.join(', ')}`);
+  return lines.join('\n');
 }
 
 /**
@@ -950,4 +976,134 @@ export async function awaitApproval(
     current = getApprovalRequestById(cfg.dataDir, requestId) ?? current;
   }
   return current;
+}
+
+/**
+ * EXECUTE-PRIMARY hosted clone (sdd_host_clone_project), like an init: the
+ * caller is authenticated; the request is validated and an id in use refused;
+ * the caller needs project:read over the source (an unknown and an unreadable
+ * source get the same refusal); the source's packs are judged against the pack
+ * policy (block refuses before anything runs or is filed); then project:create
+ * over the owner unit decides:
+ *   yes      → clone now via executeApprovedClone → completed outcome.
+ *   approval → a pending project:clone request with no projectId (only an
+ *              instance admin decides it), carrying the warn findings.
+ *   no       → Forbidden.
+ */
+export function cloneProject(
+  cfg: HostConfig,
+  credential: string | null,
+  request: ProjectCloneRequest,
+): ProjectActionOutcome {
+  // Step 1: authenticate the caller.
+  const principal = requirePrincipal(cfg, credential);
+  // Step 2: validate the request structurally.
+  assertCloneRequestShape(request);
+  // Step 3: the hosted records, to reject an id already in use.
+  const records = listProjectRecords(cfg.dataDir);
+  // Step 4: is the requested id already a hosted record?
+  if (records.some((p) => p.id === request.id)) {
+    // Step 5: reject.
+    throw new Error(`Project "${request.id}" already exists.`);
+  }
+  // Step 6: the caller's project:read over the source.
+  const read = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', request.sourceProjectId);
+  // Step 7: is the source unknown or unreadable?
+  if (!records.some((p) => p.id === request.sourceProjectId) || read.value !== 'yes') {
+    // Step 8: one refusal for both, so it never says whether a record exists.
+    throw new ForbiddenError('no readable project to clone');
+  }
+  // Step 9: the clone judged against the active pack policy.
+  const evaluation = evaluateCloneRequest(cfg, request);
+  // Step 10: does an enforcing policy find it non-compliant?
+  if (evaluation.mode === 'block' && !evaluation.compliant) {
+    // Step 11: reject before anything runs or is filed.
+    throw new ForbiddenError(`policy violation — project clone rejected under the active pack policy: ${evaluation.messages.join(' ')}`);
+  }
+  // Step 12: project:create over the owner unit.
+  const effective = authorize(cfg.dataDir, principal, PROJECT_CREATE_CAPABILITY, 'unit', request.ownerUnitId);
+  // Step 13: yes executes, no forbids, approval requests.
+  let outcome: ProjectActionOutcome;
+  switch (effective.value) {
+    case 'yes': {
+      // Step 14: clone now, the caller as the placing subject.
+      const clone = executeApprovedClone(cfg, request, principalSubject(principal));
+      // Step 15: the completed outcome carrying the clone result.
+      outcome = { status: 'completed', action: 'project:clone', summary: completedCloneSummary(clone), clone };
+      // Step 16: continue to auditing.
+      break;
+    }
+    case 'no':
+      // Step 17: reject.
+      throw new ForbiddenError('caller may not create a project in this organization unit');
+    default: {
+      // Step 18: a pending project:clone request with no projectId, carrying the warn findings.
+      const pending = buildPendingCloneRequest(principal, request, evaluation.messages);
+      // Step 19: create it.
+      const created = createApprovalRequest(cfg.dataDir, pending);
+      // Step 20: the pending-approval outcome.
+      outcome = {
+        status: 'pending-approval',
+        action: 'project:clone',
+        summary: `Approval required: request ${created.id} submitted and awaiting a decision.`,
+        approval: created,
+      };
+    }
+  }
+  // Steps 21-24: the lifecycle audit, best-effort.
+  tryAppendAudit(cfg, cloneAuditEvent(principal, outcome));
+  // Step 25: the outcome.
+  return outcome;
+}
+
+/** Step 2: the id in the project-id grammar, the source and the owner unit named, a non-blank language when given. */
+function assertCloneRequestShape(request: ProjectCloneRequest): void {
+  if (!isValidProjectId(request.id)) {
+    throw new Error(`Invalid project id "${request.id}": ${invalidProjectIdProblem(request.id)}.`);
+  }
+  if (!request.sourceProjectId) throw new Error('ProjectCloneRequest.sourceProjectId is required — name the hosted project to clone.');
+  if (!request.ownerUnitId) {
+    throw new Error('ProjectCloneRequest.ownerUnitId is required — every project is placed in an organization unit at creation.');
+  }
+  if (request.language !== undefined && request.language.trim() === '') {
+    throw new Error('ProjectCloneRequest.language names no language: omit it to keep the source\'s.');
+  }
+  if (request.depth !== undefined && request.depth !== 'interfaces' && request.depth !== 'implementations') {
+    throw new Error(`ProjectCloneRequest.depth "${String(request.depth)}" is not a clone depth (interfaces or implementations).`);
+  }
+}
+
+/** Step 15's summary: the new project, and the required packs the instance could not resolve. */
+function completedCloneSummary(clone: HostedCloneResult): string {
+  const unresolved = clone.unresolvedPacks.length > 0
+    ? ` Required packs the instance could not resolve: ${clone.unresolvedPacks.join(', ')}.`
+    : '';
+  return `Cloned project "${clone.sourceProjectId}" into "${clone.projectId}" under the active pack policy.${unresolved}`;
+}
+
+/** Step 18: the pending project:clone request — no projectId, so only an instance admin decides it; its summary names the source and the new id and carries the warn findings; the request is its payload. */
+function buildPendingCloneRequest(principal: Principal, request: ProjectCloneRequest, findings: string[]): ApprovalRequest {
+  let summary = `Clone project ${request.sourceProjectId} into ${request.id}`;
+  if (findings.length > 0) summary += ` [policy findings: ${findings.join(' ')}]`;
+  const pending = buildPendingRequest(principal, 'project:clone', summary, '', {
+    payloadType: 'ProjectCloneRequest',
+    payload: JSON.stringify(request),
+  });
+  delete pending.projectId;
+  return pending;
+}
+
+/** Steps 21-22: the clone's lifecycle audit — lifecycle.completed for a clone run now, approval.request.created for a filed request. */
+function cloneAuditEvent(principal: Principal, outcome: ProjectActionOutcome): AuditEvent {
+  if (outcome.clone) {
+    return buildAuditEvent(principal, 'lifecycle.completed', 'info', {
+      target: outcome.clone.projectId,
+      projectId: outcome.clone.projectId,
+      metadata: JSON.stringify({ kind: 'project:clone', sourceProjectId: outcome.clone.sourceProjectId }),
+    });
+  }
+  return buildAuditEvent(principal, 'approval.request.created', 'info', {
+    target: outcome.approval?.id,
+    metadata: JSON.stringify({ kind: 'project:clone' }),
+  });
 }
