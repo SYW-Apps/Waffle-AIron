@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { OUTSIDE_PROJECT, pathRelativeTo, textRelativeTo } from '../../src/server/admin.js';
+import { OUTSIDE_PROJECT, pathRelativeTo, textRelativeTo } from '../../src/server/project-relative.js';
 
 // ---------------------------------------------------------------------------
 // A hosted import's answer restates every path relative to the project's root

@@ -1981,11 +1981,11 @@
   "code": {
     "analyzer": {
       "validatorVersion": "7.0.0-dev.61",
-      "doctrineDigest": "d5ca41e9f095006fa772e7b0423ca24ad4ed25263201c14c67bbe53044831b62",
+      "doctrineDigest": "f3911ff37207ebb34c6908288bc1855c2291c3274c6240c116a674f228d365fd",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 22,
-    "notices": 114
+    "warnings": 1,
+    "notices": 115
   }
 }
