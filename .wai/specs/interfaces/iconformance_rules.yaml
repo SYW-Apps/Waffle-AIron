@@ -1615,19 +1615,21 @@ methods:
   - name: guardRealization
     description: >-
       Rule guard-realization. Code-to-design for a Portal's request pipeline: the Portal's router
-      must register or call each of its guards. For each guard {component, method} of a concrete
-      Portal whose implementation names a router (`router`, code linkage), the rule claims the guard
-      on the router function, at exact analysis grade only, reading the call facts the
-      call-conformance analysis records for that function's body and the same-file helpers it calls:
-      the guard is realized by a call to the guard method (under one of its code names), by the
-      method taken as a value (`app.use(guard.admit)`, `.layer(from_fn(...))`), by a reference to
-      the guard implementation's `symbol` for that method, or by a reference to the class that
-      realizes the guard component (`UseMiddleware<ApiKeyCheck>()`). A guard the router does not
-      realize while some other analysed file outside the guard's own component realizes it in one of
-      those ways is registered outside the router file — a composition root, a host builder — which
-      this rule cannot place, so it is said as an unjudged notice; a guard realized nowhere is a
-      warning. A Portal naming no router, or a router route-coverage cannot read, leaves its guards
-      unjudged here (route-coverage already says so), and weaker grades never guess.
+      file must register or call each of its guards. The code model records no per-function value
+      takes or class references, so the rule judges at FILE level from the facts that exist. For
+      each guard {component, method} of a concrete Portal whose implementation names a router
+      (`router`, code linkage), the guard counts as registered when the router file's anchoredNames
+      (string literals and property-access names; every identifier at pattern and generic grade),
+      its declaredNames (declarations and import bindings) or the names its functionCallSites call
+      include the guard method's name (under one of its code names) or the name of the class or
+      function realizing the guard (the guard implementation method's `symbol`, a `Class.method`
+      symbol giving both names): `app.use(guard.admit)`, `.layer(from_fn(admit))`,
+      `UseMiddleware<ApiKeyCheck>()`, and a call still counts. A guard the router file does not
+      register while another analysed file outside the guard's own component does — a composition
+      root, a host builder — is said as an unjudged notice; a guard registered nowhere is a warning
+      at exact grade and a notice below it, where identifiers are mentions rather than proof. A
+      Portal naming no router, or a router file that is missing or unreadable, leaves its guards
+      unjudged here.
     signature: 'guardRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1638,36 +1640,46 @@ methods:
       - code: GUARD_UNREALIZED
         severity: warning
         summary: >-
-          A Portal's guard that its router function neither calls, takes as a value, nor registers
-          by its symbol or realizing class; said as a notice (unjudged) when another analysed file
-          outside the guard's component registers it
+          A Portal's guard whose method name or realizing symbol or class the router file neither
+          calls nor names (a warning at exact grade, a notice below it); said as an unjudged notice
+          when another analysed file outside the guard's component registers it
   - name: platformCalls
     description: >-
       Rule platform-calls. Logic that reads the clock or randomness directly cannot be replayed or
       tested: pure logic takes such a value as a parameter, and read logic and workflows read it
       through a port, a clock-variant Adapter. This rule reads the call facts of a logic component's
-      code (source_file_facts.functionCallSites) and flags each direct read of the clock or
-      randomness as PLATFORM_CALL_IN_LOGIC (warning), naming the call, the function it sits in and
-      the fix. The reads are a table, the union of what every language reader records: Date.now,
-      performance.now, Math.random, crypto.randomUUID and crypto.getRandomValues in TypeScript and
-      JavaScript; Utc::now, Local::now, SystemTime::now, Instant::now, rand::random, thread_rng and
-      Uuid::new_v4 in Rust; datetime.now, datetime.utcnow, date.today, time.time, time.monotonic,
-      random.random, random.randint and uuid.uuid4 in Python; Guid.NewGuid, Stopwatch.GetTimestamp
-      and Random.Shared.Next in C#. Only reads count: Date.now, never Date.parse or new Date(value).
-      A receiver a name an import binds is not the platform's (an imported `Date` value-object),
-      unless the import's module is one the table names for that receiver (node:crypto, chrono,
-      std::time, rand, uuid, datetime, time, random, System). A property read (DateTime.Now,
-      process.env.X) is no call fact and is not judged here, and no other rule checks it either: an
-      environment read inside a component is not caught, a known limit. That settings are read by
-      the composition root and handed to the component is guidance (the brief's Settings section),
-      not a check. Which components are judged: a pure or read Orchestrator always (pure logic takes
-      the value as a parameter, read logic depends on the port); a workflow Orchestrator or an Actor
-      only when the project has an Adapter whose variant is clock, and the message then names that
-      Adapter. The files judged are those the component's implementations and their methods name,
-      unless the conformance dial is off, and a file also mapped to a non-logic component is exempt
-      (N:1 collapse, as hidden-state). Judged wherever the file's facts carry call sites; a file
-      read without them is not judged. The finding is carryable: it measures this project's code
-      against its design.
+      code (source_file_facts.functionCallSites) and its clock constructions
+      (source_file_facts.clockConstructions) and flags each direct read of the clock or randomness
+      as PLATFORM_CALL_IN_LOGIC (warning), naming the read, the function it sits in and the fix. The
+      reads are a table, the union of what every language reader records: Date.now, performance.now,
+      Math.random, crypto.randomUUID and crypto.getRandomValues, and the no-argument construction
+      `new Date()`, in TypeScript and JavaScript; Utc::now, Local::now, SystemTime::now,
+      Instant::now, rand::random, thread_rng and Uuid::new_v4 in Rust; datetime.now,
+      datetime.utcnow, date.today, time.time, time.monotonic, random.random, random.randint and
+      uuid.uuid4 in Python; Guid.NewGuid, Stopwatch.GetTimestamp and Random.Shared.Next in C#. Only
+      reads count: Date.now and `new Date()`, never Date.parse or `new Date(value)`. A receiver a
+      name an import binds is not the platform's (an imported `Date` value-object), unless the
+      import's module is one the table names for that receiver (node:crypto, chrono, std::time,
+      rand, uuid, datetime, time, random, System). Known limits, constructs no reader records and so
+      no rule catches: a property read (C# DateTime.Now, DateTime.UtcNow and DateTimeOffset.UtcNow,
+      process.env.X: an environment read inside a component is not caught, and that settings are
+      read by the composition root and handed to the component is guidance, the brief's Settings
+      section, not a check); every C# read until a C# reader records call sites (no reader records a
+      C# file's calls yet, so the table's C# entries wait for one); a construction in any language
+      but TypeScript and JavaScript, whose readers record calls only; and a Date reached through
+      another name (`const D = Date; new D()`). Which components are judged: a pure or read
+      Orchestrator always (pure logic takes the value as a parameter, read logic depends on the
+      port); a workflow Orchestrator or an Actor only when the project has an Adapter whose variant
+      is clock, and the message then names that Adapter. The files judged are those the component's
+      implementations and their methods name, unless the conformance dial is off, and a file also
+      mapped to a non-logic component is exempt (N:1 collapse, as hidden-state). Judged wherever the
+      file's facts carry call sites; a file read without them is not judged. The finding is
+      carryable: it measures this project's code against its design. On wairon's own tree the rule
+      flags its own read and pure logic (src/server/auth.ts reads Date.now in sdd_host's
+      authentication, and some seven logic files construct `new Date()`): the implementation of this
+      rule measures those findings on the tree and carries each in the debt register
+      (sdd_carry_findings, kind owed, reason: wairon adopts a clock port later), so the rule lands
+      without the gate failing and without a port being designed in the same change.
     signature: 'platformCalls(ctx: RuleContext): void'
     returns: void
     params:
@@ -1678,9 +1690,9 @@ methods:
       - code: PLATFORM_CALL_IN_LOGIC
         severity: warning
         summary: >-
-          Logic code reads the clock or randomness directly (Date.now, Math.random,
+          Logic code reads the clock or randomness directly (Date.now, new Date(), Math.random,
           crypto.randomUUID, performance.now and their equivalents): pure logic takes the value as a
           parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-14T22:59:28.205Z'
+updatedAt: '2026-12-14T23:21:22.495Z'

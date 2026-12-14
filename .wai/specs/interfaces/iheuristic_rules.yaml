@@ -364,14 +364,15 @@ methods:
       on a method that declares a `deadline`, whatever its policy: the method already says how a
       deadline reaches it, so the parameter restates it (or, under none, contradicts it). On a
       method that declares none such a parameter may be real data (a delivery deadline) and is not
-      reported. RUNTIME_MECHANIC_IN_CONTRACT judges the parameters where they are stated: a contract
-      method's own params, and a signature type's params (kind signature). A method taking its
-      signature with signatureFrom is judged at its source — another contract method, or a signature
-      type — so each parameter is reported once, where it is stated. DEADLINE_RESTATED also judges a
-      method with a signatureFrom that declares its own deadline, against the params it takes from
-      its source: the deadline is the method's and never inherited, so its source, declaring none,
-      is not reported, and the finding sits on the method that declares the deadline, naming the
-      source the parameter comes from. Pure.
+      reported. This rule judges contract methods only: RUNTIME_MECHANIC_IN_CONTRACT on a contract
+      method's own params, and a signature type's params (kind signature) are judged by
+      signature-mechanics, so a method taking its signature with signatureFrom is judged at its
+      source — another contract method here, or a signature type there — and each parameter is
+      reported once, where it is stated. DEADLINE_RESTATED also judges a method with a signatureFrom
+      that declares its own deadline, against the params it takes from its source: the deadline is
+      the method's and never inherited, so its source, declaring none, is not reported, and the
+      finding sits on the method that declares the deadline, naming the source the parameter comes
+      from. Pure.
     signature: 'runtimeMechanics(ctx: RuleContext): void'
     returns: void
     params:
@@ -390,6 +391,33 @@ methods:
         summary: >-
           A deadline or timeout parameter on a method that declares a deadline restates it: the
           method's deadline already says how one reaches it
+  - name: signatureMechanics
+    description: >-
+      Rule signature-mechanics, registered right after runtime-mechanics and reporting its
+      RUNTIME_MECHANIC_IN_CONTRACT: the same judgement, made where a signature type (kind signature)
+      states its params. A contract method taking its signature from a signature type
+      (signatureFrom: <signature type>) is judged at the type, so each parameter is reported once,
+      there, and runtime-mechanics never reports it again on the methods that take it. A parameter
+      of a signature type NAMED as a runtime mechanic — ct, cancellationToken, serviceProvider,
+      cancel, compared by reference_resolution.nameKey — whose type the type vocabulary's
+      not-neutral list does not already report (TYPE_NOT_NEUTRAL) is RUNTIME_MECHANIC_IN_CONTRACT
+      (warning), located on the signature type at the parameter, naming the fix as runtime-mechanics
+      does and that every method taking its signature from the type inherits it. A signature type
+      declares no deadline, so DEADLINE_RESTATED is never judged here: a method that takes the
+      signature and declares a deadline is runtime-mechanics' to judge. Pure.
+    signature: 'signatureMechanics(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: RUNTIME_MECHANIC_IN_CONTRACT
+        severity: warning
+        summary: >-
+          A signature type's parameter is named as a runtime mechanic (ct, cancellationToken,
+          serviceProvider, cancel) that a neutral contract never names: state a deadline on the
+          methods that take it, or depend on the collaborator
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-14T23:05:52.903Z'
+updatedAt: '2026-12-14T23:22:10.559Z'

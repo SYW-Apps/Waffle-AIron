@@ -791,10 +791,10 @@ methods:
       the winner is otherwise invisible. Never a warning or an error: hiding a glob-imported name is
       legitimate. A NAMED import a local hides is IMPORT_SHADOWED_BY_LOCAL's, an error, on the
       declaration. Judged for every type position — contract method params and returns, type fields,
-      type-method signatures, signature-type params and returns — and for every L1 and L0 export
-      entry's typeDef, in the draft context of the referring spec, whether or not the referring spec
-      is reached or the type used. An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report,
-      never this rule's.
+      type-method signatures, signature-type params and returns, and a component's setting types
+      (setting_declaration.type) — and for every L1 and L0 export entry's typeDef, in the draft
+      context of the referring spec, whether or not the referring spec is reached or the type used.
+      An unresolved reference is UNDEFINED_TYPE_REFERENCE's to report, never this rule's.
     signature: 'typeRefScope(ctx: RuleContext): void'
     returns: void
     params:
@@ -1116,13 +1116,22 @@ methods:
   - name: settingDeclarations
     description: >-
       Rule setting-declarations. Judges each component's settings (component_spec.settings) on their
-      own: two settings of one component sharing a name, compared exactly (SETTING_NAME_DUPLICATE);
-      a default that does not read as a literal of the primitive its type holds — the type itself
-      when a primitive, else the named scalar's holds (setting_declaration.defaultFault)
+      own: a name that is not an identifier in the project's method casing
+      (rule_context.methodCasingOf: the configured `methods` casing, else the casing the project's
+      contracts already use), such as DATABASE_URL or ConnectionStrings__X, whose platform spelling
+      belongs in an implementation's settingBindings (SETTING_NAME_INVALID, naming the casing); two
+      settings of one component sharing a name, compared by reference_resolution.nameKey so
+      databaseUrl and database_url are one setting (SETTING_NAME_DUPLICATE); a setting type that
+      resolves to nothing, read from the component's own subsystem first as a field's type is
+      (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like any other, which
+      type-ref-scope, unused-types, the type rename and the spec index's references read too); a
+      default that does not read as a literal of the primitive its type holds — the type itself when
+      a primitive, else the named scalar's holds (setting_declaration.defaultFault)
       (SETTING_DEFAULT_INVALID); and a secret that carries a default, which puts a secret's fallback
-      in the tree (SETTING_SECRET_DEFAULT, a notice). A type that is neither a primitive scalar nor
-      a named scalar is the writer's refusal, and its default is not judged here. Judged at validate
-      time on the component's own fields, so it holds at every design depth.
+      in the tree (SETTING_SECRET_DEFAULT, a notice). A type that resolves but is neither a
+      primitive scalar nor a named scalar is the writer's refusal, and its default is not judged
+      here. Judged at validate time on the component's own fields, so it holds at every design
+      depth.
     signature: 'settingDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -1132,21 +1141,29 @@ methods:
     findings:
       - code: SETTING_NAME_DUPLICATE
         severity: error
-        summary: Two settings of one component share a name
+        summary: Two settings of one component share a name, compared by name key
       - code: SETTING_DEFAULT_INVALID
         severity: error
         summary: A setting's default does not parse as a literal of its type
       - code: SETTING_SECRET_DEFAULT
         severity: notice
         summary: A secret setting carries a default
+      - code: SETTING_NAME_INVALID
+        severity: warning
+        summary: A setting's name is not an identifier in the project's method casing
+      - code: UNDEFINED_TYPE_REFERENCE
+        severity: error
+        summary: A setting's type names a type that is not defined anywhere
   - name: settingBindings
     description: >-
       Rule setting-bindings. Judges each implementation's settingBindings (code linkage) against its
       component's declarations: a key that names no setting the component declares
-      (SETTING_BINDING_UNKNOWN), and one setting bound to different names by two implementations of
-      the same component (SETTING_BINDING_CONFLICT, reported once per setting, naming both
-      implementations and both names). Whether the code holds the bound name is conformance's
-      question (SETTING_BINDING_UNREALIZED), never a second voice here.
+      (SETTING_BINDING_UNKNOWN), and one setting bound to different names by implementations of the
+      same component (SETTING_BINDING_CONFLICT, reported once per setting, naming every
+      implementation that binds it and the name each binds). The bindings of every implementation
+      are gathered once, per component and setting, before either is judged. Whether the code holds
+      the bound name is conformance's question (SETTING_BINDING_UNREALIZED), never a second voice
+      here.
     signature: 'settingBindings(ctx: RuleContext): void'
     returns: void
     params:
@@ -1191,4 +1208,4 @@ methods:
           spelling
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-14T22:19:33.804Z'
+updatedAt: '2026-12-14T23:27:41.309Z'

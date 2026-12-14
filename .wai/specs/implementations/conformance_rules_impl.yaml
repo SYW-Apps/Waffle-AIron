@@ -2938,22 +2938,21 @@ methods:
         endStep: 12
       - stepNumber: 2
         description: >-
-          Only a router read at exact grade is judged: a router route-coverage cannot read, or a
-          file read at a weaker grade, leaves the guards unjudged (route-coverage says the router is
-          unread; weaker grades never guess)
-        type: branch
-        condition: >-
-          the router entry resolves, as route-coverage resolves it, to a function body of a file
-          read at exact grade
-        onFalseStep: 1
+          routerFacts = ctx.codeIndex().factsAt(the file the router entry names: its file part as
+          route-coverage resolves it, else impl.sourcePath); exact = routerFacts was read at exact
+          grade. The rule judges at FILE level: the code model records no per-function value takes
+          or class references, so the router file's facts as a whole are what a guard is claimed on
+        type: local
       - stepNumber: 3
         description: >-
-          sites = the call facts and value references of the router function's body, closed over the
-          same-file helpers it calls by name (the call-conformance analysis's body sites)
-        type: local
+          Was the router file read? A missing or unreadable file is source-file-linkage's finding,
+          and leaves the guards unjudged here
+        type: branch
+        condition: routerFacts is set and its status is readable
+        onFalseStep: 1
       - stepNumber: 4
         label: guards
-        description: Claim each guard on the router
+        description: Claim each guard on the router file
         type: loop
         loopKind: forEach
         over: each guard g of comp.guards
@@ -2961,15 +2960,19 @@ methods:
       - stepNumber: 5
         description: >-
           accepted = the code names of g.method in each implementation of g.component
-          (naming_rule_config.methodCodeNames, with each implementation method's symbol), and the
-          classes that realize g.component's implementations
+          (naming_rule_config.methodCodeNames) with that implementation method's symbol, a
+          `Class.method` symbol adding both its class and its method name: the guard method's name
+          and the name of the class or function that realizes the guard. registers(facts) = accepted
+          meets facts.anchoredNames (string literals and property-access names at exact grade, every
+          identifier at pattern and generic grade: `app.use(guard.admit)`,
+          `UseMiddleware<ApiKeyCheck>()`), facts.declaredNames (the file's declarations and import
+          bindings: a guard function or class imported to be passed as a value) or the names called
+          in facts.functionCallSites (a call still counts)
         type: local
       - stepNumber: 6
-        description: Is the guard registered or called by the router?
+        description: Does the router file register or call the guard?
         type: branch
-        condition: >-
-          a site of sites calls a name of accepted, takes it as a value, or references a class of
-          accepted
+        condition: registers(routerFacts)
         onFalseStep: 8
       - stepNumber: 7
         description: 'Realized: continue with the next guard'
@@ -2977,11 +2980,11 @@ methods:
         toStep: 4
       - stepNumber: 8
         label: elsewhere
-        description: Is it registered somewhere else instead — a composition root, a host builder?
+        description: Is it registered in another analysed file instead — a composition root, a host builder?
         type: branch
         condition: >-
-          some analysed file that realizes no implementation of g.component calls, takes as a value
-          or references a name or class of accepted
+          registers(facts) holds for some other readable file of ctx.codeModel.files that realizes
+          no implementation of g.component
         onFalseStep: 11
       - stepNumber: 9
         description: >-
@@ -2996,9 +2999,11 @@ methods:
       - stepNumber: 11
         label: missing
         description: >-
-          Report GUARD_UNREALIZED (warning; spec impl.id; site the router; draft context
+          Report GUARD_UNREALIZED (spec impl.id; site the router; draft context
           ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it
-          (a call, the method as a value, its symbol, its realizing class)
+          (its method name or its realizing symbol or class in the router file, as a call, a value,
+          a string or a type argument): a warning when exact, else a notice naming the grade, since
+          a weaker grade's identifiers are mentions, not proof
         type: local
       - stepNumber: 12
         label: next
@@ -3011,15 +3016,17 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Define PLATFORM_READS, the clock and randomness reads every language reader records, each
-          as {receiver, name, modules}: the call name, its receiver (the identifier it is called on,
-          or the path segment before it in Rust), and the import modules that bind the receiver to
-          the platform — Date.now, performance.now, Math.random, crypto.randomUUID and
-          crypto.getRandomValues (node:crypto, crypto); Utc::now, Local::now (chrono),
-          SystemTime::now, Instant::now (std::time), rand::random, thread_rng (rand), Uuid::new_v4
-          (uuid); datetime.now, datetime.utcnow, date.today (datetime), time.time, time.monotonic
-          (time), random.random, random.randint (random), uuid.uuid4 (uuid); Guid.NewGuid,
-          Stopwatch.GetTimestamp, Random.Shared.Next (System)
+          Define PLATFORM_READS, the clock and randomness reads the language readers record, each as
+          {receiver, name, modules}: the call name, its receiver (the identifier it is called on, or
+          the path segment before it in Rust), and the import modules that bind the receiver to the
+          platform — Date.now, performance.now, Math.random, crypto.randomUUID and
+          crypto.getRandomValues (node:crypto, crypto), and the construction `new Date()` with no
+          argument (read from clockConstructions, not from call sites); Utc::now, Local::now
+          (chrono), SystemTime::now, Instant::now (std::time), rand::random, thread_rng (rand),
+          Uuid::new_v4 (uuid); datetime.now, datetime.utcnow, date.today (datetime), time.time,
+          time.monotonic (time), random.random, random.randint (random), uuid.uuid4 (uuid);
+          Guid.NewGuid, Stopwatch.GetTimestamp, Random.Shared.Next (System), which match nothing
+          until a reader records C# call sites
         type: local
       - stepNumber: 2
         description: >-
@@ -3040,7 +3047,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the mapped files
-        endStep: 9
+        endStep: 10
       - stepNumber: 5
         description: >-
           Is the file judged? Every component mapping it must be logic, at least one must be judged
@@ -3052,30 +3059,36 @@ methods:
           ctx.codeIndex().factsAt(path).functionCallSites is set
         onFalseStep: 4
       - stepNumber: 6
+        description: >-
+          sites = each call site of facts.functionCallSites under its function, and each line of
+          facts.clockConstructions under its function as a construction site `new Date()` (its Date
+          already known to be bound by no import, which the reader checked)
+        type: local
+      - stepNumber: 7
         label: siteLoop
         description: For each function in the file and each call site it records
         type: loop
         loopKind: forEach
-        over: facts.functionCallSites, by function
-        endStep: 9
-      - stepNumber: 7
+        over: sites, by function
+        endStep: 10
+      - stepNumber: 8
         description: >-
-          Is the call a platform read? Its name and receiver (site.via, or the call's path) are an
-          entry of PLATFORM_READS, and its receiver is either bound by no import
-          (facts.importBindings) or bound by an import from one of the entry's modules — an imported
-          Date value-object is the project's own
+          Is the site a platform read? A construction site always is; a call is when its name and
+          receiver (site.via, or the call's path) are an entry of PLATFORM_READS, and its receiver
+          is either bound by no import (facts.importBindings) or bound by an import from one of the
+          entry's modules — an imported Date value-object is the project's own
         type: branch
         condition: >-
-          the site matches a PLATFORM_READS entry by name and receiver, and the receiver's import
-          binding is absent or comes from one of that entry's modules
-        onFalseStep: 6
-      - stepNumber: 8
+          the site is a construction site, or it matches a PLATFORM_READS entry by name and receiver
+          and the receiver's import binding is absent or comes from one of that entry's modules
+        onFalseStep: 7
+      - stepNumber: 9
         description: >-
           Pick the fix: for a pure Orchestrator, take the value as a parameter; for a read
           Orchestrator, depend on a clock port (naming one from clockPorts when there is one); for a
           workflow Orchestrator or an Actor, depend on the clock port, naming it
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           ctx.addIssue('warning', 'PLATFORM_CALL_IN_LOGIC') on the mapped implementation with the
           lowest id, at the function and line of the call, naming the read, the component and its
@@ -3097,4 +3110,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-14T22:47:50.786Z'
+updatedAt: '2026-12-14T23:20:50.584Z'

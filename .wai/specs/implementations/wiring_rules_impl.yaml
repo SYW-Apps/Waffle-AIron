@@ -804,18 +804,26 @@ methods:
           are outside this tree, so an exported type is used by definition
         type: local
       - stepNumber: 6
+        description: >-
+          Mark the types settings declare: pass setting.type, for every setting of every component
+          in ctx.components, to markTypeReferenced with from = the component's subsystem — a named
+          scalar a setting is typed by is used, as a field's type is
+        type: local
+      - stepNumber: 7
         label: types
         description: Judge each type against the recorded references
         type: loop
         loopKind: forEach
         over: the types t of ctx.types within scope (ctx.isSpecInScope(t.id))
-        endStep: 8
-      - stepNumber: 7
-        description: A type no field, no signature, no signatureFrom and no other type's method names is unused
+        endStep: 9
+      - stepNumber: 8
+        description: >-
+          A type no field, no signature, no signatureFrom, no setting and no other type's method
+          names is unused
         type: branch
         condition: t.id was never recorded as referenced
-        onFalseStep: 6
-      - stepNumber: 8
+        onFalseStep: 7
+      - stepNumber: 9
         label: typesEnd
         description: >-
           Report UNUSED_TYPE (warning; draft context when the subsystem in ctx.subsystems whose id
@@ -1185,4 +1193,4 @@ methods:
     exportedVia: guardBindingsRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-12-14T22:30:52.279Z'
+updatedAt: '2026-12-14T23:27:49.805Z'

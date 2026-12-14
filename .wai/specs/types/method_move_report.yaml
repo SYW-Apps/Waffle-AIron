@@ -108,7 +108,19 @@ fields:
       refused (refusals) and nothing is written. Empty when it brings none or the rehearsal could
       not run
     optional: true
+  - name: strandedErrors
+    type: list<string>
+    description: >-
+      When the source is a Portal: each entry of the source Portal's failure mapping (errors) whose
+      code only a moved verb's failure type held — no verb it keeps and no guard that runs for one
+      of them declares a failure type holding that value — as `<portal>: <code> → <status>`, naming
+      the moved verb. The move leaves the entry in place (a mapping is the Portal's design, never
+      rewritten silently), and validate then reports it ERROR_CODE_UNKNOWN on the source Portal, so
+      the report says so before it lands: map the code on the target Portal, or remove the entry. A
+      dry run names them too. Empty or absent when the source is no Portal or every mapped code is
+      still held there
+    optional: true
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-14T22:51:18.123Z'
+updatedAt: '2026-12-14T23:32:58.311Z'

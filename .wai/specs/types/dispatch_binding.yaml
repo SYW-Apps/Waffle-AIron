@@ -24,7 +24,17 @@ fields:
     type: string
     description: What this capability does, for the dispatch narrative
     optional: true
+  - name: scopes
+    type: list<string>
+    description: >-
+      The scopes a caller's credential must grant to reach this capability, as a Portal verb's
+      contract method declares them (`scopes` on the method): judged by verb-scopes against the
+      schemes that run for the capability (SCOPE_UNDECLARED), and read by the OpenAPI export and
+      beside the surface's verbSecurity as the capability's scopes. Design, inside the approval; a
+      carried fact on the surface, never digested. Absent: the capability requires none beyond its
+      schemes
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T18:47:25.258Z'
-updatedAt: '2026-09-19T11:07:07.118Z'
+updatedAt: '2026-12-14T23:29:27.629Z'

@@ -715,54 +715,59 @@ methods:
         targetComponent: heuristic_rules
         targetMethod: runtimeMechanics
       - stepNumber: 142
+        description: Register signature-mechanics
+        type: register
+        targetComponent: heuristic_rules
+        targetMethod: signatureMechanics
+      - stepNumber: 143
         description: Register method-cohesion
         type: register
         targetComponent: heuristic_rules
         targetMethod: methodCohesion
-      - stepNumber: 143
+      - stepNumber: 144
         description: Register removable-forwarder
         type: register
         targetComponent: heuristic_rules
         targetMethod: removableForwarder
-      - stepNumber: 144
+      - stepNumber: 145
         description: Register signature-source-suggestions
         type: register
         targetComponent: heuristic_rules
         targetMethod: signatureSourceSuggestions
-      - stepNumber: 145
+      - stepNumber: 146
         description: Register pack-resolution
         type: register
         targetComponent: extension_rules
         targetMethod: packResolution
-      - stepNumber: 146
+      - stepNumber: 147
         description: Register pack-reproducibility
         type: register
         targetComponent: extension_rules
         targetMethod: packReproducibility
-      - stepNumber: 147
+      - stepNumber: 148
         description: Register pack-requirements
         type: register
         targetComponent: extension_rules
         targetMethod: packRequirements
-      - stepNumber: 148
+      - stepNumber: 149
         description: >-
           Register carried-debt (the rule index later moves it, with lint-allows, after any pack
           rules)
         type: register
         targetComponent: conformance_rules
         targetMethod: carriedDebt
-      - stepNumber: 149
+      - stepNumber: 150
         description: Register lint-allows (the rule index later moves it after any pack rules)
         type: register
         targetComponent: integrity_rules
         targetMethod: lintAllows
-      - stepNumber: 150
+      - stepNumber: 151
         description: For each registered built-in rule, in that order
         type: loop
         loopKind: forEach
         over: the registered built-in rules
-        endStep: 151
-      - stepNumber: 151
+        endStep: 152
+      - stepNumber: 152
         label: append-builtin
         description: Append the rule to the store
         type: call
@@ -807,9 +812,10 @@ lint:
           tests/core/rule-catalog.test.ts line 63 compares the catalog methods to SDD_RULES; the
           spec's own register list is in SDD_RULES order
         - >-
-          registerBuiltinRules narrative: 151 steps = 1 call (step 1, rule_store.clear) + 148
-          register steps (2-149) + 1 loop (150) + 1 call (151, rule_store.add); the service platform
-          added 12 rules (settings 5, request pipeline 4, wire/deadline/ports 3)
+          registerBuiltinRules narrative: 152 steps = 1 call (step 1, rule_store.clear) + 149
+          register steps (2-150) + 1 loop (151) + 1 call (152, rule_store.add); the service platform
+          added 13 rules (settings 5, request pipeline 4, wire/deadline/ports 4: wire-formats,
+          runtime-mechanics, signature-mechanics, platform-calls)
 status: complete
 createdAt: '2026-07-14T19:17:45.532Z'
-updatedAt: '2026-12-14T22:35:29.352Z'
+updatedAt: '2026-12-14T23:22:34.898Z'

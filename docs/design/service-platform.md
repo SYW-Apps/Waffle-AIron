@@ -70,7 +70,7 @@ settings:
 | Field | Meaning |
 | --- | --- |
 | `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
-| `type` | A neutral type: a primitive or a named scalar |
+| `type` | A neutral type: a primitive or a named scalar. A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references |
 | `default` | The value when none is given, in the type's literal form (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
 | `check` | Prose: what makes a value valid, checked at start-up |
 | `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
@@ -95,7 +95,12 @@ Checks on the declaration:
 * `SETTING_DEFAULT_INVALID` (error): the default does not parse as its type.
 * `SETTING_SECRET_DEFAULT` (notice): a secret with a default.
 * `SETTING_NAME_DUPLICATE` (error): two settings of one component share a
-  name.
+  name, compared by name key (`databaseUrl` and `database_url` are one).
+* `SETTING_NAME_INVALID` (warning): a name that is not an identifier in the
+  project's method casing, naming the casing. The platform's spelling
+  belongs in a binding.
+* `UNDEFINED_TYPE_REFERENCE` (error, the existing code): a setting type
+  that resolves to nothing.
 
 ### Citing a setting
 
@@ -120,8 +125,10 @@ component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
 
 * A binding is code linkage, outside the approval, like `sourcePath`.
 * A binding naming a setting the component does not declare is
-  `SETTING_BINDING_UNKNOWN` (warning). Two L4 of one component binding one
-  setting to different names is `SETTING_BINDING_CONFLICT` (warning).
+  `SETTING_BINDING_UNKNOWN` (warning). L4 of one component binding one
+  setting to different names is `SETTING_BINDING_CONFLICT` (warning),
+  reported once per setting, naming every implementation and the name each
+  binds.
 * The bound name is looked for as a string literal or a key segment across
   every source file the project analyzes, because the composition root,
   not the L4's file, usually reads it (`SETTING_BINDING_UNREALIZED`,
@@ -185,15 +192,25 @@ guards:
 * A guard entry may carry its own `auth` (the same OpenAPI-shaped scheme).
   A verb's security is the schemes of the authenticating guards that run
   for it, else the Portal's `auth`. The OpenAPI export writes each verb's
-  security from that.
+  security from that as ONE security requirement object: several
+  authenticating guards on one verb are an AND (every guard must admit),
+  never alternatives. The import reads it back the same way.
+* `PORTAL_AUTH_UNMET` reads the called verb's security the same way: its
+  guards' schemes, else the Portal's `auth`; for a cross-project call, the
+  producer's `verbSecurity` for the verb, else its entry's `auth`.
 * `tokenAudience` (new field on a scheme): the audience an OIDC or bearer
   token must carry. (`audience` already means the exposure ceiling on a
   surface entry.)
 * Per-verb scopes: a Portal verb declares `scopes: [name, ...]` on its
   contract method; each must be a scope one of the verb's schemes lists
-  (`SCOPE_UNDECLARED`, error). The OpenAPI export writes them as the
-  operation's security requirement, for every scheme kind (3.1 allows role
-  lists), not only OAuth2.
+  (`SCOPE_UNDECLARED`, error). The OpenAPI export lists each scope under
+  every scheme of the verb whose `scopes` declares it, for every scheme
+  kind (3.1 allows role lists), not only OAuth2.
+* A dispatch table entry on a generic dispatch Portal may declare `scopes`
+  too: the capability's scopes, judged by `SCOPE_UNDECLARED` as a verb's,
+  carried on the surface beside its `verbSecurity`, and documented by the
+  OpenAPI export under `x-wairon-capabilities` (an import does not rebuild
+  a dispatch table, so a capability's scopes do not round-trip).
 
 ### Failure mapping
 
@@ -220,19 +237,30 @@ errors:
   default failure, which the OpenAPI export already documents.
 * The OpenAPI export writes each verb's mapped failures as its responses,
   and carries the whole map as `x-wairon-errors`, so an import reads it
-  back.
+  back. Every guard's failure type is always written as a document
+  component, mapped or not, so `x-wairon-guards` never names a missing key
+  and the round trip keeps the type.
+* Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
+  `errors` as written; the report names each entry whose code only the
+  moved verb's failure type held, which becomes `ERROR_CODE_UNKNOWN`
+  there.
 * `findings` stays what it is: the codes a validator-style method reports,
   with a severity. A service's failures are its failure type's values.
 
 ### Code
 
-The Portal's router must register or call each guard. The check claims
-`{guard, method}` on the Portal's router function and accepts a call, the
-method taken as a value (`app.use(guard.admit)`, `.layer(from_fn(...))`),
-the guard L4's `symbol`, or a reference to the class that realizes the
-guard (`UseMiddleware<ApiKeyCheck>()`). Unresolved, it is
-`GUARD_UNREALIZED` (warning at exact grade); where registration happens
-outside the router file, an unjudged notice.
+The Portal's router file must register or call each guard. The code model
+records no per-function value takes or class references, so the check
+judges at file level from the facts that exist: a guard counts as
+registered when the router file's `anchoredNames` (string literals and
+property-access names; every identifier below exact grade), its
+`declaredNames` (declarations and import bindings) or the names its call
+sites call include the guard method's name or the name of the class or
+function realizing the guard (the guard L4's `symbol`):
+`app.use(guard.admit)`, `.layer(from_fn(admit))`,
+`UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it is
+`GUARD_UNREALIZED` (warning at exact grade, notice below); where another
+analyzed file registers it instead, an unjudged notice.
 
 ## 3. Wire formats
 
@@ -318,6 +346,11 @@ gets the same verdict wherever it is built.
 * A `deadline` or `timeout` parameter on a method that declares a
   `deadline` restates it: `DEADLINE_RESTATED` (warning). Elsewhere such a
   parameter may be real data (a delivery deadline) and is not reported.
+* A parameter is judged where it is stated: contract methods by the
+  `runtime-mechanics` rule, signature types (kind `signature`) by a rule of
+  their own, `signature-mechanics`, registered next to it and reporting the
+  same `RUNTIME_MECHANIC_IN_CONTRACT`. A method taking its signature with
+  `signatureFrom` is judged at its source.
 
 Exceptions in narratives (feedback B6) are already answered: `throw` and
 `try` are wairon step types, and `LANGUAGE_FOREIGN_FLOW` judges them per
@@ -344,10 +377,15 @@ and how logic depends on it.
 
 `PLATFORM_CALL_IN_LOGIC` (warning), a new code conformance rule, reads the
 call facts of a logic component's code and flags a direct read of the
-clock or randomness (`Date.now()`, `Math.random()`, `crypto.randomUUID()`,
-`performance.now()`, and their equivalents where the language reader
-records them). A name an import binds is not the platform's (an imported
-`Date` value-object), and only reads count (`Date.now`, never `Date.parse`).
+clock or randomness (`Date.now()`, `new Date()`, `Math.random()`,
+`crypto.randomUUID()`, `performance.now()`, and their equivalents where the
+language reader records them). A name an import binds is not the
+platform's (an imported `Date` value-object), and only reads count
+(`Date.now` and `new Date()`, never `Date.parse` or `new Date(value)`). A
+no-argument `new Date()` is a construction, which no call fact records: the
+TypeScript reader records it as a new code fact,
+`SourceFileFacts.clockConstructions` (the line of each one per function,
+where `Date` is bound by no import).
 
 * Pure and read Orchestrators are judged always: pure logic takes the value
   as a parameter, read logic depends on the port.
@@ -358,23 +396,39 @@ records them). A name an import binds is not the platform's (an imported
   component is not caught (a known limit). The settings guidance (the
   composition root reads each value and hands it to the component) is
   guidance only.
+* Other known limits, constructs no reader records: C# property reads
+  (`DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.UtcNow`); every C#
+  read until a C# reader records call sites (the table's C# entries wait
+  for one); a construction in any language but TypeScript and JavaScript;
+  and a `Date` reached through another name (`const D = Date; new D()`).
+* wairon's own tree: the rule flags wairon's own read and pure logic
+  (`src/server/auth.ts` reads `Date.now()` six times in `sdd_host`'s
+  authentication, and about seven logic files construct `new Date()`). The
+  implementation of the rule measures those findings and carries each in
+  the debt register (`sdd_carry_findings`, kind `owed`, reason: wairon
+  adopts a clock port later), so the rule lands without failing the gate
+  and without a port designed in the same change.
 
 ## Implementation notes
 
 * Fields and their homes: `settings`, `guards`, `errors` on the component
   (design); `scopes`, `deadline` on the contract method (design); `settings`
-  on a step and on a method (design); `wire` on a type and an enum value
-  (design); `settingBindings` on the L4 (code linkage).
-* The public surface carries them: `wire` and the deadline policy join the
-  type and method shape digests (a change breaks a pinned consumer); the
-  failure statuses, scopes and token audience are carried facts.
+  on a step and on a method (design); `scopes` on a dispatch table entry
+  (design); `wire` on a type and an enum value (design); `settingBindings`
+  on the L4 (code linkage); `clockConstructions` on the code model.
+* The public surface carries them: a method entry carries `deadline` and
+  `scopes`, a dispatch entry its `scopes`; `wire` and the deadline policy
+  join the type and method shape digests (a change breaks a pinned
+  consumer); the failure statuses, scopes and token audience are carried
+  facts.
 * MCP: `sdd_add_component`, `sdd_define_interface`, `sdd_add_type` and
   `sdd_write_narrative` take the new fields; the step input schema gains
   `settings`; every new field joins the schema-coverage test. `errors` are
   identified by `code` and `guards` by `component` and `method` in a delta;
   a new guard is appended, and a second delta reorders.
 * Renames follow: a renamed component or method rewrites `guards`; a
-  renamed Portal verb rewrites `guards[].verbs`.
+  renamed Portal verb rewrites `guards[].verbs`; a renamed type rewrites
+  `settings[].type`.
 * Every new code gets rule-matrix fixtures.
 
 ## Phase 2 (after v7 stable)

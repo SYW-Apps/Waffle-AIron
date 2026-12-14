@@ -77,12 +77,14 @@ methods:
           no failure type); its `verbSecurity`, per verb (or dispatch capability) of the entry, the
           auth of each guard carrying auth that runs for it (states no verbs, or lists it), in
           pipeline order, leaving out a verb no authenticating guard covers (the entry's auth
-          secures it); its `errors`, the Portal's failure mapping as declared; and on each method
-          entry the contract method's `scopes`. These pipeline facts — which guard runs, for which
-          verbs, with which failure type reference and values — are carried facts, compared by
-          carriedFactChanges and entering neither memberDigest nor contentDigest's contract entries;
-          the SHAPE of a guard's failure type is a closure type (step 10), which contentDigest does
-          hash. An abstract or non-Portal target carries none
+          secures it); its `errors`, the Portal's failure mapping as declared; on each method entry
+          the contract method's `scopes`; and on each dispatch entry its `scopes`
+          (dispatch_binding.scopes), the capability's scopes, carried with the dispatch table of
+          step 7. These pipeline facts — which guard runs, for which verbs, with which failure type
+          reference and values, and the scopes of each verb and capability — are carried facts,
+          compared by carriedFactChanges and entering neither memberDigest nor contentDigest's
+          contract entries; the SHAPE of a guard's failure type is a closure type (step 10), which
+          contentDigest does hash. An abstract or non-Portal target carries none
         type: local
       - stepNumber: 10
         description: >-
@@ -134,4 +136,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T23:04:40.861Z'
+updatedAt: '2026-12-14T23:32:46.210Z'

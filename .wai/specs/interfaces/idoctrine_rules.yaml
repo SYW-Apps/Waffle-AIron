@@ -82,12 +82,17 @@ methods:
   - name: portalCallAuth
     description: >-
       Rule portal-call-auth. Hardens authenticated cross-service calls. An OUTBOUND narrative `call`
-      into ANOTHER component's Portal whose auth is not `none` must (a) be made by an Adapter — the
-      client block a call to another service goes through, so its transport and the credential it
-      presents are kept in one place — and (b) declare the credential source it presents via the
-      step's `auth.from`. Absence of a source warns PORTAL_AUTH_UNMET; a non-Adapter presenter warns
-      AUTH_PRESENTER_NOT_ADAPTER. The actual secret is never stored in the spec. Dispatch steps (a
-      portal's OWN inbound routing) and self-calls are not cross-service calls and are excluded.
+      into ANOTHER component's Portal verb that is secured — its security being the schemes of the
+      authenticating guards (guards carrying auth) that run for the verb, else the Portal's own
+      auth, as the OpenAPI export reads it; for a cross-project call (alias::portal.verb), the
+      producer's verbSecurity for the verb, else its entry's auth — by any scheme other than `none`
+      must (a) be made by an Adapter — the client block a call to another service goes through, so
+      its transport and the credential it presents are kept in one place — and (b) declare the
+      credential source it presents via the step's `auth.from`. Absence of a source warns
+      PORTAL_AUTH_UNMET; a non-Adapter presenter warns AUTH_PRESENTER_NOT_ADAPTER. The actual secret
+      is never stored in the spec. A verb no guard secures on a Portal whose auth is none needs no
+      source. Dispatch steps (a portal's OWN inbound routing) and self-calls are not cross-service
+      calls and are excluded.
     signature: 'portalCallAuth(ctx: RuleContext): void'
     returns: void
     params:
@@ -98,8 +103,9 @@ methods:
       - code: PORTAL_AUTH_UNMET
         severity: warning
         summary: >-
-          A narrative call into another component's authed Portal does not declare where its
-          credential loads from
+          A narrative call into another component's secured Portal verb (a guard's scheme, the
+          Portal's auth, or the producer's verb security) does not declare where its credential
+          loads from
       - code: AUTH_PRESENTER_NOT_ADAPTER
         severity: warning
         summary: >-
@@ -733,9 +739,12 @@ methods:
       each must be offered by a scheme that runs for that verb: the schemes of the authenticating
       guards (guards carrying auth) of the Portal's pipeline that run for the verb, else, when none
       does, the Portal's own auth — for every scheme kind, not only oauth2 (OpenAPI 3.1 allows role
-      lists). A scope on a method of a non-Portal contract has no scheme at all and is reported the
-      same way. An abstract Portal binds no auth, so its verbs' scopes are judged on each
-      implementer Portal, never on the abstraction.
+      lists). A dispatch table entry on a generic dispatch Portal may declare scopes too
+      (dispatch_binding.scopes): they are the capability's scopes, judged exactly as a verb's
+      against the schemes that run for the capability (a guard's verbs may list capabilities). A
+      scope on a method of a non-Portal contract has no scheme at all and is reported the same way.
+      An abstract Portal binds no auth, so its verbs' scopes are judged on each implementer Portal,
+      never on the abstraction.
     signature: 'verbScopes(ctx: RuleContext): void'
     returns: void
     params:
@@ -746,8 +755,9 @@ methods:
       - code: SCOPE_UNDECLARED
         severity: error
         summary: >-
-          A verb's scope that no scheme running for the verb (an authenticating guard's auth, else
-          the Portal's auth) lists, or a scope on a method of a non-Portal contract
+          A verb's or dispatch capability's scope that no scheme running for it (an authenticating
+          guard's auth, else the Portal's auth) lists, or a scope on a method of a non-Portal
+          contract
   - name: failureMapping
     description: >-
       Rule failure-mapping. A Portal's errors map failure values to transport statuses. A failure
@@ -811,4 +821,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-14T22:59:07.537Z'
+updatedAt: '2026-12-14T23:31:03.998Z'

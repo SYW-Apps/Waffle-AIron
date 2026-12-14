@@ -1288,20 +1288,56 @@ methods:
       - stepNumber: 9
         description: Continue with the next parameter
         type: local
-      - stepNumber: 10
-        label: signatureTypes
-        description: >-
-          Judge the signature types (kind signature) in scope the same way, where their params are
-          stated: a contract method taking its signature from one (signatureFrom: <signature type>)
-          is judged at the type, so each param is reported once, there. For each param of each such
-          type (ctx.types) that MECHANIC_NAMES holds by nameKey and whose type does not read as a
-          runtime mechanic of the not-neutral list, ctx.addIssue('warning',
-          'RUNTIME_MECHANIC_IN_CONTRACT') located on the signature type at the parameter, naming the
-          parameter and the fix as in step 6, and that every method taking its signature from this
-          type inherits it
-        type: local
     symbol: check
     exportedVia: runtimeMechanicsRule
+  - name: signatureMechanics
+    sourcePath: src/core/rules/heuristic/signature-mechanics.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          MECHANIC_NAMES = the parameter names that mean a runtime mechanic and nothing else, by
+          nameKey, shared with runtime-mechanics: ct, cancellationToken, serviceProvider, cancel
+        type: local
+      - stepNumber: 2
+        label: typeLoop
+        description: >-
+          For each signature type in scope: a contract method taking its signature from one is
+          judged here, at the type, so each parameter is reported once, where it is stated
+        type: loop
+        loopKind: forEach
+        over: the types of ctx.types whose kind is signature
+        endStep: 6
+      - stepNumber: 3
+        label: paramLoop
+        description: For each of the signature type's params
+        type: loop
+        loopKind: forEach
+        over: type.params
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Is the parameter named as a runtime mechanic, with a type the not-neutral list does not
+          already report?
+        type: branch
+        condition: >-
+          MECHANIC_NAMES holds nameKey(param.name) and param.type does not read as a runtime
+          mechanic of the type vocabulary's not-neutral list (TYPE_NOT_NEUTRAL reports that
+          position)
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          ctx.addIssue('warning', 'RUNTIME_MECHANIC_IN_CONTRACT') located on the signature type at
+          the parameter, naming the parameter and the fix as runtime-mechanics does (a cancellation
+          or deadline name asks for a deadline on the methods that take the signature and for the
+          parameter's removal; serviceProvider asks for the services it reaches to be dependsOn
+          collaborators), and that every method taking its signature from this type inherits it
+        type: local
+      - stepNumber: 6
+        label: nextParam
+        description: Continue with the next parameter or signature type
+        type: local
+    symbol: check
+    exportedVia: signatureMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-14T23:06:49.586Z'
+updatedAt: '2026-12-14T23:22:19.667Z'

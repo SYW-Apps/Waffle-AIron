@@ -1840,7 +1840,12 @@ methods:
           Orchestrator for the pipeline to hold (GUARD_NOT_A_GUARD otherwise); and, when the source
           is a Portal, each moved verb is taken out of its own guards' verbs, the report naming each
           guard of the target Portal that now runs for the moved verb (one listing no verbs) so a
-          pipeline the verb leaves or joins is read, never assumed
+          pipeline the verb leaves or joins is read, never assumed. When the source is a Portal,
+          read its failure mapping (errors) against what it keeps: each entry whose code is a value
+          only a moved verb's failure type held — no verb the source keeps and no guard that still
+          runs for one of them declares a failure type holding it — is left in place and named in
+          the report's strandedErrors with the moved verb, because validate reports it
+          ERROR_CODE_UNKNOWN on the source Portal once the verb has gone
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
@@ -2884,23 +2889,24 @@ methods:
           bound tree with a type-expression walk over the raw spec files (the shared reference-field
           table reads a position whole and never covered contract or type-method returns or typeDef,
           so it is left to the boundary moves): in every type position — contract method params and
-          returns, type fields, type-method params and returns, signature-type params and returns —
-          the named members of the expression for which type_ref_resolution.resolve(member, the
-          spec's own subsystem, every type spec of steps 9 and 10 — the second half of a duplicate
-          id included) resolves to this type are respelled in the style they were written, and a
-          params-derived signature text is re-derived. A bare name settles in the referring
-          subsystem first, so a same-named type of another subsystem keeps its spelling. The
-          shadowed sites among them (only reachable with allowShadowed) are respelled the same way
-          and recorded for the report. A contract method's stored signature is re-derived from its
-          params; a prose signature without params has only its result respelled. A signatureFrom, a
-          table type's linkedEntity, a field's references and an L1 or L0 export entry's typeDef
-          naming the type follow too — an export entry that states no `as` first getting `as: <its
-          public name>`, recorded as kept, unless that public name is type vocabulary ignoring case
-          (isTypeVocabulary): no bare reference ever reached such a name, and keeping it would keep
-          the TYPE_NAME_SHADOWED_BY_VOCABULARY the rename exists to fix, so the entry publishes the
-          new id and the old name is recorded as dropped (its qualified consumers are among the
-          breaks). Rename traces are never rewritten. Then rekey every lint allow naming the type
-          (identity_rename.rekeyAnchor). Record the specs either changed
+          returns, type fields, type-method params and returns, signature-type params and returns,
+          and a component's setting types (settings[].type, resolved from the component's own
+          subsystem) — the named members of the expression for which
+          type_ref_resolution.resolve(member, the spec's own subsystem, every type spec of steps 9
+          and 10 — the second half of a duplicate id included) resolves to this type are respelled
+          in the style they were written, and a params-derived signature text is re-derived. A bare
+          name settles in the referring subsystem first, so a same-named type of another subsystem
+          keeps its spelling. The shadowed sites among them (only reachable with allowShadowed) are
+          respelled the same way and recorded for the report. A contract method's stored signature
+          is re-derived from its params; a prose signature without params has only its result
+          respelled. A signatureFrom, a table type's linkedEntity, a field's references and an L1 or
+          L0 export entry's typeDef naming the type follow too — an export entry that states no `as`
+          first getting `as: <its public name>`, recorded as kept, unless that public name is type
+          vocabulary ignoring case (isTypeVocabulary): no bare reference ever reached such a name,
+          and keeping it would keep the TYPE_NAME_SHADOWED_BY_VOCABULARY the rename exists to fix,
+          so the entry publishes the new id and the old name is recorded as dropped (its qualified
+          consumers are among the breaks). Rename traces are never rewritten. Then rekey every lint
+          allow naming the type (identity_rename.rekeyAnchor). Record the specs either changed
         type: local
       - stepNumber: 21
         description: Drop the cached spec index, so the save below reads the rewritten tree
@@ -4730,4 +4736,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T22:49:45.558Z'
+updatedAt: '2026-12-14T23:33:01.242Z'

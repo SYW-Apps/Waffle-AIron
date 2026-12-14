@@ -165,17 +165,19 @@ methods:
   - name: unusedTypes
     description: >-
       Rule unused-types. Flags types no field of any type, no interface method signature, no
-      contract method's signatureFrom, no other type's method signature and no export table
-      references. References are matched through the type-reference grammar (generic arguments,
-      collections, qualified ids), and the declaring type's own generic parameters are left out: a
-      type parameter is not a reference to a type. A position that does not parse under the grammar
-      (a trailing note, a tuple, a form it leaves out) still references every type identifier
-      written in it, read leniently token by token: an absence finding never rests on a position
-      nobody could read, so the type it names is never reported unused because the text around it is
-      malformed (TYPE_EXPRESSION_INVALID reports the text itself). A signature type is used when a
-      method names it as its signatureFrom or a param is typed by it. A type exported by an L1 or L0
-      export entry (typeDef) is used by definition: its consumers are outside this tree. A type
-      named only by its OWN methods stays unused, the way a function that only calls itself is.
+      contract method's signatureFrom, no other type's method signature, no component's setting
+      (setting_declaration.type) and no export table references. References are matched through the
+      type-reference grammar (generic arguments, collections, qualified ids), and the declaring
+      type's own generic parameters are left out: a type parameter is not a reference to a type. A
+      position that does not parse under the grammar (a trailing note, a tuple, a form it leaves
+      out) still references every type identifier written in it, read leniently token by token: an
+      absence finding never rests on a position nobody could read, so the type it names is never
+      reported unused because the text around it is malformed (TYPE_EXPRESSION_INVALID reports the
+      text itself). A signature type is used when a method names it as its signatureFrom or a param
+      is typed by it. A named scalar a setting is typed by is used, as a field's type is. A type
+      exported by an L1 or L0 export entry (typeDef) is used by definition: its consumers are
+      outside this tree. A type named only by its OWN methods stays unused, the way a function that
+      only calls itself is.
     signature: 'unusedTypes(ctx: RuleContext): void'
     returns: void
     params:
@@ -185,7 +187,7 @@ methods:
     findings:
       - code: UNUSED_TYPE
         severity: warning
-        summary: Type never referenced by fields, signatures, type methods or an export table
+        summary: Type never referenced by fields, signatures, settings, type methods or an export table
   - name: durabilityRoundTrip
     description: >-
       Rule durability-round-trip. A durable Store (persisted RAM projection) must carry
@@ -459,4 +461,4 @@ methods:
           verb in the Portal's pipeline
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-12-14T22:17:45.868Z'
+updatedAt: '2026-12-14T23:27:54.060Z'

@@ -109,14 +109,17 @@ methods:
     returns: list<SpecReference>
     description: >-
       Every reference a spec OUTSIDE the targets holds to one of them, each with its position: a
-      component's subsystem, owns, dependsOn and dispatch, and a Portal's guards
+      component's subsystem, owns, dependsOn and dispatch, a Portal's guards
       (`guards[<i>].component` naming a target guard component, and `guards[<i>].method` naming a
-      method of a target contract the guard runs); a contract's component, its local implements
+      method of a target contract the guard runs), and a setting's type (`settings[<i>].type` naming
+      a target type, a type position like any other); a contract's component, its local implements
       entries (an abstraction it realizes, a single string or a list entry) and the head of a
       signature source; an implementation's contract, a call, register or dispatch step's target and
       a declared call; a subsystem's published interfaces, lifecycle entrypoints and trusted links;
-      the L0's export table; and every type position that names a target type by its name or id. A
-      reference from one target to another is not listed: it leaves with both.
+      the L0's export table; and every type position that names a target type by its name or id,
+      setting types included. A reference from one target to another is not listed: it leaves with
+      both. What deleteSpec refuses a delete over and find-references lists as a type-position
+      reference.
     sourcePath: src/models/specs.ts
     symbol: specIndexReferencesTo
   - name: methodReferencesTo
@@ -142,4 +145,4 @@ methods:
     symbol: specIndexMethodReferences
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-25T21:05:18.930Z'
-updatedAt: '2026-12-14T22:48:57.526Z'
+updatedAt: '2026-12-14T23:28:10.936Z'

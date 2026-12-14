@@ -1206,7 +1206,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations
-        endStep: 8
+        endStep: 9
       - stepNumber: 2
         description: >-
           ownComponent = the component of ctx.interfaceMap.get(impl.contract); presenter =
@@ -1219,29 +1219,41 @@ methods:
         type: loop
         loopKind: forEach
         over: each narrative step of each method of impl
-        endStep: 8
+        endStep: 9
       - stepNumber: 4
         description: >-
-          Is the step an outbound call into another component's authenticated Portal? Dispatch steps
-          (a portal's own inbound routing), self-calls, unresolved or non-Portal targets, and
-          Portals without auth or with scheme none are skipped
+          security = the schemes that secure the called verb, read as the OpenAPI export reads a
+          verb's security: for a call step whose target resolves in this tree to a Portal, the auth
+          of each guard of that Portal's guards that carries auth and runs for step.targetMethod
+          (states no verbs, or lists it), else, when none does, the Portal's own auth; for a
+          cross-project target (alias::portal), the producer's surface contract entry the reference
+          resolves to (a member read live, an external through its pinned snapshot, as
+          cross-tree-references resolves it): its verbSecurity for step.targetMethod, else, when the
+          map holds no entry for the verb, the entry's auth; none for a dispatch step, a self-call,
+          or a target that resolves to no Portal
+        type: local
+      - stepNumber: 5
+        description: >-
+          Is the step an outbound call into another component's authenticated Portal verb? Dispatch
+          steps (a portal's own inbound routing), self-calls, unresolved or non-Portal targets, and
+          verbs whose every scheme is none are skipped
         type: branch
         condition: >-
-          step.type is call, step.targetComponent is set and is not ownComponent, ctx.componentMap
-          resolves it to a Portal, and that Portal's auth is set with a scheme other than none
+          step.type is call, step.targetComponent is set and is not ownComponent, and security holds
+          a scheme other than none
         onFalseStep: 3
-      - stepNumber: 5
+      - stepNumber: 6
         description: Is the credential presenter something other than an Adapter?
         type: branch
         condition: presenter is resolved and presenter.componentType is not Adapter
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Report AUTH_PRESENTER_NOT_ADAPTER (warning, on impl.id; draft context draft) naming the
           step number, the method, the presenter with its componentType and the target Portal: an
           authenticated cross-service call is external I/O, so route it through a client Adapter
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: source
         description: >-
           Does the step leave out where its credential loads from? What a source it does name
@@ -1249,13 +1261,14 @@ methods:
         type: branch
         condition: step.auth.from is not set
         onFalseStep: 3
-      - stepNumber: 8
+      - stepNumber: 9
         label: unmet
         description: >-
           Report PORTAL_AUTH_UNMET (warning, on impl.id; draft context draft) naming the step
-          number, the method, the target Portal and its auth scheme: add the step's auth.from (a
-          secret-store component, env var, config key or vault ref), or drop the Portal's auth if it
-          needs none
+          number, the method, the target Portal and verb, and the schemes that secure the verb (a
+          guard's or the Portal's own, or the producer's for a cross-project call): add the step's
+          auth.from (a secret-store component, env var, config key or vault ref), or drop the auth
+          if the verb needs none
         type: local
     symbol: check
     exportedVia: portalCallAuthRule
@@ -2029,55 +2042,63 @@ methods:
     sourcePath: src/core/rules/doctrine/verb-scopes.ts
     narrative:
       - stepNumber: 1
+        description: >-
+          units = every unit that declares a non-empty scopes list, each as {comp, name, scopes,
+          at}: each method m of each interface of ctx.interfaces, with comp = the component the
+          interface belongs to in ctx.componentMap, name = m.name, at = the interface at m.name; and
+          each entry d of each generic dispatch Portal comp's dispatch table, name = d.capability,
+          scopes = d.scopes, at = the component at dispatch[d.capability] — a capability's scopes
+          are judged as a verb's
+        type: local
+      - stepNumber: 2
         label: methods
-        description: Judge every contract method that declares scopes
+        description: Judge every unit that declares scopes
         type: loop
         loopKind: forEach
-        over: >-
-          each method m, declaring a non-empty scopes list, of each interface of ctx.interfaces,
-          with comp = the component the interface belongs to in ctx.componentMap
-        endStep: 9
-      - stepNumber: 2
+        over: units
+        endStep: 10
+      - stepNumber: 3
         description: 'An abstract Portal binds no auth: its verbs'' scopes are judged on each implementer Portal'
         type: branch
-        condition: comp is an abstract Portal
-        onFalseStep: 4
-      - stepNumber: 3
+        condition: u.comp is an abstract Portal
+        onFalseStep: 5
+      - stepNumber: 4
         description: Continue with the next method
         type: jump
-        toStep: 1
-      - stepNumber: 4
+        toStep: 2
+      - stepNumber: 5
         label: schemes
         description: >-
-          schemes = the auth of each guard of comp.guards that carries auth and runs for m.name
-          (states no verbs, or lists m.name); when none does, comp.auth alone (no scheme when comp
-          is no Portal, or declares no auth, or its auth is none). offered = the names of every
-          scope those schemes list, whatever their kind
+          schemes = the auth of each guard of u.comp.guards that carries auth and runs for u.name
+          (states no verbs, or lists u.name: a verb, or a capability on a generic dispatch Portal);
+          when none does, u.comp.auth alone (no scheme when u.comp is no Portal, or declares no
+          auth, or its auth is none). offered = the names of every scope those schemes list,
+          whatever their kind
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         label: scopes
         description: Check each scope the verb requires
         type: loop
         loopKind: forEach
-        over: each scope s of m.scopes
-        endStep: 7
-      - stepNumber: 6
+        over: each scope s of u.scopes
+        endStep: 8
+      - stepNumber: 7
         description: Is s offered by a scheme that runs for the verb?
         type: branch
         condition: offered does not hold s
-        onFalseStep: 5
-      - stepNumber: 7
-        description: >-
-          Report SCOPE_UNDECLARED (error; draft context ctx.isComponentDraft(comp.id)) on the
-          interface, at m.name, naming s and the schemes that run for the verb (or that the
-          component is no Portal and no scheme runs at all)
-        type: local
+        onFalseStep: 6
       - stepNumber: 8
-        description: All scopes of this method read
+        description: >-
+          Report SCOPE_UNDECLARED (error; draft context ctx.isComponentDraft(u.comp.id)) at u.at,
+          naming s, the verb or capability, and the schemes that run for it (or that the component
+          is no Portal and no scheme runs at all)
         type: local
       - stepNumber: 9
+        description: All scopes of this unit read
+        type: local
+      - stepNumber: 10
         label: next
-        description: Continue with the next method
+        description: Continue with the next unit
         type: local
     symbol: check
     exportedVia: verbScopesRule
@@ -2192,4 +2213,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-14T22:58:58.154Z'
+updatedAt: '2026-12-14T23:30:58.882Z'

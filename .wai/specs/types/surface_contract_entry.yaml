@@ -36,13 +36,15 @@ fields:
     type: list<any>
     description: >-
       Full contract methods: name, description, signature, params, returns, guarantees, effect,
-      endpoint.
+      endpoint, deadline (its policy and limit: part of the method's shape, so a change breaks a
+      pinned consumer) and scopes (what a caller's credential must grant: a carried fact).
     optional: false
   - name: dispatch
     type: list<DispatchBinding>
     description: >-
       The backing portal's capability dispatch table, when it is a generic-dispatch portal — carries
-      the per-capability typing.
+      the per-capability typing and each capability's scopes (dispatch_binding.scopes), read by a
+      consumer and the codec as that capability's scopes.
     optional: true
   - name: details
     type: string
@@ -128,8 +130,10 @@ fields:
     description: >-
       Per verb (or dispatch capability), the schemes of the backing Portal's authenticating guards
       (guards carrying auth) that run for it, in pipeline order; a verb absent from the map is
-      secured by the entry's auth. Derived from `guards` at projection, kept so a consumer reads
-      each operation's security without walking the pipeline. A carried fact, never digested
+      secured by the entry's auth. The scopes each requires are its method's scopes for a verb and
+      its dispatch entry's scopes (dispatch_binding.scopes) for a capability, read beside these
+      schemes as one security requirement. Derived from `guards` at projection, kept so a consumer
+      reads each operation's security without walking the pipeline. A carried fact, never digested
     optional: true
   - name: errors
     type: list<ErrorMapping>
@@ -157,4 +161,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-12-14T22:44:29.948Z'
+updatedAt: '2026-12-14T23:29:25.992Z'
