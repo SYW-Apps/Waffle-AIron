@@ -128,7 +128,7 @@ methods:
       a large tree's answer fits an agent's tool result. valid, totals (errors, warnings, notices),
       byCode (every code with its severity and count), hint and projects always describe the whole
       run; errors, warnings and notices (three separate lists, in the structured content and the
-      text block alike) hold the page: by default the first 50 findings in the order errors,
+      text block alike) hold the page: by default the first 25 findings in the order errors,
       warnings, notices, each in the run's order. codes, severity and spec narrow the findings the
       page is taken from; limit sets the page size (1 to 500); cursor continues from the page before
       (page.nextCursor), and is refused when the filters differ or the matching findings changed
@@ -182,7 +182,7 @@ methods:
         optional: true
       - name: limit
         type: int
-        description: Findings per page, 1 to 500; 50 when omitted
+        description: Findings per page, 1 to 500; 25 when omitted
         optional: true
       - name: cursor
         type: string
@@ -1805,4 +1805,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T18:38:41.211Z'
+updatedAt: '2026-12-14T18:47:58.068Z'

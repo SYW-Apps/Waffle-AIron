@@ -205,10 +205,11 @@ methods:
   - name: adoptStagedProjectId
     description: >-
       Give the staged top root the project id an import was asked for: when its .wai/project.yaml
-      names another id, write projectId in its place (the old id is not added to previousIds, and
-      every other setting is kept as written) and remove that root's approval record
-      (.wai/lock.json), which approved the design under the other id. Answers the id it replaced, or
-      nothing when the ids matched or the staged root has no configuration.
+      names another id or none, write projectId as its id (an old id is not added to previousIds,
+      and every other setting is kept as written) and remove that root's approval record
+      (.wai/lock.json), which approved the design under another identity. Answers the id it replaced
+      (empty when the configuration named none), or nothing when the ids matched. Refuses a staged
+      top root with no configuration: an archive without one is no project tree to give an id.
     signature: 'adoptStagedProjectId(stagingDir: string, projectId: string): string?'
     returns: string?
     params:
@@ -221,4 +222,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-14T18:33:59.447Z'
+updatedAt: '2026-12-14T18:47:24.042Z'

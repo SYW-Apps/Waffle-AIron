@@ -39,13 +39,13 @@ fields:
     type: string
     description: >-
       The project id the imported top root must carry: when the staged root's configuration names
-      another id, that id is replaced by this one (the old id is not kept in previousIds) and the
-      root's approval record is left out, since it approved the design under the other id. Set by
-      every hosted import to the hosted record's id; absent, the archive's id is kept. A staged root
-      without a configuration is left as it is.
+      another id or none, projectId is written as its id (an old id is not kept in previousIds) and
+      the root's approval record is left out, since it approved the design under another identity.
+      Set by every hosted import to the hosted record's id; absent, the archive's id is kept. With
+      it set, an archive whose top root has no configuration is refused.
     optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:41.472Z'
-updatedAt: '2026-12-14T18:33:45.303Z'
+updatedAt: '2026-12-14T18:47:33.156Z'

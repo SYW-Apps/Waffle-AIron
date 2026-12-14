@@ -11,9 +11,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_host_export_tree to the hosted data plane, presenting the bearer
-          credential and the bound project selector; decode the base64 archive out of the tool
-          result.
+          POST a tools/call for sdd_host_export_tree with delivery: inline (the CLI is no agent: the
+          body cap, not a tool-result limit, bounds it) to the hosted data plane, presenting the
+          bearer credential and the bound project selector; decode the base64 archive out of the
+          tool result.
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -130,4 +131,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-14T18:39:15.458Z'
+updatedAt: '2026-12-14T18:47:06.972Z'

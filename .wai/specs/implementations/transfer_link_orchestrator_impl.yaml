@@ -2,8 +2,9 @@ id: transfer_link_orchestrator_impl
 name: Transfer Link Orchestrator Implementation
 description: >-
   The transfer-link workflows. A token is 32 random bytes in base64url; the store keeps its SHA-256
-  digest. A link lives 15 minutes. The inline limit is 256 KiB of base64, which fits an agent's tool
-  result.
+  digest. A link lives 15 minutes. The inline limit is 32 KiB of base64: an agent's tool result was
+  measured refusing answers of 68 kB and 80 kB, so the default stays well below them, with room for
+  the answer's other fields.
 contract: itransfer_link_orchestrator
 sourcePath: src/server/transfer-links.ts
 methods:
@@ -19,9 +20,9 @@ methods:
       - stepNumber: 2
         description: >-
           Inline? The caller asked for inline, or asked for nothing and the base64 archive is at
-          most 256 KiB
+          most 32 KiB
         type: branch
-        condition: delivery is inline, or delivery is unset and the base64 archive is at most 256 KiB
+        condition: delivery is inline, or delivery is unset and the base64 archive is at most 32 KiB
         onFalseStep: 4
       - stepNumber: 3
         description: >-
@@ -205,9 +206,21 @@ methods:
         targetComponent: admin_orchestrator
         targetMethod: executeApprovedImport
       - stepNumber: 10
+        description: >-
+          Append the audit event project.tree_imported (info level) naming the project, the recorded
+          subject as actor, the link as the door, the file count and any renamedFrom — best effort:
+          this route bypasses the data plane's per-call audit, so it records its own; a failed
+          append is logged and never turns the import into a failure
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+        catches:
+          - error: audit append failure
+            step: 11
+      - stepNumber: 11
         description: Answer the import result, or let its CommitFailure rise unchanged
         type: return
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T18:36:40.855Z'
+updatedAt: '2026-12-14T18:48:19.204Z'

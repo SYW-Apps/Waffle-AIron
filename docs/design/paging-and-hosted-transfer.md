@@ -36,7 +36,7 @@ New inputs:
 | `codes` | Only findings with one of these codes |
 | `severity` | Only findings of this severity (`error`, `warning`, `notice`) |
 | `spec` | Only findings about this spec id |
-| `limit` | Findings per page, 1 to 500; default 50 |
+| `limit` | Findings per page, 1 to 500; default 25 |
 | `cursor` | The `nextCursor` of the page before |
 | `all` | Every matching finding, unpaged; refused together with `limit` or `cursor` |
 
@@ -87,8 +87,11 @@ stored, only its SHA-256 digest.
 * `link`: the archive is built now and kept; the answer carries the archive's
   details (roots, file count, state id, file name) and a download link instead
   of the bytes.
-* unset: `inline` when the base64 archive is at most 256 KiB, `link` above it.
-  The answer says which it chose and why.
+* unset: `inline` when the base64 archive is at most 32 KiB, `link` above it.
+  The answer says which it chose and why. An agent's tool result was
+  measured refusing answers of 68 kB and 80 kB, so the limit stays well below.
+  `wairon remote pull` asks for `inline`: the CLI is bounded by the body cap,
+  not by a tool result.
 
 The kept archive is exactly the tree the answer describes: the link does not
 rebuild it later. `GET /transfer/<token>` answers the archive bytes and
@@ -102,7 +105,8 @@ the size limit, the expiry, and a curl line to run with the archive file.
 
 `PUT /transfer/<token>` with the archive as the raw body imports it and
 answers the import result, the same answer the tool gives for an inline
-import. `replaceExisting` is decided when the link is handed out.
+import. `replaceExisting` is decided when the link is handed out. The route bypasses the data plane's per-call audit, so a
+successful upload records its own `project.tree_imported` event.
 
 ### Authority
 
@@ -143,9 +147,11 @@ A hosted record's id is the project's identity on the instance. Every hosted
 import (the tool, the upload link, the web import, the admin API) sets the
 imported root's project id to the record's id when they differ:
 
-* the staged root's `.wai/project.yaml` gets the record's id; the old id is
-  not kept in `previousIds`, because nothing on the instance ever answered to
-  it;
+* the staged root's `.wai/project.yaml` gets the record's id, also when it
+  named none; the old id is not kept in `previousIds`, because nothing on the
+  instance ever answered to it;
+* an archive whose top root has no `.wai/project.yaml` is refused: it is no
+  project tree to give an id;
 * the staged root's approval record is left out, because it approved the
   design under the other id;
 * the result names `renamedFrom`.

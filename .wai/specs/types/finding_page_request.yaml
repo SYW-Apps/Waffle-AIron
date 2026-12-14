@@ -20,7 +20,9 @@ fields:
     optional: true
   - name: limit
     type: int
-    description: Findings per page, 1 to 500; 50 when left out
+    description: >-
+      Findings per page, 1 to 500; 25 when left out (a page of long findings then stays well below
+      the tool-result size an agent was measured to refuse)
     optional: true
   - name: cursor
     type: string
@@ -33,4 +35,4 @@ fields:
 methods: []
 sourcePath: src/mcp/validation-page.ts
 createdAt: '2026-12-14T18:38:25.653Z'
-updatedAt: '2026-12-14T18:40:27.777Z'
+updatedAt: '2026-12-14T18:47:34.504Z'

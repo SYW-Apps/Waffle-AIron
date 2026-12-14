@@ -350,37 +350,48 @@ methods:
   - name: adoptStagedProjectId
     narrative:
       - stepNumber: 1
-        description: Read the staged top root's .wai/project.yaml; absent, there is no id to replace
+        description: Read the staged top root's .wai/project.yaml
         type: call
         targetComponent: files_adapter
         targetMethod: readText
       - stepNumber: 2
-        description: Does the configuration exist and name an id other than projectId?
+        description: No configuration at the staged top root?
         type: branch
-        condition: the configuration was read and its id is not projectId
-        onFalseStep: 6
+        condition: the configuration file is absent
+        onFalseStep: 4
       - stepNumber: 3
+        description: >-
+          Refuse: the archive's top root carries no configuration, so it is no project tree to give
+          the record's id
+        type: throw
+        error: the archive's top root has no .wai/project.yaml
+      - stepNumber: 4
+        description: Does the configuration name an id other than projectId, or none?
+        type: branch
+        condition: the configuration's id is absent or is not projectId
+        onFalseStep: 8
+      - stepNumber: 5
         description: >-
           Write the configuration back with projectId as its id, every other setting as written and
           previousIds untouched
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
           Remove the top root's .wai/lock.json when present: it approved the design under the other
           id
         type: call
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
-      - stepNumber: 5
-        description: Return the id that was replaced
+      - stepNumber: 7
+        description: Return the id that was replaced (empty when the configuration named none)
         type: return
         outcome: the old id
-      - stepNumber: 6
+      - stepNumber: 8
         description: Nothing replaced
         type: return
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T18:34:02.456Z'
+updatedAt: '2026-12-14T18:47:26.246Z'

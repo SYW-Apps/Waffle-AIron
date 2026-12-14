@@ -6,7 +6,7 @@ description: >-
   the server, or an upload link whose PUT imports the archive it carries. The token (256 random
   bits) is answered once and stored only as its SHA-256 digest. A link is issued only to a
   credential with a user behind it, and redeeming it evaluates that user's permissions again, live.
-  Also decides how an export is delivered: inline as base64 up to 256 KiB, as a link above it, or as
+  Also decides how an export is delivered: inline as base64 up to 32 KiB, as a link above it, or as
   the caller asks.
 subsystem: sdd_host
 componentType: Orchestrator
@@ -16,6 +16,7 @@ dependsOn:
   - authorization
   - admin_orchestrator
   - transfer_link_store
+  - audit_repository
 status: complete
 createdAt: '2026-12-14T18:36:08.567Z'
-updatedAt: '2026-12-14T18:36:08.715Z'
+updatedAt: '2026-12-14T18:48:17.265Z'

@@ -10,9 +10,10 @@ methods:
     description: >-
       Export the project's spec tree (admin_orchestrator.exportProjectTree, which requires
       project:read) and deliver it: inline as base64 when asked, or when unset and the base64
-      archive is at most 256 KiB; otherwise keep the archive and answer a download link to it. The
-      answer names the delivery and why. A link is refused for a credential with no user behind it
-      (the bootstrap master credential); inline delivery is not.
+      archive is at most 32 KiB (well below the tool-result size an agent was measured to refuse);
+      otherwise keep the archive and answer a download link to it. The answer names the delivery and
+      why. A link is refused for a credential with no user behind it (the bootstrap master
+      credential); inline delivery is not.
     signature: >-
       deliverTree(credential: string, project: string, allowPartial?: bool, delivery?:
       tree_delivery_kind): tree_delivery
@@ -78,4 +79,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-14T18:36:18.393Z'
-updatedAt: '2026-12-14T18:36:18.778Z'
+updatedAt: '2026-12-14T18:47:14.041Z'

@@ -66,7 +66,7 @@ methods:
       Build the answer: valid, validatorVersion, hint and projects from the run's result; totals and
       byCode counted over every finding; then order the findings (errors, then warnings, then
       notices, each in the run's order), keep the ones the request's filters match, and take the
-      page: from the cursor's offset (0 without one), at most limit findings (50 when unset), or all
+      page: from the cursor's offset (0 without one), at most limit findings (25 when unset), or all
       of them under all, split back into errors, warnings and notices; the hint ends with where the
       page sits and how to ask for the next one. nextCursor, while more remain, is opaque base64url
       holding the next offset, a SHA-256 digest of the filters and a SHA-256 digest of the matched
@@ -76,4 +76,4 @@ methods:
       (findings-changed: the tree or the code moved since that page, ask again without a cursor).
 sourcePath: src/mcp/validation-page.ts
 createdAt: '2026-12-14T18:38:29.911Z'
-updatedAt: '2026-12-14T18:41:31.370Z'
+updatedAt: '2026-12-14T18:47:37.403Z'

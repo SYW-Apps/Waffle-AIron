@@ -305,8 +305,8 @@ methods:
         description: >-
           Export the BOUND record's tree as a .waitree archive — a member's own tree when a member
           is bound — project:read gated upstream, delivered as the `delivery` argument asks: inline
-          as base64 in the tool result, or as a single-use download link; unset, inline up to 256
-          KiB of base64 and a link above it, the answer naming which and why
+          as base64 in the tool result, or as a single-use download link; unset, inline up to 32 KiB
+          of base64 and a link above it, the answer naming which and why
         type: call
         targetComponent: project_ops_orchestrator
         targetMethod: deliverProjectTree
@@ -837,4 +837,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice at step 37)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-14T18:37:37.452Z'
+updatedAt: '2026-12-14T18:47:15.761Z'
