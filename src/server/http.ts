@@ -5,7 +5,7 @@ import type { AddressInfo } from 'net';
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { handleMcpRequest, handleViewDiagram } from './request.js';
-import { sendJson, bearerToken, sessionCookieValue, setSessionCookie, errorText } from './httpio.js';
+import { sendJson, bearerToken, sessionCookieValue, setSessionCookie, errorText, MAX_BODY_BYTES } from './httpio.js';
 import { handleWebRequest } from './web.js';
 import { startDevSession, renewDueSessions } from './web-session.js';
 import { getRealtimeHub, channelsForWebMutation, publishChange } from './realtime.js';
@@ -27,9 +27,10 @@ import { adminTokenProblem, PLACEHOLDER_ADMIN_TOKEN, MIN_ADMIN_TOKEN_LENGTH } fr
 import * as policyPortal from './policy-portal.js';
 import * as landscapePortal from './landscape-portal.js';
 import * as operationsPortal from './operations-portal.js';
-import { AdminAuthError, LockValidationError, UnauthenticatedError, ForbiddenError, commitFailureContent } from './errors.js';
+import { AdminAuthError, LockValidationError, UnauthenticatedError, ForbiddenError, TransferLinkNotFoundError, commitFailureContent } from './errors.js';
+import * as transferLinks from './transfer-links.js';
 import * as instanceUpgrade from './upgrade.js';
-import type { ApprovalDecision, DisplayRole, HostConfig, HostExposurePolicy } from './types.js';
+import type { ApprovalDecision, DisplayRole, HostConfig, HostExposurePolicy, TransferDownload } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Host HTTP Portal + Host Server (sdd_host)
@@ -50,7 +51,8 @@ import type { ApprovalDecision, DisplayRole, HostConfig, HostExposurePolicy } fr
 // route handlers map to HTTP 413. Breaking out of the read loop pauses the
 // request stream, so TCP backpressure bounds any further buffering; the socket
 // is left intact so the 413 response can be delivered.
-const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB
+// The cap itself (MAX_BODY_BYTES, 8 MB) lives in httpio.ts, so the transfer
+// links can name it as an upload link's limit without importing this module.
 
 /** Thrown by readBody when a request body exceeds MAX_BODY_BYTES (by declared
  *  Content-Length or by streamed bytes). Route handlers map it to HTTP 413. */
@@ -216,6 +218,68 @@ export function isReady(config: HostConfig): boolean {
   }
 }
 
+// ── Transfer links (ihost_http_portal.downloadTransfer / uploadTransfer) ─────
+
+/** The transfer-link route as the portal contract names it (never the token, which is the capability). */
+const TRANSFER_PATH = '/transfer/{token}';
+
+/** /transfer/<token>: exactly one segment after the prefix, the token. */
+const TRANSFER_ROUTE = /^\/transfer\/([^/]+)$/;
+
+/** The token named by /transfer/<token>, or '' when the path names none. */
+function transferToken(req: IncomingMessage): string {
+  return TRANSFER_ROUTE.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1] ?? '';
+}
+
+/**
+ * Whether a failure is a refusal the redemption's own rules raised, whose
+ * message is meant for the caller — rather than an environment fault (a
+ * filesystem error, which names server paths) or a programming fault.
+ */
+function isDomainRefusal(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if ((err as NodeJS.ErrnoException).syscall !== undefined || (err as NodeJS.ErrnoException).errno !== undefined) return false;
+  return !(err instanceof TypeError || err instanceof RangeError || err instanceof ReferenceError || err instanceof SyntaxError);
+}
+
+/** The status a refused redemption answers: 404 not found, 403 forbidden, 409 a failed commit, 400 a domain refusal, 500 anything else. */
+function transferFailureStatus(err: unknown): number {
+  if (err instanceof TransferLinkNotFoundError) return 404;
+  if (err instanceof ForbiddenError || err instanceof AdminAuthError) return 403;
+  if (commitFailureContent(err)) return 409;
+  return isDomainRefusal(err) ? 400 : 500;
+}
+
+function sendTransferFailure(res: ServerResponse, err: unknown): void {
+  if (res.headersSent) return;
+  const status = transferFailureStatus(err);
+  // A refused redemption uses the link up without an audit event; the operator log keeps a line of it.
+  console.warn(`[sdd_host] ${TRANSFER_PATH} refused with ${status}: ${errorText(err)}`);
+  // The caller presents no credential: a fault's detail stays in the operator log.
+  const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : errorText(err) };
+  sendJson(res, status, content);
+}
+
+/** Answer a redeemed download: the kept archive as an application/zip attachment. */
+function sendArchive(res: ServerResponse, download: TransferDownload): void {
+  res.writeHead(200, {
+    'content-type': 'application/zip',
+    'content-disposition': `attachment; filename="${download.suggestedFileName.replace(/["\\\r\n]/g, '_')}"`,
+    'content-length': String(download.archive.byteLength),
+    'cache-control': 'no-store',
+  });
+  res.end(Buffer.from(download.archive));
+}
+
+/** A failed upload: 413 for a body above the cap (before any redemption), else the refusal status. */
+function sendUploadFailure(res: ServerResponse, err: unknown): void {
+  if (err instanceof PayloadTooLargeError) {
+    if (!res.headersSent) sendJson(res, 413, { error: err.message });
+    return;
+  }
+  sendTransferFailure(res, err);
+}
+
 export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -242,6 +306,27 @@ export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResp
       return;
     }
     handleShareRequest(cfg, req, res);
+    return;
+  }
+
+  // Single-use transfer links: GET/PUT /transfer/<token>. No bearer — the token
+  // in the path is the capability. Routed before the browser-navigation
+  // fallback, so a browser fetching a download link gets the archive.
+  if (req.method === 'GET' && TRANSFER_ROUTE.test(url.pathname)) {
+    // downloadTransfer step 1: redeem the token from the path; the archive, or 404 / 403.
+    try {
+      sendArchive(res, transferLinks.redeemDownload(cfg, transferToken(req)));
+    } catch (err) {
+      sendTransferFailure(res, err);
+    }
+    return;
+  }
+  if (req.method === 'PUT' && TRANSFER_ROUTE.test(url.pathname)) {
+    // uploadTransfer step 1: the raw body under the data plane's cap (413 above it, before any redemption).
+    readRawBody(req)
+      // uploadTransfer step 2: redeem the token from the path with the body; the import result, or 404 / 403 / 409 / 400.
+      .then((body) => sendJson(res, 200, transferLinks.redeemUpload(cfg, transferToken(req), body)))
+      .catch((err) => sendUploadFailure(res, err));
     return;
   }
 

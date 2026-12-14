@@ -1,0 +1,79 @@
+kind: value-object
+id: validation_page
+name: ValidationPage
+description: >-
+  What sdd_validate_tree answers: the whole run's verdict and counts, and one page of the findings
+  that match the filters. valid, totals, byCode, hint and projects always describe the whole run;
+  errors, warnings and notices hold only the page.
+subsystem: sdd_mcp
+fields:
+  - name: validatorVersion
+    type: string
+    optional: false
+  - name: valid
+    type: bool
+    description: False when the run holds at least one non-advisory error, whatever the page shows
+    optional: false
+  - name: totals
+    type: finding_totals
+    optional: false
+  - name: byCode
+    type: list<code_count>
+    description: Every code in the run with its severity and count, most frequent first
+    optional: false
+  - name: errors
+    type: list<ValidationIssue>
+    description: The page's errors
+    optional: false
+  - name: warnings
+    type: list<ValidationIssue>
+    description: The page's warnings
+    optional: false
+  - name: notices
+    type: list<ValidationIssue>
+    description: The page's notices
+    optional: false
+  - name: page
+    type: finding_page_info
+    optional: false
+  - name: hint
+    type: string
+    description: The run's hint, ending with where the page sits and how to ask for the next one
+    optional: true
+  - name: projects
+    type: list<any>
+    description: A family run's per-project totals, as before
+    optional: true
+methods:
+  - name: of
+    signature: >-
+      of(result: ValidationResult, findings: list<ValidationIssue>, request: finding_page_request):
+      validation_page
+    params:
+      - name: result
+        type: ValidationResult
+        description: The run's verdict
+      - name: findings
+        type: list<ValidationIssue>
+        description: >-
+          Every finding of the run, the pending-transaction banner's notices and the advisory
+          findings included
+      - name: request
+        type: finding_page_request
+        description: The filters and the page asked for
+    returns: validation_page
+    description: >-
+      Build the answer: valid, validatorVersion, hint and projects from the run's result; totals and
+      byCode counted over every finding; then order the findings (errors, then warnings, then
+      notices, each in the run's order), keep the ones the request's filters match, and take the
+      page: from the cursor's offset (0 without one), at most limit findings (25 when unset), or all
+      of them under all, split back into errors, warnings and notices; the hint ends with where the
+      page sits and how to ask for the next one. nextCursor, while more remain, is opaque base64url
+      holding the next offset, a SHA-256 digest of the filters and a SHA-256 digest of the matched
+      list (each finding's code, severity, spec and message). Refuses: all beside limit or cursor; a
+      limit outside 1 to 500; a cursor that does not decode, or whose filter digest differs from
+      these filters (cursor-mismatch); a cursor whose matched-list digest differs from the list now
+      (findings-changed: the tree or the code moved since that page, ask again without a cursor).
+sourcePath: src/mcp/validation-page.ts
+createdAt: '2026-12-14T18:38:29.911Z'
+updatedAt: '2026-12-14T18:47:37.403Z'

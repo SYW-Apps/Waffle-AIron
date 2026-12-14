@@ -1,0 +1,18 @@
+id: transfer_link_store
+name: Transfer Link Store
+description: >-
+  The open transfer links of the instance, persisted in the data directory (transfer-links.json
+  under its write lock, and each kept export archive as a file beside it, named by its record's
+  token digest), so a link issued by one server process is redeemed by another. Holds only token
+  digests, never tokens. Every write prunes the records past their expiry together with their
+  archive files.
+subsystem: sdd_host
+componentType: Store
+owns: []
+dependsOn:
+  - files_adapter
+  - file_write_lock
+durability: read-through
+status: complete
+createdAt: '2026-12-14T18:35:34.000Z'
+updatedAt: '2026-12-14T18:35:42.669Z'

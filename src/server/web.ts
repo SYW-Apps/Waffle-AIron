@@ -935,7 +935,7 @@ details.adv summary { cursor:pointer; color:var(--dim); font-size:12px; margin-b
   }
   $('btnValidate').addEventListener('click', function () {
     var insp = $('insp'); insp.innerHTML = '<div class="hint">Validating…</div>';
-    mcp('sdd_validate_tree', {}).then(function (res) {
+    mcp('sdd_validate_tree', { all: true }).then(function (res) {
       // sdd_validate_tree answers with three lists — errors, warnings, notices;
       // this view used to read an "issues" list the tool never sends, so it
       // reported every tree clean.

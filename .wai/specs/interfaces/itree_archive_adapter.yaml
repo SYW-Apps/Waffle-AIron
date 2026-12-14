@@ -202,6 +202,27 @@ methods:
         type: list<string>
         description: Every folder the commit created, in creation order
     effect: io
+  - name: adoptStagedProjectId
+    description: >-
+      Give the staged top root the project id an import was asked for. The staged root's effective
+      id is the one its .wai/project.yaml declares, else the one its name defaults to (as
+      effectiveProjectId reads it, and as its lock recorded it). When that equals projectId nothing
+      is written — its approval stands. When it differs, write projectId as the declared id (the old
+      one is not added to previousIds, and every other setting is kept as written) and remove that
+      root's approval record (.wai/lock.json), which approved the design under the other id. Answers
+      the effective id it replaced (absent when nothing was written) and whether an approval record
+      was removed. Refuses a staged top root with no configuration: an archive without one is no
+      project tree to give an id.
+    signature: 'adoptStagedProjectId(stagingDir: string, projectId: string): staged_id_adoption'
+    returns: staged_id_adoption
+    params:
+      - name: stagingDir
+        type: string
+        description: The staging directory, laid out as a project root
+      - name: projectId
+        type: string
+        description: The id the top root must carry
+    effect: write
 status: complete
 createdAt: '2026-08-12T17:24:09.167Z'
-updatedAt: '2026-12-12T14:13:47.634Z'
+updatedAt: '2026-12-14T19:29:05.923Z'

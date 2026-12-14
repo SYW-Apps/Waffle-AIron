@@ -64,3 +64,15 @@ export function commitFailureContent(err: unknown): Record<string, unknown> | un
   const leftovers = Array.isArray(failure.leftovers) ? failure.leftovers.map(String) : [];
   return { code: 'COMMIT_FAILED', cause, leftovers };
 }
+
+/**
+ * Raised when a transfer link cannot be redeemed because no such link stands
+ * (unknown, used or expired) or its project no longer binds (maps to 404). The
+ * message never says which.
+ */
+export class TransferLinkNotFoundError extends Error {
+  constructor() {
+    super('no such transfer link');
+    this.name = 'TransferLinkNotFoundError';
+  }
+}

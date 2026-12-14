@@ -115,6 +115,7 @@ import { relationHealth, type ExternalAddition, type ExternalRequest, type Exter
 import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork } from './adapters/validator.js';
 import { advertiseHostedTools } from './hosting-portal.js';
 import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
+import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
 import type { MemberCreation, OriginReport, ReviewReport } from '../core/index.js';
@@ -1604,10 +1605,18 @@ const getStatusOutput = {
 const validateTreeOutput = {
   validatorVersion: z.string().describe('The wairon release of the running server process (ValidationResult.validatorVersion), so a verdict pasted into a thread can be dated.'),
   valid: z.boolean().describe('False when the tree holds at least one error; warnings and notices never make it false, and neither does an advisory finding of any severity.'),
-  errors: z.array(z.object(validationIssueOutput)).describe('Every finding of severity error (an advisory one is marked `advisory: true` and never makes the tree invalid).'),
-  warnings: z.array(z.object(validationIssueOutput)).describe('Every finding of severity warning.'),
+  totals: z.object({ errors: z.number(), warnings: z.number(), notices: z.number() }).describe("The WHOLE run's finding counts by severity, whatever the page shows."),
+  byCode: z.array(z.object({ code: z.string(), severity: z.enum(['error', 'warning', 'notice']), count: z.number() })).describe('One entry per code and severity in the WHOLE run with its count, most frequent first: the shape of the run without reading a finding.'),
+  page: z.object({
+    matched: z.number().describe('How many findings matched the filters'),
+    offset: z.number().describe("Position of this page's first finding among them"),
+    returned: z.number().describe('How many this page holds'),
+    nextCursor: z.string().optional().describe('Pass as `cursor` for the next page; absent on the last page and under all'),
+  }).describe('Where this page sits among the matching findings.'),
+  errors: z.array(z.object(validationIssueOutput)).describe("The page's findings of severity error (an advisory one is marked `advisory: true` and never makes the tree invalid)."),
+  warnings: z.array(z.object(validationIssueOutput)).describe("The page's findings of severity warning."),
   notices: z.array(z.object(validationIssueOutput)).describe(
-    'Every finding of severity notice: reported, never a failure — they never make the tree invalid and '
+    'The page\'s findings of severity notice: reported, never a failure — they never make the tree invalid and '
     + 'never fail `wairon validate --ci`.',
   ),
   hint: z.string().optional().describe(
@@ -3801,22 +3810,30 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ subsystem?: string; recursive?: boolean; family?: boolean }>(server,
+  reg<{ subsystem?: string; recursive?: boolean; family?: boolean; codes?: string[]; severity?: 'error' | 'warning' | 'notice'; spec?: string; limit?: number; cursor?: string; all?: boolean }>(server,
     'sdd_validate_tree',
     {
-      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix.',
+      description: 'Validate the SDD spec tree, checking parent references, contract compatibility, narratives, and component type boundaries. Supports scoping and recursion controls: a project that declares members or externals runs its family by default (every member\'s own gate, and its externals composed against their live producers within the bound root), `recursive: false` asks for the owner\'s gate alone, and `family: true` widens the reach of the walk to producers outside the bound root (a sibling checkout, a member\'s parents) within the request\'s reach. At a member judged by its owner\'s gate alone, the family root\'s network findings on it are listed too, marked advisory (never part of `valid`, whatever their severity), when the root is on disk and in the request\'s reach. Findings come back as structured content too, under the schema this tool declares — errors, warnings and notices already split into three lists (a notice never makes the tree invalid and never fails --ci), each with its code, severity, message and the spec it concerns — so a caller filters them as objects instead of parsing the JSON text block and hoping its shape holds. Externals the run did not compose are also compared with their LIVE producers, offline: those findings (EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_LIVE_UNCOMPARED) carry advisory: true and never make the tree invalid — the pin is the gate — and say what moved, who uses it and the fix. The answer is PAGED: `valid`, `totals` and `byCode` describe the whole run, and errors, warnings and notices hold one page (25 findings by default, errors first, then warnings, then notices) with `page.nextCursor` for the next; narrow with `codes`, `severity` or `spec`, or pass `all: true` for every matching finding. Every page reruns the gate.',
       inputSchema: {
         subsystem: z.string().optional().describe('Only validate the specified subsystem (granular)'),
         recursive: z.boolean().optional().describe("At a project that declares members or externals: the family run (true, the default) or the owner's gate alone (false)"),
+        codes: z.array(z.string().min(1)).optional().describe('Only findings with one of these codes'),
+        severity: z.enum(['error', 'warning', 'notice']).optional().describe('Only findings of this severity'),
+        spec: z.string().optional().describe('Only findings about this spec id'),
+        limit: z.number().int().min(1).max(500).optional().describe('Findings per page, 1 to 500; default 25'),
+        cursor: z.string().optional().describe('The page.nextCursor of the page before; refused when the filters or the matching findings differ from the ones that made it (then ask again without a cursor)'),
+        all: z.boolean().optional().describe('Every matching finding, unpaged (large on a big tree); refused together with limit or cursor'),
         family: z.boolean().optional().describe("Ask for the family run explicitly, widening its reach: every member's own gate, and this project's externals composed against their live producers within the request's reach, producers outside the bound root included (`wairon validate --family`)"),
       },
       outputSchema: validateTreeOutput,
     },
-    async ({ subsystem, recursive, family }) => {
+    async ({ subsystem, recursive, family, codes, severity, spec, limit, cursor, all: askedAll }) => {
       // Step 1: the pending-transaction banner first — a crash mid-swap may
       // leave the tree below unreadable — each line a notice, never an error.
       const banner = pendingBanner();
       try {
+        // The request's own shape is refused before the gate runs.
+        validationPageCheck({ codes, severity, spec, limit, cursor, all: askedAll });
         const config = loadProjectConfig();
         // A missing config errored before (the loader's loadProjectConfig threw);
         // keep that outcome now that the adapter reads null instead of throwing.
@@ -3852,19 +3869,22 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         const hint = [result.hint, memberLine, (result as { codeReading?: string }).codeReading, `Validated by wairon ${result.validatorVersion}.`].filter((h): h is string => !!h).join(' ');
         // The text block is the same JSON it has always been; the structured
         // twin is that very object, so the two can never disagree.
-        return jsonStructured({
-          validatorVersion: result.validatorVersion,
-          valid: result.valid,
-          errors: all.filter((i) => i.severity === 'error'),
-          warnings: all.filter((i) => i.severity === 'warning'),
-          notices: [
-            ...banner.map((message) => ({ severity: 'notice' as const, code: 'TRANSACTION_PENDING', message })),
-            ...all.filter((i) => i.severity === 'notice'),
-          ],
-          ...(hint ? { hint } : {}),
-          ...(result.projects ? { projects: result.projects } : {}),
-        });
+        // Step 3: the page — the run's verdict, every finding (the banner's
+        // notices first among the notices) and the request's filters.
+        const findings = [
+          ...all.filter((i) => i.severity === 'error'),
+          ...all.filter((i) => i.severity === 'warning'),
+          ...banner.map((message) => ({ severity: 'notice' as const, code: 'TRANSACTION_PENDING', message })),
+          ...all.filter((i) => i.severity === 'notice'),
+        ];
+        const page = validationPageOf(
+          { validatorVersion: result.validatorVersion, valid: result.valid, ...(hint ? { hint } : {}), ...(result.projects ? { projects: result.projects } : {}) },
+          findings,
+          { codes, severity, spec, limit, cursor, all: askedAll },
+        );
+        return jsonStructured(page);
       } catch (e) {
+        if (e instanceof ValidationPageRefusal) return errText(e.message);
         return errText(`${banner.map((line) => `TRANSACTION_PENDING: ${line}
 `).join('')}${String(e)}`);
       }

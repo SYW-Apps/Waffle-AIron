@@ -1623,7 +1623,7 @@ export function SpecsTab({
   }, []);
 
   async function runValidate() {
-    const res = await mcpCall<{ errors?: any[]; warnings?: any[]; notices?: any[] }>(projectId, 'sdd_validate_tree', {});
+    const res = await mcpCall<{ errors?: any[]; warnings?: any[]; notices?: any[] }>(projectId, 'sdd_validate_tree', { all: true });
     // An instance older than the notice severity sends no notices list.
     setValidation({ errors: res.errors ?? [], warnings: res.warnings ?? [], notices: res.notices ?? [] });
   }

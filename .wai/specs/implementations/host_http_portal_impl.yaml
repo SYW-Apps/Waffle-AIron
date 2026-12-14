@@ -1,6 +1,8 @@
 id: host_http_portal_impl
 name: Host HTTP Portal Implementation
-description: 'Data-plane HTTP boundary: routes /mcp to the request orchestrator and answers the health probes.'
+description: >-
+  Data-plane HTTP boundary: routes /mcp to the request orchestrator, answers the health probes, the
+  signed diagram view and the transfer links.
 contract: ihost_http_portal
 sourcePath: src/server/http.ts
 router: routeData
@@ -37,6 +39,30 @@ methods:
         targetComponent: host_request_orchestrator
         targetMethod: viewDiagram
     symbol: /view/diagram
+  - name: downloadTransfer
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Redeem the token from the path through the transfer link orchestrator; answer the archive
+          as an application/zip attachment, a not-found refusal as 404 and a forbidden one as 403
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: redeemDownload
+    symbol: /transfer/{token}
+  - name: uploadTransfer
+    narrative:
+      - stepNumber: 1
+        description: Read the raw body under the data plane's body cap (413 above it)
+        type: local
+      - stepNumber: 2
+        description: >-
+          Redeem the token from the path with the body through the transfer link orchestrator;
+          answer the import result as JSON, a not-found refusal as 404, a forbidden one as 403, a
+          CommitFailure as 409 with its cause and leftovers, any other failure as 400
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: redeemUpload
+    symbol: /transfer/{token}
 status: complete
 createdAt: '2026-07-04T12:53:08.334Z'
-updatedAt: '2026-10-31T23:46:13.232Z'
+updatedAt: '2026-12-14T20:16:02.922Z'

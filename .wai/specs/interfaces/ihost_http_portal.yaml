@@ -1,6 +1,8 @@
 id: ihost_http_portal
 name: Host HTTP Portal Interface
-description: 'Public data-plane HTTP contract: the streamable MCP endpoint plus liveness/readiness probes.'
+description: >-
+  Public data-plane HTTP contract: the streamable MCP endpoint, liveness/readiness probes, the
+  signed diagram view, and the single-use transfer links.
 component: host_http_portal
 methods:
   - name: handleMcpRequest
@@ -39,6 +41,32 @@ methods:
       transport: HTTP
       method: GET
       path: /view/diagram
+  - name: downloadTransfer
+    description: >-
+      Redeem a download link: answer the kept .waitree archive (application/zip, attachment with its
+      file name). No bearer: the token in the path is the capability. 404 for an unknown, used or
+      expired token or a project that no longer binds; 403 when the subject that asked for it may no
+      longer read the project.
+    signature: 'downloadTransfer(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: GET
+      path: /transfer/{token}
+  - name: uploadTransfer
+    description: >-
+      Redeem an upload link: import the raw application/zip body (bounded by the data plane's body
+      cap, 413 above it) into the link's project and answer the import result as JSON. No bearer:
+      the token in the path is the capability. 404 for an unknown, used or expired token or a
+      project that no longer binds; 403 when the subject that asked for it may no longer import; a
+      failed import answers 409 with { code: COMMIT_FAILED, cause, leftovers } and any other refusal
+      400, every path relative to the project.
+    signature: 'uploadTransfer(request: HttpRequest): HttpResponse'
+    returns: HttpResponse
+    endpoint:
+      transport: HTTP
+      method: PUT
+      path: /transfer/{token}
 status: complete
 createdAt: '2026-07-04T12:49:28.895Z'
-updatedAt: '2026-07-04T16:00:34.538Z'
+updatedAt: '2026-12-14T19:25:10.205Z'

@@ -1753,3 +1753,79 @@ export interface TreeBehind {
   /** The major that wrote it. */
   writtenMajor: number;
 }
+
+// ---------------------------------------------------------------------------
+// Single-use transfer links (sdd_host): moving a hosted project's spec tree
+// outside a tool call.
+// ---------------------------------------------------------------------------
+
+/** transfer_operation — what a transfer link does when it is redeemed. */
+export type TransferOperation = 'download' | 'upload';
+
+/** transfer_link_record — one open transfer link. The token itself is never stored, only its SHA-256 digest. */
+export interface TransferLinkRecord {
+  /** SHA-256 of the link's token, hex. */
+  tokenDigest: string;
+  operation: TransferOperation;
+  /** The hosted record the link serves. */
+  projectId: string;
+  /** The subject whose credential asked for the link; its authority is evaluated again at redemption. */
+  subject: PrincipalSubject;
+  /** The project narrowing of the API key the link was asked for under; absent for a session or an unnarrowed key. */
+  keyNarrowing?: string[];
+  /** upload only: the replace choice made when the link was issued. */
+  replaceExisting?: boolean;
+  /** download only: the archive's file name, answered as the download's file name. */
+  suggestedFileName?: string;
+  /** 15 minutes after issue; past it the link is gone. */
+  expiresAt: string;
+}
+
+/** transfer_link_taken — a link taken out of the store for redemption, with its kept archive for a download. */
+export interface TransferLinkTaken {
+  record: TransferLinkRecord;
+  /** download only: the archive kept when the link was issued. */
+  archive?: Uint8Array;
+}
+
+/** transfer_link — how a caller redeems a transfer link; the token appears only here, once. */
+export interface TransferLink {
+  /** /transfer/<token> */
+  path: string;
+  /** GET for a download, PUT for an upload. */
+  method: string;
+  /** application/zip */
+  contentType: string;
+  expiresAt: string;
+  /** upload only: the largest body the server accepts. */
+  maxBytes?: number;
+  /** A curl line that redeems the link, with a placeholder for the server's address. */
+  howTo: string;
+}
+
+/** tree_delivery_kind — how an exported archive reaches the caller of sdd_host_export_tree. */
+export type TreeDeliveryKind = 'inline' | 'link';
+
+/** tree_delivery — what sdd_host_export_tree answers: the archive's details, and the archive inline or a download link. */
+export interface TreeDelivery {
+  projectName: string;
+  roots: string[];
+  fileCount: number;
+  stateId?: string;
+  suggestedFileName: string;
+  /** Mounts left out under allowPartial, as the export reports them. */
+  skipped: unknown[];
+  delivery: TreeDeliveryKind;
+  /** Why this delivery: asked for, or chosen by the archive's size against the inline limit. */
+  reason: string;
+  /** inline only: the archive bytes. */
+  archiveBase64?: string;
+  /** link only: where to fetch the archive, once. */
+  download?: TransferLink;
+}
+
+/** transfer_download — a redeemed download link's answer. */
+export interface TransferDownload {
+  archive: Uint8Array;
+  suggestedFileName: string;
+}

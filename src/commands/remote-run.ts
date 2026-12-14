@@ -217,11 +217,16 @@ function report(outcome: RemoteTransferOutcome): void {
     const place = outcome.direction === 'push' ? ' in the hosted project' : '';
     logger.warn(`The import's staging directory could not be removed${place}: ${chalk.cyan(outcome.stagingLeftBehind)} — remove it by hand.`);
   }
-  if (outcome.approvalsDropped && outcome.approvalsDropped.length > 0) {
-    logger.warn(
-      `The approval was not carried over (${outcome.approvalsDropped.join(', ')}): approving the hosted project `
-        + 'needs approval:decide there. Someone who holds it locks the project on the instance.',
+  if (outcome.renamedFrom) {
+    logger.info(
+      outcome.direction === 'push'
+        ? `The local project id "${outcome.renamedFrom}" was replaced by the hosted record's id: the hosted copy answers to "${topProjectId(outcome.projectId)}".`
+        : `The hosted project id "${outcome.renamedFrom}" was replaced by this project's own id; the local id is kept.`,
     );
+  }
+  if (outcome.approvalsDropped && outcome.approvalsDropped.length > 0) {
+    const where = outcome.direction === 'push' ? 'approving the hosted project needs approval:decide there. Someone who holds it locks the project on the instance.' : 'lock the pulled design again here to approve it.';
+    logger.warn(`The approval was not carried over (${outcome.approvalsDropped.join(', ')}): ${where}`);
   }
   if (outcome.skipped && outcome.skipped.length > 0) {
     logger.warn(

@@ -1,0 +1,16 @@
+kind: value-object
+id: transfer_download
+name: TransferDownload
+description: 'A redeemed download link''s answer: the archive kept when the link was issued, and its file name.'
+subsystem: sdd_host
+fields:
+  - name: archive
+    type: bytes
+    optional: false
+  - name: suggestedFileName
+    type: string
+    optional: false
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-14T18:36:05.521Z'
+updatedAt: '2026-12-14T18:36:05.861Z'

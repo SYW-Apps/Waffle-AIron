@@ -58,8 +58,9 @@ fields:
   - name: approvalsDropped
     type: list<string>
     description: >-
-      Push only: the roots whose approval record the instance left out, because the caller may not
-      approve the hosted project; absent when none was.
+      The roots whose approval record was left out: on push, because the caller may not approve the
+      hosted project, or, for the top root, because the hosted record's id replaced the local id; on
+      pull, the top root when the local id replaced the hosted one; absent when none was.
     optional: true
   - name: stagingLeftBehind
     type: string?
@@ -68,8 +69,15 @@ fields:
       folder on pull, a project-relative folder of the hosted project on push; absent when it was
       removed
     optional: true
+  - name: renamedFrom
+    type: string
+    description: >-
+      Push: the local project id the hosted record's id replaced in the hosted copy. Pull: the
+      hosted id the existing local project's own id replaced in the pulled copy. Absent when they
+      matched (or a pull landed where no project was)
+    optional: true
 methods: []
 componentClass: remote_orchestrator
 sourcePath: src/commands/remote.ts
 createdAt: '2026-08-12T18:31:17.450Z'
-updatedAt: '2026-12-12T14:16:37.518Z'
+updatedAt: '2026-12-14T19:16:29.141Z'

@@ -43,7 +43,7 @@ import {
   stageSpecTree,
 } from '../../src/core/staged-tree.js';
 import { CommitFailure } from '../../src/core/commit-failure.js';
-import { commitStagedTree, removeCreatedFolders, undoMoves, dropStagedPartInputs, inspectTreeArchive } from '../../src/core/treetransfer.js';
+import { adoptStagedProjectId, buildTreeArchive, commitStagedTree, removeCreatedFolders, undoMoves, dropStagedPartInputs, inspectTreeArchive } from '../../src/core/treetransfer.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import type { SubsystemSpec } from '../../src/models/index.js';
 
@@ -375,5 +375,142 @@ describe('the undo helpers never raise', () => {
     const staging = mkTmp('wai-drop-');
     expect(() => dropStagedPartInputs(staging, '../x')).toThrow(/escapes/);
     expect(dropStagedPartInputs(staging, 'nothing-here')).toBe(false);
+  });
+});
+
+describe('adopting the destination project id into a staged tree', () => {
+  /** A staged copy of a project named `name` (optionally declaring `id`), carrying an approval record. */
+  function stagedProject(name: string, declared?: string): { staged: ReturnType<typeof stageSpecTree>; dest: string } {
+    const src = mkTmp('wai-adopt-src-');
+    initProject(src, name);
+    write(path.join(src, '.wai', 'lock.json'), '{}\n');
+    if (declared) {
+      const cfg = path.join(src, '.wai', 'project.yaml');
+      fs.writeFileSync(cfg, `${fs.readFileSync(cfg, 'utf8')}id: ${declared}\npreviousIds:\n  - older\n`);
+    }
+    setProjectRoot(src);
+    invalidateSpecCache();
+    const exported = exportSpecTree();
+    const dest = mkTmp('wai-adopt-dest-');
+    return { staged: stageSpecTree(exported.archive, { destDir: dest, projectId: 'record-id' }), dest };
+  }
+
+  it('declares the record id, keeps the other settings, drops the approval and reports the replaced id', () => {
+    const { staged } = stagedProject('Source System', 'source-id');
+    const text = fs.readFileSync(path.join(staged.stagingDir, '.wai', 'project.yaml'), 'utf8');
+    expect(text).toContain('id: record-id');
+    expect(text).not.toContain('source-id');
+    expect(text).toContain('name: Source System');
+    expect(text).toContain('older');
+    expect(fs.existsSync(path.join(staged.stagingDir, '.wai', 'lock.json'))).toBe(false);
+    expect(staged.renamedFrom).toBe('source-id');
+    expect(staged.approvalsDropped).toEqual(['.']);
+    expect(commitStagedSpecTree(staged).renamedFrom).toBe('source-id');
+  });
+
+  it('replaces the id a name defaults to', () => {
+    const { staged } = stagedProject('Source System');
+    expect(staged.renamedFrom).toBe('source-system');
+    discardStagedSpecTree(staged);
+  });
+
+  it('writes nothing and keeps the approval when the effective id already is the id', () => {
+    const src = mkTmp('wai-adopt-eq-');
+    initProject(src, 'Source System');
+    write(path.join(src, '.wai', 'lock.json'), '{}\n');
+    setProjectRoot(src);
+    invalidateSpecCache();
+    const exported = exportSpecTree();
+    const before = fs.readFileSync(path.join(src, '.wai', 'project.yaml'), 'utf8');
+    const staged = stageSpecTree(exported.archive, { destDir: mkTmp('wai-adopt-eqd-'), projectId: 'source-system' });
+    expect(staged.renamedFrom).toBeUndefined();
+    expect(staged.approvalsDropped).toEqual([]);
+    expect(fs.readFileSync(path.join(staged.stagingDir, '.wai', 'project.yaml'), 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(staged.stagingDir, '.wai', 'lock.json'))).toBe(true);
+    discardStagedSpecTree(staged);
+  });
+
+  it('adds no duplicate when dropApprovals already listed the root', () => {
+    const src = mkTmp('wai-adopt-dup-');
+    initProject(src, 'Source System');
+    write(path.join(src, '.wai', 'lock.json'), '{}\n');
+    setProjectRoot(src);
+    invalidateSpecCache();
+    const exported = exportSpecTree();
+    const staged = stageSpecTree(exported.archive, { destDir: mkTmp('wai-adopt-dupd-'), projectId: 'x-id', dropApprovals: true });
+    expect(staged.approvalsDropped).toEqual(['.']);
+    discardStagedSpecTree(staged);
+  });
+
+  it('adoptStagedProjectId keeps every other byte of a CRLF configuration with a long scalar and a flow map', () => {
+    const dir = mkTmp('wai-adopt-crlf-');
+    const long = `"${'a long quoted description that runs well past eighty columns, '.repeat(3)}end"`;
+    const lines = [
+      '# kept comment',
+      'schemaVersion: 1.0.0',
+      'name: Source System',
+      'id: source-id',
+      `description: ${long}`,
+      'execution: {tier: standard,   extra:  1}',
+      `createdAt: '${now}'`,
+      `updatedAt: '${now}'`,
+      '',
+    ];
+    const before = lines.join('\r\n');
+    write(path.join(dir, '.wai', 'project.yaml'), before);
+    const adoption = adoptStagedProjectId(dir, 'record-id');
+    expect(adoption.renamedFrom).toBe('source-id');
+    const after = fs.readFileSync(path.join(dir, '.wai', 'project.yaml'), 'utf8');
+    expect(after).toBe(before.replace('id: source-id', 'id: record-id'));
+  });
+
+  it('adoptStagedProjectId inserts the id after a leading comment block, in the file\'s line ending, and keeps a trailing comment on an id line', () => {
+    const dir = mkTmp('wai-adopt-ins-');
+    const cfg = path.join(dir, '.wai', 'project.yaml');
+    const before = ['# header one', '# header two', '', 'name: Source System', `createdAt: '${now}'`, ''].join('\r\n');
+    write(cfg, before);
+    expect(adoptStagedProjectId(dir, 'record-id').renamedFrom).toBe('source-system');
+    expect(fs.readFileSync(cfg, 'utf8')).toBe(['# header one', '# header two', 'id: record-id', '', 'name: Source System', `createdAt: '${now}'`, ''].join('\r\n'));
+
+    write(cfg, 'name: S\nid: "old-id"   # kept\n');
+    adoptStagedProjectId(dir, 'record-id');
+    expect(fs.readFileSync(cfg, 'utf8')).toBe('name: S\nid: record-id   # kept\n');
+  });
+
+  it('adoptStagedProjectId refuses a shape it cannot edit in place, naming the file relatively', () => {
+    const dir = mkTmp('wai-adopt-shape-');
+    const cfg = path.join(dir, '.wai', 'project.yaml');
+    for (const text of ['{name: S, id: old-id}\n', 'name: S\n"id": old-id\n', 'name: S\nid: |\n  old-id\n']) {
+      write(cfg, text);
+      let message = '';
+      try { adoptStagedProjectId(dir, 'record-id'); } catch (e) { message = (e as Error).message; }
+      expect(message, text).toMatch(/^the archive's \.wai\/project\.yaml cannot declare the id "record-id" as an edit of the file: /);
+      expect(message).not.toContain(dir);
+      expect(fs.readFileSync(cfg, 'utf8')).toBe(text);
+    }
+  });
+
+  it('adoptStagedProjectId refuses a configuration that does not parse, naming the file relatively', () => {
+    const dir = mkTmp('wai-adopt-bad-');
+    write(path.join(dir, '.wai', 'project.yaml'), 'name: [unclosed\nid: x\n');
+    let message = '';
+    try { adoptStagedProjectId(dir, 'record-id'); } catch (e) { message = (e as Error).message; }
+    expect(message).toMatch(/^the archive's \.wai\/project\.yaml does not parse: /);
+    expect(message).not.toContain(dir);
+    expect(message).not.toContain('cannot be stringified');
+  });
+
+  it('adoptStagedProjectId refuses a top root with no configuration', () => {
+    const dir = mkTmp('wai-adopt-none-');
+    expect(() => adoptStagedProjectId(dir, 'x')).toThrow("the archive's top root has no .wai/project.yaml");
+  });
+
+  it('a refusal during staging removes the staging directory', () => {
+    const src = mkTmp('wai-adopt-ref-');
+    write(path.join(src, '.wai', 'specs', 'subsystems', 'a.yaml'), 'id: a');
+    const { archive } = buildTreeArchive([{ relativePath: '.', waiDir: path.join(src, '.wai') }], 'No Config');
+    const dest = mkTmp('wai-adopt-refd-');
+    expect(() => stageSpecTree(archive, { destDir: dest, projectId: 'x-id' })).toThrow("the archive's top root has no .wai/project.yaml");
+    expect(fs.readdirSync(dest).filter((n) => n.startsWith('.wai-staging-'))).toEqual([]);
   });
 });

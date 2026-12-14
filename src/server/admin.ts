@@ -543,31 +543,51 @@ export function importProjectTree(
   if (authorize(cfg.dataDir, principal, 'project:admin', 'project', project).value !== 'yes') {
     throw new AdminAuthError("Forbidden — importing a project's spec tree requires project:admin over it");
   }
-  // An archive may carry approval records; only someone who may approve the
-  // project brings one in. Anyone else imports the design unapproved.
+  // Step 5: an archive may carry approval records; only someone who may approve
+  // the project brings one in. Anyone else imports the design unapproved.
   const mayApprove = authorize(cfg.dataDir, principal, 'approval:decide', 'project', project).value === 'yes';
-  // Step 6: the project's root — a member's own root when it is a member record.
+  // Step 6-7: run the import and answer what it answers, or raise its CommitFailure, unchanged.
+  return executeApprovedImport(cfg, project, archive, replaceExisting === true, mayApprove);
+}
+
+/**
+ * Pre-authorized import of a .waitree archive into a hosted project, for a
+ * caller that already decided the authority (importProjectTree, a redeemed
+ * upload link). Performs no authentication. Executable entries are always
+ * refused; the imported top root answers to the record's id; approval records
+ * ride in only when mayApprove; every path in the answer or the failure is
+ * stated relative to the project's root.
+ */
+export function executeApprovedImport(
+  cfg: HostConfig,
+  project: string,
+  archive: Uint8Array,
+  replaceExisting: boolean,
+  mayApprove: boolean,
+): TreeImportResult {
+  // Step 1: the project's root — a member's own root when it is a member record.
   const root = boundLifecycleRoot(cfg, project);
   let result: TreeImportResult;
   try {
-    // Step 7: import within that scope, executable entries always refused.
+    // Step 2: import within that scope, executable entries always refused, the record's id adopted.
     result = runWithProjectRoot(root, () =>
       hostCore.importSpecTree(archive, {
         destDir: root,
-        replaceExisting: replaceExisting === true,
+        replaceExisting,
         refuseExecutableEntries: true,
         dropApprovals: !mayApprove,
+        projectId: project,
       }),
     );
   } catch (failure) {
-    // Step 8: a failed import raises its failure with every path restated relative to the project's root.
+    // Step 3: a failed import raises its failure with every path restated relative to the project's root.
     throw failureRelativeTo(root, failure);
   }
-  // Step 8: every path in the answer restated relative to the project's root.
+  // Step 3: every path in the answer restated relative to the project's root.
   return importResultRelativeTo(root, result);
 }
 
-/** Step 8: an import result whose every path is relative to the project's root. */
+/** executeApprovedImport step 3: an import result whose every path is relative to the project's root. */
 function importResultRelativeTo(root: string, result: TreeImportResult): TreeImportResult {
   const relative: TreeImportResult = { ...result, destDir: pathRelativeTo(root, result.destDir) };
   if (result.backupPath !== undefined) relative.backupPath = pathRelativeTo(root, result.backupPath);
@@ -576,7 +596,7 @@ function importResultRelativeTo(root: string, result: TreeImportResult): TreeImp
 }
 
 /**
- * Step 8: a failed import's failure with every path relative to the project's
+ * executeApprovedImport step 3: a failed import's failure with every path relative to the project's
  * root: a CommitFailure's leftovers and its cause's text, and any other
  * failure's message. The failure keeps its identity (name, class), so each
  * door still answers a CommitFailure as COMMIT_FAILED.

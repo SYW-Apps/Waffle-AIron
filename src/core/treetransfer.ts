@@ -1,5 +1,6 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import * as sdkPortal from '@wairon/sdk';
 import type {
   PackExtractionLimits,
@@ -8,6 +9,8 @@ import type {
   TreeExtractionResult,
   TreeRootSource,
 } from '@wairon/sdk';
+import * as YAML from 'yaml';
+import { effectiveProjectId } from '../models/project.js';
 import { aiPathsAt } from '../config/paths.js';
 import { pathExists, listFilesRecursive } from '../utils/fs.js';
 import type { ChainedRootSkipReason } from './specs.js';
@@ -38,6 +41,8 @@ export interface TreeImportOptions {
   /** Leave every approval record (`.wai/lock.json`) the archive carries out of the
    *  imported tree — set when the importer may not approve the destination. */
   dropApprovals?: boolean;
+  /** The id the imported top project must answer to: its configuration is given this as its declared id (the id it replaces is reported as renamedFrom, and its approval record is left out). Absent = the archive's own id stands. */
+  projectId?: string;
 }
 
 /**
@@ -78,6 +83,8 @@ export interface TreeImportResult {
   stateId?: string;
   /** The roots whose approval record was left out (dropApprovals); absent when none was. */
   approvalsDropped?: string[];
+  /** The id the archive's top project answered to, replaced by options.projectId; absent when none was. */
+  renamedFrom?: string;
   /** The restored roots that are contained parts; absent when the archive carried none. */
   parts?: string[];
   /** The staging directory a successful commit could not remove; absent when it was removed. */
@@ -281,6 +288,96 @@ export function dropStagedPartInputs(stagingDir: string, relativePath: string): 
   files.remove(externals);
   // Step 4: whether either was removed.
   return had;
+}
+
+/** What adopting a project id into a staged top root did. */
+export interface StagedIdAdoption {
+  /** The effective id the staged configuration answered to before; absent when it already was projectId. */
+  renamedFrom?: string;
+  /** Whether the top root's .wai/lock.json was removed because the id changed. */
+  approvalRemoved: boolean;
+}
+
+/**
+ * Give the staged top root's project configuration `projectId` as its declared
+ * id, so the tree lands under the id of the project it replaces. Writes nothing
+ * when the effective id already is projectId; otherwise sets the declared id
+ * (every other setting and previousIds as written) and removes the top root's
+ * lock.json, which approved the design under another identity.
+ */
+export function adoptStagedProjectId(stagingDir: string, projectId: string): StagedIdAdoption {
+  // Steps 1-3: probe the configuration; refuse when the top root has none.
+  const configPath = path.join(stagingDir, '.wai', 'project.yaml');
+  if (!files.exists(configPath)) throw new Error("the archive's top root has no .wai/project.yaml");
+  // Step 4: read it; a configuration that does not parse is refused, naming the file.
+  const text = files.readText(configPath);
+  const doc = YAML.parseDocument(text, { customTags: ['timestamp'] });
+  if (doc.errors.length > 0) {
+    throw new Error(`the archive's .wai/project.yaml does not parse: ${doc.errors[0].message.split('\n')[0]}`);
+  }
+  const parsed = (doc.toJS({ maxAliasCount: -1 }) ?? {}) as { id?: unknown; name?: unknown };
+  const current = effectiveProjectId({
+    ...(typeof parsed.id === 'string' ? { id: parsed.id } : {}),
+    name: typeof parsed.name === 'string' ? parsed.name : '',
+  });
+  // Step 5/10: equal — nothing written, the approval stands.
+  if (current === projectId) return { approvalRemoved: false };
+  // Step 6: declare projectId as the id, the rest of the text as written.
+  files.writeText(configPath, withDeclaredId(text, doc, projectId));
+  // Steps 7-8: remove the approval record the old identity earned.
+  const record = path.join(stagingDir, '.wai', 'lock.json');
+  const approvalRemoved = files.exists(record);
+  files.removeFileIfPresent(record);
+  // Step 9: what was replaced.
+  return { ...(current !== null ? { renamedFrom: current } : {}), approvalRemoved };
+}
+
+/** A top-level block-style `id:` line: the key at column 0, a one-line value, an optional trailing comment. */
+const TOP_LEVEL_ID_LINE = /^id:([ \t]+)[^#\r\n]*?([ \t]+#.*)?$/;
+
+/** A line that may precede the first key: blank, a comment, a directive or the document start. */
+const LEADING_LINE = /^(?:[ \t]*(?:#.*)?|%.*|---[ \t]*(?:#.*)?)$/;
+
+/**
+ * The configuration text with `projectId` as its declared id and every other
+ * byte as written: the value of a top-level `id:` line replaced in place, else
+ * `id: <projectId>` inserted as a new top-level line after any leading comments,
+ * in the file's own line ending. The result is parsed again and must answer to
+ * projectId with every other top-level key unchanged; a shape this edit cannot
+ * address (a flow-style root, an id that is no plain top-level line) is refused.
+ */
+function withDeclaredId(text: string, doc: YAML.Document, projectId: string): string {
+  const refuse = (why: string): never => {
+    throw new Error(`the archive's .wai/project.yaml cannot declare the id "${projectId}" as an edit of the file: ${why}`);
+  };
+  const root = doc.contents;
+  if (!YAML.isMap(root) || root.flow) refuse('its root is not a block mapping');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(eol);
+  const declaresId = (root as YAML.YAMLMap).items.some((pair) => (YAML.isScalar(pair.key) ? pair.key.value : pair.key) === 'id');
+  if (declaresId) {
+    const at = lines.flatMap((line, i) => (TOP_LEVEL_ID_LINE.test(line) ? [i] : []));
+    if (at.length !== 1) refuse('its id is not one plain top-level `id:` line');
+    lines[at[0]] = lines[at[0]].replace(TOP_LEVEL_ID_LINE, (_m, gap: string, comment?: string) => `id:${gap}${projectId}${comment ?? ''}`);
+  } else {
+    let insertAt = 0;
+    while (insertAt < lines.length && LEADING_LINE.test(lines[insertAt])) insertAt++;
+    // Blank lines just above the first key stay with it; the id goes after the comments.
+    while (insertAt > 0 && lines[insertAt - 1].trim() === '') insertAt--;
+    lines.splice(insertAt, 0, `id: ${projectId}`);
+  }
+  const edited = lines.join(eol);
+  // Prove it: projectId as the id, every other top-level key as it read before.
+  const reread = YAML.parseDocument(edited, { customTags: ['timestamp'] });
+  if (reread.errors.length > 0) refuse('the edited text does not parse');
+  const before = (doc.toJS({ maxAliasCount: -1 }) ?? {}) as Record<string, unknown>;
+  const after = (reread.toJS({ maxAliasCount: -1 }) ?? {}) as Record<string, unknown>;
+  const { id: _old, ...restBefore } = before;
+  const { id: adopted, ...restAfter } = after;
+  if (adopted !== projectId || !isDeepStrictEqual(restBefore, restAfter)) {
+    refuse('the edited text does not read back as the same settings with the new id');
+  }
+  return edited;
 }
 
 /** Remove a staging directory and everything under it; never throws. Answers whether it is gone. */

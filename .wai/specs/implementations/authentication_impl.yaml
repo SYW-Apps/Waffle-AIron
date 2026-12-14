@@ -492,6 +492,54 @@ methods:
         description: Answer whether the id is present and one of the legacy reserved literals
         type: return
         outcome: whether the id is a legacy built-in literal
+  - name: principalOfSubject
+    narrative:
+      - stepNumber: 1
+        description: The bootstrap subject (kind bootstrap, the master credential's)?
+        type: branch
+        condition: the subject's kind is bootstrap
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Return an unauthenticated principal: the master credential's authority is never carried by
+          a recorded subject
+        type: return
+        outcome: unauthenticated
+      - stepNumber: 3
+        description: >-
+          Resolve the subject's user by record id or subject userId to read its roleBindings (none
+          for the built-in super-admin, and none for a service principal, which has no user record)
+        type: call
+        targetComponent: user_repository
+        targetMethod: findByRecordOrSubjectId
+      - stepNumber: 4
+        description: >-
+          A user record that exists but is not active (DEACTIVATED)? A subject with no user record
+          is a service principal, resolved as the bearer path resolves it, not refused
+        type: branch
+        condition: a user record exists for the subject and it is not active
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Return an unauthenticated principal
+        type: return
+        outcome: unauthenticated
+      - stepNumber: 6
+        description: >-
+          Assemble the Principal as a bearer key's principal is assembled, reusing the bearer path's
+          live permission-subject resolution as it is: the subject; its permissionSubject (the
+          user's roleBindings, or empty for a service principal whose permissions come from the
+          assignments keyed by its subject id; aliasSubjectIds when the user's record id and its
+          subject userId differ, so an assignment keyed by either applies; instanceAdmin true only
+          for the built-in super-admin or the local-developer subject, by its FULL reserved tuple,
+          as the session path matches it); projects set to the recorded keyNarrowing when one was
+          recorded, else ['*']; keyNarrowing when one was recorded (which also withholds the
+          instance-admin bypass, as a narrowed key's does); the display role from the permission
+          subject; and an empty tokenId
+        type: local
+      - stepNumber: 7
+        description: Return the principal
+        type: return
+        outcome: authenticated principal
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-12-07T18:26:47.239Z'
+updatedAt: '2026-12-14T19:25:12.278Z'

@@ -1,7 +1,9 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { logger } from '../utils/logger.js';
-import { exportSpecTree, importSpecTree } from './adapters/core.js';
+import { exportSpecTree, importSpecTree, loadProjectConfig } from './adapters/core.js';
+import { effectiveProjectId } from '../models/project.js';
+import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
 import { CommitFailure } from '../core/commit-failure.js';
 import type { TreeImportResult } from '../core/treetransfer.js';
 import { detectHostedMcpSource } from './mcp.js';
@@ -70,8 +72,10 @@ export interface RemoteTransferOutcome {
   destDir?: string;
   /** Mounts the export left out — present only when allowPartial let a partial export through. */
   skipped?: { mount: string; projectPath: string; reason: string }[];
-  /** Push only: roots whose approval record the instance left out, because the caller may not approve there. */
+  /** Roots whose approval record was left out: on push because the caller may not approve there or the hosted record's id replaced the top root's; on pull the top root's, when the hosted copy's id was replaced by the local one. */
   approvalsDropped?: string[];
+  /** The id the moved tree answered to before the destination's own id replaced it (push: the local id the hosted record's id replaced; pull: the hosted id the local id replaced). */
+  renamedFrom?: string;
   /** The staging directory the destination's import could not remove after it succeeded: a local folder on pull, a project-relative folder of the hosted project on push; absent when it was removed. */
   stagingLeftBehind?: string;
 }
@@ -119,6 +123,7 @@ export async function pushTree(
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
   if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
+  if (imported.renamedFrom) result.renamedFrom = imported.renamedFrom;
   if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }
@@ -133,7 +138,17 @@ export async function pullTree(
   const exported = await exportRemoteTree(target, options.allowPartial);
   // Steps 2–3: optionally write the archive to a file as well.
   const archivePath = writeArchiveIfAsked(exported.archive, options.archivePath, exported.suggestedFileName);
-  // Step 4 (land): import it locally. The executable-entry guard is deliberately
+  // Step 4: the destination root's own configuration: a project already there keeps its effective id.
+  const destRoot = options.destDir ?? getProjectRoot();
+  // A configuration that fails to load is no project to keep an id from: a forced pull can still repair it.
+  let localConfig: ReturnType<typeof loadProjectConfig> = null;
+  try {
+    localConfig = runWithProjectRoot(destRoot, () => loadProjectConfig());
+  } catch {
+    localConfig = null;
+  }
+  const localId = localConfig ? effectiveProjectId(localConfig) : null;
+  // Step 5 (land): import it locally. The executable-entry guard is deliberately
   // NOT set — this is the trusted-filesystem tier, the same one `wairon packs
   // add` installs code packs through.
   let imported: TreeImportResult;
@@ -141,6 +156,7 @@ export async function pullTree(
     imported = importSpecTree(exported.archive, {
       replaceExisting: options.replaceExisting === true,
       ...(options.destDir ? { destDir: options.destDir } : {}),
+      ...(localId ? { projectId: localId } : {}),
     });
   } catch (failure) {
     // Steps 7-8 (pullFailed): print its cause and leftovers, re-raise unchanged.
@@ -160,6 +176,8 @@ export async function pullTree(
   if (imported.backupPath) result.backupPath = imported.backupPath;
   if (archivePath) result.archivePath = archivePath;
   if (exported.skipped.length > 0) result.skipped = exported.skipped;
+  if (imported.renamedFrom) result.renamedFrom = imported.renamedFrom;
+  if (imported.approvalsDropped && imported.approvalsDropped.length > 0) result.approvalsDropped = imported.approvalsDropped;
   if (imported.stagingLeftBehind) result.stagingLeftBehind = imported.stagingLeftBehind;
   return result;
 }

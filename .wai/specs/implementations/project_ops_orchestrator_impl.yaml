@@ -311,6 +311,20 @@ methods:
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: configureInstance
+  - name: deliverProjectTree
+    narrative:
+      - stepNumber: 1
+        description: Forward to the transfer link orchestrator
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: deliverTree
+  - name: openTreeUpload
+    narrative:
+      - stepNumber: 1
+        description: Forward to the transfer link orchestrator
+        type: call
+        targetComponent: transfer_link_orchestrator
+        targetMethod: openUpload
 status: complete
 createdAt: '2026-07-16T15:31:04.418Z'
-updatedAt: '2026-12-07T18:28:15.967Z'
+updatedAt: '2026-12-14T18:36:48.018Z'
