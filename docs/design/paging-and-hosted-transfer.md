@@ -61,8 +61,9 @@ moved between two calls); the refusal says to ask again without a cursor.
 Every page reruns the gate. The filters exist so an agent narrows the run
 instead of reading many pages.
 
-`all: true` is for callers that show the whole list: the web Specs editor, the
-dev page and `wairon remote validate`. Each passes it.
+`all: true` is for callers that read the lists as the whole run: the web Specs
+editor, the dev page, the legacy page the web portal serves, the static demo
+builder and `wairon remote validate`. Each passes it.
 
 ### Rejected
 

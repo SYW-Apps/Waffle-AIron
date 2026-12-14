@@ -132,20 +132,22 @@ methods:
       warnings, notices, each in the run's order. codes, severity and spec narrow the findings the
       page is taken from; limit sets the page size (1 to 500); cursor continues from the page before
       (page.nextCursor), and is refused when the filters differ or the matching findings changed
-      since; all answers every matching finding unpaged (the web views and `wairon remote validate`
-      ask for it). Every call reruns the gate. Notices never make the tree invalid. The structured
-      content and the hint line carry `validatorVersion`, the wairon release of the running server
-      process (ValidationResult.validatorVersion), so a verdict pasted into a thread can be dated
-      and a stale server told from a current one. At a project that declares members it is the
-      family run — every selected project's own gate verbatim under its project key, the composition
-      of each project's externals against their live producers, and the family checks — unless
-      `recursive` is false, which asks for the owner's gate alone; at any other project it is the
-      owner's gate, unless `family` is true. The hosted data plane serves this same tool, so a
-      hosted verdict is the same function's: a member-qualified credential binds the member root and
-      gets the member's own gate (its family run composes only within the credential's reach).
-      Optionally narrowed to one subsystem, or to one member by its key. An unfinished
-      family-migration transaction under the bound root adds a notice naming it and pointing at
-      `wairon doctor --fix` (the pending-transaction banner).
+      since; all answers every matching finding unpaged. Every caller that reads the lists as the
+      whole run asks for all: the web Specs editor and dev page, the legacy page web_portal serves,
+      the static demo builder and `wairon remote validate`. Every call reruns the gate. Notices
+      never make the tree invalid. The structured content and the hint line carry
+      `validatorVersion`, the wairon release of the running server process
+      (ValidationResult.validatorVersion), so a verdict pasted into a thread can be dated and a
+      stale server told from a current one. At a project that declares members it is the family run
+      — every selected project's own gate verbatim under its project key, the composition of each
+      project's externals against their live producers, and the family checks — unless `recursive`
+      is false, which asks for the owner's gate alone; at any other project it is the owner's gate,
+      unless `family` is true. The hosted data plane serves this same tool, so a hosted verdict is
+      the same function's: a member-qualified credential binds the member root and gets the member's
+      own gate (its family run composes only within the credential's reach). Optionally narrowed to
+      one subsystem, or to one member by its key. An unfinished family-migration transaction under
+      the bound root adds a notice naming it and pointing at `wairon doctor --fix` (the
+      pending-transaction banner).
     signature: >-
       validateTree(subsystem?: string, recursive?: bool, family?: bool, codes?: list<string>,
       severity?: IssueSeverity, spec?: string, limit?: int, cursor?: string, all?: bool):
@@ -1805,4 +1807,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T18:47:58.068Z'
+updatedAt: '2026-12-14T19:01:49.219Z'

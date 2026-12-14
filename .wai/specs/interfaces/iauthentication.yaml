@@ -154,12 +154,14 @@ methods:
     description: >-
       Resolve a subject recorded earlier (the user behind a credential that asked for a transfer
       link) to the Principal it is NOW, with no credential presented: its permissionSubject resolved
-      live from its user record, as a bearer token's is, narrowed by the API key narrowing recorded
-      beside it. A subject whose user is gone or deactivated resolves to unauthenticated, and so
-      does the bootstrap subject (kind bootstrap): the master credential's authority is never
-      carried by a recorded subject. The instance-admin bypass is granted only to the built-in
-      super-admin and the local-developer subject, each matched by its full reserved tuple exactly
-      as the session path matches it; the tokenId is empty, since no credential is presented.
+      live from its user record, as a bearer token's is; its projects (the coarse narrowing the
+      project binding reads) the recorded API key narrowing when one was recorded, else ['*'], with
+      keyNarrowing set to the same narrowing, as a narrowed key's principal carries both. A subject
+      whose user is gone or deactivated resolves to unauthenticated, and so does the bootstrap
+      subject (kind bootstrap): the master credential's authority is never carried by a recorded
+      subject. The instance-admin bypass is granted only to the built-in super-admin and the
+      local-developer subject, each matched by its full reserved tuple exactly as the session path
+      matches it; the tokenId is empty, since no credential is presented.
     signature: 'principalOfSubject(subject: PrincipalSubject, keyNarrowing?: list<string>): Principal'
     returns: Principal
     params:
@@ -175,4 +177,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-04T12:49:50.542Z'
-updatedAt: '2026-12-14T18:58:40.133Z'
+updatedAt: '2026-12-14T19:01:44.751Z'

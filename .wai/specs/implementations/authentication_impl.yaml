@@ -525,11 +525,12 @@ methods:
         outcome: unauthenticated
       - stepNumber: 6
         description: >-
-          Assemble the Principal: the subject, its permissionSubject (roleBindings, and
-          instanceAdmin true only for the built-in super-admin or the local-developer subject, by
-          its FULL reserved tuple, as the session path matches it), keyNarrowing when one was
-          recorded (which also withholds the instance-admin bypass, as a narrowed key's does), the
-          display projection, and an empty tokenId
+          Assemble the Principal as a bearer key's principal is assembled: the subject; its
+          permissionSubject (roleBindings, and instanceAdmin true only for the built-in super-admin
+          or the local-developer subject, by its FULL reserved tuple, as the session path matches
+          it); projects set to the recorded keyNarrowing when one was recorded, else ['*'];
+          keyNarrowing when one was recorded (which also withholds the instance-admin bypass, as a
+          narrowed key's does); the display role from the permission subject; and an empty tokenId
         type: local
       - stepNumber: 7
         description: Return the principal
@@ -537,4 +538,4 @@ methods:
         outcome: authenticated principal
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-12-14T18:58:41.926Z'
+updatedAt: '2026-12-14T19:01:41.058Z'
