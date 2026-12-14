@@ -106,8 +106,9 @@ the size limit, the expiry, and a curl line to run with the archive file.
 
 `PUT /transfer/<token>` with the archive as the raw body imports it and
 answers the import result, the same answer the tool gives for an inline
-import. `replaceExisting` is decided when the link is handed out. The route bypasses the data plane's per-call audit, so a
-successful upload records its own `project.tree_imported` event.
+import. `replaceExisting` is decided when the link is handed out. The `/transfer` route bypasses the data plane's per-call audit, so a
+successful upload records its own `project.tree_imported` event and a download
+its own `project.tree_downloaded` event.
 
 ### Authority
 

@@ -183,6 +183,25 @@ methods:
         type: throw
         error: Forbidden — the subject that asked for this link may no longer read the project
       - stepNumber: 13
+        description: >-
+          Append the audit event project.tree_downloaded (info level) naming the project, the
+          recorded subject as actor and the link as the door — best effort: this route bypasses the
+          data plane's per-call audit, so a download records its own; a failed append is logged and
+          never withholds the archive
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+        catches:
+          - error: audit append failure
+            step: 15
+      - stepNumber: 14
+        description: 'Appended: go to the answer, past the audit-failure handler'
+        type: jump
+        toStep: 16
+      - stepNumber: 15
+        description: Log the failed append (the download stands)
+        type: local
+      - stepNumber: 16
         description: Answer the kept archive and its file name
         type: return
         outcome: the archive
@@ -290,4 +309,4 @@ methods:
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T19:36:11.851Z'
+updatedAt: '2026-12-14T19:40:46.202Z'
