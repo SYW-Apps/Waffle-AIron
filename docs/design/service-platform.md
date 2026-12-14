@@ -354,7 +354,10 @@ records them). A name an import binds is not the platform's (an imported
 * Workflow Orchestrators and Actors are judged only when the project has a
   `clock`-variant Adapter, then pointed at it.
 * An environment read (`process.env.X`) is a property read the call facts
-  do not record; the composition-root rule for settings covers it.
+  do not record, and no rule checks it: an environment read inside a
+  component is not caught (a known limit). The settings guidance (the
+  composition root reads each value and hands it to the component) is
+  guidance only.
 
 ## Implementation notes
 

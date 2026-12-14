@@ -1233,18 +1233,24 @@ methods:
       - stepNumber: 3
         label: methodLoop
         description: >-
-          For each method that states its own params (a method with a signatureFrom is judged at its
-          source)
+          For each method that states its own params, and each method with a signatureFrom that
+          declares its own deadline (the deadline is the method's and never inherited, so the params
+          it takes from its source are judged against it here; its source judges them for
+          RUNTIME_MECHANIC_IN_CONTRACT)
         type: loop
         loopKind: forEach
-        over: the contract's methods with structured params and no signatureFrom
+        over: >-
+          the contract's methods with structured params and no signatureFrom, and those with a
+          signatureFrom and a deadline of their own
         endStep: 9
       - stepNumber: 4
         label: paramLoop
-        description: For each of the method's params
+        description: >-
+          For each of the method's params: its own, or for a sourced method the params its
+          signatureFrom resolves to (the loader's resolved signature)
         type: loop
         loopKind: forEach
-        over: method.params
+        over: method.params, or the resolved params of its signatureFrom source
         endStep: 9
       - stepNumber: 5
         description: >-
@@ -1252,6 +1258,7 @@ methods:
           already report?
         type: branch
         condition: >-
+          the method states its own params (a sourced method's params are judged at its source),
           MECHANIC_NAMES holds nameKey(param.name) and param.type does not read as a runtime
           mechanic of the type vocabulary's not-neutral list (TYPE_NOT_NEUTRAL reports that
           position)
@@ -1273,8 +1280,10 @@ methods:
         description: >-
           ctx.addIssue('warning', 'DEADLINE_RESTATED') located on the contract at the method and
           parameter, naming the method's policy and asking for the parameter's removal (under none:
-          the policy says the method takes no deadline, so the parameter contradicts it), carrying
-          the component's draft state
+          the policy says the method takes no deadline, so the parameter contradicts it) — for a
+          sourced method naming the source the parameter comes from, whose own contract states it,
+          and asking either for the parameter's removal there or for the deadline to be dropped
+          here; carrying the component's draft state
         type: local
       - stepNumber: 9
         description: Continue with the next parameter
@@ -1283,4 +1292,4 @@ methods:
     exportedVia: runtimeMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-14T22:20:11.278Z'
+updatedAt: '2026-12-14T22:59:51.430Z'

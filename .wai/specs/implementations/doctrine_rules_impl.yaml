@@ -2115,12 +2115,16 @@ methods:
       - stepNumber: 6
         label: values
         description: >-
-          values = for each verb v of ctx.interfaceMethodsOf(comp.id), the failure values of v:
-          those of the failure type E of v's returns result<T, E> (async or not) — an enum's values,
-          or the values of the discriminator enum of a kinded value-object, none for any other E or
-          another project's type — together with the failure values, read the same way, of each
-          guard method of comp.guards that runs for v (states no verbs, or lists v); known = every
-          value of values, across all verbs
+          Read the failure values, reading each failure type E of a result<T, E> returns (async or
+          not) as its values — an enum's values, or the values of the discriminator enum of a kinded
+          value-object, none for any other E or another project's type. verbValues = for each verb v
+          of the Portal — each method of ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch
+          Portal, each capability of comp.dispatch, whose failure values are those of the method its
+          binding dispatches to (the target component's contract method, as guard-bindings and the
+          surface projector treat a capability as a verb) — the failure values of v's own E;
+          guardValues = for each guard g of comp.guards, the failure values of its method's E, with
+          the verbs and capabilities g runs for (all of them when it states no verbs, else those it
+          lists); known = every value of verbValues and guardValues
         type: local
       - stepNumber: 7
         label: entries
@@ -2150,14 +2154,19 @@ methods:
       - stepNumber: 11
         description: >-
           Report ERROR_CODE_UNKNOWN (warning; draft context from draft) on comp.id, naming e.code
-          and the verbs' failure types (findings are never failure values)
+          and the failure types of the Portal's verbs, capabilities and guards (findings are never
+          failure values)
         type: local
       - stepNumber: 12
         label: unmapped
-        description: A failure value no entry maps answers the transport's default failure
+        description: >-
+          A failure value no entry maps answers the transport's default failure: judge each verb's
+          own values per verb, and each guard's values once per guard on this Portal
         type: loop
         loopKind: forEach
-        over: each verb v and failure value f of values, once per (v, f)
+        over: >-
+          each (verb or capability v, f) of verbValues, then each (guard g, f) of guardValues, once
+          per pair
         endStep: 14
       - stepNumber: 13
         description: Does an entry map f?
@@ -2167,11 +2176,13 @@ methods:
       - stepNumber: 14
         description: >-
           Report ERROR_UNMAPPED (notice; an expectation the depth gate holds back below interfaces
-          depth; draft context from draft) on comp.id, at v, naming f and the transport's default
-          failure it answers instead
+          depth; draft context from draft) on comp.id, naming f and the transport's default failure
+          it answers instead: for a verb's own value, at v; for a guard's value, once, at that guard
+          entry (`guards[<i>]`), naming the guard's component and method and the verbs and
+          capabilities it runs for — never once per verb the guard runs for
         type: local
       - stepNumber: 15
-        description: 'All failure values of this Portal read: clear values and known'
+        description: 'All failure values of this Portal read: clear verbValues, guardValues and known'
         type: local
       - stepNumber: 16
         label: next
@@ -2181,4 +2192,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-14T22:20:16.577Z'
+updatedAt: '2026-12-14T22:58:58.154Z'

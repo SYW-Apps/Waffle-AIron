@@ -70,33 +70,37 @@ methods:
           Copy the backing Portal's request pipeline facts onto each surface contract entry: its
           `guards`, in pipeline order, each as a SurfaceGuard — the guard component's local name,
           its method, its auth when it carries one (tokenAudience kept), its verbs narrowed to the
-          entry's interface (a guard running for none of the entry's verbs is left out), and the
-          guard method's failure values, read from the guard contract's result<T, E> failure type E
-          (an enum's values, or a kinded value-object's discriminator values, in declared order;
-          none when the method declares no failure type); its `verbSecurity`, per verb (or dispatch
-          capability) of the entry, the auth of each guard carrying auth that runs for it (states no
-          verbs, or lists it), in pipeline order, leaving out a verb no authenticating guard covers
-          (the entry's auth secures it); its `errors`, the Portal's failure mapping as declared; and
-          on each method entry the contract method's `scopes`. These are carried facts, compared by
+          entry's interface (a guard running for none of the entry's verbs is left out), the guard
+          method's failure type E (`failureType`, the E of its result<T, E> returns, written
+          canonical) and its failure values, read from that E (an enum's values, or a kinded
+          value-object's discriminator values, in declared order; neither when the method declares
+          no failure type); its `verbSecurity`, per verb (or dispatch capability) of the entry, the
+          auth of each guard carrying auth that runs for it (states no verbs, or lists it), in
+          pipeline order, leaving out a verb no authenticating guard covers (the entry's auth
+          secures it); its `errors`, the Portal's failure mapping as declared; and on each method
+          entry the contract method's `scopes`. These are carried facts, compared by
           carriedFactChanges and entering neither memberDigest nor contentDigest, so carrying them
           moves no existing pin; an abstract or non-Portal target carries none
         type: local
       - stepNumber: 10
         description: >-
           List each type entry as an exported type under its public name, and compute the transitive
-          type closure of every exported signature and every exported type, gathered by qualified id
-          so two subsystems' types of one name both arrive — following the named types each parsed
-          type expression references (type_expression.namedRefs) through a data type's fields and a
-          signature type's params and returns, carrying a signature type into the closure with its
-          params and returns, an enum with its values in declared order, each value with its name
-          and, when it states one, its `wire` spelling, a named scalar with the primitive it holds
-          and, when it states one, its `wire` format whole (its example included: the digests leave
-          the example out, the codec writes it), a type with its own pure methods (its checked
-          constructors, so a binding written against a pin knows them; carried, never digested), and
-          a renamed type with its previousIds as `formerly` (outside every digest, like the
-          contracts' trace). The wire format and the enum wire spellings are copied because
-          memberDigest and contentDigest read them from the snapshot: a closure type that dropped
-          them would hash as if it stated none
+          type closure of every exported signature, every exported type and every guard failure type
+          an entry carries (so the body a mapped guard failure answers with is in the snapshot even
+          when no verb names it), gathered by qualified id so two subsystems' types of one name both
+          arrive — following the named types each parsed type expression references
+          (type_expression.namedRefs) through a data type's fields and a signature type's params and
+          returns, carrying a signature type into the closure with its params and returns, an enum
+          with its values in declared order, each value with its name and, when it states one, its
+          `wire` spelling, a named scalar with the primitive it holds and, when it states one, its
+          `wire` format whole (its example included: the digests leave the example out, the codec
+          writes it), a type with its own pure methods (its checked constructors, so a binding
+          written against a pin knows them; carried, never digested), and a renamed type with its
+          previousIds as `formerly` (outside every digest, like the contracts' trace). The wire
+          format and the enum wire spellings are copied because memberDigest and contentDigest read
+          them from the snapshot: a closure type that dropped them would hash as if it stated none.
+          A type that only a guard failure type brings in is carried, never digested by a member:
+          memberDigest follows a member's own closure, which a guard is not part of
         type: local
       - stepNumber: 11
         description: >-
@@ -125,4 +129,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T22:44:34.768Z'
+updatedAt: '2026-12-14T22:57:26.919Z'

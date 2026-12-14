@@ -39,7 +39,15 @@ fields:
       values, or a kinded value-object's discriminator values), in declared order; absent when the
       method declares no failure type
     optional: true
+  - name: failureType
+    type: string
+    description: >-
+      The guard method's failure type E, as a canonical type reference
+      (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure: the body a mapped
+      guard failure answers with, never the verb's E. Absent when the method declares no result<T,
+      E>
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:44:25.324Z'
-updatedAt: '2026-12-14T22:44:25.506Z'
+updatedAt: '2026-12-14T22:57:17.863Z'

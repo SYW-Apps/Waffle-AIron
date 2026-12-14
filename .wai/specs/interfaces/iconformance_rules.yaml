@@ -1657,15 +1657,17 @@ methods:
       A receiver a name an import binds is not the platform's (an imported `Date` value-object),
       unless the import's module is one the table names for that receiver (node:crypto, chrono,
       std::time, rand, uuid, datetime, time, random, System). A property read (DateTime.Now,
-      process.env.X) is no call fact and is not judged here; the composition-root rule for settings
-      covers environment reads. Which components are judged: a pure or read Orchestrator always
-      (pure logic takes the value as a parameter, read logic depends on the port); a workflow
-      Orchestrator or an Actor only when the project has an Adapter whose variant is clock, and the
-      message then names that Adapter. The files judged are those the component's implementations
-      and their methods name, unless the conformance dial is off, and a file also mapped to a
-      non-logic component is exempt (N:1 collapse, as hidden-state). Judged wherever the file's
-      facts carry call sites; a file read without them is not judged. The finding is carryable: it
-      measures this project's code against its design.
+      process.env.X) is no call fact and is not judged here, and no other rule checks it either: an
+      environment read inside a component is not caught, a known limit. That settings are read by
+      the composition root and handed to the component is guidance (the brief's Settings section),
+      not a check. Which components are judged: a pure or read Orchestrator always (pure logic takes
+      the value as a parameter, read logic depends on the port); a workflow Orchestrator or an Actor
+      only when the project has an Adapter whose variant is clock, and the message then names that
+      Adapter. The files judged are those the component's implementations and their methods name,
+      unless the conformance dial is off, and a file also mapped to a non-logic component is exempt
+      (N:1 collapse, as hidden-state). Judged wherever the file's facts carry call sites; a file
+      read without them is not judged. The finding is carryable: it measures this project's code
+      against its design.
     signature: 'platformCalls(ctx: RuleContext): void'
     returns: void
     params:
@@ -1681,4 +1683,4 @@ methods:
           parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-14T22:47:58.524Z'
+updatedAt: '2026-12-14T22:59:28.205Z'
