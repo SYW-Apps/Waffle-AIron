@@ -175,3 +175,5 @@ keeps the archive's id.
 * Every validation page reruns the gate.
 * A link's authority follows the subject, not the bearer it was issued under.
 * The upload body has the data plane's 8 MB cap.
+* A refused redemption uses up the link without an audit event; only a
+  successful download or import is audited.
