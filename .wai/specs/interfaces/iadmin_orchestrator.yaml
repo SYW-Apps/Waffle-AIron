@@ -264,14 +264,15 @@ methods:
       rather than editing one spec. Refuses an occupied destination unless replaceExisting is set,
       always refuses executable entries (the archive arrived over the wire, and executable doctrine
       installs only through the trusted filesystem), and moves the previous tree aside to a backup.
-      The imported top root takes the project's record id: an id the archive carried is replaced,
-      that root's approval record is left out, and the answer names renamedFrom. A failed import
-      reports the CommitFailure: its cause, and its leftovers — the paths the commit could not undo
-      and a staging directory not removed — as data. Every path the answer names, on success or
-      failure (destDir as `.`, the backup path, a staging directory left behind, each leftover, and
-      each path inside the cause's text), is stated relative to the project's root, so no client of
-      any door (MCP, admin or web) learns the instance's folder layout. A member is imported into by
-      its own record id.
+      The imported top root answers to the project's record id: when its effective id (declared,
+      else defaulted from its name) differs, the record's id is written, that root's approval record
+      is left out and the answer names renamedFrom; when it already equals the record's id, nothing
+      is written and its approval stands. A failed import reports the CommitFailure: its cause, and
+      its leftovers — the paths the commit could not undo and a staging directory not removed — as
+      data. Every path the answer names, on success or failure (destDir as `.`, the backup path, a
+      staging directory left behind, each leftover, and each path inside the cause's text), is
+      stated relative to the project's root, so no client of any door (MCP, admin or web) learns the
+      instance's folder layout. A member is imported into by its own record id.
     signature: >-
       importProjectTree(credential: string, project: string, archive: bytes, replaceExisting?:
       bool): result<TreeImportResult, commit_failure>
@@ -330,11 +331,12 @@ methods:
     description: >-
       Pre-authorized import of a .waitree archive into a hosted project, for a caller that already
       decided the authority (a redeemed upload link): exactly importProjectTree after its permission
-      checks. Performs no authentication; never exposed on any portal. The imported top root takes
-      the project's record id (an id the archive carried is replaced, its approval record left out,
-      and the answer names renamedFrom); executable entries are always refused; approval records
-      ride in only when mayApprove; every path in the answer or the failure is stated relative to
-      the project's root.
+      checks. Performs no authentication; never exposed on any portal. The imported top root answers
+      to the project's record id: when its effective id (declared, else defaulted from its name)
+      differs, the record's id is written, its approval record left out and the answer names
+      renamedFrom; when it already equals the record's id, nothing is written and its approval
+      stands. Executable entries are always refused; approval records ride in only when mayApprove;
+      every path in the answer or the failure is stated relative to the project's root.
     signature: >-
       executeApprovedImport(project: string, archive: bytes, replaceExisting: bool, mayApprove:
       bool): result<TreeImportResult, commit_failure>
@@ -356,4 +358,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-07-04T12:50:13.046Z'
-updatedAt: '2026-12-14T18:34:33.305Z'
+updatedAt: '2026-12-14T19:32:42.630Z'
