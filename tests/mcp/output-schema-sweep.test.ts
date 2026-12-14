@@ -26,6 +26,7 @@ import { setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { provisionProject } from '../../src/core/provision.js';
 import { createMcpServer } from '../../src/mcp/server.js';
+import { copyInto } from '../../src/core/clone.js';
 import { governanceMachine, bindRoot, writeSubsystem, writeComponent } from '../helpers/governance-fixture.js';
 
 type ToolResult = { isError?: boolean; content?: { type: string; text?: string }[]; structuredContent?: any };
@@ -199,6 +200,21 @@ describe('every structured answer fits its advertised outputSchema', () => {
       expect(impact.structuredContent.pack).toBe('acme-base');
     } finally {
       machine.cleanup();
+      setProjectRoot(root);
+      invalidateSpecCache();
+    }
+  });
+
+  it('diffs a clone against its origin', async () => {
+    const clone = path.join(parent, 'shop-clone');
+    copyInto(clone, { id: 'shop-clone' });
+    setProjectRoot(clone);
+    invalidateSpecCache();
+    try {
+      const origin = await call('sdd_origin_diff', { fields: true });
+      expect(origin.structuredContent.clonedFrom.project).toBe('shop');
+      expect(origin.structuredContent.sourceUnreached).toBeNull();
+    } finally {
       setProjectRoot(root);
       invalidateSpecCache();
     }

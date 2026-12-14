@@ -812,7 +812,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runOriginDiff
-    symbol: origin diff
+    symbol: diff
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-13T22:19:43.577Z'
+updatedAt: '2026-12-14T00:03:43.402Z'

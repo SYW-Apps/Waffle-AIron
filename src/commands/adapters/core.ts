@@ -29,6 +29,8 @@ export {
   importSpecTree,
   // `wairon clone` (spec_maintenance_portal cloneProject).
   cloneProject,
+  // `wairon origin diff` (approval_portal diffOrigin).
+  diffOrigin,
   // `wairon host demo` (spec_maintenance_portal seedDemoTree).
   seedDemoTree,
   // `wairon host demo` counts what it seeded (spec_tree_portal buildCanvasDataModel).

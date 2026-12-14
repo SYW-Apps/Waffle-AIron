@@ -1408,6 +1408,7 @@ methods:
         description: The report
         type: return
         outcome: diffed
+    symbol: sdd_origin_diff
 conformance: anchored
 lint:
   allow:
@@ -1428,4 +1429,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-13T22:19:54.550Z'
+updatedAt: '2026-12-14T00:03:41.785Z'

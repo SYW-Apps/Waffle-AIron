@@ -1,7 +1,8 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
-import { getProjectRoot } from '../utils/fs.js';
-import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange } from './specs.js';
+import { getProjectRoot, runWithProjectRoot } from '../utils/fs.js';
+import { snapshotSpecFiles, graph, scanAllSpecs, specChanges, type SpecChange, type WritableSpecKind } from './specs.js';
+import type { SpecDigest } from '../models/clone-origin.js';
 import { ApprovedViewStore } from './approved-views.js';
 import { lastCommitOf, fileAt, isShallow } from './adapters/git-source.js';
 import { ReviewStore } from './review-store.js';
@@ -230,6 +231,73 @@ export function currentSpecDigests(root: string = getProjectRoot()): Record<stri
   const out: Record<string, string> = {};
   for (const file of ownSpecFiles(root)) out[file.key] = designDigest(file.kind, file.content);
   return out;
+}
+
+/**
+ * approval_comparison.designDigests — the project's own spec files as they
+ * stand, each by its approval key with its kind, its id and its design
+ * digest: the keys and digests captureApprovedSpecs would record, read
+ * without capturing anything. With a root, read with that root bound (the
+ * caller's binding restored after).
+ */
+export function designDigests(root?: string): Record<string, SpecDigest> {
+  return withRootBound(root, (bound) => {
+    // Step 1: every own spec file, with its approval key and kind.
+    const kinds = writableKindsByFile();
+    const out: Record<string, SpecDigest> = {};
+    for (const file of ownSpecFiles(bound)) {
+      // Step 2: its id parsed (the L0's name for the system), its design view digested.
+      const kind = kinds.get(path.resolve(file.abs)) ?? 'system';
+      out[file.key] = { kind, id: specIdIn(kind, file.content), digest: designDigest(file.kind, file.content) };
+    }
+    // Step 3: the digests by approval key.
+    return out;
+  });
+}
+
+/**
+ * approval_comparison.designViews — the design view of each named spec as it
+ * stands, by approval key, in the kept form the field diff compares. A key the
+ * project does not hold, or whose file does not parse, is absent.
+ */
+export function designViews(keys: string[], root?: string): Record<string, unknown> {
+  return withRootBound(root, (bound) => {
+    // Step 1: every own spec file, as designDigests reads them.
+    const wanted = new Set(keys);
+    const out: Record<string, unknown> = {};
+    for (const file of ownSpecFiles(bound)) {
+      if (!wanted.has(file.key)) continue;
+      // Step 2: its design view in kept form; a file that does not parse is left out.
+      const view = designViewIn(file.kind, file.content);
+      if (view) out[file.key] = keptForm(view);
+    }
+    // Step 3: the views by approval key.
+    return out;
+  });
+}
+
+/** Run a read with `root` bound as the project root (the bound root as it is when omitted). */
+function withRootBound<T>(root: string | undefined, read: (bound: string) => T): T {
+  if (root === undefined) return read(getProjectRoot());
+  const bound = path.resolve(root);
+  return runWithProjectRoot(bound, () => read(bound));
+}
+
+/** Each scanned spec file of the bound tree by its resolved path, with its kind; the L0 is the one file none names. */
+function writableKindsByFile(): Map<string, WritableSpecKind> {
+  const paths = scanAllSpecs().paths;
+  const kinds = new Map<string, WritableSpecKind>();
+  for (const kind of ['subsystem', 'component', 'interface', 'implementation', 'type', 'group'] as const) {
+    for (const file of Object.values(paths[kind])) kinds.set(path.resolve(file), kind);
+  }
+  return kinds;
+}
+
+/** A spec file's id as the file declares it — the L0's name for the system — or '' when it names none. */
+function specIdIn(kind: WritableSpecKind, content: string): string {
+  const parsed = parsedSpec(content);
+  const id = kind === 'system' ? parsed?.name : parsed?.id;
+  return typeof id === 'string' ? id : '';
 }
 
 /** The bound project's own spec files (its parts' included, a member project's never): key, kind and content. */

@@ -473,6 +473,10 @@ export {
   approvalVerdict,
 } from './approval.js';
 export type { ApprovalDiff, ApprovalVerdict } from './approval.js';
+// approval_portal diffOrigin: the bound clone's origin diff. Republished by
+// IDENTITY: the Portal method and origin_comparison.diff are the same function.
+export { diff as diffOrigin } from './origin-diff.js';
+export type { OriginReport, OriginDiff, SpecEntry } from '../models/clone-origin.js';
 // Who to record as the approver on a machine with no wairon account — resolved
 // through the portal like everything else sdd_cli reaches in sdd_core.
 export { localApprover } from './approver.js';

@@ -86,7 +86,9 @@ holds:
     configuration is the clone's (a copied-in part sits at `<alias>` and keeps its
     `members/<alias>/` key) and before any spec changes, so it cannot drift from what was copied.
   - `start`: the digest of the clone's spec as the clone wrote it, after depth, language and linkage
-    were applied. A spec the depth dropped has no `start`.
+    were applied. Dropping linkage never moves a digest, since linkage is outside the design view,
+    so `start` differs from `source` only where the depth, the language or an L1 rewrite changed the
+    spec. A spec the depth dropped has no `start`.
 - `toReview`: the implementations the clone kept for review, each with the libraries it reaches.
 
 Dropped specs and the review list stay visible after the findings are fixed. A method whose code

@@ -90,6 +90,7 @@ import {
   readProjectSystem,
   publishedUsesOf,
   ensureProjectInitialized,
+  diffOrigin,
 } from './adapters/core.js';
 import { unparsedSpecSentence } from '../models/unparsed-spec.js';
 import { standing as treeStanding } from './adapters/upgrade.js';
@@ -116,7 +117,7 @@ import { advertiseHostedTools } from './hosting-portal.js';
 import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
 import { SKILL_RESOURCE_MIME, SERVER_SESSION_ID, structured, errText, errMessage, currentApprovalId, type ToolExtra } from './server-shared.js';
 import type { PackCandidate, PackImpact } from '../models/pack-impact.js';
-import type { MemberCreation, ReviewReport } from '../core/index.js';
+import type { MemberCreation, OriginReport, ReviewReport } from '../core/index.js';
 import { declaredExternals, declaredMembers, effectiveProjectId } from '../models/project.js';
 import { consumerMethodLabels, narrowedToUses, type ExternalConsumer } from '../models/project-family.js';
 import type { ExportUse } from '../models/exports.js';
@@ -1105,6 +1106,57 @@ const specChangeOutput = {
   before: z.string().optional().describe('The previous value, summarized; absent when there was none.'),
   after: z.string().optional().describe('The new value, summarized; absent when there is none.'),
 } satisfies Record<keyof SpecChange, z.ZodTypeAny>;
+
+/** A spec an origin diff names: its approval key, kind and id. */
+const originEntryOutput = z.object({ key: z.string(), kind: z.enum(SPEC_KINDS), id: z.string() });
+
+/** sdd_origin_diff's structured answer: the origin report as core answers it. */
+const originDiffOutput = {
+  clonedFrom: z.object({ project: z.string(), stateId: z.string(), at: z.string() }).describe('The clone\'s clonedFrom: the source project\'s id, the state cloned, and when.'),
+  source: z.string().describe('The source root folder the diff looked for, absolute.'),
+  sourceUnreached: z.string().nullable().describe('Why the source was not read, so only what moved in the clone is listed; null when it was read.'),
+  diff: z.object({
+    divergedHere: z.array(originEntryOutput),
+    movedAtSource: z.array(originEntryOutput),
+    removedAtSource: z.array(originEntryOutput),
+    both: z.array(originEntryOutput).describe('Moved on both sides: the specs to reconcile by hand.'),
+    addedHere: z.array(originEntryOutput),
+    removedHere: z.array(originEntryOutput),
+    addedAtSource: z.array(originEntryOutput),
+    droppedByDepth: z.array(originEntryOutput),
+    unchanged: z.number(),
+  }).describe('Each spec in exactly one list, each list sorted by approval key.'),
+  toReview: z.record(z.string(), z.array(z.string())).describe('The implementations the clone listed for review, with the libraries each reaches.'),
+  fields: z.record(z.string(), z.array(z.object(specChangeOutput))).nullable().describe('Asked for only: each moved spec\'s field changes from the source\'s design view to the clone\'s, by approval key; null when not asked for or the source was not read.'),
+  sourceProject: z.string().nullable().describe('The id a folder named with source holds now, when it is not the one clonedFrom names (the source was renamed); null otherwise.'),
+  ...staleServerOutput,
+} satisfies Record<keyof OriginReport | keyof typeof staleServerOutput, z.ZodTypeAny>;
+
+/** sdd_origin_diff's text: where the clone came from, the source read or why not, each non-empty list and the review list. */
+function originDiffText(report: OriginReport): string {
+  const lines = [`Origin of this clone: ${report.clonedFrom.project} at ${report.clonedFrom.stateId} (cloned ${report.clonedFrom.at}).`];
+  lines.push(report.sourceUnreached === null
+    ? `Source read: ${report.source}${report.sourceProject !== null ? ` (its project is "${report.sourceProject}" now, renamed since the clone)` : ''}.`
+    : `Source not read: ${report.sourceUnreached}. Only what moved in the clone is listed.`);
+  const lists: [keyof Omit<OriginReport['diff'], 'unchanged'>, string][] = [
+    ['divergedHere', 'Diverged here'], ['movedAtSource', 'Moved at the source'], ['removedAtSource', 'Removed at the source'],
+    ['both', 'Moved on both sides (reconcile by hand)'], ['addedHere', 'Added here'], ['removedHere', 'Removed here'],
+    ['addedAtSource', 'Added at the source'], ['droppedByDepth', 'Dropped by the depth'],
+  ];
+  for (const [list, heading] of lists) {
+    const entries = report.diff[list];
+    if (entries.length === 0) continue;
+    lines.push(`${heading} (${entries.length}):`);
+    for (const entry of entries) {
+      lines.push(`- ${entry.kind} ${entry.id} (${entry.key})`);
+      for (const c of report.fields?.[entry.key] ?? []) lines.push(`  ${c.path}: ${c.change}${c.before !== undefined ? ` ${c.before}` : ''}${c.after !== undefined ? ` -> ${c.after}` : ''}`);
+    }
+  }
+  lines.push(`${report.sourceUnreached === null ? 'Unchanged' : 'Unchanged in the clone'}: ${report.diff.unchanged}.`);
+  const toReview = Object.entries(report.toReview);
+  if (toReview.length > 0) lines.push(`Implementations listed for review (${toReview.length}): ${toReview.map(([id, libs]) => `${id} (${libs.join(', ')})`).join('; ')}.`);
+  return lines.join('\n');
+}
 
 const specChangeReportOutput = {
   kind: z.enum(SPEC_KINDS).describe('The spec kind written.'),
@@ -4392,6 +4444,35 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
       }
     },
   );
+
+  // Local only: the origin diff reads the source folder from this machine's disk (the record's
+  // folder, or one the caller names), and a hosted source is clone phase 5. Not advertised on the
+  // hosted data plane, where a caller-named folder would read outside the bound project.
+  if (!options.hostedTools) {
+    reg<{ source?: string; fields?: boolean }>(server,
+      'sdd_origin_diff',
+      {
+        description: 'The bound clone\'s origin diff — how this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review; with fields, each moved spec\'s field changes from the source to the clone. When the source folder is out of reach the answer says why and lists only what moved in the clone. The structured content carries the report. A read: writes nothing. Refuses a project that is not a clone, or a clone without an origin record.',
+        inputSchema: {
+          source: z.string().optional().describe('The source project\'s root folder, absolute or relative to the project root, read instead of the one the origin record names (the source was moved, or is checked out elsewhere)'),
+          fields: z.boolean().optional().describe('Add the field view: each moved spec\'s field changes from the source to the clone'),
+        },
+        outputSchema: originDiffOutput,
+      },
+      ({ source, fields }) => {
+        try {
+          // mcp_portal.diffOrigin: dispatch to the origin diff workflow; a refusal is answered as an error.
+          // mcp_orchestrator.diffOrigin step 1: the bound clone's origin diff through the core client adapter,
+          // the source override as given (core resolves it against the project root).
+          const report = diffOrigin(source, fields);
+          // Step 2: the report, as text and structured content.
+          return structured(originDiffText(report), { ...report });
+        } catch (e) {
+          return errMessage(e);
+        }
+      },
+    );
+  }
 
   reg<{ to?: string }>(server,
     'sdd_get_network_flows',
