@@ -116,7 +116,8 @@ The tool call is authorized as today: `project:read` to export,
 
 At redemption the link's holder is not asked for a credential, but the
 authority is checked again: the subject that asked for the link is resolved
-from its current user record, and the same permissions are evaluated now. A
+as a bearer token's owner is (its current user record, or a service
+principal's assignments), and the same permissions are evaluated now. A
 subject that left, or lost the permission, gets a refusal. A revoked bearer
 token alone does not stop a link inside its 15 minutes.
 
