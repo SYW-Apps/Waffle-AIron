@@ -1180,8 +1180,9 @@ methods:
           Evaluate the source's packs against the effective policy: each pack the policy blocks is a
           violation (blockedPackNames); a required pack the source lacks is not one, since the clone
           installs it, and is listed in missingPackNames for that install; build the
-          PolicyEvaluationResult with the compliance flag, the mode, both lists and human-readable
-          messages (a warn-mode finding among them), every other list empty. No side effects
+          PolicyEvaluationResult with compliant true exactly when no pack is blocked (a lacking
+          required pack never makes it false), the mode, both lists and human-readable messages (a
+          warn-mode finding among them), every other list empty. No side effects
         type: local
       - stepNumber: 8
         description: Return the policy evaluation result
@@ -1189,4 +1190,4 @@ methods:
         outcome: policy evaluation result
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:39:34.905Z'
+updatedAt: '2026-12-14T07:42:05.004Z'

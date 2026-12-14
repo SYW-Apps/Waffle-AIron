@@ -420,7 +420,8 @@ clone; the source needs its own `project:read` through the lookup).
    - When the clone fails, the record is released (its placement, its record and its folder) and
      the clone's failure is raised.
    - The policy's required packs the clone lacks are installed. One the instance cannot resolve is
-     named in the answer and the audit, never silently skipped. The default packs and the profile
+     named in the answer (or, for an approved request, in its execution summary) and in the
+     audit, never silently skipped. The default packs and the profile
      selection of a new project are not applied: the clone's packs and type are the source's.
    - The lock is never carried (the clone is never locked), and `project.cloned` is audited,
      naming the source, the depth and the language.

@@ -449,7 +449,7 @@ methods:
       - stepNumber: 17
         description: >-
           Mark the approval completed once the clone succeeded, its executionSummary naming the new
-          project and the installed packs
+          project, the installed packs and the required packs the instance could not resolve
         type: call
         targetComponent: approval_repository
         targetMethod: markCompleted
@@ -574,7 +574,7 @@ methods:
       - stepNumber: 16
         description: >-
           Mark the approval completed once the clone succeeded, its executionSummary naming the new
-          project and the installed packs
+          project, the installed packs and the required packs the instance could not resolve
         type: call
         targetComponent: approval_repository
         targetMethod: markCompleted
@@ -1177,4 +1177,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:39:37.176Z'
+updatedAt: '2026-12-14T07:42:00.557Z'
