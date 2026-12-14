@@ -65,6 +65,14 @@ methods:
           outside every digest, so a consumer that used the name is told where it went
         type: local
       - stepNumber: 9
+        description: >-
+          Load the implementations, so step 10 can read each Portal verb's narrative for the
+          dispatch steps that route a capability (SurfaceCapability.dispatchedBy); only the Portals'
+          own implementations are read, and nothing else in them reaches the snapshot
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: loadImplementationSpecs
+      - stepNumber: 10
         label: requestPipeline
         description: >-
           Copy the backing Portal's request pipeline facts onto each surface contract entry: its
@@ -84,18 +92,18 @@ methods:
           carried with the dispatch table of step 7; and, for a Portal with a dispatch table, its
           `capabilities`, one SurfaceCapability per dispatch entry — the failure type E of the
           method the binding targets (written canonical) and its failure values, read as a guard's
-          are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose narratives
-          hold a dispatch step routing this capability, or routing through the table by a runtime
-          value; absent when no verb's narrative holds one). These pipeline facts — which guard
-          runs, for which verbs and capabilities, with which failure type reference and values, the
-          scopes of each verb and capability, and each capability's failure type and dispatching
-          verbs — are carried facts, compared by carriedFactChanges and entering neither
-          memberDigest nor contentDigest's contract entries; the SHAPE of a guard's or a
-          capability's failure type is a closure type (step 10, which gathers a capability's failure
-          type as it gathers a guard's), which contentDigest does hash. An abstract or non-Portal
-          target carries none
+          are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose
+          narratives, from the implementations step 9 loaded, hold a dispatch step routing this
+          capability, or routing through the table by a runtime value; absent when no verb's
+          narrative holds one). These pipeline facts — which guard runs, for which verbs and
+          capabilities, with which failure type reference and values, the scopes of each verb and
+          capability, and each capability's failure type and dispatching verbs — are carried facts,
+          compared by carriedFactChanges and entering neither memberDigest nor contentDigest's
+          contract entries; the SHAPE of a guard's or a capability's failure type is a closure type
+          (step 11, which gathers a capability's failure type as it gathers a guard's), which
+          contentDigest does hash. An abstract or non-Portal target carries none
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           List each type entry as an exported type under its public name, and compute the transitive
           type closure of every exported signature, every exported type, every guard failure type an
@@ -119,19 +127,19 @@ methods:
           member's own closure, which a guard or a capability is not part of, so a type that only
           such a failure type brings in moves no member digest
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Read the project's configuration through the core adapter for its effective id
           (project_config.effectiveId), which the snapshot records beside its name
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 12
+      - stepNumber: 13
         description: Read the spec tree's current StateId through the core adapter
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: computeStateId
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Stamp identity (the system name and, when the project has a configuration, its effective
           id), origin generated, the current StateId, and generatedAt; every type reference written
@@ -140,10 +148,10 @@ methods:
           authored and only its type canonical, so a parameter whose name spells like a type
           (`order_id: order_id`) is never rewritten into that type's qualified id
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: Return the self-contained snapshot
         type: return
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T23:50:02.491Z'
+updatedAt: '2026-12-14T23:56:00.524Z'
