@@ -1162,6 +1162,42 @@ methods:
           and the installed packs' impacts; no server path
         type: return
         outcome: HostedCloneResult
+  - name: evaluateCloneRequest
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the active instance pack/profile policy (or null when none has ever been configured);
+          this entry performs no authentication
+        type: call
+        targetComponent: policy_repository
+        targetMethod: getPackPolicy
+      - stepNumber: 2
+        description: >-
+          When no policy has been configured (null), substitute the documented permissive default
+          (empty pack lists, enforcementMode 'warn') as the effective policy
+        type: local
+      - stepNumber: 3
+        description: 'The source record''s root, unscoped: the caller authorized project:read over it'
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: >-
+          The source's configuration, read at its root under a binding whose hosted record lookup
+          answers no record: the packs it registers
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
+        description: >-
+          Evaluate the source's packs against the effective policy: each pack the policy blocks is a
+          violation, a required pack the source lacks is not; build the PolicyEvaluationResult with
+          the compliance flag, the blocked packs and human-readable messages. No side effects
+        type: local
+      - stepNumber: 6
+        description: Return the policy evaluation result
+        type: return
+        outcome: policy evaluation result
 status: complete
 createdAt: '2026-07-09T20:50:11.443Z'
-updatedAt: '2026-12-14T07:29:03.815Z'
+updatedAt: '2026-12-14T07:31:58.506Z'

@@ -1,14 +1,15 @@
 id: project_lifecycle_orchestrator_impl
 name: Project Lifecycle Orchestrator Implementation
 description: >-
-  Project lifecycle workflows. Initialization is execute-primary: authenticate the caller
-  credential, resolve the caller's permission through the authorization seam, then act on the
-  resolved value - yes executes through the pre-authorized entrypoints, approval creates a pending
-  ApprovalRequest, no forbids; a decision auto-executes an approved init request. The lock is an
-  action that carries out the approval the project's hosted settings require, refused naming what is
-  missing until it exists; the review (what changed, readiness, the human's Approve, an agent
-  reviewer's verdict) is read and recorded here through the core review. Audit appends are
-  best-effort and never fail the primary action.
+  Project lifecycle workflows. Initialization and cloning are execute-primary: authenticate the
+  caller credential, check the request against the active pack policy (a clone also the caller's
+  project:read over its source), resolve the caller's permission through the authorization seam,
+  then act on the resolved value - yes executes through the pre-authorized entrypoints, approval
+  creates a pending ApprovalRequest, no forbids; a decision auto-executes an approved init or clone
+  request. The lock is an action that carries out the approval the project's hosted settings
+  require, refused naming what is missing until it exists; the review (what changed, readiness, the
+  human's Approve, an agent reviewer's verdict) is read and recorded here through the core review.
+  Audit appends are best-effort and never fail the primary action.
 contract: iproject_lifecycle_orchestrator
 sourcePath: src/server/projectlifecycle.ts
 injectedParams:
@@ -1055,89 +1056,118 @@ methods:
         targetComponent: project_repository
         targetMethod: list
       - stepNumber: 4
+        description: Is the requested id already a hosted record?
+        type: branch
+        condition: a hosted record already has the requested id
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Reject an id already in use
+        type: throw
+        error: a project with this id already exists
+      - stepNumber: 6
         description: Resolve the caller's project:read permission over the source record
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 5
+      - stepNumber: 7
         description: Is the source unknown or unreadable to the caller?
         type: branch
         condition: the source is not a registered record, or project:read over it is not yes
-        onTrueStep: 6
-        onFalseStep: 7
-      - stepNumber: 6
+        onTrueStep: 8
+        onFalseStep: 9
+      - stepNumber: 8
         description: Refuse with one message for an unknown and an unreadable source alike
         type: throw
         error: Forbidden — no readable project to clone
-      - stepNumber: 7
+      - stepNumber: 9
+        description: >-
+          Evaluate the clone against the active instance pack policy via the policy orchestrator's
+          pre-authorized evaluation: the source's packs
+        type: call
+        targetComponent: project_policy_orchestrator
+        targetMethod: evaluateCloneRequest
+      - stepNumber: 10
+        description: >-
+          If an enforcing policy (block) reports the clone non-compliant, reject it before it runs
+          or files a request
+        type: branch
+        condition: the active policy enforces (block) and the evaluation is non-compliant
+        onTrueStep: 11
+        onFalseStep: 12
+      - stepNumber: 11
+        description: Reject the non-compliant clone
+        type: throw
+        error: policy violation — project clone rejected under the active pack policy
+      - stepNumber: 12
         description: Resolve the caller's project:create permission over the request's required owner unit
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 8
+      - stepNumber: 13
         description: 'Branch on the resolved value: yes executes, no forbids, approval requests'
         type: switch
         'on': the resolved effective permission value
         cases:
           - value: 'yes'
-            step: 9
+            step: 14
           - value: 'no'
-            step: 12
-        defaultStep: 13
-      - stepNumber: 9
+            step: 17
+        defaultStep: 18
+      - stepNumber: 14
         description: >-
           Authorized: clone now via the policy orchestrator's pre-authorized executeApprovedClone,
           the caller as the placing subject
         type: call
         targetComponent: project_policy_orchestrator
         targetMethod: executeApprovedClone
-      - stepNumber: 10
+      - stepNumber: 15
         description: >-
           Build a completed ProjectActionOutcome (action project:clone) carrying the
           HostedCloneResult as `clone`
         type: local
-      - stepNumber: 11
+      - stepNumber: 16
         description: Executed — continue to auditing
         type: jump
-        toStep: 16
-      - stepNumber: 12
+        toStep: 21
+      - stepNumber: 17
         description: Reject the clone
         type: throw
         error: Forbidden — caller may not create a project here
-      - stepNumber: 13
+      - stepNumber: 18
         description: >-
           Approval required: build a pending project:clone ApprovalRequest with no projectId, so
           only an instance admin decides it as for an init (redacted summary naming the source and
           the new id, the request as its payload)
         type: local
-      - stepNumber: 14
+      - stepNumber: 19
         description: Create the pending approval request
         type: call
         targetComponent: approval_repository
         targetMethod: create
-      - stepNumber: 15
+      - stepNumber: 20
         description: Build a pending-approval ProjectActionOutcome carrying the created request
         type: local
-      - stepNumber: 16
+      - stepNumber: 21
         description: Append a redacted audit event without letting a failure fail the action
         type: try
-        endStep: 18
+        endStep: 23
         catches:
           - error: audit append failure
-            step: 19
-      - stepNumber: 17
+            step: 24
+      - stepNumber: 22
         description: Append the redacted project-lifecycle audit event (info level)
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 18
+      - stepNumber: 23
         description: On a successful append, continue to the return and skip the audit-failure handler
         type: jump
-        toStep: 20
-      - stepNumber: 19
+        toStep: 25
+      - stepNumber: 24
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 20
+      - stepNumber: 25
         description: Return the project action outcome
         type: return
         outcome: the project action outcome
@@ -1145,4 +1175,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:14:02.668Z'
+updatedAt: '2026-12-14T07:32:12.388Z'
