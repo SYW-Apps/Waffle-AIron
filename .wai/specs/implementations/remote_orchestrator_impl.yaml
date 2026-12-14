@@ -97,8 +97,8 @@ methods:
       - stepNumber: 4
         description: >-
           Read the destination root's own configuration (the --dir root when given, bound for the
-          read): a project already there keeps its own id, so a pull never renames a local project
-          to the hosted record's id
+          read): a project already there keeps its own effective id — its declared id, else the one
+          its name defaults to — so a pull never renames a local project to the hosted record's id
         type: call
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
@@ -107,12 +107,12 @@ methods:
         description: >-
           Import it into the local root under the caller's policy: an authored local tree is never
           replaced without replaceExisting, and whatever is replaced is backed up; when step 4 found
-          an id, it is asked for as the projectId, so the hosted copy's different id (and the top
-          root's approval record that approved it under that id) is replaced, never the local id.
-          The executable-entry guard is deliberately NOT set — this is the trusted-filesystem tier.
-          A failed import raises the CommitFailure; the pull reports its cause and prints its
-          leftovers list (each path the commit could not undo, a staging directory not removed), as
-          runClone does, before it fails
+          a project, its effective id is asked for as the projectId, so a hosted copy answering to a
+          different id (and the top root's approval record that approved it under that id) is
+          replaced, never the local id. The executable-entry guard is deliberately NOT set — this is
+          the trusted-filesystem tier. A failed import raises the CommitFailure; the pull reports
+          its cause and prints its leftovers list (each path the commit could not undo, a staging
+          directory not removed), as runClone does, before it fails
         type: call
         targetComponent: cli_core_adapter
         targetMethod: importSpecTree
@@ -339,4 +339,4 @@ methods:
         targetMethod: readCredential
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-14T19:16:26.784Z'
+updatedAt: '2026-12-14T19:29:15.553Z'

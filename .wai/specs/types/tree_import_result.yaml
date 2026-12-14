@@ -41,8 +41,8 @@ fields:
     type: list<string>
     description: >-
       The roots whose approval record was left out: every root under dropApprovals, and the top root
-      when projectId replaced its id (or wrote one where it named none) and removed its approval
-      record; absent when none was.
+      when projectId replaced its effective id and removed its approval record; absent when none
+      was.
     optional: true
   - name: parts
     type: list<string>
@@ -59,11 +59,11 @@ fields:
   - name: renamedFrom
     type: string
     description: >-
-      The project id the archive's top root carried when projectId replaced it; absent when the ids
-      matched or no projectId was asked for
+      The effective id (declared, or defaulted from the name) the archive's top root answered to
+      when projectId replaced it; absent when they matched or no projectId was asked for
     optional: true
 methods: []
 componentClass: tree_transfer_orchestrator
 sourcePath: src/core/treetransfer.ts
 createdAt: '2026-08-12T17:23:45.971Z'
-updatedAt: '2026-12-14T19:08:39.172Z'
+updatedAt: '2026-12-14T19:29:23.236Z'

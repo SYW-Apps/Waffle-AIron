@@ -149,9 +149,12 @@ A hosted record's id is the project's identity on the instance. Every hosted
 import (the tool, the upload link, the web import, the admin API) sets the
 imported root's project id to the record's id when they differ:
 
-* the staged root's `.wai/project.yaml` gets the record's id, also when it
-  named none; the old id is not kept in `previousIds`, because nothing on the
-  instance ever answered to it;
+* the staged root's effective id is its declared id, else the one its name
+  defaults to; when it already equals the record's id nothing is written and
+  its approval stands;
+* otherwise `.wai/project.yaml` gets the record's id as its declared id; the
+  old id is not kept in `previousIds`, because nothing on the instance ever
+  answered to it;
 * an archive whose top root has no `.wai/project.yaml` is refused: it is no
   project tree to give an id;
 * the staged root's approval record is left out, because it approved the
@@ -169,5 +172,5 @@ keeps the archive's id.
 ## Known limits
 
 * Every validation page reruns the gate.
-* A link's authority follows the user, not the bearer it was issued under.
+* A link's authority follows the subject, not the bearer it was issued under.
 * The upload body has the data plane's 8 MB cap.

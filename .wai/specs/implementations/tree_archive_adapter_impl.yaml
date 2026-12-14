@@ -373,14 +373,16 @@ methods:
         targetComponent: files_adapter
         targetMethod: readText
       - stepNumber: 5
-        description: Does the configuration name an id other than projectId, or none?
+        description: >-
+          Does the configuration's effective id — its declared id, else the one its name defaults to
+          — differ from projectId? Equal, nothing is written and its approval stands
         type: branch
-        condition: the configuration's id is absent or is not projectId
+        condition: the configuration's effective id is not projectId
         onFalseStep: 10
       - stepNumber: 6
         description: >-
-          Write the configuration back with projectId as its id, every other setting as written and
-          previousIds untouched
+          Write the configuration back with projectId as its declared id, every other setting as
+          written and previousIds untouched
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
@@ -397,9 +399,7 @@ methods:
         targetComponent: files_adapter
         targetMethod: removeFileIfPresent
       - stepNumber: 9
-        description: >-
-          Return the id that was replaced (absent when the configuration named none) and whether a
-          lock.json was removed
+        description: Return the effective id that was replaced and whether a lock.json was removed
         type: return
         outcome: the old id
       - stepNumber: 10
@@ -408,4 +408,4 @@ methods:
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T19:15:26.947Z'
+updatedAt: '2026-12-14T19:29:07.480Z'
