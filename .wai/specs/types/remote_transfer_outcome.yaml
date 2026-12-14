@@ -58,8 +58,9 @@ fields:
   - name: approvalsDropped
     type: list<string>
     description: >-
-      Push only: the roots whose approval record the instance left out, because the caller may not
-      approve the hosted project; absent when none was.
+      Push only: the roots whose approval record the instance left out — because the caller may not
+      approve the hosted project, or, for the top root, because the hosted record's id replaced the
+      local id; absent when none was.
     optional: true
   - name: stagingLeftBehind
     type: string?
@@ -78,4 +79,4 @@ methods: []
 componentClass: remote_orchestrator
 sourcePath: src/commands/remote.ts
 createdAt: '2026-08-12T18:31:17.450Z'
-updatedAt: '2026-12-14T18:39:31.585Z'
+updatedAt: '2026-12-14T19:08:48.047Z'
