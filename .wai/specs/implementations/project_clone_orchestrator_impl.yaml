@@ -43,10 +43,10 @@ methods:
           Everything from the stage through the commit is undone on failure: the staged copy is
           discarded and a destination folder the clone created is removed
         type: try
-        endStep: 14
+        endStep: 16
         catches:
           - error: any failure from the stage through the commit
-            step: 17
+            step: 19
       - stepNumber: 6
         description: >-
           Stage the archive inside the destination (resolved to an absolute folder) with
@@ -86,11 +86,32 @@ methods:
           read and write the staged copy and never the source
         type: local
       - stepNumber: 11
-        description: Apply the plan to the staged copy
+        description: >-
+          Apply the plan to the staged copy; it answers the staged copy's specs as they were copied,
+          before any spec changed: the source side of the origin record, exactly what the clone
+          copied
         type: call
         targetComponent: project_clone_orchestrator
         targetMethod: rewriteStaged
       - stepNumber: 12
+        description: >-
+          Read the staged copy's own specs as the clone wrote them, by approval key: the start side
+          of the origin record. A copied-in part keeps its `members/<alias>/` key, so both sides key
+          each spec alike
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 13
+        description: >-
+          Write the clone's origin record into the staged .wai, replacing any the source carried:
+          the source root relative to the destination (absolute only when no relative form exists),
+          every source spec with its kind, id and source digest and, when the clone kept it, its
+          start digest, and the plan's implementationsToReview. It commits with the rest of the
+          staged copy
+        type: call
+        targetComponent: origin_store
+        targetMethod: write
+      - stepNumber: 14
         description: >-
           Remove the tree write-lock files the rewrite left in the staged copy (`.spec-write.lock*`
           in each staged .wai): machine-local state, which no archive carries and the clone must not
@@ -98,27 +119,27 @@ methods:
         type: call
         targetComponent: files_adapter
         targetMethod: remove
-      - stepNumber: 13
+      - stepNumber: 15
         description: 'Restore the source binding: the staged copy is complete'
         type: local
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Swap the staged copy (the project and every part it carries) into the destination, all or
           nothing within the process: a failed move is undone by the commit and then raised here
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: commitStagedSpecTree
-      - stepNumber: 15
+      - stepNumber: 17
         description: >-
           Assemble the report: the destination, the plan applied, the roots carried, the roots whose
           lock was left out, the backup path the commit's import result names when it set an
           unauthored tree aside, and the staging directory when the commit could not remove it
         type: local
-      - stepNumber: 16
+      - stepNumber: 18
         description: Return the report; the caller validates the destination for the clone's findings
         type: return
         outcome: cloned
-      - stepNumber: 17
+      - stepNumber: 19
         label: discard
         description: >-
           Restore the source binding and discard the staged copy when the stage produced one, best
@@ -127,13 +148,13 @@ methods:
         type: call
         targetComponent: tree_transfer_orchestrator
         targetMethod: discardStagedSpecTree
-      - stepNumber: 18
+      - stepNumber: 20
         description: Did the clone create the destination folder (it did not exist before)?
         type: branch
         condition: plan.createsDestination is true
-        onTrueStep: 19
-        onFalseStep: 22
-      - stepNumber: 19
+        onTrueStep: 21
+        onFalseStep: 24
+      - stepNumber: 21
         description: >-
           Remove the destination folder the clone created, best effort: a failure is caught here and
           never replaces the original failure
@@ -142,21 +163,21 @@ methods:
         targetMethod: remove
         catches:
           - error: any removal failure
-            step: 21
-      - stepNumber: 20
+            step: 23
+      - stepNumber: 22
         description: >-
           Removed: the destination is absent again, and with it everything an earlier cleanup left
           inside it (a staging directory, a committed root the commit could not undo), so none of
           that is named any more
         type: jump
-        toStep: 22
-      - stepNumber: 21
+        toStep: 24
+      - stepNumber: 23
         label: destinationLeft
         description: >-
           Not removed: note the destination folder as left behind; the earlier leftovers inside it
           stay named
         type: local
-      - stepNumber: 22
+      - stepNumber: 24
         label: reraise
         description: >-
           Re-raise the original failure, never a cleanup failure (a CommitFailure's cause when the
@@ -388,27 +409,36 @@ methods:
         targetMethod: setPartOf
       - stepNumber: 5
         description: >-
+          Read the staged copy's own specs as they were copied, each by its approval key with its
+          kind, id and design digest: the configuration is the clone's now, so a copied-in part is
+          found at `<alias>` and keyed `members/<alias>/` as the source keys it, and no spec has
+          been deleted or rewritten yet
+        type: call
+        targetComponent: approval_comparison
+        targetMethod: designDigests
+      - stepNumber: 6
+        description: >-
           For each implementation the plan leaves out — only the bound root's own keys, never an id
           qualified with a member's or an external's alias
         type: loop
         loopKind: forEach
         over: plan.droppedImplementations
-        endStep: 6
-      - stepNumber: 6
+        endStep: 7
+      - stepNumber: 7
         description: Note it for deletion from the staged copy, its narratives with it
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Does the plan change the language?
         type: branch
         condition: plan.language is set
-        onTrueStep: 8
-        onFalseStep: 10
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 11
+      - stepNumber: 9
         description: Read the staged L0
         type: call
         targetComponent: spec_loader
         targetMethod: loadSystemSpec
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Write it back with targetLanguage set to plan.language, everything else as it was: briefs,
           the type mapping, reserved words and the method names code spells now follow the new
@@ -416,42 +446,42 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveSystemSpec
-      - stepNumber: 10
+      - stepNumber: 11
         description: Is there nothing else to rewrite?
         type: branch
         condition: >-
           plan.dropLinkage is false, plan.subsystemDepths is empty and
           plan.subsystemLanguagesCleared is empty
-        onTrueStep: 19
-        onFalseStep: 11
-      - stepNumber: 11
+        onTrueStep: 20
+        onFalseStep: 12
+      - stepNumber: 12
         description: Read the staged subsystems
         type: call
         targetComponent: spec_loader
         targetMethod: loadSubsystemSpecs
-      - stepNumber: 12
+      - stepNumber: 13
         description: Read the staged components
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
-      - stepNumber: 13
+      - stepNumber: 14
         description: Read the staged contracts
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Read the staged implementations; the ones noted for deletion are still read here (nothing
-          is deleted before step 19) and skipped below
+          is deleted before step 20) and skipped below
         type: call
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
-      - stepNumber: 15
+      - stepNumber: 16
         description: Read the staged types
         type: call
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           For each spec just read that is keyed as the bound root's own, whose file lies inside the
           staging directory and that is not noted for deletion — a spec whose id is qualified with a
@@ -460,8 +490,8 @@ methods:
         type: loop
         loopKind: forEach
         over: the bound root's own specs of the staged copy
-        endStep: 18
-      - stepNumber: 17
+        endStep: 19
+      - stepNumber: 18
         description: >-
           Compute its clone form: a subsystem plan.subsystemDepths names gets that designDepth (the
           shallower of its source depth and interfaces); a subsystem plan.subsystemLanguagesCleared
@@ -470,12 +500,12 @@ methods:
           implementation_spec or type_spec .withoutLinkage, each reading lint_allow.withoutLinkage),
           and without every lint allow whose code plan.droppedAllowCodes names; its status kept
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Note its clone form for writing back when it differs; a part's spec lands in its staged
           part folder
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         label: apply
         description: >-
           Apply every noted delete and write in one in-place rewrite of the staged copy, under one
@@ -484,9 +514,9 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: rewriteInPlace
-      - stepNumber: 20
+      - stepNumber: 21
         label: done
-        description: 'Done: the staged copy is the clone'
+        description: 'Done: the staged copy is the clone; answer the specs as copied'
         type: return
         outcome: rewritten
 lint:
@@ -504,4 +534,4 @@ lint:
         - 26 steps after the catalogue read was added for the review list (2026-12-13); 25 before
 status: complete
 createdAt: '2026-12-12T01:15:17.767Z'
-updatedAt: '2026-12-13T19:08:52.127Z'
+updatedAt: '2026-12-13T22:40:34.338Z'

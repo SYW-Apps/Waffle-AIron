@@ -47,6 +47,9 @@ import { CommitFailure } from './commit-failure.js';
 import type { SpecRef } from '../models/specs.js';
 import type { SpecWrite } from '../models/spec-write.js';
 import { derive, type ClonePlan, type CloneReport, type CloneRequest, type CloneSource } from './clone-plan.js';
+import { designDigests } from './approval.js';
+import { write as writeOrigin } from './origin-store.js';
+import type { OriginRecord, OriginSpec, SpecDigest } from '../models/clone-origin.js';
 
 // ---------------------------------------------------------------------------
 // Project Clone Orchestrator (project_clone_orchestrator_impl) — src/core/clone.ts
@@ -71,6 +74,8 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
     // Step 3: answer the plan; nothing was exported, staged or written.
     return { destination: destDir, plan, roots: [], approvalsDropped: [], dryRun: true, backupPath: null };
   }
+  // The source root, read while the source is still bound: the origin record names it.
+  const sourceRoot = path.resolve(getProjectRoot());
   // Step 4: export the source tree without derived outputs or machine-local state.
   const exported = exportSpecTree(false, false);
   let staged: StagedSpecTree | undefined;
@@ -85,15 +90,22 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
       // Step 9: copy its .wai into the staged copy at `<alias>`, without its lock or parent pin.
       staged = addStagedPart(staged, copy.from, copy.to);
     }
-    // Steps 10-11: bind the staging directory and apply the plan.
+    // Step 10: bind the staging directory for the reads and writes that follow.
     const bound = staged;
-    runWithProjectRoot(bound.stagingDir, () => rewriteStaged(plan));
-    // Step 12: remove the tree write-lock files the rewrite left in each staged .wai.
-    removeStagedWriteLocks(bound);
-    // Step 13: the source binding is restored — the staged copy is complete.
-    // Step 14: swap the staged copy into the destination, all or nothing within the process.
+    runWithProjectRoot(bound.stagingDir, () => {
+      // Step 11: apply the plan; it answers the staged specs as they were copied (the source side).
+      const copied = rewriteStaged(plan);
+      // Step 12: the staged copy's own specs as the clone wrote them (the start side).
+      const started = designDigests();
+      // Step 13: the clone's origin record, written into the staged .wai, replacing any the source carried.
+      writeOrigin(originRecordOf(copied, started, sourceRoot, destDir, plan), bound.stagingDir);
+      // Step 14: remove the tree write-lock files the rewrite left in each staged .wai.
+      removeStagedWriteLocks(bound);
+    });
+    // Step 15: the source binding is restored — the staged copy is complete.
+    // Step 16: swap the staged copy into the destination, all or nothing within the process.
     const result = commitStagedSpecTree(bound);
-    // Step 15: assemble the report.
+    // Step 17: assemble the report.
     const report: CloneReport = {
       destination: destDir,
       plan,
@@ -103,19 +115,36 @@ export function copyInto(destination: string, request: CloneRequest): CloneRepor
       backupPath: result.backupPath ?? null,
     };
     if (result.stagingLeftBehind !== undefined) report.stagingLeftBehind = result.stagingLeftBehind;
-    // Step 16: return the report.
+    // Step 18: return the report.
     return report;
   } catch (failure) {
-    // Steps 17-22: discard, remove a created destination, re-raise naming what remains.
+    // Steps 19-24: discard, remove a created destination, re-raise naming what remains.
     throw cloneFailure(failure, staged, plan, destDir);
   }
+}
+
+/**
+ * Step 13: the clone's origin record: the source root relative to the
+ * destination (absolute only when no relative form exists), every source spec
+ * with its kind, id and source digest and, when the clone kept it, its start
+ * digest, and the plan's implementationsToReview.
+ */
+function originRecordOf(copied: Record<string, SpecDigest>, started: Record<string, SpecDigest>, sourceRoot: string, destDir: string, plan: ClonePlan): OriginRecord {
+  const relative = path.relative(destDir, sourceRoot);
+  const source = path.isAbsolute(relative) ? sourceRoot : relative.split(path.sep).join('/');
+  const specs: Record<string, OriginSpec> = {};
+  for (const [key, spec] of Object.entries(copied)) {
+    const start = Object.prototype.hasOwnProperty.call(started, key) ? started[key].digest : undefined;
+    specs[key] = { kind: spec.kind, id: spec.id, source: spec.digest, ...(start !== undefined ? { start } : {}) };
+  }
+  return { source: source === '' ? '.' : source, specs, toReview: plan.implementationsToReview };
 }
 
 /** The prefix of the tree write-lock entries a spec write leaves in a .wai (`.spec-write.lock`, its generations and holder files). */
 const SPEC_WRITE_LOCK = '.spec-write.lock';
 
 /**
- * Step 12: remove the tree write-lock entries (`.spec-write.lock*`) the
+ * Step 14: remove the tree write-lock entries (`.spec-write.lock*`) the
  * rewrite left in each staged root's .wai: machine-local state, which no
  * archive carries and the clone must not carry either.
  */
@@ -140,24 +169,24 @@ function withoutLeftOutRoots(staged: StagedSpecTree, leftOutRoots: string[]): St
   };
 }
 
-/** Steps 17-22: undo what the clone wrote and answer the original failure, naming only what remains. */
+/** Steps 19-24: undo what the clone wrote and answer the original failure, naming only what remains. */
 function cloneFailure(failure: unknown, staged: StagedSpecTree | undefined, plan: ClonePlan, destDir: string): unknown {
-  // Step 17 (discard): the staged copy discarded, best effort (a failed stage removed its own).
+  // Step 19 (discard): the staged copy discarded, best effort (a failed stage removed its own).
   const stagingLeft = staged !== undefined && !discardStagedSpecTree(staged) ? [staged.stagingDir] : [];
   let removed = false;
-  // Step 18: did the clone create the destination folder?
+  // Step 20: did the clone create the destination folder?
   if (plan.createsDestination) {
-    // Step 19: remove it, best effort.
+    // Step 21: remove it, best effort.
     try {
       files.remove(destDir);
-      // Step 20: removed — nothing inside it is named any more.
+      // Step 22: removed — nothing inside it is named any more.
       removed = !files.exists(destDir);
     } catch {
-      // Step 21 (destinationLeft): not removed — the folder itself is named.
+      // Step 23 (destinationLeft): not removed — the folder itself is named.
       removed = false;
     }
   }
-  // Step 22 (reraise): the original failure, naming only what remains — a
+  // Step 24 (reraise): the original failure, naming only what remains — a
   // staging directory a failed stage named in its message is taken back out
   // when the destination it lay in is gone.
   const original = removed ? withoutStagingInside(failure, destDir) : failure;
@@ -315,9 +344,11 @@ function profileDepthsOf(profiles: Record<string, { rules?: { designDepth?: Desi
 
 /**
  * project_clone_orchestrator.rewriteStaged — apply a clone plan to the staged
- * copy the project binding names, touching only the bound root's own keys.
+ * copy the project binding names, touching only the bound root's own keys,
+ * and answer the staged copy's own specs as they were copied, read before any
+ * spec changed: the source side of the origin record.
  */
-export function rewriteStaged(plan: ClonePlan): void {
+export function rewriteStaged(plan: ClonePlan): Record<string, SpecDigest> {
   // Step 1: make the staged project.yaml the clone's in one write (the facade's clone write, declared beside its realization).
   const configuration: CloneRepository = projectConfigRepository;
   configuration.recordClone(plan.config);
@@ -328,41 +359,47 @@ export function rewriteStaged(plan: ClonePlan): void {
     // Step 4: its partOf removed: it is contained now.
     partConfig.setPartOf(null);
   }
-  // Step 5: for each implementation the plan leaves out — the bound root's own keys only
+  // Step 5: the staged copy's own specs as they were copied — the configuration is the clone's
+  // now, so a copied-in part is found at `<alias>` and keyed `members/<alias>/` — before any
+  // spec is deleted or rewritten. Read under a fresh binding of the same root, so the scan
+  // reads the configuration the steps above wrote.
+  const copied = designDigests(getProjectRoot());
+  // Step 6: for each implementation the plan leaves out — the bound root's own keys only
   const deletes: SpecRef[] = [];
   for (const id of plan.droppedImplementations.filter((implId) => !implId.includes('::'))) {
-    // Step 6: note it for deletion from the staged copy, its narratives with it.
+    // Step 7: note it for deletion from the staged copy, its narratives with it.
     deletes.push({ kind: 'implementation', id });
   }
   const writes: SpecWrite[] = [];
-  // Step 7: does the plan change the language?
+  // Step 8: does the plan change the language?
   if (plan.language !== null) {
-    // Step 8: the staged L0.
+    // Step 9: the staged L0.
     const staged = loadSystemSpec();
-    // Step 9: written back with the new targetLanguage, everything else as it was.
+    // Step 10: written back with the new targetLanguage, everything else as it was.
     if (staged) saveSystemSpec({ ...staged, targetLanguage: plan.language });
   }
-  // Step 10: is there nothing else to rewrite?
+  // Step 11: is there nothing else to rewrite?
   if (plan.dropLinkage || Object.keys(plan.subsystemDepths).length > 0 || Object.keys(plan.subsystemLanguagesCleared).length > 0) {
-    // Steps 11-15: read the staged specs; the ones noted for deletion are still read here (nothing is deleted before step 19) and skipped below.
+    // Steps 12-16: read the staged specs; the ones noted for deletion are still read here (nothing is deleted before step 20) and skipped below.
     const subsystems = loadSubsystemSpecs();
     const components = loadComponentSpecs();
     const interfaces = loadInterfaceSpecs();
     const implementations = loadImplementationSpecs();
     const types = loadTypeSpecs();
     const deleted = new Set(deletes.map((ref) => `${ref.kind}|${ref.id}`));
-    // Step 16: for each spec keyed as the bound root's own whose file lies inside the staging directory, not noted for deletion
+    // Step 17: for each spec keyed as the bound root's own whose file lies inside the staging directory, not noted for deletion
     for (const spec of ownStagedSpecs(subsystems, components, interfaces, implementations, types)) {
       if (deleted.has(`${spec.kind}|${spec.value.id}`)) continue;
-      // Step 17: its clone form.
+      // Step 18: its clone form.
       const cloned = cloneFormOf(spec, plan);
-      // Step 18: noted for writing back when it differs.
+      // Step 19: noted for writing back when it differs.
       if (JSON.stringify(cloned.value) !== JSON.stringify(spec.value)) writes.push({ kind: cloned.kind, spec: cloned.value });
     }
   }
-  // Step 19: every noted delete and write in one in-place rewrite of the staged copy, under one scan of the tree.
+  // Step 20 (apply): every noted delete and write in one in-place rewrite of the staged copy, under one scan of the tree.
   if (deletes.length > 0 || writes.length > 0) rewriteInPlace(writes, deletes);
-  // Step 20 (done): the staged copy is the clone.
+  // Step 21 (done): the staged copy is the clone; answer the specs as copied.
+  return copied;
 }
 
 /** One staged spec with its kind. */
@@ -373,7 +410,7 @@ type StagedSpec =
   | { kind: 'implementation'; value: ReturnType<typeof loadImplementationSpecs>[number] }
   | { kind: 'type'; value: ReturnType<typeof loadTypeSpecs>[number] };
 
-/** Step 16: the bound root's own specs whose file lies inside the staged copy; a member's or an external's key is skipped. */
+/** Step 17: the bound root's own specs whose file lies inside the staged copy; a member's or an external's key is skipped. */
 function ownStagedSpecs(
   subsystems: ReturnType<typeof loadSubsystemSpecs>,
   components: ReturnType<typeof loadComponentSpecs>,
@@ -404,7 +441,7 @@ function stagedFileOf(spec: StagedSpec): string {
 }
 
 /**
- * Step 17: a staged spec's clone form: its L1 depth and language override, and when the plan drops
+ * Step 18: a staged spec's clone form: its L1 depth and language override, and when the plan drops
  * linkage, without its linkage and without every allow whose code
  * plan.droppedAllowCodes names.
  */
@@ -429,7 +466,7 @@ function cloneFormOf(spec: StagedSpec, plan: ClonePlan): StagedSpec {
 }
 
 /**
- * Step 17: a spec without every lint allow whose code the set names. Allows of
+ * Step 18: a spec without every lint allow whose code the set names. Allows of
  * other codes stay; a spec left with no allow and nothing else in its lint
  * block loses the block. Anything malformed passes through.
  */

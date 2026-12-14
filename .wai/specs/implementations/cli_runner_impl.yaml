@@ -4891,6 +4891,35 @@ methods:
         description: Done
         type: return
         outcome: cloned
+  - name: runOriginDiff
+    sourcePath: src/commands/origin-run.ts
+    narrative:
+      - stepNumber: 1
+        description: 'Read the flags: --source resolved against the working directory when given, and --fields'
+        type: local
+      - stepNumber: 2
+        description: >-
+          Ask core for the bound clone's origin diff; a refusal (not a clone, no origin record)
+          raises a WaironError the portal prints, exiting 1
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 3
+        description: >-
+          Print clonedFrom and the source folder read (with the id its project carries now when it
+          was renamed since the clone), or why it was not read and that only what moved in the clone
+          is listed; then each non-empty list with its specs by kind and id — diverged here, moved
+          at the source, removed at the source, moved on both sides (to reconcile by hand), added
+          here, removed here, added at the source, dropped by the depth — the count of unchanged
+          specs (labelled unchanged in the clone when the source was not read), and the
+          implementations listed for review with the libraries each reaches; with --fields, under
+          each moved spec its field changes from the source to the clone, each before and after
+          value whole
+        type: local
+      - stepNumber: 4
+        description: Done; nothing was written
+        type: return
+        outcome: diffed
 lint:
   allow:
     - code: PARAM_TYPE_MISMATCH
@@ -4991,4 +5020,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T19:13:32.328Z'
+updatedAt: '2026-12-13T22:30:32.958Z'

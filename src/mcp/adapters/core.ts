@@ -73,4 +73,6 @@ export {
   // design_review.summary: sdd_review answers the review without its per-spec digests.
   summarizeReview,
   approvalRecord,
+  // sdd_origin_diff: the bound clone's origin diff (approval_portal diffOrigin).
+  diffOrigin,
 } from '../../core/index.js';

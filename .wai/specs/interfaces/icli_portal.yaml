@@ -510,6 +510,14 @@ methods:
     endpoint:
       transport: CLI
       command: wairon clone <destination>
+  - name: diffOrigin
+    description: >-
+      `wairon origin diff [--source <path>] [--fields]`: how this clone and its source moved since
+      the clone.
+    signatureFrom: cli_runner.runOriginDiff
+    endpoint:
+      transport: CLI
+      command: wairon origin diff
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-13T19:05:56.308Z'
+updatedAt: '2026-12-13T22:19:42.710Z'

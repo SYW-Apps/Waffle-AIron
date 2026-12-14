@@ -36,7 +36,8 @@ fields:
       approval ends with the project), its pins and snapshots, its derived outputs (agents, context,
       docs, generated, rules, templates, topology, mcp), its legacy surfaces, its design workbook
       (phased_design.md), its host and producer bindings (git.json, remote.json, producers.json),
-      and the files placed in this project (variants, vendored packs).
+      its origin record (origin.json, a clone's), and the files placed in this project (variants,
+      vendored packs).
     optional: false
   - name: notCarried
     type: list<string>
@@ -68,4 +69,4 @@ fields:
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-09-30T20:21:50.730Z'
-updatedAt: '2026-11-22T22:51:23.773Z'
+updatedAt: '2026-12-13T22:26:21.961Z'

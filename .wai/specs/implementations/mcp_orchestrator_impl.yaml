@@ -1397,6 +1397,18 @@ methods:
         type: return
         outcome: the lock's result
     symbol: sdd_lock
+  - name: diffOrigin
+    narrative:
+      - stepNumber: 1
+        description: Ask core for the bound clone's origin diff, the source override as given
+        type: call
+        targetComponent: mcp_core_adapter
+        targetMethod: diffOrigin
+      - stepNumber: 2
+        description: The report
+        type: return
+        outcome: diffed
+    symbol: sdd_origin_diff
 conformance: anchored
 lint:
   allow:
@@ -1417,4 +1429,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-11T18:37:31.230Z'
+updatedAt: '2026-12-14T00:03:41.785Z'

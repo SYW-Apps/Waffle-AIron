@@ -527,6 +527,22 @@ methods:
     returns: AllowCensus
     params: []
     effect: read
+  - name: diffOrigin
+    description: 'Forward to approval_portal.diffOrigin: the bound clone''s origin diff.'
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: The source project's root folder to read instead of the one the origin record names
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T02:24:01.357Z'
+updatedAt: '2026-12-13T22:19:15.514Z'

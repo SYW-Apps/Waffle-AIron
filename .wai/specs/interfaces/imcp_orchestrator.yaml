@@ -747,6 +747,27 @@ methods:
     returns: async AgentLockResult
     params: []
     effect: write
+  - name: diffOrigin
+    description: >-
+      The bound clone's origin diff, read through the core client adapter: the source folder
+      override resolved against the project root, the report answered as it is (the tool shapes its
+      text). A refusal (not a clone, no origin record) is raised for the tool to answer as an error.
+    signature: 'diffOrigin(source?: string, fields?: bool): origin_report'
+    returns: origin_report
+    params:
+      - name: source
+        type: string
+        description: >-
+          The source project's root folder, absolute or relative to the project root, read instead
+          of the one the origin record names
+        optional: true
+      - name: fields
+        type: bool
+        description: Add the field view
+        optional: true
+    guarantees:
+      - idempotent
+    effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-13T02:24:04.962Z'
+updatedAt: '2026-12-13T22:19:53.361Z'

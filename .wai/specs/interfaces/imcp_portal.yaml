@@ -1752,6 +1752,20 @@ methods:
       transport: JSONRPC
       method: tools/call sdd_lock
     effect: write
+  - name: diffOrigin
+    description: >-
+      Tool: the bound clone's origin diff — how this clone and its source moved since the clone,
+      spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile
+      by hand), added and removed on either side, dropped by the depth, and the implementations
+      listed for review; with fields, each moved spec's field changes from the source to the clone.
+      When the source folder is out of reach the answer says why and lists only what moved in the
+      clone. The structured content carries the report. A read: writes nothing. Refuses a project
+      that is not a clone, or a clone without an origin record.
+    signatureFrom: mcp_orchestrator.diffOrigin
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_origin_diff
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T02:08:08.378Z'
+updatedAt: '2026-12-13T22:20:55.797Z'

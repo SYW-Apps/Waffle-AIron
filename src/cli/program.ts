@@ -31,6 +31,7 @@ import {
 import { runAliasesList, runAliasesEnable, runAliasesDisable } from '../commands/aliases.js';
 import { runInit } from '../commands/init.js';
 import { runClone } from '../commands/clone-run.js';
+import { runOriginDiff } from '../commands/origin-run.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
 import { runShow } from '../commands/show.js';
@@ -1302,6 +1303,19 @@ export function buildProgram(): Command {
     .option('--report', 'print the plan and write nothing anywhere')
     .action(async (destination: string, opts) => {
       await runClone(destination, opts);
+    });
+
+  const originCmd = program
+    .command('origin')
+    .description("A clone's origin: how the clone and the project it was cloned from moved since the clone");
+
+  originCmd
+    .command('diff')
+    .description('How this clone and its source moved since the clone, spec by spec: diverged here, moved or removed at the source, moved on both sides (to reconcile by hand), added and removed on either side, dropped by the depth, and the implementations listed for review. When the source folder is out of reach it says why and lists only what moved in the clone. A read: writes nothing, and exits 0 whatever moved')
+    .option('--source <path>', "the source project's root folder, read instead of the one the origin record names (the source was moved, or is checked out elsewhere)")
+    .option('--fields', "add each moved spec's field changes from the source to the clone")
+    .action(async (opts) => {
+      await runOriginDiff(opts);
     });
 
   return program;

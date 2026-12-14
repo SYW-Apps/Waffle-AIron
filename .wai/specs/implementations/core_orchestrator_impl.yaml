@@ -507,9 +507,11 @@ methods:
           phased_design.md into every project it scaffolds): project.yaml; the lock; the inputs lock
           and its snapshots (inputs.lock.yaml, externals); legacy surfaces; derived outputs (agents,
           context, docs, generated, rules, templates, topology.yaml, mcp); the design workbook
-          phased_design.md; host and producer bindings (git.json, remote.json, producers.json); and
-          what the home project keeps: variants and vendored packs. An entry wairon never writes, or
-          a variant or pack file the home holds under the same name with other content, is refused
+          phased_design.md; host and producer bindings (git.json, remote.json, producers.json); a
+          clone's origin record (origin.json, which records the project's own clonedFrom and so ends
+          with it); and what the home project keeps: variants and vendored packs. An entry wairon
+          never writes, or a variant or pack file the home holds under the same name with other
+          content, is refused
         type: local
       - stepNumber: 9
         description: Is anything refused?
@@ -606,8 +608,9 @@ methods:
           workbook that differs from the bound project's, names aside, is named in notCarried, so
           the plan says so before anything is applied — then delete what remains of the member's
           .wai — for a project its project.yaml, lock, pins and snapshots, derived outputs, legacy
-          surfaces, workbook and host bindings; for a part its PartOf configuration and its pin of
-          the parent — recording each file in the result's deleted list under its group
+          surfaces, workbook, host bindings and origin record; for a part its PartOf configuration
+          and its pin of the parent — recording each file in the result's deleted list under its
+          group
         type: local
       - stepNumber: 22
         description: >-
@@ -2391,8 +2394,8 @@ methods:
         description: >-
           Place in the bound project the member's variants and vendored packs it lacks (named in
           placed; a differing workbook named in notCarried), then delete the member's L0, its lock,
-          its pins and snapshots, its derived outputs, its design workbook and its host bindings,
-          recording each file under its group — a part has none of them
+          its pins and snapshots, its derived outputs, its design workbook, its host bindings and
+          its origin record, recording each file under its group — a part has none of them
         type: local
       - stepNumber: 15
         description: >-
@@ -4705,4 +4708,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T14:42:17.740Z'
+updatedAt: '2026-12-13T22:26:20.026Z'

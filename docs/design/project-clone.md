@@ -73,32 +73,60 @@ approval.
 ### Origin diff
 
 The clone keeps `.wai/origin.json`, written once at clone time and never approved (like
-`lock.json`, it records rather than designs). For every spec the clone kept, it holds two design
-digests:
+`lock.json`, it records rather than designs). It is written into the staged copy before the commit,
+so it lands with the clone or not at all, and it replaces any origin record the source carried. It
+holds:
 
-- `start`: the digest of the clone's spec as the clone wrote it, after depth and linkage were
-  applied.
-- `source`: the digest of the source spec at the cloned `stateId`.
+- `source`: the source project's root folder, relative to the clone's root (absolute only when no
+  relative form exists, as across drives).
+- `specs`: every spec the source held at the cloned state, by its approval key (its file's path from
+  the project root, a part's under `members/<alias>/`, the key a lock records), each with its kind,
+  its id and two design digests:
+  - `source`: the digest of the spec as the clone copied it, read from the staged copy once its
+    configuration is the clone's (a copied-in part sits at `<alias>` and keeps its
+    `members/<alias>/` key) and before any spec changes, so it cannot drift from what was copied.
+  - `start`: the digest of the clone's spec as the clone wrote it, after depth, language and linkage
+    were applied. Dropping linkage never moves a digest, since linkage is outside the design view,
+    so `start` differs from `source` only where the depth, the language or an L1 rewrite changed the
+    spec. A spec the depth dropped has no `start`.
+- `toReview`: the implementations the clone kept for review, each with the libraries it reaches.
 
-It also lists the specs the clone dropped, each with its reason (depth), and the implementations
-it kept for review, each with the libraries it reaches, so both stay visible after the findings are
-fixed. A method whose code name is a reserved word in the new language is reported,
-not dropped.
+Dropped specs and the review list stay visible after the findings are fixed. A method whose code
+name is a reserved word in the new language is reported, not dropped.
 
-The origin diff answers per spec:
+The origin diff answers per spec, in disjoint lists:
 
-- **Diverged here:** the clone's current digest differs from `start`. The clone changed it.
-- **Moved at the source:** the source's current digest differs from `source`. This needs the source
-  in reach: a local path, or a hosted project the caller may read. When the source is out of reach,
-  the diff says so and lists only what moved in the clone.
-- **Both:** the spec changed on both sides since the clone. These are the specs to reconcile by
-  hand.
-- **Dropped and to review:** carried from `origin.json`, so the realization work stays visible
-  after the findings are fixed.
+- **Diverged here:** the clone's current digest differs from `start`, and the source did not move
+  the spec.
+- **Moved at the source:** the source's current digest differs from `source`, and the clone did not
+  move the spec. **Removed at the source** is the same with the spec gone from the source.
+- **Both:** the spec moved on both sides since the clone, whichever side removed it, or both sides
+  added it with different digests. These are the specs to reconcile by hand.
+- **Added here / removed here / added at the source:** keys that moved on one side only. A spec both
+  sides added alike, with equal digests, counts as unchanged.
+- **Dropped by the depth, then written back:** a spec the depth dropped that the author writes back
+  under its old key is unchanged when it equals the source's version now, both when the source moved
+  it since the clone, and added here otherwise.
+- **Dropped by the depth** and **to review:** carried from `origin.json`.
 
-A field-level view uses the same field diff the review cockpit uses, when both sides are readable.
+Specs are compared by approval key. A spec moved to another file (a regroup) on either side reads
+as removed under its old key and added under its new one.
+
+The source side needs the source in reach. The diff reads the folder `origin.json` names, or the
+caller's `--source` override (the source was moved or is checked out elsewhere). When no folder is
+there, it holds no project, or the recorded folder holds a project whose id is not the one
+`clonedFrom` names, the diff says why and lists only what moved in the clone. A folder named with
+`--source` is read whatever its project's id, so a source renamed since the clone stays readable;
+the diff names the id it found. A hosted source is phase 5.
+
+The field view (`--fields`) compares each moved spec's design view in the source now with the
+clone's now, with the field diff the review cockpit uses. It needs both sides readable. What the
+clone itself rewrote always shows: the L0's `targetLanguage` after a language change, and an L1's
+`designDepth` or cleared `targetLanguage` override.
+
 The diff never writes anything. Merging a change from the source is the author's work, done
-through the usual tools.
+through the usual tools. A project without `clonedFrom` is refused, and so is a clone made before
+clones recorded their origin.
 
 ### Depth
 
@@ -269,8 +297,9 @@ judges it in), so the same language changes nothing. A blank language is refused
     carried over.
   - It is audited as `project.cloned`, naming the source.
 - **Origin diff:**
-  - `wairon origin diff [--fields]` for the human;
-  - `sdd_origin_diff` for the agent, locally and on the hosted data plane, read-only.
+  - `wairon origin diff [--source <path>] [--fields]` for the human;
+  - `sdd_origin_diff` for the agent, read-only: locally in phase 4, on the hosted data plane in
+    phase 5.
 - **Web UI:**
   - The hosted project page gets a **Clone** action on `sdd_host_clone_project`'s call, with id, unit,
     depth and language.
@@ -312,7 +341,8 @@ recorded here.
    source, and its briefs render each method in the new language.
 4. **Origin.** `.wai/origin.json`, and the origin diff through `wairon origin diff` and
    `sdd_origin_diff`.
-5. **Hosted and web.** `sdd_host_clone_project`, the hosted Clone action, and the Origin panel on
+5. **Hosted and web.** `sdd_host_clone_project`, `sdd_origin_diff` on the hosted data plane (a
+   hosted source in reach), the hosted Clone action, and the Origin panel on
    the dev page and the hosted project page.
 
 ## Not proposed

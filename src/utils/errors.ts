@@ -51,6 +51,19 @@ export class LockRecordUnreadableError extends WaironError {
 }
 
 /**
+ * Thrown when a clone's .wai/origin.json exists but cannot be read as an
+ * origin record (origin_store.read): a broken record is never read as no
+ * record, so the origin diff fails closed, naming the file and what is wrong.
+ */
+export class OriginRecordUnreadableError extends WaironError {
+  constructor(readonly file: string, readonly reason: string) {
+    super(`${file} cannot be read as a clone's origin record: ${reason}. Restore it from version control (\`git checkout -- ${file}\`); `
+      + 'wairon never reads a broken origin record as no record.');
+    this.name = 'OriginRecordUnreadableError';
+  }
+}
+
+/**
  * Thrown when the project has not been initialized (.wai/ directory missing).
  */
 export class ProjectNotInitializedError extends WaironError {

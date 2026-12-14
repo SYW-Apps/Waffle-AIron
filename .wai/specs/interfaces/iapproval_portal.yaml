@@ -268,6 +268,11 @@ methods:
       (review_orchestrator.allowCensus).
     signatureFrom: review_orchestrator.allowCensus
     effect: read
+  - name: diffOrigin
+    description: >-
+      The bound clone's origin diff: how it and its source moved since the clone, spec by spec, with
+      the field view when asked (origin_comparison.diff).
+    signatureFrom: origin_comparison.diff
 status: complete
 createdAt: '2026-09-25T17:32:24.931Z'
-updatedAt: '2026-12-11T18:07:42.596Z'
+updatedAt: '2026-12-13T22:19:04.718Z'

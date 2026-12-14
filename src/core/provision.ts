@@ -2128,6 +2128,8 @@ const MEMBER_WAI_GROUPS: ReadonlyMap<string, string> = new Map([
   ['git.json', 'host and producer bindings'],
   ['remote.json', 'host and producer bindings'],
   ['producers.json', 'host and producer bindings'],
+  // A clone's origin record: it records the project's own clonedFrom, so it ends with the project.
+  ['origin.json', 'origin record'],
   ['variants', 'placed in this project'],
   ['packs', 'placed in this project'],
 ]);

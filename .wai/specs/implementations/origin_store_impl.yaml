@@ -1,0 +1,76 @@
+id: origin_store_impl
+name: Origin Store Implementation
+description: >-
+  File-backed I/O for a clone's origin record (.wai/origin.json), written with sorted keys and a
+  format number so a reader can refuse a newer form.
+contract: iorigin_store
+sourcePath: src/core/origin-store.ts
+methods:
+  - name: read
+    narrative:
+      - stepNumber: 1
+        description: Is there no .wai/origin.json under the root?
+        type: call
+        targetComponent: files_adapter
+        targetMethod: exists
+      - stepNumber: 2
+        description: Absent?
+        type: branch
+        condition: the file does not exist
+        onTrueStep: 3
+        onFalseStep: 4
+      - stepNumber: 3
+        description: No record
+        type: return
+        outcome: none
+      - stepNumber: 4
+        description: Read the file
+        type: call
+        targetComponent: files_adapter
+        targetMethod: readText
+      - stepNumber: 5
+        description: >-
+          Parse it as an origin record: JSON, an object, a format this release reads, a source
+          string, a specs map of entries each with a kind, an id and a source digest (and a start
+          digest when present), a toReview map of string lists
+        type: local
+      - stepNumber: 6
+        description: Does it fail to parse as one?
+        type: branch
+        condition: the text is not an origin record
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
+        description: Fail closed, naming the file and what is wrong
+        type: throw
+        error: OriginRecordUnreadableError
+      - stepNumber: 8
+        description: The record
+        type: return
+        outcome: read
+  - name: write
+    narrative:
+      - stepNumber: 1
+        description: Make the root's .wai folder
+        type: call
+        targetComponent: files_adapter
+        targetMethod: ensureDir
+      - stepNumber: 2
+        description: >-
+          Serialize the record with its format number and sorted keys, and write it to a temporary
+          sibling of .wai/origin.json
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeText
+      - stepNumber: 3
+        description: Rename the temporary file over .wai/origin.json
+        type: call
+        targetComponent: files_adapter
+        targetMethod: rename
+      - stepNumber: 4
+        description: Written
+        type: return
+        outcome: written
+status: complete
+createdAt: '2026-12-13T22:17:34.863Z'
+updatedAt: '2026-12-13T22:17:35.051Z'
