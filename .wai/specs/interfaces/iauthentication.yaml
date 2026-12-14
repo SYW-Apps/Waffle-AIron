@@ -158,9 +158,8 @@ methods:
       beside it. A subject whose user is gone or deactivated resolves to unauthenticated, and so
       does the bootstrap subject (kind bootstrap): the master credential's authority is never
       carried by a recorded subject. The instance-admin bypass is granted only to the built-in
-      super-admin and, when devMode is enabled, the local-developer subject, each by its full
-      reserved tuple, exactly as a session resolves them; the tokenId is empty, since no credential
-      is presented.
+      super-admin and the local-developer subject, each matched by its full reserved tuple exactly
+      as the session path matches it; the tokenId is empty, since no credential is presented.
     signature: 'principalOfSubject(subject: PrincipalSubject, keyNarrowing?: list<string>): Principal'
     returns: Principal
     params:
@@ -176,4 +175,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-04T12:49:50.542Z'
-updatedAt: '2026-12-14T18:53:46.159Z'
+updatedAt: '2026-12-14T18:58:40.133Z'

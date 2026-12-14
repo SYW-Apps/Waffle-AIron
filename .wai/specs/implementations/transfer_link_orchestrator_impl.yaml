@@ -4,7 +4,9 @@ description: >-
   The transfer-link workflows. A token is 32 random bytes in base64url; the store keeps its SHA-256
   digest. A link lives 15 minutes. The inline limit is 32 KiB of base64: an agent's tool result was
   measured refusing answers of 68 kB and 80 kB, so the default stays well below them, with room for
-  the answer's other fields.
+  the answer's other fields. A redemption binds the link's project exactly as a tool call binds it
+  (project_repository.resolveBinding for the resolved principal), so a record that is gone, disabled
+  or retired, or outside an API key's narrowing, is refused as the tool door refuses it.
 contract: itransfer_link_orchestrator
 sourcePath: src/server/transfer-links.ts
 methods:
@@ -129,31 +131,32 @@ methods:
         condition: nothing was taken
         onFalseStep: 4
       - stepNumber: 3
+        label: not_found
         description: Refuse as not found, without saying which
         type: throw
         error: no such transfer link
       - stepNumber: 4
-        description: >-
-          Is the project still registered? A permission can answer yes without looking at the
-          project (an instance admin, an instance-wide grant), so a deleted project is checked here,
-          not left to the permission
-        type: call
-        targetComponent: project_repository
-        targetMethod: existingRoot
-      - stepNumber: 5
-        description: No record any more?
-        type: branch
-        condition: the project has no record
-        onFalseStep: 7
-      - stepNumber: 6
-        description: 'Refuse as not found: the link''s project is gone'
-        type: throw
-        error: no such transfer link
-      - stepNumber: 7
         description: Resolve the recorded subject to its principal now
         type: call
         targetComponent: authentication
         targetMethod: principalOfSubject
+      - stepNumber: 5
+        description: >-
+          Bind the link's project for that principal exactly as a tool call binds it: an unknown,
+          disabled or retired record, or one outside the recorded key narrowing, binds nothing (a
+          permission alone can answer yes without looking at the record)
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveBinding
+      - stepNumber: 6
+        description: Nothing bound?
+        type: branch
+        condition: no binding was resolved
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse as not found: the link''s project no longer serves'
+        type: throw
+        error: no such transfer link
       - stepNumber: 8
         description: >-
           Resolve that principal's project:read over the project now (an unauthenticated principal
@@ -198,34 +201,51 @@ methods:
         targetComponent: authentication
         targetMethod: principalOfSubject
       - stepNumber: 5
+        description: >-
+          Bind the link's project for that principal exactly as a tool call binds it: an unknown,
+          disabled or retired record (a part retired into its parent included, so no id is ever
+          written into a part), or one outside the recorded key narrowing, binds nothing
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveBinding
+      - stepNumber: 6
+        description: Nothing bound?
+        type: branch
+        condition: no binding was resolved
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Refuse as not found: the link''s project no longer serves'
+        type: throw
+        error: no such transfer link
+      - stepNumber: 8
         description: Resolve that principal's project:admin over the project now
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 6
+      - stepNumber: 9
         description: Not yes?
         type: branch
         condition: the effective value is not yes
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 11
+      - stepNumber: 10
         description: Refuse as forbidden
         type: throw
         error: Forbidden — the user who asked for this link may no longer import into the project
-      - stepNumber: 8
+      - stepNumber: 11
         description: >-
           Resolve that principal's approval:decide over the project now: only then may the archive's
           approval records ride in
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 9
+      - stepNumber: 12
         description: >-
-          Import the archive with the replace choice fixed at issue and mayApprove from step 8; the
+          Import the archive with the replace choice fixed at issue and mayApprove from step 11; the
           record's id is adopted and every path is answered relative to the project
         type: call
         targetComponent: admin_orchestrator
         targetMethod: executeApprovedImport
-      - stepNumber: 10
+      - stepNumber: 13
         description: >-
           Append the audit event project.tree_imported (info level) naming the project, the recorded
           subject as actor, the link as the door, the file count and any renamedFrom — best effort:
@@ -236,18 +256,18 @@ methods:
         targetMethod: append
         catches:
           - error: audit append failure
-            step: 12
-      - stepNumber: 11
+            step: 15
+      - stepNumber: 14
         description: 'Appended: go to the return, past the audit-failure handler'
         type: jump
-        toStep: 13
-      - stepNumber: 12
+        toStep: 16
+      - stepNumber: 15
         description: Log the failed append (the import stands)
         type: local
-      - stepNumber: 13
+      - stepNumber: 16
         description: Answer the import result, or let its CommitFailure rise unchanged
         type: return
         outcome: imported tree
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T18:55:02.834Z'
+updatedAt: '2026-12-14T18:58:38.654Z'

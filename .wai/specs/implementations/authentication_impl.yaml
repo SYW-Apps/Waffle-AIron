@@ -514,8 +514,8 @@ methods:
         targetMethod: findByRecordOrSubjectId
       - stepNumber: 4
         description: >-
-          A user that is gone (and not the built-in super-admin or, in devMode, the local developer)
-          or DEACTIVATED?
+          A user that is gone (and not the built-in super-admin or the local-developer subject) or
+          DEACTIVATED?
         type: branch
         condition: no active user stands behind the subject
         onFalseStep: 6
@@ -526,10 +526,10 @@ methods:
       - stepNumber: 6
         description: >-
           Assemble the Principal: the subject, its permissionSubject (roleBindings, and
-          instanceAdmin true only for the built-in super-admin, or in devMode the local-developer
-          subject, by its FULL reserved tuple, as the session path decides it), keyNarrowing when
-          one was recorded (which also withholds the instance-admin bypass, as a narrowed key's
-          does), the display projection, and an empty tokenId
+          instanceAdmin true only for the built-in super-admin or the local-developer subject, by
+          its FULL reserved tuple, as the session path matches it), keyNarrowing when one was
+          recorded (which also withholds the instance-admin bypass, as a narrowed key's does), the
+          display projection, and an empty tokenId
         type: local
       - stepNumber: 7
         description: Return the principal
@@ -537,4 +537,4 @@ methods:
         outcome: authenticated principal
 status: complete
 createdAt: '2026-07-04T12:54:26.477Z'
-updatedAt: '2026-12-14T18:53:48.830Z'
+updatedAt: '2026-12-14T18:58:41.926Z'
