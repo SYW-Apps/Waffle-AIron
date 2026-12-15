@@ -108,8 +108,10 @@ Checks on the declaration:
   (an entity, a record, a kinded value-object, a signature, a collection
   or union). The writer refuses it too; this holds the rule at the gate
   for a hand-stored spec. Another project's type is not judged here, and
-  neither is an ambiguous bare name (several own types match): there is
-  no one type to judge, and `AMBIGUOUS_TYPE_REF` already reports it.
+  neither is an ambiguous bare name (several own types match and nothing
+  in the component's subsystem settles which is meant): there is no one
+  type to judge, and `AMBIGUOUS_TYPE_REF` already reports it. The writer
+  leaves both alone too.
 * The type and default checks (`UNDEFINED_TYPE_REFERENCE`,
   `SETTING_TYPE_NOT_SCALAR`, `SETTING_DEFAULT_INVALID`) are a rule of
   their own, `setting-types`, run right after `setting-declarations`,

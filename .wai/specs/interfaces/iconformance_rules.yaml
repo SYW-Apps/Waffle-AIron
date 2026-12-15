@@ -1708,14 +1708,18 @@ methods:
       Adapter. The files judged are those the component's implementations and their methods name,
       unless the conformance dial is off, and a file also mapped to a non-logic component is exempt
       (N:1 collapse, as hidden-state) — so src/server/instance.ts, a file of sdd_host's
-      instance-identity data components, is matched but not judged. Judged wherever the file's facts
-      carry call sites; a file read without them is not judged. The finding is carryable: it
-      measures this project's code against its design. On wairon's own tree the rule flags its own
-      read and pure logic (src/server/auth.ts reads Date.now in sdd_host's authentication, and some
-      seven logic files construct `new Date()`): the implementation of this rule measures those
-      findings on the tree and carries each in the debt register (sdd_carry_findings, kind owed,
-      reason: wairon adopts a clock port later), so the rule lands without the gate failing and
-      without a port being designed in the same change.
+      instance-identity data components, is matched but not judged. A file mapped to several logic
+      components reports on a judged one: of the mapped components whose kind gets them judged (a
+      pure or read Orchestrator; a workflow Orchestrator or an Actor only when a clock-variant
+      Adapter exists), the one with the lowest id, on its implementation mapping the file, and the
+      fix follows that component's kind — never a component the rule would not judge. Judged
+      wherever the file's facts carry call sites; a file read without them is not judged. The
+      finding is carryable: it measures this project's code against its design. On wairon's own tree
+      the rule flags its own read and pure logic (src/server/auth.ts reads Date.now in sdd_host's
+      authentication, and some seven logic files construct `new Date()`): the implementation of this
+      rule measures those findings on the tree and carries each in the debt register
+      (sdd_carry_findings, kind owed, reason: wairon adopts a clock port later), so the rule lands
+      without the gate failing and without a port being designed in the same change.
     signature: 'platformCalls(ctx: RuleContext): void'
     returns: void
     params:
@@ -1732,4 +1736,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T01:27:08.312Z'
+updatedAt: '2026-12-15T02:37:01.446Z'

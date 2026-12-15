@@ -37,12 +37,13 @@ methods:
       the replacement, and stores its type in canonical spelling. Another project's type
       (`alias::name`, or a bare name a `use` import supplies, which the tree does not hold) is not
       judged, exactly as the gate's setting-types rule does not judge it: its shape is the
-      producer's; nor is an ambiguous bare name (several own types match and none sits in the
-      component's subsystem), which is not refused but left to the gate's AMBIGUOUS_TYPE_REF, as
-      setting-types leaves it. A Portal's dispatch table is carried through entry by entry, each
-      entry's `scopes` (dispatch_binding.scopes) with it, as declared. A Portal's guards are carried
-      through in the order given and its errors as declared; the authoring seam refuses either on a
-      component that is not a Portal (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath there.
+      producer's; nor is an ambiguous bare name (several own types match and nothing in the
+      component's subsystem settles which is meant), which is not refused but left to the gate's
+      AMBIGUOUS_TYPE_REF, as setting-types leaves it. A Portal's dispatch table is carried through
+      entry by entry, each entry's `scopes` (dispatch_binding.scopes) with it, as declared. A
+      Portal's guards are carried through in the order given and its errors as declared; the
+      authoring seam refuses either on a component that is not a Portal (UNEXPECTED_PORTAL_FIELD),
+      as it refuses a basePath there.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: defineInterface
@@ -799,4 +800,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T02:29:50.332Z'
+updatedAt: '2026-12-15T02:37:19.635Z'

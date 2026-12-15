@@ -123,30 +123,30 @@ methods:
           record, a union, any), naming the replacement; another project's type (an `alias::name`,
           or a bare name a `use` import supplies, which the tree does not hold) is exempt exactly as
           the gate's setting-types rule exempts it, its shape being the producer's, and an ambiguous
-          bare name (several own types match and none sits in the component's subsystem) is not
-          refused either but left to the gate's AMBIGUOUS_TYPE_REF, exactly as setting-types leaves
-          it; every setting's type stored in canonical spelling; for an interface, a method's
-          deadline whose limit is no duration literal (a number and a unit: 500ms, 30s, 5m) or whose
-          policy is not required, optional or none, and a method's merged deadline whose policy is
-          none beside a limit, judged when the delta wrote either the limit or the policy (a method
-          that takes no deadline has no bound to state) — so a delta never stores what the add and
-          define tools would have refused. It refuses a method, parameter or field name the delta
-          introduces that breaks the identifier grammar, is reserved in the target language, repeats
-          one in its place, or — a contract method other than one an `alias::name` entry of the
-          merged contract's `implements` declares (the names step 12 read; only those methods are
-          exempt; the contract's other methods, and a local abstraction's methods, are this
-          project's own and follow the casing) — breaks the project's method casing
-          (naming_rule_config.methodCasingFor over the project's other contract method names, the
-          names the delta writes left out unless those other methods hold no multi-word name, when
-          the names written decide — the names it writes being only the ones it introduces, which
-          the store does not already hold: new names and names it renames to, the set this hook
-          judges; a stored name the delta restates keeps voting; the target language plays no part)
-          (invalid-name). For a component or a type it refuses an owning subsystem the delta sets to
-          one the tree does not have. For a component it judges the merged spec against the
-          spec-scoped rules (validateComponentCandidate), and for a component or an interface it
-          asks which design findings the merged spec introduces in the bound tree
-          (introducedFindings): an error refuses the write, a warning or notice joins the report's
-          notices
+          bare name (several own types match and nothing in the component's subsystem settles which
+          is meant) is not refused either but left to the gate's AMBIGUOUS_TYPE_REF, exactly as
+          setting-types leaves it; every setting's type stored in canonical spelling; for an
+          interface, a method's deadline whose limit is no duration literal (a number and a unit:
+          500ms, 30s, 5m) or whose policy is not required, optional or none, and a method's merged
+          deadline whose policy is none beside a limit, judged when the delta wrote either the limit
+          or the policy (a method that takes no deadline has no bound to state) — so a delta never
+          stores what the add and define tools would have refused. It refuses a method, parameter or
+          field name the delta introduces that breaks the identifier grammar, is reserved in the
+          target language, repeats one in its place, or — a contract method other than one an
+          `alias::name` entry of the merged contract's `implements` declares (the names step 12
+          read; only those methods are exempt; the contract's other methods, and a local
+          abstraction's methods, are this project's own and follow the casing) — breaks the
+          project's method casing (naming_rule_config.methodCasingFor over the project's other
+          contract method names, the names the delta writes left out unless those other methods hold
+          no multi-word name, when the names written decide — the names it writes being only the
+          ones it introduces, which the store does not already hold: new names and names it renames
+          to, the set this hook judges; a stored name the delta restates keeps voting; the target
+          language plays no part) (invalid-name). For a component or a type it refuses an owning
+          subsystem the delta sets to one the tree does not have. For a component it judges the
+          merged spec against the spec-scoped rules (validateComponentCandidate), and for a
+          component or an interface it asks which design findings the merged spec introduces in the
+          bound tree (introducedFindings): an error refuses the write, a warning or notice joins the
+          report's notices
         type: local
       - stepNumber: 14
         label: rehearse
@@ -1177,4 +1177,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-15T02:29:19.044Z'
+updatedAt: '2026-12-15T02:37:15.072Z'
