@@ -3,8 +3,14 @@ id: typed_spec_kind
 name: TypedSpecKind
 description: >-
   The spec kinds that hold type positions: the keys of the one type-expression path table
-  (TYPE_EXPRESSION_PATHS) every reader and writer of a type position walks — the scan's raw and bare
-  references, the respelling writer, the canonical re-save and a boundary move's crossings.
+  (TYPE_EXPRESSION_PATHS) that every reader and writer of a type position walks — the scan's raw and
+  bare references (AuthoredReference, CrossProjectReference), the type canonicalisation before
+  binding (spec_index typeSpellings: each alias spelling a type_respelling, each non-canonical text
+  a type_expression_problem, and the type-spelling repair that rewrites them), the respelling
+  writer, the canonical re-save and a boundary move's crossings — so a component's setting type is
+  read, respelled and repaired exactly as a field's. The signature-text records
+  (stale_signature_text, signature_text_repair) only ever name interface or type, the kinds that
+  hold method signatures.
 fields: []
 methods: []
 sourcePath: src/models/type-grammar.ts
@@ -16,4 +22,4 @@ values:
   - name: component
     description: 'A component: each setting''s type (settings[].type)'
 createdAt: '2026-10-04T23:33:36.098Z'
-updatedAt: '2026-12-15T01:44:37.779Z'
+updatedAt: '2026-12-15T01:51:27.849Z'

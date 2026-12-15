@@ -1121,23 +1121,16 @@ methods:
           `when` names no kind of it or stands on a type with no discriminator
   - name: settingDeclarations
     description: >-
-      Rule setting-declarations. Judges each component's settings (component_spec.settings) on their
-      own: a name that is not an identifier in the project's method casing
+      Rule setting-declarations. Judges each component's settings (component_spec.settings) by name
+      and secrecy: a name that is not an identifier in the project's method casing
       (rule_context.methodCasingOf: the configured `methods` casing, else the casing the project's
       contracts already use), such as DATABASE_URL or ConnectionStrings__X, whose platform spelling
       belongs in an implementation's settingBindings (SETTING_NAME_INVALID, naming the casing); two
       settings of one component sharing a name, compared by reference_resolution.nameKey so
-      databaseUrl and database_url are one setting (SETTING_NAME_DUPLICATE); a setting type that
-      resolves to nothing, read from the component's own subsystem first as a field's type is
-      (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like any other, which
-      type-ref-scope, unused-types, the type rename and the spec index's references read too); a
-      default that does not read as a literal of the primitive its type holds — the type itself when
-      a primitive, else the named scalar's holds (setting_declaration.defaultFault)
-      (SETTING_DEFAULT_INVALID); and a secret that carries a default, which puts a secret's fallback
-      in the tree (SETTING_SECRET_DEFAULT, a notice). A type that resolves but is neither a
-      primitive scalar nor a named scalar is the writer's refusal, and its default is not judged
-      here. Judged at validate time on the component's own fields, so it holds at every design
-      depth.
+      databaseUrl and database_url are one setting (SETTING_NAME_DUPLICATE); and a secret that
+      carries a default, which puts a secret's fallback in the tree (SETTING_SECRET_DEFAULT, a
+      notice). A setting's type and its default are setting-types', run right after it. Judged at
+      validate time on the component's own fields, so it holds at every design depth.
     signature: 'settingDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -1148,18 +1141,12 @@ methods:
       - code: SETTING_NAME_DUPLICATE
         severity: error
         summary: Two settings of one component share a name, compared by name key
-      - code: SETTING_DEFAULT_INVALID
-        severity: error
-        summary: A setting's default does not parse as a literal of its type
       - code: SETTING_SECRET_DEFAULT
         severity: notice
         summary: A secret setting carries a default
       - code: SETTING_NAME_INVALID
         severity: warning
         summary: A setting's name is not an identifier in the project's method casing
-      - code: UNDEFINED_TYPE_REFERENCE
-        severity: error
-        summary: A setting's type names a type that is not defined anywhere
   - name: settingBindings
     description: >-
       Rule setting-bindings. Judges each implementation's settingBindings (code linkage) against its
@@ -1213,6 +1200,44 @@ methods:
           type holding no date or datetime, bool spellings on a type holding no bool or spelling
           true and false alike, an `as` that is not a primitive, a regex that does not compile, or
           two enum values sharing one wire spelling
+  - name: settingTypes
+    description: >-
+      Rule setting-types, run right after setting-declarations. Judges each component setting's type
+      and default: a type that resolves to nothing, read from the component's own subsystem first as
+      a field's type is (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like
+      any other, which type-ref-scope, unused-types, the type rename and the spec index's references
+      read too); a type that resolves, in this project, to something that is neither a primitive
+      scalar, a named scalar nor an enum — an entity, a record (a value-object with fields), a
+      kinded value-object, a signature type, or a collection, map, union or any expression — since a
+      setting is handed in as one value (SETTING_TYPE_NOT_SCALAR, an error: the rule the component
+      writer refuses at the write also holds at the gate, for a spec stored by hand or by an older
+      build; another project's type, `alias::name` or imported, is not judged here, its shape being
+      the producer's); and a default that does not read as a value of its type
+      (SETTING_DEFAULT_INVALID): for a primitive or a named scalar, a literal of the primitive it
+      holds (setting_declaration.defaultFault); for an enum, one of the enum's value names. A
+      default is never judged when the type is undefined, no scalar, or another project's. Judged at
+      validate time on the component's own fields, so it holds at every design depth.
+    signature: 'settingTypes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: UNDEFINED_TYPE_REFERENCE
+        severity: error
+        summary: A setting's type names a type that is not defined anywhere
+      - code: SETTING_TYPE_NOT_SCALAR
+        severity: error
+        summary: >-
+          A setting's type resolves, in this project, to something that is neither a primitive, a
+          named scalar nor an enum (an entity, a record, a kinded value-object, a signature, a
+          collection or union): a setting is handed in as one value
+      - code: SETTING_DEFAULT_INVALID
+        severity: error
+        summary: >-
+          A setting's default does not read as a value of its type: a literal of the primitive it
+          holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T00:15:35.204Z'
+updatedAt: '2026-12-15T01:53:25.575Z'

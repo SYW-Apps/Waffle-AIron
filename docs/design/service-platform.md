@@ -70,8 +70,8 @@ settings:
 | Field | Meaning |
 | --- | --- |
 | `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
-| `type` | A neutral type: a primitive or a named scalar. A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it |
-| `default` | The value when none is given, in the type's literal form (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
+| `type` | A neutral type: a primitive, a named scalar or an enum (a log level). A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it |
+| `default` | The value when none is given, in the type's literal form (for an enum, one of its values) (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
 | `check` | Prose: what makes a value valid, checked at start-up |
 | `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
 | `description` | What it is for |
@@ -92,7 +92,9 @@ component does not read the process environment itself.
 
 Checks on the declaration:
 
-* `SETTING_DEFAULT_INVALID` (error): the default does not parse as its type.
+* `SETTING_DEFAULT_INVALID` (error): the default does not parse as its
+  type (a literal of the held primitive, or, for an enum, one of its
+  values).
 * `SETTING_SECRET_DEFAULT` (notice): a secret with a default.
 * `SETTING_NAME_DUPLICATE` (error): two settings of one component share a
   name, compared by name key (`databaseUrl` and `database_url` are one).
@@ -101,6 +103,15 @@ Checks on the declaration:
   belongs in a binding.
 * `UNDEFINED_TYPE_REFERENCE` (error, the existing code): a setting type
   that resolves to nothing.
+* `SETTING_TYPE_NOT_SCALAR` (error): a setting type that resolves, in this
+  project, to something other than a primitive, a named scalar or an enum
+  (an entity, a record, a kinded value-object, a signature, a collection
+  or union). The writer refuses it too; this holds the rule at the gate
+  for a hand-stored spec. Another project's type is not judged here.
+* The type and default checks (`UNDEFINED_TYPE_REFERENCE`,
+  `SETTING_TYPE_NOT_SCALAR`, `SETTING_DEFAULT_INVALID`) are a rule of
+  their own, `setting-types`, run right after `setting-declarations`,
+  which keeps the name and secret checks.
 
 ### Citing a setting
 

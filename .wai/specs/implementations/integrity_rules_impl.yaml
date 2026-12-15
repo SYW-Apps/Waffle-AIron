@@ -2253,7 +2253,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.components, in scope, whose settings is non-empty
-        endStep: 14
+        endStep: 10
       - stepNumber: 2
         description: >-
           seen = the name keys (reference_resolution.nameKey) already met on this component; draft =
@@ -2266,7 +2266,7 @@ methods:
         type: loop
         loopKind: forEach
         over: comp.settings
-        endStep: 14
+        endStep: 10
       - stepNumber: 4
         description: >-
           Is the name not an identifier in the project's method casing? An identifier starts with a
@@ -2297,42 +2297,16 @@ methods:
           spellings and that only one declaration of it can be handed in
         type: local
       - stepNumber: 8
-        description: >-
-          Add nameKey(setting.name) to seen; held = setting.type when it is a primitive scalar, else
-          the holds of the named scalar ctx.types resolves it to, else none (the writer's refusal:
-          nothing to judge the default against)
+        label: remember
+        description: Add nameKey(setting.name) to seen
         type: local
       - stepNumber: 9
-        description: >-
-          Is the setting's type a position that resolves to nothing? setting.type is a type position
-          like a field's: read from the component's own subsystem first
-        type: branch
-        condition: ctx.isTypeResolved(setting.type, no generics, comp.subsystem) is false
-        onFalseStep: 11
-      - stepNumber: 10
-        description: >-
-          Report UNDEFINED_TYPE_REFERENCE (error, on comp.id; draft context draft) naming the
-          setting, the component and the undefined reference; held is none, so its default is not
-          judged
-        type: local
-      - stepNumber: 11
-        label: defaultCheck
-        description: Does the default not read as a literal of the held primitive?
-        type: branch
-        condition: held is set, setting.default is set and setting.defaultFault(held) answers a fault
-        onFalseStep: 13
-      - stepNumber: 12
-        description: >-
-          Report SETTING_DEFAULT_INVALID (error, on comp.id; draft context draft) naming the
-          setting, its type, the default and the fault, with the literal form the type takes (a
-          duration as a number and a unit: 500ms, 30s, 5m, 2h)
-        type: local
-      - stepNumber: 13
         description: Is a secret given a default?
         type: branch
         condition: setting.secret is true and setting.default is set
         onFalseStep: 3
-      - stepNumber: 14
+      - stepNumber: 10
+        label: secretReport
         description: >-
           Report SETTING_SECRET_DEFAULT (notice, on comp.id) naming the setting: a secret's fallback
           sits in the tree, readable by everyone who reads the design; leave it required
@@ -2473,6 +2447,104 @@ methods:
         type: local
     symbol: check
     exportedVia: wireFormatsRule
+  - name: settingTypes
+    sourcePath: src/core/rules/integrity/setting-types.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 13
+      - stepNumber: 2
+        description: draft = ctx.isComponentDraft(comp.id)
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 13
+      - stepNumber: 4
+        description: >-
+          Does the setting's type resolve to nothing? setting.type is a type position like a
+          field's: read from the component's own subsystem first; an `alias::name` the scan recorded
+          is resolved here and judged by the family rules
+        type: branch
+        condition: ctx.isTypeResolved(setting.type, no generics, comp.subsystem) is false
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error, on comp.id; draft context draft) naming the
+          setting, the component and the undefined reference; its default is not judged
+        type: local
+      - stepNumber: 6
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: classify
+        description: >-
+          Classify the type: a primitive scalar (setting.type is one); an own named type (the type
+          ctx.types resolves it to, from the component's subsystem first); or a foreign one (an
+          `alias::name`, or a bare name an import supplies, which ctx.types does not hold); a type
+          expression that is no single name (a collection, a map, a union, any) is classified as not
+          a scalar
+        type: local
+      - stepNumber: 8
+        description: >-
+          Is it another project's type? Its shape is the producer's, which this run does not hold:
+          neither its kind nor its default is judged here
+        type: branch
+        condition: the type is foreign
+        onTrueStep: 3
+        onFalseStep: 9
+      - stepNumber: 9
+        label: scalarCheck
+        description: >-
+          Is the type neither a primitive scalar, a named scalar nor an enum? A setting is handed in
+          as one value: a primitive, a value-object that holds one (a named scalar), or one value of
+          an enum (a log level)
+        type: branch
+        condition: >-
+          the type is not a primitive scalar, and is no single name or names an own type that is
+          neither a value-object with holds nor an enum — an entity, a record (a value-object with
+          fields), a kinded value-object or a signature type
+        onFalseStep: 12
+      - stepNumber: 10
+        description: >-
+          Report SETTING_TYPE_NOT_SCALAR (error, on comp.id; draft context draft) naming the
+          setting, its type and what that type is (an entity, a record, a kinded value-object, a
+          signature, a collection, a union), and the fix: a primitive, a named scalar holding one,
+          or an enum; its default is not judged. The writer refuses such a type too; this holds the
+          rule at the gate for a spec stored by hand or by an older build
+        type: local
+      - stepNumber: 11
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 12
+        label: defaultCheck
+        description: >-
+          Does the default not read as a value of the type? For a primitive or a named scalar, a
+          literal of the primitive it holds (the type itself, else the named scalar's holds;
+          setting.defaultFault(held)); for an enum, one of its value names
+        type: branch
+        condition: >-
+          setting.default is set, and either the type is an enum whose value names do not include
+          it, or it is a primitive or named scalar and setting.defaultFault(held) answers a fault
+        onFalseStep: 3
+      - stepNumber: 13
+        label: defaultReport
+        description: >-
+          Report SETTING_DEFAULT_INVALID (error, on comp.id; draft context draft) naming the
+          setting, its type, the default and the fault: the literal form the type takes (a duration
+          as a number and a unit: 500ms, 30s, 5m, 2h), or, for an enum, its value names
+        type: local
+    symbol: check
+    exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T00:15:27.670Z'
+updatedAt: '2026-12-15T01:54:51.792Z'

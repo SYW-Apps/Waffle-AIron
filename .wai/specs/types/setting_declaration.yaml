@@ -22,16 +22,23 @@ fields:
     type: string
     description: >-
       A neutral type expression naming a primitive scalar (string, int, float, bool, bytes, date,
-      datetime, duration) or a named scalar (a value-object holding one of them). The writer refuses
-      anything else — a collection, an entity, a union, any — naming the replacement (one setting
-      per value, or a named scalar)
+      datetime, duration), a named scalar (a value-object holding one of them) or an enum (one of
+      its values, as a log level). The writer refuses anything else — a collection, an entity, a
+      record, a union, any — naming the replacement (one setting per value, a named scalar or an
+      enum), and validate holds the same rule at the gate: a type this project holds that resolves
+      to an entity, a record, a kinded value-object, a signature or a collection or union expression
+      is SETTING_TYPE_NOT_SCALAR (error, setting-types). A type position like a field's: an
+      unresolved one is UNDEFINED_TYPE_REFERENCE, and it is a reference position of the family scan
+      and migrations (an `alias::name` here is another project's, judged by the family rules)
     optional: false
   - name: default
     type: string
     description: >-
-      The value when none is given, written in the held primitive's literal form
-      (setting_declaration.defaultFault reads it): a duration as a number and a unit (500ms, 30s,
-      5m, 2h). Absent: the setting is required, and a start without it fails
+      The value when none is given: for a primitive or a named scalar, written in the held
+      primitive's literal form (setting_declaration.defaultFault reads it), a duration as a number
+      and a unit (500ms, 30s, 5m, 2h); for an enum, one of its value names. Either way
+      SETTING_DEFAULT_INVALID otherwise. Absent: the setting is required, and a start without it
+      fails
     optional: true
   - name: check
     type: string
@@ -73,4 +80,4 @@ methods:
 sourcePath: src/models/specs.ts
 symbol: SettingDeclaration
 createdAt: '2026-12-14T22:17:39.178Z'
-updatedAt: '2026-12-14T22:17:39.356Z'
+updatedAt: '2026-12-15T01:56:36.172Z'
