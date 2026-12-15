@@ -9,7 +9,7 @@ description: >-
   that reach it. Derived at projection from the producer's tree; a carried fact (carriedFactChanges
   compares it), never digested itself; the shape of a failure type this project owns is a closure
   type, which contentDigest hashes, while a failure type another project owns travels by reference
-  only (failureType the reference as the design writes it, no failures, not in the closure).
+  only (failureType its `alias::name`, no failures, not in the closure).
 fields:
   - name: capability
     type: string
@@ -22,11 +22,12 @@ fields:
       The failure type E of the method the capability's dispatch binding targets: the body a mapped
       capability failure answers with. A type this project owns is a canonical type reference
       (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure; a type another
-      project owns is its reference exactly as the design writes it (an `alias::name`, or the bare
-      name a `use` imports), as every type position of the surface keeps another project's name,
-      carried by reference only and never gathered into the closure, and compared by
-      carriedFactChanges as changesSince compares type references (an alias respelling of the same
-      local name is no change). Absent when that method declares no result<T, E>
+      project owns is always an `alias::name` — exactly as the design writes it when it writes one,
+      and, when the design writes a bare name a `use` imports, rewritten by the projector as
+      `<alias>::<name>` with the alias whose `use` lists it — carried by reference only and never
+      gathered into the closure, and compared by carriedFactChanges as changesSince compares type
+      references (an alias respelling of the same local name is no change). Absent when that method
+      declares no result<T, E>
     optional: true
   - name: failures
     type: list<string>
@@ -46,4 +47,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T23:49:10.990Z'
-updatedAt: '2026-12-15T00:38:18.031Z'
+updatedAt: '2026-12-15T00:43:53.135Z'

@@ -42,14 +42,16 @@ methods:
         description: >-
           For each component entry, copy the full contract of its canonical target under the entry's
           public name — methods with params, returns, guarantees, effect, endpoints and deadline
-          (its policy and its limit, as the contract method states it; a method with none carries
-          none), narrowed to the entry's interface when it narrows — plus the component's dispatch
-          table, recording the target's componentType and the narrowed interface, and the rename
-          trace: the interface's previousIds as the entry's `formerly` and each renamed method's
-          previousNames as that method's `formerly`. The deadline policy is copied because
-          memberDigest and contentDigest read it from the snapshot; the limit because
-          carriedFactChanges compares it. The trace is provenance, not signature: it enters neither
-          memberDigest nor contentDigest, so carrying it moves no existing pin
+          (its policy as the contract method states it, and its limit only when the policy is not
+          none: a limit beside policy none is refused by the writers, and a stored one is never
+          carried; a method with no deadline carries none), narrowed to the entry's interface when
+          it narrows — plus the component's dispatch table, recording the target's componentType and
+          the narrowed interface, and the rename trace: the interface's previousIds as the entry's
+          `formerly` and each renamed method's previousNames as that method's `formerly`. The
+          deadline policy is copied because memberDigest and contentDigest read it from the
+          snapshot; the limit because carriedFactChanges compares it. The trace is provenance, not
+          signature: it enters neither memberDigest nor contentDigest, so carrying it moves no
+          existing pin
         type: local
       - stepNumber: 8
         description: >-
@@ -66,13 +68,22 @@ methods:
         type: local
       - stepNumber: 9
         description: >-
-          Load the implementations, so step 10 can read each Portal verb's narrative for the
+          Load the implementations, so step 11 can read each Portal verb's narrative for the
           dispatch steps that route a capability (SurfaceCapability.dispatchedBy); only the Portals'
           own implementations are read, and nothing else in them reaches the snapshot
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: loadImplementationSpecs
       - stepNumber: 10
+        description: >-
+          Read the project's configuration through the core adapter, before the pipeline facts are
+          copied: its declared externals and members with their `use` imports (each alias and the
+          names its `use` lists), which step 11 spells a foreign failure type by, and its effective
+          id (project_config.effectiveId), which step 14 records
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 11
         label: requestPipeline
         description: >-
           Copy the backing Portal's request pipeline facts onto each surface contract entry: its
@@ -95,30 +106,31 @@ methods:
           are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose
           narratives, from the implementations step 9 loaded, hold a dispatch step routing this
           capability, or routing through the table by a runtime value; absent when no verb's
-          narrative holds one). A guard's or capability's failure type ANOTHER project owns (an
-          `alias::name`, or a bare name a `use` imports) is carried by reference only: the projector
-          reads no pins and no family, so `failureType` holds the reference exactly as the design
-          writes it — as every type position of the surface keeps another project's name
-          (canonicalTypeRef leaves a name the snapshot cannot resolve as written) — `failures` is
-          absent (its values are the producer's, never copied), and the type is not gathered into
-          the closure (step 11). These pipeline facts — which guard runs, for which verbs and
-          capabilities, with which failure type reference and values, the scopes of each verb and
-          capability, and each capability's failure type and dispatching verbs — are carried facts,
-          compared by carriedFactChanges (a foreign failure type by its reference, as changesSince
-          compares type references: an alias respelling of the same local name is no change) and
-          entering neither memberDigest nor contentDigest's contract entries; the SHAPE of a guard's
-          or a capability's failure type this project owns is a closure type (step 11, which gathers
-          a capability's failure type as it gathers a guard's), which contentDigest does hash. An
-          abstract or non-Portal target carries none
+          narrative holds one). A guard's or capability's failure type ANOTHER project owns is
+          carried by reference only, always as `alias::name`: written `alias::name` in the design,
+          it stays exactly as written; written as a bare name a `use` imports, it is rewritten as
+          `<alias>::<name>`, the alias being the external or member whose `use` lists that name in
+          the configuration step 10 read — so the codec and every reader only ever see `alias::name`
+          for a foreign type and resolve it by alias. The projector reads no pins and no family:
+          `failures` is absent (its values are the producer's, never copied), and the type is not
+          gathered into the closure (step 12). These pipeline facts — which guard runs, for which
+          verbs and capabilities, with which failure type reference and values, the scopes of each
+          verb and capability, and each capability's failure type and dispatching verbs — are
+          carried facts, compared by carriedFactChanges (a foreign failure type by its reference, as
+          changesSince compares type references: an alias respelling of the same local name is no
+          change) and entering neither memberDigest nor contentDigest's contract entries; the SHAPE
+          of a guard's or a capability's failure type this project owns is a closure type (step 12,
+          which gathers a capability's failure type as it gathers a guard's), which contentDigest
+          does hash. An abstract or non-Portal target carries none
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           List each type entry as an exported type under its public name, and compute the transitive
           type closure of every exported signature, every exported type, every guard failure type an
           entry carries and every capability failure type (surface_capability.failureType) an entry
           carries that this project owns (so the body a mapped guard or capability failure answers
           with is in the snapshot even when no verb names it; a failure type another project owns is
-          carried by reference, step 10, and never enters the closure) — gathered by qualified id so
+          carried by reference, step 11, and never enters the closure) — gathered by qualified id so
           two subsystems' types of one name both arrive — following the named types each parsed type
           expression references (type_expression.namedRefs) through a data type's fields and a
           signature type's params and returns, carrying a signature type into the closure with its
@@ -137,13 +149,6 @@ methods:
           follows a member's own closure, which a guard or a capability is not part of, so a type
           that only such a failure type brings in moves no member digest
         type: local
-      - stepNumber: 12
-        description: >-
-          Read the project's configuration through the core adapter for its effective id
-          (project_config.effectiveId), which the snapshot records beside its name
-        type: call
-        targetComponent: surfaces_core_adapter
-        targetMethod: loadProjectConfig
       - stepNumber: 13
         description: Read the spec tree's current StateId through the core adapter
         type: call
@@ -164,4 +169,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T00:38:10.773Z'
+updatedAt: '2026-12-15T00:43:41.897Z'

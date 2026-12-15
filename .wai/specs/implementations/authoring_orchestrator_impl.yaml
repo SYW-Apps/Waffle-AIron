@@ -120,8 +120,10 @@ methods:
           scalar or a named scalar the tree holds (a collection, an entity, a union, any), naming
           the replacement, its type stored in canonical spelling; for an interface, a method's
           deadline whose limit is no duration literal (a number and a unit: 500ms, 30s, 5m) or whose
-          policy is not required, optional or none — so a delta never stores what the add and define
-          tools would have refused. It refuses a method, parameter or field name the delta
+          policy is not required, optional or none, and a method's merged deadline whose policy is
+          none beside a limit, judged when the delta wrote either the limit or the policy (a method
+          that takes no deadline has no bound to state) — so a delta never stores what the add and
+          define tools would have refused. It refuses a method, parameter or field name the delta
           introduces that breaks the identifier grammar, is reserved in the target language, repeats
           one in its place, or — a contract method other than one an `alias::name` entry of the
           merged contract's `implements` declares (the names step 12 read; only those methods are
@@ -1168,4 +1170,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-14T22:50:54.476Z'
+updatedAt: '2026-12-15T00:46:02.820Z'

@@ -99,7 +99,8 @@ methods:
       int or float?; an inline function type: a signature type; a literal union: an enum). A method
       may state its `deadline` ({policy: required | optional | none, limit?: a duration literal such
       as 30s}), a property of the method that a signatureFrom never carries; a limit that is no
-      duration literal is refused. A Portal verb may state its `scopes`, the scopes or roles a
+      duration literal is refused, and so is a limit beside policy none (a method that takes no
+      deadline has no bound to state). A Portal verb may state its `scopes`, the scopes or roles a
       caller's credential must grant, each one a scheme that runs for the verb lists
       (SCOPE_UNDECLARED, judged by validate, not refused here). The contract may state `implements`,
       a list of the abstractions it realizes: each a local abstract component id, or `alias::name`
@@ -436,10 +437,11 @@ methods:
       refused with its replacement, while a stored one it leaves alone is not judged. What
       sdd_add_component and sdd_define_interface refuse is refused in a delta too: a setting the
       delta writes typed by anything but a primitive scalar or a named scalar (a collection, an
-      entity, a union, any), with its replacement, and a deadline the delta writes whose limit is no
-      duration literal. The delta's arrays UPSERT by element identity rather than replace, so a
-      delta naming one element leaves the others intact — a Portal's errors identified by code and
-      its guards by component and method, a new guard appended to the pipeline and a second delta
+      entity, a union, any), with its replacement, a deadline the delta writes whose limit is no
+      duration literal, and a merged deadline whose policy is none beside a limit, when the delta
+      wrote either. The delta's arrays UPSERT by element identity rather than replace, so a delta
+      naming one element leaves the others intact — a Portal's errors identified by code and its
+      guards by component and method, a new guard appended to the pipeline and a second delta
       restating the guards in another order reordering them — and it is deliberately open below its
       top level — a key that is not a field at its depth is named back under NO EFFECT instead of
       being silently dropped. The answer carries the change report as structured content beside the
@@ -1841,4 +1843,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T23:41:47.560Z'
+updatedAt: '2026-12-15T00:46:24.149Z'

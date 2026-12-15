@@ -43,9 +43,9 @@ fields:
       capability failure type this project owns that a contract entry carries (the body a mapped
       guard or capability failure answers with) — the snapshot is self-contained for this project's
       own types. A guard's or capability's failure type ANOTHER project owns travels by reference
-      only (failureType holds the reference as the design writes it, no failures) and is never
-      gathered here: the projector reads no pins or family. Types are gathered by qualified id, so
-      two subsystems' types of the same name both arrive (the later one under its qualified id).
+      only (failureType holds its `alias::name`, no failures) and is never gathered here: the
+      projector reads no pins or family. Types are gathered by qualified id, so two subsystems'
+      types of the same name both arrive (the later one under its qualified id).
     optional: false
   - name: projectId
     type: string
@@ -148,10 +148,11 @@ methods:
       id or alias, compared by reference_resolution.nameKey — or written `<subsystem>.<id>` for one
       the closure holds unqualified, the way a contract names a local record of another subsystem,
       `orders.order`) becomes that type's id, so a local record's closure — the member types it
-      embeds — is read by every digest; an identifier that names another project's type becomes
-      `<producer id>::<its id>`; anything unresolvable is kept as written. A text that does not
-      parse is kept as written, identifier by identifier, as before the grammar. Pure: the snapshot
-      is the whole input.
+      embeds — is read by every digest; anything else — another project's name (an `alias::name`, or
+      a bare name the closure does not hold), which a snapshot cannot resolve on its own — is kept
+      exactly as written, never respelled to a producer id. A text that does not parse is kept as
+      written, identifier by identifier, as before the grammar: wairon's own vocabulary lower-cased,
+      closure types by id. Pure: the snapshot is the whole input.
     sourcePath: src/models/surface-references.ts
   - name: carriedFactChanges
     signature: 'carriedFactChanges(live: SurfaceSnapshot): list<string>'
@@ -349,4 +350,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-15T00:38:27.817Z'
+updatedAt: '2026-12-15T00:44:01.709Z'

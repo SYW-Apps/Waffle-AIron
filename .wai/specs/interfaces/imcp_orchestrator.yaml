@@ -48,7 +48,8 @@ methods:
       states params with returns, or a signatureFrom alone, or a prose signature with returns — the
       authoring seam refuses a signatureFrom stated beside params or returns
       (SIGNATURE_SOURCE_RESTATED), and the writer stores the text params derive. A deadline is
-      stored as stated, its limit refused unless it is a duration literal, and is never resolved
+      stored as stated, its limit refused unless it is a duration literal, a limit beside policy
+      none refused (a method that takes no deadline has no bound to state), and is never resolved
       from a signatureFrom source. Scopes are stored as stated; whether a scheme that runs for the
       verb lists each is validate's SCOPE_UNDECLARED, never a refusal here.
     signature: 'defineInterface(spec: InterfaceSpec): SpecWriteReceipt'
@@ -208,8 +209,9 @@ methods:
       answer with the change report — what changed, every path the delta named that the write did
       not act on, or that nothing changed and nothing was written. The gate refuses in a delta what
       addComponent and defineInterface refuse: a setting typed by anything but a primitive scalar or
-      a named scalar the tree holds, and a deadline limit that is no duration literal. A dry run
-      runs the whole write, gate included, and writes nothing.
+      a named scalar the tree holds, a deadline limit that is no duration literal, and a deadline
+      whose merged policy is none beside a limit (whether the delta wrote the limit or the policy).
+      A dry run runs the whole write, gate included, and writes nothing.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -787,4 +789,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-14T23:41:50.627Z'
+updatedAt: '2026-12-15T00:45:50.389Z'

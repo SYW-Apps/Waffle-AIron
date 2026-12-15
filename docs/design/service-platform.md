@@ -297,8 +297,11 @@ errors:
   trip keeps the type and its closure.
 * How a foreign failure type travels: a guard's or capability's failure
   type another project owns is carried by reference only. The surface's
-  `failureType` holds the reference as the design writes it (as every
-  type position keeps another project's name), `failures` is absent, and
+  `failureType` is always an `alias::name`: kept as written when the
+  design writes one, and a bare name a `use` imports rewritten by the
+  projector with the alias whose `use` lists it (the projector reads the
+  configuration before it copies the pipeline), so the codec resolves it
+  by alias. `failures` is absent, and
   the type is not in the snapshot's closure (the projector reads no pins
   or family). `carriedFactChanges` compares the reference as
   `changesSince` compares type references: an alias respelling is no
@@ -402,6 +405,10 @@ A caller always passes one, a caller may pass one, or the method takes
 none. How a language carries it (a token, a context, a dropped future) is
 the code's business; the contract never names it.
 
+* A `limit` stands only under `required` or `optional`: the writers
+  (`sdd_define_interface`, `sdd_update_spec`) refuse a limit beside
+  policy `none`, and the surface and the OpenAPI export carry a limit only
+  when the policy is not `none`.
 * Code: a method whose policy is not `none` may take one trailing deadline
   or cancellation parameter that its contract does not list, without
   `injectedParams`.
@@ -410,8 +417,8 @@ the code's business; the contract never names it.
 * A method taking its signature with `signatureFrom` does not inherit the
   deadline: the deadline is the method's, not the signature's.
 * The OpenAPI export writes a Portal verb's deadline on its operation as
-  `x-wairon-deadline` (`{policy, limit}`, the limit left out when none is
-  stated), beside `x-wairon-effect` and `x-wairon-guarantees`, and the
+  `x-wairon-deadline` (`{policy, limit}`, the limit written only when one
+  is stated and the policy is not `none`), beside `x-wairon-effect` and `x-wairon-guarantees`, and the
   import reads it back; a malformed mark is ignored, not an import error.
 
 ### The rule

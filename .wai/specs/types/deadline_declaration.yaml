@@ -18,10 +18,12 @@ fields:
     type: duration
     description: >-
       The longest deadline a caller may grant, as a duration literal (a number and a unit: 500ms,
-      30s, 5m, 2h); the spec schema refuses any other spelling. Absent: no upper bound. Meaningless
-      under policy none
+      30s, 5m, 2h); the spec schema refuses any other spelling. Absent: no upper bound. Only under
+      policy required or optional: the writers (sdd_define_interface, sdd_update_spec) refuse a
+      limit beside policy none, and the surface projector and the OpenAPI codec carry and write a
+      limit only when the policy is not none
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:08.507Z'
-updatedAt: '2026-12-14T22:18:08.661Z'
+updatedAt: '2026-12-15T00:46:07.397Z'
