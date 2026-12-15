@@ -1586,20 +1586,28 @@ methods:
       Rule setting-binding-realization. Code↔spec: each name an implementation binds a setting to
       (implementation_spec.settingBindings) must appear in the code — looked for across EVERY source
       file the run analyzes, not the implementation's own, because the composition root usually
-      reads it: as an exact string literal or property-access name (source_file_facts.anchoredNames:
-      "DATABASE_URL", process.env.DATABASE_URL), or as a key segment of a literal (the literal split
-      on __, :, . and /, so ConnectionStrings__SafeShipping and ConnectionStrings:SafeShipping both
-      hold SafeShipping and ConnectionStrings). Judged per binding: a name found anywhere is never
-      reported. A name not found anywhere is SETTING_BINDING_UNREALIZED: a warning when every
-      analyzed file was read at exact grade and none reads its configuration by deserializing a
-      whole struct; a notice, naming why, when a file was read below exact grade (a pattern or
-      generic scan can miss a literal) or when any analyzed file reads configuration whole
-      (source_file_facts.wholeConfigReads), where that one name may be a field name rather than a
-      literal — so one whole-config reader softens only the bindings not found and leaves no binding
-      in the project unjudged. Unjudged — no finding — only when the run analyzed no source. A key
-      the component does not declare is setting-bindings' finding and is not looked for. An
-      expectation code: the depth gate holds it below implementations depth, as the other code
-      findings.
+      reads it. The code's names are the string literals and property-access names of every analyzed
+      file (source_file_facts.anchoredNames: "DATABASE_URL", process.env.DATABASE_URL), and the
+      bound name and each of them are normalised alike into a key-segment sequence: split on __, :,
+      . and /, empty segments dropped, segments compared exactly (a name with no separator is a
+      sequence of one). A binding is realized when (a) its segment sequence appears as a contiguous
+      run of some code name's segment sequence — so ConnectionStrings__SafeShipping matches
+      "ConnectionStrings:SafeShipping" and "ConnectionStrings:SafeShipping:Timeout", and
+      DATABASE_URL matches "DATABASE_URL" and process.env.DATABASE_URL — or (b) its last segment
+      alone is a whole code name (a sequence of one), so ConnectionStrings__SafeShipping matches
+      GetConnectionString("SafeShipping"), where the platform supplies the section. Rule (b) is
+      deliberately lenient: a key that ends in a common word may be matched by an unrelated literal,
+      which the rule accepts rather than report a binding the platform reads by its last key. Judged
+      per binding: a name found anywhere is never reported. A name not found anywhere is
+      SETTING_BINDING_UNREALIZED: a warning when every analyzed file was read at exact grade and
+      none reads its configuration by deserializing a whole struct; a notice, naming why, when a
+      file was read below exact grade (a pattern or generic scan can miss a literal) or when any
+      analyzed file reads configuration whole (source_file_facts.wholeConfigReads), where that one
+      name may be a field name rather than a literal — so one whole-config reader softens only the
+      bindings not found and leaves no binding in the project unjudged. Unjudged — no finding — only
+      when the run analyzed no source. A key the component does not declare is setting-bindings'
+      finding and is not looked for. An expectation code: the depth gate holds it below
+      implementations depth, as the other code findings.
     signature: 'settingBindingRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1657,22 +1665,37 @@ methods:
       Instant::now, rand::random, thread_rng and Uuid::new_v4 in Rust; datetime.now,
       datetime.utcnow, date.today, time.time, time.monotonic, random.random, random.randint and
       uuid.uuid4 in Python; Guid.NewGuid, Stopwatch.GetTimestamp and Random.Shared.Next in C#. Only
-      reads count: Date.now and `new Date()`, never Date.parse or `new Date(value)`. A receiver a
+      reads count: Date.now and `new Date()`, never Date.parse or `new Date(value)`. A read is
+      matched in two forms. Called on its receiver (crypto.randomUUID(), time.time()): a receiver a
       name an import binds is not the platform's (an imported `Date` value-object), unless the
-      import's module is one the table names for that receiver (node:crypto, chrono, std::time,
-      rand, uuid, datetime, time, random, System). Known limits, constructs no reader records and so
-      no rule catches: a property read (C# DateTime.Now, DateTime.UtcNow and DateTimeOffset.UtcNow,
+      import's module is one the table names for that receiver (crypto, node:crypto, chrono,
+      std::time, rand, uuid, datetime, time, random, System). Called bare, the function imported by
+      name (`import { randomUUID } from 'crypto'` then randomUUID(), the form src/server/instance.ts
+      writes; a destructured `const { randomUUID } = require('node:crypto')`; Python's `from uuid
+      import uuid4` then uuid4(); Rust's `use rand::random` then random()): matched by its import
+      binding alone — the bare name is bound by an import from one of the modules the table names
+      for that read, and the name the module publishes it under (the binding's imported name when
+      the import renamed it, `import { randomUUID as newId }`, else the bare name) is the read's
+      name; a bare call whose name no import binds, or one bound from another module, is the
+      project's own function and never matched. Known limits, constructs no reader records and so no
+      rule catches: a property read (C# DateTime.Now, DateTime.UtcNow and DateTimeOffset.UtcNow,
       process.env.X: an environment read inside a component is not caught, and that settings are
       read by the composition root and handed to the component is guidance, the brief's Settings
       section, not a check); every C# read until a C# reader records call sites (no reader records a
       C# file's calls yet, so the table's C# entries wait for one); a construction in any language
-      but TypeScript and JavaScript, whose readers record calls only; and a Date reached through
-      another name (`const D = Date; new D()`). Which components are judged: a pure or read
-      Orchestrator always (pure logic takes the value as a parameter, read logic depends on the
-      port); a workflow Orchestrator or an Actor only when the project has an Adapter whose variant
-      is clock, and the message then names that Adapter. The files judged are those the component's
-      implementations and their methods name, unless the conformance dial is off, and a file also
-      mapped to a non-logic component is exempt (N:1 collapse, as hidden-state). Judged wherever the
+      but TypeScript and JavaScript, whose readers record calls only; a Date reached through another
+      name (`const D = Date; new D()`) and a platform function reached through another name (`const
+      id = randomUUID; id()`); a read on a receiver that is itself an expression
+      (`require('crypto').randomUUID()`, `globalThis.crypto.randomUUID()` read through a path the
+      reader does not record as the receiver) or reached through a dynamic `import()`; and a lazily
+      loaded name the reader leaves unbound (two lazy loads disagree on it, or the file declares a
+      function of that name). Which components are judged: a pure or read Orchestrator always (pure
+      logic takes the value as a parameter, read logic depends on the port); a workflow Orchestrator
+      or an Actor only when the project has an Adapter whose variant is clock, and the message then
+      names that Adapter. The files judged are those the component's implementations and their
+      methods name, unless the conformance dial is off, and a file also mapped to a non-logic
+      component is exempt (N:1 collapse, as hidden-state) — so src/server/instance.ts, a file of
+      sdd_host's instance-identity data components, is matched but not judged. Judged wherever the
       file's facts carry call sites; a file read without them is not judged. The finding is
       carryable: it measures this project's code against its design. On wairon's own tree the rule
       flags its own read and pure logic (src/server/auth.ts reads Date.now in sdd_host's
@@ -1695,4 +1718,4 @@ methods:
           parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-14T23:21:22.495Z'
+updatedAt: '2026-12-15T00:06:19.146Z'

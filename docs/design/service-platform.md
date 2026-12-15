@@ -129,11 +129,20 @@ component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
   setting to different names is `SETTING_BINDING_CONFLICT` (warning),
   reported once per setting, naming every implementation and the name each
   binds.
-* The bound name is looked for as a string literal or a key segment across
-  every source file the project analyzes, because the composition root,
-  not the L4's file, usually reads it (`SETTING_BINDING_UNREALIZED`,
-  warning at exact grade, notice below; unjudged where the code reads its
-  configuration by deserializing a whole struct).
+* The bound name is looked for across every source file the project
+  analyzes, because the composition root, not the L4's file, usually
+  reads it (`SETTING_BINDING_UNREALIZED`, warning at exact grade; a notice
+  below exact grade, or where a file reads its configuration by
+  deserializing a whole struct and the name may be a field).
+* Matching: the bound name and every string literal and property name of
+  the code are split alike into key segments on `__`, `:`, `.` and `/`.
+  A binding is realized when its segments appear as a contiguous run of a
+  code name's segments (`ConnectionStrings__SafeShipping` matches
+  `"ConnectionStrings:SafeShipping"`, `DATABASE_URL` matches
+  `process.env.DATABASE_URL`), or when its last segment alone is a whole
+  code name (`GetConnectionString("SafeShipping")`, where the platform
+  supplies the section). The second form is deliberately lenient: a key
+  ending in a common word may be matched by an unrelated literal.
 * With one L4 per contract, a tree binds one platform; bindings per
   language wait for several L4 per contract (Phase 2).
 
@@ -208,7 +217,11 @@ guards:
   contract method; each must be a scope one of the verb's schemes lists
   (`SCOPE_UNDECLARED`, error). The OpenAPI export lists each scope under
   every scheme of the verb whose `scopes` declares it, for every scheme
-  kind (3.1 allows role lists), not only OAuth2.
+  kind (3.1 allows role lists), not only OAuth2. A scheme's offered
+  `scopes` are valid for any scheme kind: an OAuth2 scheme writes them in
+  its flow, and any other kind as an `x-wairon-scopes` mark
+  (`[{name, description}]`) on its security scheme, for the Portal's
+  `auth` and each guard's `auth` alike, which the import reads back.
 * A dispatch table entry on a generic dispatch Portal may declare `scopes`
   too: the capability's scopes, judged by `SCOPE_UNDECLARED` as a verb's,
   carried on the surface beside its `verbSecurity`, and written by the
@@ -354,6 +367,10 @@ the code's business; the contract never names it.
   (`IMPLEMENTS_MISMATCH`, the existing check, gains the policy).
 * A method taking its signature with `signatureFrom` does not inherit the
   deadline: the deadline is the method's, not the signature's.
+* The OpenAPI export writes a Portal verb's deadline on its operation as
+  `x-wairon-deadline` (`{policy, limit}`, the limit left out when none is
+  stated), beside `x-wairon-effect` and `x-wairon-guarantees`, and the
+  import reads it back; a malformed mark is ignored, not an import error.
 
 ### The rule
 
@@ -405,9 +422,16 @@ and how logic depends on it.
 call facts of a logic component's code and flags a direct read of the
 clock or randomness (`Date.now()`, `new Date()`, `Math.random()`,
 `crypto.randomUUID()`, `performance.now()`, and their equivalents where the
-language reader records them). A name an import binds is not the
-platform's (an imported `Date` value-object), and only reads count
+language reader records them). A receiver an import binds is not the
+platform's (an imported `Date` value-object) unless the import's module is
+the platform's (`crypto`, `node:crypto`, ...), and only reads count
 (`Date.now` and `new Date()`, never `Date.parse` or `new Date(value)`). A
+read called bare, its function imported by name (`import { randomUUID }
+from 'crypto'` then `randomUUID()`, as `src/server/instance.ts` writes; a
+destructured `require`; Python's `from uuid import uuid4`), is matched by
+its import binding: bound from one of the read's modules, under the read's
+name (the imported name when the import renamed it). A bare name no import
+binds, or one bound from another module, is the project's own. A
 no-argument `new Date()` is a construction, which no call fact records: the
 TypeScript reader records it as a new code fact,
 `SourceFileFacts.clockConstructions` (the line of each one per function,
@@ -426,7 +450,15 @@ where `Date` is bound by no import).
   (`DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.UtcNow`); every C#
   read until a C# reader records call sites (the table's C# entries wait
   for one); a construction in any language but TypeScript and JavaScript;
-  and a `Date` reached through another name (`const D = Date; new D()`).
+  a `Date` or a platform function reached through another name
+  (`const D = Date; new D()`, `const id = randomUUID; id()`); a read on a
+  receiver that is itself an expression (`require('crypto').randomUUID()`)
+  or reached through a dynamic `import()`; and a lazily loaded name the
+  reader leaves unbound (two loads disagree, or the file declares a
+  function of that name).
+* `src/server/instance.ts` itself is matched but not judged: it holds
+  `sdd_host`'s instance-identity data components, and a file mapped to a
+  non-logic component is exempt.
 * wairon's own tree: the rule flags wairon's own read and pure logic
   (`src/server/auth.ts` reads `Date.now()` six times in `sdd_host`'s
   authentication, and about seven logic files construct `new Date()`). The

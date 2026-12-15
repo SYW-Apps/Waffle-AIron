@@ -2876,10 +2876,12 @@ methods:
         onFalseStep: 9
       - stepNumber: 3
         description: >-
-          names = the union over files of each file's anchoredNames, each literal also split on __,
-          :, . and / into its key segments; exact = every file of files was read at exact grade;
-          whole = some file of files records wholeConfigReads (it deserializes its configuration
-          into a struct, where a setting's name may be a field name rather than a literal)
+          codeKeys = the union over files of each file's anchoredNames (its string literals and
+          property-access names), each normalised into its key-segment sequence: split on __, :, .
+          and /, empty segments dropped (a name with no separator a sequence of one); exact = every
+          file of files was read at exact grade; whole = some file of files records wholeConfigReads
+          (it deserializes its configuration into a struct, where a setting's name may be a field
+          name rather than a literal)
         type: local
       - stepNumber: 4
         label: impl
@@ -2898,9 +2900,18 @@ methods:
         over: impl.settingBindings, keys declared on its component
         endStep: 7
       - stepNumber: 6
-        description: Is the bound name nowhere in the code?
+        description: >-
+          Is the bound name nowhere in the code? Normalise name into its segment sequence the same
+          way as step 3; it is found when that sequence appears as a contiguous run of the segments
+          of some entry of codeKeys (ConnectionStrings__SafeShipping in
+          "ConnectionStrings:SafeShipping"; DATABASE_URL in "DATABASE_URL" or
+          process.env.DATABASE_URL), or when its last segment alone is an entry of codeKeys of one
+          segment (SafeShipping, as GetConnectionString("SafeShipping") reads it), segments compared
+          exactly
         type: branch
-        condition: names lacks name
+        condition: >-
+          the bound name's segment sequence is no contiguous run of any codeKeys entry's segments,
+          and its last segment is no one-segment codeKeys entry
         onFalseStep: 5
       - stepNumber: 7
         description: >-
@@ -3018,15 +3029,15 @@ methods:
         description: >-
           Define PLATFORM_READS, the clock and randomness reads the language readers record, each as
           {receiver, name, modules}: the call name, its receiver (the identifier it is called on, or
-          the path segment before it in Rust), and the import modules that bind the receiver to the
-          platform — Date.now, performance.now, Math.random, crypto.randomUUID and
-          crypto.getRandomValues (node:crypto, crypto), and the construction `new Date()` with no
-          argument (read from clockConstructions, not from call sites); Utc::now, Local::now
-          (chrono), SystemTime::now, Instant::now (std::time), rand::random, thread_rng (rand),
-          Uuid::new_v4 (uuid); datetime.now, datetime.utcnow, date.today (datetime), time.time,
-          time.monotonic (time), random.random, random.randint (random), uuid.uuid4 (uuid);
-          Guid.NewGuid, Stopwatch.GetTimestamp, Random.Shared.Next (System), which match nothing
-          until a reader records C# call sites
+          the path segment before it in Rust), and the import modules that bind the receiver — or,
+          for a bare call, the name itself — to the platform: Date.now, performance.now,
+          Math.random, crypto.randomUUID and crypto.getRandomValues (node:crypto, crypto), and the
+          construction `new Date()` with no argument (read from clockConstructions, not from call
+          sites); Utc::now, Local::now (chrono), SystemTime::now, Instant::now (std::time),
+          rand::random, thread_rng (rand), Uuid::new_v4 (uuid); datetime.now, datetime.utcnow,
+          date.today (datetime), time.time, time.monotonic (time), random.random, random.randint
+          (random), uuid.uuid4 (uuid); Guid.NewGuid, Stopwatch.GetTimestamp, Random.Shared.Next
+          (System), which match nothing until a reader records C# call sites
         type: local
       - stepNumber: 2
         description: >-
@@ -3073,14 +3084,22 @@ methods:
         endStep: 10
       - stepNumber: 8
         description: >-
-          Is the site a platform read? A construction site always is; a call is when its name and
-          receiver (site.via, or the call's path) are an entry of PLATFORM_READS, and its receiver
-          is either bound by no import (facts.importBindings) or bound by an import from one of the
-          entry's modules — an imported Date value-object is the project's own
+          Is the site a platform read? A construction site always is. A call on a receiver is when
+          its name and receiver (site.via, or the call's path) are an entry of PLATFORM_READS and
+          its receiver is either bound by no import (facts.importBindings) or bound by an import
+          from one of the entry's modules — an imported Date value-object is the project's own. A
+          bare call (no receiver) is when its name is bound by an import (facts.importBindings, the
+          function body's own bindings first) whose module is one of an entry's modules and whose
+          published name — the binding's imported name when the import renamed it, else the bare
+          name — is that entry's name (randomUUID imported from crypto or node:crypto, uuid4 from
+          uuid, random from rand); a bare name no import binds, or one bound from another module, is
+          the project's own function
         type: branch
         condition: >-
-          the site is a construction site, or it matches a PLATFORM_READS entry by name and receiver
-          and the receiver's import binding is absent or comes from one of that entry's modules
+          the site is a construction site; or it is a call on a receiver that matches a
+          PLATFORM_READS entry by name and receiver, the receiver's import binding absent or from
+          one of that entry's modules; or it is a bare call whose name an import from one of an
+          entry's modules binds, its published name that entry's name
         onFalseStep: 7
       - stepNumber: 9
         description: >-
@@ -3110,4 +3129,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-14T23:20:50.584Z'
+updatedAt: '2026-12-15T00:06:27.809Z'

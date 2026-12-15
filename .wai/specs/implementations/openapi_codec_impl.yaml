@@ -31,7 +31,11 @@ methods:
           and set as the entry's basePath, and the parameter an operation's
           x-wairon-credential-param names put back first among its params — each schema read back
           into its canonical type expression's text (an inline anonymous enum as string, its values
-          listed in the description)
+          listed in the description); each operation's x-wairon-effect, x-wairon-guarantees and
+          x-wairon-deadline read back onto its method — the deadline as {policy, limit}, its policy
+          one of required, optional or none and its limit a duration literal, a malformed mark
+          ignored rather than failing the import, and an operation without the mark declaring no
+          deadline
         type: local
       - stepNumber: 5
         description: >-
@@ -68,11 +72,12 @@ methods:
           entry the document's `x-wairon-portal-auth` names, mapped to a PortalAuth (scheme kind,
           in/name, bearerFormat, oauth2 authorizationUrl/tokenUrl/refreshUrl/scopes/flow,
           openIdConnectUrl; an http scheme `custom` a custom auth; its x-wairon-token-audience its
-          tokenAudience). A document without the mark (one wairon did not write) takes the scheme
-          its document-wide `security` requirement names, else the only scheme it declares; with
-          several schemes and neither, the entry has no auth and each operation's security is read
-          per verb in the next step — never the first scheme in key order. A document with no
-          security yields no auth
+          tokenAudience; for a scheme of any kind but oauth2, its x-wairon-scopes mark ([{name,
+          description}]) its offered scopes, none without the mark). A document without the mark
+          (one wairon did not write) takes the scheme its document-wide `security` requirement
+          names, else the only scheme it declares; with several schemes and neither, the entry has
+          no auth and each operation's security is read per verb in the next step — never the first
+          scheme in key order. A document with no security yields no auth
         type: local
       - stepNumber: 8
         label: pipelineFacts
@@ -173,7 +178,9 @@ methods:
           existence), or one whose effect is undeclared, `write` or `io` and whose name says it
           creates (create, add, new, register, sign up, place, open, insert, submit, upload, start,
           issue, book); else 200 and, for a `result<T, E>` returns, a `default` response whose body
-          is E's schema; guarantees and effect noted as extensions; each param and return type
+          is E's schema; guarantees and effect noted as the extensions x-wairon-guarantees and
+          x-wairon-effect, and the method's deadline, when it declares one, as x-wairon-deadline
+          ({policy, limit}, the limit left out when none is stated); each param and return type
           parsed (type_expression.parse) and rendered from its canonical expression; the components
           are exactly the types the operations reach, transitively, each identified by its owning
           project and its id there — an own type by its id, `alias::name` from the context's pinned
@@ -189,8 +196,10 @@ methods:
           on the oneOf under x-wairon-discriminator-enum so a reader types the field by it again,
           resolving the names a producer's type uses inside that producer's own closure, until none
           is left unrendered; derive components.securitySchemes from the entries' projected auth
-          (deduplicating identical schemes, attaching each requirement — with oauth2 scopes — to its
-          operations; a custom scheme an apiKey only where auth.name names its header or parameter,
+          (deduplicating identical schemes — a scheme's offered scopes part of what makes it
+          identical — an oauth2 scheme's scopes in its flow and any other kind's as its
+          x-wairon-scopes mark, each requirement attached to its operations as the verbSecurity step
+          writes it; a custom scheme an apiKey only where auth.name names its header or parameter,
           else an http scheme `custom`); name the basePath once as x-wairon-base-path and declare no
           servers; and set the info block from the portal's name, the context's declared version
           (else the snapshot's, else 0.0.0), the StateId and generatedAt.
@@ -219,14 +228,17 @@ methods:
           AND, every guard must admit the request, so they share one object and are never written as
           alternatives; a verb no scheme secures writes an empty requirement list. Every scheme of
           the pipeline sits in components.securitySchemes once (deduplicated as above, a
-          tokenAudience written as x-wairon-token-audience on its scheme): the entry's own auth and
-          the auth of EVERY guard that carries one, whether or not the guard runs for any operation
-          (a guard narrowed to capabilities alone included), so x-wairon-guards never names a scheme
-          key the document lacks. In each operation's requirement object each of the verb's scopes
-          is listed under every scheme of the verb whose own `scopes` declares it, for every scheme
-          kind (OpenAPI 3.1 allows role lists), not only oauth2, and a scheme declaring none of them
-          lists none. Write the whole pipeline once, on the document, so nothing of it depends on
-          which operations exist: name the key of the Portal's own auth scheme as
+          tokenAudience written as x-wairon-token-audience on its scheme, and the offered scopes of
+          a scheme of any kind but oauth2 — the Portal's auth and each guard's auth alike — written
+          as x-wairon-scopes ([{name, description}]) on its scheme, so the scopes a requirement
+          lists under it stay declared by it and an import reads them back): the entry's own auth
+          and the auth of EVERY guard that carries one, whether or not the guard runs for any
+          operation (a guard narrowed to capabilities alone included), so x-wairon-guards never
+          names a scheme key the document lacks. In each operation's requirement object each of the
+          verb's scopes is listed under every scheme of the verb whose own `scopes` declares it, for
+          every scheme kind (OpenAPI 3.1 allows role lists), not only oauth2, and a scheme declaring
+          none of them lists none. Write the whole pipeline once, on the document, so nothing of it
+          depends on which operations exist: name the key of the Portal's own auth scheme as
           `x-wairon-portal-auth` (absent when the entry has no auth), and write `x-wairon-guards`,
           EVERY guard of the entry in pipeline order, each as {component, method, scheme: the key of
           its auth scheme when it carries one, verbs: the verbs and dispatch capabilities it runs
@@ -328,4 +340,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-14T23:50:22.705Z'
+updatedAt: '2026-12-15T00:05:08.851Z'
