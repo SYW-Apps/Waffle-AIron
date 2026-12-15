@@ -32,18 +32,19 @@ fields:
       name, the union over every target language so a neutral contract gets one verdict wherever it
       is built. The list is matched ignoring case, read as any and dropped from reference
       resolution, so it holds only framework spellings no domain type takes: cancellation
-      (CancellationToken, CancellationTokenSource, AbortSignal, AbortController) and context handles
-      (context.Context, HttpContext), each replaced by the method's deadline; a DI container
+      (CancellationToken, CancellationTokenSource, AbortSignal, AbortController) and the deadline
+      context handle (context.Context), each replaced by the method's deadline; a DI container
       (IServiceProvider, IServiceCollection), replaced by a dependsOn collaborator or a setting; and
-      runtime HTTP handles (HttpRequestMessage, HttpResponseMessage, IncomingMessage,
-      ServerResponse), replaced by the contract's own params with the handle in injectedParams. A
-      name a domain type commonly takes is never listed, because the list would shadow that type:
-      bare Request, Response and Context, HttpRequest and HttpResponse (this project's own
-      http_request and http_response are named so), ServiceProvider and ServiceCollection. A type so
-      named stays a reference to the project's type; only a parameter NAMED as a mechanic
-      (serviceProvider, cancellationToken) is still reported, by RUNTIME_MECHANIC_IN_CONTRACT
+      runtime HTTP handles (HttpContext, HttpRequestMessage, HttpResponseMessage, IncomingMessage,
+      ServerResponse), replaced by the contract's own params with the handle in injectedParams —
+      HttpContext is a request handle, never a deadline carrier. A name a domain type commonly takes
+      is never listed, because the list would shadow that type: bare Request, Response and Context,
+      HttpRequest and HttpResponse (this project's own http_request and http_response are named so),
+      ServiceProvider and ServiceCollection. A type so named stays a reference to the project's
+      type; only a parameter NAMED as a mechanic (serviceProvider, cancellationToken) is still
+      reported, by RUNTIME_MECHANIC_IN_CONTRACT
     optional: false
 methods: []
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-12-01T22:15:31.277Z'
-updatedAt: '2026-12-14T22:43:27.176Z'
+updatedAt: '2026-12-15T01:26:27.895Z'

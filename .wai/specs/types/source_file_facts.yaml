@@ -388,17 +388,6 @@ fields:
       one. Exact grade only, and same-named functions record their maximum — fuel for the colocation
       lint, beside functionComplexity
     optional: true
-  - name: wholeConfigReads
-    type: bool
-    description: >-
-      Whether the file reads its configuration by deserializing a whole struct or section (C#'s
-      configuration Bind or Get<T>, Rust's envy::from_env or a config crate's try_deserialize), so
-      its setting names may be field names of a type and need not appear as literals. Set only by a
-      language reader that recognises such a read; the TypeScript reader records none. What softens
-      SETTING_BINDING_UNREALIZED to a notice for a bound name found nowhere as a literal: such code
-      may read it as a field; a name found anywhere is never reported, and no binding is left
-      unjudged
-    optional: true
   - name: clockConstructions
     type: map<string, list<int>>
     description: >-
@@ -528,4 +517,4 @@ methods:
       alias or its right side names no single type
 sourcePath: src/models/code-model.ts
 createdAt: '2026-07-11T17:51:42.278Z'
-updatedAt: '2026-12-14T23:20:09.903Z'
+updatedAt: '2026-12-15T01:26:56.922Z'

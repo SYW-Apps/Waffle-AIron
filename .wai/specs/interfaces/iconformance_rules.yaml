@@ -1603,15 +1603,11 @@ methods:
       deliberately lenient: a key that ends in a common word may be matched by an unrelated literal,
       which the rule accepts rather than report a binding the platform reads by its last key. Judged
       per binding: a name found anywhere is never reported. A name not found anywhere is
-      SETTING_BINDING_UNREALIZED: a warning when every analyzed file was read at exact grade and
-      none reads its configuration by deserializing a whole struct; a notice, naming why, when a
-      file was read below exact grade (a pattern or generic scan can miss a literal) or when any
-      analyzed file reads configuration whole (source_file_facts.wholeConfigReads), where that one
-      name may be a field name rather than a literal — so one whole-config reader softens only the
-      bindings not found and leaves no binding in the project unjudged. Unjudged — no finding — only
-      when the run analyzed no source. A key the component does not declare is setting-bindings'
-      finding and is not looked for. An expectation code: the depth gate holds it below
-      implementations depth, as the other code findings.
+      SETTING_BINDING_UNREALIZED: a warning when every analyzed file was read at exact grade; a
+      notice, naming why, when a file was read below exact grade (a pattern or generic scan can miss
+      a literal). Unjudged — no finding — only when the run analyzed no source. A key the component
+      does not declare is setting-bindings' finding and is not looked for. An expectation code: the
+      depth gate holds it below implementations depth, as the other code findings.
     signature: 'settingBindingRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1736,4 +1732,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T01:20:08.883Z'
+updatedAt: '2026-12-15T01:27:08.312Z'

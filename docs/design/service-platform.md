@@ -132,8 +132,7 @@ component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
 * The bound name is looked for across every source file the project
   analyzes, because the composition root, not the L4's file, usually
   reads it (`SETTING_BINDING_UNREALIZED`, warning at exact grade; a notice
-  below exact grade, or where a file reads its configuration by
-  deserializing a whole struct and the name may be a field).
+  below exact grade, where a pattern or generic scan can miss a literal).
 * Matching: the bound name and every string literal and property name of
   the code are split alike into key segments on `__`, `:`, `.` and `/`.
   A binding is realized when its segments appear as a contiguous run of a
