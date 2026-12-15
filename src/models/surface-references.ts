@@ -150,14 +150,14 @@ function typeShape(snapshot: SurfaceSnapshot, def: SurfaceTypeDef): unknown {
     // An enum value's wire spelling joins its name when it states one; a value without one hashes as before.
     ...(def.kind === 'enum' ? { values: (def.values ?? []).map((v) => (v.wire !== undefined ? { name: v.name, wire: v.wire } : v.name)) } : {}),
     ...(def.holds !== undefined ? { holds: canonicalTypeRef(snapshot, def.holds) } : {}),
-    ...(def.wire !== undefined ? { wire: wireShape(def.wire) } : {}),
+    ...(def.wire !== undefined && wireShape(def.wire) !== undefined ? { wire: wireShape(def.wire) } : {}),
   };
 }
 
-/** A wire format as a digest reads it: every stated part but its example. */
-function wireShape(wire: NonNullable<SurfaceTypeDef['wire']>): unknown {
+/** A wire format as a digest reads it: every stated part but its example; none when the example was all it stated. */
+function wireShape(wire: NonNullable<SurfaceTypeDef['wire']>): Record<string, unknown> | undefined {
   const { example: _example, ...shape } = wire;
-  return shape;
+  return Object.keys(shape).length > 0 ? shape : undefined;
 }
 
 /** Every type expression a closure type names: its fields', and a signature's params' and returns. */
@@ -280,7 +280,8 @@ function guardsRunningFor(entry: SurfaceContractEntry, name: string): string[] {
 
 /** A failure type reference's local name. */
 function localName(ref: string): string {
-  return ref.slice(ref.lastIndexOf('::') + 2);
+  const at = ref.lastIndexOf('::');
+  return at === -1 ? ref : ref.slice(at + 2);
 }
 
 /**
@@ -540,15 +541,31 @@ function ownFailureTypeRows(newer: SurfaceSnapshot, undone: SurfaceSnapshot, old
       const id = carrier.failureType;
       if (!id || carrier.failureProducer || said.has(id) || exported.has(id) || reached.has(id)) continue;
       const index = newer.types.findIndex((d) => d.id === id);
-      const was = index === -1 ? undefined : older.types.find((d) => d.id === undone.types[index].id);
-      if (!was) continue;
+      if (index === -1) continue;
+      const was = older.types.find((d) => d.id === undone.types[index].id);
       said.add(id);
+      // A type the older closure did not hold moved the digest by arriving: say so.
+      if (!was) {
+        rows.push({ name: entry.id, detail: `failure type ${id} added to the closure` });
+        continue;
+      }
       const now = undone.types[index];
       const a = closureFailureValues(older, was) ?? [];
       const b = closureFailureValues(undone, now) ?? [];
       const moved = [...b.filter((v) => !a.includes(v)).map((v) => `failure type ${id} gained value ${v}`), ...a.filter((v) => !b.includes(v)).map((v) => `failure type ${id} lost value ${v}`)];
       if (moved.length === 0 && canonicalize(closureShapes(older, [was.id])) !== canonicalize(closureShapes(undone, [now.id]))) moved.push(`failure type ${id} changed shape`);
       for (const detail of moved) rows.push({ name: entry.id, detail });
+    }
+  }
+  // An own failure type the newer closure no longer holds moved the digest by leaving.
+  const left = new Set<string>();
+  for (const entry of older.interfaces) {
+    for (const carrier of [...(entry.guards ?? []), ...(entry.capabilities ?? [])]) {
+      const id = carrier.failureType;
+      if (!id || carrier.failureProducer || left.has(id) || exported.has(id) || reached.has(id)) continue;
+      if (!older.types.some((d) => d.id === id) || undone.types.some((d) => d.id === id)) continue;
+      left.add(id);
+      rows.push({ name: entry.id, detail: `failure type ${id} left the closure` });
     }
   }
   return rows;

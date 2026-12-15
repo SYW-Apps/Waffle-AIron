@@ -345,3 +345,40 @@ describe('cross-project readers of the projected pipeline', () => {
     expect(issues.map((i) => i.message).join('\n')).toContain('deadline required on the abstraction, none here');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Review fixes: a legacy dispatch Portal's digest, an example-only wire, a bare
+// failure reference's local name, and a row for a failure type that joined or
+// left the closure.
+// ---------------------------------------------------------------------------
+
+describe('review fixes', () => {
+  it('a dispatch Portal declaring neither errors nor guards leaves its capability failure types out of the closure', () => {
+    const tree = scanTree();
+    const { guards: _guards, errors: _errors, ...portal } = tree.components![0] as Record<string, unknown>;
+    tree.components![0] = portal as never;
+    bound(tree, projectYaml('scans', { externals }));
+    const surface = projectOwnSurface('instance');
+    expect(surface.interfaces.find((e) => e.id === 'scan_portal')!.capabilities?.[0].failureType).toBe('report_error');
+    expect(surface.types.map((t) => t.id).sort()).toEqual(['delivery_date', 'scan_error']);
+  });
+
+  it('a wire stating only an example hashes as no wire', () => {
+    const date = (wire?: object): SurfaceSnapshot => snapshot({}, [{ id: 'd', name: 'D', kind: 'value-object', fields: [], holds: 'date', ...(wire ? { wire } : {}) }]);
+    expect(contentDigest(date({ example: '2026-01-01' }))).toBe(contentDigest(date()));
+  });
+
+  it('a bare failure reference compares by its whole local name', () => {
+    const at = (failureType: string): SurfaceSnapshot => snapshot({ guards: [{ component: 'oidc_check', method: 'admit', failureType, failureProducer: 'idp' }] });
+    expect(carriedFactChanges(at('auth_error'), at('idp::auth_error'))).toEqual([]);
+    expect(carriedFactChanges(at('auth_error'), at('idp::uth_error'))).toHaveLength(1);
+  });
+
+  it('an own failure type that joined or left the closure gets a row', () => {
+    const reportError: SurfaceSnapshot['types'][number] = { id: 'report_error', name: 'ReportError', kind: 'enum', fields: [], values: [{ name: 'REPORT_FAILED' }] };
+    const at = (types: SurfaceSnapshot['types']): SurfaceSnapshot => snapshot({ capabilities: [{ capability: 'report.run', failureType: 'report_error', failures: ['REPORT_FAILED'] }] }, types);
+    expect(contentDigest(at([reportError]))).not.toBe(contentDigest(at([])));
+    expect(surfaceChanges(at([reportError]), at([])).map((c) => c.detail)).toEqual(['failure type report_error added to the closure']);
+    expect(surfaceChanges(at([]), at([reportError])).map((c) => c.detail)).toEqual(['failure type report_error left the closure']);
+  });
+});

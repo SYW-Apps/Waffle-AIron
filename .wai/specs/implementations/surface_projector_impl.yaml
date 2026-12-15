@@ -139,21 +139,24 @@ methods:
       - stepNumber: 12
         description: >-
           List each type entry as an exported type under its public name, and compute the transitive
-          type closure of every exported signature, every exported type, every guard failure type an
-          entry carries and every capability failure type (surface_capability.failureType) an entry
-          carries that this project owns (so the body a mapped guard or capability failure answers
-          with is in the snapshot even when no verb names it; a failure type another project owns is
-          carried by reference, step 11, and never enters the closure) — gathered by qualified id so
-          two subsystems' types of one name both arrive — following the named types each parsed type
-          expression references (type_expression.namedRefs) through a data type's fields and a
-          signature type's params and returns, carrying a signature type into the closure with its
-          params and returns, an enum with its values in declared order, each value with its name
-          and, when it states one, its `wire` spelling, a named scalar with the primitive it holds
-          and, when it states one, its `wire` format whole (its example included: the digests leave
-          the example out, the codec writes it), a type with its own pure methods (its checked
-          constructors, so a binding written against a pin knows them; carried, never digested), and
-          a renamed type with its previousIds as `formerly` (outside every digest, like the
-          contracts' trace). The wire format and the enum wire spellings are copied because
+          type closure of every exported signature, every exported type, and — when the entry's
+          Portal declares `errors` or `guards` — every guard failure type an entry carries and every
+          capability failure type (surface_capability.failureType) an entry carries that this
+          project owns (so the body a mapped guard or capability failure answers with is in the
+          snapshot even when no verb names it; a Portal that declares neither has no failure
+          mapping, so its capability failure types carry no surface meaning and stay out of the
+          closure, and a tree that uses no pipeline field hashes as before; a failure type another
+          project owns is carried by reference, step 11, and never enters the closure) — gathered by
+          qualified id so two subsystems' types of one name both arrive — following the named types
+          each parsed type expression references (type_expression.namedRefs) through a data type's
+          fields and a signature type's params and returns, carrying a signature type into the
+          closure with its params and returns, an enum with its values in declared order, each value
+          with its name and, when it states one, its `wire` spelling, a named scalar with the
+          primitive it holds and, when it states one, its `wire` format whole (its example included:
+          the digests leave the example out, the codec writes it), a type with its own pure methods
+          (its checked constructors, so a binding written against a pin knows them; carried, never
+          digested), and a renamed type with its previousIds as `formerly` (outside every digest,
+          like the contracts' trace). The wire format and the enum wire spellings are copied because
           memberDigest and contentDigest read them from the snapshot: a closure type that dropped
           them would hash as if it stated none. contentDigest hashes the shape of every closure
           type, so an own guard or capability failure type in the closure moves it, and a change to
@@ -182,4 +185,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T02:45:24.674Z'
+updatedAt: '2026-12-15T10:53:43.898Z'

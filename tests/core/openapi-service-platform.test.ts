@@ -353,3 +353,42 @@ describe('several entries of one component: keyed marks, tagged operations', () 
     expect(imported[0].errors).toEqual([{ code: 'SCAN_NOT_FOUND', status: '404' }]);
   });
 });
+
+describe('a guard whose auth is none', () => {
+  it('names `none` in x-wairon-guards and round-trips: the verb it covers stays unsecured, never falling back to the entry auth', () => {
+    const s = snapshot([{
+      auth: apiKey,
+      methods: [method('getScan', 'GET', '/scans/:id', 'void', { params: [{ name: 'id', type: 'string' }] }), method('ping', 'GET', '/ping', 'void')],
+      guards: [{ component: 'open_gate', method: 'admit', auth: { scheme: 'none' }, verbs: ['ping'] }],
+    }]);
+    const d = docOf(s);
+    expect(d['x-wairon-guards'][0].scheme).toBe('none');
+    expect(d.components.securitySchemes.none).toBeUndefined();
+    expect(d.paths['/ping'].get.security).toEqual([]);
+    const entry = roundTrip(s).interfaces[0];
+    expect(entry.guards?.[0].auth).toEqual({ scheme: 'none' });
+    expect(entry.verbSecurity?.ping).toEqual([{ scheme: 'none' }]);
+    const again = docOf(roundTrip(s));
+    expect(again.paths['/ping'].get.security).toEqual([]);
+    expect(again.paths['/scans/{id}'].get.security).toEqual([{ [again['x-wairon-portal-auth']]: [] }]);
+  });
+});
+
+describe('method scopes are read only from a wairon export of this major', () => {
+  const doc = (marked: boolean): string => JSON.stringify({
+    openapi: '3.1.0', info: { title: 'x', version: '1' },
+    ...(marked ? { 'x-wairon-portal-auth': 'OAuth2' } : {}),
+    components: { securitySchemes: { OAuth2: { type: 'oauth2', flows: { authorizationCode: { authorizationUrl: 'https://a', tokenUrl: 'https://t', scopes: { 'scans:read': 'Read', 'scans:write': 'Write' } } } } } },
+    paths: { '/scans': { get: { operationId: 'listScans', security: [{ OAuth2: ['scans:read', 'scans:write'] }], responses: { '200': { description: 'ok' } } } } },
+  });
+
+  it('an older export (no x-wairon-portal-auth) with an oauth2 Portal imports no method scopes', () => {
+    const imported = fromOpenApi(doc(false), 'x').interfaces[0];
+    expect(imported.auth?.scheme).toBe('oauth2');
+    expect(imported.methods[0].scopes).toBeUndefined();
+  });
+
+  it('a document carrying x-wairon-portal-auth reads the requirement\'s scopes as the method\'s', () => {
+    expect(fromOpenApi(doc(true), 'x').interfaces[0].methods[0].scopes).toEqual(['scans:read', 'scans:write']);
+  });
+});

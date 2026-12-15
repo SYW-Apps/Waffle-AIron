@@ -842,7 +842,8 @@ function capabilityNames(entry: SurfaceContractEntry): string[] {
 function verbSecurityFrom(guards: readonly SurfaceGuard[], names: readonly string[]): Record<string, PortalAuth[]> {
   const out: Record<string, PortalAuth[]> = {};
   for (const name of names) {
-    const auths = guards.filter(g => g.auth && g.auth.scheme !== 'none' && runsFor(g, name)).map(g => g.auth!);
+    // As the projector derives it: a guard whose auth is `none` is listed too, so the verb reads as unsecured, not as the entry's.
+    const auths = guards.filter(g => g.auth && runsFor(g, name)).map(g => g.auth!);
     if (auths.length) out[name] = auths;
   }
   return out;
@@ -1020,7 +1021,8 @@ function failureResponses(sources: readonly FailureSource[], pipeline: EntryPipe
 
 /** One guard as x-wairon-guards writes it. */
 function guardMark(g: EntryPipeline['guards'][number], table: SchemeTable): Record<string, unknown> {
-  const scheme = table.keyOf(g.guard.auth);
+  // A guard whose auth is `none` names `none`, as x-wairon-portal-auth does (no scheme is ever keyed `none`).
+  const scheme = g.guard.auth?.scheme === 'none' ? 'none' : table.keyOf(g.guard.auth);
   return {
     component: g.guard.component,
     method: g.guard.method,
@@ -1661,7 +1663,7 @@ interface ReadOperation {
 }
 
 /** Step 4: one operation mapped to a contract method. */
-function readOperation(verb: string, rawPath: string, op: Json, wairon: boolean): ReadOperation {
+function readOperation(verb: string, rawPath: string, op: Json, wairon: boolean, scopesRead: boolean): ReadOperation {
   const name = typeof op.operationId === 'string' && /^[a-zA-Z0-9_]+$/.test(op.operationId)
     ? op.operationId
     : `${verb}_${rawPath.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
@@ -1676,7 +1678,8 @@ function readOperation(verb: string, rawPath: string, op: Json, wairon: boolean)
   const ext = isRecord(op['x-wairon-ext']) ? op['x-wairon-ext'] : undefined;
   const deadline = deadlineOf(op);
   const requirement = requirementOf(op);
-  const scopes = scopesOf(requirement);
+  // Only a wairon export of this major (it carries x-wairon-portal-auth) lists a verb's own scopes; an older export listed every offered scope.
+  const scopes = scopesRead ? scopesOf(requirement) : [];
   const method: MethodSignature = {
     name,
     description: typeof op.summary === 'string' ? op.summary : (typeof op.description === 'string' ? op.description : name),
@@ -1697,13 +1700,14 @@ function readOperation(verb: string, rawPath: string, op: Json, wairon: boolean)
 /** Every operation of the document, its path taken back off the basePath the document names. */
 function readOperations(parsed: Json, basePath: string | undefined, wairon: boolean): ReadOperation[] {
   const read: ReadOperation[] = [];
+  const scopesRead = parsed[PIPELINE_MARKS.portalAuth] !== undefined;
   for (const [documentPath, ops] of Object.entries(parsed.paths as Record<string, Json>)) {
     const rawPath = basePath && documentPath.startsWith(basePath) && documentPath.length > basePath.length
       ? documentPath.slice(basePath.replace(/\/+$/, '').length) || '/'
       : documentPath;
     for (const [verb, opRaw] of Object.entries(ops ?? {})) {
       if (!['get', 'post', 'put', 'delete', 'patch', 'options', 'head'].includes(verb)) continue;
-      read.push(readOperation(verb, rawPath, (opRaw ?? {}) as Json, wairon));
+      read.push(readOperation(verb, rawPath, (opRaw ?? {}) as Json, wairon, scopesRead));
     }
   }
   return read;
@@ -1814,7 +1818,7 @@ function guardsOf(read: PipelineRead, entryId: string): SurfaceGuard[] | undefin
   const raw = read.marks.get(PIPELINE_MARKS.guards, entryId);
   if (!Array.isArray(raw)) return undefined;
   return raw.filter(isRecord).filter(g => typeof g.component === 'string' && typeof g.method === 'string').map(g => {
-    const auth = authOfKey(read, g.scheme);
+    const auth: PortalAuth | undefined = g.scheme === 'none' ? { scheme: 'none' } : authOfKey(read, g.scheme);
     const verbs = stringsOf(g.verbs);
     return {
       component: g.component as string,

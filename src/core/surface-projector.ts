@@ -361,12 +361,18 @@ function verbSecurityOf(comp: ComponentSpec, names: readonly string[]): Record<s
   return out;
 }
 
+/** Whether a Portal uses the request pipeline: it declares `errors` or `guards` (step 12). */
+function usesPipeline(comp: ComponentSpec): boolean {
+  return (comp.errors?.length ?? 0) > 0 || (comp.guards?.length ?? 0) > 0;
+}
+
 /** One SurfaceCapability per dispatch entry: its bound method's failure type and values, and the verbs that dispatch it. */
 function surfaceCapabilities(comp: ComponentSpec, entry: SurfaceContractEntry, reads: PipelineReads): SurfaceCapability[] {
   const verbs = entry.methods.map((m) => m.name);
   return (entry.dispatch ?? []).map((binding) => {
     const { own, ...facts } = failureFacts(failureTypeOf(contractMethod(binding.component, binding.method, reads.interfaces)?.returns), reads.types, reads.book);
-    if (own) reads.ownFailures.push(own);
+    // Step 12: a capability failure type joins the closure only when the Portal has a failure mapping (errors or guards).
+    if (own && usesPipeline(comp)) reads.ownFailures.push(own);
     const by = dispatchedBy(comp, binding.capability, verbs, reads.interfaces, reads.impls);
     return { capability: binding.capability, ...facts, ...(by.length ? { dispatchedBy: by } : {}) };
   });

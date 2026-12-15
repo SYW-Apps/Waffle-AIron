@@ -54,46 +54,49 @@ methods:
       document-wide security requirement names, else its only scheme, and never the first scheme in
       key order); the document's `x-wairon-guards` rebuilds EVERY guard of the entry in pipeline
       order — each with its auth (the securitySchemes entry its scheme key names, which the export
-      always writes), its verbs (verbs and dispatch capabilities alike), its failure type (the
-      component its failureType key names, which the export always writes; or, for a guard carrying
-      failureRef, that reference exactly as written with its failureProducer when the mark carries
-      one, and no failure values) and its failure values — so a guard narrowed to capabilities alone
-      comes back too; `x-wairon-capabilities` rebuilds the entry's dispatch table, each entry with
-      its capability, component, method, description and scopes, and its capabilities with their
-      failure types (a failureRef read back as the reference, with its failureProducer, as a
-      guard's), failure values and dispatching verbs, so a capability's scopes round-trip; and the
-      entry's verbSecurity, for verbs and capabilities alike, is derived from those guards, so a
-      capability's security comes back from its guards' schemes. The guards that run for an
-      operation are those whose verbs include its verb or list none. A `default` response is never
-      set aside: when an operation has one, its body is the verb's E, so a verb whose E is also a
-      guard's failure type round-trips with result<T, E>. Attribution is per operation, never over
-      the whole Portal's map: an explicit-status response's codes are the codes of THIS operation —
-      its verb's own failure values, its guards', and on a dispatch operation its capabilities' and
-      capability-only guards' — that x-wairon-errors sends to its status; a response every one of
-      whose codes is a guard's or capability's failure, none a value of the `default`'s E, stays
-      attributed to that guard or capability and is never the verb's own E; and in a wairon export
-      (a document carrying x-wairon-guards or x-wairon-errors) the verb's result<T, E> is read from
-      its `default` alone, so a verb with no result never imports as result<T, E> with a guard's or
-      capability's E; a guard's or capability's failure values are its mark's `failures`, else, for
-      one carrying a failureRef beside a failureType key, the values of the component that key names
-      (the foreign type the export resolved and rendered), so its responses are attributed exactly
-      as an owned type's; one carrying a failureRef alone has no values to attribute by. An
-      operation's security is read as the export writes it: ONE requirement object whose schemes all
-      secure the verb together (an AND); several alternative objects, which wairon never writes and
-      does not model, are read from the first. A document without x-wairon-guards records an
-      operation's explicit security that names schemes other than the entry's auth as that verb's
-      security; the scopes listed under any scheme of the requirement — for any scheme kind — become
-      the method's scopes, each once however many schemes list it, a scheme's
-      `x-wairon-token-audience` its tokenAudience, and the document's `x-wairon-errors` the entry's
-      failure mapping (errors), each entry kept as carried with its `answered` note dropped (the
-      export's own observation, recomputed on a re-export), so a mapping round-trips whole; the
-      document's `x-wairon-unresolved-failures` is read as information only and attributes nothing;
-      a document without x-wairon-errors yields none. When the document holds several entries of one
-      component, every pipeline mark is an object keyed by entry id and is read per entry, each
-      operation belonging to the entry its tag names. The parameters an operation's
-      x-wairon-credential-param names (one, or a list in scheme order) are put back first among its
-      params. A kinded component's discriminator constants and mapping keys that are wire spellings
-      are read back as the values they spell, by the discriminator enum's x-wairon-enum-wire.
+      always writes, or no authentication, scheme none, when it names `none`), its verbs (verbs and
+      dispatch capabilities alike), its failure type (the component its failureType key names, which
+      the export always writes; or, for a guard carrying failureRef, that reference exactly as
+      written with its failureProducer when the mark carries one, and no failure values) and its
+      failure values — so a guard narrowed to capabilities alone comes back too;
+      `x-wairon-capabilities` rebuilds the entry's dispatch table, each entry with its capability,
+      component, method, description and scopes, and its capabilities with their failure types (a
+      failureRef read back as the reference, with its failureProducer, as a guard's), failure values
+      and dispatching verbs, so a capability's scopes round-trip; and the entry's verbSecurity, for
+      verbs and capabilities alike, is derived from those guards, so a capability's security comes
+      back from its guards' schemes. The guards that run for an operation are those whose verbs
+      include its verb or list none. A `default` response is never set aside: when an operation has
+      one, its body is the verb's E, so a verb whose E is also a guard's failure type round-trips
+      with result<T, E>. Attribution is per operation, never over the whole Portal's map: an
+      explicit-status response's codes are the codes of THIS operation — its verb's own failure
+      values, its guards', and on a dispatch operation its capabilities' and capability-only guards'
+      — that x-wairon-errors sends to its status; a response every one of whose codes is a guard's
+      or capability's failure, none a value of the `default`'s E, stays attributed to that guard or
+      capability and is never the verb's own E; and in a wairon export (a document carrying
+      x-wairon-guards or x-wairon-errors) the verb's result<T, E> is read from its `default` alone,
+      so a verb with no result never imports as result<T, E> with a guard's or capability's E; a
+      guard's or capability's failure values are its mark's `failures`, else, for one carrying a
+      failureRef beside a failureType key, the values of the component that key names (the foreign
+      type the export resolved and rendered), so its responses are attributed exactly as an owned
+      type's; one carrying a failureRef alone has no values to attribute by. An operation's security
+      is read as the export writes it: ONE requirement object whose schemes all secure the verb
+      together (an AND); several alternative objects, which wairon never writes and does not model,
+      are read from the first. A document without x-wairon-guards records an operation's explicit
+      security that names schemes other than the entry's auth as that verb's security; in a document
+      carrying `x-wairon-portal-auth` (a wairon export of this major) the scopes listed under any
+      scheme of the requirement — for any scheme kind — become the method's scopes, each once
+      however many schemes list it (in any other document no method scopes are read: an older export
+      listed every offered scope on every operation), a scheme's `x-wairon-token-audience` its
+      tokenAudience, and the document's `x-wairon-errors` the entry's failure mapping (errors), each
+      entry kept as carried with its `answered` note dropped (the export's own observation,
+      recomputed on a re-export), so a mapping round-trips whole; the document's
+      `x-wairon-unresolved-failures` is read as information only and attributes nothing; a document
+      without x-wairon-errors yields none. When the document holds several entries of one component,
+      every pipeline mark is an object keyed by entry id and is read per entry, each operation
+      belonging to the entry its tag names. The parameters an operation's x-wairon-credential-param
+      names (one, or a list in scheme order) are put back first among its params. A kinded
+      component's discriminator constants and mapping keys that are wire spellings are read back as
+      the values they spell, by the discriminator enum's x-wairon-enum-wire.
     signature: 'fromOpenApi(document: string, projectName: string): SurfaceSnapshot'
     returns: SurfaceSnapshot
     params:
@@ -153,15 +156,17 @@ methods:
       reads them back and the scopes a requirement lists under a non-oauth2 scheme stay declared by
       it. In each requirement object each of the verb's scopes is listed under every scheme of the
       verb whose own `scopes` declares it, for every scheme kind (OpenAPI 3.1 allows role lists),
-      not only oauth2. The whole request pipeline is written once, on the document, so an import
-      rebuilds it completely whatever operations exist: `x-wairon-portal-auth`, ALWAYS: the key of
-      the Portal's own scheme, or `none` when the Portal has no auth (no scheme is keyed `none`), so
-      an import never takes a guard's scheme for the Portal's; `x-wairon-guards`, EVERY guard of the
-      entry in pipeline order ({component, method, scheme: its scheme's key when it authenticates,
-      verbs: the verbs and dispatch capabilities it runs for, absent when every one, failureType:
-      its failure type's component key when it declares one and the document holds it as a
-      component, failureRef: the failure type's reference exactly as the surface carries it when
-      another project owns it, failureProducer: the surface's failureProducer beside it when it
+      not only oauth2; a verb scope no securing scheme offers is therefore not exported, so its
+      round trip drops it — the design reports it first (SCOPE_UNDECLARED). The whole request
+      pipeline is written once, on the document, so an import rebuilds it completely whatever
+      operations exist: `x-wairon-portal-auth`, ALWAYS: the key of the Portal's own scheme, or
+      `none` when the Portal has no auth (no scheme is keyed `none`), so an import never takes a
+      guard's scheme for the Portal's; `x-wairon-guards`, EVERY guard of the entry in pipeline order
+      ({component, method, scheme: its scheme's key when it authenticates, `none` when its auth is
+      none, verbs: the verbs and dispatch capabilities it runs for, absent when every one,
+      failureType: its failure type's component key when it declares one and the document holds it
+      as a component, failureRef: the failure type's reference exactly as the surface carries it
+      when another project owns it, failureProducer: the surface's failureProducer beside it when it
       carries one, failures: its method's failure values, absent with a failureRef}), a guard that
       runs only for capabilities included; and, for a generic dispatch Portal,
       `x-wairon-capabilities`, its whole dispatch table as the surface carries it with each
@@ -312,4 +317,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-12-15T03:47:35.555Z'
+updatedAt: '2026-12-15T11:05:22.508Z'
