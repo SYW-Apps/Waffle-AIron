@@ -684,10 +684,19 @@ methods:
       GUARD_NOT_A_GUARD); and when the source is a Portal each moved verb leaves its own guards'
       verbs, the report naming the guards of the target Portal that now run for it. A source
       Portal's failure mapping (errors) stays as written, but the report names each entry whose code
-      only a moved verb's failure type held (method_move_report.strandedErrors): once the verb has
-      gone, no verb or guard of the source holds that value, and validate reports the entry
-      ERROR_CODE_UNKNOWN there, so it is to be mapped on the target or removed. A moved method keeps
-      its own signatureFrom as written; whether its new component still reaches the source is the
+      no failure type the source still holds (method_move_report.strandedErrors), counted as the
+      failure-mapping rule counts them — the verbs it keeps, each dispatch capability of its table
+      (the method its binding targets), and each guard that still runs for a kept verb or
+      capability, a capability-only guard included — so the report names exactly what validate will
+      then report ERROR_CODE_UNKNOWN there, to be mapped on the target or removed (a source naming
+      another project's failure type strands no code, as the rule leaves such a code unjudged).
+      Settings do not travel: the report names, in method_move_report.strandedSettings, each setting
+      a moved method cites (its own settings, its steps' settings, a step's auth.from
+      setting:<name>) that the target does not declare, which becomes SETTING_UNDECLARED there, and
+      each setting the source declares that no method left on it cites, which may become
+      SETTING_UNUSED, with any settingBindings entry for it left on the source implementation;
+      nothing is declared, moved or removed automatically. A moved method keeps its own
+      signatureFrom as written; whether its new component still reaches the source is the
       validator's question (SIGNATURE_SOURCE_OFF_EDGE). A method moved off an abstraction, or onto
       one, does not carry its implementers with it: an implementer keeps declaring what it declared,
       and implements-contracts reports the mismatch on each (IMPLEMENTS_MISMATCH), so the same move
@@ -1951,4 +1960,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T23:33:16.217Z'
+updatedAt: '2026-12-15T00:55:03.949Z'

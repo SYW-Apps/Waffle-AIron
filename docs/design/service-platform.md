@@ -297,11 +297,12 @@ errors:
   trip keeps the type and its closure.
 * How a foreign failure type travels: a guard's or capability's failure
   type another project owns is carried by reference only. The surface's
-  `failureType` is always an `alias::name`: kept as written when the
-  design writes one, and a bare name a `use` imports rewritten by the
-  projector with the alias whose `use` lists it (the projector reads the
-  configuration before it copies the pipeline), so the codec resolves it
-  by alias. `failures` is absent, and
+  `failureType` is an `alias::name` kept as written when the design
+  writes one; a bare name an explicit `use` list names is rewritten by
+  the projector with that alias (it reads the configuration before it
+  copies the pipeline). A bare name a local spec holds is the project's
+  own and never rewritten, and a bare name only a `*` import supplies
+  stays bare. `failures` is absent, and
   the type is not in the snapshot's closure (the projector reads no pins
   or family). `carriedFactChanges` compares the reference as
   `changesSince` compares type references: an alias respelling is no
@@ -312,13 +313,29 @@ errors:
   responses with the type as their body (a component keyed
   `<alias>.<id>`); the marks name both its `failureRef` and its
   `failureType` key, and the import attributes by that component's
-  values. A known limit: when the render context cannot resolve the
-  type, its codes get no response (they stay in `x-wairon-errors`) and
-  the mark carries the `failureRef` alone.
+  values. When the render context cannot resolve the type, its codes get
+  no response and the mark carries the `failureRef` alone.
+* A general limit of the OpenAPI codec, in every type position: it
+  resolves only the project's own type ids and `alias::name` references.
+  A foreign type written as a bare name (one a `*` import supplies, or,
+  for a verb's own E or any operation type, any bare `use` name) is not
+  resolved, and the export answers its codes with no response. The gap is
+  never silent: whenever a mapped code gets no response because its
+  failure type (a verb's E, a guard's or a capability's) is unresolved,
+  its `x-wairon-errors` entry carries `unresolved: <the reference as
+  written>`, which the import reads back. Write `alias::name` for a
+  complete document.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
-  `errors` as written; the report names each entry whose code only the
-  moved verb's failure type held, which becomes `ERROR_CODE_UNKNOWN`
-  there.
+  `errors` as written; the report's `strandedErrors` names each entry whose
+  code no verb, dispatch capability or guard left on the source holds
+  (counted as the failure-mapping rule counts them), which becomes
+  `ERROR_CODE_UNKNOWN` there.
+* Settings do not travel with a moved method: the report's
+  `strandedSettings` names each setting a moved method cites that the
+  target does not declare (`SETTING_UNDECLARED` there) and each source
+  setting no longer cited (possible `SETTING_UNUSED`), with any
+  `settingBindings` left on the source implementation. Nothing is declared
+  or removed automatically.
 * `findings` stays what it is: the codes a validator-style method reports,
   with a severity. A service's failures are its failure type's values.
 

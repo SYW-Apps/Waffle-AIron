@@ -107,11 +107,13 @@ methods:
           narratives, from the implementations step 9 loaded, hold a dispatch step routing this
           capability, or routing through the table by a runtime value; absent when no verb's
           narrative holds one). A guard's or capability's failure type ANOTHER project owns is
-          carried by reference only, always as `alias::name`: written `alias::name` in the design,
-          it stays exactly as written; written as a bare name a `use` imports, it is rewritten as
-          `<alias>::<name>`, the alias being the external or member whose `use` lists that name in
-          the configuration step 10 read — so the codec and every reader only ever see `alias::name`
-          for a foreign type and resolve it by alias. The projector reads no pins and no family:
+          carried by reference only: written `alias::name` in the design, it stays exactly as
+          written; written as a bare name that an explicit `use` list of the configuration step 10
+          read names, it is rewritten as `<alias>::<name>` with that alias. Nothing else is
+          rewritten: a bare name a local spec holds is this project's own type (written canonical,
+          above), never rewritten, and a bare name only a `*` import supplies stays bare as written
+          — the projector reads no pins, so it cannot tell which alias's `*` holds it (the codec
+          then leaves it unresolved, a stated limit). The projector reads no pins and no family:
           `failures` is absent (its values are the producer's, never copied), and the type is not
           gathered into the closure (step 12). These pipeline facts — which guard runs, for which
           verbs and capabilities, with which failure type reference and values, the scopes of each
@@ -169,4 +171,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T00:43:41.897Z'
+updatedAt: '2026-12-15T00:53:59.344Z'

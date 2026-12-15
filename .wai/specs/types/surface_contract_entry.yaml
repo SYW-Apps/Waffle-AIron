@@ -141,19 +141,24 @@ fields:
   - name: errors
     type: list<ErrorMapping>
     description: >-
-      The backing Portal's failure mapping: each failure value of a verb's (or a guard's) result
-      failure type mapped to the transport status it answers with. The codec writes it as each
-      verb's failure responses and as x-wairon-errors. A carried fact, never digested
+      The backing Portal's failure mapping: each failure value of a verb's result failure type, of
+      the method a dispatch capability of the Portal targets, or of a guard method that runs for a
+      verb or capability, mapped to the transport status it answers with. The codec writes it as the
+      failure responses of the operations that answer each value and as x-wairon-errors. A carried
+      fact, never digested
     optional: true
   - name: guards
     type: list<SurfaceGuard>
     description: >-
       The backing Portal's request pipeline, in pipeline order: each guard with the verbs (and
-      dispatch capabilities) it runs for, its auth when it authenticates and its method's failure
-      values, so the codec maps a guard's failures to the responses of each verb it runs for and
-      writes every guard on the document (x-wairon-guards), a guard narrowed to capabilities
-      included, and an import rebuilds which scheme is the Portal's own and which a guard's. Absent
-      when the Portal lists no guards. A carried fact, never digested
+      dispatch capabilities) it runs for, its auth when it authenticates, and its method's failure
+      type and values (surface_guard), so the codec maps a guard's failures to the responses of each
+      verb it runs for and writes every guard on the document (x-wairon-guards), a guard narrowed to
+      capabilities included, and an import rebuilds which scheme is the Portal's own and which a
+      guard's. A guard whose failure type another project owns carries that type by reference only —
+      failureType its `alias::name` (or the bare name a `*` import supplies, kept as written) — and
+      no failure values, never copied from the producer. Absent when the Portal lists no guards. A
+      carried fact, never digested
     optional: true
   - name: capabilities
     type: list<SurfaceCapability>
@@ -174,4 +179,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-12-15T00:28:45.031Z'
+updatedAt: '2026-12-15T00:55:13.896Z'

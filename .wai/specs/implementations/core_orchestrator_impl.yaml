@@ -1839,13 +1839,29 @@ methods:
           it is not there, and the report saying that the target must be a guard-variant
           Orchestrator for the pipeline to hold (GUARD_NOT_A_GUARD otherwise); and, when the source
           is a Portal, each moved verb is taken out of its own guards' verbs, the report naming each
-          guard of the target Portal that now runs for the moved verb (one listing no verbs) so a
-          pipeline the verb leaves or joins is read, never assumed. When the source is a Portal,
-          read its failure mapping (errors) against what it keeps: each entry whose code is a value
-          only a moved verb's failure type held — no verb the source keeps and no guard that still
-          runs for one of them declares a failure type holding it — is left in place and named in
-          the report's strandedErrors with the moved verb, because validate reports it
-          ERROR_CODE_UNKNOWN on the source Portal once the verb has gone
+          guard of the target Portal that now runs for it (one listing no verbs) so a pipeline the
+          verb leaves or joins is read, never assumed. When the source is a Portal, read its failure
+          mapping (errors) against what it keeps, counting failure values exactly as the
+          failure-mapping rule does (doctrine_rules_impl.failureMapping, the values it reads in step
+          6 and judges in step 10): the values of each verb the source keeps; on a generic dispatch
+          Portal, of each capability of its dispatch table (the method its binding targets, as
+          retargeted by this move); and of each guard that still runs for a kept verb or a
+          capability, a capability-only guard included. Each entry whose code none of those holds —
+          a value only a moved verb's failure type held — is left in place and named in the report's
+          strandedErrors with the moved verb, because validate reports it ERROR_CODE_UNKNOWN on the
+          source Portal once the verb has gone; and, as that rule leaves unjudged a code a failure
+          type of another project might hold, a source whose kept verbs, capabilities or guards name
+          such a type strands no code. Then read the settings the move leaves behind
+          (strandedSettings), from the plan of step 6 and the components loaded here: each setting a
+          moved method cites — its own `settings`, each of its steps' `settings`, and a step's
+          `auth.from` written setting:<name> (method_implementation.citedSettings) — that the target
+          component does not declare, named with the method and where it is cited, because it
+          becomes SETTING_UNDECLARED on the receiving implementation; each setting the source
+          declares that, once the moved methods are gone, no method of the source's implementations
+          cites, named because it may become SETTING_UNUSED there, with any settingBindings entry
+          for it left on the source implementation. Nothing is moved, declared or removed
+          automatically: the settings are the component's design and its bindings code linkage, so
+          the report names them for the caller to declare on the target or remove
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
@@ -4736,4 +4752,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T23:33:01.242Z'
+updatedAt: '2026-12-15T00:54:44.044Z'

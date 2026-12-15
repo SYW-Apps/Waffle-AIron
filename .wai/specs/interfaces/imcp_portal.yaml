@@ -629,7 +629,12 @@ methods:
       included (a guard naming a moved method names the target, and a moved Portal verb leaves its
       own guards' verbs). A target without a contract receives one, i<target>, and a target contract
       without an implementation receives <target>_impl (inheriting the source implementation's
-      sourcePath) when implementation entries travel; the report names what it created. One
+      sourcePath) when implementation entries travel; the report names what it created. Settings do
+      not travel: the report's strandedSettings names each setting a moved method cites that the
+      target does not declare (SETTING_UNDECLARED there) and each source setting no longer cited
+      (possible SETTING_UNUSED) with any settingBindings left on the source implementation, and its
+      strandedErrors each source Portal failure-mapping entry no verb, capability or guard left
+      there holds (ERROR_CODE_UNKNOWN there); nothing is declared or removed automatically. One
       all-or-nothing gated write: if a rule refuses the move, nothing is written and the report
       names the rule plus where these methods could live instead, cheapest legal home first. A dry
       run runs the whole move, gate included, and reports what it would have done.
@@ -1843,4 +1848,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T00:46:24.149Z'
+updatedAt: '2026-12-15T00:55:07.117Z'
