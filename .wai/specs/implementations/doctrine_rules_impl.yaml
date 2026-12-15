@@ -2142,23 +2142,29 @@ methods:
           Read the failure values, reading each failure type E of a result<T, E> returns (async or
           not) as its values — an enum's values, or the values of the discriminator enum of a kinded
           value-object, none for any other E. A failure type another project owns (`alias::name`, or
-          a bare name a `use` imports) is read from that project's pinned surface through the
-          externals read the rules already share: the declared external's pinned snapshot in
-          ctx.pinnedExternals (by alias, or by the alias whose `use` supplies the bare name), its
-          surface_type_def by the public name — an enum type's values, or a kinded value-object's
-          discriminator, whose enum is read from the same snapshot's types — the same reading as for
-          a local type. When no pin is readable for it (no declared external answers the alias, its
-          pin is missing or unreadable, or the pinned snapshot carries no such type, or the type is
-          neither an enum nor a kinded value-object there), the type is unread: its values are
-          unknown, it adds none, and unread = the verbs, capabilities and guards whose E is such a
-          type. verbValues = for each verb v of the Portal — each method of
-          ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch Portal, each capability of
-          comp.dispatch, whose failure values are those of the method its binding dispatches to (the
-          target component's contract method, as guard-bindings and the surface projector treat a
-          capability as a verb) — the failure values of v's own E; guardValues = for each guard g of
-          comp.guards, the failure values of its method's E, with the verbs and capabilities g runs
-          for (all of them when it states no verbs, else those it lists); known = every value of
-          verbValues and guardValues
+          a bare name a `use` imports, resolved to its alias as rule_context.resolveCrossProject
+          resolves it) is read where that producer is held, in two ways and no other: (a) a producer
+          composed live in the run's family scan — a contained member or a `../` path producer,
+          which ctx.pinnedExternals never holds (listPinnedExternals keeps only hosted and git
+          producers) — is read live, the way implements-contracts reads a member's extension point:
+          the alias's key from the bound node of ctx.projectFamily (its aliases map), that key's
+          project-level table in ctx.exportTables, the type entry whose publicName is the name, and
+          the type its typeDef names among the scan's types (ctx.types); (b) a pinned producer (a
+          hosted or git external, or a git or hosted project member) is read from its pinned
+          snapshot in ctx.pinnedExternals: its surface_type_def by the public name. Either way the
+          reading is the local one: an enum type's values, or a kinded value-object's discriminator,
+          whose enum is read from the same source. Only a producer neither pinned nor in the scan —
+          an alias that resolves to no pin and no scanned project, or whose pin is missing or
+          unreadable — leaves the type unread, as does a type the producer does not hold as an enum
+          or kinded value-object: its values are unknown, it adds none, and unread = the verbs,
+          capabilities and guards whose E is such a type. verbValues = for each verb v of the Portal
+          — each method of ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch Portal, each
+          capability of comp.dispatch, whose failure values are those of the method its binding
+          dispatches to (the target component's contract method, as guard-bindings and the surface
+          projector treat a capability as a verb) — the failure values of v's own E; guardValues =
+          for each guard g of comp.guards, the failure values of its method's E, with the verbs and
+          capabilities g runs for (all of them when it states no verbs, else those it lists); known
+          = every value of verbValues and guardValues
         type: local
       - stepNumber: 7
         label: entries
@@ -2230,4 +2236,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-15T00:16:10.768Z'
+updatedAt: '2026-12-15T00:21:38.579Z'

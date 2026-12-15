@@ -271,10 +271,13 @@ errors:
 * `code` is a value of the failure type of a verb the Portal serves (an
   enum value, or a value of a kinded value-object's discriminator), or of a
   guard method that runs for it (`ERROR_CODE_UNKNOWN`, warning). A
-  failure type another project owns is read from that project's pinned
-  surface (its enum values, or its kinded type's discriminator values);
-  with no readable pin, the rule judges nothing against that type (no
-  `ERROR_CODE_UNKNOWN` on that Portal, no `ERROR_UNMAPPED` for it).
+  failure type another project owns is read where its producer is held:
+  a contained member or `../` path producer live from the family scan (its
+  export table and types, as a member's extension point is read), a
+  hosted or git producer from its pinned snapshot (its enum values, or
+  its kinded type's discriminator values). Only for a producer neither
+  pinned nor in the scan does the rule judge nothing against that type
+  (no `ERROR_CODE_UNKNOWN` on that Portal, no `ERROR_UNMAPPED` for it).
 * `status` follows the Portal's transport: an HTTP status 400-599, a gRPC
   status name, a JSON-RPC error code, a CLI exit code 1-255. Other
   transports take no mapping (`ERROR_MAPPING_TRANSPORT`, error).
@@ -351,9 +354,11 @@ from its name.
   `date` already exports as `format: date`. Whenever the written `type`
   and `format` do not state the held primitive (an `as`, a date with a
   grammar and so no `format`, a bool spelled as a string), the export
-  writes `x-wairon-holds`, and the import rebuilds `holds` from it; the
-  import reads `as` back only where the schema's type differs from the
-  JSON type the held primitive already travels as.
+  writes `x-wairon-holds`, and the import rebuilds `holds` from it. A
+  stated `as` is written as `x-wairon-wire-as` (never when none is
+  stated), and the import reads `as` only from that mark: a bool with
+  spellings and no `as` comes back with no `as`, a date with a grammar
+  and `as: string` keeps it.
 * Briefs and the type mapping show the wire rules beside the type, so every
   language's code writes the same wire.
 * Partner-side formats (an outside API's dates) are Phase 2: one named
