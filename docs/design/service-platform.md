@@ -273,8 +273,9 @@ errors:
 ```
 
 * `code` is a value of the failure type of a verb the Portal serves (an
-  enum value, or a value of a kinded value-object's discriminator), or of a
-  guard method that runs for it (`ERROR_CODE_UNKNOWN`, warning). A
+  enum value, or a value of a kinded value-object's discriminator), of the
+  method a dispatch capability of the Portal targets, or of a guard method
+  that runs for a verb or capability (`ERROR_CODE_UNKNOWN`, warning). A
   failure type another project owns is read where its producer is held:
   a contained member or `../` path producer live from the family scan (its
   export table and types, as a member's extension point is read), a
@@ -296,12 +297,21 @@ errors:
   trip keeps the type and its closure.
 * How a foreign failure type travels: a guard's or capability's failure
   type another project owns is carried by reference only. The surface's
-  `failureType` holds its `alias::name`, `failures` is absent, and the
-  type is not in the snapshot's closure (the projector reads no pins or
-  family). The OpenAPI export writes a response that only such a type can
-  answer with no body schema and the reference as `x-wairon-failure-ref`
-  (and `failureRef` in `x-wairon-guards` / `x-wairon-capabilities`); the
-  import reads it back, and `carriedFactChanges` compares the reference.
+  `failureType` holds the reference as the design writes it (as every
+  type position keeps another project's name), `failures` is absent, and
+  the type is not in the snapshot's closure (the projector reads no pins
+  or family). `carriedFactChanges` compares the reference as
+  `changesSince` compares type references: an alias respelling is no
+  change. The OpenAPI export resolves the type from its render context
+  (the external's pin, or the member's surface), as it resolves a
+  foreign type an operation names, reads its values, attributes each
+  mapped code to the guard or capability that owns it and writes those
+  responses with the type as their body (a component keyed
+  `<alias>.<id>`); the marks name both its `failureRef` and its
+  `failureType` key, and the import attributes by that component's
+  values. A known limit: when the render context cannot resolve the
+  type, its codes get no response (they stay in `x-wairon-errors`) and
+  the mark carries the `failureRef` alone.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
   `errors` as written; the report names each entry whose code only the
   moved verb's failure type held, which becomes `ERROR_CODE_UNKNOWN`

@@ -97,16 +97,19 @@ methods:
           capability, or routing through the table by a runtime value; absent when no verb's
           narrative holds one). A guard's or capability's failure type ANOTHER project owns (an
           `alias::name`, or a bare name a `use` imports) is carried by reference only: the projector
-          reads no pins and no family, so `failureType` holds its `alias::name` as written
-          canonical, `failures` is absent (its values are the producer's, never copied), and the
-          type is not gathered into the closure (step 11). These pipeline facts — which guard runs,
-          for which verbs and capabilities, with which failure type reference and values, the scopes
-          of each verb and capability, and each capability's failure type and dispatching verbs —
-          are carried facts, compared by carriedFactChanges (a foreign failure type compared by its
-          reference) and entering neither memberDigest nor contentDigest's contract entries; the
-          SHAPE of a guard's or a capability's failure type this project owns is a closure type
-          (step 11, which gathers a capability's failure type as it gathers a guard's), which
-          contentDigest does hash. An abstract or non-Portal target carries none
+          reads no pins and no family, so `failureType` holds the reference exactly as the design
+          writes it — as every type position of the surface keeps another project's name
+          (canonicalTypeRef leaves a name the snapshot cannot resolve as written) — `failures` is
+          absent (its values are the producer's, never copied), and the type is not gathered into
+          the closure (step 11). These pipeline facts — which guard runs, for which verbs and
+          capabilities, with which failure type reference and values, the scopes of each verb and
+          capability, and each capability's failure type and dispatching verbs — are carried facts,
+          compared by carriedFactChanges (a foreign failure type by its reference, as changesSince
+          compares type references: an alias respelling of the same local name is no change) and
+          entering neither memberDigest nor contentDigest's contract entries; the SHAPE of a guard's
+          or a capability's failure type this project owns is a closure type (step 11, which gathers
+          a capability's failure type as it gathers a guard's), which contentDigest does hash. An
+          abstract or non-Portal target carries none
         type: local
       - stepNumber: 11
         description: >-
@@ -161,4 +164,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T00:27:49.541Z'
+updatedAt: '2026-12-15T00:38:10.773Z'

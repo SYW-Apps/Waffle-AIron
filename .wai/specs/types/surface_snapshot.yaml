@@ -43,9 +43,9 @@ fields:
       capability failure type this project owns that a contract entry carries (the body a mapped
       guard or capability failure answers with) — the snapshot is self-contained for this project's
       own types. A guard's or capability's failure type ANOTHER project owns travels by reference
-      only (its `alias::name` in failureType, no failures) and is never gathered here: the projector
-      reads no pins or family. Types are gathered by qualified id, so two subsystems' types of the
-      same name both arrive (the later one under its qualified id).
+      only (failureType holds the reference as the design writes it, no failures) and is never
+      gathered here: the projector reads no pins or family. Types are gathered by qualified id, so
+      two subsystems' types of the same name both arrive (the later one under its qualified id).
     optional: false
   - name: projectId
     type: string
@@ -167,28 +167,29 @@ methods:
       run for each verb, with their token audiences), the guards that run for each verb with each
       guard method's failure type reference (failureType: which type its failure body is, named with
       where it went when it moved — the type's shape is contentDigest's, which guard points at it is
-      not; a failure type another project owns is compared by its `alias::name` reference alone) and
-      failure values, the order of the guards in the pipeline, failure mapping (each code's status:
-      a status that moved is named with where it went, since a client branches on it and no digest
-      reads it) and rename trace, per dispatch capability its scopes (dispatch_binding.scopes), its
-      security (the schemes of the authenticating guards that run for it, from verbSecurity, with
-      their token audiences), the guards that run for it, exactly as a verb's, and its
-      SurfaceCapability facts (its failure type reference — a foreign one by its `alias::name` — and
-      failure values, and the verbs that dispatch it), per contract method its effect, its scopes,
-      its deadline limit (the duration under its policy: the policy is digested, the limit only
-      carried, so a limit that moved is named with where it went, `deadline limit of
-      stats-api.getStats (5s → 2s)`), its wire endpoint (an HTTP verb, path or stated status, or
-      another transport's address — named with where it went, `endpoint of stats-api.getStats (GET
-      /stats/{code} → GET /v2/stats/{code})`, since a hand-written client spells the route and no
-      digest reads it) and rename trace and each parameter the producer renamed with a trace (named
-      with its new name — a parameter name enters no digest, so the rename never breaks a caller,
-      but the pin still spells the old one), per type its rename trace and each field it renamed
-      with a trace (with its new name), the producer's id and targetLanguage, and the names the
-      producer declares but no longer resolves. These are what the rules judge from a pin beside the
-      signatures (LANGUAGE_BRIDGE_MISSING reads the abi, PORTAL_AUTH_UNMET the verb's security), so
-      a pin whose content digest is unchanged can still be stale; prose (descriptions, display
-      names) and provenance (stateId, generatedAt) are never a fact here. Empty when the snapshot
-      says what the producer says now. Pure.
+      not; a failure type another project owns is compared by its reference as written, the way
+      changesSince compares type references, so an alias respelling of the same local name,
+      `a::name` → `b::name`, is no change) and failure values, the order of the guards in the
+      pipeline, failure mapping (each code's status: a status that moved is named with where it
+      went, since a client branches on it and no digest reads it) and rename trace, per dispatch
+      capability its scopes (dispatch_binding.scopes), its security (the schemes of the
+      authenticating guards that run for it, from verbSecurity, with their token audiences), the
+      guards that run for it, exactly as a verb's, and its SurfaceCapability facts (its failure type
+      reference — a foreign one compared as a guard's — and failure values, and the verbs that
+      dispatch it), per contract method its effect, its scopes, its deadline limit (the duration
+      under its policy: the policy is digested, the limit only carried, so a limit that moved is
+      named with where it went, `deadline limit of stats-api.getStats (5s → 2s)`), its wire endpoint
+      (an HTTP verb, path or stated status, or another transport's address — named with where it
+      went, `endpoint of stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a
+      hand-written client spells the route and no digest reads it) and rename trace and each
+      parameter the producer renamed with a trace (named with its new name — a parameter name enters
+      no digest, so the rename never breaks a caller, but the pin still spells the old one), per
+      type its rename trace and each field it renamed with a trace (with its new name), the
+      producer's id and targetLanguage, and the names the producer declares but no longer resolves.
+      These are what the rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads
+      the abi, PORTAL_AUTH_UNMET the verb's security), so a pin whose content digest is unchanged
+      can still be stale; prose (descriptions, display names) and provenance (stateId, generatedAt)
+      are never a fact here. Empty when the snapshot says what the producer says now. Pure.
     sourcePath: src/models/surface-references.ts
   - name: changesSince
     signature: 'changesSince(older: surface_snapshot): list<surface_change>'
@@ -348,4 +349,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-15T00:28:39.418Z'
+updatedAt: '2026-12-15T00:38:27.817Z'

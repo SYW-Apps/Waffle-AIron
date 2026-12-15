@@ -801,7 +801,8 @@ methods:
         severity: warning
         summary: >-
           A Portal's errors entry maps a code that is no value of the failure type of a verb it
-          serves, nor of a guard method that runs for one
+          serves, of the method a dispatch capability it serves targets, nor of a guard method that
+          runs for a verb or capability
       - code: ERROR_MAPPING_TRANSPORT
         severity: error
         summary: >-
@@ -834,4 +835,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-15T00:21:47.420Z'
+updatedAt: '2026-12-15T00:38:35.799Z'

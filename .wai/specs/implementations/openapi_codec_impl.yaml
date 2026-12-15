@@ -92,38 +92,39 @@ methods:
           as step 7 maps the Portal's own, a scheme the export always writes), its verbs as listed
           (verbs and capabilities alike; none when it lists none), its failureType the type of the
           component its `failureType` key names (a component the export always writes) or, when it
-          carries `failureRef`, that `alias::name` reference itself with no failures and no type
-          added to the closure, and its failures as listed — so a guard narrowed to capabilities
-          alone comes back with its auth and failure type; and `x-wairon-capabilities` rebuilds the
-          entry's dispatch table, each entry with its capability, component, method, description and
-          scopes, and its capabilities, each with its failureType (the component its key names, or
-          its failureRef read as a guard's), failures and dispatchedBy. The entry's verbSecurity,
-          for verbs and capabilities alike, is derived from those guards as the projector derives
-          it, so a capability's security comes back from its guards' schemes, and the guards that
-          run for an operation are those whose verbs include its verb or list none. The verb's own
-          failure type is the one its `default` response carries: a `default` response is never
-          stripped, and when an operation has one, its body is the E of result<T, E> whatever its
-          guards' or capabilities' failure types are — so a verb whose E is also a guard's failure
-          type round-trips with result<T, E>. An explicit-status response is attributed, not the
-          verb's, only when every code x-wairon-errors maps to its status is a failure of a guard
-          that runs for the operation, or, on a dispatch operation (one of a capability's
-          dispatchedBy verbs, else every operation when it names none), of a capability it
-          dispatches or a guard that runs only for capabilities, and none is a value of the E its
+          carries `failureRef`, that reference itself exactly as written, with no failures, and its
+          failures as listed — so a guard narrowed to capabilities alone comes back with its auth
+          and failure type; and `x-wairon-capabilities` rebuilds the entry's dispatch table, each
+          entry with its capability, component, method, description and scopes, and its
+          capabilities, each with its failureType (the component its key names, or its failureRef
+          read as a guard's), failures and dispatchedBy. The failure values a guard or capability is
+          attributed by are its mark's `failures`, else, for one carrying a failureRef beside a
+          failureType key, the values of the component that key names (the foreign type the export
+          resolved and rendered); one carrying a failureRef alone is attributed no code. The entry's
+          verbSecurity, for verbs and capabilities alike, is derived from those guards as the
+          projector derives it, so a capability's security comes back from its guards' schemes, and
+          the guards that run for an operation are those whose verbs include its verb or list none.
+          The verb's own failure type is the one its `default` response carries: a `default`
+          response is never stripped, and when an operation has one, its body is the E of result<T,
+          E> whatever its guards' or capabilities' failure types are — so a verb whose E is also a
+          guard's failure type round-trips with result<T, E>. An explicit-status response is
+          attributed, not the verb's, only when every code x-wairon-errors maps to its status is a
+          failure of a guard that runs for the operation, or, on a dispatch operation (one of a
+          capability's dispatchedBy verbs, else every operation when it names none), of a capability
+          it dispatches or a guard that runs only for capabilities, and none is a value of the E its
           `default` carries: such a response stays attributed to the guard or capability
           x-wairon-guards or x-wairon-capabilities names and is taken back out of what step 4 read,
           so a verb with no `default` that answers only those failures reads its returns without
-          result<T, E>, as the export wrote it. A response carrying `x-wairon-failure-ref` (written
-          with no body schema) is attributed to the guards or capabilities whose failureRef it
-          names, taken back out of what step 4 read, never the verb's E, and adds no type. An
-          operation's security is read as the export writes it: ONE requirement object, every scheme
-          in it securing the verb together (an AND); a document listing several alternative objects
-          (which wairon never writes, and does not model) is read from the first. A document without
-          x-wairon-guards records, for an operation whose explicit security names schemes other than
-          the entry's auth, those schemes as that verb's security. The scopes listed under any
-          scheme of that object — for any scheme kind — become the method's scopes, each once
-          however many schemes list it, and the document's x-wairon-errors (each code with its
-          status) becomes the entry's errors, so a failure mapping round-trips; a document without
-          x-wairon-errors yields no errors (its failure responses alone name no codes)
+          result<T, E>, as the export wrote it. An operation's security is read as the export writes
+          it: ONE requirement object, every scheme in it securing the verb together (an AND); a
+          document listing several alternative objects (which wairon never writes, and does not
+          model) is read from the first. A document without x-wairon-guards records, for an
+          operation whose explicit security names schemes other than the entry's auth, those schemes
+          as that verb's security. The scopes listed under any scheme of that object — for any
+          scheme kind — become the method's scopes, each once however many schemes list it, and the
+          document's x-wairon-errors (each code with its status) becomes the entry's errors, so a
+          failure mapping round-trips; a document without x-wairon-errors yields no errors (its
+          failure responses alone name no codes)
         type: local
       - stepNumber: 9
         description: >-
@@ -251,51 +252,57 @@ methods:
           names a scheme key the document lacks. In each operation's requirement object each of the
           verb's scopes is listed under every scheme of the verb whose own `scopes` declares it, for
           every scheme kind (OpenAPI 3.1 allows role lists), not only oauth2, and a scheme declaring
-          none of them lists none. Write the whole pipeline once, on the document, so nothing of it
-          depends on which operations exist: name the key of the Portal's own auth scheme as
-          `x-wairon-portal-auth` (absent when the entry has no auth), and write `x-wairon-guards`,
-          EVERY guard of the entry in pipeline order, each as {component, method, scheme: the key of
-          its auth scheme when it carries one, verbs: the verbs and dispatch capabilities it runs
-          for as the entry lists them (absent when it runs for every one), failureType: the
-          component key of its failure type when it declares one this project owns, failureRef: the
-          failure type's `alias::name` when another project owns it (the surface carries such a type
-          by reference only, with no values), failures: its method's failure values (absent with a
-          failureRef)}. Which guards run for an operation is derived from that list by its verbs,
-          never written per operation. Write the entry's dispatch table, when it has one, as
-          `x-wairon-capabilities`: every dispatch entry as the surface carries it, {capability,
-          component, method, description, scopes}, joined with its SurfaceCapability facts
-          {failureType or failureRef as a guard's, failures, dispatchedBy}, in table order. A
-          capability is reached through the Portal's dispatch operations — the operations of its
-          dispatchedBy verbs, else every operation of the entry — so on each of those operations the
-          capability's own mapped failure values and the mapped failures of every guard that runs
-          only for capabilities it dispatches (a guard whose verbs name capabilities and no verb of
-          the entry) are responses too, each under its status with the failure type that holds it as
-          its body, beside the verb's own. Every guard's and every capability's failure type this
-          project owns is ALWAYS written as a document component, whether or not the failure mapping
-          maps any of its values and whether or not it answers on any operation, so x-wairon-guards
-          and x-wairon-capabilities never name a component key the document lacks and an import
-          keeps the type and its closure; a failure type another project owns is never a component,
-          only its failureRef. Each errors entry whose code is a failure value of the verb's result
-          failure type, of a guard that runs for the verb, or (on a dispatch operation) of a
-          capability it dispatches or a capability-only guard of one, becomes a response under its
-          status (HTTP only) with the entry's description, beside the `default` response; its body
-          is the schema of the failure type that holds the code: a guard's failure a $ref to that
-          GUARD's E and a capability's failure a $ref to that CAPABILITY's E, never the verb's E —
-          the guard rejected the request before the verb ran, and the capability's method answered
-          it — a code only the verb's E holds a $ref to the verb's E, and a code several types hold
-          a oneOf of their distinct types, one $ref when they are the same type (never oneOf [E,
-          E]). An errors entry whose code no failure type of the operation that this project owns
-          holds, on an operation for which a guard or capability with a failureRef runs, becomes a
-          response under its status with the entry's description and NO body schema, carrying that
-          reference (a list when several such guards or capabilities run for it) as
-          `x-wairon-failure-ref`, so the client learns which foreign type answers and an import
-          attributes it back. A verb that declares no result<T, E> still answers every mapped
-          failure of each guard that runs for it (and, on a dispatch operation, of each capability
-          it dispatches), with that failure type's body, and, like any such verb, no `default` of
-          its own; a verb that declares one always answers its `default` with its own E. The guard
-          and capability failure types this project owns are reached like an operation's own types,
-          so their closure is rendered too. The entry's whole errors list is written on the document
-          as x-wairon-errors, so an import reads the mapping back
+          none of them lists none. Resolve each guard's and capability's failure type another
+          project owns (the surface carries it by reference, as written, with no values) from the
+          render context exactly as an operation's foreign type is resolved — the external's pinned
+          snapshot or the member project's surface — and read its failure values from the resolved
+          definition (an enum's values, or a kinded value-object's discriminator values); a resolved
+          one is rendered as a component keyed `<alias>.<id>` with its closure, like any foreign
+          type an operation reaches; one the context cannot resolve (no pin, no member surface, or
+          no such type there) is unresolved. Write the whole pipeline once, on the document, so
+          nothing of it depends on which operations exist: name the key of the Portal's own auth
+          scheme as `x-wairon-portal-auth` (absent when the entry has no auth), and write
+          `x-wairon-guards`, EVERY guard of the entry in pipeline order, each as {component, method,
+          scheme: the key of its auth scheme when it carries one, verbs: the verbs and dispatch
+          capabilities it runs for as the entry lists them (absent when it runs for every one),
+          failureType: the component key of its failure type when the document holds it as a
+          component (an own type, or a resolved foreign one), failureRef: a foreign failure type's
+          reference exactly as the surface carries it, failures: its method's failure values (absent
+          with a failureRef)} — a failureRef with no failureType is how a reader tells the foreign
+          type was not resolved and its responses were not written. Which guards run for an
+          operation is derived from that list by its verbs, never written per operation. Write the
+          entry's dispatch table, when it has one, as `x-wairon-capabilities`: every dispatch entry
+          as the surface carries it, {capability, component, method, description, scopes}, joined
+          with its SurfaceCapability facts {failureType and failureRef as a guard's, failures,
+          dispatchedBy}, in table order. A capability is reached through the Portal's dispatch
+          operations — the operations of its dispatchedBy verbs, else every operation of the entry —
+          so on each of those operations the capability's own mapped failure values and the mapped
+          failures of every guard that runs only for capabilities it dispatches (a guard whose verbs
+          name capabilities and no verb of the entry) are responses too, each under its status with
+          the failure type that holds it as its body, beside the verb's own. Every guard's and every
+          capability's failure type the document holds (own, or foreign and resolved) is ALWAYS
+          written as a document component, whether or not the failure mapping maps any of its values
+          and whether or not it answers on any operation, so x-wairon-guards and
+          x-wairon-capabilities never name a component key the document lacks and an import keeps
+          the type and its closure. Each errors entry whose code is a failure value of the verb's
+          result failure type, of a guard that runs for the verb, or (on a dispatch operation) of a
+          capability it dispatches or a capability-only guard of one — a resolved foreign failure
+          type's values counting exactly as an own type's — becomes a response under its status
+          (HTTP only) with the entry's description, beside the `default` response; its body is the
+          schema of the failure type that holds the code: a guard's failure a $ref to that GUARD's E
+          and a capability's failure a $ref to that CAPABILITY's E, never the verb's E — the guard
+          rejected the request before the verb ran, and the capability's method answered it — a code
+          only the verb's E holds a $ref to the verb's E, and a code several types hold a oneOf of
+          their distinct types, one $ref when they are the same type (never oneOf [E, E]). The codes
+          of an unresolved foreign failure type are attributed to nothing and get no response: they
+          stay in x-wairon-errors only (a disclosed limit: the document then lists fewer failure
+          responses than the mapping holds). A verb that declares no result<T, E> still answers
+          every mapped failure of each guard that runs for it (and, on a dispatch operation, of each
+          capability it dispatches), with that failure type's body, and, like any such verb, no
+          `default` of its own; a verb that declares one always answers its `default` with its own
+          E. The guard and capability failure types the document holds are reached like an
+          operation's own types, so their closure is rendered too. The entry's whole errors list is
+          written on the document as x-wairon-errors, so an import reads the mapping back
         type: local
       - stepNumber: 9
         description: >-
@@ -362,4 +369,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T00:29:58.944Z'
+updatedAt: '2026-12-15T00:37:52.697Z'

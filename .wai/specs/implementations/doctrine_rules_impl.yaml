@@ -2188,10 +2188,11 @@ methods:
       - stepNumber: 10
         label: code
         description: >-
-          Is e.code a failure value of a verb or guard of this Portal? A code that may be a value of
-          an unread foreign failure type is not judged: with any unread type on this Portal, an
-          entry known does not hold is left unjudged rather than reported, since the type's values
-          could not be read
+          Is e.code a failure value of a verb, a dispatch capability or a guard of this Portal
+          (known holds the verbs' values, each capability's values — those of the method its binding
+          targets — and the guards' values)? A code that may be a value of an unread foreign failure
+          type is not judged: with any unread type on this Portal, an entry known does not hold is
+          left unjudged rather than reported, since the type's values could not be read
         type: branch
         condition: known does not hold e.code and unread is empty
         onFalseStep: 7
@@ -2236,4 +2237,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-15T00:21:38.579Z'
+updatedAt: '2026-12-15T00:38:37.130Z'

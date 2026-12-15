@@ -8,7 +8,8 @@ description: >-
   request with, so a guard's failures map to the responses of every verb it runs for. A carried fact
   (carriedFactChanges compares it), never digested itself; the shape of a failure type this project
   owns is a closure type, which contentDigest hashes, while a failure type another project owns
-  travels by reference only (failureType its `alias::name`, no failures, not in the closure).
+  travels by reference only (failureType the reference as the design writes it, no failures, not in
+  the closure).
 fields:
   - name: component
     type: string
@@ -45,14 +46,17 @@ fields:
   - name: failureType
     type: string
     description: >-
-      The guard method's failure type E, as a canonical type reference
-      (surface_snapshot.canonicalTypeRef): the body a mapped guard failure answers with, never the
-      verb's E. A type this project owns names a type of the snapshot's closure, whose shape
-      contentDigest hashes; a type another project owns is its `alias::name`, carried by reference
-      only and never gathered into the closure. The reference is a carried fact either way. Absent
-      when the method declares no result<T, E>
+      The guard method's failure type E: the body a mapped guard failure answers with, never the
+      verb's E. A type this project owns is a canonical type reference
+      (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure, whose shape
+      contentDigest hashes; a type another project owns is its reference exactly as the design
+      writes it (an `alias::name`, or the bare name a `use` imports), as every type position of the
+      surface keeps another project's name, carried by reference only and never gathered into the
+      closure. The reference is a carried fact either way, compared by carriedFactChanges as
+      changesSince compares type references (an alias respelling of the same local name is no
+      change). Absent when the method declares no result<T, E>
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:44:25.324Z'
-updatedAt: '2026-12-15T00:27:58.657Z'
+updatedAt: '2026-12-15T00:38:14.550Z'
