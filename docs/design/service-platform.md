@@ -316,11 +316,18 @@ errors:
   stays bare. `failures` is absent, and
   the type is not in the snapshot's closure (the projector reads no pins
   or family). Beside the reference the surface carries
-  `failureProducer`, the project id the alias names (read from the
-  configuration), and `carriedFactChanges` and `changesSince` compare a
-  foreign failure type by producer and local name: an alias rename of the
-  same producer is no change, and another producer's type of the same
-  name is a change with a row. The OpenAPI export resolves the type from its render context
+  `failureProducer`, the producer id a declared external's alias names
+  (read from the configuration), and `carriedFactChanges` and
+  `changesSince` compare such a foreign failure type by producer and
+  local name: an alias rename of the same producer is no change, and
+  another producer's type of the same name is a change with a row. A known
+  limit: a reference through a project member's alias carries no
+  `failureProducer` (a member declaration carries no id, and the
+  projector reads no family), so it is compared as written; a member
+  alias rename is a family migration, whose re-lock already names it. The
+  OpenAPI export writes `failureProducer` beside `failureRef` in
+  `x-wairon-guards` and `x-wairon-capabilities`, and the import reads it
+  back. The OpenAPI export resolves the type from its render context
   (the external's pin, or the member's surface), as it resolves a
   foreign type an operation names, reads its values, attributes each
   mapped code to the guard or capability that owns it and writes those

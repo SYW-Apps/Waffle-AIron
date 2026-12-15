@@ -95,12 +95,13 @@ methods:
           as step 7 maps the Portal's own, a scheme the export always writes), its verbs as listed
           (verbs and capabilities alike; none when it lists none), its failureType the type of the
           component its `failureType` key names (a component the export always writes) or, when it
-          carries `failureRef`, that reference itself exactly as written, with no failures, and its
-          failures as listed — so a guard narrowed to capabilities alone comes back with its auth
-          and failure type; and `x-wairon-capabilities` rebuilds the entry's dispatch table, each
-          entry with its capability, component, method, description and scopes, and its
-          capabilities, each with its failureType (the component its key names, or its failureRef
-          read as a guard's), failures and dispatchedBy. The failure values a guard or capability is
+          carries `failureRef`, that reference itself exactly as written, with its `failureProducer`
+          when the mark carries one and no failures, and its failures as listed — so a guard
+          narrowed to capabilities alone comes back with its auth and failure type; and
+          `x-wairon-capabilities` rebuilds the entry's dispatch table, each entry with its
+          capability, component, method, description and scopes, and its capabilities, each with its
+          failureType (the component its key names, or its failureRef with its failureProducer, read
+          as a guard's), failures and dispatchedBy. The failure values a guard or capability is
           attributed by are its mark's `failures`, else, for one carrying a failureRef beside a
           failureType key, the values of the component that key names (the foreign type the export
           resolved and rendered); one carrying a failureRef alone has no values, and no response of
@@ -291,19 +292,20 @@ methods:
           capabilities it runs for as the entry lists them (absent when it runs for every one),
           failureType: the component key of its failure type when the document holds it as a
           component (an own type, or a resolved foreign one), failureRef: a foreign failure type's
-          reference exactly as the surface carries it, failures: its method's failure values (absent
-          with a failureRef)} — a failureRef with no failureType is how a reader tells the foreign
-          type was not resolved and its responses were not written. Which guards run for an
-          operation is derived from that list by its verbs, never written per operation. Write the
-          entry's dispatch table, when it has one, as `x-wairon-capabilities`: every dispatch entry
-          as the surface carries it, {capability, component, method, description, scopes}, joined
-          with its SurfaceCapability facts {failureType and failureRef as a guard's, failures,
-          dispatchedBy}, in table order. A capability is reached through the Portal's dispatch
-          operations — the operations of its dispatchedBy verbs, else every operation of the entry —
-          so on each of those operations the capability's own mapped failure values and the mapped
-          failures of every guard that runs only for capabilities it dispatches (a guard whose verbs
-          name capabilities and no verb of the entry) are responses too, each under its status with
-          the failure type that holds it as its body, beside the verb's own. Every guard's and every
+          reference exactly as the surface carries it, failureProducer: its failureProducer when the
+          surface carries one, failures: its method's failure values (absent with a failureRef)} — a
+          failureRef with no failureType is how a reader tells the foreign type was not resolved and
+          its responses were not written. Which guards run for an operation is derived from that
+          list by its verbs, never written per operation. Write the entry's dispatch table, when it
+          has one, as `x-wairon-capabilities`: every dispatch entry as the surface carries it,
+          {capability, component, method, description, scopes}, joined with its SurfaceCapability
+          facts {failureType, failureRef and failureProducer as a guard's, failures, dispatchedBy},
+          in table order. A capability is reached through the Portal's dispatch operations — the
+          operations of its dispatchedBy verbs, else every operation of the entry — so on each of
+          those operations the capability's own mapped failure values and the mapped failures of
+          every guard that runs only for capabilities it dispatches (a guard whose verbs name
+          capabilities and no verb of the entry) are responses too, each under its status with the
+          failure type that holds it as its body, beside the verb's own. Every guard's and every
           capability's failure type the document holds (own, or foreign and resolved) is ALWAYS
           written as a document component, whether or not the failure mapping maps any of its values
           and whether or not it answers on any operation, so x-wairon-guards and
@@ -408,4 +410,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T01:08:08.669Z'
+updatedAt: '2026-12-15T01:38:17.518Z'
