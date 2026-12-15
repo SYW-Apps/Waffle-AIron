@@ -403,16 +403,21 @@ The Portal's router file must register or call each guard. The code model
 records no per-function value takes or class references, so the check
 judges at file level from the facts that exist: a guard counts as
 registered when the router file's `anchoredNames` (string literals and
-property-access names), its
+property-access names at exact grade; every identifier at pattern and
+generic grade), its
 `declaredNames` (declarations and import bindings) or the names its call
 sites call include the guard method's name or the name of the class or
 function realizing the guard (the guard L4's `symbol`):
 `app.use(guard.admit)`, `.layer(from_fn(admit))`,
 `UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it
-is `GUARD_UNREALIZED` (warning); where another analyzed file registers
-it instead, an unjudged notice.
+is `GUARD_UNREALIZED`: a warning where the router's language is read at
+exact grade, a notice below it, saying so (there a file's identifiers
+are mentions, not proof). Where another analyzed file registers it
+instead, an unjudged notice.
 
-* Same-named guards. When guards of one pipeline share a method name,
+* Same-named guards. When distinct guards of one pipeline share a method
+  name (a guard merely listed twice is `GUARD_DUPLICATE`, never
+  same-named with itself),
   the bare method name cannot say which guard is registered. A guard
   with a distinct realizing class or function (its L4 `symbol`,
   `ApiKeyCheck.admit`, naming a class or function no other same-named
@@ -422,9 +427,8 @@ it instead, an unjudged notice.
   an unjudged notice, `cannot tell same-named guards apart`, never a
   warning, and they never realize each other.
 * No router read. A guarded Portal is never silently unjudged: when its
-  implementation declares no `router`, or the router file is missing,
-  unreadable or read below exact grade (where identifiers are mentions,
-  not proof), each guard is `GUARD_UNREALIZED` as a notice, `unjudged:
+  implementation declares no `router`, or the router file is missing or
+  unreadable, each guard is `GUARD_UNREALIZED` as a notice, `unjudged:
   the Portal declares no router the analysis reads`, naming why. The
   brief says so too.
 
@@ -656,10 +660,13 @@ where `Date` is bound by no import).
   and a named scalar with the primitive it holds, and its readPaths hold
   the specs of the types its components' settings name. `errors` are
   identified by `code` and `guards` by `component` and `method` in a delta;
-  a new guard is appended, and a second delta restating the whole list
-  reorders. A delta restating only some guards in another relative
-  order than stored is refused, `restate the whole guards list to
-  reorder it`, never a silent no-op.
+  a delta restating every stored guard, with or without new ones, sets
+  the pipeline to its order exactly, each new guard where it places it
+  (stored `[A, B]` with `[B, A, C]` gives `[B, A, C]`); one keeping the
+  stored relative order appends its new guards; one restating only some
+  guards in another relative order than stored is refused, `restate the
+  whole guards list to reorder it`, never a silent no-op. (The code's
+  merge, `inDeltaOrder` in src/core/specs.ts, changes to match.)
 * Renames follow: a renamed component or method rewrites `guards`; a
   renamed Portal verb rewrites `guards[].verbs`; a renamed type rewrites
   `settings[].type`.

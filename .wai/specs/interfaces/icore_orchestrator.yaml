@@ -587,10 +587,13 @@ methods:
       behind; the refusal names the tool that owns the change), a mis-selected kind on the singleton
       L0, a delta key the level's canonical schema does not know — an unknown key is dropped on
       write, so the edit would otherwise report success and change nothing — and a delta that
-      restates SOME of a Portal's stored guards in a relative order other than the stored one, which
-      cannot say where the guards it leaves out go: it is refused, `restate the whole guards list to
-      reorder it`, never merged as a silent no-op. Merges identity-keyed arrays element by element
-      at every depth (a list restated with exactly its stored elements in another order takes that
+      restates SOME of a Portal's stored guards (not every one) in a relative order other than the
+      stored one, which cannot say where the guards it leaves out go: it is refused, `restate the
+      whole guards list to reorder it`, never merged as a silent no-op. A delta restating EVERY
+      stored guard, with or without new ones, sets the pipeline to its order exactly, each new guard
+      where it places it (stored [A, B] with [B, A, C] gives [B, A, C]); one keeping the stored
+      relative order appends its new guards. Merges identity-keyed arrays element by element at
+      every depth (a list restated with exactly its stored elements in another order takes that
       order), applies narrative step deltas in ascending order with every jump relocating around the
       inserted and deleted steps, rebuilds a step whose type changes for its new type (every field
       the new type cannot carry is dropped and named, a guarantee included: only a call or dispatch
@@ -1966,4 +1969,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:54:37.220Z'
+updatedAt: '2026-12-15T03:02:21.725Z'

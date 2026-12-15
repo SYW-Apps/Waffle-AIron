@@ -450,13 +450,15 @@ methods:
       delta writes whose limit is no duration literal, and a merged deadline whose policy is none
       beside a limit, when the delta wrote either. The delta's arrays UPSERT by element identity
       rather than replace, so a delta naming one element leaves the others intact — a Portal's
-      errors identified by code and its guards by component and method, a new guard appended to the
-      pipeline and a second delta restating the whole guards list in another order reordering them,
-      while a delta restating only SOME guards in another relative order than stored is refused,
-      `restate the whole guards list to reorder it` — and it is deliberately open below its top
-      level — a key that is not a field at its depth is named back under NO EFFECT instead of being
-      silently dropped. The answer carries the change report as structured content beside the
-      rendered sentence, from the one report, so the prose can never disagree with the data.
+      errors identified by code and its guards by component and method; the guards, an ordered
+      pipeline, follow the delta's order: a delta restating EVERY stored guard, with or without new
+      ones, sets the pipeline to its order exactly, each new guard where it places it (stored [A, B]
+      with [B, A, C] gives [B, A, C]), one keeping the stored relative order appends its new guards,
+      and one restating only SOME guards in another relative order than stored is refused, `restate
+      the whole guards list to reorder it` — and it is deliberately open below its top level — a key
+      that is not a field at its depth is named back under NO EFFECT instead of being silently
+      dropped. The answer carries the change report as structured content beside the rendered
+      sentence, from the one report, so the prose can never disagree with the data.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -1863,4 +1865,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:54:45.873Z'
+updatedAt: '2026-12-15T03:02:31.063Z'

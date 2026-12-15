@@ -8,9 +8,11 @@ description: >-
   (errors). The guard component is an Orchestrator of the guard variant named in the Portal's
   dependsOn (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN), and a
   component and method listed twice in one pipeline is GUARD_DUPLICATE. Identified in an
-  sdd_update_spec delta by component and method; a new guard is appended, restating the whole list
-  in another order reorders it, and restating only some guards in another relative order than stored
-  is refused (`restate the whole guards list to reorder it`). Design, inside the approval.
+  sdd_update_spec delta by component and method. A delta restating every stored guard, with or
+  without new ones, sets the pipeline to its order exactly, each new guard where it places it
+  (stored [A, B] with [B, A, C] gives [B, A, C]); one keeping the stored relative order appends its
+  new guards; one restating only some guards in another relative order than stored is refused
+  (`restate the whole guards list to reorder it`). Design, inside the approval.
 fields:
   - name: component
     type: string
@@ -41,4 +43,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:17:01.607Z'
-updatedAt: '2026-12-15T02:54:47.914Z'
+updatedAt: '2026-12-15T03:02:33.324Z'

@@ -2956,17 +2956,17 @@ methods:
         description: >-
           routerFacts = ctx.codeIndex().factsAt(the file the router entry names: its file part as
           route-coverage resolves it, else impl.sourcePath) when impl names a router, else none;
-          exact = routerFacts was read at exact grade. The rule judges at FILE level: the code model
-          records no per-function value takes or class references, so the router file's facts as a
-          whole are what a guard is claimed on
+          grade = the grade routerFacts was read at (exact, pattern or generic). The rule judges at
+          FILE level: the code model records no per-function value takes or class references, so the
+          router file's facts as a whole are what a guard is claimed on
         type: local
       - stepNumber: 3
         label: routerRead
         description: >-
-          Does the analysis read the Portal's router, at exact grade? Below it a file's identifiers
-          are mentions, not proof
+          Does the analysis read the Portal's router? At any grade it does: below exact the guards
+          are still judged, and an absence is said as a notice (step 17)
         type: branch
-        condition: impl names a router, routerFacts is set, its status is readable, and exact
+        condition: impl names a router, routerFacts is set and its status is readable
         onTrueStep: 6
         onFalseStep: 4
       - stepNumber: 4
@@ -2976,9 +2976,8 @@ methods:
           impl.id; site the Portal, or the router when one is named; draft context
           ctx.isComponentDraft(comp.id)) reading `unjudged: the Portal declares no router the
           analysis reads`, naming why — no router declared (declare `router` on the implementation,
-          code linkage), a router file that is missing or unreadable (source-file-linkage reports
-          the file), or a router read below exact grade, naming the grade — so a guarded Portal is
-          never silently unjudged
+          code linkage), or a router file that is missing or unreadable (source-file-linkage reports
+          the file) — so a guarded Portal is never silently unjudged
         type: local
       - stepNumber: 5
         description: Continue with the next Portal
@@ -2987,19 +2986,21 @@ methods:
       - stepNumber: 6
         label: groups
         description: >-
-          shared = the guards of comp.guards whose method has the same code name
-          (naming_rule_config.methodCodeNames) as another guard's of the pipeline. realizingName(g)
-          = the name of the class or function realizing g: the class of its implementation method's
-          `Class.method` symbol, else its function symbol when it differs from the method name, else
-          none. distinct(g) = realizingName(g) is set and no other guard of shared with the same
-          method name has the same realizingName
+          entries = the DISTINCT component+method entries of comp.guards (a guard listed twice is
+          one entry here: GUARD_DUPLICATE reports the repeat, so it never shares a name with
+          itself). shared = the entries whose method has the same code name
+          (naming_rule_config.methodCodeNames) as another entry's. realizingName(g) = the name of
+          the class or function realizing g: the class of its implementation method's `Class.method`
+          symbol, else its function symbol when it differs from the method name, else none.
+          distinct(g) = realizingName(g) is set and no other entry of shared with the same method
+          name has the same realizingName
         type: local
       - stepNumber: 7
         label: guards
-        description: Claim each guard on the router file
+        description: Claim each distinct guard entry on the router file
         type: loop
         loopKind: forEach
-        over: each guard g of comp.guards
+        over: each entry g of entries, in pipeline order of its first listing
         endStep: 18
       - stepNumber: 8
         label: sameNamed
@@ -3030,10 +3031,10 @@ methods:
           g.method in each implementation of g.component (naming_rule_config.methodCodeNames) with
           that implementation method's symbol, a `Class.method` symbol adding both its class and its
           method name. registers(facts) = accepted meets facts.anchoredNames (string literals and
-          property-access names: `app.use(guard.admit)`, `UseMiddleware<ApiKeyCheck>()`),
-          facts.declaredNames (the file's declarations and import bindings: a guard function or
-          class imported to be passed as a value) or the names called in facts.functionCallSites (a
-          call still counts)
+          property-access names at exact grade, every identifier at pattern and generic grade:
+          `app.use(guard.admit)`, `UseMiddleware<ApiKeyCheck>()`), facts.declaredNames (the file's
+          declarations and import bindings: a guard function or class imported to be passed as a
+          value) or the names called in facts.functionCallSites (a call still counts)
         type: local
       - stepNumber: 12
         label: registered
@@ -3066,11 +3067,13 @@ methods:
       - stepNumber: 17
         label: missing
         description: >-
-          Report GUARD_UNREALIZED as a warning (spec impl.id; site the router; draft context
+          Report GUARD_UNREALIZED (spec impl.id; site the router; draft context
           ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it:
           its method name, or its realizing symbol or class — only that, for a same-named guard with
-          a distinct one — in the router file, as a call, a value, a string or a type argument. The
-          router was read at exact grade (step 3), so the absence is proof
+          a distinct one — in the router file, as a call, a value, a string or a type argument. A
+          warning when grade is exact, where the absence is proof; below it a notice saying the
+          router's language is read below exact grade (naming the grade), since there a file's
+          identifiers are mentions rather than proof
         type: local
       - stepNumber: 18
         label: next
@@ -3209,4 +3212,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T02:52:52.396Z'
+updatedAt: '2026-12-15T03:03:11.490Z'
