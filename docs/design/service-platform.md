@@ -70,7 +70,7 @@ settings:
 | Field | Meaning |
 | --- | --- |
 | `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
-| `type` | A neutral type: a primitive or a named scalar. A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references |
+| `type` | A neutral type: a primitive or a named scalar. A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it |
 | `default` | The value when none is given, in the type's literal form (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
 | `check` | Prose: what makes a value valid, checked at start-up |
 | `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
@@ -319,7 +319,8 @@ errors:
   `failureProducer`, the producer id a declared external's alias names
   (read from the configuration), and `carriedFactChanges` and
   `changesSince` compare such a foreign failure type by producer and
-  local name: an alias rename of the same producer is no change, and
+  local name when both sides carry a `failureProducer` (otherwise as
+  written): an alias rename of the same producer is no change, and
   another producer's type of the same name is a change with a row. A known
   limit: a reference through a project member's alias carries no
   `failureProducer` (a member declaration carries no id, and the

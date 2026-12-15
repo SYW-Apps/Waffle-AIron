@@ -529,10 +529,11 @@ methods:
           file paths (sourcePath, each method's sourcePath, simPath, each binding-module path) and
           each moved type's (sourcePath, each method's sourcePath) relative to the bound root. Each
           reference that crossed the old boundary is re-expressed with the target the scan bound it
-          to before the move, so the re-save below keeps every target — a type position through the
-          one type-reference rewriter a type move uses, token by token: a bare parameter type, a
-          generic argument (`list<alias::x>`), an optional (`alias::x?`), a union and a returns
-          alike, so no position keeps the alias the internalize retires
+          to before the move, so the re-save below keeps every target — a type position (every one
+          the reference-position table lists, a component's setting types, settings[].type,
+          included) through the one type-reference rewriter a type move uses, token by token: a bare
+          parameter type, a generic argument (`list<alias::x>`), an optional (`alias::x?`), a union
+          and a returns alike, so no position keeps the alias the internalize retires
         type: local
       - stepNumber: 12
         description: Is there a project boundary to dissolve, or only storage to move?
@@ -2241,10 +2242,11 @@ methods:
           unchanged, and record each: a component or contract position as before, and every
           qualified token of every type expression at every type position the reference-position
           table lists (an interface method's params, returns, signature and type signatureFrom; a
-          type's fields, params, returns and each type method's params, returns and signature; an
-          asserted invariant's type) — `alias::name` into the new project, `<parent id>::name` back
-          out, and the new project's own self-prefixed token (its id now equal to the prefix) bare.
-          Then re-save every respelled spec so the writer spells each again from where it lives
+          type's fields, params, returns and each type method's params, returns and signature; a
+          component's setting types, settings[].type; an asserted invariant's type) — `alias::name`
+          into the new project, `<parent id>::name` back out, and the new project's own
+          self-prefixed token (its id now equal to the prefix) bare. Then re-save every respelled
+          spec so the writer spells each again from where it lives
         type: call
         targetComponent: spec_loader
         targetMethod: normalizeReferences
@@ -2479,12 +2481,14 @@ methods:
         description: >-
           Re-save every spec that referenced across the old boundary, targets unchanged: the
           parent's `alias::name` references and the member's `<parent id>::name` references become
-          local ids — an `alias::<type>` token of a type expression or an asserted invariant written
-          `<subsystem>.<type>` (the bare id for a project-level type); a consumers list that still
-          restricts a surface widened by the subsystems across the old boundary that use it —
-          depending on the component, or implementing the abstraction an export with role implement
-          publishes — each recorded in consumersRestored; the exports and the parent external that
-          existed only for the boundary are dropped; then drop the spec cache
+          local ids — an `alias::<type>` token of a type expression at any type position the
+          reference-position table lists (a component's setting types, settings[].type, included) or
+          an asserted invariant written `<subsystem>.<type>` (the bare id for a project-level type);
+          a consumers list that still restricts a surface widened by the subsystems across the old
+          boundary that use it — depending on the component, or implementing the abstraction an
+          export with role implement publishes — each recorded in consumersRestored; the exports and
+          the parent external that existed only for the boundary are dropped; then drop the spec
+          cache
         type: call
         targetComponent: spec_loader
         targetMethod: normalizeReferences
@@ -4763,4 +4767,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:15:55.527Z'
+updatedAt: '2026-12-15T01:44:49.694Z'

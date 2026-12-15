@@ -25,12 +25,12 @@ fields:
       project owns is carried by reference only and never gathered into the closure: an
       `alias::name` exactly as the design writes it, a bare name an explicit `use` list names
       rewritten by the projector as `<alias>::<name>`, and a bare name only a `*` import supplies
-      kept bare as written (which the codec cannot resolve, a stated limit). A foreign reference
-      carrying a failureProducer (an external's) is compared by carriedFactChanges and changesSince
-      by that producer and its local name, never by its alias spelling, so an alias rename of the
-      same producer is no change and a switch to another producer's type of the same name is one;
-      one with no failureProducer (a member's, or a `*`-supplied bare name) is compared as written.
-      Absent when that method declares no result<T, E>
+      kept bare as written (which the codec cannot resolve, a stated limit). A foreign reference is
+      compared by carriedFactChanges and changesSince by producer (failureProducer) and local name
+      when both sides carry a failureProducer, never by its alias spelling, so an alias rename of
+      the same producer is no change and a switch to another producer's type of the same name is
+      one; when either side lacks one (a member's, a `*`-supplied bare name, an older pin) the
+      references are compared as written. Absent when that method declares no result<T, E>
     optional: true
   - name: failures
     type: list<string>
@@ -52,13 +52,15 @@ fields:
     description: >-
       For a failure type a declared EXTERNAL owns: the producer's project id the external's
       declaration names, read by the projector from the project's configuration, so a reader
-      identifies the type by producer and name whatever alias spells it. Absent for an own failure
-      type, for a bare name only a `*` import supplies, and — a known limit — for a reference
-      through a project MEMBER's alias: a member declaration carries no id and the projector reads
-      no family, so such a reference is compared as written (a member alias rename is a family
-      migration, whose re-lock already names it)
+      identifies the type by producer and name whatever alias spells it. Compared by producer and
+      local name only when BOTH snapshots compared carry a failureProducer; when either lacks one,
+      the two references are compared as written. Absent for an own failure type, for a bare name
+      only a `*` import supplies, and — a known limit — for a reference through a project MEMBER's
+      alias: a member declaration carries no id and the projector reads no family, so such a
+      reference is compared as written (a member alias rename is a family migration, whose re-lock
+      already names it)
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T23:49:10.990Z'
-updatedAt: '2026-12-15T01:36:55.875Z'
+updatedAt: '2026-12-15T01:45:18.766Z'
