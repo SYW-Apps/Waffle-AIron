@@ -60,6 +60,7 @@ import { depthGate } from './depth-gate.js';
 import { lintAllowConditionProblems, lintAllowLapsedMeasures } from './types.js';
 import { emptyCodeModel } from '../source-analysis.js';
 import { methodCasingOf as projectMethodCasingOf } from './method-casing.js';
+import { verbSecurityOf as pipelineVerbSecurityOf } from './request-pipeline.js';
 
 export * from './types.js';
 
@@ -1045,6 +1046,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
   let specIdsMemo: SpecId[] | undefined;
   const specIds = (): SpecId[] => (specIdsMemo ??= buildSpecIds(ctx));
   const methodCasingOf = (specId: string): string => projectMethodCasingOf(ctx, specId);
+  const verbSecurityOf = (component: string, method: string, fromSubsystem?: string) => pipelineVerbSecurityOf(ctx, component, method, fromSubsystem);
   let implementationMethodsMemo: ResolvedMethod[] | undefined;
   const implementationMethods = (): ResolvedMethod[] => (implementationMethodsMemo ??= buildImplementationMethods(ctx));
 
@@ -1098,6 +1100,7 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     documentationConfigFor,
     namingConfigFor,
     methodCasingOf,
+    verbSecurityOf,
     isBuiltinType,
     ext: { profiles: extensions.profiles, languages: extensions.languages, patterns: extensions.patterns, practices: extensions.practices ?? [], guarantees: extensions.guarantees, externalSystemPackages: extensions.externalSystemPackages ?? {}, assertions: extensions.assertions, packSelections: opts.packSelections ?? [], selectionFailures: extensions.selectionFailures ?? [], packRequirements: opts.packRequirements ?? [] },
     variants: opts.variants ?? [],

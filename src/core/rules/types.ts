@@ -19,6 +19,7 @@ import {
   CallSiteFact,
   PinnedExternal,
   ReferenceResolution,
+  PortalAuth,
 } from '../../models/index.js';
 import type { ProfileDef, LanguagePackDef, LoadedPattern, LoadedAssertion } from '../extensions.js';
 import type { VariantDef } from '../variants.js';
@@ -801,6 +802,16 @@ export interface RuleContext {
    * part.
    */
   methodCasingOf(specId: string): string;
+  /**
+   * rule_context.verbSecurityOf — the schemes that secure a verb or
+   * capability, read as the OpenAPI export reads it: a Portal this tree holds
+   * by its pipeline (the auth of each authenticating guard that runs for it,
+   * in pipeline order, else the Portal's own auth, none when it declares
+   * none); another project's Portal by the producer's surface contract entry
+   * the reference resolves to (its verbSecurity for the verb, else the
+   * entry's auth); null for a target that resolves to no Portal.
+   */
+  verbSecurityOf(component: string, method: string, fromSubsystem?: string): PortalAuth[] | null;
   /** The naming rule config in force for a subsystem: the project's, overlaid with its profile pack's when the pack sets one, stereotype patterns merged key by key. */
   namingConfigFor(subsystemId?: string): NamingRuleConfig | undefined;
   /** Whether a type identifier is in the language-agnostic builtin vocabulary, compared ignoring case. */

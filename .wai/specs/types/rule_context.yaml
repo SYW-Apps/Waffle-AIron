@@ -694,6 +694,32 @@ methods:
       set, else the casing most of the voters' multi-word names use). Read once per project per run
       and kept. The target language plays no part
     sourcePath: src/core/rules/method-casing.ts
+  - name: verbSecurityOf
+    signature: 'verbSecurityOf(component: string, method: string, fromSubsystem?: string): list<PortalAuth>?'
+    params:
+      - name: component
+        type: string
+        description: >-
+          The target component as written: a component id this tree holds, or an alias::name
+          reference into another project
+      - name: method
+        type: string
+        description: The verb (or, on a generic dispatch Portal, the capability) whose security is asked
+      - name: fromSubsystem
+        type: string
+        description: The subsystem the reference is written in, which an alias::name reference resolves from
+        optional: true
+    returns: list<PortalAuth>?
+    description: >-
+      The schemes that secure a verb or capability, read as the OpenAPI export reads it: a Portal
+      this tree holds by its pipeline (the auth of each authenticating guard that runs for it, in
+      pipeline order, else the Portal's own auth, none when it declares none; a guard runs for a
+      name when it states no verbs or lists it); another project's Portal by the producer's surface
+      contract entry the reference resolves to (its verbSecurity for the verb, else the entry's
+      auth); none for a target that resolves to no Portal. Shared by guard-bindings, verb-scopes,
+      failure-mapping, portal-call-auth, auth-source-wiring, call-conformance and the reachability
+      walk so they agree
+    sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-15T03:48:32.476Z'
+updatedAt: '2026-12-15T10:20:13.055Z'

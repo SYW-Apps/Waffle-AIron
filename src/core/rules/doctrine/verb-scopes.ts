@@ -1,6 +1,5 @@
 import type { ComponentSpec } from '../../../models/index.js';
 import { RuleContext, SddRule } from '../types.js';
-import { localVerbSecurity, schemeNames } from '../request-pipeline.js';
 
 // ---------------------------------------------------------------------------
 // verb-scopes — a verb's (or dispatch capability's) scopes must each be offered
@@ -41,7 +40,7 @@ function scopedUnits(ctx: RuleContext): ScopedUnit[] {
 /** Steps 5-9: the scopes no scheme running for the unit offers. */
 function judgeUnit(ctx: RuleContext, u: ScopedUnit): void {
   const isPortal = u.comp?.componentType === 'Portal';
-  const schemes = isPortal ? localVerbSecurity(u.comp!, u.name).filter((s) => s.scheme !== 'none') : [];
+  const schemes = isPortal ? (ctx.verbSecurityOf(u.compId, u.name) ?? []).filter((s) => s.scheme !== 'none') : [];
   const offered = new Set(schemes.flatMap((s) => (s.scopes ?? []).map((o) => o.name)));
   const draft = ctx.isComponentDraft(u.compId);
   for (const s of u.scopes) {
@@ -50,7 +49,7 @@ function judgeUnit(ctx: RuleContext, u: ScopedUnit): void {
       ? `"${u.compId}" is no Portal, so no scheme runs for it at all`
       : schemes.length === 0
         ? `no scheme runs for it (Portal "${u.compId}" declares no auth and no authenticating guard runs for it)`
-        : `the schemes that run for it (${schemeNames(schemes)}) offer ${offered.size > 0 ? [...offered].join(', ') : 'no scopes'}`;
+        : `the schemes that run for it (${schemes.map((s) => s.scheme).join(', ')}) offer ${offered.size > 0 ? [...offered].join(', ') : 'no scopes'}`;
     ctx.addIssue('error', 'SCOPE_UNDECLARED', `The ${u.kind} "${u.name}" of "${u.compId}" requires the scope "${s}", but ${running}. Offer the scope on a scheme that runs for it (the Portal's auth, or an authenticating guard's), or drop it.`, u.specId, draft, undefined, { at: u.at });
   }
 }
