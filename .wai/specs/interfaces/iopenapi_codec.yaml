@@ -20,15 +20,20 @@ methods:
       other than required, optional or none, or a limit that is not a duration literal, is ignored
       rather than failing the import, a limit beside policy none is dropped (a design takes none
       there), and an operation without the mark declares no deadline. A component carrying
-      `x-wairon-signature` decodes back into a signature type with its params and returns, a named
-      component of type string carrying `enum` into an enum type, a named component whose schema is
-      one primitive's (no properties) into a named scalar holding it, so a wairon-rendered document
-      round-trips; a wire form reads back too: a named scalar component carrying `x-wairon-holds`
-      holds that primitive — never the primitive its schema's type and format would state — and its
-      wire `as` is read only from `x-wairon-wire-as`, exactly as stated, a component without that
-      mark having no `as` whatever its schema's type (so a bool with spellings and no `as` reads
-      back with no `as`, and a date with a grammar and an explicit `as: string` keeps it), with
-      `pattern` its regex, `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
+      `x-wairon-signature` decodes back into a signature type with its params and returns; a named
+      component carrying `x-wairon-holds` or `x-wairon-wire-spellings` into a named scalar, judged
+      before the enum rule whatever else its schema lists (a bool with wire spellings is written as
+      a string whose `enum` is its spellings, and comes back a named scalar holding bool with those
+      spellings, never an enum of them); a named component of type string carrying `enum` and
+      neither mark into an enum type; a named component whose schema is one primitive's (no
+      properties) into a named scalar holding it, so a wairon-rendered document round-trips; a wire
+      form reads back too: a named scalar component carrying `x-wairon-holds` holds that primitive —
+      never the primitive its schema's type and format would state; one carrying
+      `x-wairon-wire-spellings` without it holds bool — and its wire `as` is read only from
+      `x-wairon-wire-as`, exactly as stated, a component without that mark having no `as` whatever
+      its schema's type (so a bool with spellings and no `as` reads back with no `as`, and a date
+      with a grammar and an explicit `as: string` keeps it), with `pattern` its regex,
+      `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
       `x-wairon-wire-spellings` its bool spellings and `example` its example; an enum component
       carrying `x-wairon-enum-wire` reads its value names from that map, each value whose spelling
       differs from its name keeping the spelling as its wire. An inline anonymous enum on a
@@ -283,4 +288,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-12-15T01:39:06.086Z'
+updatedAt: '2026-12-15T02:23:36.369Z'

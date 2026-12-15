@@ -361,18 +361,18 @@ methods:
       its replacement: such a parameter is not reported here again, so each is reported once. A
       `request: SubmitScanRequest` or a `context: ShipmentContext` is a domain type and is never
       reported. DEADLINE_RESTATED (warning) flags a parameter named deadline or timeout (by nameKey)
-      on a method that declares a `deadline`, whatever its policy: the method already says how a
-      deadline reaches it, so the parameter restates it (or, under none, contradicts it). On a
-      method that declares none such a parameter may be real data (a delivery deadline) and is not
-      reported. This rule judges contract methods only: RUNTIME_MECHANIC_IN_CONTRACT on a contract
-      method's own params, and a signature type's params (kind signature) are judged by
-      signature-mechanics, so a method taking its signature with signatureFrom is judged at its
-      source — another contract method here, or a signature type there — and each parameter is
-      reported once, where it is stated. DEADLINE_RESTATED also judges a method with a signatureFrom
-      that declares its own deadline, against the params it takes from its source: the deadline is
-      the method's and never inherited, so its source, declaring none, is not reported, and the
-      finding sits on the method that declares the deadline, naming the source the parameter comes
-      from. Pure.
+      on a method whose deadline policy is required or optional: the method already says how a
+      deadline reaches it, so the parameter restates it. Under policy none the method takes no
+      deadline, so such a parameter is real data (a delivery deadline) and is not reported, exactly
+      as on a method that declares no deadline. This rule judges contract methods only:
+      RUNTIME_MECHANIC_IN_CONTRACT on a contract method's own params, and a signature type's params
+      (kind signature) are judged by signature-mechanics, so a method taking its signature with
+      signatureFrom is judged at its source — another contract method here, or a signature type
+      there — and each parameter is reported once, where it is stated. DEADLINE_RESTATED also judges
+      a method with a signatureFrom that declares its own deadline under policy required or
+      optional, against the params it takes from its source: the deadline is the method's and never
+      inherited, so its source, declaring none, is not reported, and the finding sits on the method
+      that declares the deadline, naming the source the parameter comes from. Pure.
     signature: 'runtimeMechanics(ctx: RuleContext): void'
     returns: void
     params:
@@ -389,8 +389,9 @@ methods:
       - code: DEADLINE_RESTATED
         severity: warning
         summary: >-
-          A deadline or timeout parameter on a method that declares a deadline restates it: the
-          method's deadline already says how one reaches it
+          A deadline or timeout parameter on a method whose deadline policy is required or optional
+          restates it: the method's deadline already says how one reaches it (under policy none the
+          parameter is data and is not reported)
   - name: signatureMechanics
     description: >-
       Rule signature-mechanics, registered right after runtime-mechanics and reporting its
@@ -420,4 +421,4 @@ methods:
           methods that take it, or depend on the collaborator
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-14T23:22:10.559Z'
+updatedAt: '2026-12-15T02:24:02.559Z'

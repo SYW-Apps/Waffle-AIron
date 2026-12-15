@@ -2488,18 +2488,23 @@ methods:
         label: classify
         description: >-
           Classify the type: a primitive scalar (setting.type is one); an own named type (one
-          ctx.resolveTypeRef resolves among this project's own types, from the component's subsystem
-          first — never a contained member's type, which ctx.types also holds); or a foreign one (an
-          `alias::name`, or a bare name ctx.resolveTypeRef does not resolve but an import supplies,
-          a contained member's included); a type expression that is no single name (a collection, a
-          map, a union, any) is classified as not a scalar
+          ctx.resolveTypeRef resolves to a single type among this project's own types, from the
+          component's subsystem first — never a contained member's type, which ctx.types also
+          holds); an ambiguous one (a bare name ctx.resolveTypeRef answers ambiguous: several own
+          types match and nothing in the component's subsystem settles which is meant, which
+          isTypeResolved counts as resolved); or a foreign one (an `alias::name`, or a bare name
+          ctx.resolveTypeRef does not resolve but an import supplies, a contained member's
+          included); a type expression that is no single name (a collection, a map, a union, any) is
+          classified as not a scalar
         type: local
       - stepNumber: 8
         description: >-
-          Is it another project's type? Its shape is the producer's, which this run does not hold:
-          neither its kind nor its default is judged here
+          Is it another project's type, or an ambiguous one? A foreign type's shape is the
+          producer's, which this run does not hold; an ambiguous name has no one type to judge, and
+          type-ref-scope already reports it (AMBIGUOUS_TYPE_REF, naming every candidate). Neither
+          its kind nor its default is judged here
         type: branch
-        condition: the type is foreign
+        condition: the type is foreign or ambiguous
         onTrueStep: 3
         onFalseStep: 9
       - stepNumber: 9
@@ -2548,4 +2553,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T02:15:46.257Z'
+updatedAt: '2026-12-15T02:24:37.243Z'

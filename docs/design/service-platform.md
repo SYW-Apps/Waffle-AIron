@@ -107,7 +107,9 @@ Checks on the declaration:
   project, to something other than a primitive, a named scalar or an enum
   (an entity, a record, a kinded value-object, a signature, a collection
   or union). The writer refuses it too; this holds the rule at the gate
-  for a hand-stored spec. Another project's type is not judged here.
+  for a hand-stored spec. Another project's type is not judged here, and
+  neither is an ambiguous bare name (several own types match): there is
+  no one type to judge, and `AMBIGUOUS_TYPE_REF` already reports it.
 * The type and default checks (`UNDEFINED_TYPE_REFERENCE`,
   `SETTING_TYPE_NOT_SCALAR`, `SETTING_DEFAULT_INVALID`) are a rule of
   their own, `setting-types`, run right after `setting-declarations`,
@@ -446,7 +448,10 @@ from its name.
   stated `as` is written as `x-wairon-wire-as` (never when none is
   stated), and the import reads `as` only from that mark: a bool with
   spellings and no `as` comes back with no `as`, a date with a grammar
-  and `as: string` keeps it.
+  and `as: string` keeps it. A component carrying `x-wairon-holds` or
+  `x-wairon-wire-spellings` is read as a named scalar before the
+  string-with-`enum` rule, so a bool whose spellings are written as the
+  string `enum` comes back a named scalar holding bool, not an enum.
 * Briefs and the type mapping show the wire rules beside the type, so every
   language's code writes the same wire.
 * Partner-side formats (an outside API's dates) are Phase 2: one named
@@ -512,9 +517,10 @@ gets the same verdict wherever it is built.
 * By name, only names that mean nothing else: `ct`, `cancellationToken`,
   `serviceProvider`, `cancel`. A `request: SubmitScanRequest` or a
   `context: ShipmentContext` is a domain type and never reported.
-* A `deadline` or `timeout` parameter on a method that declares a
-  `deadline` restates it: `DEADLINE_RESTATED` (warning). Elsewhere such a
-  parameter may be real data (a delivery deadline) and is not reported.
+* A `deadline` or `timeout` parameter on a method whose deadline policy
+  is `required` or `optional` restates it: `DEADLINE_RESTATED` (warning).
+  Elsewhere, policy `none` included, such a parameter may be real data (a
+  delivery deadline) and is not reported.
 * A parameter is judged where it is stated: contract methods by the
   `runtime-mechanics` rule, signature types (kind `signature`) by a rule of
   their own, `signature-mechanics`, registered next to it and reporting the

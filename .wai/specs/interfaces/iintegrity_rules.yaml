@@ -1214,8 +1214,12 @@ methods:
       build; another project's type, `alias::name` or imported, is not judged here, its shape being
       the producer's); and a default that does not read as a value of its type
       (SETTING_DEFAULT_INVALID): for a primitive or a named scalar, a literal of the primitive it
-      holds (setting_declaration.defaultFault); for an enum, one of the enum's value names. A
-      default is never judged when the type is undefined, no scalar, or another project's. Judged at
+      holds (setting_declaration.defaultFault); for an enum, one of the enum's value names. An
+      ambiguous bare name — several own types match and nothing in the component's subsystem settles
+      which is meant, which counts as resolved here, so it is no UNDEFINED_TYPE_REFERENCE — is
+      classified ambiguous and judged no further: neither its kind nor its default, since there is
+      no one type to judge, and type-ref-scope reports it once (AMBIGUOUS_TYPE_REF). A default is
+      never judged when the type is undefined, ambiguous, no scalar, or another project's. Judged at
       validate time on the component's own fields, so it holds at every design depth.
     signature: 'settingTypes(ctx: RuleContext): void'
     returns: void
@@ -1240,4 +1244,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T01:53:25.575Z'
+updatedAt: '2026-12-15T02:24:26.917Z'

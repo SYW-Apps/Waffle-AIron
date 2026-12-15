@@ -1234,14 +1234,14 @@ methods:
         label: methodLoop
         description: >-
           For each method that states its own params, and each method with a signatureFrom that
-          declares its own deadline (the deadline is the method's and never inherited, so the params
-          it takes from its source are judged against it here; its source judges them for
-          RUNTIME_MECHANIC_IN_CONTRACT)
+          declares its own deadline under policy required or optional (the deadline is the method's
+          and never inherited, so the params it takes from its source are judged against it here;
+          its source judges them for RUNTIME_MECHANIC_IN_CONTRACT)
         type: loop
         loopKind: forEach
         over: >-
           the contract's methods with structured params and no signatureFrom, and those with a
-          signatureFrom and a deadline of their own
+          signatureFrom and a deadline of their own whose policy is required or optional
         endStep: 9
       - stepNumber: 4
         label: paramLoop
@@ -1272,18 +1272,23 @@ methods:
           state
         type: local
       - stepNumber: 7
-        description: Is the parameter named deadline or timeout on a method that declares a deadline?
+        description: >-
+          Is the parameter named deadline or timeout on a method whose deadline policy is required
+          or optional? Under policy none the method takes no deadline, so such a parameter is real
+          data (a delivery deadline) and is not reported, as on a method declaring no deadline
         type: branch
-        condition: RESTATING_NAMES holds nameKey(param.name) and method.deadline is set
+        condition: >-
+          RESTATING_NAMES holds nameKey(param.name) and method.deadline.policy is required or
+          optional
         onFalseStep: 9
       - stepNumber: 8
         description: >-
           ctx.addIssue('warning', 'DEADLINE_RESTATED') located on the contract at the method and
-          parameter, naming the method's policy and asking for the parameter's removal (under none:
-          the policy says the method takes no deadline, so the parameter contradicts it) — for a
-          sourced method naming the source the parameter comes from, whose own contract states it,
-          and asking either for the parameter's removal there or for the deadline to be dropped
-          here; carrying the component's draft state
+          parameter, naming the method's policy and asking for the parameter's removal, since the
+          method's deadline already says how one reaches it — for a sourced method naming the source
+          the parameter comes from, whose own contract states it, and asking either for the
+          parameter's removal there or for the deadline to be dropped here; carrying the component's
+          draft state
         type: local
       - stepNumber: 9
         description: Continue with the next parameter
@@ -1340,4 +1345,4 @@ methods:
     exportedVia: signatureMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-14T23:22:19.667Z'
+updatedAt: '2026-12-15T02:23:55.727Z'

@@ -14,7 +14,9 @@ description: >-
   such as HttpContext is no deadline carrier. An implementer's policy must match its abstraction's
   (IMPLEMENTS_MISMATCH). A method taking its signature with signatureFrom does not inherit it. The
   policy joins the method's shape digest on a published surface; the limit is carried, not digested.
-  A deadline or timeout parameter on a method that declares one restates it (DEADLINE_RESTATED).
+  A deadline or timeout parameter on a method whose policy is required or optional restates it
+  (DEADLINE_RESTATED); under policy none the method takes no deadline, and such a parameter is real
+  data, not reported.
 fields:
   - name: policy
     type: DeadlinePolicy
@@ -32,4 +34,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:08.507Z'
-updatedAt: '2026-12-15T01:20:32.314Z'
+updatedAt: '2026-12-15T02:24:05.675Z'
