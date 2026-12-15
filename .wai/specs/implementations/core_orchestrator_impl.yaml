@@ -2742,7 +2742,10 @@ methods:
         toStep: 15
       - stepNumber: 14
         label: component
-        description: Re-save the loaded component, whose writer stores each setting's type canonical
+        description: >-
+          Re-save the loaded component: it was loaded through the spec index, whose canonicalisation
+          already respelled each setting's type in memory, so the saved text carries the canonical
+          spelling
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
@@ -4790,4 +4793,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:03:48.942Z'
+updatedAt: '2026-12-15T02:11:54.310Z'
