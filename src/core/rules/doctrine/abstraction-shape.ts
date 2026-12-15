@@ -45,6 +45,8 @@ export const abstractionShapeRule: SddRule = {
         if (comp.auth !== undefined) binds.push('auth');
         if (comp.dispatch !== undefined) binds.push('dispatch');
         if (comp.invokedBy !== undefined) binds.push('invokedBy');
+        if ((comp.guards ?? []).length > 0) binds.push('guards');
+        if ((comp.errors ?? []).length > 0) binds.push('errors');
         for (const intf of interfaces) {
           for (const m of intf.methods) {
             if (m.endpoint !== undefined) binds.push(`the endpoint of method "${m.name}"`);
@@ -55,7 +57,7 @@ export const abstractionShapeRule: SddRule = {
           ctx.addIssue(
             'error',
             'ABSTRACT_PORTAL_BINDS',
-            `Abstract Portal "${comp.id}" binds what only an implementer Portal binds: ${binds.join(', ')}. An abstract Portal states only the verbs, and each implementer Portal binds its own transport, endpoints, auth, basePath, dispatch and entry.`,
+            `Abstract Portal "${comp.id}" binds what only an implementer Portal binds: ${binds.join(', ')}. An abstract Portal states only the verbs, and each implementer Portal binds its own transport, endpoints, auth, basePath, dispatch, entry, guards and failure mapping.`,
             comp.id,
             draft,
           );

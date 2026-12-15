@@ -34,11 +34,13 @@ import {
   // The members this layer declares (stage 3: a member is not a subsystem), each
   // collapsing to one delegating owner.
   graph,
+  ownFailureValues,
 } from './specs.js';
 // The practice selection with the entries the project's family passes down.
 import { practiceSelection } from './practice-selection.js';
-import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type TypeSpec } from '../models/specs.js';
+import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type PortalAuth, type PortalGuard, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
+import { writtenTypeRefs } from '../models/type-grammar.js';
 import { languageOfSourcePath } from '../models/code-model.js';
 import { methodCodeNames, siblingIndex } from '../models/method-names.js';
 import { implementsChain } from './rules/read-model.js';
@@ -561,6 +563,7 @@ function resolveLayer(delegate: boolean, implementers = false): AgentRecord[] {
         ...compInterfaces.map((i) => rel(getInterfacePath(i.id, comp.id))),
         ...compImpls.map((impl) => rel(getImplementationPath(impl.id, impl.contract))),
         ...contractTypes(compInterfaces, types, new Map([[comp.id, comp.subsystem]])).map((t) => rel(getTypePath(t.id, t.subsystem, t.group))),
+        ...settingTypesOf(comp, types).map((t) => rel(getTypePath(t.id, t.subsystem, t.group))),
         ...depInterfaces.map((i) => rel(getInterfacePath(i.id, i.component))),
         ...depFiles,
       ])];
@@ -731,6 +734,14 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   const namespace = namespaceBrief(record);
   if (namespace) instructions = `${instructions.trimEnd()}\n\n${namespace}\n`;
 
+  // Step 20 (settingsBrief): the settings the record's components receive, ahead of the project guidance.
+  const settings = settingsBrief(record);
+  if (settings) instructions = `${instructions.trimEnd()}\n\n${settings}\n`;
+
+  // Step 21 (pipelineBrief): a Portal's request pipeline, ahead of the project guidance.
+  const pipeline = pipelineBrief(record);
+  if (pipeline) instructions = `${instructions.trimEnd()}\n\n${pipeline}\n`;
+
   // Fold the optional user-owned project guidance (.wai/agents/<agentId>.md,
   // read LIVE — an edit applies on the next call) under an attributed section,
   // so the user's delta stays legible AS a delta over the inferred brief.
@@ -743,15 +754,25 @@ export function composeAgentBrief(agentId: string, sessionPractices?: readonly s
   // the language this agent's implementations are written in, so an
   // implementer maps list<T>, T?, async T and an enum by rule, not by guess.
   const language = implementationLanguage(record);
-  const typeMapping = (language ? typeMappingFor(language) : null) ?? undefined;
-  if (typeMapping) {
-    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${typeMapping.map((line) => `- ${line}`).join('\n')}\n\n${methodNamesSection(record, language!)}`;
-  } else if (language) {
+  const dialectMapping = (language ? typeMappingFor(language) : null) ?? undefined;
+  // Step 22 (wireAndDeadlineBrief): the wire rules of the types the contracts
+  // reach follow the dialect's mapping lines, or stand alone, for every language.
+  const wire = wireLines(record);
+  const typeMapping = dialectMapping || wire.length > 0 ? [...(dialectMapping ?? []), ...wire] : undefined;
+  const wireBlock = wire.length > 0
+    ? `On this project's wire, these types are written and read in exactly this form, the same in every language, while the contract keeps the neutral type:\n\n${wire.map((line) => `- ${line}`).join('\n')}\n\n`
+    : '';
+  if (dialectMapping) {
+    instructions = `${instructions.trimEnd()}\n\n## Types in ${language}\n\nContracts speak wairon's neutral type grammar; write each type in ${language} as:\n\n${dialectMapping.map((line) => `- ${line}`).join('\n')}\n\n${wireBlock}${methodNamesSection(record, language!)}`;
+  } else {
+    if (wireBlock) instructions = `${instructions.trimEnd()}\n\n## Wire formats\n\n${wireBlock}`;
     // Every language gets the method spellings: where no type table is
     // shipped (C#, Go), in a section of their own. No language known at all
     // leaves it out — a camelCase rendering would say nothing about the code.
-    instructions = `${instructions.trimEnd()}\n\n## Method names in ${language}\n\n${methodNamesSection(record, language)}`;
+    if (language) instructions = `${instructions.trimEnd()}\n\n## Method names in ${language}\n\n${methodNamesSection(record, language)}`;
   }
+  const deadlines = deadlinesSection(record, language);
+  if (deadlines) instructions = `${instructions.trimEnd()}\n\n${deadlines}\n`;
 
   // The externals a consumer codes against: each other project this record's
   // components reach, the names they use, the producer's transport and abi
@@ -1016,6 +1037,97 @@ function methodNamesSection(record: AgentRecord, language: string): string {
   }
   const rule = `Contract method names are neutral: ${language} code writes each in its own convention (a symbol the implementation pins is rendered the same way), and the conformance checks look the method up under that spelling — the spelling the contract stores is accepted too; a wire name stays on the endpoint.`;
   return lines.size > 0 ? `${rule} Here:\n\n${[...lines].join('\n')}\n` : `${rule}\n`;
+}
+
+/**
+ * Step 22 (wireAndDeadlineBrief), the wire half: one line per named type the
+ * record's contracts reach (params and returns, through their types' fields
+ * and a signature type's params and returns) that states a wire form — a
+ * named scalar with its `wire`, an enum whose values state wire spellings.
+ */
+function wireLines(record: AgentRecord): string[] {
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  if (scope.size === 0) return [];
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const pending: { ref: string; from: string | undefined }[] = [];
+  for (const intf of loadInterfaceSpecs().filter((i) => scope.has(i.component))) {
+    const subsystem = loadComponentSpecs().find((c) => c.id === intf.component)?.subsystem;
+    for (const method of intf.methods) for (const ref of methodTypeRefs(method)) pending.push({ ref, from: subsystem });
+  }
+  const seen = new Set<TypeSpec>();
+  const reached: TypeSpec[] = [];
+  while (pending.length > 0) {
+    const { ref, from } = pending.shift()!;
+    if (ref.includes('::')) continue;
+    const r = resolveTypeRef(ref, from, types);
+    if (r.outcome !== 'resolved') continue;
+    const type = types.find((t) => t.id === r.type && t.subsystem === from) ?? types.find((t) => t.id === r.type);
+    if (!type || seen.has(type)) continue;
+    seen.add(type);
+    reached.push(type);
+    for (const field of type.fields ?? []) for (const next of fieldTypeRefs(type, field.type)) pending.push({ ref: next, from: type.subsystem });
+    if (type.kind === 'signature') {
+      for (const next of methodTypeRefs({ params: type.params ?? [], returns: type.returns })) pending.push({ ref: next, from: type.subsystem });
+    }
+  }
+  const lines: string[] = [];
+  for (const type of reached.sort((a, b) => a.id.localeCompare(b.id))) {
+    const wire = type.wire;
+    if (type.kind === 'value-object' && type.holds !== undefined && wire) {
+      const parts = [`travels as ${wire.as ?? type.holds}`];
+      if (wire.grammar) parts.push(`grammar \`${wire.grammar}\``);
+      if (wire.regex) parts.push(`matching \`${wire.regex}\``);
+      if (wire.timeZone) parts.push(`in time zone ${wire.timeZone}`);
+      if (wire.spellings) parts.push(`true spelled \`${wire.spellings.true}\` and false \`${wire.spellings.false}\``);
+      if (wire.example) parts.push(`for example \`${wire.example}\``);
+      lines.push(`\`${type.id}\` (a named scalar holding ${type.holds}) on the wire: ${parts.join(', ')}`);
+    } else if (type.kind === 'enum' && (type.values ?? []).some((v) => v.wire !== undefined)) {
+      lines.push(`\`${type.id}\` (an enum) on the wire: ${(type.values ?? []).map((v) => `\`${v.name}\` as \`${v.wire ?? v.name}\``).join(', ')}`);
+    }
+  }
+  return lines;
+}
+
+/** The deadline carrier the record's language takes, by its convention (the carriers param-conformance sets aside). */
+function deadlineCarrierRule(language: string | undefined): string {
+  const lang = language?.toLowerCase();
+  const any = 'Any other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an options object holding a signal — is declared in the implementation\'s `injectedParams`; a request handle such as HttpContext is no deadline carrier and is declared there too. Never add it to the contract (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT).';
+  const names = 'or a parameter left unannotated under one of the names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout';
+  if (lang === 'go') {
+    return `In Go the deadline is carried by a leading \`ctx context.Context\`, the first parameter, which the contract does not list. No Go parameter reader exists, so this convention is not checked: follow it. ${any}`;
+  }
+  const by: Record<string, string> = {
+    typescript: 'a trailing `AbortSignal` (a reference to one, or a path-qualified spelling, counts the same)',
+    javascript: 'a trailing `AbortSignal`',
+    csharp: 'a trailing `CancellationToken`',
+    'c#': 'a trailing `CancellationToken`',
+    rust: 'a trailing Rust cancellation type — tokio_util\'s `CancellationToken`, or the futures crate\'s `AbortHandle` or `AbortRegistration` (`&CancellationToken` or `tokio_util::sync::CancellationToken` counts the same)',
+    python: 'a trailing anyio or trio `CancelScope`',
+  };
+  const position = lang && by[lang]
+    ? `In ${language} it is ${by[lang]}, ${names}`
+    : `It is ONE parameter the contract does not list — leading in Go (\`ctx context.Context\`), trailing elsewhere by the language's convention — typed as a cancellation or context mechanic (a context.Context in Go, a CancellationToken in C#, an AbortSignal in TypeScript, a Rust cancellation type — tokio_util's CancellationToken, the futures crate's AbortHandle or AbortRegistration — or Python's anyio or trio CancelScope; a reference or pointer to one, or a path-qualified spelling, counts the same), ${names}`;
+  return `${position}: ONE such parameter, which the contract does not list, needs no \`injectedParams\`. ${any}${lang === undefined ? ' Go has no parameter reader, so its leading carrier is the convention to follow and is not checked.' : ''}`;
+}
+
+/**
+ * Step 22 (wireAndDeadlineBrief), the deadline half: a '## Deadlines' section
+ * naming each contract method the record implements whose deadline policy is
+ * required or optional, and how the code carries it. Null when none has one.
+ */
+function deadlinesSection(record: AgentRecord, language: string | undefined): string | null {
+  const scope = new Set(scopeComponents(record).map((c) => c.id));
+  const lines: string[] = [];
+  for (const intf of loadInterfaceSpecs().filter((i) => scope.has(i.component))) {
+    for (const method of intf.methods) {
+      const deadline = method.deadline;
+      if (!deadline || (deadline.policy !== 'required' && deadline.policy !== 'optional')) continue;
+      const policy = deadline.policy === 'required' ? 'required: every caller passes one' : 'optional: a caller may pass one';
+      lines.push(`- \`${intf.id}.${method.name}\` — deadline ${policy}${deadline.limit ? `; at most ${deadline.limit}` : ''}`);
+    }
+  }
+  if (lines.length === 0) return null;
+  return ['## Deadlines', '', 'These methods take a deadline; the contract states it as a property of the method, never as a parameter:', '', ...lines, '', deadlineCarrierRule(language)].join('\n');
 }
 
 function implementationLanguage(record: AgentRecord): string | undefined {
@@ -1287,6 +1399,78 @@ function namespaceBrief(record: AgentRecord): string | null {
     ...why,
     '',
     'A code folder or module that matches a group is a hint, never enforced: code layout follows the language\'s conventions, and a group is a namespace with no functional effect, so no id, reference or import is derived from it.',
+  ].join('\n');
+}
+
+/**
+ * The own types a component's settings name (component_spec.settings, each
+ * setting's type: an enum, a named scalar), each resolved from the component's
+ * subsystem first; an ambiguous one names every candidate. Another project's
+ * type is read through its pin instead.
+ */
+function settingTypesOf(comp: ComponentSpec, types: TypeSpec[]): TypeSpec[] {
+  const local = types.filter((t) => !t.id.includes('::'));
+  const found: TypeSpec[] = [];
+  for (const setting of comp.settings ?? []) {
+    for (const ref of writtenTypeRefs(setting.type, 'field')) {
+      if (ref.includes('::')) continue;
+      const r = resolveTypeRef(ref, comp.subsystem, local);
+      const hits = r.outcome === 'resolved' ? local.filter((t) => t.id === r.type)
+        : r.outcome === 'ambiguous' ? local.filter((t) => typeMatchesRef(t, ref)) : [];
+      for (const t of hits) if (!found.includes(t)) found.push(t);
+    }
+  }
+  return found;
+}
+
+/**
+ * Step 20 (settingsBrief): the settings of the record's components, in a
+ * '## Settings' section — one line per setting with its type (an enum with its
+ * value names, a named scalar with the primitive it holds), its default or that
+ * it is required, its check, its description, its secrecy, and the name each
+ * implementation binds it to in code. Null when no component declares settings.
+ */
+function settingsBrief(record: AgentRecord): string | null {
+  const comps = scopeComponents(record).filter((c) => (c.settings ?? []).length > 0);
+  if (comps.length === 0) return null;
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const interfaces = loadInterfaceSpecs();
+  const implementations = loadImplementationSpecs();
+  const hasSecretsPort = loadComponentSpecs().some((c) => !c.id.includes('::') && c.componentType === 'Adapter' && c.variant === 'secrets');
+  const typeWords = (comp: ComponentSpec, written: string): string => {
+    if (written.includes('::')) return `\`${written}\` (another project's type)`;
+    const r = resolveTypeRef(written, comp.subsystem, types);
+    const type = r.outcome === 'resolved'
+      ? types.find((t) => t.id === r.type && t.subsystem === comp.subsystem) ?? types.find((t) => t.id === r.type)
+      : undefined;
+    if (type?.kind === 'enum') return `\`${written}\` (an enum: ${(type.values ?? []).map((v) => `\`${v.name}\``).join(', ')} — accept exactly these)`;
+    if (type?.kind === 'value-object' && type.holds !== undefined) return `\`${written}\` (a named scalar holding ${type.holds})`;
+    return `\`${written}\``;
+  };
+  const blocks: string[] = [];
+  for (const comp of comps) {
+    const contracts = new Set(interfaces.filter((i) => i.component === comp.id).map((i) => i.id));
+    const impls = implementations.filter((impl) => contracts.has(impl.contract));
+    const lines = (comp.settings ?? []).map((s) => {
+      const parts = [`- \`${s.name}\`: ${typeWords(comp, s.type)}`, s.default !== undefined ? `default \`${s.default}\`` : 'required'];
+      if (s.check) parts.push(`check: ${s.check}`);
+      if (s.description) parts.push(s.description);
+      if (s.secret) parts.push(`secret: never logged${hasSecretsPort ? ', read through the project\'s secrets port (the Adapter with the secrets variant)' : ''}`);
+      const bound = impls.map((impl) => {
+        const name = impl.settingBindings?.[s.name];
+        return name !== undefined ? `\`${impl.id}\` binds it to \`${name}\`` : `\`${impl.id}\` leaves it unbound yet`;
+      });
+      return `${parts.join('; ')}${bound.length ? ` — ${bound.join(', ')}` : ''}`;
+    });
+    blocks.push(`Component \`${comp.id}\`:`, '', ...lines, '');
+  }
+  return [
+    '## Settings',
+    '',
+    'The settings the components you implement receive when they are built:',
+    '',
+    ...blocks,
+    'The composition root reads each value and hands it to the component when it is built; the component never reads the process environment itself, and a start without a required setting fails. The check is enforced at start-up. Each method uses the settings it cites (on its steps, its own `settings` list, or a step\'s `auth.from: setting:<name>`). Once the code reads a value under a name, declare that name as the implementation\'s `settingBindings` (sdd_update_spec — code linkage, no re-lock); it is looked for as a literal across every analyzed file (SETTING_BINDING_UNREALIZED otherwise, a notice while the project declares no source roots, rules.conformance.sourceRoots, since only then is the composition root read).',
   ].join('\n');
 }
 
@@ -1641,4 +1825,77 @@ function describeExternal(use: ExternalUse): string {
     return `- **${use.alias}** — uses ${names.join(', ')}; a member project (\`${use.member.id}\`), read live and never pinned: code against what its L0 export table (\`${use.member.system}\`) exports now`;
   }
   return `- **${use.alias}** — uses ${names.join(', ')}; pinned snapshot \`${use.pin}\`${use.pinned ? '' : ` (not pinned yet — run \`wairon externals pin ${use.alias}\` before coding against it)`}`;
+}
+
+/** A scheme as a brief names it: its kind, where it reads the credential, its token audience. */
+function describeScheme(auth: PortalAuth | undefined): string {
+  if (!auth || auth.scheme === 'none') return 'none';
+  const where = auth.in && auth.name ? ` (${auth.in} \`${auth.name}\`)` : '';
+  const audience = auth.tokenAudience ? `, token audience \`${auth.tokenAudience}\`` : '';
+  return `${auth.scheme}${where}${audience}`;
+}
+
+/** Whether a guard runs for a verb or capability: it states no verbs, or lists the name. */
+function briefGuardRunsFor(guard: PortalGuard, name: string): boolean {
+  return guard.verbs === undefined || guard.verbs.length === 0 || guard.verbs.includes(name);
+}
+
+/**
+ * Step 21 (pipelineBrief): for a record implementing a Portal that declares
+ * guards, a failure mapping or a dispatch table whose entries declare scopes,
+ * a '## Request pipeline' section: the guards in order, each verb's and
+ * capability's security and scopes, and the failure mapping with the failure
+ * values no entry maps. Null when no Portal of the record has any of these.
+ */
+function pipelineBrief(record: AgentRecord): string | null {
+  const portals = scopeComponents(record).filter((c) => c.componentType === 'Portal' && c.abstract !== true
+    && ((c.guards ?? []).length > 0 || (c.errors ?? []).length > 0 || (c.dispatch ?? []).some((d) => (d.scopes ?? []).length > 0)));
+  if (portals.length === 0) return null;
+  const interfaces = loadInterfaceSpecs();
+  const types = loadTypeSpecs().filter((t) => !t.id.includes('::'));
+  const methodsOf = (compId: string): InterfaceSpec['methods'] => interfaces.filter((i) => i.component === compId).flatMap((i) => i.methods);
+  const blocks: string[] = [];
+  for (const portal of portals) {
+    const verbs = methodsOf(portal.id);
+    const capabilities = portal.dispatch ?? [];
+    const names = [...verbs.map((v) => v.name), ...capabilities.map((d) => d.capability)];
+    const security = (name: string): string => {
+      const guarded = (portal.guards ?? []).filter((g) => g.auth && briefGuardRunsFor(g, name)).map((g) => describeScheme(g.auth));
+      return guarded.length > 0 ? `${guarded.join(' AND ')} (its guards)` : `${describeScheme(portal.auth)} (the Portal's auth)`;
+    };
+    const scopes = (list: string[] | undefined): string => ((list ?? []).length > 0 ? `; scopes ${list!.map((s) => `\`${s}\``).join(', ')}` : '');
+    const lines: string[] = [`Portal \`${portal.id}\`:`, ''];
+    (portal.guards ?? []).forEach((g, i) => {
+      const runs = g.verbs && g.verbs.length > 0 ? `runs for ${g.verbs.map((v) => `\`${v}\``).join(', ')}` : 'runs for every verb and capability';
+      lines.push(`${i + 1}. guard \`${g.component}.${g.method}\` — ${runs}${g.auth ? `; authenticates with ${describeScheme(g.auth)}` : ''}`);
+    });
+    if ((portal.guards ?? []).length > 0) lines.push('');
+    for (const v of verbs) lines.push(`- verb \`${v.name}\`: secured by ${security(v.name)}${scopes(v.scopes)}`);
+    for (const d of capabilities) lines.push(`- capability \`${d.capability}\` (dispatched to \`${d.component}.${d.method}\`): secured by ${security(d.capability)}${scopes(d.scopes)}`);
+    const mapped = portal.errors ?? [];
+    if (mapped.length > 0) {
+      lines.push('', 'Failure mapping:', '', ...mapped.map((e) => `- \`${e.code}\` → ${e.status}${e.description ? ` — ${e.description}` : ''}`));
+    }
+    const codes = new Set(mapped.map((e) => e.code));
+    const failureOf = (compId: string, method: string): string[] => {
+      const values = ownFailureValues(methodsOf(compId).find((m) => m.name === method)?.returns, types);
+      return Array.isArray(values) ? values : [];
+    };
+    const unmapped = [
+      ...verbs.map((v) => ({ who: `verb \`${v.name}\``, values: failureOf(portal.id, v.name) })),
+      ...capabilities.map((d) => ({ who: `capability \`${d.capability}\``, values: failureOf(d.component, d.method) })),
+      ...(portal.guards ?? []).filter((g) => names.some((n) => briefGuardRunsFor(g, n))).map((g) => ({ who: `guard \`${g.component}.${g.method}\``, values: failureOf(g.component, g.method) })),
+    ].map((c) => ({ ...c, values: c.values.filter((v) => !codes.has(v)) })).filter((c) => c.values.length > 0);
+    if (unmapped.length > 0) {
+      lines.push('', `Unmapped failure values (each answers the ${portal.transport ?? 'transport'}'s default failure):`, '',
+        ...unmapped.map((c) => `- ${c.who}: ${c.values.map((v) => `\`${v}\``).join(', ')}`));
+    }
+    blocks.push(...lines, '');
+  }
+  return [
+    '## Request pipeline',
+    '',
+    ...blocks,
+    'The guards run before dispatch, in the listed order, and are registered in the Portal\'s router: the router file imports each guard\'s source file (by any name: the method, its class, a default), or the guard is written in the router file itself (naming the guard method there counts as registering it). The check is an advisory notice (GUARD_UNREALIZED), never a warning — where the router does not import a guard\'s file, and unjudged where the router\'s language\'s imports do not name files (C#, Java, Go), where the router file\'s imports were not recorded (TypeScript or JavaScript read without the compiler, at pattern grade), or where no router is declared or its file is missing or unreadable; declaring a router the analysis reads (`router`, code linkage, no re-lock) lets it judge. A verb\'s narrative never calls its own guards: the pipeline runs them. A capability\'s scopes are checked like a verb\'s, before it is dispatched. A failure value answers with the status its mapping names, and an unmapped one with the transport\'s default failure.',
+  ].join('\n');
 }

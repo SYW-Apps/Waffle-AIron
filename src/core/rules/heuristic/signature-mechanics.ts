@@ -1,4 +1,6 @@
+import { nameKey } from '../../../models/index.js';
 import { SddRule } from '../types.js';
+import { MECHANIC_NAMES, mechanicFix, typeIsMechanic } from './runtime-mechanics.js';
 
 // ---------------------------------------------------------------------------
 // signature-mechanics — registered scaffolding (service platform, wave 1): the rule's
@@ -14,7 +16,25 @@ export const signatureMechanicsRule: SddRule = {
   codes: [
     { code: 'RUNTIME_MECHANIC_IN_CONTRACT', defaultSeverity: 'warning', summary: 'A signature type\'s parameter is named as a runtime mechanic (ct, cancellationToken, serviceProvider, cancel) that a neutral contract never names: state a deadline on the methods that take it, or depend on the collaborator' },
   ],
-  check(_ctx) {
-    // Implemented in wave 2 (heuristic_rules_impl.signatureMechanics).
+  check(ctx) {
+    // Step 2: each signature type in scope.
+    for (const type of ctx.types) {
+      if (type.kind !== 'signature' || !ctx.isSpecInScope(type.id)) continue;
+      const sub = type.subsystem ? ctx.subsystems.find((s) => s.id === type.subsystem) : undefined;
+      const draft = !!sub && (sub.status === 'draft' || sub.status === 'design');
+      // Steps 3-5: each param named as a runtime mechanic, its type not already TYPE_NOT_NEUTRAL's.
+      for (const param of type.params ?? []) {
+        if (!MECHANIC_NAMES.has(nameKey(param.name)) || typeIsMechanic(param.type, 'signature-param')) continue;
+        ctx.addIssue(
+          'warning',
+          'RUNTIME_MECHANIC_IN_CONTRACT',
+          `Signature type "${type.id}" takes parameter "${param.name}", which names a runtime mechanic a neutral contract never names: ${mechanicFix(param.name, true)}. Every method taking its signature from "${type.id}" inherits it.`,
+          type.id,
+          draft,
+          undefined,
+          { at: 'params', covers: [param.name] },
+        );
+      }
+    }
   },
 };

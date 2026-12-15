@@ -1,0 +1,18 @@
+schemaVersion: 1.0.0
+id: islot_rules
+name: ISlotRules
+description: Pickup slot rules.
+component: slot-rules
+methods:
+  - name: slotFor
+    description: Picks the pickup slot for a dispatch day as seen at the given instant — the next morning slot when the day is today and the afternoon cut-off has passed.
+    params:
+      - name: dispatchOn
+        type: dispatch_date
+      - name: at
+        type: datetime
+        description: The instant the dispatch was asked for, read by the caller from the clock port
+    returns: string
+    effect: none
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

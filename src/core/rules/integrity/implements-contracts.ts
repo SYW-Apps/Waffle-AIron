@@ -146,7 +146,24 @@ function difference(
   const written = (m: Pick<MethodSignature, 'params'>): string => (m.params ?? []).map((p) => `${p.type}${p.optional ? '?' : ''}`).join(', ');
   if (!skipParams && shape(expected, expectedType) !== shape(own, ownType)) return `params (${written(own)}) instead of (${written(expected)})`;
   if (expectedType(expected.returns) !== ownType(own.returns)) return `returns ${own.returns} instead of ${expected.returns}`;
+  // The scopes are part of the shape, compared as sets of names, an absent list read as empty on either side.
+  const scopeDiffers = scopesDiffer(expected as { scopes?: string[] }, own as { scopes?: string[] });
+  if (scopeDiffers) return scopeDiffers;
+  // The deadline policy is part of the shape, an absent deadline read as none on either side; the limit is not compared.
+  const policy = (m: { deadline?: { policy?: string } }): string => m.deadline?.policy ?? 'none';
+  const expectedPolicy = policy(expected as { deadline?: { policy?: string } });
+  const ownPolicy = policy(own as { deadline?: { policy?: string } });
+  if (expectedPolicy !== ownPolicy) return `deadline ${expectedPolicy} on the abstraction, ${ownPolicy} here`;
   return undefined;
+}
+
+/** How two methods' scopes differ, as sets of names; undefined when they agree. */
+function scopesDiffer(expected: { scopes?: string[] }, own: { scopes?: string[] }): string | undefined {
+  const names = (m: { scopes?: string[] }): string[] => [...new Set(m.scopes ?? [])].sort();
+  const [want, have] = [names(expected), names(own)];
+  const lacking = [...want.filter((s) => !have.includes(s)), ...have.filter((s) => !want.includes(s))];
+  if (lacking.length === 0) return undefined;
+  return `scopes [${want.join(', ')}] on the abstraction and [${have.join(', ')}] here (one side lacks ${lacking.join(', ')})`;
 }
 
 /** What an `implements` entry asks for: its methods, and how its producer's own type names read as its public names. */

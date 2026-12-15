@@ -69,6 +69,13 @@ export const typeRefScopeRule: SddRule = {
       }
     }
 
+    // Each component's setting types (setting_declaration.type), read from the component's subsystem.
+    for (const comp of ctx.components) {
+      if (!ctx.isSpecInScope(comp.id) || !comp.settings?.length) continue;
+      const isDraftCtx = ctx.isComponentDraft(comp.id);
+      for (const s of comp.settings) for (const ref of writtenTypeRefs(s.type, 'field')) noteTypeRef(comp.id, ref, comp.subsystem, isDraftCtx, `setting ${s.name}`);
+    }
+
     // Steps 5-6: the typeDef of every L1 and L0 export entry.
     const entryName = (e: { as?: string; typeDef?: string }): string => e.as ?? (e.typeDef ?? '').split('::').pop() ?? '';
     for (const sub of ctx.subsystems) {

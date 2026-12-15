@@ -1,4 +1,5 @@
 import { SddRule } from '../types.js';
+import { calledVerbSecurity, isSecured, schemeNames } from '../request-pipeline.js';
 
 /**
  * Cross-call auth conformance (Phase 3 of the portal-auth epic).
@@ -36,9 +37,11 @@ export const portalCallAuthRule: SddRule = {
           // never calls its own portal — both are excluded.
           if (step.type !== 'call') continue;
           if (!step.targetComponent || step.targetComponent === ownComponent) continue;
-          const target = ctx.componentMap.get(step.targetComponent);
-          if (!target || target.componentType !== 'Portal') continue;
-          if (!target.auth || target.auth.scheme === 'none') continue;
+          // The verb's security: its authenticating guards' schemes, else the
+          // Portal's auth; across projects, the producer's verbSecurity.
+          const security = calledVerbSecurity(ctx, step.targetComponent, step.targetMethod ?? '', presenter?.subsystem);
+          if (!security || !isSecured(security.schemes)) continue;
+          const target = { id: security.portal };
 
           // (1) The credential PRESENTER — the component making the authenticated
           // outbound call — must be an Adapter. An authenticated cross-service call
@@ -61,7 +64,7 @@ export const portalCallAuthRule: SddRule = {
             ctx.addIssue(
               'warning',
               'PORTAL_AUTH_UNMET',
-              `Narrative step ${step.stepNumber} of "${method.name}" in "${impl.id}" calls the authenticated portal "${target.id}" (auth scheme: ${target.auth.scheme}) but does not declare where its credential is loaded from. Add the credential source (the step's auth.from — a secret-store component, env var, config key, or vault ref), or drop the portal's auth if it needs none.`,
+              `Narrative step ${step.stepNumber} of "${method.name}" in "${impl.id}" calls "${step.targetMethod}" on the authenticated portal "${target.id}" (secured by: ${schemeNames(security.schemes)}) but does not declare where its credential is loaded from. Add the credential source (the step's auth.from — a secret-store component, env var, config key, or vault ref), or drop the auth that secures the verb if it needs none.`,
               impl.id,
               draft,
             );

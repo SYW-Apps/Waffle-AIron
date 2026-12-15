@@ -1,0 +1,12 @@
+schemaVersion: 1.0.0
+id: log_sink_impl
+name: Log Sink Implementation
+description: Writes JSON lines to standard output.
+contract: ilog_sink
+sourcePath: src/platform/log.ts
+methods:
+  - name: write
+    settings: [level]
+    intent: Writes the entry as one JSON line when its level is at or above the configured level.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

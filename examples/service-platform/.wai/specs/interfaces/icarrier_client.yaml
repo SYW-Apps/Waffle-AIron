@@ -1,0 +1,20 @@
+schemaVersion: 1.0.0
+id: icarrier_client
+name: ICarrierClient
+description: The carrier's pickup booking.
+component: carrier-client
+methods:
+  - name: bookPickup
+    description: Books a pickup with the carrier for a parcel in a slot.
+    params:
+      - name: parcelId
+        type: string
+      - name: slot
+        type: string
+    returns: void
+    effect: io
+    deadline:
+      policy: optional
+      limit: 20s
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

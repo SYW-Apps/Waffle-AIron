@@ -1,4 +1,5 @@
 import { SddRule } from '../types.js';
+import { calledVerbSecurity, isSecured } from '../request-pipeline.js';
 
 /**
  * The other half of cross-call auth: a credential source that is a MODELED
@@ -37,9 +38,8 @@ export const authSourceWiringRule: SddRule = {
           // an opaque one, has nothing to resolve.
           if (step.type !== 'call') continue;
           if (!step.targetComponent || step.targetComponent === ownComponent) continue;
-          const target = ctx.componentMap.get(step.targetComponent);
-          if (!target || target.componentType !== 'Portal') continue;
-          if (!target.auth || target.auth.scheme === 'none') continue;
+          const security = calledVerbSecurity(ctx, step.targetComponent, step.targetMethod ?? '', presenter?.subsystem);
+          if (!security || !isSecured(security.schemes)) continue;
           const from = step.auth?.from;
           if (!from || !from.startsWith(COMPONENT_REF_PREFIX)) continue;
 

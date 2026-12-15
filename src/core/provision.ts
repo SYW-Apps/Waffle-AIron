@@ -5386,6 +5386,10 @@ export function renameType(typeId: string, newId: string, dryRun?: boolean, allo
       cur.position = 'linkedEntity';
       if (typeof raw.linkedEntity === 'string' && namesType(raw.linkedEntity, owner)) at(raw, 'linkedEntity', owner);
       for (const m of Array.isArray(raw.methods) ? raw.methods : []) methodPositions(m, owner, false);
+    } else if (kind === 'component') {
+      // Each setting's type (settings[].type), a type position read from the component's subsystem.
+      const owner = typeof raw.subsystem === 'string' ? raw.subsystem : undefined;
+      for (const s of Array.isArray(raw.settings) ? raw.settings : []) { cur.position = `setting ${s?.name}`; at(s, 'type', owner); }
     } else if (kind === 'subsystem' || kind === 'system') {
       const owner = kind === 'subsystem' ? String(raw.id) : undefined;
       for (const e of Array.isArray(raw.publicInterfaces) ? raw.publicInterfaces : []) {

@@ -4,6 +4,7 @@ import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
 import { readReach, type ExternalReach } from './external-systems.js';
 import { fieldTypeRefs, methodTypeRefs, qualifiedTypeId, resolveTypeRef, signatureTypeRefs } from './type-references.js';
+import { writtenTypeRefs } from './type-grammar.js';
 
 // ---------------------------------------------------------------------------
 // Common Identifier Schema
@@ -3444,7 +3445,8 @@ type ReferenceNote = (position: string, target: SpecRef) => void;
 /**
  * spec_index.referencesTo — every reference a spec OUTSIDE the targets holds
  * to one of them, each with its position: a component's subsystem, owns,
- * dependsOn and dispatch; a contract's component and the head of a signature
+ * dependsOn and dispatch, a Portal's guards (a guard's component, and the
+ * method of a target contract it runs); a contract's component and the head of a signature
  * source; an implementation's contract, a step's target and a declared call; a
  * subsystem's published interfaces, lifecycle entrypoints and trusted links;
  * the L0's export table; and every type position naming a target type by its
@@ -3504,6 +3506,15 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
     for (const ref of comp.owns ?? []) component(note, 'owns', ref);
     for (const ref of comp.dependsOn ?? []) component(note, 'dependsOn', ref);
     for (const binding of comp.dispatch ?? []) component(note, 'dispatch', binding.component);
+    // A Portal's request pipeline: each guard's component, and the method of a
+    // target contract it runs.
+    (comp.guards ?? []).forEach((guard, i) => {
+      component(note, `guards[${i}].component`, guard.component);
+      const contract = index.interfaces.find((intf) => interfaces.has(intf.id) && intf.component === guard.component && intf.methods.some((m) => m.name === guard.method));
+      if (contract) note(`guards[${i}].method`, { kind: 'interface', id: contract.id });
+    });
+    // Each setting's type: a type use, read from the component's subsystem.
+    for (const setting of comp.settings ?? []) types(note, `settings.${setting.name}.type`, writtenTypeRefs(setting.type, 'field'), comp.subsystem);
   }
   for (const intf of index.interfaces) {
     if (inTargets('interface', intf.id)) continue;
@@ -3549,8 +3560,9 @@ export function specIndexReferencesTo(index: SpecTreeIndex, targets: ReadonlyArr
  * named contract methods of `component`, each with its position: a call,
  * register or dispatch narrative step naming component and method, a declared
  * call `<component>.<method>`, a dispatch-table binding, a subsystem lifecycle
- * entrypoint, and a contract method taking its signature from it
- * (signatureFrom). Each target is the component's contract declaring the
+ * entrypoint, a contract method taking its signature from it
+ * (signatureFrom), a Portal's guards entry naming component and method, and,
+ * on the Portal itself, a guard's verbs entry naming the method. Each target is the component's contract declaring the
  * method (the component itself when no contract of the index declares it).
  * What a removal of those methods would leave dangling. Pure.
  */
@@ -3573,6 +3585,15 @@ export function specIndexMethodReferences(index: SpecTreeIndex, component: strin
     for (const binding of comp.dispatch ?? []) {
       if (hits(binding.component, binding.method)) out.push({ kind: 'component', id: comp.id, position: 'dispatch', target: target(binding.method) });
     }
+    // A Portal's guards: the guard method a pipeline runs, and, on the Portal
+    // itself, a verb a guard runs for.
+    (comp.guards ?? []).forEach((guard, i) => {
+      if (hits(guard.component, guard.method)) out.push({ kind: 'component', id: comp.id, position: `guards[${i}]`, target: target(guard.method) });
+      if (comp.id !== component) return;
+      for (const verb of guard.verbs ?? []) {
+        if (named.has(verb)) out.push({ kind: 'component', id: comp.id, position: `guards[${i}].verbs`, target: target(verb) });
+      }
+    });
   }
   for (const intf of index.interfaces) {
     for (const method of intf.methods) {

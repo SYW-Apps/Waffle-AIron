@@ -60,11 +60,15 @@ export const enumValuesRule: SddRule = {
       const declared = facts.enumValues;
       if (!declared || !Object.prototype.hasOwnProperty.call(declared, symbol)) continue;
       const held = new Set(declared[symbol]);
-      const listed = (type.values ?? []).map((value) => value.name);
-      const listedSet = new Set(listed);
+      const values = type.values ?? [];
+      const listed = values.map((value) => value.name);
+      // A value is held by its name, or by its wire spelling when it states one.
+      const listedSet = new Set([...listed, ...values.flatMap((value) => (value.wire !== undefined ? [value.wire] : []))]);
 
       // ---- 3. a value the enum lists that the declaration does not hold ----
-      const unrealized = listed.filter((value) => !held.has(value));
+      const unrealized = values
+        .filter((value) => !held.has(value.name) && !(value.wire !== undefined && held.has(value.wire)))
+        .map((value) => value.name);
       if (unrealized.length > 0) {
         ctx.addIssue(
           'warning',

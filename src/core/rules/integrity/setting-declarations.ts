@@ -1,10 +1,16 @@
+import { nameKey } from '../../../models/index.js';
 import { SddRule } from '../types.js';
+import { checkCasingOrRegex } from '../heuristic/naming-conventions.js';
 
 // ---------------------------------------------------------------------------
-// setting-declarations — registered scaffolding (service platform, wave 1): the rule's
-// identity, description and declared finding codes as its spec method states
-// them. The check is implemented in a later wave.
+// setting-declarations — a component's settings judged by name and secrecy
+// (service platform §1): a name in the project's method casing, unique by name
+// key within its component, and no default beside a secret. The type and the
+// default are setting-types', run right after this rule.
 // ---------------------------------------------------------------------------
+
+/** An identifier: a letter, then letters, digits and the underscores a casing writes. */
+const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 export const settingDeclarationsRule: SddRule = {
   name: 'setting-declarations',
@@ -16,7 +22,53 @@ export const settingDeclarationsRule: SddRule = {
     { code: 'SETTING_SECRET_DEFAULT', defaultSeverity: 'notice', summary: 'A secret setting carries a default' },
     { code: 'SETTING_NAME_INVALID', defaultSeverity: 'warning', summary: 'A setting\'s name is not an identifier in the project\'s method casing' },
   ],
-  check(_ctx) {
-    // Implemented in wave 2 (integrity_rules_impl.settingDeclarations).
+  check(ctx) {
+    // Step 1: every component in scope that declares settings.
+    for (const comp of ctx.components) {
+      if (!comp.settings?.length || !ctx.isSpecInScope(comp.id)) continue;
+      // Step 2: the keys met, the draft context and the casing a name follows.
+      const seen = new Map<string, string>();
+      const draft = ctx.isComponentDraft(comp.id);
+      const casing = ctx.methodCasingOf(comp.id);
+      const chosen = ctx.namingConfigFor(comp.subsystem)?.methods
+        ? 'the casing the project configures for methods'
+        : 'the casing most of the project\'s own contract method names use';
+      // Step 3: each setting, in declared order.
+      for (const setting of comp.settings) {
+        // Steps 4-5: an identifier in the project's method casing.
+        if (!IDENTIFIER.test(setting.name) || checkCasingOrRegex(setting.name, casing) === false) {
+          ctx.addIssue(
+            'warning',
+            'SETTING_NAME_INVALID',
+            `Setting "${setting.name}" of component "${comp.id}" is not an identifier in ${casing} (${chosen}). A setting is named neutrally, as a method is; the platform's own spelling of it (DATABASE_URL, ConnectionStrings__X) belongs in an implementation's settingBindings.`,
+            comp.id,
+            draft,
+          );
+        }
+        // Steps 6-8: one declaration per name key.
+        const key = nameKey(setting.name);
+        const earlier = seen.get(key);
+        if (earlier !== undefined) {
+          ctx.addIssue(
+            'error',
+            'SETTING_NAME_DUPLICATE',
+            `Component "${comp.id}" declares setting "${setting.name}" and "${earlier}", which are one name (compared by name key): only one declaration of it can be handed in. Keep one.`,
+            comp.id,
+            draft,
+          );
+        } else {
+          seen.set(key, setting.name);
+        }
+        // Steps 9-10: a secret with a default.
+        if (setting.secret === true && setting.default !== undefined) {
+          ctx.addIssue(
+            'notice',
+            'SETTING_SECRET_DEFAULT',
+            `Secret setting "${setting.name}" of component "${comp.id}" carries a default: a secret's fallback sits in the tree, readable by everyone who reads the design. Leave it required.`,
+            comp.id,
+          );
+        }
+      }
+    }
   },
 };

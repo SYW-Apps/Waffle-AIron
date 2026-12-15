@@ -1,5 +1,5 @@
 import { SddRule } from '../types.js';
-import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef } from '../../../models/index.js';
+import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef, writtenTypeRefs } from '../../../models/index.js';
 
 /**
  * A type nothing names: no field of any type, no contract signature, no
@@ -83,6 +83,15 @@ export const unusedTypesRule: SddRule = {
         for (const ref of refs) {
           markTypeReferenced(ref, t.subsystem, t.id);
         }
+      }
+    }
+
+    // 4b. Each component's setting types (setting_declaration.type), read from
+    // the component's subsystem: a named scalar or an enum a setting is typed
+    // by is used, as a field's type is.
+    for (const comp of ctx.components) {
+      for (const setting of comp.settings ?? []) {
+        for (const ref of writtenTypeRefs(setting.type, 'field')) markTypeReferenced(ref, comp.subsystem);
       }
     }
 

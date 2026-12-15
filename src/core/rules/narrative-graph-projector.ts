@@ -1,4 +1,5 @@
 import { dispatchBindingsOf, parseDeclaredCall } from '../../models/index.js';
+import { guardRunsFor } from './request-pipeline.js';
 import type { NarrativeStep } from '../../models/index.js';
 import type { RuleContext } from './types.js';
 
@@ -200,6 +201,21 @@ export function walk(ctx: RuleContext, seeds: WalkSeed[], options: WalkOptions =
 
   while (queue.length > 0) {
     const { compId, methodName } = queue.shift()!;
+
+    // A Portal's guards run for its verbs as its dispatch table routes its
+    // capabilities: each guard that runs for this verb (or for a capability of
+    // its table) is reached as if the verb called it. One naming an unknown
+    // component is guard-bindings' finding and contributes nothing.
+    const portal = ctx.componentMap.get(compId);
+    if (portal?.componentType === 'Portal') {
+      const capabilities = new Set((portal.dispatch ?? []).map((d) => d.capability));
+      for (const g of portal.guards ?? []) {
+        if (!guardRunsFor(g, methodName) && !(g.verbs ?? []).some((v) => capabilities.has(v))) continue;
+        if (!ctx.componentMap.has(g.component)) continue;
+        reachComponent(g.component);
+        reachMethod(g.component, g.method);
+      }
+    }
 
     // The method may be implemented against any of the component's interfaces.
     let methodImpl: (typeof ctx.implementations)[number]['methods'][number] | undefined;

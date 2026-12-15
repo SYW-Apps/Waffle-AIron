@@ -1,0 +1,24 @@
+schemaVersion: 1.0.0
+id: dispatch_orchestrator_impl
+name: Dispatch Orchestrator Implementation
+description: The dispatch workflow.
+contract: idispatch_orchestrator
+sourcePath: src/dispatch/orchestrator.ts
+methods:
+  - name: record
+    narrative:
+      - { stepNumber: 1, type: call, description: Read the current instant from the clock port, targetComponent: system-clock, targetMethod: now }
+      - { stepNumber: 2, type: call, description: Pick the pickup slot for the day at that instant, targetComponent: slot-rules, targetMethod: slotFor }
+      - { stepNumber: 3, type: local, description: Build the receipt in state recorded with a new dispatch id }
+      - { stepNumber: 4, type: call, description: Store the receipt, targetComponent: dispatch-store, targetMethod: save }
+      - { stepNumber: 5, type: call, description: Hand the booking to the pickups lane, targetComponent: dispatch-lane, targetMethod: enqueue }
+      - { stepNumber: 6, type: call, description: Log the recorded dispatch at info, targetComponent: log-sink, targetMethod: write }
+      - { stepNumber: 7, type: return, description: Answer the receipt, outcome: receipt }
+  - name: bookPickup
+    narrative:
+      - { stepNumber: 1, type: call, description: Read the recorded dispatch, targetComponent: dispatch-store, targetMethod: get }
+      - { stepNumber: 2, type: call, description: Book the pickup with the carrier in the dispatch's slot, targetComponent: carrier-client, targetMethod: bookPickup }
+      - { stepNumber: 3, type: call, description: Store the receipt in state booked, targetComponent: dispatch-store, targetMethod: save }
+      - { stepNumber: 4, type: call, description: Log the booked pickup at info, targetComponent: log-sink, targetMethod: write }
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

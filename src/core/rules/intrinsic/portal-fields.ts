@@ -67,11 +67,12 @@ export const portalFieldsRule: SddRule = {
 
       // An Adapter may state the transport it calls its target Portal over.
       const strayTransport = comp.transport !== undefined && comp.componentType !== 'Adapter';
-      if (strayTransport || comp.abi !== undefined || comp.basePath !== undefined) {
+      const pipeline = (comp.guards ?? []).length > 0 || (comp.errors ?? []).length > 0;
+      if (strayTransport || comp.abi !== undefined || comp.basePath !== undefined || pipeline) {
         ctx.addIssue(
           'error',
           'UNEXPECTED_PORTAL_FIELD',
-          `Component "${comp.id}" is a ${comp.componentType}, not a Portal, but has "transport", "abi" or "basePath" configured. abi and basePath are Portal-only, and a transport belongs to a Portal (or to an Adapter, as the one it calls its target over) — drop them, or make this component a Portal.`,
+          `Component "${comp.id}" is a ${comp.componentType}, not a Portal, but has "transport", "abi", "basePath", "guards" or "errors" configured. abi, basePath, guards and errors are Portal-only (a request pipeline and a failure mapping belong to the Portal requests arrive at), and a transport belongs to a Portal (or to an Adapter, as the one it calls its target over) — drop them, or make this component a Portal.`,
           comp.id,
           isDraftCtx,
         );
