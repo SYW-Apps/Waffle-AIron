@@ -174,12 +174,13 @@ describe('OpenAPI codec — portal auth + honest multi-spec', () => {
     expect(doc.paths['/a'].get.security).toEqual([{ BearerAuth: [] }]);
   });
 
-  it('a none/absent auth emits no security', () => {
+  it('a none/absent auth emits no scheme, and each operation an explicit empty requirement list', () => {
     const doc = JSON.parse(singlePortalDocument(snap([
       { id: 'ext', name: 'Ext', audience: 'external', type: 'REST', component: 'ext', methods: [httpMethod('a', '/a')] },
     ])));
     expect(doc.components?.securitySchemes).toBeUndefined();
-    expect(doc.paths['/a'].get.security).toBeUndefined();
+    expect(doc.paths['/a'].get.security).toEqual([]);
+    expect(doc['x-wairon-portal-auth']).toBe('none');
   });
 
   it('toOpenApiSet emits ONE named spec per portal — never merged, each with its own basePath + auth', () => {

@@ -1,6 +1,5 @@
-import { nameKey } from '../../../models/index.js';
+import { fitsMethodCasing, nameKey } from '../../../models/index.js';
 import { SddRule } from '../types.js';
-import { checkCasingOrRegex } from '../heuristic/naming-conventions.js';
 
 // ---------------------------------------------------------------------------
 // setting-declarations — a component's settings judged by name and secrecy
@@ -36,7 +35,7 @@ export const settingDeclarationsRule: SddRule = {
       // Step 3: each setting, in declared order.
       for (const setting of comp.settings) {
         // Steps 4-5: an identifier in the project's method casing.
-        if (!IDENTIFIER.test(setting.name) || checkCasingOrRegex(setting.name, casing) === false) {
+        if (!IDENTIFIER.test(setting.name) || !fitsMethodCasing(setting.name, casing)) {
           ctx.addIssue(
             'warning',
             'SETTING_NAME_INVALID',

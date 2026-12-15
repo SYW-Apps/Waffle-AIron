@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import type { MethodSignature, SurfaceContractEntry, SurfaceSnapshot, SurfaceTypeDef } from './specs.js';
+import type { MethodSignature, PortalAuth, SurfaceCapability, SurfaceContractEntry, SurfaceGuard, SurfaceSnapshot, SurfaceTypeDef } from './specs.js';
 import { extractTypeIdentifiers, matchTypeRef, methodTypeRefs, nameKey } from './type-references.js';
 import { canonicalTypeText, isTypeVocabulary, parseTypeExpression, type TypeExpression } from './type-grammar.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -147,9 +147,17 @@ function typeShape(snapshot: SurfaceSnapshot, def: SurfaceTypeDef): unknown {
         returns: canonicalTypeRef(snapshot, def.returns ?? 'unknown'),
       }
       : {}),
-    ...(def.kind === 'enum' ? { values: (def.values ?? []).map((v) => v.name) } : {}),
+    // An enum value's wire spelling joins its name when it states one; a value without one hashes as before.
+    ...(def.kind === 'enum' ? { values: (def.values ?? []).map((v) => (v.wire !== undefined ? { name: v.name, wire: v.wire } : v.name)) } : {}),
     ...(def.holds !== undefined ? { holds: canonicalTypeRef(snapshot, def.holds) } : {}),
+    ...(def.wire !== undefined ? { wire: wireShape(def.wire) } : {}),
   };
+}
+
+/** A wire format as a digest reads it: every stated part but its example. */
+function wireShape(wire: NonNullable<SurfaceTypeDef['wire']>): unknown {
+  const { example: _example, ...shape } = wire;
+  return shape;
 }
 
 /** Every type expression a closure type names: its fields', and a signature's params' and returns. */
@@ -187,7 +195,14 @@ function methodShape(snapshot: SurfaceSnapshot, method: MethodSignature): unknow
       ? method.params.map((p) => ({ type: canonicalTypeRef(snapshot, p.type), optional: p.optional === true }))
       : canonicalTypeRef(snapshot, method.signature),
     returns: canonicalTypeRef(snapshot, method.returns),
+    // The deadline policy is the method's shape; an absent deadline reads as none and hashes as before.
+    ...(deadlinePolicy(method) !== 'none' ? { deadline: deadlinePolicy(method) } : {}),
   };
+}
+
+/** A method's deadline policy, an absent deadline read as none. */
+function deadlinePolicy(method: MethodSignature): string {
+  return method.deadline?.policy ?? 'none';
 }
 
 /** A copy sorted by a key. */
@@ -226,6 +241,319 @@ function factValue(value: unknown): string {
   return value === undefined || value === null ? '' : canonicalize(value);
 }
 
+// ---------------------------------------------------------------------------
+// The request pipeline as a pin carries it: guards, verb security, failure
+// mapping, scopes, capabilities and deadline limits — carried facts, never
+// digested, so carriedFactChanges and surfaceChanges read them here.
+// ---------------------------------------------------------------------------
+
+/** The verbs and dispatch capabilities of an entry, verbs first. */
+function pipelineNames(entry: SurfaceContractEntry): string[] {
+  return [...entry.methods.map((m) => m.name), ...(entry.dispatch ?? []).map((d) => d.capability)];
+}
+
+/** The schemes that secure a verb or capability: its guards' (verbSecurity), else the entry's auth. */
+function securityOf(entry: SurfaceContractEntry, name: string): PortalAuth[] {
+  return entry.verbSecurity?.[name] ?? (entry.auth ? [entry.auth] : []);
+}
+
+/** Schemes as a fact compares them: each scheme with its token audience. */
+function schemesFact(schemes: readonly PortalAuth[]): unknown {
+  return schemes.map((s) => ({ scheme: s.scheme, tokenAudience: s.tokenAudience ?? null }));
+}
+
+/** Schemes as a changelog shows them: `apiKey and openIdConnect`, or `nothing`. */
+function shownSchemes(schemes: readonly PortalAuth[]): string {
+  const named = schemes.filter((s) => s.scheme !== 'none').map((s) => s.scheme);
+  return named.length ? named.join(' and ') : 'nothing';
+}
+
+/** A guard as a pin names it: its component's local name and its method. */
+function guardKey(guard: SurfaceGuard): string {
+  return `${guard.component.split('::').pop()}.${guard.method}`;
+}
+
+/** The guards that run for a verb or capability, in pipeline order. */
+function guardsRunningFor(entry: SurfaceContractEntry, name: string): string[] {
+  return (entry.guards ?? []).filter((g) => !g.verbs || g.verbs.length === 0 || g.verbs.includes(name)).map(guardKey);
+}
+
+/** A failure type reference's local name. */
+function localName(ref: string): string {
+  return ref.slice(ref.lastIndexOf('::') + 2);
+}
+
+/**
+ * Whether two carried failure type references name the same type: by producer
+ * and local name when BOTH carry a failureProducer (an alias respelling of one
+ * producer is no change), else as written.
+ */
+function sameFailureType(a: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>, b: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>): boolean {
+  if (a.failureProducer && b.failureProducer && a.failureType && b.failureType) {
+    return a.failureProducer === b.failureProducer && localName(a.failureType) === localName(b.failureType);
+  }
+  return (a.failureType ?? '') === (b.failureType ?? '');
+}
+
+/** A failure type reference as a changelog shows it, its producer named when it carries one. */
+function shownFailureType(f: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>, withProducer: boolean): string {
+  if (!f.failureType) return 'no failure type';
+  return withProducer && f.failureProducer ? `${f.failureType} from project ${f.failureProducer}` : f.failureType;
+}
+
+/** The status each failure code of an entry's mapping answers. */
+function statusByCode(entry: SurfaceContractEntry): Map<string, string> {
+  return new Map((entry.errors ?? []).map((e) => [e.code, e.status] as const));
+}
+
+/** The keys both lists hold, in the first list's order. */
+function common<T>(a: readonly T[], b: readonly T[]): T[] {
+  return a.filter((x) => b.includes(x));
+}
+
+/** The pipeline facts of one entry a pinned snapshot holds differently from the live one, each named where it sits. */
+function pipelineFactChanges(pinned: SurfaceContractEntry, live: SurfaceContractEntry): string[] {
+  const id = pinned.id;
+  const changes: string[] = [];
+  const differs = (label: string, a: unknown, b: unknown): void => {
+    if (factValue(a) !== factValue(b)) changes.push(label);
+  };
+  differs(`token audience of ${id}`, pinned.auth?.tokenAudience, live.auth?.tokenAudience);
+  for (const name of common(pipelineNames(pinned), pipelineNames(live))) {
+    differs(`security of ${id}.${name}`, schemesFact(securityOf(pinned, name)), schemesFact(securityOf(live, name)));
+    differs(`guards of ${id}.${name}`, guardsRunningFor(pinned, name), guardsRunningFor(live, name));
+  }
+  const pinnedGuards = (pinned.guards ?? []).map(guardKey);
+  const liveGuards = (live.guards ?? []).map(guardKey);
+  differs(`guard order of ${id}`, common(pinnedGuards, liveGuards), common(liveGuards, pinnedGuards));
+  for (const key of common(pinnedGuards, liveGuards)) {
+    const a = (pinned.guards ?? []).find((g) => guardKey(g) === key)!;
+    const b = (live.guards ?? []).find((g) => guardKey(g) === key)!;
+    differs(`scheme of guard ${id}:${key}`, a.auth ? schemesFact([a.auth]) : undefined, b.auth ? schemesFact([b.auth]) : undefined);
+    if (!sameFailureType(a, b)) changes.push(`failure type of guard ${id}:${key} (${shownFailureType(a, true)} → ${shownFailureType(b, true)})`);
+    differs(`failure values of guard ${id}:${key}`, a.failures, b.failures);
+  }
+  const was = statusByCode(pinned);
+  const now = statusByCode(live);
+  for (const code of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(code) !== now.get(code)) changes.push(`failure mapping of ${id}.${code} (${was.get(code) ?? 'unmapped'} → ${now.get(code) ?? 'unmapped'})`);
+  }
+  changes.push(...capabilityFactChanges(pinned, live));
+  return changes;
+}
+
+/** The capability facts of one entry a pinned snapshot holds differently: scopes, failure type and values, dispatching verbs. */
+function capabilityFactChanges(pinned: SurfaceContractEntry, live: SurfaceContractEntry): string[] {
+  const changes: string[] = [];
+  const at = (capability: string): string => `capability ${pinned.id}:${capability}`;
+  for (const binding of pinned.dispatch ?? []) {
+    const nowBinding = live.dispatch?.find((b) => b.capability === binding.capability);
+    if (!nowBinding) continue;
+    if (factValue(binding.scopes ?? []) !== factValue(nowBinding.scopes ?? [])) changes.push(`scopes of ${at(binding.capability)}`);
+  }
+  for (const cap of pinned.capabilities ?? []) {
+    const now = live.capabilities?.find((c) => c.capability === cap.capability);
+    if (!now) continue;
+    if (!sameFailureType(cap, now)) changes.push(`failure type of ${at(cap.capability)} (${shownFailureType(cap, true)} → ${shownFailureType(now, true)})`);
+    if (factValue(cap.failures) !== factValue(now.failures)) changes.push(`failure values of ${at(cap.capability)}`);
+    if (factValue(cap.dispatchedBy) !== factValue(now.dispatchedBy)) changes.push(`dispatching verbs of ${at(cap.capability)}`);
+  }
+  return changes;
+}
+
+/** One changelog row on an entry: its member when it sits on a verb, and what changed. */
+interface PipelineRow {
+  member?: string;
+  detail: string;
+}
+
+/** Scopes added and removed between two lists, as rows a client acts on. */
+function scopeRows(subject: string, was: readonly string[] | undefined, now: readonly string[] | undefined, member?: string): PipelineRow[] {
+  const before = was ?? [];
+  const after = now ?? [];
+  return [
+    ...after.filter((s) => !before.includes(s)).map((s) => ({ ...(member ? { member } : {}), detail: `${subject} now requires scope "${s}"` })),
+    ...before.filter((s) => !after.includes(s)).map((s) => ({ ...(member ? { member } : {}), detail: `${subject} no longer requires scope "${s}"` })),
+  ];
+}
+
+/** A deadline policy move, worded for a client: must now pass one, may pass one, or passes one no longer. */
+function deadlinePolicyRow(name: string, was: MethodSignature, now: MethodSignature): string | null {
+  const before = deadlinePolicy(was);
+  const after = deadlinePolicy(now);
+  if (before === after) return null;
+  if (after === 'required') return `${name} now requires a deadline (was ${before})`;
+  if (after === 'optional') return `${name} now takes an optional deadline (was ${before})`;
+  return `${name} no longer takes a deadline (was ${before})`;
+}
+
+/** The method-level pipeline rows: scopes and the deadline limit (the policy is judged with the signature). */
+function methodPipelineRows(was: MethodSignature, now: MethodSignature): PipelineRow[] {
+  const rows = scopeRows(now.name, was.scopes, now.scopes, now.name);
+  const limitWas = was.deadline?.limit;
+  const limitNow = now.deadline?.limit;
+  if ((limitWas ?? '') !== (limitNow ?? '')) {
+    rows.push({ member: now.name, detail: `deadline limit of ${now.name} is now ${limitNow ?? 'none'} instead of ${limitWas ?? 'none'}` });
+  }
+  return rows;
+}
+
+/** A verb or capability as a row names it. */
+function shownName(entry: SurfaceContractEntry, name: string): string {
+  return entry.methods.some((m) => m.name === name) ? name : `capability "${name}"`;
+}
+
+/** Which names of an entry a guard runs for. */
+function coveredBy(guard: SurfaceGuard, names: readonly string[]): string[] {
+  return names.filter((n) => !guard.verbs || guard.verbs.length === 0 || guard.verbs.includes(n));
+}
+
+/** Rows for guards added, removed, narrowed, widened, reordered and re-schemed. */
+function guardRows(before: SurfaceContractEntry, after: SurfaceContractEntry): PipelineRow[] {
+  const rows: PipelineRow[] = [];
+  const names = [...new Set([...pipelineNames(before), ...pipelineNames(after)])];
+  const was = (before.guards ?? []).map(guardKey);
+  const now = (after.guards ?? []).map(guardKey);
+  for (const g of after.guards ?? []) {
+    const key = guardKey(g);
+    if (!was.includes(key)) {
+      rows.push({ detail: `guard ${key} added to the pipeline (runs before ${g.verbs?.length ? g.verbs.join(', ') : 'every verb'})` });
+      continue;
+    }
+    const old = (before.guards ?? []).find((x) => guardKey(x) === key)!;
+    const a = coveredBy(old, names);
+    const b = coveredBy(g, names);
+    for (const n of b.filter((x) => !a.includes(x))) rows.push({ detail: `guard ${key} now runs before ${shownName(after, n)}` });
+    for (const n of a.filter((x) => !b.includes(x))) rows.push({ detail: `guard ${key} no longer runs before ${shownName(before, n)}` });
+    if ((old.auth?.scheme ?? 'none') !== (g.auth?.scheme ?? 'none')) rows.push({ detail: `guard ${key} now authenticates by ${g.auth?.scheme ?? 'nothing'} (was ${old.auth?.scheme ?? 'nothing'})` });
+    else if (g.auth && (old.auth?.tokenAudience ?? '') !== (g.auth.tokenAudience ?? '')) rows.push({ detail: `guard ${key} ${g.auth.scheme} token audience is now "${g.auth.tokenAudience ?? 'none'}" (was "${old.auth?.tokenAudience ?? 'none'}")` });
+    if (!sameFailureType(old, g)) rows.push({ detail: `guard ${key} now fails with ${failureMove(old, g)}` });
+  }
+  for (const key of was.filter((k) => !now.includes(k))) rows.push({ detail: `guard ${key} removed from the pipeline` });
+  if (factValue(common(was, now)) !== factValue(common(now, was))) rows.push({ detail: `guards reordered: ${now.join(', ')}` });
+  return rows;
+}
+
+/** A failure type that moved, as `new (was old)`, naming both producers when the local name stayed. */
+function failureMove(was: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>, now: Pick<SurfaceGuard, 'failureType' | 'failureProducer'>): string {
+  const producers = !!(was.failureProducer && now.failureProducer && was.failureType && now.failureType);
+  if (producers && localName(was.failureType!) === localName(now.failureType!)) {
+    return `${now.failureType} from project ${now.failureProducer} (was from ${was.failureProducer})`;
+  }
+  return `${shownFailureType(now, producers)} (was ${shownFailureType(was, producers)})`;
+}
+
+/** Rows for each verb's and capability's security that moved, and the entry's own token audience. */
+function securityRows(before: SurfaceContractEntry, after: SurfaceContractEntry): PipelineRow[] {
+  const rows: PipelineRow[] = [];
+  if (after.auth && before.auth?.scheme === after.auth.scheme && (before.auth.tokenAudience ?? '') !== (after.auth.tokenAudience ?? '')) {
+    rows.push({ detail: `${after.auth.scheme} token audience is now "${after.auth.tokenAudience ?? 'none'}" (was "${before.auth.tokenAudience ?? 'none'}")` });
+  }
+  for (const name of common(pipelineNames(after), pipelineNames(before))) {
+    const a = shownSchemes(securityOf(before, name));
+    const b = shownSchemes(securityOf(after, name));
+    const verb = after.methods.some((m) => m.name === name);
+    if (a !== b) rows.push({ ...(verb ? { member: name } : {}), detail: `${shownName(after, name)} is now secured by ${b} instead of ${a}` });
+  }
+  return rows;
+}
+
+/** Rows for each failure code whose mapped status moved, was added or was removed. */
+function mappingRows(before: SurfaceContractEntry, after: SurfaceContractEntry): PipelineRow[] {
+  const was = statusByCode(before);
+  const now = statusByCode(after);
+  const rows: PipelineRow[] = [];
+  for (const code of new Set([...was.keys(), ...now.keys()])) {
+    const a = was.get(code);
+    const b = now.get(code);
+    if (a === b) continue;
+    rows.push({ detail: a === undefined ? `${code} now answers ${b} (was unmapped)` : b === undefined ? `${code} is no longer mapped (was ${a})` : `${code} now answers ${b} instead of ${a}` });
+  }
+  return rows;
+}
+
+/** Rows for each capability's scopes, failure type and dispatching verbs. */
+function capabilityRows(before: SurfaceContractEntry, after: SurfaceContractEntry): PipelineRow[] {
+  const rows: PipelineRow[] = [];
+  for (const binding of after.dispatch ?? []) {
+    const old = before.dispatch?.find((b) => b.capability === binding.capability);
+    if (old) rows.push(...scopeRows(`capability "${binding.capability}"`, old.scopes, binding.scopes));
+  }
+  for (const cap of after.capabilities ?? []) {
+    const old = before.capabilities?.find((c) => c.capability === cap.capability);
+    if (!old) continue;
+    if (!sameFailureType(old, cap)) rows.push({ detail: `capability "${cap.capability}" now fails with ${failureMove(old, cap)}` });
+    if (factValue(old.dispatchedBy) !== factValue(cap.dispatchedBy)) {
+      const shown = (c: SurfaceCapability): string => (c.dispatchedBy?.length ? c.dispatchedBy.join(', ') : 'every verb');
+      rows.push({ detail: `capability "${cap.capability}" now dispatched by ${shown(cap)} (was ${shown(old)})` });
+    }
+  }
+  return rows;
+}
+
+/** A snapshot with one method's deadline read back to another's: the shape a policy row leaves to the signature judgement. */
+function withDeadlineOf(snapshot: SurfaceSnapshot, entryIndex: number, methodIndex: number, source: MethodSignature): SurfaceSnapshot {
+  return {
+    ...snapshot,
+    interfaces: snapshot.interfaces.map((e, i) => (i !== entryIndex ? e : {
+      ...e,
+      methods: e.methods.map((m, j) => {
+        if (j !== methodIndex) return m;
+        const { deadline: _deadline, ...rest } = m;
+        return source.deadline ? { ...rest, deadline: source.deadline } : rest;
+      }),
+    })),
+  };
+}
+
+/** Every pipeline row of an entry kept between two snapshots, beside its methods' own. */
+function pipelineRows(before: SurfaceContractEntry, after: SurfaceContractEntry): PipelineRow[] {
+  return [...guardRows(before, after), ...securityRows(before, after), ...mappingRows(before, after), ...capabilityRows(before, after)];
+}
+
+/** A failure type's values as a snapshot's closure holds them: an enum's, or a kinded type's discriminator enum's. */
+function closureFailureValues(snapshot: SurfaceSnapshot, def: SurfaceTypeDef): string[] | undefined {
+  if (def.kind === 'enum') return (def.values ?? []).map((v) => v.name);
+  const field = def.discriminator ? def.fields.find((f) => f.name === def.discriminator) : undefined;
+  const ids = field ? extractTypeIdentifiers(canonicalTypeRef(snapshot, field.type)) : [];
+  const enumDef = snapshot.types.find((t) => ids.includes(t.id) && t.kind === 'enum');
+  return enumDef ? (enumDef.values ?? []).map((v) => v.name) : undefined;
+}
+
+/**
+ * Rows for an own guard or capability failure type no exported type's or
+ * method's row names: a value gained or lost, or another change of its shape —
+ * so a content digest a guard-only closure type moved always has a row.
+ * Judged with the traced renames undone.
+ */
+function ownFailureTypeRows(newer: SurfaceSnapshot, undone: SurfaceSnapshot, older: SurfaceSnapshot): { name: string; detail: string }[] {
+  const exported = new Set([...(newer.exportedTypes ?? []), ...(older.exportedTypes ?? [])].map((t) => t.type));
+  const reached = new Set([
+    ...newer.interfaces.flatMap((e) => e.methods.flatMap((m) => closureIds(newer, m))),
+    ...older.interfaces.flatMap((e) => e.methods.flatMap((m) => closureIds(older, m))),
+  ]);
+  const rows: { name: string; detail: string }[] = [];
+  const said = new Set<string>();
+  for (const entry of newer.interfaces) {
+    const carriers = [...(entry.guards ?? []), ...(entry.capabilities ?? [])];
+    for (const carrier of carriers) {
+      const id = carrier.failureType;
+      if (!id || carrier.failureProducer || said.has(id) || exported.has(id) || reached.has(id)) continue;
+      const index = newer.types.findIndex((d) => d.id === id);
+      const was = index === -1 ? undefined : older.types.find((d) => d.id === undone.types[index].id);
+      if (!was) continue;
+      said.add(id);
+      const now = undone.types[index];
+      const a = closureFailureValues(older, was) ?? [];
+      const b = closureFailureValues(undone, now) ?? [];
+      const moved = [...b.filter((v) => !a.includes(v)).map((v) => `failure type ${id} gained value ${v}`), ...a.filter((v) => !b.includes(v)).map((v) => `failure type ${id} lost value ${v}`)];
+      if (moved.length === 0 && canonicalize(closureShapes(older, [was.id])) !== canonicalize(closureShapes(undone, [now.id]))) moved.push(`failure type ${id} changed shape`);
+      for (const detail of moved) rows.push({ name: entry.id, detail });
+    }
+  }
+  return rows;
+}
+
 /**
  * surface_snapshot.carriedFactChanges — the carried facts a pinned snapshot
  * holds differently from the live one, each named where it sits: per public
@@ -257,11 +585,18 @@ export function carriedFactChanges(pinned: SurfaceSnapshot, live: SurfaceSnapsho
     differs(`basePath of ${entry.id}`, entry.basePath, now.basePath);
     differs(`auth of ${entry.id}`, entry.auth?.scheme, now.auth?.scheme);
     differs(`rename trace of ${entry.id}`, entry.formerly, now.formerly);
+    // The request pipeline: guards, verb and capability security, failure mapping, capabilities.
+    changes.push(...pipelineFactChanges(entry, now));
     const liveMethods = new Map(now.methods.map((m) => [m.name, m] as const));
     for (const method of entry.methods) {
       const nowMethod = liveMethods.get(method.name);
       if (!nowMethod) continue;
       differs(`effect of ${entry.id}.${method.name}`, method.effect, nowMethod.effect);
+      differs(`scopes of ${entry.id}.${method.name}`, method.scopes?.length ? method.scopes : undefined, nowMethod.scopes?.length ? nowMethod.scopes : undefined);
+      // The policy is digested; the limit under it only carried, so a moved limit is named with where it went.
+      if ((method.deadline?.limit ?? '') !== (nowMethod.deadline?.limit ?? '')) {
+        changes.push(`deadline limit of ${entry.id}.${method.name} (${method.deadline?.limit ?? 'none'} → ${nowMethod.deadline?.limit ?? 'none'})`);
+      }
       // The wire endpoint a hand-written client spells: no digest reads it, so
       // a moved route is a carried fact, named with where it went. A pin that
       // recorded no endpoint (an older pin, or a verb bound since) moves nothing.
@@ -793,6 +1128,8 @@ export function surfaceChanges(newer: SurfaceSnapshot, older: SurfaceSnapshot): 
     for (const [label, was, now] of entryFacts(before, entry)) {
       if (factValue(was) !== factValue(now)) out.push({ kind: 'changed', name: entry.id, detail: `${label} ${shownFact(was)} → ${shownFact(now)}` });
     }
+    // The request pipeline: guards, security, failure mapping and capabilities, worded for a client.
+    for (const row of pipelineRows(before, entry)) out.push({ kind: 'changed', name: entry.id, ...row });
     const oldMethods = new Map(before.methods.map((m) => [m.name, m] as const));
     const usedOld = new Set<string>();
     // The methods whose signatures moved only through the same renames of
@@ -810,15 +1147,25 @@ export function surfaceChanges(newer: SurfaceSnapshot, older: SurfaceSnapshot): 
         out.push({ kind: 'renamed', name: entry.id, member: method.name, from, detail: `method renamed from "${from}"` });
       }
       usedOld.add(was.name);
+      // A deadline POLICY move is a row of its own, judged before the
+      // signature; the policy is then read back to the older one, so it never
+      // falls into the "a type it names changed shape" fallback.
+      const policyRow = deadlinePolicyRow(method.name, was, method);
+      if (policyRow !== null) out.push({ kind: 'changed', name: entry.id, member: method.name, detail: policyRow });
+      const shapeNewer = policyRow !== null ? withDeadlineOf(newer, entryIndex, methodIndex, was) : newer;
+      const shapeUndone = policyRow !== null ? withDeadlineOf(undone, entryIndex, methodIndex, was) : undone;
+      const shapeMethod = shapeNewer.interfaces[entryIndex].methods[methodIndex];
       const a = memberDigest(older, before.id, was.name);
-      const b = memberDigest(newer, entry.id, method.name);
+      const b = memberDigest(shapeNewer, entry.id, method.name);
       // A rename alone moves the digest's name, and a traced type or field
       // rename the shapes of its closure: compare under the old names.
-      const undoneMethod = undone.interfaces[entryIndex].methods[methodIndex];
+      const undoneMethod = shapeUndone.interfaces[entryIndex].methods[methodIndex];
       const underOld = (snapshot: SurfaceSnapshot, m: MethodSignature): string | null => memberDigest({ ...snapshot, interfaces: snapshot.interfaces.map((e, i) => (i !== entryIndex ? e : { ...e, id: before!.id, methods: e.methods.map((x) => (x === m ? underName(x, was!.name) : x)) })) }, before!.id, was!.name);
-      const sameShape = a === b || underOld(newer, method) === a || underOld(undone, undoneMethod) === a;
+      const sameShape = a === b || underOld(shapeNewer, shapeMethod) === a || underOld(shapeUndone, undoneMethod) === a;
+      // The method's scopes and deadline limit: carried facts a client acts on.
+      for (const row of methodPipelineRows(was, method)) out.push({ kind: 'changed', name: entry.id, ...row });
       if (!sameShape) {
-        const changed = signatureChange(older, undone, was, method, undoneMethod);
+        const changed = signatureChange(older, shapeUndone, was, shapeMethod, undoneMethod);
         if (changed !== null) out.push({ kind: 'changed', name: entry.id, member: method.name, detail: changed });
       } else if (a !== b) {
         // Moved only through renames of types it names: said on the method when
@@ -906,6 +1253,8 @@ export function surfaceChanges(newer: SurfaceSnapshot, older: SurfaceSnapshot): 
       }
     }
   }
+  // An own guard or capability failure type no other row names: its values or its shape.
+  for (const row of ownFailureTypeRows(newer, undone, older)) out.push({ kind: 'changed', ...row });
   // The producer's targetLanguage: what a consumer in another language bridges to.
   if (factValue(older.targetLanguage) !== factValue(newer.targetLanguage)) {
     out.push({ kind: 'changed', name: newer.projectId ?? newer.projectName, detail: `targetLanguage ${shownFact(older.targetLanguage)} → ${shownFact(newer.targetLanguage)}` });

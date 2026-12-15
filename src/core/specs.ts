@@ -9231,7 +9231,7 @@ function guardStatesNoVerbs(g: PortalGuard): boolean {
  * holds (another project's, or a name a `use` imports); undefined for no E, or
  * an own E that is neither.
  */
-export function ownFailureValues(returns: string | undefined, types: TypeSpec[]): string[] | 'foreign' | undefined {
+function ownFailureValues(returns: string | undefined, types: TypeSpec[]): string[] | 'foreign' | undefined {
   if (!returns) return undefined;
   let expr = parseTypeExpression(returns, 'returns').expression;
   if (expr?.form === 'async') expr = expr.args[0] ?? null;

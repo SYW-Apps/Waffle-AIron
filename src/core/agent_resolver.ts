@@ -34,13 +34,12 @@ import {
   // The members this layer declares (stage 3: a member is not a subsystem), each
   // collapsing to one delegating owner.
   graph,
-  ownFailureValues,
 } from './specs.js';
 // The practice selection with the entries the project's family passes down.
 import { practiceSelection } from './practice-selection.js';
 import { ComponentSpec, callClaims, implementationSourceFiles, statesCalls, typeSourceFiles, type GroupSpec, type ImplementationSpec, type InterfaceSpec, type PortalAuth, type PortalGuard, type TypeSpec } from '../models/specs.js';
 import { fieldTypeRefs, methodTypeRefs, resolveTypeRef, typeMatchesRef } from '../models/type-references.js';
-import { writtenTypeRefs } from '../models/type-grammar.js';
+import { parseTypeExpression, writtenTypeRefs } from '../models/type-grammar.js';
 import { languageOfSourcePath } from '../models/code-model.js';
 import { methodCodeNames, siblingIndex } from '../models/method-names.js';
 import { implementsChain } from './rules/read-model.js';
@@ -1827,6 +1826,29 @@ function describeExternal(use: ExternalUse): string {
   return `- **${use.alias}** — uses ${names.join(', ')}; pinned snapshot \`${use.pin}\`${use.pinned ? '' : ` (not pinned yet — run \`wairon externals pin ${use.alias}\` before coding against it)`}`;
 }
 
+/**
+ * The failure values of a returns text's failure type E (`result<T, E>`, async
+ * or not), read from the project's own types only: an enum's values, or a
+ * kinded value-object's discriminator enum's; none for no E, a foreign E, or
+ * an own E that is neither.
+ */
+function ownFailureValues(returns: string | undefined, types: readonly TypeSpec[]): string[] {
+  if (!returns) return [];
+  let expr = parseTypeExpression(returns, 'returns').expression;
+  if (expr?.form === 'async') expr = expr.args[0] ?? null;
+  const err = expr?.form === 'result' ? expr.args[1] : undefined;
+  if (err?.form !== 'named' || !err.name) return [];
+  const last = (ref: string): string => ref.split(/::|\./).filter(Boolean).pop() ?? ref;
+  const find = (ref: string): TypeSpec | undefined => types.find((t) => t.id === ref)
+    ?? (ref.includes('::') ? undefined : types.find((t) => t.name === last(ref) || t.id === last(ref)));
+  const type = find(err.name);
+  if (type?.kind === 'enum') return (type.values ?? []).map((v) => v.name);
+  const field = type?.discriminator ? type.fields.find((f) => f.name === type.discriminator) : undefined;
+  const ref = field ? parseTypeExpression(field.type, 'field').expression : null;
+  const enumType = ref?.form === 'named' && ref.name ? find(ref.name) : undefined;
+  return enumType?.kind === 'enum' ? (enumType.values ?? []).map((v) => v.name) : [];
+}
+
 /** A scheme as a brief names it: its kind, where it reads the credential, its token audience. */
 function describeScheme(auth: PortalAuth | undefined): string {
   if (!auth || auth.scheme === 'none') return 'none';
@@ -1878,8 +1900,7 @@ function pipelineBrief(record: AgentRecord): string | null {
     }
     const codes = new Set(mapped.map((e) => e.code));
     const failureOf = (compId: string, method: string): string[] => {
-      const values = ownFailureValues(methodsOf(compId).find((m) => m.name === method)?.returns, types);
-      return Array.isArray(values) ? values : [];
+      return ownFailureValues(methodsOf(compId).find((m) => m.name === method)?.returns, types);
     };
     const unmapped = [
       ...verbs.map((v) => ({ who: `verb \`${v.name}\``, values: failureOf(portal.id, v.name) })),

@@ -296,6 +296,29 @@ describe('authoring follows the pipeline', () => {
     expect(() => moveMethods('order-portal', 'wholesale-portal', ['getOrder'], undefined, true)).toThrow(/run only for moved verbs/);
   });
 
+  it('sdd_move_methods prints the stranded failure mapping beside its report', async () => {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+    const { createMcpServer } = await import('../../src/mcp/server.js');
+    const tree = desk({ errors: [{ code: 'STOCK_SHORT', status: 409 }] });
+    tree.types!.push({ id: 'stock-failure', kind: 'enum', subsystem: 'order-desk', description: 'Why stock could not be held.', values: [{ name: 'STOCK_SHORT' }] });
+    (tree.interfaces!.find((i) => i.id === 'iorder_portal') as { methods: Record<string, unknown>[] }).methods[0].returns = 'result<string, stock-failure>';
+    tree.components!.push({ id: 'wholesale-portal', componentType: 'Portal', transport: 'HTTP', subsystem: 'order-desk', description: 'The wholesale desk.', invokedBy: { kind: 'entry', caller: 'wholesalers' } });
+    tree.interfaces!.push({ id: 'iwholesale_portal', component: 'wholesale-portal', methods: [{ name: 'listOrders', description: 'List orders.', returns: 'string' }] });
+    tree.implementations!.push({ id: 'wholesale_portal_impl', contract: 'iwholesale_portal', methods: [{ name: 'listOrders', narrative: [{ stepNumber: 1, type: 'local', description: 'List them.' }] }] });
+    bind(tree);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'request-pipeline', version: '0.0.1' });
+    await Promise.all([createMcpServer().connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const result = (await client.callTool({ name: 'sdd_move_methods', arguments: { from: 'order-portal', to: 'wholesale-portal', methods: ['submitOrder'], dryRun: true } })) as { content?: { text?: string }[] };
+      const text = (result.content ?? []).map((c) => c.text ?? '').join('\n');
+      expect(text).toMatch(/STRANDED FAILURE MAPPING[^\n]*\n- order-portal: STOCK_SHORT → 409/);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('re-points a guard whose method moves, and adds the dependency', () => {
     const tree = desk();
     tree.components!.push({ id: 'partner-check', componentType: 'Orchestrator', variant: 'guard', subsystem: 'order-desk', description: 'Checks partners.' });

@@ -20,8 +20,7 @@ function compilePattern(patternOrCasing: string): RegExp | null {
   }
 }
 
-/** Whether a name matches a casing style or a regular expression; null when the pattern is neither. */
-export function checkCasingOrRegex(value: string, patternOrCasing: string): boolean | null {
+function checkCasingOrRegex(value: string, patternOrCasing: string): boolean | null {
   if (!patternOrCasing) return true;
   
   // Strip generics for type testing (e.g. "IdentifiedEntity<T>" -> "IdentifiedEntity")
