@@ -1548,6 +1548,27 @@ methods:
         type: throw
         error: 'identity-refused: the delta changes which spec this is or where it lives'
       - stepNumber: 12
+        label: guard-order-guard
+        description: >-
+          Guard: a Portal's guards are an ordered pipeline, so a delta that restates SOME of the
+          stored guards (by component and method) in a relative order other than the stored one
+          cannot say where the guards it leaves out go — merging it would either drop the reorder
+          silently or guess a pipeline nobody wrote
+        type: branch
+        condition: >-
+          the delta's guards name two or more stored guards, not every stored guard, in a relative
+          order other than the stored one
+        onFalseStep: 14
+      - stepNumber: 13
+        label: guard-partial-reorder
+        description: >-
+          Refuse the whole delta, writing nothing, naming the guards restated out of order and their
+          stored order: restate the whole guards list to reorder it (a new guard alone appends; the
+          whole list in another order reorders)
+        type: throw
+        error: 'guard-partial-reorder: restate the whole guards list to reorder it'
+      - stepNumber: 14
+        label: merge
         description: >-
           Merge the delta onto the stored spec: references qualify against the spec's namespace
           first (a removal marker's value included), identity-keyed arrays upsert element by element
@@ -1583,21 +1604,22 @@ methods:
           identities, none added, none removed, no marker — in another order, the merged list takes
           the delta's order: a reorder is an edit, never a silent no-op, while an element the delta
           adds still appends (so a new guard joins the end of a Portal's pipeline, and a second
-          delta restating the pipeline reorders it). Two code-linkage lists of an implementation are
-          the exception: injectedParams and bindings, restated, REPLACE what is stored — the first
+          delta restating the whole pipeline reorders it; one restating only some guards out of
+          their stored order was refused above). Two code-linkage lists of an implementation are the
+          exception: injectedParams and bindings, restated, REPLACE what is stored — the first
           states the realization's leading (and trailing) parameters in order, the second its
           binding modules, each whole, and an entry left over from an earlier statement is itself
           reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal marker in them still
           removes one value and keeps the rest
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Resolve the narratives' symbolic label references against the merged numbering, a label
           supplied by the delta replacing the stored number it twins; an unresolved reference aborts
           the whole update, because a dropped reference would silently become a dangling numeric
           jump
         type: local
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Collect every difference between the stored spec and the merged one as an addressed
           change, both read through the level's canonical schema so a key the writer would drop
@@ -1626,7 +1648,7 @@ methods:
           as the whole list set; and an unset that puts a defaulted list back at its default counts
           as the removal it is
         type: local
-      - stepNumber: 15
+      - stepNumber: 17
         description: >-
           Name the step references the renumbering left behind: for each narrative whose steps this
           write moved (an insert or a delete shifted them), read the prose of that same method's
@@ -1638,12 +1660,12 @@ methods:
           a step of another method, and only the author knows which, so the write names the
           reference and leaves the text as written. A write that moved no step adds none
         type: local
-      - stepNumber: 16
+      - stepNumber: 18
         description: Decide whether there is anything to write
         type: branch
         condition: the merged spec matches what is stored
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Write nothing, leave the stored updatedAt untouched, and report that the delta matched
           what is stored, naming the paths it did not act on; when the delta restated a list of
@@ -1653,13 +1675,13 @@ methods:
           there is nothing it would do
         type: return
         outcome: unchanged
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           Run the caller's injected judgement on the merged spec — the last point before anything
           could reach disk, and run for a caller asking only what the delta would do as well, so an
           answer that reports changes reports a write that would really be accepted
         type: local
-      - stepNumber: 19
+      - stepNumber: 21
         label: stage
         description: >-
           Stage the write exactly as the save will make it: the merged spec prepared for its level's
@@ -1667,12 +1689,12 @@ methods:
           for a dry run too, so a dry run is refused exactly when the write would be (an object in a
           list of plain values, an unset required field) and the disk is the only thing it skips
         type: local
-      - stepNumber: 20
+      - stepNumber: 22
         description: Decide whether the caller wanted the write or only the account of it
         type: branch
         condition: the caller asked only what the delta would do
-        onFalseStep: 22
-      - stepNumber: 21
+        onFalseStep: 24
+      - stepNumber: 23
         label: dry-run
         description: >-
           Answer with the changes the write would make, the paths it would not act on, the stored
@@ -1681,14 +1703,14 @@ methods:
           rather than a write: nothing is stamped and not one byte of the stored file moves
         type: return
         outcome: dry run
-      - stepNumber: 22
+      - stepNumber: 24
         description: >-
           Stamp updatedAt and persist the merged spec through the saver for its level, allowing a
           deliberate status demotion when the delta carried an explicit status
         type: call
         targetComponent: spec_loader
         targetMethod: saveComponentSpec
-      - stepNumber: 23
+      - stepNumber: 25
         description: >-
           Report what was written: every change it made, every path of the delta it did not act on,
           the stored keys the write dropped (strippedKeys), the store's placement notices and the
@@ -4795,4 +4817,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:46:54.888Z'
+updatedAt: '2026-12-15T02:54:23.538Z'

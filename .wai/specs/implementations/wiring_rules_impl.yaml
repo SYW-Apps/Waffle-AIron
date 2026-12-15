@@ -1117,16 +1117,26 @@ methods:
       - stepNumber: 1
         label: guards
         description: >-
-          Check every guard of every pipeline, in order. For each, verbs = the names of the methods
-          of ctx.interfaceMethodsOf(comp.id) together with the capabilities of comp.dispatch, and
-          draft = ctx.isComponentDraft(comp.id)
+          Check every guard of every pipeline, in order, each at its first listing by component and
+          method (a repeat is reported with its first listing, below, and judged no further). For
+          each, verbs = the names of the methods of ctx.interfaceMethodsOf(comp.id) together with
+          the capabilities of comp.dispatch, and draft = ctx.isComponentDraft(comp.id)
         type: loop
         loopKind: forEach
         over: >-
-          each guard g of each component comp of ctx.components that is a concrete (not abstract)
-          Portal declaring a non-empty guards list
-        endStep: 8
+          each guard g, at its first listing by component and method, of each component comp of
+          ctx.components that is a concrete (not abstract) Portal declaring a non-empty guards list
+        endStep: 9
       - stepNumber: 2
+        label: repeats
+        description: >-
+          repeats = the later entries of comp.guards naming g's component and method; when repeats
+          is non-empty, report GUARD_DUPLICATE (error; draft context from draft) on comp.id, naming
+          the guard, each of its positions in the pipeline and the fix: a pipeline runs each guard
+          once, in its place, so list it once where it runs (restate the whole guards list to
+          reorder it)
+        type: local
+      - stepNumber: 3
         description: >-
           A guard must be a real guard component the Portal depends on: g.component resolves in
           ctx.componentMap, comp.dependsOn lists it, and its variant is guard
@@ -1134,39 +1144,39 @@ methods:
         condition: >-
           g.component does not resolve, comp.dependsOn does not list it, or the resolved component's
           variant is not guard
-        onFalseStep: 5
-      - stepNumber: 3
+        onFalseStep: 6
+      - stepNumber: 4
         description: >-
           Report GUARD_NOT_A_GUARD (error; draft context from draft) on comp.id, naming the guard
           and which of the three it fails: unknown, not in dependsOn, or its variant
         type: local
-      - stepNumber: 4
+      - stepNumber: 5
         description: 'A guard that is not one has no method worth judging: continue with the next guard'
         type: jump
         toStep: 1
-      - stepNumber: 5
+      - stepNumber: 6
         label: method
         description: The guard's method must be on the guard's contract
         type: branch
         condition: no method of ctx.interfaceMethodsOf(g.component) is named g.method
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Report GUARD_METHOD_UNKNOWN (error; draft context when draft or
           ctx.isComponentDraft(g.component)) on comp.id, naming the guard, the method and the
           methods its contract declares
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: verbs
         description: unknownVerbs = the names of g.verbs (none when g states no verbs) that verbs does not hold
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         label: guardsEnd
         description: >-
           When unknownVerbs is non-empty, report GUARD_VERB_UNKNOWN (error; draft context from
           draft) on comp.id, naming the guard and each unknown verb
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         label: restated
         description: Read the verbs' narratives for a call a guard already makes for them
         type: loop
@@ -1176,13 +1186,13 @@ methods:
           implementation impl of ctx.implementationsByContract for an interface of
           ctx.interfacesByComponent for comp.id, whose name g runs for (g states no verbs, or lists
           m.name)
-        endStep: 11
-      - stepNumber: 10
+        endStep: 12
+      - stepNumber: 11
         description: Does the verb itself call the guard method?
         type: branch
         condition: a call step of m.narrative, or an entry of m.calls, names g.component and g.method
-        onFalseStep: 9
-      - stepNumber: 11
+        onFalseStep: 10
+      - stepNumber: 12
         label: restatedEnd
         description: >-
           Report GUARD_RESTATED (notice; draft context ctx.isComponentDraft(comp.id)) on impl.id, at
@@ -1193,4 +1203,4 @@ methods:
     exportedVia: guardBindingsRule
 status: complete
 createdAt: '2026-09-14T23:16:43.135Z'
-updatedAt: '2026-12-14T23:27:49.805Z'
+updatedAt: '2026-12-15T02:56:45.220Z'

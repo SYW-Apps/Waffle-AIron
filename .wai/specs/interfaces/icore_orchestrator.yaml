@@ -585,32 +585,35 @@ methods:
       subsystem, a contract's component, an implementation's contract — the delta engine would
       otherwise write a second spec under the new id or move the file and leave every reference
       behind; the refusal names the tool that owns the change), a mis-selected kind on the singleton
-      L0, and a delta key the level's canonical schema does not know — an unknown key is dropped on
-      write, so the edit would otherwise report success and change nothing. Merges identity-keyed
-      arrays element by element at every depth (a list restated with exactly its stored elements in
-      another order takes that order), applies narrative step deltas in ascending order with every
-      jump relocating around the inserted and deleted steps, rebuilds a step whose type changes for
-      its new type (every field the new type cannot carry is dropped and named, a guarantee
-      included: only a call or dispatch step carries one), names each field a step edited in place
-      kept from the stored step when the delta changed that step's description without restating the
-      field (a step delta merges into the step that holds its number, so a restatement that moves
-      content between numbers would otherwise keep a field written for different content, and the
-      report says so where its change list, which matches steps by content, reads a renumbering),
-      refuses a delete that addresses no step, that a jump still targets, that a restated label or
-      description does not match, or that would leave a region body standing without its header,
-      honours `unset` and `[]` at each level, and resolves symbolic label references against the
-      merged numbering, a label in the delta replacing the stored number it twins. Names every path
-      the delta carried that the write did not act on — one the level's schema drops at a depth the
-      permissive delta cannot refuse, or one whose value the stored spec already held; a prose
-      signature written on a method that has params is named as derived instead — the signature text
-      is derived from params and returns, so the note shows the derived text and says to change
-      those, never that the schema does not keep the value. A respelling that drops an integer or
-      float width (u32 → int) is reported as such beside it: the width belongs in the position's
-      description. Compares the result with what is stored and writes NOTHING when they match. A dry
-      run runs the whole write, the caller's judgement and the staging through the writer schema and
-      write reach included, so it is refused exactly when the write would be, and answers with the
-      report it would have produced without persisting it. The caller's hooks, when given, judge the
-      merged spec at the last point before anything reaches disk.
+      L0, a delta key the level's canonical schema does not know — an unknown key is dropped on
+      write, so the edit would otherwise report success and change nothing — and a delta that
+      restates SOME of a Portal's stored guards in a relative order other than the stored one, which
+      cannot say where the guards it leaves out go: it is refused, `restate the whole guards list to
+      reorder it`, never merged as a silent no-op. Merges identity-keyed arrays element by element
+      at every depth (a list restated with exactly its stored elements in another order takes that
+      order), applies narrative step deltas in ascending order with every jump relocating around the
+      inserted and deleted steps, rebuilds a step whose type changes for its new type (every field
+      the new type cannot carry is dropped and named, a guarantee included: only a call or dispatch
+      step carries one), names each field a step edited in place kept from the stored step when the
+      delta changed that step's description without restating the field (a step delta merges into
+      the step that holds its number, so a restatement that moves content between numbers would
+      otherwise keep a field written for different content, and the report says so where its change
+      list, which matches steps by content, reads a renumbering), refuses a delete that addresses no
+      step, that a jump still targets, that a restated label or description does not match, or that
+      would leave a region body standing without its header, honours `unset` and `[]` at each level,
+      and resolves symbolic label references against the merged numbering, a label in the delta
+      replacing the stored number it twins. Names every path the delta carried that the write did
+      not act on — one the level's schema drops at a depth the permissive delta cannot refuse, or
+      one whose value the stored spec already held; a prose signature written on a method that has
+      params is named as derived instead — the signature text is derived from params and returns, so
+      the note shows the derived text and says to change those, never that the schema does not keep
+      the value. A respelling that drops an integer or float width (u32 → int) is reported as such
+      beside it: the width belongs in the position's description. Compares the result with what is
+      stored and writes NOTHING when they match. A dry run runs the whole write, the caller's
+      judgement and the staging through the writer schema and write reach included, so it is refused
+      exactly when the write would be, and answers with the report it would have produced without
+      persisting it. The caller's hooks, when given, judge the merged spec at the last point before
+      anything reaches disk.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, hooks?: SpecWriteHooks,
       dryRun?: bool): SpecChangeReport
@@ -1963,4 +1966,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:46:49.126Z'
+updatedAt: '2026-12-15T02:54:37.220Z'

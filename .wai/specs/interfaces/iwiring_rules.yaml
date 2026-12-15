@@ -430,12 +430,14 @@ methods:
       variant's base, is component-variants' business, so a project may redefine the variant), a
       method on that component's contract, and, when it limits itself with verbs, only verbs the
       Portal serves — its contract methods, or on a generic dispatch Portal the capabilities of its
-      dispatch table. And a guard runs for its verbs already: a verb's narrative call step, or a
-      declared call, naming a guard method that runs for that verb restates the guard, said once
-      here as a notice and never also judged as a call the code is missing (call-conformance leaves
-      such a claim to this rule). Guards on a component that is not a Portal are portal-fields'
-      UNEXPECTED_PORTAL_FIELD, and on an abstract Portal abstraction-shape's ABSTRACT_PORTAL_BINDS,
-      so neither is judged here.
+      dispatch table. A pipeline runs each guard once, in its place, so the same component and
+      method listed twice is GUARD_DUPLICATE (error), reported once with the first listing and every
+      position, the repeat judged no further. And a guard runs for its verbs already: a verb's
+      narrative call step, or a declared call, naming a guard method that runs for that verb
+      restates the guard, said once here as a notice and never also judged as a call the code is
+      missing (call-conformance leaves such a claim to this rule). Guards on a component that is not
+      a Portal are portal-fields' UNEXPECTED_PORTAL_FIELD, and on an abstract Portal
+      abstraction-shape's ABSTRACT_PORTAL_BINDS, so neither is judged here.
     signature: 'guardBindings(ctx: RuleContext): void'
     returns: void
     params:
@@ -459,6 +461,11 @@ methods:
         summary: >-
           A verb's narrative calls (or declares a call to) a guard method that already runs for that
           verb in the Portal's pipeline
+      - code: GUARD_DUPLICATE
+        severity: error
+        summary: >-
+          A Portal's guards list the same component and method twice: a pipeline runs each guard
+          once, in its place
 status: complete
 createdAt: '2026-09-14T06:08:14.964Z'
-updatedAt: '2026-12-14T23:27:54.060Z'
+updatedAt: '2026-12-15T02:57:13.231Z'

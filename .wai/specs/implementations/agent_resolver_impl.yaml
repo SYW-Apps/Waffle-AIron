@@ -450,9 +450,13 @@ methods:
           the capability's scopes, dispatch_binding.scopes), and the failure mapping (each failure
           code with its status, and the failure values of each verb that no entry maps, which answer
           the transport's default failure). Say once that guards run before dispatch in the listed
-          order and are registered in the Portal's router (GUARD_UNREALIZED otherwise), that a
-          verb's narrative never calls its own guards, and that a capability's scopes are checked
-          like a verb's before it is dispatched. A record with none of these gets no such section
+          order and are registered in the Portal's router — when the implementation declares a
+          router, a guard the router file does not register is GUARD_UNREALIZED; without one, every
+          guard is reported unjudged (GUARD_UNREALIZED as a notice) until the implementer declares
+          the router entry (`router`, code linkage, no re-lock), and guards sharing a method name
+          need a distinct class or function named by their symbol to be told apart — that a verb's
+          narrative never calls its own guards, and that a capability's scopes are checked like a
+          verb's before it is dispatched. A record with none of these gets no such section
         type: local
       - stepNumber: 22
         label: wireAndDeadlineBrief
@@ -538,4 +542,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T02:06:18.984Z'
+updatedAt: '2026-12-15T02:53:08.976Z'

@@ -2944,93 +2944,141 @@ methods:
       - stepNumber: 1
         label: portals
         description: >-
-          Judge the pipeline of every concrete Portal that declares guards and whose implementation
-          names a router
+          Judge the pipeline of every concrete Portal that declares guards, whether or not its
+          implementation names a router
         type: loop
         loopKind: forEach
         over: >-
-          each implementation impl naming a router, of each concrete Portal comp of ctx.components
-          declaring a non-empty guards list
-        endStep: 12
+          each implementation impl of each concrete Portal comp of ctx.components declaring a
+          non-empty guards list
+        endStep: 19
       - stepNumber: 2
         description: >-
           routerFacts = ctx.codeIndex().factsAt(the file the router entry names: its file part as
-          route-coverage resolves it, else impl.sourcePath); exact = routerFacts was read at exact
-          grade. The rule judges at FILE level: the code model records no per-function value takes
-          or class references, so the router file's facts as a whole are what a guard is claimed on
+          route-coverage resolves it, else impl.sourcePath) when impl names a router, else none;
+          exact = routerFacts was read at exact grade. The rule judges at FILE level: the code model
+          records no per-function value takes or class references, so the router file's facts as a
+          whole are what a guard is claimed on
         type: local
       - stepNumber: 3
+        label: routerRead
         description: >-
-          Was the router file read? A missing or unreadable file is source-file-linkage's finding,
-          and leaves the guards unjudged here
+          Does the analysis read the Portal's router, at exact grade? Below it a file's identifiers
+          are mentions, not proof
         type: branch
-        condition: routerFacts is set and its status is readable
-        onFalseStep: 1
+        condition: impl names a router, routerFacts is set, its status is readable, and exact
+        onTrueStep: 6
+        onFalseStep: 4
       - stepNumber: 4
+        label: noRouter
+        description: >-
+          For each guard of comp.guards, report GUARD_UNREALIZED as a notice (unjudged; spec
+          impl.id; site the Portal, or the router when one is named; draft context
+          ctx.isComponentDraft(comp.id)) reading `unjudged: the Portal declares no router the
+          analysis reads`, naming why — no router declared (declare `router` on the implementation,
+          code linkage), a router file that is missing or unreadable (source-file-linkage reports
+          the file), or a router read below exact grade, naming the grade — so a guarded Portal is
+          never silently unjudged
+        type: local
+      - stepNumber: 5
+        description: Continue with the next Portal
+        type: jump
+        toStep: 19
+      - stepNumber: 6
+        label: groups
+        description: >-
+          shared = the guards of comp.guards whose method has the same code name
+          (naming_rule_config.methodCodeNames) as another guard's of the pipeline. realizingName(g)
+          = the name of the class or function realizing g: the class of its implementation method's
+          `Class.method` symbol, else its function symbol when it differs from the method name, else
+          none. distinct(g) = realizingName(g) is set and no other guard of shared with the same
+          method name has the same realizingName
+        type: local
+      - stepNumber: 7
         label: guards
         description: Claim each guard on the router file
         type: loop
         loopKind: forEach
         over: each guard g of comp.guards
-        endStep: 12
-      - stepNumber: 5
+        endStep: 18
+      - stepNumber: 8
+        label: sameNamed
         description: >-
-          accepted = the code names of g.method in each implementation of g.component
-          (naming_rule_config.methodCodeNames) with that implementation method's symbol, a
-          `Class.method` symbol adding both its class and its method name: the guard method's name
-          and the name of the class or function that realizes the guard. When another guard of
-          comp.guards has a method of the same name (compared by code name), the bare method name
-          proves nothing about which guard is meant, so it is left out of accepted: only the guard's
-          realizing class or function name — the implementation method's symbol, or its class for a
-          `Class.method` symbol — counts, and a guard whose implementation method declares no symbol
-          then accepts no name and reads unregistered. registers(facts) = accepted meets
-          facts.anchoredNames (string literals and property-access names at exact grade, every
-          identifier at pattern and generic grade: `app.use(guard.admit)`,
-          `UseMiddleware<ApiKeyCheck>()`), facts.declaredNames (the file's declarations and import
-          bindings: a guard function or class imported to be passed as a value) or the names called
-          in facts.functionCallSites (a call still counts)
+          Is g one of several same-named guards the code cannot tell apart — plain functions all
+          named `admit`, `.layer(from_fn(admit))` included, or no distinguishing symbol?
+        type: branch
+        condition: g is in shared and not distinct(g)
+        onFalseStep: 11
+      - stepNumber: 9
+        description: >-
+          Report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the router; draft
+          context ctx.isComponentDraft(comp.id)) reading `cannot tell same-named guards apart`,
+          naming g, the guards that share its method name and the fix: a distinct class or function,
+          named by the guard implementation method's symbol (`ApiKeyCheck.admit`). Never a warning,
+          and a registration of the shared name realizes none of them, so same-named guards never
+          realize each other
         type: local
-      - stepNumber: 6
+      - stepNumber: 10
+        description: Continue with the next guard
+        type: jump
+        toStep: 18
+      - stepNumber: 11
+        label: accept
+        description: >-
+          accepted = for a guard in shared (distinct here), realizingName(g) alone, since the shared
+          method name proves nothing about which guard is meant; otherwise the code names of
+          g.method in each implementation of g.component (naming_rule_config.methodCodeNames) with
+          that implementation method's symbol, a `Class.method` symbol adding both its class and its
+          method name. registers(facts) = accepted meets facts.anchoredNames (string literals and
+          property-access names: `app.use(guard.admit)`, `UseMiddleware<ApiKeyCheck>()`),
+          facts.declaredNames (the file's declarations and import bindings: a guard function or
+          class imported to be passed as a value) or the names called in facts.functionCallSites (a
+          call still counts)
+        type: local
+      - stepNumber: 12
+        label: registered
         description: Does the router file register or call the guard?
         type: branch
         condition: registers(routerFacts)
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 14
+      - stepNumber: 13
         description: 'Realized: continue with the next guard'
         type: jump
-        toStep: 4
-      - stepNumber: 8
+        toStep: 18
+      - stepNumber: 14
         label: elsewhere
         description: Is it registered in another analysed file instead — a composition root, a host builder?
         type: branch
         condition: >-
           registers(facts) holds for some other readable file of ctx.codeModel.files that realizes
           no implementation of g.component
-        onFalseStep: 11
-      - stepNumber: 9
+        onFalseStep: 17
+      - stepNumber: 15
         description: >-
           Report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the router) naming the
           guard and the file that registers it: registration outside the router file is not placed
           by this rule
         type: local
-      - stepNumber: 10
+      - stepNumber: 16
         description: Continue with the next guard
         type: jump
-        toStep: 4
-      - stepNumber: 11
+        toStep: 18
+      - stepNumber: 17
         label: missing
         description: >-
-          Report GUARD_UNREALIZED (spec impl.id; site the router; draft context
-          ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it
-          (its method name or its realizing symbol or class in the router file, as a call, a value,
-          a string or a type argument — and, when another guard of the pipeline shares the method
-          name, only the realizing symbol or class, asking for the guard implementation method's
-          symbol when it declares none): a warning when exact, else a notice naming the grade, since
-          a weaker grade's identifiers are mentions, not proof
+          Report GUARD_UNREALIZED as a warning (spec impl.id; site the router; draft context
+          ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it:
+          its method name, or its realizing symbol or class — only that, for a same-named guard with
+          a distinct one — in the router file, as a call, a value, a string or a type argument. The
+          router was read at exact grade (step 3), so the absence is proof
         type: local
-      - stepNumber: 12
+      - stepNumber: 18
         label: next
-        description: Continue with the next guard or Portal
+        description: Continue with the next guard
+        type: local
+      - stepNumber: 19
+        label: nextPortal
+        description: Continue with the next Portal
         type: local
     symbol: check
     exportedVia: guardRealizationRule
@@ -3161,4 +3209,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T02:45:40.457Z'
+updatedAt: '2026-12-15T02:52:52.396Z'

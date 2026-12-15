@@ -783,7 +783,9 @@ methods:
       value of a verb or capability the Portal serves or of a guard that runs for one; each status
       must be one the Portal's transport has — an HTTP status 400-599, a gRPC status name, a
       JSON-RPC error code (an integer), a CLI exit code 1-255 — and a Portal whose transport is any
-      other takes no mapping. A failure value no entry maps answers the transport's default failure,
+      other takes no mapping. A code answers one status, so one code mapped twice on a Portal is
+      ERROR_CODE_DUPLICATE (error), whatever the statuses, reported once with the first entry and
+      judged no further. A failure value no entry maps answers the transport's default failure,
       which is said as a notice, an expectation held back while the subsystem is designed only to
       components (the depth gate, at interfaces): a verb's own value once per verb, at the verb; a
       guard's value once per guard on the Portal, at the guard entry, naming the verbs it runs for —
@@ -815,6 +817,9 @@ methods:
           A failure value of a verb or capability the Portal serves (once per verb), or of a guard
           that runs for one (once per guard), that no errors entry maps: it answers the transport's
           default failure
+      - code: ERROR_CODE_DUPLICATE
+        severity: error
+        summary: 'A Portal''s errors map one code twice: a code answers one status'
   - name: pureLogicSettings
     description: >-
       Rule pure-logic-settings. Pure logic takes no settings: a value it needs comes in as a
@@ -835,4 +840,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-15T00:38:35.799Z'
+updatedAt: '2026-12-15T02:57:19.874Z'

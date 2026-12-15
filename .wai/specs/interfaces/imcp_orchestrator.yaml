@@ -221,8 +221,10 @@ methods:
       which the tree does not hold, is not judged, as at the gate's setting-types rule, and an
       ambiguous bare name is not refused but left to the gate's AMBIGUOUS_TYPE_REF), a deadline
       limit that is no duration literal, and a deadline whose merged policy is none beside a limit
-      (whether the delta wrote the limit or the policy). A dry run runs the whole write, gate
-      included, and writes nothing.
+      (whether the delta wrote the limit or the policy). A delta restating SOME of a Portal's stored
+      guards in another relative order than stored is refused, `restate the whole guards list to
+      reorder it`; a new guard alone appends and the whole list restated in another order reorders.
+      A dry run runs the whole write, gate included, and writes nothing.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -800,4 +802,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T02:37:19.635Z'
+updatedAt: '2026-12-15T02:54:40.480Z'

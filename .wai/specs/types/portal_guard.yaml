@@ -6,9 +6,11 @@ description: >-
   guard runs for passes before the Portal dispatches it. The guard admits, rejects or annotates the
   request and never dispatches it; a rejection answers through the Portal's failure mapping
   (errors). The guard component is an Orchestrator of the guard variant named in the Portal's
-  dependsOn (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN). Identified in
-  an sdd_update_spec delta by component and method; a new guard is appended, and restating the list
-  in another order reorders it. Design, inside the approval.
+  dependsOn (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN), and a
+  component and method listed twice in one pipeline is GUARD_DUPLICATE. Identified in an
+  sdd_update_spec delta by component and method; a new guard is appended, restating the whole list
+  in another order reorders it, and restating only some guards in another relative order than stored
+  is refused (`restate the whole guards list to reorder it`). Design, inside the approval.
 fields:
   - name: component
     type: string
@@ -39,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:17:01.607Z'
-updatedAt: '2026-12-14T22:17:01.766Z'
+updatedAt: '2026-12-15T02:54:47.914Z'

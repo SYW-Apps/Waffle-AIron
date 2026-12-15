@@ -2114,7 +2114,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the components comp of ctx.components that are Portals and are not abstract
-        endStep: 16
+        endStep: 17
       - stepNumber: 2
         description: >-
           draft = ctx.isComponentDraft(comp.id); mapped = comp.errors, none when it declares no
@@ -2168,24 +2168,34 @@ methods:
         type: local
       - stepNumber: 7
         label: entries
-        description: Check each mapping entry
+        description: >-
+          Check each mapping entry, each code at its first entry (a code mapped again is reported
+          with its first entry, below, and judged no further)
         type: loop
         loopKind: forEach
-        over: each entry e of mapped
-        endStep: 11
+        over: each entry e of mapped, at the first entry of its code
+        endStep: 12
       - stepNumber: 8
+        label: repeatedCode
+        description: >-
+          repeats = the later entries of mapped with e.code; when repeats is non-empty, report
+          ERROR_CODE_DUPLICATE (error; draft context from draft) on comp.id, naming the code, the
+          statuses each entry maps it to (the same or not) and the fix: a code answers one status,
+          so map it once
+        type: local
+      - stepNumber: 9
         description: Is e.status a status of the Portal's transport?
         type: branch
         condition: >-
           e.status is not an HTTP status 400-599 on HTTP, a gRPC status name on gRPC, an integer on
           JSONRPC, or an exit code 1-255 on CLI
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
           Report ERROR_MAPPING_TRANSPORT (error; draft context from draft) on comp.id, naming
           e.code, e.status and the statuses the transport takes
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: code
         description: >-
           Is e.code a failure value of a verb, a dispatch capability or a guard of this Portal
@@ -2196,13 +2206,13 @@ methods:
         type: branch
         condition: known does not hold e.code and unread is empty
         onFalseStep: 7
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Report ERROR_CODE_UNKNOWN (warning; draft context from draft) on comp.id, naming e.code
           and the failure types of the Portal's verbs, capabilities and guards (findings are never
           failure values)
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: unmapped
         description: >-
           A failure value no entry maps answers the transport's default failure: judge each verb's
@@ -2212,13 +2222,13 @@ methods:
         over: >-
           each (verb or capability v, f) of verbValues, then each (guard g, f) of guardValues, once
           per pair
-        endStep: 14
-      - stepNumber: 13
+        endStep: 15
+      - stepNumber: 14
         description: Does an entry map f?
         type: branch
         condition: comp.transport takes a mapping and no entry of mapped has code f
-        onFalseStep: 12
-      - stepNumber: 14
+        onFalseStep: 13
+      - stepNumber: 15
         description: >-
           Report ERROR_UNMAPPED (notice; an expectation the depth gate holds back below interfaces
           depth; draft context from draft) on comp.id, naming f and the transport's default failure
@@ -2226,10 +2236,10 @@ methods:
           entry (`guards[<i>]`), naming the guard's component and method and the verbs and
           capabilities it runs for — never once per verb the guard runs for
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: 'All failure values of this Portal read: clear verbValues, guardValues and known'
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         label: next
         description: Continue with the next Portal
         type: local
@@ -2237,4 +2247,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-15T00:38:37.130Z'
+updatedAt: '2026-12-15T02:57:08.591Z'

@@ -192,7 +192,9 @@ guards:
   (`GUARD_NOT_A_GUARD`, error); whether `guard` is an Orchestrator variant
   is the existing variant check's business, so a project may override the
   variant. It is named in the Portal's `dependsOn`, and the method is on
-  its contract (`GUARD_METHOD_UNKNOWN`, error).
+  its contract (`GUARD_METHOD_UNKNOWN`, error). A pipeline runs each
+  guard once, in its place: the same component and method listed twice
+  is `GUARD_DUPLICATE` (error).
 * A guard lives in its Portal's subsystem: a `dependsOn` edge to a
   non-Portal in another subsystem is `CROSS_SUBSYSTEM_TARGET_NON_PORTAL`,
   so one guard is not shared across subsystems (each subsystem's Portals
@@ -305,6 +307,8 @@ errors:
   enum value, or a value of a kinded value-object's discriminator), of the
   method a dispatch capability of the Portal targets, or of a guard method
   that runs for a verb or capability (`ERROR_CODE_UNKNOWN`, warning). A
+  code answers one status: one code mapped twice on a Portal is
+  `ERROR_CODE_DUPLICATE` (error), whatever the statuses. A
   failure type another project owns is read where its producer is held:
   a contained member or `../` path producer live from the family scan (its
   export table and types, as a member's extension point is read), a
@@ -399,17 +403,30 @@ The Portal's router file must register or call each guard. The code model
 records no per-function value takes or class references, so the check
 judges at file level from the facts that exist: a guard counts as
 registered when the router file's `anchoredNames` (string literals and
-property-access names; every identifier below exact grade), its
+property-access names), its
 `declaredNames` (declarations and import bindings) or the names its call
 sites call include the guard method's name or the name of the class or
 function realizing the guard (the guard L4's `symbol`):
 `app.use(guard.admit)`, `.layer(from_fn(admit))`,
-`UseMiddleware<ApiKeyCheck>()`, and a call still counts. When another
-guard of the same pipeline shares the method name, the bare method name
-does not count: only the guard's realizing class or function name (its
-L4 `symbol`) does. Unresolved, it is
-`GUARD_UNREALIZED` (warning at exact grade, notice below); where another
-analyzed file registers it instead, an unjudged notice.
+`UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it
+is `GUARD_UNREALIZED` (warning); where another analyzed file registers
+it instead, an unjudged notice.
+
+* Same-named guards. When guards of one pipeline share a method name,
+  the bare method name cannot say which guard is registered. A guard
+  with a distinct realizing class or function (its L4 `symbol`,
+  `ApiKeyCheck.admit`, naming a class or function no other same-named
+  guard names) is claimed by that name alone. Guards the code cannot
+  tell apart (plain functions all named `admit`, so
+  `.layer(from_fn(admit))` too, or no distinguishing symbol) are each
+  an unjudged notice, `cannot tell same-named guards apart`, never a
+  warning, and they never realize each other.
+* No router read. A guarded Portal is never silently unjudged: when its
+  implementation declares no `router`, or the router file is missing,
+  unreadable or read below exact grade (where identifiers are mentions,
+  not proof), each guard is `GUARD_UNREALIZED` as a notice, `unjudged:
+  the Portal declares no router the analysis reads`, naming why. The
+  brief says so too.
 
 ## 3. Wire formats
 
@@ -639,7 +656,10 @@ where `Date` is bound by no import).
   and a named scalar with the primitive it holds, and its readPaths hold
   the specs of the types its components' settings name. `errors` are
   identified by `code` and `guards` by `component` and `method` in a delta;
-  a new guard is appended, and a second delta reorders.
+  a new guard is appended, and a second delta restating the whole list
+  reorders. A delta restating only some guards in another relative
+  order than stored is refused, `restate the whole guards list to
+  reorder it`, never a silent no-op.
 * Renames follow: a renamed component or method rewrites `guards`; a
   renamed Portal verb rewrites `guards[].verbs`; a renamed type rewrites
   `settings[].type`.
