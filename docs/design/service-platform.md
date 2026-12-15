@@ -402,12 +402,14 @@ errors:
 The Portal's router file must register or call each guard. The code model
 records no per-function value takes or class references, so the check
 judges at file level from the facts that exist: a guard counts as
-registered when the router file's `anchoredNames` (string literals and
-property-access names at exact grade; every identifier at pattern and
-generic grade), its
-`declaredNames` (declarations and import bindings) or the names its call
-sites call include the guard method's name or the name of the class or
-function realizing the guard (the guard L4's `symbol`):
+registered when the router file IMPORTS a source file of the guard
+component (any of its implementations' or methods' `sourcePath`, from the
+file's runtime import specifiers, `SourceFileFacts.imports`, resolved by
+`resolveImport` in src/models/code-model.ts; the router file itself
+counts as its own import) AND names the guard method: among its
+`anchoredNames` (string literals and property-access names at exact
+grade; every identifier at pattern and generic grade), a call, or an
+import binding of that name from the guard's file:
 `app.use(guard.admit)`, `.layer(from_fn(admit))`,
 `UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it
 is `GUARD_UNREALIZED`: a warning where the router's language is read at
@@ -415,22 +417,17 @@ exact grade, a notice below it, saying so (there a file's identifiers
 are mentions, not proof). Where another analyzed file registers it
 instead, an unjudged notice.
 
-* Same-named guards. When distinct guards of one pipeline share a method
-  name (a guard merely listed twice is `GUARD_DUPLICATE`, never
-  same-named with itself),
-  the bare method name cannot say which guard is registered. A guard
-  with a distinct realizing class or function (its L4 `symbol`,
-  `ApiKeyCheck.admit`, naming a class or function no other same-named
-  guard names) is claimed by that name alone. Guards the code cannot
-  tell apart (plain functions all named `admit`, so
-  `.layer(from_fn(admit))` too, or no distinguishing symbol) are each
-  an unjudged notice, `cannot tell same-named guards apart`, never a
-  warning, and they never realize each other.
+* Same-named guards are told apart by the file each comes from, so no
+  symbol is needed: two `admit` guards in two files are two imports.
+  Only two guards sharing BOTH the method name and a source file cannot
+  be told apart; each is then an unjudged notice, `cannot tell same-named
+  guards apart`, never a warning. A guard merely listed twice is
+  `GUARD_DUPLICATE`, one entry here.
 * No router read. A guarded Portal is never silently unjudged: when its
   implementation declares no `router`, or the router file is missing or
-  unreadable, each guard is `GUARD_UNREALIZED` as a notice, `unjudged:
-  the Portal declares no router the analysis reads`, naming why. The
-  brief says so too.
+  unreadable, each distinct guard is `GUARD_UNREALIZED` as a notice, once
+  per guard, `unjudged: the Portal declares no router the analysis
+  reads`, naming why. The brief says so too.
 
 ## 3. Wire formats
 
@@ -662,10 +659,12 @@ where `Date` is bound by no import).
   identified by `code` and `guards` by `component` and `method` in a delta;
   a delta restating every stored guard, with or without new ones, sets
   the pipeline to its order exactly, each new guard where it places it
-  (stored `[A, B]` with `[B, A, C]` gives `[B, A, C]`); one keeping the
-  stored relative order appends its new guards; one restating only some
-  guards in another relative order than stored is refused, `restate the
-  whole guards list to reorder it`, never a silent no-op. (The code's
+  (stored `[A, B]` with `[B, A, C]` gives `[B, A, C]`); one restating
+  only some stored guards is accepted when it keeps their stored
+  relative order and lists every new guard after them (the new guards
+  append); any other partial delta, out of order or with a new guard
+  before or between stored ones, is refused, `restate the whole guards
+  list to place or reorder guards`, never a silent no-op. (The code's
   merge, `inDeltaOrder` in src/core/specs.ts, changes to match.)
 * Renames follow: a renamed component or method rewrites `guards`; a
   renamed Portal verb rewrites `guards[].verbs`; a renamed type rewrites

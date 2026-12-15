@@ -450,15 +450,17 @@ methods:
           the capability's scopes, dispatch_binding.scopes), and the failure mapping (each failure
           code with its status, and the failure values of each verb that no entry maps, which answer
           the transport's default failure). Say once that guards run before dispatch in the listed
-          order and are registered in the Portal's router — when the implementation declares a
-          router the analysis reads, a guard the router file does not register is GUARD_UNREALIZED
-          (a warning where the router's language is read at exact grade, a notice where it is read
-          below it); with no router declared, or a router file missing or unreadable, every guard is
-          reported unjudged (GUARD_UNREALIZED as a notice) until a router the analysis reads is
-          declared (`router`, code linkage, no re-lock); and guards sharing a method name need a
-          distinct class or function named by their symbol to be told apart — that a verb's
-          narrative never calls its own guards, and that a capability's scopes are checked like a
-          verb's before it is dispatched. A record with none of these gets no such section
+          order and are registered in the Portal's router, which imports each guard's source file
+          and names its method there (a call, a value, a string or a type argument) — when the
+          implementation declares a router the analysis reads, a guard the router file does not
+          register so is GUARD_UNREALIZED (a warning where the router's language is read at exact
+          grade, a notice where it is read below it); with no router declared, or a router file
+          missing or unreadable, every guard is reported unjudged (GUARD_UNREALIZED as a notice)
+          until a router the analysis reads is declared (`router`, code linkage, no re-lock);
+          same-named guards are told apart by the file each comes from, so two guards sharing a
+          method name belong in separate files — that a verb's narrative never calls its own guards,
+          and that a capability's scopes are checked like a verb's before it is dispatched. A record
+          with none of these gets no such section
         type: local
       - stepNumber: 22
         label: wireAndDeadlineBrief
@@ -544,4 +546,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T03:03:26.081Z'
+updatedAt: '2026-12-15T03:08:47.063Z'

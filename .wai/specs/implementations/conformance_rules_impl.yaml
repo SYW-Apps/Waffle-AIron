@@ -2954,17 +2954,19 @@ methods:
         endStep: 19
       - stepNumber: 2
         description: >-
+          entries = the DISTINCT component+method entries of comp.guards, in pipeline order of their
+          first listing (a guard listed twice is one entry: GUARD_DUPLICATE reports the repeat).
           routerFacts = ctx.codeIndex().factsAt(the file the router entry names: its file part as
           route-coverage resolves it, else impl.sourcePath) when impl names a router, else none;
           grade = the grade routerFacts was read at (exact, pattern or generic). The rule judges at
-          FILE level: the code model records no per-function value takes or class references, so the
-          router file's facts as a whole are what a guard is claimed on
+          FILE level: the code model records no per-function value takes or class references, so a
+          file's facts as a whole are what a guard is claimed on
         type: local
       - stepNumber: 3
         label: routerRead
         description: >-
           Does the analysis read the Portal's router? At any grade it does: below exact the guards
-          are still judged, and an absence is said as a notice (step 17)
+          are still judged, and an absence is said as a notice (the report at `missing`)
         type: branch
         condition: impl names a router, routerFacts is set and its status is readable
         onTrueStep: 6
@@ -2972,108 +2974,104 @@ methods:
       - stepNumber: 4
         label: noRouter
         description: >-
-          For each guard of comp.guards, report GUARD_UNREALIZED as a notice (unjudged; spec
-          impl.id; site the Portal, or the router when one is named; draft context
-          ctx.isComponentDraft(comp.id)) reading `unjudged: the Portal declares no router the
-          analysis reads`, naming why — no router declared (declare `router` on the implementation,
-          code linkage), or a router file that is missing or unreadable (source-file-linkage reports
-          the file) — so a guarded Portal is never silently unjudged
+          No router the analysis reads: for each entry g of entries (one per distinct guard, never
+          per listing), report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the
+          Portal, or the router when one is named; draft context ctx.isComponentDraft(comp.id))
+          reading `unjudged: the Portal declares no router the analysis reads`, naming why — no
+          router declared (declare `router` on the implementation, code linkage), or a router file
+          that is missing or unreadable (source-file-linkage reports the file) — so a guarded Portal
+          is never silently unjudged
         type: local
       - stepNumber: 5
         description: Continue with the next Portal
         type: jump
         toStep: 19
       - stepNumber: 6
-        label: groups
+        label: files
         description: >-
-          entries = the DISTINCT component+method entries of comp.guards (a guard listed twice is
-          one entry here: GUARD_DUPLICATE reports the repeat, so it never shares a name with
-          itself). shared = the entries whose method has the same code name
-          (naming_rule_config.methodCodeNames) as another entry's. realizingName(g) = the name of
-          the class or function realizing g: the class of its implementation method's `Class.method`
-          symbol, else its function symbol when it differs from the method name, else none.
-          distinct(g) = realizingName(g) is set and no other entry of shared with the same method
-          name has the same realizingName
+          guardFiles(g) = the source files of g.component: each of its implementations' sourcePath
+          and each of their methods' sourcePath. importedBy(facts) = the project files a file
+          imports: each runtime import specifier of facts.imports (source_file_facts.imports,
+          src/models/code-model.ts SourceFileFacts.imports) resolved by
+          source_file_facts.resolveImport (src/models/code-model.ts resolveImport) against the code
+          model's files and its local packages (code_model.packages), together with the file itself,
+          so a guard written in the router file is its own import. names(facts, g) = g.method's code
+          names (naming_rule_config.methodCodeNames) meet facts.anchoredNames (string literals and
+          property-access names at exact grade, every identifier at pattern and generic grade), the
+          names called in facts.functionCallSites, or a key of facts.importBindings whose `from`
+          resolves to a file of guardFiles(g) (a guard function imported by name to be passed as a
+          value: `.layer(from_fn(admit))`). registers(facts, g) = importedBy(facts) meets
+          guardFiles(g) AND names(facts, g): the file imports the guard's own code and names its
+          method, so same-named guards are told apart by the file each comes from, with no symbol
+          needed. clash(g) = another entry of entries has a method of the same code name and shares
+          a file of guardFiles(g)
         type: local
       - stepNumber: 7
         label: guards
         description: Claim each distinct guard entry on the router file
         type: loop
         loopKind: forEach
-        over: each entry g of entries, in pipeline order of its first listing
+        over: each entry g of entries
         endStep: 18
       - stepNumber: 8
-        label: sameNamed
+        label: sameFile
         description: >-
-          Is g one of several same-named guards the code cannot tell apart — plain functions all
-          named `admit`, `.layer(from_fn(admit))` included, or no distinguishing symbol?
+          Do two guards share BOTH the method name and a source file? Then an import of that file
+          and the shared name cannot say which one is registered
         type: branch
-        condition: g is in shared and not distinct(g)
+        condition: clash(g)
         onFalseStep: 11
       - stepNumber: 9
         description: >-
           Report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the router; draft
           context ctx.isComponentDraft(comp.id)) reading `cannot tell same-named guards apart`,
-          naming g, the guards that share its method name and the fix: a distinct class or function,
-          named by the guard implementation method's symbol (`ApiKeyCheck.admit`). Never a warning,
-          and a registration of the shared name realizes none of them, so same-named guards never
-          realize each other
+          naming g, the guards sharing its method name and the file they share, and the fix: realize
+          them in separate files. Never a warning, and neither realizes the other
         type: local
       - stepNumber: 10
         description: Continue with the next guard
         type: jump
         toStep: 18
       - stepNumber: 11
-        label: accept
-        description: >-
-          accepted = for a guard in shared (distinct here), realizingName(g) alone, since the shared
-          method name proves nothing about which guard is meant; otherwise the code names of
-          g.method in each implementation of g.component (naming_rule_config.methodCodeNames) with
-          that implementation method's symbol, a `Class.method` symbol adding both its class and its
-          method name. registers(facts) = accepted meets facts.anchoredNames (string literals and
-          property-access names at exact grade, every identifier at pattern and generic grade:
-          `app.use(guard.admit)`, `UseMiddleware<ApiKeyCheck>()`), facts.declaredNames (the file's
-          declarations and import bindings: a guard function or class imported to be passed as a
-          value) or the names called in facts.functionCallSites (a call still counts)
-        type: local
-      - stepNumber: 12
         label: registered
-        description: Does the router file register or call the guard?
+        description: Does the router file import the guard's code and name its method?
         type: branch
-        condition: registers(routerFacts)
-        onFalseStep: 14
-      - stepNumber: 13
+        condition: registers(routerFacts, g)
+        onFalseStep: 13
+      - stepNumber: 12
         description: 'Realized: continue with the next guard'
         type: jump
         toStep: 18
-      - stepNumber: 14
+      - stepNumber: 13
         label: elsewhere
         description: Is it registered in another analysed file instead — a composition root, a host builder?
         type: branch
         condition: >-
-          registers(facts) holds for some other readable file of ctx.codeModel.files that realizes
-          no implementation of g.component
-        onFalseStep: 17
-      - stepNumber: 15
+          registers(facts, g) holds for some other readable file of ctx.codeModel.files that
+          realizes no implementation of g.component
+        onFalseStep: 16
+      - stepNumber: 14
         description: >-
           Report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the router) naming the
           guard and the file that registers it: registration outside the router file is not placed
           by this rule
         type: local
-      - stepNumber: 16
+      - stepNumber: 15
         description: Continue with the next guard
         type: jump
         toStep: 18
-      - stepNumber: 17
+      - stepNumber: 16
         label: missing
+        description: The guard is registered nowhere the analysis reads
+        type: local
+      - stepNumber: 17
         description: >-
           Report GUARD_UNREALIZED (spec impl.id; site the router; draft context
-          ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it:
-          its method name, or its realizing symbol or class — only that, for a same-named guard with
-          a distinct one — in the router file, as a call, a value, a string or a type argument. A
-          warning when grade is exact, where the absence is proof; below it a notice saying the
-          router's language is read below exact grade (naming the grade), since there a file's
-          identifiers are mentions rather than proof
+          ctx.isComponentDraft(comp.id)) naming the guard, its method and what realizes it: an
+          import of one of guardFiles(g) in the router file and the method's name there, as a call,
+          a value, a string or a type argument. A warning when grade is exact, where the absence is
+          proof; below it a notice saying the router's language is read below exact grade (naming
+          the grade), since there a file's identifiers are mentions rather than proof
         type: local
       - stepNumber: 18
         label: next
@@ -3212,4 +3210,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T03:03:11.490Z'
+updatedAt: '2026-12-15T03:10:35.088Z'

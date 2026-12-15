@@ -224,9 +224,10 @@ methods:
       (whether the delta wrote the limit or the policy). A Portal's guards follow the delta's order:
       a delta restating EVERY stored guard, with or without new ones, sets the pipeline to its order
       exactly, each new guard where it places it (stored [A, B] with [B, A, C] gives [B, A, C]); one
-      keeping the stored relative order appends its new guards; one restating only SOME stored
-      guards in another relative order than stored is refused, `restate the whole guards list to
-      reorder it`. A dry run runs the whole write, gate included, and writes nothing.
+      restating SOME stored guards in their stored relative order, with every new guard after them,
+      appends its new guards; any other partial delta (out of order, or a new guard before or
+      between stored ones) is refused, `restate the whole guards list to place or reorder guards`. A
+      dry run runs the whole write, gate included, and writes nothing.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -804,4 +805,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T03:02:25.340Z'
+updatedAt: '2026-12-15T03:09:16.247Z'

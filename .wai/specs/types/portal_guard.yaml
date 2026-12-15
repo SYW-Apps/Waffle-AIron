@@ -10,9 +10,10 @@ description: >-
   component and method listed twice in one pipeline is GUARD_DUPLICATE. Identified in an
   sdd_update_spec delta by component and method. A delta restating every stored guard, with or
   without new ones, sets the pipeline to its order exactly, each new guard where it places it
-  (stored [A, B] with [B, A, C] gives [B, A, C]); one keeping the stored relative order appends its
-  new guards; one restating only some guards in another relative order than stored is refused
-  (`restate the whole guards list to reorder it`). Design, inside the approval.
+  (stored [A, B] with [B, A, C] gives [B, A, C]); one restating some stored guards in their stored
+  relative order, with every new guard after them, appends its new guards; any other partial delta
+  (out of order, or a new guard before or between stored ones) is refused (`restate the whole guards
+  list to place or reorder guards`). Design, inside the approval.
 fields:
   - name: component
     type: string
@@ -43,4 +44,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:17:01.607Z'
-updatedAt: '2026-12-15T03:02:33.324Z'
+updatedAt: '2026-12-15T03:09:24.553Z'

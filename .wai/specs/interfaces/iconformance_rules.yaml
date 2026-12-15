@@ -1627,27 +1627,25 @@ methods:
       takes or class references, so the rule judges at FILE level from the facts that exist. For
       each distinct guard {component, method} of a concrete Portal whose implementation names a
       router (`router`, code linkage) the analysis reads, at any grade, the guard counts as
-      registered when the router file's anchoredNames (string literals and property-access names at
-      exact grade; every identifier at pattern and generic grade), its declaredNames (declarations
-      and import bindings) or the names its functionCallSites call include the guard method's name
-      (under one of its code names) or the name of the class or function realizing the guard (the
-      guard implementation method's `symbol`, a `Class.method` symbol giving both names):
-      `app.use(guard.admit)`, `.layer(from_fn(admit))`, `UseMiddleware<ApiKeyCheck>()`, and a call
-      still counts. When distinct guards of one pipeline share a method name (a guard merely listed
-      twice is GUARD_DUPLICATE's, never same-named with itself), the bare method name cannot say
-      which guard is registered: a guard with a distinct realizing class or function (its L4 symbol,
-      `ApiKeyCheck.admit`, naming a class or function no other same-named guard names) is claimed by
-      that name alone; guards the code cannot tell apart (plain functions all named `admit`,
-      `.layer(from_fn(admit))` among them, or no distinguishing symbol) are each reported as an
-      UNJUDGED notice, `cannot tell same-named guards apart`, never a warning, and a registration of
-      the shared name realizes none of them, so they never realize each other. A guard the router
-      file does not register while another analysed file outside the guard's own component does — a
+      registered when the router file IMPORTS a source file of the guard component — any of its
+      implementations' or their methods' sourcePath, read from the file's runtime import specifiers
+      (source_file_facts.imports) resolved as source_file_facts.resolveImport resolves them, the
+      router file itself counting as its own import — AND names the guard method (under one of its
+      code names) among its anchoredNames (string literals and property-access names at exact grade;
+      every identifier at pattern and generic grade), the names its functionCallSites call, or an
+      import binding of that name from the guard's file: `app.use(guard.admit)`,
+      `.layer(from_fn(admit))`, `UseMiddleware<ApiKeyCheck>()` with ApiKeyCheck imported, and a call
+      still counts. Same-named guards are told apart by the file each comes from, so no symbol is
+      needed; only two guards sharing BOTH the method name and a source file cannot be told apart,
+      and each is then an unjudged notice, `cannot tell same-named guards apart`, never a warning (a
+      guard merely listed twice is GUARD_DUPLICATE's, one entry here). A guard the router file does
+      not register while another analysed file outside the guard's own component does — a
       composition root, a host builder — is said as an unjudged notice; a guard registered nowhere
       is a warning when the router was read at exact grade, and a notice below it, saying the
       router's language is read below exact grade, where identifiers are mentions rather than proof.
       A guarded Portal is never silently unjudged: when it names no router, or its router file is
-      missing or unreadable, each of its guards is GUARD_UNREALIZED as a notice, `unjudged: the
-      Portal declares no router the analysis reads`, naming why.
+      missing or unreadable, each of its distinct guards is GUARD_UNREALIZED as a notice, once per
+      guard, `unjudged: the Portal declares no router the analysis reads`, naming why.
     signature: 'guardRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1658,11 +1656,12 @@ methods:
       - code: GUARD_UNREALIZED
         severity: warning
         summary: >-
-          A Portal's guard whose method name or realizing symbol or class the router file neither
-          calls nor names (a warning at exact grade; a notice below it, saying the router's language
-          is read below exact grade); said as an unjudged notice when another analysed file outside
-          the guard's component registers it, when same-named guards cannot be told apart, or when
-          the Portal declares no router the analysis reads (none, missing or unreadable)
+          A Portal's guard whose source file the router file does not import, or whose method the
+          router file does not name (a warning at exact grade; a notice below it, saying the
+          router's language is read below exact grade); said as an unjudged notice when another
+          analysed file outside the guard's component registers it, when two guards share both the
+          method name and a source file, or when the Portal declares no router the analysis reads
+          (none, missing or unreadable)
   - name: platformCalls
     description: >-
       Rule platform-calls. Logic that reads the clock or randomness directly cannot be replayed or
@@ -1748,4 +1747,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T03:03:22.451Z'
+updatedAt: '2026-12-15T03:08:43.047Z'

@@ -1551,24 +1551,26 @@ methods:
         label: guard-order-guard
         description: >-
           Guard: a Portal's guards are an ordered pipeline, so a delta that restates SOME of the
-          stored guards (by component and method) — not every one — in a relative order other than
-          the stored one cannot say where the guards it leaves out go: merging it would either drop
-          the reorder silently or guess a pipeline nobody wrote. A delta restating EVERY stored
-          guard says the whole order, and one keeping the stored relative order says nothing new
-          about it; both merge below
+          stored guards (by component and method) — not every one — says a position only when it
+          keeps their stored relative order and lists every new guard after all of them (the new
+          guards then append). Restated out of their stored order, or with a new guard placed before
+          or between restated stored ones, it cannot say where the guards it leaves out go: merging
+          it would either drop the placement silently or guess a pipeline nobody wrote. A delta
+          restating EVERY stored guard says the whole order and merges below
         type: branch
         condition: >-
-          the delta's guards name two or more stored guards, not every stored guard, in a relative
-          order other than the stored one
+          the delta's guards name some stored guards but not every one, and either name them in a
+          relative order other than the stored one or place a new guard before or between them
         onFalseStep: 14
       - stepNumber: 13
         label: guard-partial-reorder
         description: >-
-          Refuse the whole delta, writing nothing, naming the guards restated out of order and their
-          stored order: restate the whole guards list to reorder it (a new guard alone appends; the
-          whole list in another order reorders)
+          Refuse the whole delta, writing nothing, naming the guards restated or placed out of turn
+          and the stored order: restate the whole guards list to place or reorder guards (new guards
+          alone, or after the restated ones in their stored order, append; the whole list sets the
+          order exactly)
         type: throw
-        error: 'guard-partial-reorder: restate the whole guards list to reorder it'
+        error: 'guard-partial-reorder: restate the whole guards list to place or reorder guards'
       - stepNumber: 14
         label: merge
         description: >-
@@ -1608,14 +1610,14 @@ methods:
           adds still appends. A Portal's guards, an ordered pipeline, go further: a delta that
           restates EVERY stored guard, with or without new ones, sets the pipeline to the delta's
           order exactly, each new guard where the delta places it (stored [A, B] with a delta [B, A,
-          C] gives [B, A, C], never [A, B, C]); one that keeps the stored relative order of the
-          guards it restates and adds new ones appends them; one restating only some stored guards
-          out of their stored relative order was refused above. Two code-linkage lists of an
-          implementation are the exception: injectedParams and bindings, restated, REPLACE what is
-          stored — the first states the realization's leading (and trailing) parameters in order,
-          the second its binding modules, each whole, and an entry left over from an earlier
-          statement is itself reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal
-          marker in them still removes one value and keeps the rest
+          C] gives [B, A, C], never [A, B, C]); one restating only some stored guards in their
+          stored relative order, with every new guard after them, appends the new guards; any other
+          partial delta was refused above. Two code-linkage lists of an implementation are the
+          exception: injectedParams and bindings, restated, REPLACE what is stored — the first
+          states the realization's leading (and trailing) parameters in order, the second its
+          binding modules, each whole, and an entry left over from an earlier statement is itself
+          reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal marker in them still
+          removes one value and keeps the rest
         type: local
       - stepNumber: 15
         description: >-
@@ -4822,4 +4824,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T03:02:09.895Z'
+updatedAt: '2026-12-15T03:09:01.898Z'
