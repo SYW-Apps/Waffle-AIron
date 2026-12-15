@@ -58,25 +58,27 @@ methods:
       defaults it. A component may declare the `settings` it receives when it is built
       (setting_declaration: name, type, default, check, secret, description), each named in the
       project's method casing and typed by a primitive scalar, a named scalar or an enum (a log
-      level); a setting typed by anything else (a collection, an entity, a record, a union, any) is
-      refused with its replacement, and a pure Orchestrator's settings are SETTING_ON_PURE_LOGIC. A
-      generic dispatch Portal's `dispatch` table takes, on each entry (dispatch_binding: capability,
-      component, method, description?, scopes?), the `scopes` a caller's credential must grant to
-      reach that capability: the tool's input schema for a dispatch entry, strict as it is, accepts
-      `scopes` (a list of scope names) beside the other fields, and the tool carries them through as
-      declared. A Portal may declare its `guards` (portal_guard: component, method, auth?, verbs?),
-      the ordered request pipeline every request passes before dispatch, each naming a guard-variant
-      Orchestrator it depends on, and its `errors` (error_mapping: code, status, description?), the
-      failure values of its verbs' (and guards') result failure types mapped to transport statuses;
-      both are Portal-only, refused on any other component as UNEXPECTED_PORTAL_FIELD is, and the
-      tool stores the guards in the order given. The input may state the spec's lifecycle status, so
-      a component can be authored straight at design or complete instead of being born draft and
-      needing a follow-up edit nobody remembers. An unstated status means draft for a new spec and
-      the stored status for a re-authoring, and a stated status that would lower the stored one is
-      refused by name: reopening a frozen spec is an update, not a restatement. The answer carries
-      the write receipt as structured content beside the sentence, so a caller learns the status
-      written and whether a spec already held that id without parsing English; the sentence itself
-      is unchanged.
+      level); a setting typed by an own type that is anything else (a collection, an entity, a
+      record, a union, any) is refused with its replacement, while another project's type
+      (`alias::name`, or a bare name a `use` import supplies) is not judged, as the gate's
+      setting-types rule does not judge it, and a pure Orchestrator's settings are
+      SETTING_ON_PURE_LOGIC. A generic dispatch Portal's `dispatch` table takes, on each entry
+      (dispatch_binding: capability, component, method, description?, scopes?), the `scopes` a
+      caller's credential must grant to reach that capability: the tool's input schema for a
+      dispatch entry, strict as it is, accepts `scopes` (a list of scope names) beside the other
+      fields, and the tool carries them through as declared. A Portal may declare its `guards`
+      (portal_guard: component, method, auth?, verbs?), the ordered request pipeline every request
+      passes before dispatch, each naming a guard-variant Orchestrator it depends on, and its
+      `errors` (error_mapping: code, status, description?), the failure values of its verbs' (and
+      guards') result failure types mapped to transport statuses; both are Portal-only, refused on
+      any other component as UNEXPECTED_PORTAL_FIELD is, and the tool stores the guards in the order
+      given. The input may state the spec's lifecycle status, so a component can be authored
+      straight at design or complete instead of being born draft and needing a follow-up edit nobody
+      remembers. An unstated status means draft for a new spec and the stored status for a
+      re-authoring, and a stated status that would lower the stored one is refused by name:
+      reopening a frozen spec is an update, not a restatement. The answer carries the write receipt
+      as structured content beside the sentence, so a caller learns the status written and whether a
+      spec already held that id without parsing English; the sentence itself is unchanged.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
     endpoint:
@@ -437,17 +439,18 @@ methods:
       canonical and named in the report's respellings; one it writes that is not canonical is
       refused with its replacement, while a stored one it leaves alone is not judged. What
       sdd_add_component and sdd_define_interface refuse is refused in a delta too: a setting the
-      delta writes typed by anything but a primitive scalar, a named scalar or an enum (a
-      collection, an entity, a record, a union, any), with its replacement, a deadline the delta
-      writes whose limit is no duration literal, and a merged deadline whose policy is none beside a
-      limit, when the delta wrote either. The delta's arrays UPSERT by element identity rather than
-      replace, so a delta naming one element leaves the others intact — a Portal's errors identified
-      by code and its guards by component and method, a new guard appended to the pipeline and a
-      second delta restating the guards in another order reordering them — and it is deliberately
-      open below its top level — a key that is not a field at its depth is named back under NO
-      EFFECT instead of being silently dropped. The answer carries the change report as structured
-      content beside the rendered sentence, from the one report, so the prose can never disagree
-      with the data.
+      delta writes typed by an own type that is anything but a primitive scalar, a named scalar or
+      an enum (a collection, an entity, a record, a union, any), with its replacement — another
+      project's type, `alias::name` or a `use` import, is not judged, as at the gate —, a deadline
+      the delta writes whose limit is no duration literal, and a merged deadline whose policy is
+      none beside a limit, when the delta wrote either. The delta's arrays UPSERT by element
+      identity rather than replace, so a delta naming one element leaves the others intact — a
+      Portal's errors identified by code and its guards by component and method, a new guard
+      appended to the pipeline and a second delta restating the guards in another order reordering
+      them — and it is deliberately open below its top level — a key that is not a field at its
+      depth is named back under NO EFFECT instead of being silently dropped. The answer carries the
+      change report as structured content beside the rendered sentence, from the one report, so the
+      prose can never disagree with the data.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -1852,4 +1855,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:56:21.150Z'
+updatedAt: '2026-12-15T02:08:04.365Z'

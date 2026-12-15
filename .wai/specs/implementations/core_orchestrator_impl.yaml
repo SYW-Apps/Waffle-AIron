@@ -2670,21 +2670,22 @@ methods:
         targetMethod: signatureFacts
       - stepNumber: 3
         description: >-
-          Group into one repair per interface or type of the bound project itself (a contained
-          member's specs are keyed under its namespace and are its own doctor's — the doctor
-          cascades into it): its respellings as rewritten — except on an interface holding a
-          differing restatement, whose aliases stay as they are (reported by TYPE_SPELLING_STALE
-          beside SIGNATURE_SOURCE_RESTATED) until its author settles the restatement; each of its
-          problems for which type_expression_problem.intProposal answers a proposal (a `number`
-          position whose name plainly says an integer) as that proposal, never applied; each for
-          which type_expression_problem.enumProposal answers one (a union of string literals) as an
-          enum proposal, never applied; and every other problem as needing an author
+          Group into one repair per interface, type or component of the bound project itself (a
+          contained member's specs are keyed under its namespace and are its own doctor's — the
+          doctor cascades into it; a component's positions are its settings' types): its respellings
+          as rewritten — except on an interface holding a differing restatement, whose aliases stay
+          as they are (reported by TYPE_SPELLING_STALE beside SIGNATURE_SOURCE_RESTATED) until its
+          author settles the restatement; each of its problems for which
+          type_expression_problem.intProposal answers a proposal (a `number` position whose name
+          plainly says an integer) as that proposal, never applied; each for which
+          type_expression_problem.enumProposal answers one (a union of string literals) as an enum
+          proposal, never applied; and every other problem as needing an author
         type: local
       - stepNumber: 4
         description: Was the write asked for?
         type: branch
         condition: apply, and at least one repair rewrites a position
-        onFalseStep: 14
+        onFalseStep: 17
       - stepNumber: 5
         description: Read every interface, before the first write, since each save invalidates the index
         type: call
@@ -2696,43 +2697,65 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
       - stepNumber: 7
+        description: Read every component, before the first write, since each save invalidates the index
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 8
         description: For each repair that rewrites a position
         type: loop
         loopKind: forEach
         over: the planned repairs with rewritten positions
-        endStep: 12
-      - stepNumber: 8
-        description: Is it an interface?
-        type: branch
-        condition: the repair's kind is interface
-        onFalseStep: 11
+        endStep: 15
       - stepNumber: 9
+        description: Which kind of spec does the repair concern?
+        type: switch
+        'on': the repair's kind
+        cases:
+          - value: interface
+            step: 10
+          - value: type
+            step: 12
+          - value: component
+            step: 14
+        defaultStep: 15
+      - stepNumber: 10
         description: >-
           Re-save the loaded interface: the writer stores every type position canonical, and every
           params-bearing method's derived text follows
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 10
+      - stepNumber: 11
         description: Done with this spec
         type: jump
-        toStep: 12
-      - stepNumber: 11
+        toStep: 15
+      - stepNumber: 12
         label: type
         description: Re-save the loaded type, whose writer stores every type position canonical
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 12
+      - stepNumber: 13
+        description: Done with this spec
+        type: jump
+        toStep: 15
+      - stepNumber: 14
+        label: component
+        description: Re-save the loaded component, whose writer stores each setting's type canonical
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 15
         label: next
         description: On to the next repair
         type: local
-      - stepNumber: 13
+      - stepNumber: 16
         description: Drop the spec loader's cache, so the next read sees the re-saved specs
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 14
+      - stepNumber: 17
         label: report
         description: >-
           Answer the planned repairs, written or not, with their int and enum proposals and the
@@ -4767,4 +4790,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:44:49.694Z'
+updatedAt: '2026-12-15T02:03:48.942Z'

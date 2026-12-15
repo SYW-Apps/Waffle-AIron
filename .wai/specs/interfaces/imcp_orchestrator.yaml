@@ -31,12 +31,15 @@ methods:
       whether one already held that id. The component may name a group (a group holding components,
       homed in its own subsystem); the authoring seam refuses an unknown group, one of another kind
       or another home, and a regroup moves the component's files together. Its settings are carried
-      through as declared; the authoring seam refuses a setting whose type is not a primitive
-      scalar, a named scalar or an enum the tree holds, naming the replacement, and stores its type
-      in canonical spelling. A Portal's dispatch table is carried through entry by entry, each
-      entry's `scopes` (dispatch_binding.scopes) with it, as declared. A Portal's guards are carried
-      through in the order given and its errors as declared; the authoring seam refuses either on a
-      component that is not a Portal (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath there.
+      through as declared; the authoring seam refuses a setting whose type is this project's own and
+      is not a primitive scalar, a named scalar or an enum the tree holds, naming the replacement,
+      and stores its type in canonical spelling. Another project's type (`alias::name`, or a bare
+      name a `use` import supplies) is not judged, exactly as the gate's setting-types rule does
+      not: its shape is the producer's. A Portal's dispatch table is carried through entry by entry,
+      each entry's `scopes` (dispatch_binding.scopes) with it, as declared. A Portal's guards are
+      carried through in the order given and its errors as declared; the authoring seam refuses
+      either on a component that is not a Portal (UNEXPECTED_PORTAL_FIELD), as it refuses a basePath
+      there.
     signature: 'addComponent(spec: ComponentSpec): SpecWriteReceipt'
     returns: SpecWriteReceipt
   - name: defineInterface
@@ -208,10 +211,12 @@ methods:
       The sdd_update_spec workflow: patch a stored spec at any level through the authoring gate, and
       answer with the change report — what changed, every path the delta named that the write did
       not act on, or that nothing changed and nothing was written. The gate refuses in a delta what
-      addComponent and defineInterface refuse: a setting typed by anything but a primitive scalar, a
-      named scalar or an enum the tree holds, a deadline limit that is no duration literal, and a
-      deadline whose merged policy is none beside a limit (whether the delta wrote the limit or the
-      policy). A dry run runs the whole write, gate included, and writes nothing.
+      addComponent and defineInterface refuse: a setting typed by an own type that is not a
+      primitive scalar, a named scalar or an enum the tree holds (another project's type,
+      `alias::name` or a `use` import, is not judged, as at the gate's setting-types rule), a
+      deadline limit that is no duration literal, and a deadline whose merged policy is none beside
+      a limit (whether the delta wrote the limit or the policy). A dry run runs the whole write,
+      gate included, and writes nothing.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -789,4 +794,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T01:56:09.991Z'
+updatedAt: '2026-12-15T02:07:49.514Z'

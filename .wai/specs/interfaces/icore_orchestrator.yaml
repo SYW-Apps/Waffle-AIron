@@ -1166,12 +1166,13 @@ methods:
   - name: repairTypeSpellings
     description: >-
       Plan, and with apply write, the one-time rewrite of stored type positions into their canonical
-      spelling: every interface and type of the bound project holding a position that is an alias
-      (TYPE_SPELLING_STALE — `Result<T, E>` and `()` included, which become `result<T, E>` and void)
-      is re-saved, and the writer stores every position canonical — so what it writes is exactly
-      what any later save would, and the derived signature texts follow. It never guesses: a
-      `number` position whose name plainly says an integer (count, size, length, limit, port, step,
-      index, depth, level, days, minutes, seconds, bytes, version, ...) gets int PROPOSED
+      spelling: every interface, type and component of the bound project holding a position that is
+      an alias (TYPE_SPELLING_STALE — `Result<T, E>` and `()` included, which become `result<T, E>`
+      and void; a component's positions are its settings' types, settings[].type) is re-saved, and
+      the writer stores every position canonical — so what it writes is exactly what any later save
+      would, and the derived signature texts follow. It never guesses: a `number` position whose
+      name plainly says an integer (count, size, length, limit, port, step, index, depth, level,
+      days, minutes, seconds, bytes, version, ...) gets int PROPOSED
       (type_expression_problem.intProposal), a union of string literals gets an enum PROPOSED
       (type_expression_problem.enumProposal: the id from the position's name, the values in written
       order), each left as written for an author to confirm, and every position no rewrite or
@@ -1961,4 +1962,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:09:43.135Z'
+updatedAt: '2026-12-15T02:03:18.152Z'

@@ -14,7 +14,7 @@ subsystem: sdd_core
 fields:
   - name: specId
     type: string
-    description: The interface or type the repair concerns
+    description: The interface, type or component the repair concerns
     optional: false
   - name: kind
     type: TypedSpecKind
@@ -44,4 +44,4 @@ fields:
 methods: []
 sourcePath: src/models/type-grammar.ts
 createdAt: '2026-10-03T22:03:25.363Z'
-updatedAt: '2026-10-05T06:47:37.885Z'
+updatedAt: '2026-12-15T02:03:51.074Z'

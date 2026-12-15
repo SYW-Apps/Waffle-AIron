@@ -70,7 +70,7 @@ settings:
 | Field | Meaning |
 | --- | --- |
 | `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
-| `type` | A neutral type: a primitive, a named scalar or an enum (a log level). A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it |
+| `type` | A neutral type: a primitive, a named scalar or an enum (a log level). A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it. An alias spelling in it is `TYPE_SPELLING_STALE`, and `wairon doctor --fix` respells it by re-saving the component, as it re-saves an interface or a type. The writer refuses an own type that is not a primitive, a named scalar or an enum, exactly where the gate reports `SETTING_TYPE_NOT_SCALAR`; another project's type (`alias::name`, or a bare name a `use` import supplies) is judged by neither, its shape being the producer's |
 | `default` | The value when none is given, in the type's literal form (for an enum, one of its values) (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
 | `check` | Prose: what makes a value valid, checked at start-up |
 | `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
@@ -618,7 +618,10 @@ where `Date` is bound by no import).
   `sdd_write_narrative` take the new fields; the step input schema gains
   `settings`, and a dispatch entry's (strict) input schema gains `scopes`;
   every new field joins the schema-coverage test. Briefs list each
-  dispatch capability's scopes and schemes beside the verbs'. `errors` are
+  dispatch capability's scopes and schemes beside the verbs'. A brief's
+  `## Settings` section renders an enum-typed setting with its value names
+  and a named scalar with the primitive it holds, and its readPaths hold
+  the specs of the types its components' settings name. `errors` are
   identified by `code` and `guards` by `component` and `method` in a delta;
   a new guard is appended, and a second delta reorders.
 * Renames follow: a renamed component or method rewrites `guards`; a

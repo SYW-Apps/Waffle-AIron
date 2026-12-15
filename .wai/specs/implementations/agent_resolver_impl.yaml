@@ -104,9 +104,11 @@ methods:
       - stepNumber: 16
         description: >-
           Ask where the spec of each type a component's contracts use lives (and of the types their
-          fields name), for its implementer's readPaths. Each reference is resolved from the
-          contract's component's subsystem first (type_ref_resolution.resolve), and an ambiguous one
-          puts every candidate in the brief
+          fields name), and of each type its settings name (component_spec.settings, each setting's
+          type: an enum, a named scalar), for its implementer's readPaths. Each reference is
+          resolved from the contract's component's subsystem first (type_ref_resolution.resolve) — a
+          setting's from the component's own subsystem first — and an ambiguous one puts every
+          candidate in the brief
         type: call
         targetComponent: spec_loader
         targetMethod: typePath
@@ -143,11 +145,11 @@ methods:
           fallback path meeting a named one) is taken out of both. So no path has two owners; the
           brief lists such a file as shared. An implementer's readPaths are the system spec, its
           component, contract and implementation specs, the specs of the types its contracts use and
-          of the types their fields name, its dependencies' contract specs and the files that
-          realize them. A planned path is declared at design time since code linkage left the
-          approval, so the fence of a component with no code yet is already the file the implementer
-          must create. Each record carries the rendered variantGuidance for its variant-tagged
-          components.
+          of the types their fields name, the specs of the types its component's settings name, its
+          dependencies' contract specs and the files that realize them. A planned path is declared
+          at design time since code linkage left the approval, so the fence of a component with no
+          code yet is already the file the implementer must create. Each record carries the rendered
+          variantGuidance for its variant-tagged components.
         type: local
   - name: composeAgentBrief
     narrative:
@@ -297,29 +299,30 @@ methods:
           directory outside the repository. So a first implementation (composition root, module
           setup, test setup) is never blocked, and nothing it writes outside its own files is
           silent. An implementer's readPaths add the specs of every type its contracts use (and of
-          the types their fields name), its dependencies' contracts and the files realizing them, so
-          it reads the code it will call instead of guessing it. The mapping: find the language the
-          record's implementations are written in (the language their source files are analyzed as,
-          else the language a planned file's extension names, else the L0 targetLanguage), take its
-          write table (type_dialect.mappingFor — a shipped dialect's, or a mapping-only table for a
-          language no analyzer reads yet, which says so) and, when there is one, carry it as the
-          brief's typeMapping and as a '## Types in <language>' section of the instructions — so an
-          implementer maps `list<T>`, `T?`, `async T` and an enum by rule rather than by guess.
-          Whether or not that language has a type table, the brief states how the contract's method
-          names are written in that language's code — inside the '## Types in <language>' section
-          when there is one, else in a '## Method names in <language>' section of its own, so a C#
-          or Go brief, where PascalCase makes most names differ, carries it too (the first entry of
-          naming_rule_config.methodCodeNames with the contract's sibling set
-          (naming_rule_config.methodCodeNames siblingNames)), naming each of the record's contract
-          methods whose code name differs from its contract name — contract method addParcel is
-          add_parcel in this Rust code — so the implementer writes the name the conformance checks
-          look up. When no language is known at all (no source file, no planned file's extension, no
-          targetLanguage), the method-names section is left out: methodCodeName would render
-          camelCase, which says nothing about the code. The externals: for a component the record
-          implements that reaches another project — a dependsOn, a narrative or declared call, an
-          `implements`, or a type its contracts' params and returns write, naming `alias::name` — a
-          '## Externals used' section names each alias, the names it uses, the transport and abi of
-          the producer Portal where the pin records them, the pinned snapshot
+          the types their fields name) and of every type its component's settings name (the enums
+          and named scalars the '## Settings' section renders), its dependencies' contracts and the
+          files realizing them, so it reads the code it will call instead of guessing it. The
+          mapping: find the language the record's implementations are written in (the language their
+          source files are analyzed as, else the language a planned file's extension names, else the
+          L0 targetLanguage), take its write table (type_dialect.mappingFor — a shipped dialect's,
+          or a mapping-only table for a language no analyzer reads yet, which says so) and, when
+          there is one, carry it as the brief's typeMapping and as a '## Types in <language>'
+          section of the instructions — so an implementer maps `list<T>`, `T?`, `async T` and an
+          enum by rule rather than by guess. Whether or not that language has a type table, the
+          brief states how the contract's method names are written in that language's code — inside
+          the '## Types in <language>' section when there is one, else in a '## Method names in
+          <language>' section of its own, so a C# or Go brief, where PascalCase makes most names
+          differ, carries it too (the first entry of naming_rule_config.methodCodeNames with the
+          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)), naming each of
+          the record's contract methods whose code name differs from its contract name — contract
+          method addParcel is add_parcel in this Rust code — so the implementer writes the name the
+          conformance checks look up. When no language is known at all (no source file, no planned
+          file's extension, no targetLanguage), the method-names section is left out: methodCodeName
+          would render camelCase, which says nothing about the code. The externals: for a component
+          the record implements that reaches another project — a dependsOn, a narrative or declared
+          call, an `implements`, or a type its contracts' params and returns write, naming
+          `alias::name` — a '## Externals used' section names each alias, the names it uses, the
+          transport and abi of the producer Portal where the pin records them, the pinned snapshot
           `.wai/externals/<alias>.yaml`, which also joins readPaths (the pin is the contract the
           consumer codes against) — or, for a contained member project (named by its alias or its
           project id) or a path external (a `../` source, read live like a member and never pinned),
@@ -418,19 +421,21 @@ methods:
         description: >-
           Fold in the settings of the record's components, in a '## Settings' section ahead of the
           project guidance: for each component it implements that declares settings
-          (component_spec.settings), one line per setting — its name, its type (a named scalar with
-          the primitive it holds), its default or that it is required, its check, its description,
-          and, when secret, that it is never logged and is read through the project's secrets port
-          when there is one (an Adapter with the secrets variant) — followed by the name each
-          implementation binds it to in code (implementation_spec.settingBindings), or that it is
-          unbound yet. Say once how settings reach the code: the composition root reads each value
-          and hands it to the component when it is built, the component never reads the process
-          environment itself, and a start without a required setting fails; the check is enforced at
-          start-up; each method's cited settings (method_implementation.citedSettings) are the ones
-          it uses; and the binding is code linkage the implementer declares once its code reads the
-          value under a name (sdd_update_spec settingBindings — no re-lock), looked for as a literal
-          across every analyzed file (SETTING_BINDING_UNREALIZED otherwise). A record whose
-          components declare no settings gets no such section
+          (component_spec.settings), one line per setting — its name, its type (a primitive as
+          written; an enum with its value names in order, so the code accepts exactly those; a named
+          scalar with the primitive it holds; another project's type by its `alias::name`), its
+          default or that it is required, its check, its description, and, when secret, that it is
+          never logged and is read through the project's secrets port when there is one (an Adapter
+          with the secrets variant) — followed by the name each implementation binds it to in code
+          (implementation_spec.settingBindings), or that it is unbound yet. Say once how settings
+          reach the code: the composition root reads each value and hands it to the component when
+          it is built, the component never reads the process environment itself, and a start without
+          a required setting fails; the check is enforced at start-up; each method's cited settings
+          (method_implementation.citedSettings) are the ones it uses; and the binding is code
+          linkage the implementer declares once its code reads the value under a name
+          (sdd_update_spec settingBindings — no re-lock), looked for as a literal across every
+          analyzed file (SETTING_BINDING_UNREALIZED otherwise). A record whose components declare no
+          settings gets no such section
         type: local
       - stepNumber: 21
         label: pipelineBrief
@@ -533,4 +538,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T01:20:17.645Z'
+updatedAt: '2026-12-15T02:06:18.984Z'
