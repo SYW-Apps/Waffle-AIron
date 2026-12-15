@@ -1151,12 +1151,11 @@ methods:
     description: >-
       Rule setting-bindings. Judges each implementation's settingBindings (code linkage) against its
       component's declarations: a key that names no setting the component declares
-      (SETTING_BINDING_UNKNOWN), and one setting bound to different names by implementations of the
-      same component (SETTING_BINDING_CONFLICT, reported once per setting, naming every
-      implementation that binds it and the name each binds). The bindings of every implementation
-      are gathered once, per component and setting, before either is judged. Whether the code holds
-      the bound name is conformance's question (SETTING_BINDING_UNREALIZED), never a second voice
-      here.
+      (SETTING_BINDING_UNKNOWN). A binding belongs to its own implementation: several
+      implementations of one contract are sanctioned (one engine per deployment, a Postgres and a
+      MySQL realization), and each binds a setting for its own realization, so different names
+      across them are legitimate and never compared. Whether the code holds the bound name is
+      conformance's question (SETTING_BINDING_UNREALIZED), never a second voice here.
     signature: 'settingBindings(ctx: RuleContext): void'
     returns: void
     params:
@@ -1167,9 +1166,6 @@ methods:
       - code: SETTING_BINDING_UNKNOWN
         severity: warning
         summary: A setting binding names a setting the implementation's component does not declare
-      - code: SETTING_BINDING_CONFLICT
-        severity: warning
-        summary: Two implementations of one component bind one setting to different names
   - name: wireFormats
     description: >-
       Rule wire-formats. A type's `wire` says how a named scalar travels on this project's own wire,
@@ -1245,4 +1241,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T02:45:59.061Z'
+updatedAt: '2026-12-15T03:22:44.068Z'

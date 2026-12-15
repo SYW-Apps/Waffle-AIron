@@ -1603,11 +1603,14 @@ methods:
       deliberately lenient: a key that ends in a common word may be matched by an unrelated literal,
       which the rule accepts rather than report a binding the platform reads by its last key. Judged
       per binding: a name found anywhere is never reported. A name not found anywhere is
-      SETTING_BINDING_UNREALIZED: a warning when every analyzed file was read at exact grade; a
-      notice, naming why, when a file was read below exact grade (a pattern or generic scan can miss
-      a literal). Unjudged — no finding — only when the run analyzed no source. A key the component
-      does not declare is setting-bindings' finding and is not looked for. An expectation code: the
-      depth gate holds it below implementations depth, as the other code findings.
+      SETTING_BINDING_UNREALIZED: a warning when every analyzed file was read at exact grade and the
+      project declares source roots (rules.conformance.sourceRoots); a notice, naming why, otherwise
+      — with no source roots declared only the files the specs name are read, rarely the composition
+      root, so the notice says to declare source roots; a file read below exact grade can miss a
+      literal in a pattern or generic scan. Unjudged — no finding — only when the run analyzed no
+      source. A key the component does not declare is setting-bindings' finding and is not looked
+      for. An expectation code: the depth gate holds it below implementations depth, as the other
+      code findings.
     signature: 'settingBindingRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1619,7 +1622,8 @@ methods:
         severity: warning
         summary: >-
           A setting's bound name appears in no analyzed source file as a literal, a key segment or a
-          property name
+          property name (a warning when every file was read at exact grade and source roots are
+          declared; else a notice, saying why)
   - name: guardRealization
     description: >-
       Rule guard-realization. Code-to-design for a Portal's request pipeline, ADVISORY: the Portal's
@@ -1627,24 +1631,27 @@ methods:
       never a warning. The code model records no per-function value takes or class references, so
       the rule judges at FILE level with one simple test. A distinct guard {component, method} of a
       concrete Portal whose implementation names a router (`router`, code linkage) counts as
-      registered in a file when that file has an import binding (source_file_facts.importBindings,
+      registered in a file when that file is itself one of the guard component's source files (the
+      guard is written there), or when it has an import binding (source_file_facts.importBindings,
       an ImportBindingFact each) whose `from` resolves — as source_file_facts.resolveImport resolves
       it against the project's files and local packages, or, for Rust, as the module resolver
       rewrote it to the file it lands in — to a source file of the guard component (any of its
       implementations' or their methods' sourcePath), whatever name the binding imports (the method,
       a class such as `@UseGuards(ApiKeyGuard)`'s, a default, a renamed binding); or, in the router
-      file itself, when it names the guard method (a guard written in the router file). A guard the
-      router file does not register so is GUARD_UNREALIZED as a notice; where another analysed file
-      outside the guard's own component imports it instead — a composition root, a host builder — an
-      unjudged notice names that file. Where the router's language's imports never name files (C#,
-      Java, Go, whose imports name namespaces), each guard is an unjudged notice, `unjudged for
-      <language>: imports do not name files`. A guarded Portal is never silently unjudged: when it
-      names no router, or its router file is missing or unreadable, each of its distinct guards is
-      GUARD_UNREALIZED as a notice, `unjudged: the Portal declares no router the analysis reads`,
-      naming why. Limits, stated plainly: one import of a guard's file counts even when that guard
-      is not the one the router wires (two guards sharing a file, or a file imported for another
-      reason), and the check is advisory — it says where a registration was not seen, not that the
-      pipeline is wrong.
+      file itself, when it names the guard method. A guard the router file does not register so is
+      GUARD_UNREALIZED as a notice; where another analysed file outside the guard's own component
+      imports it instead — a composition root, a host builder — an unjudged notice names that file.
+      Where the router's language's imports never name files (C#, Java, Go, whose imports name
+      namespaces), each guard is an unjudged notice, `unjudged for <language>: imports do not name
+      files`; where the router file's import bindings were not recorded (a TypeScript or JavaScript
+      file read without the compiler, at pattern grade), each guard is an unjudged notice,
+      `unjudged: the router file's imports were not recorded`, never a claim that the router does
+      not import it. A guarded Portal is never silently unjudged: when it names no router, or its
+      router file is missing or unreadable, each of its distinct guards is GUARD_UNREALIZED as a
+      notice, `unjudged: the Portal declares no router the analysis reads`, naming why. Limits,
+      stated plainly: one import of a guard's file counts even when that guard is not the one the
+      router wires (two guards sharing a file, or a file imported for another reason), and the check
+      is advisory — it says where a registration was not seen, not that the pipeline is wrong.
     signature: 'guardRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1745,4 +1752,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T03:16:11.790Z'
+updatedAt: '2026-12-15T03:24:41.856Z'

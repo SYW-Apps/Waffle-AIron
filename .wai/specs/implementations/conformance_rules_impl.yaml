@@ -2888,7 +2888,10 @@ methods:
           codeKeys = the union over files of each file's anchoredNames (its string literals and
           property-access names), each normalised into its key-segment sequence: split on __, :, .
           and /, empty segments dropped (a name with no separator a sequence of one); exact = every
-          file of files was read at exact grade
+          file of files was read at exact grade; rooted = the project declares source roots
+          (ctx.rules.conformance.sourceRoots is non-empty) — without them only the files the specs
+          name are read (src/core/source-analysis.ts sourceFileSet), and the composition root that
+          usually reads a setting is rarely one of them
         type: local
       - stepNumber: 4
         label: impl
@@ -2924,9 +2927,11 @@ methods:
         description: >-
           Report SETTING_BINDING_UNREALIZED (on impl.id) naming the setting and the bound name, and
           that every analyzed file was searched as a literal, a key segment and a property name: a
-          warning when exact; else a notice, naming the grade below exact (a pattern or generic scan
-          can miss a literal) as why it is not judged firmly. Each binding is judged on its own: a
-          name found anywhere is never reported
+          warning when exact and rooted; else a notice — when not rooted, saying to declare source
+          roots (rules.conformance.sourceRoots) so the composition root is read; when a file was
+          read below exact grade, naming that grade (a pattern or generic scan can miss a literal) —
+          as why it is not judged firmly. Each binding is judged on its own: a name found anywhere
+          is never reported
         type: local
       - stepNumber: 8
         description: 'Done: every binding was looked for'
@@ -2965,10 +2970,10 @@ methods:
           against the code model's files and its local packages (code_model.packages); for Rust the
           `from` the module resolver already rewrote to the file it lands in
           (src/core/rust-modules.ts) — whatever name it binds (`imported` when renamed, else its
-          key: the method, a class, a default). registers(facts, g) = bindsGuard(facts, g), or, for
-          the router file itself, g.method's code names (naming_rule_config.methodCodeNames) meeting
-          its anchoredNames or the names its functionCallSites call (a guard written in the router
-          file)
+          key: the method, a class, a default). registers(facts, g) = the file is itself one of
+          guardFiles(g) (the guard is written there), or bindsGuard(facts, g), or, for the router
+          file, g.method's code names (naming_rule_config.methodCodeNames) meeting its anchoredNames
+          or the names its functionCallSites call
         type: local
       - stepNumber: 3
         label: routerRead
@@ -2994,19 +2999,25 @@ methods:
       - stepNumber: 6
         label: language
         description: >-
-          Do the router's language's imports name files? TypeScript and JavaScript (relative
-          specifiers and local packages), Python and Rust (through the module resolver) do; a
-          language whose imports name namespaces (C#, Java, Go) never resolves one to a file
+          Can the router file's imports be judged? They can when its language's imports name files —
+          TypeScript and JavaScript (relative specifiers and local packages), Python and Rust
+          (through the module resolver), never C#, Java or Go, whose imports name namespaces — and
+          when its import bindings were recorded (a TypeScript or JavaScript file read without the
+          compiler, at pattern grade, records none, and an absent import is then no evidence)
         type: branch
-        condition: routerFacts.language is one whose import bindings resolve to files
+        condition: >-
+          routerFacts.language is one whose import bindings resolve to files, and
+          routerFacts.importBindings is set
         onTrueStep: 9
         onFalseStep: 7
       - stepNumber: 7
         label: noFiles
         description: >-
           For each entry g of entries, report GUARD_UNREALIZED as a notice (unjudged; spec impl.id;
-          site the router; draft context ctx.isComponentDraft(comp.id)) reading `unjudged for
-          <language>: imports do not name files`
+          site the router; draft context ctx.isComponentDraft(comp.id)) naming which of the two it
+          is: `unjudged for <language>: imports do not name files`, or `unjudged: the router file's
+          imports were not recorded` with the grade it was read at — never that the router does not
+          import the guard
         type: local
       - stepNumber: 8
         description: Continue with the next Portal
@@ -3197,4 +3208,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T03:16:01.940Z'
+updatedAt: '2026-12-15T03:25:53.007Z'

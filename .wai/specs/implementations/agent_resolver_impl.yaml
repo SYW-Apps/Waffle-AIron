@@ -427,15 +427,16 @@ methods:
           default or that it is required, its check, its description, and, when secret, that it is
           never logged and is read through the project's secrets port when there is one (an Adapter
           with the secrets variant) — followed by the name each implementation binds it to in code
-          (implementation_spec.settingBindings), or that it is unbound yet. Say once how settings
-          reach the code: the composition root reads each value and hands it to the component when
-          it is built, the component never reads the process environment itself, and a start without
-          a required setting fails; the check is enforced at start-up; each method's cited settings
-          (method_implementation.citedSettings) are the ones it uses; and the binding is code
-          linkage the implementer declares once its code reads the value under a name
-          (sdd_update_spec settingBindings — no re-lock), looked for as a literal across every
-          analyzed file (SETTING_BINDING_UNREALIZED otherwise). A record whose components declare no
-          settings gets no such section
+          for its own realization (implementation_spec.settingBindings), or that it is unbound yet.
+          Say once how settings reach the code: the composition root reads each value and hands it
+          to the component when it is built, the component never reads the process environment
+          itself, and a start without a required setting fails; the check is enforced at start-up;
+          each method's cited settings (method_implementation.citedSettings) are the ones it uses;
+          and the binding is code linkage the implementer declares once its code reads the value
+          under a name (sdd_update_spec settingBindings — no re-lock), looked for as a literal
+          across every analyzed file (SETTING_BINDING_UNREALIZED otherwise, a notice while the
+          project declares no source roots, rules.conformance.sourceRoots, since only then is the
+          composition root read). A record whose components declare no settings gets no such section
         type: local
       - stepNumber: 21
         label: pipelineBrief
@@ -543,4 +544,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T03:16:15.432Z'
+updatedAt: '2026-12-15T03:23:27.200Z'

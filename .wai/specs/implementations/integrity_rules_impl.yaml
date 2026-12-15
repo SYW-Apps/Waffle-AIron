@@ -2317,63 +2317,39 @@ methods:
     sourcePath: src/core/rules/integrity/setting-bindings.ts
     narrative:
       - stepNumber: 1
-        description: >-
-          bound = built once, before any judgement: for each in-scope implementation that declares
-          settingBindings, its component (the component of ctx.interfaceMap.get(impl.contract),
-          resolved through ctx.componentMap) and, for each (setting, name) whose setting that
-          component declares, (impl.id, name) appended under (comp.id, setting), in implementation
-          id order
-        type: local
-      - stepNumber: 2
         label: impl
-        description: For each loaded implementation that declares settingBindings, judge its keys
+        description: >-
+          For each loaded implementation that declares settingBindings, judge its keys. A binding
+          belongs to its own implementation: several implementations of one contract (one engine per
+          deployment, a Postgres and a MySQL realization) each bind a setting for their own
+          realization, so different names across them are legitimate and never compared
         type: loop
         loopKind: forEach
         over: ctx.implementations, in scope, whose settingBindings is non-empty
-        endStep: 6
-      - stepNumber: 3
+        endStep: 5
+      - stepNumber: 2
         description: >-
           comp = the component of ctx.interfaceMap.get(impl.contract), resolved through
           ctx.componentMap; declared = the names of comp.settings (none when comp is unresolved:
           hierarchy-integrity reports the dangling contract)
         type: local
-      - stepNumber: 4
+      - stepNumber: 3
         label: binding
         description: For each (setting, name) of impl.settingBindings, in written order
         type: loop
         loopKind: forEach
         over: impl.settingBindings
-        endStep: 6
-      - stepNumber: 5
+        endStep: 5
+      - stepNumber: 4
         description: Does the key name a setting the component does not declare?
         type: branch
         condition: comp is resolved and declared lacks setting
-        onFalseStep: 4
-      - stepNumber: 6
+        onFalseStep: 3
+      - stepNumber: 5
         label: unknown
         description: >-
           Report SETTING_BINDING_UNKNOWN (warning, on impl.id) naming the key, the component and the
           settings it declares
-        type: local
-      - stepNumber: 7
-        label: setting
-        description: For each bound setting, judge its bindings together
-        type: loop
-        loopKind: forEach
-        over: the (component, setting) entries of bound
-        endStep: 9
-      - stepNumber: 8
-        description: Do its implementations bind it to more than one name?
-        type: branch
-        condition: the names of the entry's bindings hold two or more distinct values
-        onFalseStep: 7
-      - stepNumber: 9
-        label: conflict
-        description: >-
-          Report SETTING_BINDING_CONFLICT (warning, once per setting, on the lowest implementation
-          id among its bindings) naming the setting, the component, and every implementation with
-          the name it binds: one tree binds one platform until several implementations per contract
-          carry a binding each
         type: local
     symbol: check
     exportedVia: settingBindingsRule
@@ -2555,4 +2531,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T02:45:54.123Z'
+updatedAt: '2026-12-15T03:22:39.088Z'

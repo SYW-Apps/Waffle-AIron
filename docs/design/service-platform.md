@@ -37,8 +37,8 @@ every one of them; the tree had nowhere to say them.
   path, headers, attempts, backoff, timeout; a Store's columns, precision,
   indexes), partner-side wire formats, and a lint for such facts written in
   L4 prose; the framework a language binds (host, async runtime, DI,
-  persistence library); several L4 per contract (feedback R6), which is
-  what makes a setting's binding truly per language.
+  persistence library); per-language L4 of one contract (feedback R6).
+  A setting's binding already belongs to its L4.
 * Settings live on the component that reads them.
 * A Portal's pipeline is a list of guard components, so each guard has a
   contract, a narrative and code like any other block.
@@ -137,17 +137,22 @@ findings are. A binding is not a citation.
 How a setting reaches the code differs per language and platform
 (`DATABASE_URL` against `ConnectionStrings__SafeShipping`). Any L4 of the
 component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
+A binding belongs to its L4: several L4 of one contract are sanctioned
+(one engine per deployment, a Postgres and a MySQL realization), and each
+binds a setting for its own realization, so different names across them
+are legitimate and never compared.
 
 * A binding is code linkage, outside the approval, like `sourcePath`.
 * A binding naming a setting the component does not declare is
-  `SETTING_BINDING_UNKNOWN` (warning). L4 of one component binding one
-  setting to different names is `SETTING_BINDING_CONFLICT` (warning),
-  reported once per setting, naming every implementation and the name each
-  binds.
+  `SETTING_BINDING_UNKNOWN` (warning).
 * The bound name is looked for across every source file the project
   analyzes, because the composition root, not the L4's file, usually
-  reads it (`SETTING_BINDING_UNREALIZED`, warning at exact grade; a notice
-  below exact grade, where a pattern or generic scan can miss a literal).
+  reads it (`SETTING_BINDING_UNREALIZED`, a warning at exact grade when
+  the project declares source roots; a notice below exact grade, where a
+  pattern or generic scan can miss a literal, and a notice when no source
+  roots are declared (`rules.conformance.sourceRoots`): then only the
+  files the specs name are read, rarely the composition root, and the
+  notice says to declare them).
 * Matching: the bound name and every string literal and property name of
   the code are split alike into key segments on `__`, `:`, `.` and `/`.
   A binding is realized when its segments appear as a contiguous run of a
@@ -157,8 +162,8 @@ component may say it in `settingBindings: { databaseUrl: DATABASE_URL }`.
   code name (`GetConnectionString("SafeShipping")`, where the platform
   supplies the section). The second form is deliberately lenient: a key
   ending in a common word may be matched by an unrelated literal.
-* With one L4 per contract, a tree binds one platform; bindings per
-  language wait for several L4 per contract (Phase 2).
+* Per-language L4 of one contract (feedback R6) are Phase 2; a binding
+  already belongs to its L4.
 
 ### Rejected
 
@@ -403,7 +408,8 @@ The Portal's router file should register each guard. This check is
 ADVISORY: every `GUARD_UNREALIZED` is a notice, at every grade, never a
 warning. The code model records no per-function value takes or class
 references, so the check uses one simple file-level test: a guard counts
-as registered in a file when that file has an import binding
+as registered in a file when that file is itself one of the guard
+component's source files, or when it has an import binding
 (`ImportBindingFact`, src/models/code-model.ts) whose `from` resolves to
 a source file of the guard component (any of its implementations' or
 methods' `sourcePath`; resolved by `resolveImport`, and for Rust the
@@ -417,6 +423,10 @@ instead, an unjudged notice names that file.
 * Languages whose imports name namespaces rather than files (C#, Java,
   Go) are not judged: each guard is a notice, `unjudged for <language>:
   imports do not name files`.
+* A router file whose import bindings were not recorded (TypeScript or
+  JavaScript read without the compiler, at pattern grade) is not judged
+  either: each guard is a notice, `unjudged: the router file's imports
+  were not recorded`, never a claim that it does not import the guard.
 * No router read. When the implementation declares no `router`, or the
   router file is missing or unreadable, each distinct guard is a notice,
   `unjudged: the Portal declares no router the analysis reads`, naming
@@ -444,7 +454,7 @@ wire:
 
 | Field | Meaning |
 | --- | --- |
-| `as` | The primitive the wire carries (`string` for a boolean sent as `"true"`) |
+| `as` | The primitive the wire carries: string, int, float or bool (`string` for a boolean sent as `"true"`) |
 | `grammar` | The format, as readable text |
 | `regex` | The format as a regular expression, when one is wanted; exported as OpenAPI `pattern` |
 | `timeZone` | An IANA zone; only on a date or datetime |
@@ -458,7 +468,7 @@ from its name.
   `timeZone` on a type that holds no date or datetime, `spellings` on
   anything but a bool, `spellings` that spell true and false alike,
   `spellings` beside an `as` other than string (spellings travel as
-  strings), an `as` that is not a primitive, a `regex` that does not compile, or two
+  strings), an `as` other than string, int, float or bool, a `regex` that does not compile, or two
   enum values sharing one wire spelling.
 * Code realizes the held type or the wire type: a named scalar written as
   its `wire.as` (`type FlagText = string`) is accepted by the type-shape
@@ -679,4 +689,4 @@ where `Date` is bound by no import).
 * A lint for numbers, setting names and quoted texts in L4 prose that no
   typed field holds.
 * A framework binding per language at system or subsystem level.
-* Several L4 per contract (R6), and with it per-language setting bindings.
+* Per-language L4 of one contract (R6).

@@ -150,14 +150,16 @@ fields:
       by setting name (`{ databaseUrl: DATABASE_URL }`, `{ databaseUrl:
       ConnectionStrings__SafeShipping }`): how a setting reaches the code differs per language and
       platform, so the declaration stays neutral and the binding says it. Outside the approval, like
-      sourcePath: naming, moving or removing one never reopens it. A key the component does not
-      declare is SETTING_BINDING_UNKNOWN; two implementations of one component binding one setting
-      to different names is SETTING_BINDING_CONFLICT; a bound name that no analyzed source file
-      holds as a string literal, a key segment of one or a property-access name is
-      SETTING_BINDING_UNREALIZED — every analyzed file is searched, because the composition root,
-      not this implementation's file, usually reads it. A binding is never a citation: it keeps no
-      setting from SETTING_UNUSED. With one implementation per contract a tree binds one platform;
-      bindings per language wait for several implementations per contract.
+      sourcePath: naming, moving or removing one never reopens it. A binding belongs to its own
+      implementation: several implementations of one contract (one engine per deployment, a Postgres
+      and a MySQL realization) each bind a setting for their own realization, and different names
+      across them are legitimate. A key the component does not declare is SETTING_BINDING_UNKNOWN; a
+      bound name that no analyzed source file holds as a string literal, a key segment of one or a
+      property-access name is SETTING_BINDING_UNREALIZED — every analyzed file is searched, because
+      the composition root, not this implementation's file, usually reads it (a notice while the
+      project declares no source roots, rules.conformance.sourceRoots, which is when the composition
+      root is read). A binding is never a citation: it keeps no setting from SETTING_UNUSED.
+      Per-language implementations of one contract (feedback R6) are Phase 2.
     optional: true
 methods:
   - name: sourceFiles
@@ -211,4 +213,4 @@ methods:
     symbol: implementationWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-14T22:18:47.885Z'
+updatedAt: '2026-12-15T03:23:30.905Z'
