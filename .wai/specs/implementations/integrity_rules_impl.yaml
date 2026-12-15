@@ -2487,11 +2487,12 @@ methods:
       - stepNumber: 7
         label: classify
         description: >-
-          Classify the type: a primitive scalar (setting.type is one); an own named type (the type
-          ctx.types resolves it to, from the component's subsystem first); or a foreign one (an
-          `alias::name`, or a bare name an import supplies, which ctx.types does not hold); a type
-          expression that is no single name (a collection, a map, a union, any) is classified as not
-          a scalar
+          Classify the type: a primitive scalar (setting.type is one); an own named type (one
+          ctx.resolveTypeRef resolves among this project's own types, from the component's subsystem
+          first — never a contained member's type, which ctx.types also holds); or a foreign one (an
+          `alias::name`, or a bare name ctx.resolveTypeRef does not resolve but an import supplies,
+          a contained member's included); a type expression that is no single name (a collection, a
+          map, a union, any) is classified as not a scalar
         type: local
       - stepNumber: 8
         description: >-
@@ -2547,4 +2548,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T01:54:51.792Z'
+updatedAt: '2026-12-15T02:15:46.257Z'
