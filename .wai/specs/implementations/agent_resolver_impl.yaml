@@ -467,12 +467,15 @@ methods:
           implements whose deadline policy is required or optional, one line in a '## Deadlines'
           section naming the method, its policy (required: every caller passes one; optional: a
           caller may) and its limit when it states one (the upper bound a deadline may carry), and
-          saying once that the code carries the deadline the way its language does — one trailing
-          deadline or cancellation parameter the contract does not list (a CancellationToken in C#,
-          an AbortSignal in TypeScript, a context.Context in Go), which needs no injectedParams —
-          and never as a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). A
-          record that reaches no wire format and implements no method with a deadline gets none of
-          these lines
+          saying once that the code carries the deadline the way its language's convention places it
+          — one deadline or cancellation parameter the contract does not list, LEADING in Go (`ctx
+          context.Context` first) and TRAILING elsewhere (a CancellationToken last in C#, an
+          AbortSignal or an options object last in TypeScript, and as Rust's and Python's
+          conventions go, a trailing token or timeout argument), which needs no injectedParams — and
+          never as a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). The
+          section names the position for the record's language when one is known, else states the
+          rule. A record that reaches no wire format and implements no method with a deadline gets
+          none of these lines
         type: local
       - stepNumber: 23
         description: >-
@@ -525,4 +528,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-14T23:41:59.677Z'
+updatedAt: '2026-12-15T01:14:36.913Z'

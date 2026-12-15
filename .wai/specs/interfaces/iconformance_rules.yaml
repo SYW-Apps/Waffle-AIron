@@ -1183,7 +1183,8 @@ methods:
         summary: >-
           The realizing function takes a parameter no contract parameter names and no declared
           injection accounts for — an argument a caller must supply that the design never mentions;
-          one trailing deadline or cancellation parameter on a method whose deadline policy is
+          one deadline or cancellation parameter at the leading or the trailing end (leading in Go,
+          trailing elsewhere, by the language's convention) on a method whose deadline policy is
           required or optional is the deadline's carrier and is never reported
       - code: PARAM_NAME_MISMATCH
         severity: warning
@@ -1732,4 +1733,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T00:30:30.578Z'
+updatedAt: '2026-12-15T01:15:20.974Z'

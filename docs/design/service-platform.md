@@ -444,9 +444,13 @@ the code's business; the contract never names it.
   (`sdd_define_interface`, `sdd_update_spec`) refuse a limit beside
   policy `none`, and the surface and the OpenAPI export carry a limit only
   when the policy is not `none`.
-* Code: a method whose policy is not `none` may take one trailing deadline
-  or cancellation parameter that its contract does not list, without
-  `injectedParams`.
+* Code: a method whose policy is not `none` may take one deadline or
+  cancellation parameter that its contract does not list, without
+  `injectedParams`, where its language's convention puts it: leading in
+  Go (`ctx context.Context` first), trailing elsewhere (a
+  `CancellationToken` in C#, an `AbortSignal` in TypeScript, Rust and
+  Python as their conventions go). The parameter check sets aside one
+  such parameter at either end, recognised by its type or its name.
 * An implementer's deadline policy must match its abstraction's
   (`IMPLEMENTS_MISMATCH`, the existing check, gains the policy).
 * A method taking its signature with `signatureFrom` does not inherit the

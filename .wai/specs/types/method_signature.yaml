@@ -146,9 +146,11 @@ fields:
       The method's deadline (deadline_declaration): whether a caller always passes one, may pass one
       or passes none, and an optional upper bound. The contract never names how a language carries
       it: no token, context or timeout parameter (RUNTIME_MECHANIC_IN_CONTRACT, DEADLINE_RESTATED).
-      Under a policy other than none the realizing function may take one trailing deadline or
-      cancellation parameter the contract does not list, without injectedParams. Absent: the
-      contract says nothing about a deadline, which the rules read as none. A property of the
+      Under a policy other than none the realizing function may take one deadline or cancellation
+      parameter the contract does not list, without injectedParams, where its language's convention
+      puts it: leading in Go (`ctx context.Context` first), trailing elsewhere (C#
+      CancellationToken, TypeScript AbortSignal, Rust and Python as their conventions go). Absent:
+      the contract says nothing about a deadline, which the rules read as none. A property of the
       method, never of its signature: a method taking its signature with signatureFrom does not
       inherit its source's deadline, and the loader never resolves one into it. Design, inside the
       approval; the policy joins the method's shape digest on a published surface, the limit is
@@ -204,4 +206,4 @@ methods:
     symbol: storedMethodSignature
 sourcePath: src/models/specs.ts
 createdAt: '2026-08-11T15:28:28.921Z'
-updatedAt: '2026-12-14T22:19:12.548Z'
+updatedAt: '2026-12-15T01:14:52.105Z'

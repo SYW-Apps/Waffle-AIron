@@ -2233,14 +2233,18 @@ methods:
         description: >-
           When the contract method declares a deadline whose policy is required or optional
           (method.deadline, read from the method's own contract: signatureFrom never carries one),
-          set aside the LAST remaining parameter when it is how the language carries that deadline,
-          without any injectedParams declaration: its type reads as a cancellation or context
-          mechanic of the type vocabulary's not-neutral list (CancellationToken, AbortSignal,
-          context.Context, a Rust or Python cancellation token), or, where it is unannotated or its
-          type cannot be read, its name by nameKey is one of ct, cancellationToken, cancel, signal,
-          abortSignal, deadline, timeout. Only one, only at the tail, and only where the contract
-          declares no parameter of that name. Under policy none, or with no deadline declared, such
-          a parameter is judged like any other (UNDECLARED_PARAM)
+          set aside ONE remaining parameter at the LEADING or the TRAILING end of the list when it
+          is how the language carries that deadline — its convention puts it first in Go (`ctx
+          context.Context`) and last elsewhere (a CancellationToken in C#, an AbortSignal in
+          TypeScript, a Rust or Python token or timeout argument), and either end is accepted
+          whatever the file's language, without any injectedParams declaration: its type reads as a
+          cancellation or context mechanic of the type vocabulary's not-neutral list
+          (CancellationToken, AbortSignal, context.Context, a Rust or Python cancellation token),
+          or, where it is unannotated or its type cannot be read, its name by nameKey is one of ct,
+          ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout. The trailing end
+          is tried first, then the leading one; only one parameter is set aside, only at an end, and
+          only where the contract declares no parameter of that name. Under policy none, or with no
+          deadline declared, such a parameter is judged like any other (UNDECLARED_PARAM)
         type: local
       - stepNumber: 5
         description: >-
@@ -3143,4 +3147,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T00:30:35.683Z'
+updatedAt: '2026-12-15T01:14:43.979Z'

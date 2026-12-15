@@ -33,17 +33,19 @@ methods:
       implementer, that injectedParams are code linkage it declares once its code takes such a
       parameter, and, for an implementer of a contract method whose deadline policy is required or
       optional, a '## Deadlines' section naming each such method with its policy and limit and
-      saying that its code carries the deadline the way its language does (one trailing deadline or
-      cancellation parameter the contract does not list, needing no injectedParams) and never as a
-      contract parameter, for a record whose components declare settings a '## Settings' section
-      (each setting with its type, its default or that it is required, its check, its description,
-      whether it is secret and read through the secrets port, and the name each implementation binds
-      it to in code or that it is unbound yet, with how settings reach the code: read by the
-      composition root and handed to the component, never read from the environment by the component
-      itself), for a record implementing a Portal that declares guards, a failure mapping or a
-      dispatch table whose entries declare scopes a '## Request pipeline' section (each guard in
-      order with the verbs and capabilities it runs for and the scheme it authenticates with, each
-      verb's security, scopes and token audience, each dispatch capability's security and scopes
+      saying that its code carries the deadline the way its language's convention places it (one
+      deadline or cancellation parameter the contract does not list, needing no injectedParams:
+      leading in Go, `ctx context.Context` first, trailing elsewhere — a CancellationToken in C#, an
+      AbortSignal in TypeScript, Rust and Python as their conventions go) and never as a contract
+      parameter, for a record whose components declare settings a '## Settings' section (each
+      setting with its type, its default or that it is required, its check, its description, whether
+      it is secret and read through the secrets port, and the name each implementation binds it to
+      in code or that it is unbound yet, with how settings reach the code: read by the composition
+      root and handed to the component, never read from the environment by the component itself),
+      for a record implementing a Portal that declares guards, a failure mapping or a dispatch table
+      whose entries declare scopes a '## Request pipeline' section (each guard in order with the
+      verbs and capabilities it runs for and the scheme it authenticates with, each verb's security,
+      scopes and token audience, each dispatch capability's security and scopes
       (dispatch_binding.scopes) beside the verbs', and the failure mapping with the failure values
       no entry maps; guards run before dispatch, are registered in the Portal's router, and are
       never called again from a verb's narrative), for a component taking part in an abstraction
@@ -95,4 +97,4 @@ methods:
       - idempotent
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-14T23:42:12.891Z'
+updatedAt: '2026-12-15T01:15:15.110Z'

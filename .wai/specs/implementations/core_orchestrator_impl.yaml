@@ -1802,8 +1802,10 @@ methods:
         error: unmovable request
       - stepNumber: 5
         description: >-
-          Load the interfaces of both components, so the contract entries to move and the names
-          already declared on the target are both in hand
+          Load the interfaces: those of both components, so the contract entries to move and the
+          names already declared on the target are both in hand, and, when the source is a Portal,
+          the contracts of its guard components and of its dispatch capabilities' targets, whose
+          methods' failure types the stranded-errors reading of step 9 counts
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
@@ -1832,6 +1834,15 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadImplementationSpecs
       - stepNumber: 8
+        description: >-
+          When the source is a Portal, load the type specs: the failure types this project owns that
+          the source's verbs, guards and capabilities return (the enums, and the kinded
+          value-objects with their discriminator enums), whose values the stranded-errors reading of
+          step 9 counts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 9
         description: >-
           Load every component to find the request pipelines that name the old home: each Portal
           guards entry naming the source and a moved method is re-pointed at the target (the guard's
@@ -1865,7 +1876,7 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Describe the move as the debt register and the lint allows key findings by it
           (identity_rename): each spec the methods left re-homes the findings anchored at a moved
@@ -1874,37 +1885,37 @@ methods:
           staging each spec it changes like any other reference: an allow at a moved method moves to
           the receiving spec, a covered unit follows in place
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: Decide whether a judgement was injected
         type: branch
         condition: the caller passed write hooks
-        onTrueStep: 11
-        onFalseStep: 15
-      - stepNumber: 11
+        onTrueStep: 12
+        onFalseStep: 16
+      - stepNumber: 12
         description: >-
           Judge the resulting source and target components, and each Portal whose guards followed
           the move, at the write boundary; the hook throws to refuse
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Decide on the judgement
         type: branch
         condition: the hook refused the resulting target
-        onTrueStep: 13
-        onFalseStep: 15
-      - stepNumber: 13
+        onTrueStep: 14
+        onFalseStep: 16
+      - stepNumber: 14
         description: >-
           Enumerate the other components of the source's subsystem as candidate homes and ask the
           hook to assess each without throwing, recording the dependencies each would have to add
           and the rule codes that would refuse it
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Answer with the refusal: the rule codes, and the candidates ranked cheapest legal home
           first with the requested target among them so its shortfall reads beside the rest. Nothing
           has reached disk
         type: return
         outcome: refused
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Rekey the debt register as a DRY RUN: the register edits the move makes, computed and
           proven writable without disturbing the register's comments and formatting before anything
@@ -1912,19 +1923,19 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 16
+      - stepNumber: 17
         description: Decide whether the caller wanted the write
         type: branch
         condition: the caller asked for a dry run
-        onTrueStep: 17
-        onFalseStep: 18
-      - stepNumber: 17
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Answer with the edits the move would have made, the register edits it would make, and
           write nothing
         type: return
         outcome: previewed
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Write every edit in the plan — the specs it creates, both contracts, both implementations,
           each referencing implementation and each Portal whose guards followed — restoring the ones
@@ -1933,7 +1944,7 @@ methods:
         type: call
         targetComponent: spec_loader
         targetMethod: saveImplementationSpec
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Rekey the debt register for real, as the last write of the move and inside the same guard:
           a register that cannot be written restores every spec already written, so nothing moves by
@@ -1941,7 +1952,7 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Answer with what moved, what the move created, how many references followed it, the
           register edits it made, and the prose still naming the old home
@@ -4752,4 +4763,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:09:23.083Z'
+updatedAt: '2026-12-15T01:15:55.527Z'

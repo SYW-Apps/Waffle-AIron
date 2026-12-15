@@ -204,7 +204,7 @@ fields:
       inside the approval
     optional: true
   - name: settings
-    type: list<setting_declaration>
+    type: list<SettingDeclaration>
     description: >-
       The settings this component receives when it is built, each declared once
       (setting_declaration): the composition root reads every value and hands it in, and only this
@@ -301,4 +301,4 @@ methods:
     symbol: componentWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-14T22:17:44.479Z'
+updatedAt: '2026-12-15T01:16:03.471Z'
