@@ -399,35 +399,32 @@ errors:
 
 ### Code
 
-The Portal's router file must register or call each guard. The code model
-records no per-function value takes or class references, so the check
-judges at file level from the facts that exist: a guard counts as
-registered when the router file IMPORTS a source file of the guard
-component (any of its implementations' or methods' `sourcePath`, from the
-file's runtime import specifiers, `SourceFileFacts.imports`, resolved by
-`resolveImport` in src/models/code-model.ts; the router file itself
-counts as its own import) AND names the guard method: among its
-`anchoredNames` (string literals and property-access names at exact
-grade; every identifier at pattern and generic grade), a call, or an
-import binding of that name from the guard's file:
-`app.use(guard.admit)`, `.layer(from_fn(admit))`,
-`UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it
-is `GUARD_UNREALIZED`: a warning where the router's language is read at
-exact grade, a notice below it, saying so (there a file's identifiers
-are mentions, not proof). Where another analyzed file registers it
-instead, an unjudged notice.
+The Portal's router file should register each guard. This check is
+ADVISORY: every `GUARD_UNREALIZED` is a notice, at every grade, never a
+warning. The code model records no per-function value takes or class
+references, so the check uses one simple file-level test: a guard counts
+as registered in a file when that file has an import binding
+(`ImportBindingFact`, src/models/code-model.ts) whose `from` resolves to
+a source file of the guard component (any of its implementations' or
+methods' `sourcePath`; resolved by `resolveImport`, and for Rust the
+`from` the module resolver rewrote, src/core/rust-modules.ts), whatever
+name it binds: the method, a class (`@UseGuards(ApiKeyGuard)`), a
+default, a renamed import. In the router file itself, naming the guard
+method also counts (a guard written there). Unregistered, it is a
+`GUARD_UNREALIZED` notice; where another analyzed file imports it
+instead, an unjudged notice names that file.
 
-* Same-named guards are told apart by the file each comes from, so no
-  symbol is needed: two `admit` guards in two files are two imports.
-  Only two guards sharing BOTH the method name and a source file cannot
-  be told apart; each is then an unjudged notice, `cannot tell same-named
-  guards apart`, never a warning. A guard merely listed twice is
-  `GUARD_DUPLICATE`, one entry here.
-* No router read. A guarded Portal is never silently unjudged: when its
-  implementation declares no `router`, or the router file is missing or
-  unreadable, each distinct guard is `GUARD_UNREALIZED` as a notice, once
-  per guard, `unjudged: the Portal declares no router the analysis
-  reads`, naming why. The brief says so too.
+* Languages whose imports name namespaces rather than files (C#, Java,
+  Go) are not judged: each guard is a notice, `unjudged for <language>:
+  imports do not name files`.
+* No router read. When the implementation declares no `router`, or the
+  router file is missing or unreadable, each distinct guard is a notice,
+  `unjudged: the Portal declares no router the analysis reads`, naming
+  why. The brief says so too.
+* Limits, stated plainly: one import of a guard's file counts even when
+  that guard is not the one the router wires (two guards in one file, or
+  a file imported for another reason), and the check is advisory: it says
+  where a registration was not seen, not that the pipeline is wrong.
 
 ## 3. Wire formats
 
