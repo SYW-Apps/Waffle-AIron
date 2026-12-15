@@ -5,13 +5,16 @@ description: >-
   A contract method's deadline, a property of the method and never of its signature: its policy and
   an optional upper bound. A method whose policy is not none may be realized by a function taking
   one deadline or cancellation parameter its contract does not list, without injectedParams
-  (param-conformance), placed where its language's convention puts it: leading in Go (`ctx
-  context.Context` first), trailing elsewhere (a CancellationToken in C#, an AbortSignal in
-  TypeScript, Rust's and Python's as their conventions go); param-conformance accepts it at either
-  end. An implementer's policy must match its abstraction's (IMPLEMENTS_MISMATCH). A method taking
-  its signature with signatureFrom does not inherit it. The policy joins the method's shape digest
-  on a published surface; the limit is carried, not digested. A deadline or timeout parameter on a
-  method that declares one restates it (DEADLINE_RESTATED).
+  (param-conformance), placed where its language's convention puts it — leading in Go (`ctx
+  context.Context` first), trailing elsewhere — and accepted at either end when it is typed as a
+  cancellation or context mechanic of the not-neutral list (context.Context, CancellationToken,
+  AbortSignal, a Rust or Python cancellation token) or unannotated under a carrier's name (ct, ctx,
+  cancellationToken, cancel, signal, abortSignal, deadline, timeout). Any other carrier (a typed
+  timeout, an options object holding a signal) is declared in injectedParams, and a request handle
+  such as HttpContext is no deadline carrier. An implementer's policy must match its abstraction's
+  (IMPLEMENTS_MISMATCH). A method taking its signature with signatureFrom does not inherit it. The
+  policy joins the method's shape digest on a published surface; the limit is carried, not digested.
+  A deadline or timeout parameter on a method that declares one restates it (DEADLINE_RESTATED).
 fields:
   - name: policy
     type: DeadlinePolicy
@@ -29,4 +32,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:08.507Z'
-updatedAt: '2026-12-15T01:14:49.393Z'
+updatedAt: '2026-12-15T01:20:32.314Z'

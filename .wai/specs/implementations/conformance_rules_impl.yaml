@@ -2235,16 +2235,21 @@ methods:
           (method.deadline, read from the method's own contract: signatureFrom never carries one),
           set aside ONE remaining parameter at the LEADING or the TRAILING end of the list when it
           is how the language carries that deadline — its convention puts it first in Go (`ctx
-          context.Context`) and last elsewhere (a CancellationToken in C#, an AbortSignal in
-          TypeScript, a Rust or Python token or timeout argument), and either end is accepted
-          whatever the file's language, without any injectedParams declaration: its type reads as a
-          cancellation or context mechanic of the type vocabulary's not-neutral list
-          (CancellationToken, AbortSignal, context.Context, a Rust or Python cancellation token),
-          or, where it is unannotated or its type cannot be read, its name by nameKey is one of ct,
-          ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout. The trailing end
-          is tried first, then the leading one; only one parameter is set aside, only at an end, and
-          only where the contract declares no parameter of that name. Under policy none, or with no
-          deadline declared, such a parameter is judged like any other (UNDECLARED_PARAM)
+          context.Context`) and last elsewhere, and either end is accepted whatever the file's
+          language, without any injectedParams declaration. Exactly two shapes are recognised: a
+          parameter whose type reads as a cancellation or context mechanic of the type vocabulary's
+          not-neutral list (CancellationToken, AbortSignal, context.Context, a Rust or Python
+          cancellation token), or an UNANNOTATED parameter (or one whose type cannot be read) whose
+          name by nameKey is one of ct, ctx, cancellationToken, cancel, signal, abortSignal,
+          deadline, timeout. A request handle is not a deadline carrier: HttpContext (and any other
+          request or response handle on the not-neutral list) is never set aside here, though it
+          stays on that list for TYPE_NOT_NEUTRAL — a framework handle is declared in
+          injectedParams. Any other carrier — a typed timeout argument (`timeout: number`, a
+          TimeSpan), an options object holding a signal — is not recognised and is declared in the
+          implementation's injectedParams. The trailing end is tried first, then the leading one;
+          only one parameter is set aside, only at an end, and only where the contract declares no
+          parameter of that name. Under policy none, or with no deadline declared, such a parameter
+          is judged like any other (UNDECLARED_PARAM)
         type: local
       - stepNumber: 5
         description: >-
@@ -3147,4 +3152,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T01:14:43.979Z'
+updatedAt: '2026-12-15T01:20:06.038Z'

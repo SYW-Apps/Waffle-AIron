@@ -450,7 +450,17 @@ the code's business; the contract never names it.
   Go (`ctx context.Context` first), trailing elsewhere (a
   `CancellationToken` in C#, an `AbortSignal` in TypeScript, Rust and
   Python as their conventions go). The parameter check sets aside one
-  such parameter at either end, recognised by its type or its name.
+  such parameter at either end, and only in two shapes: typed as a
+  cancellation or context mechanic of the not-neutral list
+  (`context.Context`, `CancellationToken`, `AbortSignal`, a Rust or
+  Python cancellation token), or unannotated under a carrier's name (`ct`,
+  `ctx`, `cancellationToken`, `cancel`, `signal`, `abortSignal`,
+  `deadline`, `timeout`). Any other carrier, a typed timeout argument or
+  an options object holding a signal, is declared in `injectedParams`. A
+  request handle such as `HttpContext` is no deadline carrier: it is never
+  set aside (it stays on the not-neutral list for `TYPE_NOT_NEUTRAL`) and
+  is declared in `injectedParams` like any framework handle. The brief
+  names exactly these carriers.
 * An implementer's deadline policy must match its abstraction's
   (`IMPLEMENTS_MISMATCH`, the existing check, gains the policy).
 * A method taking its signature with `signatureFrom` does not inherit the

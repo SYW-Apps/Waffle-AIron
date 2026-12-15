@@ -1183,9 +1183,12 @@ methods:
         summary: >-
           The realizing function takes a parameter no contract parameter names and no declared
           injection accounts for — an argument a caller must supply that the design never mentions;
-          one deadline or cancellation parameter at the leading or the trailing end (leading in Go,
-          trailing elsewhere, by the language's convention) on a method whose deadline policy is
-          required or optional is the deadline's carrier and is never reported
+          on a method whose deadline policy is required or optional, one deadline carrier at the
+          leading or the trailing end (leading in Go, trailing elsewhere) is never reported — a
+          cancellation or context type of the not-neutral list, or an unannotated parameter named as
+          one (ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout); a
+          request handle such as HttpContext is not a carrier, and any other carrier (a typed
+          timeout, an options object holding a signal) is declared in injectedParams
       - code: PARAM_NAME_MISMATCH
         severity: warning
         summary: >-
@@ -1733,4 +1736,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T01:15:20.974Z'
+updatedAt: '2026-12-15T01:20:08.883Z'
