@@ -25,9 +25,11 @@ fields:
       project owns is carried by reference only and never gathered into the closure: an
       `alias::name` exactly as the design writes it, a bare name an explicit `use` list names
       rewritten by the projector as `<alias>::<name>`, and a bare name only a `*` import supplies
-      kept bare as written (which the codec cannot resolve, a stated limit); compared by
-      carriedFactChanges as changesSince compares type references (an alias respelling of the same
-      local name is no change). Absent when that method declares no result<T, E>
+      kept bare as written (which the codec cannot resolve, a stated limit). A foreign reference is
+      compared by carriedFactChanges and changesSince by its producer (failureProducer) and its
+      local name, never by its alias spelling, so an alias rename of the same producer is no change
+      and a switch to another producer's type of the same name is one. Absent when that method
+      declares no result<T, E>
     optional: true
   - name: failures
     type: list<string>
@@ -44,7 +46,15 @@ fields:
       capability or naming it by a runtime value). Absent when no verb's narrative says, and then
       every verb of the entry counts as a dispatch verb
     optional: true
+  - name: failureProducer
+    type: string
+    description: >-
+      For a failure type another project owns: the project id the reference's alias names, read by
+      the projector from the project's configuration (the external's or member's producer id), so a
+      reader identifies the type by producer and name whatever alias spells it. Absent for an own
+      failure type, and for a bare name only a `*` import supplies
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T23:49:10.990Z'
-updatedAt: '2026-12-15T00:54:07.098Z'
+updatedAt: '2026-12-15T01:32:03.115Z'

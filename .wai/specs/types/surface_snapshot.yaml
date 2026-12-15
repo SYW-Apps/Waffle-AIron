@@ -43,9 +43,10 @@ fields:
       capability failure type this project owns that a contract entry carries (the body a mapped
       guard or capability failure answers with) — the snapshot is self-contained for this project's
       own types. A guard's or capability's failure type ANOTHER project owns travels by reference
-      only (failureType holds its reference, no failures) and is never gathered here: the projector
-      reads no pins or family. Types are gathered by qualified id, so two subsystems' types of the
-      same name both arrive (the later one under its qualified id).
+      only (failureType holds its reference, failureProducer the producer's id, no failures) and is
+      never gathered here: the projector reads no pins or family. Types are gathered by qualified
+      id, so two subsystems' types of the same name both arrive (the later one under its qualified
+      id).
     optional: false
   - name: projectId
     type: string
@@ -168,29 +169,31 @@ methods:
       run for each verb, with their token audiences), the guards that run for each verb with each
       guard method's failure type reference (failureType: which type its failure body is, named with
       where it went when it moved — the type's shape is contentDigest's, which guard points at it is
-      not; a failure type another project owns is compared by its reference as written, the way
-      changesSince compares type references, so an alias respelling of the same local name,
-      `a::name` → `b::name`, is no change) and failure values, the order of the guards in the
-      pipeline, failure mapping (each code's status: a status that moved is named with where it
-      went, since a client branches on it and no digest reads it) and rename trace, per dispatch
-      capability its scopes (dispatch_binding.scopes), its security (the schemes of the
-      authenticating guards that run for it, from verbSecurity, with their token audiences), the
-      guards that run for it, exactly as a verb's, and its SurfaceCapability facts (its failure type
-      reference — a foreign one compared as a guard's — and failure values, and the verbs that
-      dispatch it), per contract method its effect, its scopes, its deadline limit (the duration
-      under its policy: the policy is digested, the limit only carried, so a limit that moved is
-      named with where it went, `deadline limit of stats-api.getStats (5s → 2s)`), its wire endpoint
-      (an HTTP verb, path or stated status, or another transport's address — named with where it
-      went, `endpoint of stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a
-      hand-written client spells the route and no digest reads it) and rename trace and each
-      parameter the producer renamed with a trace (named with its new name — a parameter name enters
-      no digest, so the rename never breaks a caller, but the pin still spells the old one), per
-      type its rename trace and each field it renamed with a trace (with its new name), the
-      producer's id and targetLanguage, and the names the producer declares but no longer resolves.
-      These are what the rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads
-      the abi, PORTAL_AUTH_UNMET the verb's security), so a pin whose content digest is unchanged
-      can still be stale; prose (descriptions, display names) and provenance (stateId, generatedAt)
-      are never a fact here. Empty when the snapshot says what the producer says now. Pure.
+      not; a failure type another project owns is compared by its producer (failureProducer) and its
+      local name, never by the alias that spells it, so an alias rename of the same producer is no
+      change and a switch to another producer's type of the same name is one, named with both
+      producers; a reference with no failureProducer, a bare `*`-supplied name, is compared as
+      written) and failure values, the order of the guards in the pipeline, failure mapping (each
+      code's status: a status that moved is named with where it went, since a client branches on it
+      and no digest reads it) and rename trace, per dispatch capability its scopes
+      (dispatch_binding.scopes), its security (the schemes of the authenticating guards that run for
+      it, from verbSecurity, with their token audiences), the guards that run for it, exactly as a
+      verb's, and its SurfaceCapability facts (its failure type reference — a foreign one compared
+      by producer and name, as a guard's — and failure values, and the verbs that dispatch it), per
+      contract method its effect, its scopes, its deadline limit (the duration under its policy: the
+      policy is digested, the limit only carried, so a limit that moved is named with where it went,
+      `deadline limit of stats-api.getStats (5s → 2s)`), its wire endpoint (an HTTP verb, path or
+      stated status, or another transport's address — named with where it went, `endpoint of
+      stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`, since a hand-written client
+      spells the route and no digest reads it) and rename trace and each parameter the producer
+      renamed with a trace (named with its new name — a parameter name enters no digest, so the
+      rename never breaks a caller, but the pin still spells the old one), per type its rename trace
+      and each field it renamed with a trace (with its new name), the producer's id and
+      targetLanguage, and the names the producer declares but no longer resolves. These are what the
+      rules judge from a pin beside the signatures (LANGUAGE_BRIDGE_MISSING reads the abi,
+      PORTAL_AUTH_UNMET the verb's security), so a pin whose content digest is unchanged can still
+      be stale; prose (descriptions, display names) and provenance (stateId, generatedAt) are never
+      a fact here. Empty when the snapshot says what the producer says now. Pure.
     sourcePath: src/models/surface-references.ts
   - name: changesSince
     signature: 'changesSince(older: surface_snapshot): list<surface_change>'
@@ -233,48 +236,62 @@ methods:
       openIdConnect instead of apiKey`: the client presents another credential); a failure code
       whose mapped status moved, was added or was removed (`SCAN_NOT_FOUND now answers 410 instead
       of 404`), since a client branches on the status; a token audience changed (`bearer token
-      audience is now "safe-shipping-v2"`: tokens issued for the old audience are refused); and a
+      audience is now "safe-shipping-v2"`: tokens issued for the old audience are refused); a
       method's deadline limit that moved (`deadline limit of getStats is now 2s instead of 5s`: a
-      caller's deadline above it is cut). An exported type whose fields keep their names and shapes
-      but are DECLARED IN ANOTHER ORDER is a `changed` row reading `field order changed; a consumer
-      that encodes by position must follow`: the digest sorts fields, so order alone moves no pin,
-      yet a positional encoding (a tuple, a struct layout, a CSV row) follows declaration order, and
-      the approval's own lock-check already flags the reorder — the changelog must not call it no
-      change. The row is judged after every traced rename is undone (a renamed field in the same
-      place is its rename, not a reorder), only when the sets of field names are equal and no shape
-      row was written, and it is the only row such a type gets. An exported type's field renamed per
-      its trace is a rename row naming the field with its new name — also when the type itself was
-      renamed, so a field rename is never folded into "type renamed". An exported type whose public
-      name changed with no rename trace of its own, but whose entry gives the same definition (an L0
-      `as` changed, the type id kept), is a rename of the public name, never a removal plus an
-      addition. An exported type whose shape moved only through renames it embeds (a renamed type or
-      field anywhere in its closure, its own fields kept) is a `changed` row naming each of them
-      (`embeds renamed field "money.currency" → "currencyCode"`), so release notes list every type a
-      rename reshapes; contract methods whose signatures moved only through such renames of types
-      the surface exports under no name of its own (its own unexported types, another project's
-      types expanded into it, or an exported type the method reaches only through one of the
-      surface's own unexported records — a local `order` whose `total` embeds `money`: the verb's
-      response changes on the wire, and the exported type's own row names no verb) say so ONCE per
-      contract entry and set of renames — one row naming every such method, never one identical row
-      per method. Every row beyond a rename is judged against this snapshot with its TRACED RENAMES
-      UNDONE: each closure type renamed per its trace (`formerly`) read back under its old id, each
-      field renamed per its trace read back under its old name, and each type another project
-      supplies whose reference only changed alias (`a::name` → `b::name`, the same local name and
-      shape) read under the older spelling — so a type or field rename is counted once, as its
-      rename, and never again as a shape change of every type or method that names it, and an alias
-      respelling is no change at all. A signature row is written only when the signature still reads
-      differently once the method's own rename and those renames are undone (a renamed method whose
-      shape is unchanged is one row, its rename); a method whose signature reads the same but whose
-      digest still moved because a type it names changed shape says exactly that, naming the type,
-      and is left out only when every such type is an exported name whose own shape change is
-      already listed AND the method names it directly, never through an unexported record of its
-      own. A signature row renders each parameter under its own name, never respelled, and when it
-      reads differently only because a renamed type replaced its former spelling — a type another
-      project supplies, which the older side could not expand — it names the renames the newer
-      side's trace carries for that type: its own (`type "tile_coord" renamed to "tile"`) and each
-      of its fields' (`field "tile.zoom" renamed to "z"`), so the wire change inside a consumer's
-      own response is named, not only the type swap. Prose and provenance are never a change, and no
-      row is listed twice. Sorted by name, then member. Pure.
+      caller's deadline above it is cut); a guard's or capability's failure type that changed
+      (`guard api_key_check.admit now fails with auth_failure (was key_error)`, `capability
+      "report.run" now fails with report_error (was job_error)`: the failure body a client parses is
+      another type), a failure type another project owns compared by its producer (failureProducer)
+      and local name, so an alias rename of the same producer is no row and the same name from
+      another producer is one, naming both producers (`guard oidc_check.admit now fails with
+      identity::auth_error from project idp-v2 (was from idp)`); a change to an own guard's or
+      capability's failure type that no exported type's or method's row already names — a value
+      gained or lost (`failure type key_error gained value KEY_REVOKED`, `failure type key_error
+      lost value KEY_UNKNOWN`) or any other change of its shape (`failure type key_error changed
+      shape`), judged with traced renames undone like every other row — so a contentDigest move that
+      only a guard-only or capability-only closure type caused always has a row; and a capability
+      whose dispatching verbs changed (`capability "report.run" now dispatched by runReport,
+      runBatch (was runReport)`, or `now dispatched by every verb` when dispatchedBy became absent),
+      since the operations that answer its failures moved with them. An exported type whose fields
+      keep their names and shapes but are DECLARED IN ANOTHER ORDER is a `changed` row reading
+      `field order changed; a consumer that encodes by position must follow`: the digest sorts
+      fields, so order alone moves no pin, yet a positional encoding (a tuple, a struct layout, a
+      CSV row) follows declaration order, and the approval's own lock-check already flags the
+      reorder — the changelog must not call it no change. The row is judged after every traced
+      rename is undone (a renamed field in the same place is its rename, not a reorder), only when
+      the sets of field names are equal and no shape row was written, and it is the only row such a
+      type gets. An exported type's field renamed per its trace is a rename row naming the field
+      with its new name — also when the type itself was renamed, so a field rename is never folded
+      into "type renamed". An exported type whose public name changed with no rename trace of its
+      own, but whose entry gives the same definition (an L0 `as` changed, the type id kept), is a
+      rename of the public name, never a removal plus an addition. An exported type whose shape
+      moved only through renames it embeds (a renamed type or field anywhere in its closure, its own
+      fields kept) is a `changed` row naming each of them (`embeds renamed field "money.currency" →
+      "currencyCode"`), so release notes list every type a rename reshapes; contract methods whose
+      signatures moved only through such renames of types the surface exports under no name of its
+      own (its own unexported types, another project's types expanded into it, or an exported type
+      the method reaches only through one of the surface's own unexported records — a local `order`
+      whose `total` embeds `money`: the verb's response changes on the wire, and the exported type's
+      own row names no verb) say so ONCE per contract entry and set of renames — one row naming
+      every such method, never one identical row per method. Every row beyond a rename is judged
+      against this snapshot with its TRACED RENAMES UNDONE: each closure type renamed per its trace
+      (`formerly`) read back under its old id, each field renamed per its trace read back under its
+      old name, and each type another project supplies whose reference only changed alias (`a::name`
+      → `b::name`, the same local name and shape) read under the older spelling — so a type or field
+      rename is counted once, as its rename, and never again as a shape change of every type or
+      method that names it, and an alias respelling is no change at all. A signature row is written
+      only when the signature still reads differently once the method's own rename and those renames
+      are undone (a renamed method whose shape is unchanged is one row, its rename); a method whose
+      signature reads the same but whose digest still moved because a type it names changed shape
+      says exactly that, naming the type, and is left out only when every such type is an exported
+      name whose own shape change is already listed AND the method names it directly, never through
+      an unexported record of its own. A signature row renders each parameter under its own name,
+      never respelled, and when it reads differently only because a renamed type replaced its former
+      spelling — a type another project supplies, which the older side could not expand — it names
+      the renames the newer side's trace carries for that type: its own (`type "tile_coord" renamed
+      to "tile"`) and each of its fields' (`field "tile.zoom" renamed to "z"`), so the wire change
+      inside a consumer's own response is named, not only the type swap. Prose and provenance are
+      never a change, and no row is listed twice. Sorted by name, then member. Pure.
     sourcePath: src/models/surface-references.ts
     symbol: surfaceChanges
   - name: fieldRenames
@@ -350,4 +367,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-15T00:54:11.398Z'
+updatedAt: '2026-12-15T01:32:49.673Z'

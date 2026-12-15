@@ -109,21 +109,24 @@ methods:
           narrative holds one). A guard's or capability's failure type ANOTHER project owns is
           carried by reference only: written `alias::name` in the design, it stays exactly as
           written; written as a bare name that an explicit `use` list of the configuration step 10
-          read names, it is rewritten as `<alias>::<name>` with that alias. Nothing else is
-          rewritten: a bare name a local spec holds is this project's own type (written canonical,
-          above), never rewritten, and a bare name only a `*` import supplies stays bare as written
-          — the projector reads no pins, so it cannot tell which alias's `*` holds it (the codec
-          then leaves it unresolved, a stated limit). The projector reads no pins and no family:
-          `failures` is absent (its values are the producer's, never copied), and the type is not
-          gathered into the closure (step 12). These pipeline facts — which guard runs, for which
-          verbs and capabilities, with which failure type reference and values, the scopes of each
-          verb and capability, and each capability's failure type and dispatching verbs — are
-          carried facts, compared by carriedFactChanges (a foreign failure type by its reference, as
-          changesSince compares type references: an alias respelling of the same local name is no
-          change) and entering neither memberDigest nor contentDigest's contract entries; the SHAPE
-          of a guard's or a capability's failure type this project owns is a closure type (step 12,
-          which gathers a capability's failure type as it gathers a guard's), which contentDigest
-          does hash. An abstract or non-Portal target carries none
+          read names, it is rewritten as `<alias>::<name>` with that alias; and beside it
+          `failureProducer` records the project id that alias names in that configuration (the
+          external's or member's producer id), so readers identify the type by producer and name.
+          Nothing else is rewritten: a bare name a local spec holds is this project's own type
+          (written canonical, above), never rewritten, and a bare name only a `*` import supplies
+          stays bare as written, with no failureProducer — the projector reads no pins, so it cannot
+          tell which alias's `*` holds it (the codec then leaves it unresolved, a stated limit). The
+          projector reads no pins and no family: `failures` is absent (its values are the
+          producer's, never copied), and the type is not gathered into the closure (step 12). These
+          pipeline facts — which guard runs, for which verbs and capabilities, with which failure
+          type reference and values, the scopes of each verb and capability, and each capability's
+          failure type and dispatching verbs — are carried facts, compared by carriedFactChanges (a
+          foreign failure type by its failureProducer and local name, so an alias respelling of the
+          same producer is no change and another producer's type of the same name is one) and
+          entering neither memberDigest nor contentDigest's contract entries; the SHAPE of a guard's
+          or a capability's failure type this project owns is a closure type (step 12, which gathers
+          a capability's failure type as it gathers a guard's), which contentDigest does hash. An
+          abstract or non-Portal target carries none
         type: local
       - stepNumber: 12
         description: >-
@@ -171,4 +174,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T00:53:59.344Z'
+updatedAt: '2026-12-15T01:32:13.195Z'

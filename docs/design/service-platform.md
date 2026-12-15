@@ -260,7 +260,14 @@ guards:
   deadline POLICY change (none, optional, required) gets its own client
   row (`getStats now requires a deadline (was optional)`), judged before
   the generic "a type it names changed shape" signature row, so it never
-  falls into it.
+  falls into it. A guard's or capability's failure type that changed gets
+  a row (`guard api_key_check.admit now fails with auth_failure (was
+  key_error)`), and so does a change to an own guard or capability
+  failure type's values or shape (`failure type key_error gained value
+  KEY_REVOKED`, `... changed shape`), so a content digest moved by a
+  guard-only closure type always has a row; and a capability whose
+  dispatching verbs changed (`capability "report.run" now dispatched by
+  ...`).
 
 ### Failure mapping
 
@@ -308,9 +315,12 @@ errors:
   own and never rewritten, and a bare name only a `*` import supplies
   stays bare. `failures` is absent, and
   the type is not in the snapshot's closure (the projector reads no pins
-  or family). `carriedFactChanges` compares the reference as
-  `changesSince` compares type references: an alias respelling is no
-  change. The OpenAPI export resolves the type from its render context
+  or family). Beside the reference the surface carries
+  `failureProducer`, the project id the alias names (read from the
+  configuration), and `carriedFactChanges` and `changesSince` compare a
+  foreign failure type by producer and local name: an alias rename of the
+  same producer is no change, and another producer's type of the same
+  name is a change with a row. The OpenAPI export resolves the type from its render context
   (the external's pin, or the member's surface), as it resolves a
   foreign type an operation names, reads its values, attributes each
   mapped code to the guard or capability that owns it and writes those
