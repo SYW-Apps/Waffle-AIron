@@ -57,3 +57,20 @@
     resource-abuse guards). Whole values in, whole values out; no I/O — the
     bytes and the clock arrive as parameters. Keep BOTH directions in one
     component so the round-trip stays testable as a single property.
+- id: guard
+  base: Orchestrator
+  guidance: >-
+    One step of a Portal's request pipeline: listed in the Portal's `guards`
+    (component and method), it runs for every request it covers, in its place,
+    before the Portal dispatches. A guard admits, rejects or annotates the
+    request it is handed and NEVER dispatches it: a rejection is a value of its
+    method's result failure type, which the Portal answers through its failure
+    mapping (`errors`). Declared dependencyClass: pure when it judges only the
+    request it is handed (a signature check, a shape check); read when it
+    consults state (a key store, the caller's grants, a revocation list), which
+    it never writes. An authenticating guard carries its scheme as `auth` on
+    its entry in the Portal's pipeline. Request logging is a guard too: it logs
+    the request it is handed. Timing a request is not: a guard runs before
+    dispatch and never sees the response, so timing belongs in the Portal's own
+    code, or in a later phase of the design. A guard lives in its Portal's
+    subsystem; one subsystem's Portals never share another's guard.

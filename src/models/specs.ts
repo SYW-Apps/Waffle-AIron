@@ -609,6 +609,13 @@ export const DispatchBindingSchema = z.object({
   method: z.string(),
   /** What this capability does. */
   description: z.string().optional(),
+  /**
+   * The scopes a caller's credential must grant to reach this capability, as a
+   * Portal verb's contract method declares them (SCOPE_UNDECLARED judges them
+   * against the schemes that run for the capability). Design; a carried fact on
+   * the surface, never digested. Absent: none beyond its schemes.
+   */
+  scopes: z.array(z.string().min(1)).optional(),
 });
 export type DispatchBinding = z.infer<typeof DispatchBindingSchema>;
 
@@ -726,13 +733,103 @@ export const PortalAuthSchema = z.object({
   authorizationUrl: z.string().optional(),
   tokenUrl: z.string().optional(),
   refreshUrl: z.string().optional(),
+  /**
+   * Any scheme: the scopes (or roles) the scheme offers. A Portal verb's scopes
+   * must each be one a scheme that runs for it lists (SCOPE_UNDECLARED).
+   */
   scopes: z.array(z.object({ name: z.string(), description: z.string() })).optional(),
   flow: OAuthFlowSchema.optional(),
   openIdConnectUrl: z.string().optional(),
   description: z.string().optional(),
   example: z.string().optional(),
+  /**
+   * bearer, oauth2 and openIdConnect: the audience a presented token must carry
+   * (not `audience`, which means the exposure ceiling on a surface entry). Part
+   * of a scheme's identity in the OpenAPI export; a carried fact on the surface.
+   */
+  tokenAudience: z.string().optional(),
 });
 export type PortalAuth = z.infer<typeof PortalAuthSchema>;
+
+/**
+ * portal_guard — one entry of a Portal's ordered request pipeline: a guard
+ * component's method every request it runs for passes before dispatch. The
+ * component is an Orchestrator of the guard variant the Portal depends on
+ * (GUARD_NOT_A_GUARD), the method is on its contract (GUARD_METHOD_UNKNOWN),
+ * and one component and method listed twice is GUARD_DUPLICATE. Identified in
+ * an sdd_update_spec delta by component and method. Design.
+ */
+export const PortalGuardSchema = z.object({
+  /** The guard component's id. Rewritten by a component rename. */
+  component: z.string().min(1),
+  /** The method on the guard's contract that runs for each request. Rewritten by a method rename. */
+  method: z.string().min(1),
+  /** The scheme this guard authenticates by, when it is an authenticating guard. */
+  auth: PortalAuthSchema.optional(),
+  /** The Portal verbs (or dispatch capabilities) it runs for; absent, every one (GUARD_VERB_UNKNOWN). */
+  verbs: z.array(z.string().min(1)).optional(),
+});
+export type PortalGuard = z.infer<typeof PortalGuardSchema>;
+
+/**
+ * error_mapping — one entry of a Portal's failure mapping: a failure value of a
+ * verb's, a dispatch capability's or a guard's result failure type, mapped to
+ * the transport status the Portal answers it with. Identified in an
+ * sdd_update_spec delta by code. Design.
+ */
+export const ErrorMappingSchema = z.object({
+  /** A value of a failure type the Portal answers for (ERROR_CODE_UNKNOWN otherwise). */
+  code: z.string().min(1),
+  /**
+   * The transport status, as written for the Portal's transport: an HTTP status
+   * 400-599, a gRPC status name, a JSON-RPC error code, a CLI exit code 1-255.
+   * A number written in YAML is read as its decimal text.
+   */
+  status: z.preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string().min(1)),
+  /** What the failure means to a caller, carried into the exported response. */
+  description: z.string().optional(),
+});
+export type ErrorMapping = z.infer<typeof ErrorMappingSchema>;
+
+/**
+ * The duration literal grammar, shared by a deadline's limit and a duration
+ * setting's default: a non-negative number followed by one unit of ms, s, m or
+ * h, with no space (500ms, 1.5s, 30s, 5m, 2h).
+ */
+export const DURATION_LITERAL_RE = /^\d+(?:\.\d+)?(?:ms|s|m|h)$/;
+
+/** Whether a text is a duration literal (DURATION_LITERAL_RE). */
+export function isDurationLiteral(text: string): boolean {
+  return DURATION_LITERAL_RE.test(text);
+}
+
+/** A duration literal, refused in any other spelling. */
+export const DurationLiteralSchema = z.string().regex(DURATION_LITERAL_RE, 'A duration is a number and a unit of ms, s, m or h, with no space (500ms, 30s, 5m, 2h)');
+
+/**
+ * setting_declaration — one setting a component receives when it is built: the
+ * composition root reads the value and hands it in. Logical design only: its
+ * name, type, default, check and secrecy, never its value per environment, and
+ * never the name the code reads it under (implementation_spec.settingBindings).
+ */
+export const SettingDeclarationSchema = z.object({
+  /** An identifier in the project's method casing, unique within the component (by name key). */
+  name: z.string().min(1),
+  /** A neutral type expression naming a primitive scalar, a named scalar or an enum. A type position. */
+  type: z.string().min(1),
+  /** The value when none is given, in the held type's literal form; absent, the setting is required. */
+  default: z.string().optional(),
+  /** Prose: what makes a value valid, checked at start-up. */
+  check: z.string().optional(),
+  /** The value is a secret: never logged, read through a secrets port when the project has one. */
+  secret: z.boolean().optional(),
+  /** What the setting is for. */
+  description: z.string().optional(),
+});
+export type SettingDeclaration = z.infer<typeof SettingDeclarationSchema>;
+
+/** The `auth.from` prefix that cites a setting of the presenting step's own component. */
+export const SETTING_AUTH_SOURCE = 'setting:';
 
 /**
  * A spec's RENAME TRACE: every id it held before, oldest first. Written only by
@@ -862,6 +959,24 @@ export const ComponentSpecSchema = z.object({
   externalLinks: z.array(ExternalLinkSchema).optional(),
   /** The rename trace (see PreviousIdsSchema). */
   previousIds: PreviousIdsSchema.optional(),
+  /**
+   * Portal-only: the ordered request pipeline (see PortalGuardSchema). An
+   * abstract Portal takes none (ABSTRACT_PORTAL_BINDS); a non-Portal declaring
+   * guards is UNEXPECTED_PORTAL_FIELD. Design.
+   */
+  guards: z.array(PortalGuardSchema).optional(),
+  /**
+   * Portal-only: the failure mapping (see ErrorMappingSchema). An abstract
+   * Portal takes none (ABSTRACT_PORTAL_BINDS); a non-Portal declaring errors is
+   * UNEXPECTED_PORTAL_FIELD. Design.
+   */
+  errors: z.array(ErrorMappingSchema).optional(),
+  /**
+   * The settings this component receives when it is built, each declared once
+   * (see SettingDeclarationSchema). Cited by its implementations' steps and
+   * step-less methods; bound to code names by implementation_spec.settingBindings. Design.
+   */
+  settings: z.array(SettingDeclarationSchema).optional(),
   /** Per-spec lint suppressions (see LintConfigSchema). */
   lint: LintConfigSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
@@ -1054,6 +1169,23 @@ export const MethodEffectSchema = z.enum(['none', 'read', 'write', 'lifecycle', 
 });
 export type MethodEffect = z.infer<typeof MethodEffectSchema>;
 
+/** deadline_policy — whether a caller passes a contract method a deadline: always, when it wants, or never. */
+export const DeadlinePolicySchema = z.enum(['required', 'optional', 'none']);
+export type DeadlinePolicy = z.infer<typeof DeadlinePolicySchema>;
+
+/**
+ * deadline_declaration — a contract method's deadline, a property of the method
+ * and never of its signature: its policy and an optional upper bound, a duration
+ * literal (the schema refuses any other spelling). The writers refuse a limit
+ * beside policy none.
+ */
+export const DeadlineDeclarationSchema = z.object({
+  policy: DeadlinePolicySchema,
+  /** The longest deadline a caller may grant; absent, no upper bound. Only under required or optional. */
+  limit: DurationLiteralSchema.optional(),
+});
+export type DeadlineDeclaration = z.infer<typeof DeadlineDeclarationSchema>;
+
 /**
  * One contract method as a spec file STORES it (method_signature). The shape
  * on disk differs from the resolved shape every consumer types against
@@ -1141,6 +1273,17 @@ export const MethodSignatureSchema = z.object({
   }).optional(),
   /** The method's rename trace (see PreviousNamesSchema). */
   previousNames: PreviousNamesSchema.optional(),
+  /**
+   * A Portal verb's required scopes (or roles): each must be one a scheme that
+   * runs for the verb lists (SCOPE_UNDECLARED). Design; a carried fact on the surface.
+   */
+  scopes: z.array(z.string().min(1)).optional(),
+  /**
+   * The method's deadline (see DeadlineDeclarationSchema). Absent: read as
+   * none. Never inherited through signatureFrom. Design; the policy joins the
+   * method's shape digest on a published surface, the limit is carried.
+   */
+  deadline: DeadlineDeclarationSchema.optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
   ext: ExtDataSchema.optional(),
 });
@@ -1425,6 +1568,12 @@ export const NarrativeStepSchema = z.object({
   detach: z.boolean().optional(),
   outcome: z.string().optional(),          // return: 'success' / 'not found' / …
   error: z.string().optional(),            // throw: the raised error
+  /**
+   * Any step type: the settings of its own component this step uses, by name
+   * (SETTING_UNDECLARED when the component declares none of that name). A
+   * citation keeps a declared setting from SETTING_UNUSED. Design.
+   */
+  settings: z.array(z.string().min(1)).optional(),
 });
 
 export type NarrativeStep = z.infer<typeof NarrativeStepSchema>;
@@ -1515,6 +1664,12 @@ export const MethodImplementationSchema = z.object({
    * allows nothing, so the field can never become a free-text suppression.
    */
   exportedVia: z.string().optional(),
+  /**
+   * The settings this method uses, by name, when it has no narrative steps —
+   * beside its calls, and like them refused beside a non-empty narrative, where
+   * the steps say it (narrative step settings). Design.
+   */
+  settings: z.array(z.string().min(1)).optional(),
   /** Opaque pack/tool extension data (see ExtDataSchema) — preserved verbatim. */
   ext: ExtDataSchema.optional(),
 });
@@ -1682,6 +1837,13 @@ export const ImplementationSpecSchema = z.object({
    * Outside the approval, like every linkage field.
    */
   router: z.string().min(1).optional(),
+  /**
+   * Code linkage: the name each setting of this implementation's component is
+   * read under in code, by setting name (`{ databaseUrl: DATABASE_URL }`).
+   * Outside the approval, like sourcePath; it belongs to this implementation
+   * alone, and is never a citation (SETTING_UNUSED still counts it unused).
+   */
+  settingBindings: z.record(z.string(), z.string().min(1)).optional(),
   methods: z.array(MethodImplementationSchema).default([]).superRefine((methods, ctx) => {
     // `calls` is the NARRATIVE-LESS spelling of a call. A method that has a
     // narrative already says what it calls, in steps the flow rules check; a
@@ -1692,6 +1854,16 @@ export const ImplementationSpecSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: [i, 'calls'],
         message: `Method "${m.name}" declares calls AND a narrative — \`calls\` says what a method calls when its narrative does not show it, and this one has ${m.narrative.length} step(s) that already do. Add the call step, or drop the declaration.`,
+      });
+    });
+    // `settings` on the method is the narrative-less spelling of a citation,
+    // exactly as `calls` is: beside steps it could only disagree with them.
+    methods.forEach((m, i) => {
+      if (!m.settings?.length || m.narrative.length === 0) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [i, 'settings'],
+        message: `Method "${m.name}" declares settings AND a narrative — a method's own \`settings\` says which settings it uses when it has no steps, and this one has ${m.narrative.length} step(s): cite each setting on the step that uses it (a step's \`settings\`), or drop the declaration.`,
       });
     });
   }),
@@ -1911,8 +2083,41 @@ export type Invariant = z.infer<typeof InvariantSchema>;
 export const EnumValueSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
+  /**
+   * The value's spelling on this project's wire when it differs from its name;
+   * two values of one enum spelled alike on the wire is WIRE_FORMAT_INVALID. Design.
+   */
+  wire: z.string().min(1).optional(),
 });
 export type EnumValue = z.infer<typeof EnumValueSchema>;
+
+/** wire_bool_spellings — how the wire spells the two values of a bool named scalar. */
+export const WireBoolSpellingsSchema = z.object({
+  true: z.string(),
+  false: z.string(),
+});
+export type WireBoolSpellings = z.infer<typeof WireBoolSpellingsSchema>;
+
+/**
+ * wire_format — how a named scalar travels on this project's own wire when that
+ * differs from the primitive it holds. Only on a named scalar; what it may say
+ * is judged by WIRE_FORMAT_INVALID (the schema reads the shape only). Design.
+ */
+export const WireFormatSchema = z.object({
+  /** The primitive the wire carries: string, int, float or bool. Absent: the held primitive. */
+  as: z.string().optional(),
+  /** The format as readable text (YYYY-MM-DD). */
+  grammar: z.string().optional(),
+  /** The format as a regular expression; exported as the OpenAPI pattern. */
+  regex: z.string().optional(),
+  /** An IANA time zone; only on a named scalar holding date or datetime. */
+  timeZone: z.string().optional(),
+  /** How the wire spells true and false; only on a named scalar holding bool. */
+  spellings: WireBoolSpellingsSchema.optional(),
+  /** One valid wire value, as the wire writes it. */
+  example: z.string().optional(),
+});
+export type WireFormat = z.infer<typeof WireFormatSchema>;
 
 export const TypeSpecSchema = z.object({
   kind: TypeKindSchema, // discriminator — entity | value-object | signature | enum
@@ -2000,6 +2205,12 @@ export const TypeSpecSchema = z.object({
    * that kind only. Never beside holds (KINDED_TYPE_INVALID).
    */
   discriminator: z.string().optional(),
+  /**
+   * A named scalar's representation on this project's own wire where it
+   * differs from what it holds (see WireFormatSchema). Design; it joins the
+   * type's shape digest on a published surface.
+   */
+  wire: WireFormatSchema.optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -2063,14 +2274,14 @@ export function typeSourceFiles(
 /** Each schema's fields, split into the design (approved), the code linkage and the readiness (neither approved). */
 export const DESIGN_VIEW_FIELDS = {
   implementation: {
-    linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'conformance', 'createdAt', 'updatedAt'],
+    linkage: ['sourcePath', 'simPath', 'bindings', 'router', 'injectedParams', 'settingBindings', 'conformance', 'createdAt', 'updatedAt'],
     readiness: ['status'],
     design: ['id', 'name', 'description', 'contract', 'reaches', 'methods', 'previousIds', 'lint', 'ext'],
   },
   implementationMethod: {
     linkage: ['sourcePath', 'symbol', 'exportedVia', 'conformance'],
     readiness: [],
-    design: ['name', 'narrative', 'intent', 'calls', 'ext'],
+    design: ['name', 'narrative', 'intent', 'calls', 'settings', 'ext'],
   },
   type: {
     linkage: ['sourcePath', 'symbol', 'createdAt', 'updatedAt'],
@@ -2078,6 +2289,7 @@ export const DESIGN_VIEW_FIELDS = {
     design: [
       'kind', 'id', 'name', 'description', 'subsystem', 'group', 'fields', 'methods', 'componentClass', 'invariants',
       'database', 'table', 'linkedEntity', 'previousIds', 'lint', 'ext', 'params', 'returns', 'values', 'holds', 'discriminator',
+      'wire',
     ],
   },
   typeMethod: {
@@ -2091,7 +2303,7 @@ export const DESIGN_VIEW_FIELDS = {
     design: [
       'id', 'name', 'description', 'subsystem', 'group', 'componentType', 'owns', 'dependsOn', 'transport', 'abi', 'invokedBy',
       'basePath', 'auth', 'dispatch', 'durability', 'dependencyClass', 'emits', 'subscribesTo', 'patterns', 'variant',
-      'abstract', 'previousIds', 'lint', 'ext',
+      'abstract', 'previousIds', 'guards', 'errors', 'settings', 'lint', 'ext',
     ],
   },
   subsystem: {
@@ -2423,6 +2635,11 @@ export const SurfaceTypeDefSchema = z.object({
   /** A kinded value-object's discriminator field. */
   discriminator: z.string().optional(),
   /**
+   * A named scalar's wire format as the producer declares it; shape, so it
+   * enters the type's digest. An enum's wire spellings travel on its values.
+   */
+  wire: WireFormatSchema.optional(),
+  /**
    * The type's own methods (its checked constructors, its pure operations),
    * each with its signature, params and returns, so a binding written against
    * the pin knows them. Carried, never digested: a pin taken before they were
@@ -2454,6 +2671,49 @@ export const SurfaceTypeExportSchema = z.object({
   audience: z.string().default('instance'),
 });
 export type SurfaceTypeExport = z.infer<typeof SurfaceTypeExportSchema>;
+
+/**
+ * surface_guard — one guard of a surface contract entry's request pipeline,
+ * projected from the backing Portal's guards: which verbs it runs for, the
+ * scheme it authenticates by, and its method's failure type and values. A
+ * carried fact, never digested itself.
+ */
+export const SurfaceGuardSchema = z.object({
+  /** The guard component's local name in the producing project (informational). */
+  component: z.string(),
+  /** The method on the guard's contract that runs for each request. */
+  method: z.string(),
+  /** The scheme the guard authenticates by, when it authenticates. */
+  auth: PortalAuthSchema.optional(),
+  /** The entry's verbs (or capabilities) it runs for, narrowed to the entry's interface; absent, every one. */
+  verbs: z.array(z.string()).optional(),
+  /** The guard method's failure values in declared order; absent with no failure type, or a foreign one. */
+  failures: z.array(z.string()).optional(),
+  /** The guard method's failure type E: an own canonical type reference, or a foreign reference as carried. */
+  failureType: z.string().optional(),
+  /** For a failure type a declared external owns: the producer's project id. */
+  failureProducer: z.string().optional(),
+});
+export type SurfaceGuard = z.infer<typeof SurfaceGuardSchema>;
+
+/**
+ * surface_capability — one dispatch capability of a generic dispatch Portal's
+ * surface entry: the failure type and values of the method its binding
+ * targets, and the verbs that dispatch it. A carried fact, never digested itself.
+ */
+export const SurfaceCapabilitySchema = z.object({
+  /** The capability name, as the entry's dispatch table spells it. */
+  capability: z.string(),
+  /** The failure type E of the method the binding targets: an own canonical reference, or a foreign one as carried. */
+  failureType: z.string().optional(),
+  /** That failure type's values in declared order; absent with failureType, or for a foreign type. */
+  failures: z.array(z.string()).optional(),
+  /** The entry's verbs whose narratives dispatch it; absent, every verb counts. */
+  dispatchedBy: z.array(z.string()).optional(),
+  /** For a failure type a declared external owns: the producer's project id. */
+  failureProducer: z.string().optional(),
+});
+export type SurfaceCapability = z.infer<typeof SurfaceCapabilitySchema>;
 
 /** One exported interface at CONTRACT grade — full methods + dispatch table. */
 export const SurfaceContractEntrySchema = z.object({
@@ -2512,6 +2772,18 @@ export const SurfaceContractEntrySchema = z.object({
    * fact and no drift comparison reads it; a fresh projection never has it.
    */
   retired: z.array(z.string()).optional(),
+  /**
+   * Per verb (or dispatch capability), the schemes of the backing Portal's
+   * authenticating guards that run for it, in pipeline order; a verb absent
+   * from the map is secured by the entry's auth. A carried fact, never digested.
+   */
+  verbSecurity: z.record(z.string(), z.array(PortalAuthSchema)).optional(),
+  /** The backing Portal's failure mapping. A carried fact, never digested. */
+  errors: z.array(ErrorMappingSchema).optional(),
+  /** The backing Portal's request pipeline, in pipeline order. A carried fact, never digested. */
+  guards: z.array(SurfaceGuardSchema).optional(),
+  /** For a generic dispatch Portal, one entry per capability. A carried fact, never digested. */
+  capabilities: z.array(SurfaceCapabilitySchema).optional(),
 });
 export type SurfaceContractEntry = z.infer<typeof SurfaceContractEntrySchema>;
 

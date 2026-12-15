@@ -557,7 +557,7 @@ describe('briefs carry a code write fence, and every component has a brief witho
     } finally { proj.cleanup(); }
   });
 
-  it('the gateway variant\'s guidance lets the gateway check the credential its auth declares, and sends policy to Orchestrators', () => {
+  it('the gateway variant\'s guidance lists its admission checks as guards, and keeps the Portal\'s auth for verbs no guard covers', () => {
     const proj = createTempProject();
     proj.writeSpec('subsystem', 'routing', 'schemaVersion: 1.0.0\nid: routing\nname: Routing\ndescription: d\nparentSystem: TestSystem');
     proj.writeSpec('component', 'route_portal', 'id: route_portal\nname: Route Portal\ndescription: d\nsubsystem: routing\ncomponentType: Portal\ntransport: HTTP\nvariant: gateway');
@@ -565,7 +565,8 @@ describe('briefs carry a code write fence, and every component has a brief witho
     try {
       const brief = composeAgentBrief('route_portal');
       expect(brief.instructions).not.toContain('hold NO verification logic');
-      expect(brief.instructions).toContain('the gateway\'s own admission step');
+      expect(brief.instructions).toContain('List its admission checks as the Portal\'s `guards`');
+      expect(brief.instructions).toContain('The Portal\'s own `auth` is the scheme of every verb no authenticating guard covers');
     } finally { proj.cleanup(); }
   });
 

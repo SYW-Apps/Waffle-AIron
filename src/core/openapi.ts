@@ -656,6 +656,13 @@ export interface OpenApiRenderContext {
   externals?: ReadonlyMap<string, SurfaceSnapshot>;
   /** The project's declared version (its package manifest), for `info.version`. */
   version?: string;
+  /**
+   * Every alias the project declares — its externals and its members — whether
+   * or not a pin or surface is held for it. An `x::name` whose prefix is one of
+   * them is foreign and resolves only through that alias; any other `x::name`
+   * keeps the own-type resolution. Absent: only the keys of externals count.
+   */
+  declaredAliases?: readonly string[];
 }
 
 /**

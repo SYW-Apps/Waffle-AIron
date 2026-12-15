@@ -394,7 +394,7 @@ methods:
           parameter is data and is not reported)
   - name: signatureMechanics
     description: >-
-      Rule signature-mechanics, registered right after runtime-mechanics and reporting its
+      Rule signature-mechanics. Registered right after runtime-mechanics and reporting its
       RUNTIME_MECHANIC_IN_CONTRACT: the same judgement, made where a signature type (kind signature)
       states its params. A contract method taking its signature from a signature type
       (signatureFrom: <signature type>) is judged at the type, so each parameter is reported once,
@@ -421,4 +421,4 @@ methods:
           methods that take it, or depend on the collaborator
 status: complete
 createdAt: '2026-09-14T06:08:59.720Z'
-updatedAt: '2026-12-15T02:24:02.559Z'
+updatedAt: '2026-12-15T09:15:09.672Z'

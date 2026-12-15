@@ -27,7 +27,8 @@ import { RuleContext, SddRule } from '../types.js';
 export const enumValuesRule: SddRule = {
   name: 'enum-values',
   judges: 'code',
-  description: 'Code-to-contract for an ENUM: an enum type\'s values are compared, name by name, with the values the declaration at its sourcePath holds — a string-literal union alias, the array a z.enum constant holds, or a string enum\'s member values (source_file_facts.enumValues). `typeRealization` already asks whether the declaration exists; nothing asked whether it holds the values the design lists, and an enum is read by every diagram, OpenAPI document and brief as the closed set it claims. Exact grade only; a declaration the analyzer reads no values from is typeRealization\'s question, never this rule\'s. Order is not judged: languages differ on whether declaration order is observable.',
+  description:
+    "Code-to-contract for an ENUM: an enum type's values are compared, name by name, with the values the declaration at its sourcePath holds — a string-literal union alias, the array a z.enum constant holds, or a string enum's member values (source_file_facts.enumValues). A value that states a wire spelling (enum_value.wire) is compared by that spelling, since the code's literals are what the wire carries; the value's name is accepted too, for code that keeps the name and maps it at the wire. `typeRealization` already asks whether the declaration exists; nothing asked whether it holds the values the design lists, and an enum is read by every diagram, OpenAPI document and brief as the closed set it claims. Exact grade only; a declaration the analyzer reads no values from is typeRealization's question, never this rule's. Order is not judged: languages differ on whether declaration order is observable.",
   codes: [
     {
       code: 'UNREALIZED_ENUM_VALUE',

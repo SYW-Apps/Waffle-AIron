@@ -11,6 +11,7 @@ import {
   TypeMethodSchema,
   TypeSpecSchema,
   deriveMethodSignature,
+  isDurationLiteral,
   storedMethodSignature,
   storedTypeMethod,
   type StoredInterfaceSpec,
@@ -33,8 +34,12 @@ import {
   type SpecReference,
 } from '../models/specs.js';
 import {
+  componentCanonicalTypes,
+  HOLDABLE_PRIMITIVES,
   interfaceCanonicalTypes,
+  parseTypePosition,
   typeCanonicalTypes,
+  type TypeExpression,
   type TypeCanonicalization,
   type TypeExpressionProblem,
   type TypeRespelling,
@@ -48,7 +53,7 @@ import type { CallersToReview, MethodMoveReport, SpecChangeReport, SpecIndex, Sp
 import type { SpecMove } from './provision.js';
 import type { ExportUse } from '../models/exports.js';
 import type { ExternalConsumer } from '../models/project-family.js';
-import { qualifiedTypeId } from '../models/type-references.js';
+import { qualifiedTypeId, resolveTypeRef } from '../models/type-references.js';
 // authoring_core_adapter and authoring_validator_adapter — every hop out of the
 // seam lands on the adapter's own module, which re-exports the provider's
 // portal by identity. The seam is a peer of sdd_core and sdd_validator, and a
@@ -291,6 +296,9 @@ export function componentCandidateGate(
       // the stored spec already held is not judged, so it stays repairable.
       const written = deltaWrittenTypeProblems(kind, merged, stored ?? null);
       if (written.length) throw new Error(`${typeProblemRefusal(kind, String((merged as { id?: string }).id), written)} Nothing was written.`);
+      // What the add and define tools refuse in a setting's type or a method's deadline, judged on what the delta wrote.
+      const designRefusal = designFieldRefusal(kind, merged, stored ?? null);
+      if (designRefusal !== undefined) throw new Error(designRefusal);
       // A method, parameter or field name the delta introduced, judged as writeSpec judges one.
       const names = introducedNameProblems(kind, merged, stored ?? null, points);
       if (names.length) throw new Error(nameRefusal(kind, String((merged as { id?: string }).id), names));
@@ -436,7 +444,107 @@ function canonicalTypesOf(kind: WritableSpecKind, spec: unknown): TypeCanonicali
   if (!spec || typeof spec !== 'object') return null;
   if (kind === 'interface') return interfaceCanonicalTypes(spec as StoredInterfaceSpec);
   if (kind === 'type') return typeCanonicalTypes(spec as StoredTypeSpec);
+  if (kind === 'component') return componentCanonicalTypes(spec as ComponentSpec);
   return null;
+}
+
+/** A setting as the design checks read it. */
+type StatedSetting = { name?: unknown; type?: unknown };
+
+/**
+ * The settings of a component candidate typed by this project's OWN type that
+ * is no primitive scalar, named scalar or enum (SETTING_TYPE_NOT_SCALAR, as the
+ * gate's setting-types rule judges it): a collection, a union, an optional, any
+ * or void, or an own entity, record, kinded value-object or signature. A
+ * setting the stored spec already holds with the same type is not judged (a
+ * delta judges only what it WROTE). Another project's type (`alias::name`, or a
+ * bare name no own type holds, which a `use` import may supply) and an
+ * ambiguous bare name are left to the gate. One sentence per setting.
+ */
+function settingTypeProblems(candidate: unknown, stored: Spec | null): string[] {
+  const component = candidate as { subsystem?: string; settings?: StatedSetting[] };
+  if (!Array.isArray(component?.settings) || component.settings.length === 0) return [];
+  const held = new Map(((stored as { settings?: StatedSetting[] } | null)?.settings ?? []).map((s) => [s?.name, s?.type]));
+  let types: StoredTypeSpec[] | undefined;
+  const problems: string[] = [];
+  for (const setting of component.settings) {
+    if (typeof setting?.type !== 'string' || held.get(setting.name) === setting.type) continue;
+    const expression = parseTypePosition(setting.type, 'field').expression;
+    if (!expression) continue; // not canonical: the grammar's refusal says it
+    const what = settingTypeFault(expression, component.subsystem, () => (types ??= scanAllSpecs({ memberDepth: 0 }).types as StoredTypeSpec[]));
+    if (what) problems.push(`setting "${String(setting.name)}" is typed ${setting.type}, ${what}`);
+  }
+  return problems;
+}
+
+/** Why a setting's parsed type is no scalar, or undefined when it is one (or is not this project's to judge). */
+function settingTypeFault(expression: TypeExpression, from: string | undefined, types: () => StoredTypeSpec[]): string | undefined {
+  if (expression.form === 'primitive') {
+    return HOLDABLE_PRIMITIVES.includes(expression.name ?? '') ? undefined : `and ${expression.name} holds no value a setting can take`;
+  }
+  if (expression.form !== 'named') return `a ${expression.form} type, not one value`;
+  const ref = expression.name ?? '';
+  if (ref.includes('::')) return undefined;
+  const all = types();
+  const resolved = resolveTypeRef(ref, from, all);
+  if (resolved.outcome !== 'resolved' || resolved.type === undefined) return undefined;
+  const type = all.find((t) => t.id === resolved.type && t.subsystem === from) ?? all.find((t) => t.id === resolved.type);
+  if (!type) return undefined;
+  if (type.kind === 'enum') return undefined;
+  if (type.kind === 'value-object' && type.holds !== undefined && type.discriminator === undefined) return undefined;
+  const shape = type.kind === 'entity' ? 'an entity' : type.kind === 'signature' ? 'a signature type'
+    : type.discriminator !== undefined ? 'a kinded value-object' : 'a record';
+  return `which is ${shape}, not one value`;
+}
+
+/**
+ * The contract methods of an interface candidate whose deadline the writer
+ * refuses: a limit that is no duration literal, a policy that is not required,
+ * optional or none, or a limit beside policy none (a method that takes no
+ * deadline has no bound to state). A method whose stored deadline is the same
+ * is not judged (a delta judges only what it WROTE). One sentence per method.
+ */
+function deadlineProblems(candidate: unknown, stored: Spec | null): string[] {
+  const methods = (candidate as { methods?: { name?: unknown; deadline?: { policy?: unknown; limit?: unknown } }[] })?.methods;
+  if (!Array.isArray(methods)) return [];
+  const before = new Map(((stored as { methods?: { name?: unknown; deadline?: unknown }[] } | null)?.methods ?? []).map((m) => [m?.name, JSON.stringify(m?.deadline)]));
+  const problems: string[] = [];
+  for (const method of methods) {
+    const deadline = method?.deadline;
+    if (!deadline || typeof deadline !== 'object' || before.get(method.name) === JSON.stringify(deadline)) continue;
+    const where = `method "${String(method.name)}"`;
+    if (!['required', 'optional', 'none'].includes(String(deadline.policy))) {
+      problems.push(`${where}: the deadline policy "${String(deadline.policy)}" is not required, optional or none`);
+    }
+    if (deadline.limit !== undefined && (typeof deadline.limit !== 'string' || !isDurationLiteral(deadline.limit))) {
+      problems.push(`${where}: the deadline limit "${String(deadline.limit)}" is no duration literal — write a number and a unit of ms, s, m or h, with no space (500ms, 30s, 5m, 2h)`);
+    }
+    if (deadline.policy === 'none' && deadline.limit !== undefined) {
+      problems.push(`${where}: a limit beside policy none — a method that takes no deadline has no bound to state; drop the limit, or make the policy required or optional`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * What the add and define tools refuse in the design fields a delta shares with
+ * them — a setting not typed by a scalar, a deadline that cannot stand — as
+ * one refusal sentence, or undefined when nothing is refused.
+ */
+function designFieldRefusal(kind: WritableSpecKind, candidate: unknown, stored: Spec | null): string | undefined {
+  const id = String((candidate as { id?: string })?.id);
+  if (kind === 'component') {
+    const settings = settingTypeProblems(candidate, stored);
+    if (settings.length) {
+      return `SETTING_TYPE_NOT_SCALAR: component "${id}" — ${settings.join('; ')}. A setting holds one value: type it by a primitive scalar `
+        + `(${HOLDABLE_PRIMITIVES.join(', ')}), a named scalar or an enum, or declare one setting per value. Nothing was written.`;
+    }
+  }
+  if (kind === 'interface') {
+    const deadlines = deadlineProblems(candidate, stored);
+    if (deadlines.length) return `Refusing to write interface "${id}": ${deadlines.join('; ')}. Nothing was written.`;
+  }
+  return undefined;
 }
 
 /**
@@ -702,6 +810,9 @@ export function applyRestatement(
     return refused(restatement, replacedExisting, `${typeProblemRefusal(restatement.kind, String(candidate.id), types.problems)} Nothing was written.`);
   }
   if (types) Object.assign(candidate, types.spec);
+  // A setting not typed by a scalar, and a deadline that cannot stand: everything the input states is judged.
+  const designRefusal = designFieldRefusal(restatement.kind, candidate, null);
+  if (designRefusal !== undefined) return refused(restatement, replacedExisting, designRefusal);
   const derivedNotices = deriveStatedTexts(restatement.kind, candidate);
 
   const labelErrors = resolveLabelsOf(restatement.kind, candidate);

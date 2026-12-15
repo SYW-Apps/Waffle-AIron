@@ -1,0 +1,40 @@
+# wairon's built-in runtime ports — named, base-anchored kinds of Adapter for
+# the ports a service needs from its platform. Each carries guidance only: a
+# service's ports are Adapters in a platform subsystem with these variants,
+# usually published `shared: true` so any subsystem may depend on them. A
+# global (~/.wairon/variants) or project (.wai/variants/) variant with the
+# same id overrides one of these.
+- id: clock
+  base: Adapter
+  guidance: >-
+    The one place logic reads the time. Its contract answers the current
+    instant as a neutral value (a datetime), with effect io. Workflow
+    Orchestrators and Actors that need the time depend on it instead of
+    reading the platform clock (PLATFORM_CALL_IN_LOGIC), read logic depends on
+    it, and pure logic takes the instant as a parameter. A clock is ONE
+    concrete Adapter: a fixed clock for tests is a test double outside the
+    tree, never a second implementation. It owns no randomness and no id
+    generation: those belong to an Adapter of their own.
+- id: work-lane
+  base: Adapter
+  guidance: >-
+    Background work with named lanes: a component hands it an item for a lane
+    (a detached call) and goes on, and the lane runs it later. Declare each
+    lane's reader count and per-item timeout as the Adapter's settings, so the
+    composition root hands them in and the brief shows them. Work that must
+    survive a restart is held in a Store, never in the lane's memory.
+- id: secrets
+  base: Adapter
+  guidance: >-
+    The one place secret values are read: a setting declared `secret: true` is
+    read through it when the project has one, and its value is never logged.
+    Its contract answers a secret by name, with effect io; a step presenting a
+    credential names it in `auth.from` (`component:<id>`) or cites the setting
+    (`setting:<name>`).
+- id: log
+  base: Adapter
+  guidance: >-
+    The one place a service writes its log: structured entries (a level, a
+    message, fields) through a contract with effect io, so every component
+    logs one shape and the sink changes in one place. The level is a setting
+    typed by an enum. A secret's value is never logged.

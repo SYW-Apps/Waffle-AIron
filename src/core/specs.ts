@@ -96,6 +96,7 @@ import {
   deriveMethodSignature,
   // The neutral type grammar: the scan, the writer and the delta update read
   // every spec's type positions through the same two type methods.
+  componentCanonicalTypes,
   interfaceCanonicalTypes,
   typeCanonicalTypes,
   widthNotices,
@@ -110,6 +111,7 @@ import {
   type SpecRef,
 } from '../models/index.js';
 import type { SpecWrite } from '../models/spec-write.js';
+import type { TypedSpecKind } from '../models/type-grammar.js';
 import type { ValidationIssue } from './validation.js';
 import { resolveNarrativeLabels } from './narrative-labels.js';
 import {
@@ -905,7 +907,7 @@ function mapSignatureSource(value: string, map: ReferenceMapper): string {
  */
 export type TypeExpressionPath =
   | 'methods.params.type' | 'methods.returns' | 'methods.signature' | 'methods.signatureFrom'
-  | 'fields.type' | 'params.type' | 'returns';
+  | 'fields.type' | 'params.type' | 'returns' | 'settings.type';
 
 /**
  * The type-expression positions — ONE list of where a spec writes a type
@@ -917,9 +919,10 @@ export type TypeExpressionPath =
  * method's `signatureFrom` is a type position only when it names no
  * `component.method` source; its readers decide that per value.
  */
-export const TYPE_EXPRESSION_PATHS: Readonly<Record<'interface' | 'type', readonly TypeExpressionPath[]>> = {
+export const TYPE_EXPRESSION_PATHS: Readonly<Record<TypedSpecKind, readonly TypeExpressionPath[]>> = {
   interface: ['methods.params.type', 'methods.returns', 'methods.signature', 'methods.signatureFrom'],
   type: ['fields.type', 'params.type', 'returns', 'methods.params.type', 'methods.returns', 'methods.signature'],
+  component: ['settings.type'],
 };
 
 /** One type-expression slot of a document: the object holding it, its key, its path, and the method it belongs to. */
@@ -933,7 +936,7 @@ export interface TypeExpressionSlot {
 /** Every string slot of `doc` at a type-expression path of its kind (TYPE_EXPRESSION_PATHS), in table order. */
 export function typeExpressionSlots(kind: string, doc: unknown): TypeExpressionSlot[] {
   const out: TypeExpressionSlot[] = [];
-  const paths = kind === 'interface' || kind === 'type' ? TYPE_EXPRESSION_PATHS[kind] : [];
+  const paths = kind === 'interface' || kind === 'type' || kind === 'component' ? TYPE_EXPRESSION_PATHS[kind] : [];
   const walk = (node: unknown, segments: string[], at: TypeExpressionPath, method: Record<string, any> | undefined): void => {
     if (!node || typeof node !== 'object') return;
     const holder = node as Record<string, any>;
@@ -1067,6 +1070,10 @@ function rawReferences(kind: ReferenceKind, spec: unknown): { position: string; 
   switch (kind) {
     case 'subsystem':
       for (const link of (spec as SubsystemSpec).trustedLinks ?? []) add('trustedLinks', link.subsystem);
+      break;
+    case 'component':
+      // A component's setting types (settings[].type): type positions like a field's.
+      typeSlotReferences(kind, spec).forEach((t) => add('type', t));
       break;
     case 'interface':
     case 'type':
@@ -1249,6 +1256,7 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
       each(doc, 'owns', 'owns');
       each(doc, 'dependsOn', 'dependsOn');
       for (const b of list(doc.dispatch)) at(b, 'component', 'dispatch');
+      typedSlots('component', doc, map);
       break;
     case 'interface':
       at(doc, 'component', 'contract');
@@ -1295,7 +1303,7 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
  * through `map` token by token, in place. A signatureFrom that names a
  * `component.method` source has its component head mapped instead.
  */
-function typedSlots(kind: 'interface' | 'type', doc: Record<string, unknown>, map: ReferenceMapper): void {
+function typedSlots(kind: TypedSpecKind, doc: Record<string, unknown>, map: ReferenceMapper): void {
   for (const slot of typeExpressionSlots(kind, doc)) {
     const value = slot.holder[slot.key] as string;
     slot.holder[slot.key] = slot.path === 'methods.signatureFrom' && signatureSourceParts(value)
@@ -1316,6 +1324,7 @@ function mapRawReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper)
       const s = spec as unknown as SubsystemSpec;
       return { ...s, trustedLinks: (s.trustedLinks ?? []).map((l) => ({ ...l, subsystem: map('trustedLinks', l.subsystem) })) } as unknown as T;
     }
+    case 'component':
     case 'interface':
     case 'type': {
       // Every type-expression slot (TYPE_EXPRESSION_PATHS), on a copy. A type
@@ -1863,6 +1872,13 @@ function canonicalizeRootTypes(raws: RawRoot[]): TypeSpellingFacts {
     });
     raw.index.types = raw.index.types.map((type) => {
       const read = typeCanonicalTypes(type);
+      facts.respellings.push(...read.respellings);
+      facts.problems.push(...read.problems);
+      return read.spec;
+    });
+    // A component's setting types (settings[].type), read as a field's are.
+    raw.index.components = raw.index.components.map((component) => {
+      const read = componentCanonicalTypes(component);
       facts.respellings.push(...read.respellings);
       facts.problems.push(...read.problems);
       return read.spec;
@@ -2525,6 +2541,20 @@ export interface MethodMoveReport {
    * rehearsal could not run.
    */
   findings?: string[];
+  /**
+   * When the source is a Portal: each entry of its failure mapping whose code a
+   * moved verb's own failure type held and no failure type this project owns,
+   * still on the source, holds — as `<portal>: <code> → <status>`, naming the
+   * moved verb. A heads-up of a likely ERROR_CODE_UNKNOWN; the entry stays.
+   */
+  strandedErrors?: string[];
+  /**
+   * The settings the move leaves out of step: each a moved method cites that
+   * the target does not declare, and each source setting a moved method cited
+   * that no method left on the source cites (with any settingBindings entry left
+   * for it). Nothing is declared or removed automatically.
+   */
+  strandedSettings?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -2762,6 +2792,10 @@ function identityKeyOf(field: string, item: unknown): string | null {
     // alone a delta for one site would overwrite its neighbours.
     case 'allow':              return `${String(o.code)} ${o.at === undefined ? '' : String(o.at)}`;
     case 'findings':           return str(o.code);       // an interface method's findings
+    // A Portal's failure mapping: one code answers one status.
+    case 'errors':             return str(o.code);
+    // A Portal's request pipeline: a guard is its component's method, run once in its place.
+    case 'guards':             return str(o.component) && str(o.method) ? `${String(o.component)}.${String(o.method)}` : null;
     case 'invariants':         return str(o.id);
     case 'patterns':           return str(o.id);
     case 'boundaries':         return str(o.name);
@@ -7563,6 +7597,7 @@ export class SpecWorkspace {
      * when the delta names the whole list.
      */
     const inDeltaOrder = (field: string, stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      if (field === 'guards') return guardsInDeltaOrder(stored, delta, merged);
       if (delta.length < 2 || delta.length !== stored.length || merged.length !== stored.length) return merged;
       if (delta.some(carriesEditMarker)) return merged;
       const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isRequirementObject(field, v));
@@ -7572,6 +7607,45 @@ export class SpecWorkspace {
       const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
       if (byKey.size !== merged.length || !order.every((k) => byKey.has(k))) return merged;
       return order.map((k) => byKey.get(k));
+    };
+
+    /**
+     * A Portal's guards are an ORDERED pipeline: which guard rejects first
+     * decides the failure a client sees, so a delta never places a guard
+     * silently. A delta restating every stored guard (with or without new
+     * ones) sets the pipeline to its order exactly, each new guard where it
+     * places it (stored [A, B] with [B, A, C] gives [B, A, C]). One restating
+     * only some stored guards is accepted when it keeps their stored relative
+     * order and lists every new guard after them: the new guards append. Any
+     * other partial delta is refused, never a silent no-op. A delete marker
+     * places nothing: its guard leaves, and the rest is judged without it.
+     */
+    const guardsInDeltaOrder = (stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      const keyOf = (v: unknown): string | null => identityKeyOf('guards', v);
+      const isDelete = (v: unknown): boolean => {
+        const o = v as { remove?: unknown; action?: unknown } | null;
+        return !!o && typeof o === 'object' && (o.remove === true || o.action === 'delete');
+      };
+      const deleted = new Set(delta.filter(isDelete).map(keyOf));
+      const order = delta.filter((d) => !isDelete(d)).map(keyOf);
+      if (order.some((k) => k === null) || new Set(order).size !== order.length) return merged;
+      const kept = stored.map(keyOf).filter((k) => !deleted.has(k));
+      const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
+      // The whole pipeline restated: the delta's order is the pipeline's.
+      if (kept.every((k) => order.includes(k)) && byKey.size === order.length && order.every((k) => byKey.has(k))) {
+        return order.map((k) => byKey.get(k));
+      }
+      // A partial delta: its restated guards in their stored relative order, every new guard after them.
+      const restated = order.filter((k) => kept.includes(k));
+      const firstNew = order.findIndex((k) => !kept.includes(k));
+      const newAfter = firstNew === -1 || order.slice(firstNew).every((k) => !kept.includes(k));
+      const keepsOrder = restated.every((k, i) => i === 0 || kept.indexOf(restated[i - 1]) < kept.indexOf(k));
+      if (newAfter && keepsOrder) return merged;
+      throw new Error(
+        `Refusing the guards delta: it restates only some of the stored guards (${kept.join(', ')}) and `
+        + `${keepsOrder ? 'places a new guard before or between them' : 'lists them out of their stored order'} (${order.join(', ')}) — `
+        + 'restate the whole guards list to place or reorder guards.',
+      );
     };
 
     /** Keys whose merge the enclosing level performs itself, so the generic one must not. */

@@ -12,7 +12,6 @@ import {
   type StoredTypeSpec,
   type TypeSpec,
 } from '../models/index.js';
-import type { TypedSpecKind } from '../models/type-grammar.js';
 
 // ---------------------------------------------------------------------------
 // signature_resolver — every method signature of one scan, resolved.
@@ -68,7 +67,8 @@ export interface SignatureSourceFact {
 export interface StaleSignatureText {
   /** The interface or type holding the method. */
   specId: string;
-  kind: TypedSpecKind;
+  /** Only ever interface or type: the kinds that hold method signatures. */
+  kind: 'interface' | 'type';
   /** The method whose text is stale. */
   method: string;
   /** The text the file holds. */

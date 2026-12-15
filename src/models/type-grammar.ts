@@ -57,8 +57,12 @@ export type TypePosition =
 /** The four codes a position that is not canonical is reported under. */
 export type TypeProblemCode = 'TYPE_EXPRESSION_INVALID' | 'TYPE_POSITION_INVALID' | 'TYPE_FORM_UNSUPPORTED' | 'TYPE_NOT_NEUTRAL';
 
-/** The spec kinds that hold method signatures and type positions: an interface (its contract methods) or a type. */
-export type TypedSpecKind = 'interface' | 'type';
+/**
+ * The spec kinds that hold type positions: an interface (its contract
+ * methods), a type, or a component (each setting's type, settings[].type) —
+ * the keys of the type-expression path table (TYPE_EXPRESSION_PATHS).
+ */
+export type TypedSpecKind = 'interface' | 'type' | 'component';
 
 /** type_expression_problem — why one written type position is not canonical, and what replaces it. */
 export interface TypeExpressionProblem {
@@ -205,6 +209,29 @@ const NOT_NEUTRAL: ReadonlyMap<string, string> = new Map([
   ['rwlock', 'the inner type (synchronisation is an implementation detail)'],
   ['std', 'a named type'],
   ['mcpserver', 'a named type'],
+  // Runtime mechanics a contract must not name — the union over every target
+  // language, so a neutral contract gets one verdict wherever it is built.
+  // Only framework spellings no domain type takes: bare Request, Response and
+  // Context, HttpRequest and HttpResponse, ServiceProvider and
+  // ServiceCollection are never listed, because the list would shadow them.
+  // Cancellation, and the deadline context handle:
+  ['cancellationtoken', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['cancellationtokensource', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['abortsignal', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['abortcontroller', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['aborthandle', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['abortregistration', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['cancelscope', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  ['context.context', "the method's deadline (deadline on the contract method: required, optional or none)"],
+  // A DI container:
+  ['iserviceprovider', "a dependsOn collaborator, or a setting"],
+  ['iservicecollection', "a dependsOn collaborator, or a setting"],
+  // Runtime HTTP handles (HttpContext is a request handle, never a deadline carrier):
+  ['httpcontext', "the contract's own params, with the handle in the implementation's injectedParams"],
+  ['httprequestmessage', "the contract's own params, with the handle in the implementation's injectedParams"],
+  ['httpresponsemessage', "the contract's own params, with the handle in the implementation's injectedParams"],
+  ['incomingmessage', "the contract's own params, with the handle in the implementation's injectedParams"],
+  ['serverresponse', "the contract's own params, with the handle in the implementation's injectedParams"],
 ]);
 
 /** The longest type text the lenient reading scans. */
@@ -1193,7 +1220,7 @@ function rawRefs(node: Raw): string[] {
 class Canonicalizer {
   readonly respellings: TypeRespelling[] = [];
   readonly problems: TypeExpressionProblem[] = [];
-  constructor(private readonly specId: string, private readonly kind: 'interface' | 'type') {}
+  constructor(private readonly specId: string, private readonly kind: TypedSpecKind) {}
 
   /** One position: its canonical text when it has one, else the text as written, recorded either way. */
   read(text: string, position: TypePosition, path: string, omittable = false): string {
@@ -1259,6 +1286,19 @@ export function typeCanonicalTypes<S extends AnyType>(type: S): TypeCanonicaliza
   if (typeof type.holds === 'string') out.holds = reader.read(type.holds, 'holds', 'holds');
   if (typeof type.returns === 'string') out.returns = reader.read(type.returns, 'signature-returns', 'returns');
   return { spec: out as S, respellings: reader.respellings, problems: reader.problems };
+}
+
+/**
+ * A component's type positions read under the grammar: each setting's type
+ * (settings[].type) read as a field's is, each canonicalisable one respelled
+ * and every alias recorded, every one that is not canonical recorded as a
+ * located problem (`settings.<name>.type`) and left as written. Pure.
+ */
+export function componentCanonicalTypes<S extends { id: string; settings?: ReadonlyArray<{ name: string; type: string }> }>(component: S): TypeCanonicalization<S> {
+  const reader = new Canonicalizer(component.id, 'component');
+  if (!Array.isArray(component.settings)) return { spec: component, respellings: [], problems: [] };
+  const settings = component.settings.map((s) => ({ ...s, type: reader.read(s.type, 'field', `settings.${s.name}.type`) }));
+  return { spec: { ...component, settings } as S, respellings: reader.respellings, problems: reader.problems };
 }
 
 /**

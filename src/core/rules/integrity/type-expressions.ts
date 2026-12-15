@@ -13,7 +13,8 @@ import { RuleContext, SddRule } from '../types.js';
 // ---------------------------------------------------------------------------
 
 /** Whether the spec holding a position is judged in a draft context. */
-function draftContext(ctx: RuleContext, specId: string, kind: 'interface' | 'type' | undefined): boolean {
+function draftContext(ctx: RuleContext, specId: string, kind: 'interface' | 'type' | 'component' | undefined): boolean {
+  if (kind === 'component') return ctx.isComponentDraft(specId);
   if (kind === 'interface') {
     const intf = ctx.interfaceMap.get(specId);
     return !!intf && (ctx.isComponentDraft(intf.component) || intf.status === 'draft' || intf.status === 'design');
@@ -126,8 +127,8 @@ export const typeExpressionsRule: SddRule = {
     { code: 'TYPE_EXPRESSION_INVALID', defaultSeverity: 'warning', summary: 'A structured type position does not parse under the type grammar' },
     { code: 'TYPE_POSITION_INVALID', defaultSeverity: 'warning', summary: 'A type position breaks a position rule: void, async or result out of place, a non-scalar map key, or T??' },
     { code: 'TYPE_FORM_UNSUPPORTED', defaultSeverity: 'warning', summary: 'A type position uses a form the grammar leaves out — inline object, inline function type, string-literal union, union mixing in a primitive or collection, intersection, utility type or tuple — and the message names its named replacement', recodedFrom: [{ code: 'TYPE_EXPRESSION_INVALID', since: '7.0.0' }] },
-    { code: 'TYPE_NOT_NEUTRAL', defaultSeverity: 'warning', summary: 'A type position names number (int or float?) or a legacy builtin with no neutral meaning, and the message names the replacement', unjudgedBy: UNREADABLE_POSITION },
-    { code: 'TYPE_SPELLING_STALE', defaultSeverity: 'warning', summary: 'A stored type position is an alias of its canonical spelling; any save or doctor --fix rewrites it', unjudgedBy: UNREADABLE_POSITION },
+    { code: 'TYPE_NOT_NEUTRAL', defaultSeverity: 'warning', summary: "A type position names number (int or float?), a legacy builtin with no neutral meaning, or a runtime mechanic (a cancellation token, a context handle, a DI container, an HTTP request or response handle), and the message names the replacement", unjudgedBy: UNREADABLE_POSITION },
+    { code: 'TYPE_SPELLING_STALE', defaultSeverity: 'warning', summary: "A stored type position — a param, returns or field, or a component setting's type — is an alias of its canonical spelling; any save or doctor --fix rewrites it (the doctor re-saves the holding interface, type or component)", unjudgedBy: UNREADABLE_POSITION },
     { code: 'TYPE_NAME_SHADOWED_BY_VOCABULARY', defaultSeverity: 'warning', summary: "A type id, or an export's public name for a type, is type vocabulary ignoring case, so no bare reference can name it; a qualified alias::name still reaches it" },
   ],
   check(ctx) {

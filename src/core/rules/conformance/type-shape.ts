@@ -131,7 +131,7 @@ export const typeShapeRule: SddRule = {
     {
       code: 'TYPE_HOLDS_MISMATCH',
       defaultSeverity: 'warning',
-      summary: 'A named scalar\'s holds disagrees with what its sourcePath declares under its name — an alias of another type, or a record — so every reader is told one value of it is something the code says it is not',
+      summary: "A named scalar's holds disagrees with what its sourcePath declares under its name — an alias of another type (neither the held primitive nor its wire format's `as`), or a record — so every reader is told one value of it is something the code says it is not",
       carryable: true,
     },
     {

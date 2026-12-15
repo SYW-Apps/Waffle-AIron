@@ -1305,7 +1305,7 @@ export const paramConformanceRule: SddRule = {
     {
       code: 'UNDECLARED_PARAM',
       defaultSeverity: 'warning',
-      summary: 'The realizing function takes a parameter no contract parameter names and no declared injection accounts for — an argument a caller must supply that the design never mentions',
+      summary: "The realizing function takes a parameter no contract parameter names and no declared injection accounts for — an argument a caller must supply that the design never mentions; on a method whose deadline policy is required or optional, one deadline carrier at the leading or the trailing end (leading in Go, trailing elsewhere) is never reported — a cancellation or context type of the not-neutral list, or an unannotated parameter named as one (ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout); a request handle such as HttpContext is not a carrier, and any other carrier (a typed timeout, an options object holding a signal) is declared in injectedParams",
       carryable: true,
     },
     {

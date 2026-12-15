@@ -1203,7 +1203,7 @@ methods:
           regex that does not compile, or two enum values sharing one wire spelling
   - name: settingTypes
     description: >-
-      Rule setting-types, run right after setting-declarations. Judges each component setting's type
+      Rule setting-types. Run right after setting-declarations. Judges each component setting's type
       and default: a type that resolves to nothing, read from the component's own subsystem first as
       a field's type is (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like
       any other, which type-ref-scope, unused-types, the type rename and the spec index's references
@@ -1250,4 +1250,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T03:49:22.078Z'
+updatedAt: '2026-12-15T09:15:14.522Z'
