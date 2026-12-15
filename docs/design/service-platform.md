@@ -252,7 +252,11 @@ guards:
   failure facts, and the surface diff (`sdd_surface_diff`) writes a row a
   client can act on for each pipeline change: a scope added or removed
   (verb or capability), a guard added, removed, reordered or re-schemed, a
-  failure status that moved, the token audience, a deadline limit.
+  failure status that moved, the token audience, a deadline limit. A
+  deadline POLICY change (none, optional, required) gets its own client
+  row (`getStats now requires a deadline (was optional)`), judged before
+  the generic "a type it names changed shape" signature row, so it never
+  falls into it.
 
 ### Failure mapping
 
@@ -286,10 +290,18 @@ errors:
   default failure, which the OpenAPI export already documents.
 * The OpenAPI export writes each verb's mapped failures as its responses,
   and carries the whole map as `x-wairon-errors`, so an import reads it
-  back. Every guard's failure type is always written as a document
+  back. Every guard's failure type this project owns is always written as a document
   component, mapped or not and whether or not the guard runs for any
   operation, so `x-wairon-guards` never names a missing key and the round
   trip keeps the type and its closure.
+* How a foreign failure type travels: a guard's or capability's failure
+  type another project owns is carried by reference only. The surface's
+  `failureType` holds its `alias::name`, `failures` is absent, and the
+  type is not in the snapshot's closure (the projector reads no pins or
+  family). The OpenAPI export writes a response that only such a type can
+  answer with no body schema and the reference as `x-wairon-failure-ref`
+  (and `failureRef` in `x-wairon-guards` / `x-wairon-capabilities`); the
+  import reads it back, and `carriedFactChanges` compares the reference.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
   `errors` as written; the report names each entry whose code only the
   moved verb's failure type held, which becomes `ERROR_CODE_UNKNOWN`
@@ -464,7 +476,12 @@ where `Date` is bound by no import).
 * Pure and read Orchestrators are judged always: pure logic takes the value
   as a parameter, read logic depends on the port.
 * Workflow Orchestrators and Actors are judged only when the project has a
-  `clock`-variant Adapter, then pointed at it.
+  `clock`-variant Adapter, then pointed at it for a time read.
+* The fix follows the read: for a time read, take the value as a parameter
+  or depend on the clock port; for a randomness or id read
+  (`Math.random`, `randomUUID`, `uuid4`, `rand`), take the value as a
+  parameter or depend on an Adapter that owns randomness or id
+  generation, never the clock port.
 * An environment read (`process.env.X`) is a property read the call facts
   do not record, and no rule checks it: an environment read inside a
   component is not caught (a known limit). The settings guidance (the
@@ -501,7 +518,7 @@ where `Date` is bound by no import).
 * The public surface carries them: a method entry carries `deadline` and
   `scopes`, a dispatch entry its `scopes`; `wire` and the deadline policy
   join the type and method shape digests (a change breaks a pinned
-  consumer); the failure statuses, scopes and token audience are carried
+  consumer); the deadline limit, the failure statuses, scopes and token audience are carried
   facts.
 * MCP: `sdd_add_component`, `sdd_define_interface`, `sdd_add_type` and
   `sdd_write_narrative` take the new fields; the step input schema gains

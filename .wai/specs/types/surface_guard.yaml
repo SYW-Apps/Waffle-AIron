@@ -6,8 +6,9 @@ description: >-
   guards so a consumer and the codec read the pipeline without the producer's tree: which guard runs
   for which verb, the scheme it authenticates by, and the failure type and values it can reject a
   request with, so a guard's failures map to the responses of every verb it runs for. A carried fact
-  (carriedFactChanges compares it), never digested itself; the shape of its failure type is a
-  closure type, which contentDigest hashes.
+  (carriedFactChanges compares it), never digested itself; the shape of a failure type this project
+  owns is a closure type, which contentDigest hashes, while a failure type another project owns
+  travels by reference only (failureType its `alias::name`, no failures, not in the closure).
 fields:
   - name: component
     type: string
@@ -38,18 +39,20 @@ fields:
     description: >-
       The guard method's failure values: the values of its result<T, E> failure type E (an enum's
       values, or a kinded value-object's discriminator values), in declared order; absent when the
-      method declares no failure type
+      method declares no failure type, and absent when E is a type another project owns (its values
+      are the producer's: the projector reads no pins or family)
     optional: true
   - name: failureType
     type: string
     description: >-
       The guard method's failure type E, as a canonical type reference
-      (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure: the body a mapped
-      guard failure answers with, never the verb's E. The reference is a carried fact; the type's
-      shape is in the closure, hashed by contentDigest. Absent when the method declares no result<T,
-      E>
+      (surface_snapshot.canonicalTypeRef): the body a mapped guard failure answers with, never the
+      verb's E. A type this project owns names a type of the snapshot's closure, whose shape
+      contentDigest hashes; a type another project owns is its `alias::name`, carried by reference
+      only and never gathered into the closure. The reference is a carried fact either way. Absent
+      when the method declares no result<T, E>
     optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:44:25.324Z'
-updatedAt: '2026-12-14T23:05:01.362Z'
+updatedAt: '2026-12-15T00:27:58.657Z'

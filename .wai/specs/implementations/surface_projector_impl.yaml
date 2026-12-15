@@ -95,11 +95,16 @@ methods:
           are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose
           narratives, from the implementations step 9 loaded, hold a dispatch step routing this
           capability, or routing through the table by a runtime value; absent when no verb's
-          narrative holds one). These pipeline facts — which guard runs, for which verbs and
-          capabilities, with which failure type reference and values, the scopes of each verb and
-          capability, and each capability's failure type and dispatching verbs — are carried facts,
-          compared by carriedFactChanges and entering neither memberDigest nor contentDigest's
-          contract entries; the SHAPE of a guard's or a capability's failure type is a closure type
+          narrative holds one). A guard's or capability's failure type ANOTHER project owns (an
+          `alias::name`, or a bare name a `use` imports) is carried by reference only: the projector
+          reads no pins and no family, so `failureType` holds its `alias::name` as written
+          canonical, `failures` is absent (its values are the producer's, never copied), and the
+          type is not gathered into the closure (step 11). These pipeline facts — which guard runs,
+          for which verbs and capabilities, with which failure type reference and values, the scopes
+          of each verb and capability, and each capability's failure type and dispatching verbs —
+          are carried facts, compared by carriedFactChanges (a foreign failure type compared by its
+          reference) and entering neither memberDigest nor contentDigest's contract entries; the
+          SHAPE of a guard's or a capability's failure type this project owns is a closure type
           (step 11, which gathers a capability's failure type as it gathers a guard's), which
           contentDigest does hash. An abstract or non-Portal target carries none
         type: local
@@ -108,24 +113,26 @@ methods:
           List each type entry as an exported type under its public name, and compute the transitive
           type closure of every exported signature, every exported type, every guard failure type an
           entry carries and every capability failure type (surface_capability.failureType) an entry
-          carries (so the body a mapped guard or capability failure answers with is in the snapshot
-          even when no verb names it), gathered by qualified id so two subsystems' types of one name
-          both arrive — following the named types each parsed type expression references
-          (type_expression.namedRefs) through a data type's fields and a signature type's params and
-          returns, carrying a signature type into the closure with its params and returns, an enum
-          with its values in declared order, each value with its name and, when it states one, its
-          `wire` spelling, a named scalar with the primitive it holds and, when it states one, its
-          `wire` format whole (its example included: the digests leave the example out, the codec
-          writes it), a type with its own pure methods (its checked constructors, so a binding
-          written against a pin knows them; carried, never digested), and a renamed type with its
-          previousIds as `formerly` (outside every digest, like the contracts' trace). The wire
-          format and the enum wire spellings are copied because memberDigest and contentDigest read
-          them from the snapshot: a closure type that dropped them would hash as if it stated none.
-          contentDigest hashes the shape of every closure type, so a guard or capability failure
-          type in the closure moves it, and a change to that type's shape moves it again — intended:
-          the failure body is part of what a consumer reads in the responses. memberDigest follows a
-          member's own closure, which a guard or a capability is not part of, so a type that only
-          such a failure type brings in moves no member digest
+          carries that this project owns (so the body a mapped guard or capability failure answers
+          with is in the snapshot even when no verb names it; a failure type another project owns is
+          carried by reference, step 10, and never enters the closure) — gathered by qualified id so
+          two subsystems' types of one name both arrive — following the named types each parsed type
+          expression references (type_expression.namedRefs) through a data type's fields and a
+          signature type's params and returns, carrying a signature type into the closure with its
+          params and returns, an enum with its values in declared order, each value with its name
+          and, when it states one, its `wire` spelling, a named scalar with the primitive it holds
+          and, when it states one, its `wire` format whole (its example included: the digests leave
+          the example out, the codec writes it), a type with its own pure methods (its checked
+          constructors, so a binding written against a pin knows them; carried, never digested), and
+          a renamed type with its previousIds as `formerly` (outside every digest, like the
+          contracts' trace). The wire format and the enum wire spellings are copied because
+          memberDigest and contentDigest read them from the snapshot: a closure type that dropped
+          them would hash as if it stated none. contentDigest hashes the shape of every closure
+          type, so an own guard or capability failure type in the closure moves it, and a change to
+          that type's shape moves it again — intended: the failure body is part of what a consumer
+          reads in the responses; a foreign one moves only the carried reference. memberDigest
+          follows a member's own closure, which a guard or a capability is not part of, so a type
+          that only such a failure type brings in moves no member digest
         type: local
       - stepNumber: 12
         description: >-
@@ -154,4 +161,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-14T23:56:00.524Z'
+updatedAt: '2026-12-15T00:27:49.541Z'

@@ -3110,9 +3110,16 @@ methods:
         onFalseStep: 7
       - stepNumber: 9
         description: >-
-          Pick the fix: for a pure Orchestrator, take the value as a parameter; for a read
-          Orchestrator, depend on a clock port (naming one from clockPorts when there is one); for a
-          workflow Orchestrator or an Actor, depend on the clock port, naming it
+          Pick the fix by the read's kind. For a time read (Date.now, performance.now, `new Date()`,
+          Utc::now, Local::now, SystemTime::now, Instant::now, datetime.now, datetime.utcnow,
+          date.today, time.time, time.monotonic, Stopwatch.GetTimestamp): for a pure Orchestrator,
+          take the value as a parameter; for a read Orchestrator, depend on a clock port (naming one
+          from clockPorts when there is one); for a workflow Orchestrator or an Actor, depend on the
+          clock port, naming it. For a randomness or id read (Math.random, crypto.randomUUID,
+          crypto.getRandomValues, rand::random, thread_rng, Uuid::new_v4, random.random,
+          random.randint, uuid.uuid4, Guid.NewGuid, Random.Shared.Next): take the value as a
+          parameter, or depend on an Adapter that owns randomness or id generation — never the clock
+          port, whatever the component's kind
         type: local
       - stepNumber: 10
         description: >-
@@ -3136,4 +3143,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T00:14:39.225Z'
+updatedAt: '2026-12-15T00:30:35.683Z'

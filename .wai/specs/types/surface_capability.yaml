@@ -7,8 +7,9 @@ description: >-
   binding targets (a capability is a verb for the failure mapping), and the Portal verbs that
   dispatch it, so the codec writes the capability's mapped failures as responses of the operations
   that reach it. Derived at projection from the producer's tree; a carried fact (carriedFactChanges
-  compares it), never digested itself; the shape of its failure type is a closure type, which
-  contentDigest hashes.
+  compares it), never digested itself; the shape of a failure type this project owns is a closure
+  type, which contentDigest hashes, while a failure type another project owns travels by reference
+  only (failureType its `alias::name`, no failures, not in the closure).
 fields:
   - name: capability
     type: string
@@ -19,15 +20,17 @@ fields:
     type: string
     description: >-
       The failure type E of the method the capability's dispatch binding targets, as a canonical
-      type reference (surface_snapshot.canonicalTypeRef) naming a type of the snapshot's closure:
-      the body a mapped capability failure answers with. Absent when that method declares no
-      result<T, E>
+      type reference (surface_snapshot.canonicalTypeRef): the body a mapped capability failure
+      answers with. A type this project owns names a type of the snapshot's closure; a type another
+      project owns is its `alias::name`, carried by reference only and never gathered into the
+      closure. Absent when that method declares no result<T, E>
     optional: true
   - name: failures
     type: list<string>
     description: >-
       That failure type's values (an enum's values, or a kinded value-object's discriminator
-      values), in declared order; absent with failureType
+      values), in declared order; absent with failureType, and absent when the failure type is
+      another project's (its values are the producer's: the projector reads no pins or family)
     optional: true
   - name: dispatchedBy
     type: list<string>
@@ -40,4 +43,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T23:49:10.990Z'
-updatedAt: '2026-12-14T23:49:11.145Z'
+updatedAt: '2026-12-15T00:28:02.275Z'
