@@ -3092,14 +3092,21 @@ methods:
           function body's own bindings first) whose module is one of an entry's modules and whose
           published name — the binding's imported name when the import renamed it, else the bare
           name — is that entry's name (randomUUID imported from crypto or node:crypto, uuid4 from
-          uuid, random from rand); a bare name no import binds, or one bound from another module, is
-          the project's own function
+          uuid). A Rust binding is read by its path: the Rust reader records `use rand::random` (and
+          any use of a lower-case item) as {from: 'rand::random', namespace: true}, the whole path
+          with the item as its last segment, so for a Rust binding whose `from` is a `::` path the
+          module is every segment but the last and the published name is the last segment (or the
+          binding's imported name when the use renamed it, `use rand::random as roll`) — so random()
+          and thread_rng() bound from rand match, and a binding that rust-modules resolved to a
+          project file (its from now a source path) is the project's own; a bare name no import
+          binds, or one bound from another module, is the project's own function
         type: branch
         condition: >-
           the site is a construction site; or it is a call on a receiver that matches a
           PLATFORM_READS entry by name and receiver, the receiver's import binding absent or from
-          one of that entry's modules; or it is a bare call whose name an import from one of an
-          entry's modules binds, its published name that entry's name
+          one of that entry's modules; or it is a bare call whose name an import binds from one of
+          an entry's modules under that entry's name — a Rust `::` path binding read as its module
+          (all but the last segment) and its name (the last segment, or the imported name)
         onFalseStep: 7
       - stepNumber: 9
         description: >-
@@ -3129,4 +3136,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T00:06:27.809Z'
+updatedAt: '2026-12-15T00:14:39.225Z'

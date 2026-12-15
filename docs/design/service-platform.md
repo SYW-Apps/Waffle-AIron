@@ -183,7 +183,11 @@ guards:
   dispatch Portal; absent, it runs for every one. Each name must be one of
   the Portal's (`GUARD_VERB_UNKNOWN`, error).
 * An abstract Portal binds nothing and takes no guards
-  (`ABSTRACT_PORTAL_BINDS`, the existing check, gains `guards`).
+  (`ABSTRACT_PORTAL_BINDS`, the existing check, gains `guards`). Its
+  verbs' `scopes` are part of the parity contract: `IMPLEMENTS_MISMATCH`
+  (the existing check) gains them, so every implementer restating a verb
+  carries the same scopes, and `SCOPE_UNDECLARED` judges them against
+  each concrete Portal's own schemes.
 * A guard method is reached through the Portal: reachability treats each
   guard as called by every verb it runs for, as a dispatch table is.
 * A verb's narrative that also calls one of its own guards restates it:
@@ -266,7 +270,11 @@ errors:
 
 * `code` is a value of the failure type of a verb the Portal serves (an
   enum value, or a value of a kinded value-object's discriminator), or of a
-  guard method that runs for it (`ERROR_CODE_UNKNOWN`, warning).
+  guard method that runs for it (`ERROR_CODE_UNKNOWN`, warning). A
+  failure type another project owns is read from that project's pinned
+  surface (its enum values, or its kinded type's discriminator values);
+  with no readable pin, the rule judges nothing against that type (no
+  `ERROR_CODE_UNKNOWN` on that Portal, no `ERROR_UNMAPPED` for it).
 * `status` follows the Portal's transport: an HTTP status 400-599, a gRPC
   status name, a JSON-RPC error code, a CLI exit code 1-255. Other
   transports take no mapping (`ERROR_MAPPING_TRANSPORT`, error).
@@ -331,14 +339,21 @@ from its name.
 
 * `WIRE_FORMAT_INVALID` (error): `wire` on anything but a named scalar,
   `timeZone` on a type that holds no date or datetime, `spellings` on
-  anything but a bool, or an `as` that is not a primitive.
+  anything but a bool, `spellings` that spell true and false alike, an
+  `as` that is not a primitive, a `regex` that does not compile, or two
+  enum values sharing one wire spelling.
 * Code realizes the held type or the wire type: a named scalar written as
   its `wire.as` (`type FlagText = string`) is accepted by the type-shape
   check. The enum-values check compares code literals with an enum value's
   `wire` when one is stated.
 * The OpenAPI export writes the wire form (`type` from `as`, `pattern`
   from `regex`, `x-wairon-wire-grammar`, `x-wairon-time-zone`); a plain
-  `date` already exports as `format: date`.
+  `date` already exports as `format: date`. Whenever the written `type`
+  and `format` do not state the held primitive (an `as`, a date with a
+  grammar and so no `format`, a bool spelled as a string), the export
+  writes `x-wairon-holds`, and the import rebuilds `holds` from it; the
+  import reads `as` back only where the schema's type differs from the
+  JSON type the held primitive already travels as.
 * Briefs and the type mapping show the wire rules beside the type, so every
   language's code writes the same wire.
 * Partner-side formats (an outside API's dates) are Phase 2: one named
@@ -431,7 +446,11 @@ from 'crypto'` then `randomUUID()`, as `src/server/instance.ts` writes; a
 destructured `require`; Python's `from uuid import uuid4`), is matched by
 its import binding: bound from one of the read's modules, under the read's
 name (the imported name when the import renamed it). A bare name no import
-binds, or one bound from another module, is the project's own. A
+binds, or one bound from another module, is the project's own. The Rust
+reader records `use rand::random` with its whole path (from
+`rand::random`), so a Rust binding's module is its path without the last
+segment and its name that last segment: `random()` and `thread_rng()`
+bound from `rand` match. A
 no-argument `new Date()` is a construction, which no call fact records: the
 TypeScript reader records it as a new code fact,
 `SourceFileFacts.clockConstructions` (the line of each one per function,

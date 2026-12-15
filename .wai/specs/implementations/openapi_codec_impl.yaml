@@ -57,14 +57,20 @@ methods:
         label: wireForm
         description: >-
           Read each component's wire form back: a named scalar component carrying `x-wairon-holds`
-          holds that primitive and takes its schema's `type` as its wire `as`, with `pattern` its
-          regex, `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
-          `x-wairon-wire-spellings` its bool spellings and `example` its example; a named scalar
-          component carrying any of those marks without x-wairon-holds holds its schema's primitive
-          and keeps the marks it carries as its wire format; an enum component carrying
-          `x-wairon-enum-wire` takes its value names from that map's keys, in the map's order, each
-          value whose spelling differs from its name keeping the spelling as its wire. A component
-          carrying none of these marks takes no wire format
+          holds that primitive, and its wire `as` is its schema's `type` (integer int, number float,
+          boolean bool, string string) only when that differs from the JSON type the held primitive
+          itself travels as (string for string, date, datetime, duration and bytes; integer for int;
+          number for float; boolean for bool) — so a date scalar with a grammar of its own and no
+          `as`, written `type: string` with no `format`, reads back holding date with no `as`, and
+          an `as` that restates the held primitive's own JSON type reads back absent, its
+          equivalent; with `pattern` its regex, `x-wairon-wire-grammar` its grammar,
+          `x-wairon-time-zone` its time zone, `x-wairon-wire-spellings` its bool spellings and
+          `example` its example; a named scalar component carrying any of those marks without
+          x-wairon-holds holds the primitive its schema's type and format state and keeps the marks
+          it carries as its wire format; an enum component carrying `x-wairon-enum-wire` takes its
+          value names from that map's keys, in the map's order, each value whose spelling differs
+          from its name keeping the spelling as its wire. A component carrying none of these marks
+          takes no wire format
         type: local
       - stepNumber: 7
         description: >-
@@ -212,11 +218,15 @@ methods:
           date-time `format` when the wire carries text of a grammar of its own), `pattern` from its
           regex, `x-wairon-wire-grammar` from its grammar, `x-wairon-time-zone` from its time zone,
           its bool spellings as the `enum` of a string with `x-wairon-wire-spellings`, its example
-          as `example`, and the primitive it holds as `x-wairon-holds` when the wire carries
-          another; an enum whose values state wire spellings lists each value's wire (else its name)
-          as its `enum` and maps every value name to its spelling under `x-wairon-enum-wire`, so an
-          import reads the names back. A named scalar with no wire format, and an enum whose values
-          state none, render as in the step before (a plain `date` as `format: date`)
+          as `example`, and the primitive it holds as `x-wairon-holds` whenever the written schema's
+          `type` and `format` do not state that primitive — when the wire carries another primitive
+          (`as`), and also when a date or datetime scalar's grammar leaves out the `format` its
+          plain rendering would carry, or a bool's spellings write it as a string — so an import
+          rebuilds `holds` from the mark and never from the wire's type; an enum whose values state
+          wire spellings lists each value's wire (else its name) as its `enum` and maps every value
+          name to its spelling under `x-wairon-enum-wire`, so an import reads the names back. A
+          named scalar with no wire format, and an enum whose values state none, render as in the
+          step before (a plain `date` as `format: date`)
         type: local
       - stepNumber: 8
         label: verbSecurity
@@ -340,4 +350,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T00:05:08.851Z'
+updatedAt: '2026-12-15T00:13:44.145Z'

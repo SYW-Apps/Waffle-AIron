@@ -1677,13 +1677,18 @@ methods:
       for that read, and the name the module publishes it under (the binding's imported name when
       the import renamed it, `import { randomUUID as newId }`, else the bare name) is the read's
       name; a bare call whose name no import binds, or one bound from another module, is the
-      project's own function and never matched. Known limits, constructs no reader records and so no
-      rule catches: a property read (C# DateTime.Now, DateTime.UtcNow and DateTimeOffset.UtcNow,
-      process.env.X: an environment read inside a component is not caught, and that settings are
-      read by the composition root and handed to the component is guidance, the brief's Settings
-      section, not a check); every C# read until a C# reader records call sites (no reader records a
-      C# file's calls yet, so the table's C# entries wait for one); a construction in any language
-      but TypeScript and JavaScript, whose readers record calls only; a Date reached through another
+      project's own function and never matched. The Rust reader records a use of a lower-case item
+      with its whole path (`use rand::random` as from `rand::random`, a namespace binding), so a
+      Rust binding whose source is a `::` path is read as its module (every segment but the last)
+      and its published name (the last segment, or the imported name of a renamed use): random() and
+      thread_rng() bound from rand match, and a use the module resolver lands on a project file is
+      the project's own. Known limits, constructs no reader records and so no rule catches: a
+      property read (C# DateTime.Now, DateTime.UtcNow and DateTimeOffset.UtcNow, process.env.X: an
+      environment read inside a component is not caught, and that settings are read by the
+      composition root and handed to the component is guidance, the brief's Settings section, not a
+      check); every C# read until a C# reader records call sites (no reader records a C# file's
+      calls yet, so the table's C# entries wait for one); a construction in any language but
+      TypeScript and JavaScript, whose readers record calls only; a Date reached through another
       name (`const D = Date; new D()`) and a platform function reached through another name (`const
       id = randomUUID; id()`); a read on a receiver that is itself an expression
       (`require('crypto').randomUUID()`, `globalThis.crypto.randomUUID()` read through a path the
@@ -1718,4 +1723,4 @@ methods:
           parameter, other logic depends on the clock port
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T00:06:19.146Z'
+updatedAt: '2026-12-15T00:14:54.566Z'

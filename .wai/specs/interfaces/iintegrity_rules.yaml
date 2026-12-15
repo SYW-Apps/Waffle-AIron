@@ -717,9 +717,15 @@ methods:
       deadline policy differs from its abstraction's (an absent deadline read as none, on either
       side) is IMPLEMENTS_MISMATCH, naming both policies; the limit is not compared, and an
       implementer that takes its signature from the abstraction with signatureFrom still states its
-      own deadline, since signatureFrom never carries one. Extra methods are the implementer's own
-      and are not reported. Effects and dependency class are implements-compatibility's; conflicts
-      between entries and where omits may stand are implements-consistency's.
+      own deadline, since signatureFrom never carries one. A method's scopes are part of the shape
+      too: an implementer restating a method must carry the same scopes as its abstraction's
+      (compared as sets of names, order and repeats ignored, an absent list read as empty on either
+      side; an extension point's read from its pinned or live contract entry), else
+      IMPLEMENTS_MISMATCH naming the scopes each side states — so an abstract Portal's verb scopes
+      reach every implementer Portal, where verb-scopes judges them against that Portal's schemes.
+      Extra methods are the implementer's own and are not reported. Effects and dependency class are
+      implements-compatibility's; conflicts between entries and where omits may stand are
+      implements-consistency's.
     signature: 'implementsContracts(ctx: RuleContext): void'
     returns: void
     params:
@@ -732,7 +738,7 @@ methods:
         summary: >-
           An interface implementing an abstraction or extension point lacks one of its methods (and
           does not list it in omits, where a Portal may), or declares one with different params,
-          returns or deadline policy
+          returns, deadline policy or scopes
       - code: IMPLEMENTS_PARAMS_UNCOMPARED
         severity: notice
         summary: >-
@@ -1184,14 +1190,15 @@ methods:
       can honour. WIRE_FORMAT_INVALID (error), one finding per fault, located on the type and the
       field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a
       value-object with fields); `timeZone` on a named scalar that holds no date or datetime;
-      `spellings` on one that holds no bool; an `as` that is not one of the primitives string, int,
-      float or bool; a `regex` that does not compile as a regular expression (it is exported as the
-      OpenAPI pattern, which every client compiles); and two values of one enum whose wire spellings
-      — a value's wire, else its name — are the same, so a reader could not tell them apart. The
-      time zone's name is not checked against the IANA list: the list differs per runtime, and a
-      wrong zone is the implementer's to catch where the code reads it. Judged on every type of the
-      project whatever its status: a wire format a reader cannot honour is unsound, not unfinished.
-      Pure.
+      `spellings` on one that holds no bool; `spellings` whose true and false spellings are the same
+      (compared exactly), so a reader could not tell true from false; an `as` that is not one of the
+      primitives string, int, float or bool; a `regex` that does not compile as a regular expression
+      (it is exported as the OpenAPI pattern, which every client compiles); and two values of one
+      enum whose wire spellings — a value's wire, else its name — are the same, so a reader could
+      not tell them apart. The time zone's name is not checked against the IANA list: the list
+      differs per runtime, and a wrong zone is the implementer's to catch where the code reads it.
+      Judged on every type of the project whatever its status: a wire format a reader cannot honour
+      is unsound, not unfinished. Pure.
     signature: 'wireFormats(ctx: RuleContext): void'
     returns: void
     params:
@@ -1203,9 +1210,9 @@ methods:
         severity: error
         summary: >-
           A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
-          type holding no date or datetime, bool spellings on a type holding no bool, an `as` that
-          is not a primitive, a regex that does not compile, or two enum values sharing one wire
-          spelling
+          type holding no date or datetime, bool spellings on a type holding no bool or spelling
+          true and false alike, an `as` that is not a primitive, a regex that does not compile, or
+          two enum values sharing one wire spelling
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-14T23:27:41.309Z'
+updatedAt: '2026-12-15T00:15:35.204Z'

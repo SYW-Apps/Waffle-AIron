@@ -743,8 +743,10 @@ methods:
       (dispatch_binding.scopes): they are the capability's scopes, judged exactly as a verb's
       against the schemes that run for the capability (a guard's verbs may list capabilities). A
       scope on a method of a non-Portal contract has no scheme at all and is reported the same way.
-      An abstract Portal binds no auth, so its verbs' scopes are judged on each implementer Portal,
-      never on the abstraction.
+      An abstract Portal binds no auth, so its verbs' scopes are never judged on the abstraction:
+      implements-contracts holds every implementer Portal that restates the verb to the same scopes
+      (IMPLEMENTS_MISMATCH), and this rule keeps judging those scopes, as each concrete Portal's
+      own, against that Portal's schemes.
     signature: 'verbScopes(ctx: RuleContext): void'
     returns: void
     params:
@@ -762,21 +764,29 @@ methods:
     description: >-
       Rule failure-mapping. A Portal's errors map failure values to transport statuses. A failure
       value is a value of the failure type E of a verb's returns result<T, E> (async or not): an
-      enum's values, or the values of a kinded value-object's discriminator enum. On a generic
-      dispatch Portal each capability is a verb, as guard-bindings and the surface projector treat
-      it: its failure values are those of the method its dispatch binding targets. The values of a
-      guard method's failure type count for every verb (or capability) the guard runs for. findings
-      are a validator-style method's codes and are never failure values. Each mapped code must be
-      such a value of a verb or capability the Portal serves or of a guard that runs for one; each
-      status must be one the Portal's transport has — an HTTP status 400-599, a gRPC status name, a
-      JSON-RPC error code (an integer), a CLI exit code 1-255 — and a Portal whose transport is any
-      other takes no mapping. A failure value no entry maps answers the transport's default failure,
-      which is said as a notice, an expectation held back while the subsystem is designed only to
-      components (the depth gate, at interfaces): a verb's own value once per verb, at the verb; a
-      guard's value once per guard on the Portal, at the guard entry, naming the verbs it runs for —
-      never repeated for each verb the guard covers. Errors on a non-Portal are portal-fields'
-      UNEXPECTED_PORTAL_FIELD, and on an abstract Portal abstraction-shape's ABSTRACT_PORTAL_BINDS,
-      so neither is judged here.
+      enum's values, or the values of a kinded value-object's discriminator enum. A failure type
+      another project owns (`alias::name`, or a bare name a `use` imports) is read the same way from
+      that project's pinned surface, through the externals read the rules share (the declared
+      external's pinned snapshot: its surface_type_def by public name, an enum's values or a kinded
+      value-object's discriminator values); when no pin is readable for it (no declared external
+      answers, the pin is missing, or it carries no such enum or kinded type), that type's values
+      are unknown and the rule judges nothing against it: a code it might hold is never
+      ERROR_CODE_UNKNOWN on that Portal, and its values raise no ERROR_UNMAPPED — the mapping is
+      left unjudged there rather than guessed. On a generic dispatch Portal each capability is a
+      verb, as guard-bindings and the surface projector treat it: its failure values are those of
+      the method its dispatch binding targets. The values of a guard method's failure type count for
+      every verb (or capability) the guard runs for. findings are a validator-style method's codes
+      and are never failure values. Each mapped code must be such a value of a verb or capability
+      the Portal serves or of a guard that runs for one; each status must be one the Portal's
+      transport has — an HTTP status 400-599, a gRPC status name, a JSON-RPC error code (an
+      integer), a CLI exit code 1-255 — and a Portal whose transport is any other takes no mapping.
+      A failure value no entry maps answers the transport's default failure, which is said as a
+      notice, an expectation held back while the subsystem is designed only to components (the depth
+      gate, at interfaces): a verb's own value once per verb, at the verb; a guard's value once per
+      guard on the Portal, at the guard entry, naming the verbs it runs for — never repeated for
+      each verb the guard covers. Errors on a non-Portal are portal-fields' UNEXPECTED_PORTAL_FIELD,
+      and on an abstract Portal abstraction-shape's ABSTRACT_PORTAL_BINDS, so neither is judged
+      here.
     signature: 'failureMapping(ctx: RuleContext): void'
     returns: void
     params:
@@ -821,4 +831,4 @@ methods:
         summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-14T23:31:03.998Z'
+updatedAt: '2026-12-15T00:16:20.904Z'

@@ -1027,62 +1027,71 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations, in scope
-        endStep: 9
+        endStep: 11
       - stepNumber: 3
         description: >-
-          comp = ctx.componentMap.get(the component of ctx.interfaceMap.get(impl.contract));
-          declared = the names of comp.settings; add comp.id to implemented. An unresolved component
-          is hierarchy-integrity's finding: skip the implementation
+          comp = ctx.componentMap.get(the component of ctx.interfaceMap.get(impl.contract)),
+          unresolved when the contract or its component does not resolve
         type: local
       - stepNumber: 4
+        description: >-
+          Does the implementation's component resolve? An unresolved component is
+          hierarchy-integrity's finding: skip the implementation and continue with the next
+        type: branch
+        condition: comp is resolved
+        onFalseStep: 2
+      - stepNumber: 5
+        description: declared = the names of comp.settings; add comp.id to implemented
+        type: local
+      - stepNumber: 6
         label: method
         description: For each method of the implementation
         type: loop
         loopKind: forEach
         over: impl.methods
-        endStep: 9
-      - stepNumber: 5
+        endStep: 11
+      - stepNumber: 7
         description: >-
           sites = each name the method cites with where it is cited: the method's own settings ("the
           method's settings"), then, in step order, each step's settings and the name of a step's
           auth.from written setting:<name> ("step <n>", "step <n> auth.from") — the same names
           method_implementation.citedSettings answers
         type: local
-      - stepNumber: 6
+      - stepNumber: 8
         label: site
         description: For each cited (name, site)
         type: loop
         loopKind: forEach
         over: sites
-        endStep: 9
-      - stepNumber: 7
+        endStep: 11
+      - stepNumber: 9
         description: Add name to cited[comp.id]
         type: local
-      - stepNumber: 8
+      - stepNumber: 10
         description: Does the component not declare it?
         type: branch
         condition: declared lacks name
-        onFalseStep: 6
-      - stepNumber: 9
+        onFalseStep: 8
+      - stepNumber: 11
         description: >-
           Report SETTING_UNDECLARED (error, on impl.id; draft context
           ctx.isImplementationDraft(impl)) naming the method, the site, the name and the settings
           comp declares: declare it on the component, or, when another component owns the value, ask
           that one through its contract
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         label: unused
         description: For each implemented component that declares settings
         type: loop
         loopKind: forEach
         over: the components of implemented, in scope, whose settings is non-empty
-        endStep: 12
-      - stepNumber: 11
+        endStep: 14
+      - stepNumber: 13
         description: Is a declared setting cited nowhere?
         type: branch
         condition: a setting of comp.settings is not in cited[comp.id]
-        onFalseStep: 10
-      - stepNumber: 12
+        onFalseStep: 12
+      - stepNumber: 14
         description: >-
           Report SETTING_UNUSED (notice, on comp.id; draft context ctx.isComponentDraft(comp.id))
           once per uncited setting, naming it: cite it on the step or method that uses it, or remove
@@ -1093,4 +1102,4 @@ methods:
     exportedVia: settingCitationsRule
 status: complete
 createdAt: '2026-09-14T23:18:39.432Z'
-updatedAt: '2026-12-14T22:20:04.944Z'
+updatedAt: '2026-12-15T00:16:55.897Z'
