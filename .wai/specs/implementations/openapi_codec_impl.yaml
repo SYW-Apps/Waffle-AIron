@@ -207,25 +207,29 @@ methods:
           each param and return type parsed (type_expression.parse) and rendered from its canonical
           expression; the components are exactly the types the operations reach, transitively, each
           identified by its owning project and its id there — an own type by its id, `alias::name`
-          from the context's pinned snapshot or member surface and only from there, a qualified
-          closure id naming a project the context holds read as that project's type — so a type
-          reached under several aliases, a member's project id or another producer's closure is
-          rendered ONCE, under `<alias>.<id>` for the first alias the context holds its project
-          under, every key matching `^[a-zA-Z0-9._-]+$` (`::` written `.`), each field's description
-          carried on its property, a kinded value-object (one naming a discriminator) rendered as
-          oneOf with one object schema per kind of its enum — the fields every kind carries plus the
-          fields whose when names that kind, the discriminator property fixed to that kind — under
-          an OpenAPI discriminator on that property mapping each kind to its schema, its
-          discriminator's enum reached as a component of its own and named on the oneOf under
-          x-wairon-discriminator-enum so a reader types the field by it again, resolving the names a
-          producer's type uses inside that producer's own closure, until none is left unrendered. An
-          `alias::name` whose alias the context does not hold, or whose alias's surface holds no
-          such type, is UNRESOLVED (`Unresolved type`): it never falls back to an own type that
-          carries the same local name — the suffix match that resolved such a name to an own type
-          (componentOf's and the id lookup's fallback) is removed, so a foreign reference can never
-          be rendered as the project's own type. Derive components.securitySchemes from the entries'
-          projected auth (deduplicating identical schemes — a scheme's offered scopes part of what
-          makes it identical — an oauth2 scheme's scopes in its flow and any other kind's as its
+          from the context's pinned snapshot or member surface, a qualified closure id naming a
+          project the context holds read as that project's type — so a type reached under several
+          aliases, a member's project id or another producer's closure is rendered ONCE, under
+          `<alias>.<id>` for the first alias the context holds its project under, every key matching
+          `^[a-zA-Z0-9._-]+$` (`::` written `.`), each field's description carried on its property,
+          a kinded value-object (one naming a discriminator) rendered as oneOf with one object
+          schema per kind of its enum — the fields every kind carries plus the fields whose when
+          names that kind, the discriminator property fixed to that kind — under an OpenAPI
+          discriminator on that property mapping each kind to its schema, its discriminator's enum
+          reached as a component of its own and named on the oneOf under x-wairon-discriminator-enum
+          so a reader types the field by it again, resolving the names a producer's type uses inside
+          that producer's own closure, until none is left unrendered. Which `x::name` is foreign is
+          decided by the render context, which names the project's DECLARED aliases — its externals
+          and its members: a reference whose prefix IS a declared alias resolves strictly through
+          that alias's pin or member surface, and is UNRESOLVED (`Unresolved type`) when the context
+          lacks it or the alias's surface holds no such type — it never falls back to an own type of
+          the same local name. Any other `x::name` — an own subsystem-qualified reference
+          (`billing::entry`, which the projector's closure holds as `entry`), or a producer
+          closure's own qualified reference inside that producer's closure — keeps today's own-type
+          resolution, the suffix fallback of componentOf and the id lookup included; only the
+          declared-alias case changes. Derive components.securitySchemes from the entries' projected
+          auth (deduplicating identical schemes — a scheme's offered scopes part of what makes it
+          identical — an oauth2 scheme's scopes in its flow and any other kind's as its
           x-wairon-scopes mark, each requirement attached to its operations as the verbSecurity step
           writes it; a custom scheme an apiKey only where auth.name names its header or parameter,
           else an http scheme `custom`); name the basePath once as x-wairon-base-path and declare no
@@ -404,4 +408,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T01:02:14.599Z'
+updatedAt: '2026-12-15T01:08:08.669Z'

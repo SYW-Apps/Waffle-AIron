@@ -683,27 +683,26 @@ methods:
       (whether the target is a guard-variant Orchestrator is the validator's question,
       GUARD_NOT_A_GUARD); and when the source is a Portal each moved verb leaves its own guards'
       verbs, the report naming the guards of the target Portal that now run for it. A source
-      Portal's failure mapping (errors) stays as written, but the report names each entry whose code
-      no failure type the source still holds (method_move_report.strandedErrors), counted as the
-      failure-mapping rule counts them — the verbs it keeps, each dispatch capability of its table
-      (the method its binding targets), and each guard that still runs for a kept verb or
-      capability, a capability-only guard included, a readable failure type of another project
-      counted like an own one — so the report names exactly what validate will then report
-      ERROR_CODE_UNKNOWN there, to be mapped on the target or removed; only while a failure type the
-      source keeps stays unread (another project's that neither the family scan nor a pin holds) are
-      the codes it might hold exempt, as the rule leaves them unjudged. Settings do not travel: the
-      report names, in method_move_report.strandedSettings, each setting a moved method cites (its
-      own settings, its steps' settings, a step's auth.from setting:<name>) that the target does not
-      declare, which becomes SETTING_UNDECLARED there, and each setting the source declares that no
-      method left on it cites, which may become SETTING_UNUSED, with any settingBindings entry for
-      it left on the source implementation; nothing is declared, moved or removed automatically. A
-      moved method keeps its own signatureFrom as written; whether its new component still reaches
-      the source is the validator's question (SIGNATURE_SOURCE_OFF_EDGE). A method moved off an
-      abstraction, or onto one, does not carry its implementers with it: an implementer keeps
-      declaring what it declared, and implements-contracts reports the mismatch on each
-      (IMPLEMENTS_MISMATCH), so the same move is asked of each implementer. A local implements entry
-      names the component, which a move of methods never changes. Findings keyed on a moved method
-      follow it: a lint allow anchored at it moves to the receiving spec, one covering
+      Portal's failure mapping (errors) stays as written, but the report names, as a heads-up, each
+      entry whose code a moved verb's own failure type held and no failure type this project owns,
+      still on the source, holds (method_move_report.strandedErrors) — the verbs it keeps, each
+      dispatch capability of its table (the method its binding targets), and each guard that still
+      runs for a kept verb or capability, a capability-only guard included — to be mapped on the
+      target or removed. Only this project's own failure types are read (the move reads neither the
+      family scan nor pins), so a code a failure type of another project might hold is never named;
+      validate is the authority on what it then reports ERROR_CODE_UNKNOWN. Settings do not travel:
+      the report names, in method_move_report.strandedSettings, each setting a moved method cites
+      (its own settings, its steps' settings, a step's auth.from setting:<name>) that the target
+      does not declare, which becomes SETTING_UNDECLARED there, and each setting the source declares
+      that no method left on it cites, which may become SETTING_UNUSED, with any settingBindings
+      entry for it left on the source implementation; nothing is declared, moved or removed
+      automatically. A moved method keeps its own signatureFrom as written; whether its new
+      component still reaches the source is the validator's question (SIGNATURE_SOURCE_OFF_EDGE). A
+      method moved off an abstraction, or onto one, does not carry its implementers with it: an
+      implementer keeps declaring what it declared, and implements-contracts reports the mismatch on
+      each (IMPLEMENTS_MISMATCH), so the same move is asked of each implementer. A local implements
+      entry names the component, which a move of methods never changes. Findings keyed on a moved
+      method follow it: a lint allow anchored at it moves to the receiving spec, one covering
       <from>.<method> names <to>.<method>, and the debt register (.wai/project.yaml
       rules.conformance.carried) is rekeyed the same way in place, every comment and all other
       formatting kept, each register edit reported (on a dry run, the edits it would make). Prose is
@@ -1962,4 +1961,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T01:00:43.999Z'
+updatedAt: '2026-12-15T01:09:43.135Z'

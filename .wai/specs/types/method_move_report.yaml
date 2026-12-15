@@ -112,17 +112,17 @@ fields:
     type: list<string>
     description: >-
       When the source is a Portal: each entry of the source Portal's failure mapping (errors) whose
-      code no failure type the source still holds — counted exactly as the failure-mapping rule
-      counts them: the verbs it keeps, each dispatch capability of its table (the method its binding
-      targets), and each guard that still runs for a kept verb or capability, a capability-only
-      guard included, a readable failure type of another project counted like an own one — so only a
-      moved verb's failure type held it, as `<portal>: <code> → <status>`, naming the moved verb.
-      The move leaves the entry in place (a mapping is the Portal's design, never rewritten
-      silently), and validate then reports it ERROR_CODE_UNKNOWN on the source Portal, so the report
-      says so before it lands: map the code on the target Portal, or remove the entry. Exempt only
-      while a failure type the source keeps stays unread (another project's that neither the family
-      scan nor a pin holds), as the rule leaves such codes unjudged. A dry run names them too. Empty
-      or absent when the source is no Portal or every mapped code is still held there
+      code a moved verb's own failure type held and that no failure type this project owns, still on
+      the source, holds — the verbs it keeps, each dispatch capability of its table (the method its
+      binding targets), and each guard that still runs for a kept verb or capability, a
+      capability-only guard included — as `<portal>: <code> → <status>`, naming the moved verb. Only
+      this project's own failure types are read (the move reads neither the family scan nor pins): a
+      code a failure type of another project might hold (an `alias::name`, or a name a `use`
+      imports) is never named. The move leaves the entry in place (a mapping is the Portal's design,
+      never rewritten silently); the list is a heads-up that validate will likely report
+      ERROR_CODE_UNKNOWN on the source Portal — validate is the authority — to map the code on the
+      target Portal or remove the entry. A dry run names them too. Empty or absent when the source
+      is no Portal or every mapped code is still held there
     optional: true
   - name: strandedSettings
     type: list<string>
@@ -140,4 +140,4 @@ fields:
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-15T01:00:29.195Z'
+updatedAt: '2026-12-15T01:09:30.917Z'

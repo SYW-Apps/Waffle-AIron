@@ -204,25 +204,31 @@ methods:
       schema's type; an enum whose values state wire spellings lists the wire spellings (a value's
       wire, else its name) as its `enum` and maps each value name to its spelling under
       `x-wairon-enum-wire`, so an import reads the names back. A plain `date` with no wire format
-      exports as `format: date`, as before. A type named `alias::name` — one an operation names, or
-      a guard's or capability's failure type — resolves from that external's pinned snapshot (or
-      that member project's surface as it exports it now) in the context, and only there: when the
-      context holds no such alias, or the alias's surface holds no such type, it is unresolved,
-      never taken for an own type that happens to carry the same name; a type is identified by the
-      project that owns it and its id there, so one reached under two aliases, under a member's
-      project id, or through another producer's closure is ONE component, keyed `<alias>.<id>` by
-      the first alias the context holds it under; every key matches `^[a-zA-Z0-9._-]+$` (a qualified
-      id's `::` written as `.`), and every $ref names a key the document holds. A general limit, in
-      every type position: the codec resolves only this project's own type ids and `alias::name`
-      references, so a foreign type written as a bare name — one a `*` import supplies, or, for a
-      verb's own E or any operation type, any bare name a `use` imports (the projector spells only a
-      guard's or capability's failure type as `alias::name`, and only from an explicit `use` list) —
-      is not resolved: its schema reads `Unresolved type`, never an invented shape, its codes get no
-      response (`answered: false`), and it is listed in x-wairon-unresolved-failures when it is a
-      failure type. Write `alias::name` with a readable producer in the design for a complete
-      document and a full round trip. A signature type is a function type with no JSON form: no
-      `type` constraint, a description saying so, and x-wairon-signature holding its params and
-      returns. info.version is the context's declared version, else the snapshot's, else 0.0.0.
+      exports as `format: date`, as before. Which `x::name` is foreign is decided by the context's
+      declared aliases (open_api_render_context.declaredAliases: the project's externals and
+      members). A type named `alias::name` whose prefix IS a declared alias — one an operation
+      names, or a guard's or capability's failure type — resolves strictly from that external's
+      pinned snapshot (or that member project's surface as it exports it now) in the context: when
+      the context holds no snapshot for it, or the snapshot holds no such type, it is unresolved,
+      never taken for an own type that happens to carry the same local name. An `x::name` whose
+      prefix is no declared alias — an own subsystem-qualified reference (`billing::entry`, held in
+      the closure as `entry`), or a producer closure's own qualified reference inside that
+      producer's closure — keeps the own-type resolution, its suffix fallback included. A type is
+      identified by the project that owns it and its id there, so one reached under two aliases,
+      under a member's project id, or through another producer's closure is ONE component, keyed
+      `<alias>.<id>` by the first alias the context holds it under; every key matches
+      `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref names a key the
+      document holds. A general limit, in every type position: the codec resolves only this
+      project's own type ids and `alias::name` references, so a foreign type written as a bare name
+      — one a `*` import supplies, or, for a verb's own E or any operation type, any bare name a
+      `use` imports (the projector spells only a guard's or capability's failure type as
+      `alias::name`, and only from an explicit `use` list) — is not resolved: its schema reads
+      `Unresolved type`, never an invented shape, its codes get no response (`answered: false`), and
+      it is listed in x-wairon-unresolved-failures when it is a failure type. Write `alias::name`
+      with a readable producer in the design for a complete document and a full round trip. A
+      signature type is a function type with no JSON form: no `type` constraint, a description
+      saying so, and x-wairon-signature holding its params and returns. info.version is the
+      context's declared version, else the snapshot's, else 0.0.0.
     signature: >-
       toOpenApiSet(snapshot: SurfaceSnapshot, context?: OpenApiRenderContext):
       list<NamedOpenApiSpec>
@@ -275,4 +281,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-12-15T01:01:39.590Z'
+updatedAt: '2026-12-15T01:09:12.552Z'

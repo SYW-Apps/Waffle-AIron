@@ -633,11 +633,13 @@ methods:
       not travel: the report's strandedSettings names each setting a moved method cites that the
       target does not declare (SETTING_UNDECLARED there) and each source setting no longer cited
       (possible SETTING_UNUSED) with any settingBindings left on the source implementation, and its
-      strandedErrors each source Portal failure-mapping entry no verb, capability or guard left
-      there holds (ERROR_CODE_UNKNOWN there); nothing is declared or removed automatically. One
-      all-or-nothing gated write: if a rule refuses the move, nothing is written and the report
-      names the rule plus where these methods could live instead, cheapest legal home first. A dry
-      run runs the whole move, gate included, and reports what it would have done.
+      strandedErrors, as a heads-up, each source Portal failure-mapping entry a moved verb's own
+      failure type held that no failure type this project owns, still on the source, holds (likely
+      ERROR_CODE_UNKNOWN there; a code another project's failure type might hold is never named, and
+      validate is the authority); nothing is declared or removed automatically. One all-or-nothing
+      gated write: if a rule refuses the move, nothing is written and the report names the rule plus
+      where these methods could live instead, cheapest legal home first. A dry run runs the whole
+      move, gate included, and reports what it would have done.
     signature: 'moveMethods(from: string, to: string, methods: list<string>, dryRun?: bool): MethodMoveReport'
     returns: MethodMoveReport
     params:
@@ -1848,4 +1850,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T00:55:07.117Z'
+updatedAt: '2026-12-15T01:09:50.381Z'

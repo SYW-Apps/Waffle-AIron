@@ -179,6 +179,11 @@ guards:
   is the existing variant check's business, so a project may override the
   variant. It is named in the Portal's `dependsOn`, and the method is on
   its contract (`GUARD_METHOD_UNKNOWN`, error).
+* A guard lives in its Portal's subsystem: a `dependsOn` edge to a
+  non-Portal in another subsystem is `CROSS_SUBSYSTEM_TARGET_NON_PORTAL`,
+  so one guard is not shared across subsystems (each subsystem's Portals
+  have their own), and moving a guard, or its Portal, alone to another
+  subsystem is refused by that same check: move them together.
 * `verbs` limits a guard to some verbs, or capabilities on a generic
   dispatch Portal; absent, it runs for every one. Each name must be one of
   the Portal's (`GUARD_VERB_UNKNOWN`, error).
@@ -319,9 +324,14 @@ errors:
   resolves only the project's own type ids and `alias::name` references.
   A foreign type written as a bare name (one a `*` import supplies, or,
   for a verb's own E or any operation type, any bare `use` name) is not
-  resolved, and the export answers its codes with no response. An
-  `alias::name` whose alias the render context lacks is unresolved too:
-  it never falls back to an own type of the same name. The gap is never
+  resolved, and the export answers its codes with no response. Which
+  `x::name` is foreign is decided by the render context's declared
+  aliases (the project's externals and members): a reference whose
+  prefix is a declared alias resolves strictly through that alias's pin
+  or surface, and is unresolved when that holds no such type, never an
+  own type of the same name; any other `x::name` (an own
+  subsystem-qualified reference such as `billing::entry`) keeps the
+  own-type resolution. The gap is never
   silent: `x-wairon-errors` carries the whole mapping verbatim, each entry
   whose code got no response marked `answered: false`, and
   `x-wairon-unresolved-failures` lists each unresolved failure type once
@@ -332,11 +342,12 @@ errors:
   complete document and a full round trip.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
   `errors` as written; the report's `strandedErrors` names each entry whose
-  code no verb, dispatch capability or guard left on the source holds
-  (counted as the failure-mapping rule counts them, a readable foreign
-  failure type like an own one), which becomes `ERROR_CODE_UNKNOWN`
-  there. Only the codes a still-unread foreign type might hold are
-  exempt, as the rule leaves them unjudged.
+  code a moved verb's own failure type held and no failure type this
+  project owns, still on the source (kept verbs, dispatch capabilities,
+  guards), holds: a heads-up of a likely `ERROR_CODE_UNKNOWN` there. The
+  move reads neither the family scan nor pins, so a code another
+  project's failure type might hold is never named; validate is the
+  authority.
 * Settings do not travel with a moved method: the report's
   `strandedSettings` names each setting a moved method cites that the
   target does not declare (`SETTING_UNDECLARED` there) and each source
