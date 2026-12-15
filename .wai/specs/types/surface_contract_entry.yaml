@@ -40,7 +40,9 @@ fields:
       deadline read as none) is part of the method's digested shape (memberDigest, contentDigest),
       so a policy change breaks a pinned consumer; its LIMIT is a carried fact (carriedFactChanges),
       never digested, so a limit that moved is named as drift without breaking the pin. The scopes
-      (what a caller's credential must grant) are a carried fact.
+      (what a caller's credential must grant) are a carried fact, carried on every entry — an
+      abstract Portal's and an extension point's included, not only as a Portal's pipeline fact — so
+      IMPLEMENTS_MISMATCH reads an extension point's scopes from its entry.
     optional: false
   - name: dispatch
     type: list<DispatchBinding>
@@ -179,4 +181,4 @@ methods:
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:38.492Z'
-updatedAt: '2026-12-15T00:55:13.896Z'
+updatedAt: '2026-12-15T02:44:42.339Z'

@@ -1869,11 +1869,13 @@ methods:
           a step's `auth.from` written setting:<name> (method_implementation.citedSettings) — that
           the target component does not declare, named with the method and where it is cited,
           because it becomes SETTING_UNDECLARED on the receiving implementation; each setting the
-          source declares that, once the moved methods are gone, no method of the source's
-          implementations cites, named because it may become SETTING_UNUSED there, with any
-          settingBindings entry for it left on the source implementation. Nothing is moved, declared
-          or removed automatically: the settings are the component's design and its bindings code
-          linkage, so the report names them for the caller to declare on the target or remove
+          source declares that a moved method cited and that, once the moved methods are gone, no
+          method remaining on the source's implementations cites, named because it may become
+          SETTING_UNUSED there, with any settingBindings entry for it left on the source
+          implementation — a source setting no moved method cited is not the move's doing and is
+          never named, even when nothing cites it. Nothing is moved, declared or removed
+          automatically: the settings are the component's design and its bindings code linkage, so
+          the report names them for the caller to declare on the target or remove
         type: call
         targetComponent: spec_loader
         targetMethod: loadComponentSpecs
@@ -4793,4 +4795,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:11:54.310Z'
+updatedAt: '2026-12-15T02:46:54.888Z'

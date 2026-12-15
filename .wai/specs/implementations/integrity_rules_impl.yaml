@@ -2435,7 +2435,9 @@ methods:
         description: >-
           Report WIRE_FORMAT_INVALID located at wire.as when it is set and, read as a type position,
           is not one of the primitives string, int, float, bool (an alias such as boolean reads as
-          its primitive)
+          its primitive); and located at wire.spellings when spellings is set beside an `as` that
+          reads as any primitive but string, naming that `as`: spellings travel as the strings they
+          are, so a bool spelled "Y"/"N" takes no `as` or `as: string`
         type: local
       - stepNumber: 10
         description: >-
@@ -2553,4 +2555,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T02:24:37.243Z'
+updatedAt: '2026-12-15T02:45:54.123Z'

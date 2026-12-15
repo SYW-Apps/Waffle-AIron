@@ -206,7 +206,10 @@ guards:
   verbs' `scopes` are part of the parity contract: `IMPLEMENTS_MISMATCH`
   (the existing check) gains them, so every implementer restating a verb
   carries the same scopes, and `SCOPE_UNDECLARED` judges them against
-  each concrete Portal's own schemes.
+  each concrete Portal's own schemes. The public surface carries each
+  method's scopes on every contract entry, an abstract Portal's and an
+  extension point's included, so the check reads an extension point's
+  scopes from its pinned entry.
 * A guard method is reached through the Portal: reachability treats each
   guard as called by every verb it runs for, as a dispatch table is.
 * A verb's narrative that also calls one of its own guards restates it:
@@ -383,7 +386,8 @@ errors:
 * Settings do not travel with a moved method: the report's
   `strandedSettings` names each setting a moved method cites that the
   target does not declare (`SETTING_UNDECLARED` there) and each source
-  setting no longer cited (possible `SETTING_UNUSED`), with any
+  setting a moved method cited that no remaining method cites (possible
+  `SETTING_UNUSED`; a setting no moved method cited is never named), with any
   `settingBindings` left on the source implementation. Nothing is declared
   or removed automatically.
 * `findings` stays what it is: the codes a validator-style method reports,
@@ -400,7 +404,10 @@ property-access names; every identifier below exact grade), its
 sites call include the guard method's name or the name of the class or
 function realizing the guard (the guard L4's `symbol`):
 `app.use(guard.admit)`, `.layer(from_fn(admit))`,
-`UseMiddleware<ApiKeyCheck>()`, and a call still counts. Unresolved, it is
+`UseMiddleware<ApiKeyCheck>()`, and a call still counts. When another
+guard of the same pipeline shares the method name, the bare method name
+does not count: only the guard's realizing class or function name (its
+L4 `symbol`) does. Unresolved, it is
 `GUARD_UNREALIZED` (warning at exact grade, notice below); where another
 analyzed file registers it instead, an unjudged notice.
 
@@ -434,8 +441,9 @@ from its name.
 
 * `WIRE_FORMAT_INVALID` (error): `wire` on anything but a named scalar,
   `timeZone` on a type that holds no date or datetime, `spellings` on
-  anything but a bool, `spellings` that spell true and false alike, an
-  `as` that is not a primitive, a `regex` that does not compile, or two
+  anything but a bool, `spellings` that spell true and false alike,
+  `spellings` beside an `as` other than string (spellings travel as
+  strings), an `as` that is not a primitive, a `regex` that does not compile, or two
   enum values sharing one wire spelling.
 * Code realizes the held type or the wire type: a named scalar written as
   its `wire.as` (`type FlagText = string`) is accepted by the type-shape

@@ -12,32 +12,35 @@ methods:
       each public name it carries the full L3 contract of the name's canonical target, narrowed to
       the entry's interface when it narrows. Every method has its params and returns resolved, and
       its deadline (its policy, and its limit only under a policy other than none) when it states
-      one, and a method that takes its signature from a source carries the source's signature inline
-      (with its effect, unless it declares its own) and never the signatureFrom, since a snapshot
-      names no producer-internal method. A rename trace travels as `formerly` — on an entry, a
-      method, a type and each field (and signature param) of a type — as provenance that no digest
-      reads, so a rename moves no digest beyond the name it changed and a consumer reads the rename.
-      Each entry also carries its stereotype, dispatch table (each dispatch entry with its
-      capability's scopes, dispatch_binding.scopes), auth, base path, transport, abi, derived export
-      kind and export role, and the backing Portal's request pipeline: its guards in order, each
-      with the verbs and capabilities it runs for, its auth, its method's failure type (failureType:
-      an own type canonical; another project's as `alias::name`, with the producer's id in
-      failureProducer when the alias is a declared external's — a member's carries none, a known
-      limit; or a bare `*`-supplied name as written) and that type's failure values (absent for
-      another project's type); the per-verb security they give, for verbs and dispatch capabilities
-      alike (verbSecurity); for a generic dispatch Portal, its SurfaceCapability list, each
-      capability with its failure type (and failureProducer, as a guard's), failure values and the
-      verbs that dispatch it; its failure mapping; and each method's scopes. The snapshot further
-      holds the exported types listed apart; the transitive type closure, followed through data
-      types' fields and through signature types' params and returns, a signature type arriving with
-      both, a named scalar with its wire format and an enum with each value's wire spelling, and
-      joined by every guard's and capability's failure type this project owns (a failure type
-      another project owns stays a reference, outside the closure); the project's effective id
-      beside its name and its targetLanguage; and StateId provenance. Every re-export is resolved
-      once by the export index, so a consumer never walks the producer's chain. Every type reference
-      inside the snapshot is written in its canonical form (surface_snapshot.canonicalTypeRef),
-      another project's name kept as written, so restating a reference in another legal spelling
-      changes no byte of the snapshot.
+      one, and its scopes on every entry — an abstract Portal's and an extension point's included,
+      so IMPLEMENTS_MISMATCH reads an extension point's scopes from its entry — and a method that
+      takes its signature from a source carries the source's signature inline (with its effect,
+      unless it declares its own) and never the signatureFrom, since a snapshot names no
+      producer-internal method. A rename trace travels as `formerly` — on an entry, a method, a type
+      and each field (and signature param) of a type — as provenance that no digest reads, so a
+      rename moves no digest beyond the name it changed and a consumer reads the rename. Each entry
+      also carries its stereotype, dispatch table (each dispatch entry with its capability's scopes,
+      dispatch_binding.scopes), auth, base path, transport, abi, derived export kind and export
+      role, and the backing Portal's request pipeline: its guards in order, each with the verbs and
+      capabilities it runs for, its auth, its method's failure type (failureType: an own type
+      canonical; another project's as `alias::name`, with the producer's id in failureProducer when
+      the alias is a declared external's — a member's carries none, a known limit; or a bare
+      `*`-supplied name as written) and that type's failure values (absent for another project's
+      type); the per-verb security they give, for verbs and dispatch capabilities alike
+      (verbSecurity); for a generic dispatch Portal, its SurfaceCapability list, each capability
+      with its failure type (and failureProducer, as a guard's), failure values and the verbs that
+      dispatch it; and its failure mapping. An abstract or non-Portal target carries none of these
+      pipeline facts, while its methods' scopes travel as above. The snapshot further holds the
+      exported types listed apart; the transitive type closure, followed through data types' fields
+      and through signature types' params and returns, a signature type arriving with both, a named
+      scalar with its wire format and an enum with each value's wire spelling, and joined by every
+      guard's and capability's failure type this project owns (a failure type another project owns
+      stays a reference, outside the closure); the project's effective id beside its name and its
+      targetLanguage; and StateId provenance. Every re-export is resolved once by the export index,
+      so a consumer never walks the producer's chain. Every type reference inside the snapshot is
+      written in its canonical form (surface_snapshot.canonicalTypeRef), another project's name kept
+      as written, so restating a reference in another legal spelling changes no byte of the
+      snapshot.
     signature: 'projectOwnSurface(maxAudience: string, ownHttpPortals?: bool): SurfaceSnapshot'
     returns: SurfaceSnapshot
     params:
@@ -51,4 +54,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-10T23:13:52.676Z'
-updatedAt: '2026-12-15T01:37:52.204Z'
+updatedAt: '2026-12-15T02:44:40.164Z'

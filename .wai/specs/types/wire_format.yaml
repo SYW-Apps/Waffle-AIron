@@ -35,8 +35,8 @@ fields:
   - name: spellings
     type: WireBoolSpellings
     description: >-
-      How the wire spells true and false; only on a named scalar holding bool (WIRE_FORMAT_INVALID
-      otherwise)
+      How the wire spells true and false; only on a named scalar holding bool, and only with no `as`
+      or `as: string`, since spellings travel as strings (WIRE_FORMAT_INVALID otherwise)
     optional: true
   - name: example
     type: string
@@ -45,4 +45,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-12-14T22:18:50.033Z'
-updatedAt: '2026-12-14T22:18:50.207Z'
+updatedAt: '2026-12-15T02:46:09.755Z'

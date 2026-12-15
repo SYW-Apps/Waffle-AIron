@@ -41,17 +41,19 @@ methods:
       - stepNumber: 7
         description: >-
           For each component entry, copy the full contract of its canonical target under the entry's
-          public name — methods with params, returns, guarantees, effect, endpoints and deadline
-          (its policy as the contract method states it, and its limit only when the policy is not
-          none: a limit beside policy none is refused by the writers, and a stored one is never
-          carried; a method with no deadline carries none), narrowed to the entry's interface when
-          it narrows — plus the component's dispatch table, recording the target's componentType and
-          the narrowed interface, and the rename trace: the interface's previousIds as the entry's
-          `formerly` and each renamed method's previousNames as that method's `formerly`. The
-          deadline policy is copied because memberDigest and contentDigest read it from the
-          snapshot; the limit because carriedFactChanges compares it. The trace is provenance, not
-          signature: it enters neither memberDigest nor contentDigest, so carrying it moves no
-          existing pin
+          public name — methods with params, returns, guarantees, effect, endpoints, deadline (its
+          policy as the contract method states it, and its limit only when the policy is not none: a
+          limit beside policy none is refused by the writers, and a stored one is never carried; a
+          method with no deadline carries none) and scopes (the contract method's `scopes`, on EVERY
+          entry — an abstract Portal's and an extension point's included, whatever the target's kind
+          — so IMPLEMENTS_MISMATCH reads an extension point's scopes from its entry; a method with
+          no scopes carries none), narrowed to the entry's interface when it narrows — plus the
+          component's dispatch table, recording the target's componentType and the narrowed
+          interface, and the rename trace: the interface's previousIds as the entry's `formerly` and
+          each renamed method's previousNames as that method's `formerly`. The deadline policy is
+          copied because memberDigest and contentDigest read it from the snapshot; the limit and the
+          scopes because carriedFactChanges compares them. The trace is provenance, not signature:
+          it enters neither memberDigest nor contentDigest, so carrying it moves no existing pin
         type: local
       - stepNumber: 8
         description: >-
@@ -99,16 +101,16 @@ methods:
           `verbSecurity`, per verb (or dispatch capability) of the entry, the auth of each guard
           carrying auth that runs for it (states no verbs, or lists it), in pipeline order, leaving
           out a verb no authenticating guard covers (the entry's auth secures it); its `errors`, the
-          Portal's failure mapping as declared; on each method entry the contract method's `scopes`;
-          on each dispatch entry its `scopes` (dispatch_binding.scopes), the capability's scopes,
-          carried with the dispatch table of step 7; and, for a Portal with a dispatch table, its
-          `capabilities`, one SurfaceCapability per dispatch entry — the failure type E of the
-          method the binding targets (written canonical) and its failure values, read as a guard's
-          are, and the verbs that dispatch it (dispatchedBy: the Portal's own verbs whose
-          narratives, from the implementations step 9 loaded, hold a dispatch step routing this
-          capability, or routing through the table by a runtime value; absent when no verb's
-          narrative holds one). A guard's or capability's failure type ANOTHER project owns is
-          carried by reference only: written `alias::name` in the design, it stays exactly as
+          Portal's failure mapping as declared; on each dispatch entry its `scopes`
+          (dispatch_binding.scopes), the capability's scopes, carried with the dispatch table of
+          step 7 (each method's own `scopes` step 7 already carries, on every entry); and, for a
+          Portal with a dispatch table, its `capabilities`, one SurfaceCapability per dispatch entry
+          — the failure type E of the method the binding targets (written canonical) and its failure
+          values, read as a guard's are, and the verbs that dispatch it (dispatchedBy: the Portal's
+          own verbs whose narratives, from the implementations step 9 loaded, hold a dispatch step
+          routing this capability, or routing through the table by a runtime value; absent when no
+          verb's narrative holds one). A guard's or capability's failure type ANOTHER project owns
+          is carried by reference only: written `alias::name` in the design, it stays exactly as
           written; written as a bare name that an explicit `use` list of the configuration step 10
           read names, it is rewritten as `<alias>::<name>` with that alias; and, when the alias is a
           declared EXTERNAL, `failureProducer` records the producer project id its declaration
@@ -130,7 +132,9 @@ methods:
           written) and entering neither memberDigest nor contentDigest's contract entries; the SHAPE
           of a guard's or a capability's failure type this project owns is a closure type (step 12,
           which gathers a capability's failure type as it gathers a guard's), which contentDigest
-          does hash. An abstract or non-Portal target carries none
+          does hash. An abstract or non-Portal target carries none of these pipeline facts (guards,
+          verbSecurity, errors, capabilities); its methods' scopes are carried all the same, by step
+          7
         type: local
       - stepNumber: 12
         description: >-
@@ -178,4 +182,4 @@ methods:
         outcome: SurfaceSnapshot
 status: complete
 createdAt: '2026-07-10T23:15:11.894Z'
-updatedAt: '2026-12-15T01:37:07.306Z'
+updatedAt: '2026-12-15T02:45:24.674Z'

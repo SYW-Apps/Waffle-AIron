@@ -1178,14 +1178,15 @@ methods:
       field at fault: `wire` on anything but a named scalar (an entity, an enum, a signature, a
       value-object with fields); `timeZone` on a named scalar that holds no date or datetime;
       `spellings` on one that holds no bool; `spellings` whose true and false spellings are the same
-      (compared exactly), so a reader could not tell true from false; an `as` that is not one of the
-      primitives string, int, float or bool; a `regex` that does not compile as a regular expression
-      (it is exported as the OpenAPI pattern, which every client compiles); and two values of one
-      enum whose wire spellings — a value's wire, else its name — are the same, so a reader could
-      not tell them apart. The time zone's name is not checked against the IANA list: the list
-      differs per runtime, and a wrong zone is the implementer's to catch where the code reads it.
-      Judged on every type of the project whatever its status: a wire format a reader cannot honour
-      is unsound, not unfinished. Pure.
+      (compared exactly), so a reader could not tell true from false; `spellings` beside an `as`
+      other than string (int, float or bool), since spellings travel as strings; an `as` that is not
+      one of the primitives string, int, float or bool; a `regex` that does not compile as a regular
+      expression (it is exported as the OpenAPI pattern, which every client compiles); and two
+      values of one enum whose wire spellings — a value's wire, else its name — are the same, so a
+      reader could not tell them apart. The time zone's name is not checked against the IANA list:
+      the list differs per runtime, and a wrong zone is the implementer's to catch where the code
+      reads it. Judged on every type of the project whatever its status: a wire format a reader
+      cannot honour is unsound, not unfinished. Pure.
     signature: 'wireFormats(ctx: RuleContext): void'
     returns: void
     params:
@@ -1197,9 +1198,9 @@ methods:
         severity: error
         summary: >-
           A wire format no reader can honour: wire on anything but a named scalar, a time zone on a
-          type holding no date or datetime, bool spellings on a type holding no bool or spelling
-          true and false alike, an `as` that is not a primitive, a regex that does not compile, or
-          two enum values sharing one wire spelling
+          type holding no date or datetime, bool spellings on a type holding no bool, spelling true
+          and false alike, or beside an `as` other than string, an `as` that is not a primitive, a
+          regex that does not compile, or two enum values sharing one wire spelling
   - name: settingTypes
     description: >-
       Rule setting-types, run right after setting-declarations. Judges each component setting's type
@@ -1244,4 +1245,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T02:24:26.917Z'
+updatedAt: '2026-12-15T02:45:59.061Z'

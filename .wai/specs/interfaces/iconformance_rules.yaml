@@ -1632,12 +1632,15 @@ methods:
       include the guard method's name (under one of its code names) or the name of the class or
       function realizing the guard (the guard implementation method's `symbol`, a `Class.method`
       symbol giving both names): `app.use(guard.admit)`, `.layer(from_fn(admit))`,
-      `UseMiddleware<ApiKeyCheck>()`, and a call still counts. A guard the router file does not
-      register while another analysed file outside the guard's own component does — a composition
-      root, a host builder — is said as an unjudged notice; a guard registered nowhere is a warning
-      at exact grade and a notice below it, where identifiers are mentions rather than proof. A
-      Portal naming no router, or a router file that is missing or unreadable, leaves its guards
-      unjudged here.
+      `UseMiddleware<ApiKeyCheck>()`, and a call still counts. When another guard of the same
+      Portal's pipeline shares the method name (two guards' `admit`), the bare method name does not
+      count, since it cannot say which guard is registered: only the guard's realizing class or
+      function name, its L4 symbol, does, and a guard whose implementation method declares no symbol
+      is then asked for one. A guard the router file does not register while another analysed file
+      outside the guard's own component does — a composition root, a host builder — is said as an
+      unjudged notice; a guard registered nowhere is a warning at exact grade and a notice below it,
+      where identifiers are mentions rather than proof. A Portal naming no router, or a router file
+      that is missing or unreadable, leaves its guards unjudged here.
     signature: 'guardRealization(ctx: RuleContext): void'
     returns: void
     params:
@@ -1736,4 +1739,4 @@ methods:
           owns randomness or id generation for a random value or a new id
 status: complete
 createdAt: '2026-09-14T06:08:40.026Z'
-updatedAt: '2026-12-15T02:37:01.446Z'
+updatedAt: '2026-12-15T02:45:45.207Z'

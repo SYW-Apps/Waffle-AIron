@@ -2978,8 +2978,13 @@ methods:
           accepted = the code names of g.method in each implementation of g.component
           (naming_rule_config.methodCodeNames) with that implementation method's symbol, a
           `Class.method` symbol adding both its class and its method name: the guard method's name
-          and the name of the class or function that realizes the guard. registers(facts) = accepted
-          meets facts.anchoredNames (string literals and property-access names at exact grade, every
+          and the name of the class or function that realizes the guard. When another guard of
+          comp.guards has a method of the same name (compared by code name), the bare method name
+          proves nothing about which guard is meant, so it is left out of accepted: only the guard's
+          realizing class or function name — the implementation method's symbol, or its class for a
+          `Class.method` symbol — counts, and a guard whose implementation method declares no symbol
+          then accepts no name and reads unregistered. registers(facts) = accepted meets
+          facts.anchoredNames (string literals and property-access names at exact grade, every
           identifier at pattern and generic grade: `app.use(guard.admit)`,
           `UseMiddleware<ApiKeyCheck>()`), facts.declaredNames (the file's declarations and import
           bindings: a guard function or class imported to be passed as a value) or the names called
@@ -3018,7 +3023,9 @@ methods:
           Report GUARD_UNREALIZED (spec impl.id; site the router; draft context
           ctx.isComponentDraft(comp.id)) naming the guard, its method and the forms that realize it
           (its method name or its realizing symbol or class in the router file, as a call, a value,
-          a string or a type argument): a warning when exact, else a notice naming the grade, since
+          a string or a type argument — and, when another guard of the pipeline shares the method
+          name, only the realizing symbol or class, asking for the guard implementation method's
+          symbol when it declares none): a warning when exact, else a notice naming the grade, since
           a weaker grade's identifiers are mentions, not proof
         type: local
       - stepNumber: 12
@@ -3154,4 +3161,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T02:36:13.219Z'
+updatedAt: '2026-12-15T02:45:40.457Z'
