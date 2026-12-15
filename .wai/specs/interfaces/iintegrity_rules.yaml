@@ -621,8 +621,9 @@ methods:
       - code: TYPE_SPELLING_STALE
         severity: warning
         summary: >-
-          A stored type position is an alias of its canonical spelling; any save or doctor --fix
-          rewrites it
+          A stored type position — a param, returns or field, or a component setting's type — is an
+          alias of its canonical spelling; any save or doctor --fix rewrites it (the doctor re-saves
+          the holding interface, type or component)
       - code: TYPE_NAME_SHADOWED_BY_VOCABULARY
         severity: warning
         summary: >-
@@ -1178,11 +1179,14 @@ methods:
       other than string (int, float or bool), since spellings travel as strings; an `as` that is not
       one of the primitives string, int, float or bool; a `regex` that does not compile as a regular
       expression (it is exported as the OpenAPI pattern, which every client compiles); and two
-      values of one enum whose wire spellings — a value's wire, else its name — are the same, so a
-      reader could not tell them apart. The time zone's name is not checked against the IANA list:
-      the list differs per runtime, and a wrong zone is the implementer's to catch where the code
-      reads it. Judged on every type of the project whatever its status: a wire format a reader
-      cannot honour is unsound, not unfinished. Pure.
+      values of one enum whose wire spellings — a value's wire, else its name — are the same, judged
+      only among the values that state `wire` and the values whose name a stated wire spelling would
+      collide with, so a reader could not tell them apart. Two values sharing a name where no wire
+      is stated are no wire fault: a duplicated value name is the enum rule's business. The time
+      zone's name is not checked against the IANA list: the list differs per runtime, and a wrong
+      zone is the implementer's to catch where the code reads it. Judged on every type of the
+      project whatever its status: a wire format a reader cannot honour is unsound, not unfinished.
+      Pure.
     signature: 'wireFormats(ctx: RuleContext): void'
     returns: void
     params:
@@ -1204,20 +1208,24 @@ methods:
       a field's type is (UNDEFINED_TYPE_REFERENCE: setting_declaration.type is a type position like
       any other, which type-ref-scope, unused-types, the type rename and the spec index's references
       read too); a type that resolves, in this project, to something that is neither a primitive
-      scalar, a named scalar nor an enum — an entity, a record (a value-object with fields), a
-      kinded value-object, a signature type, or a collection, map, union or any expression — since a
-      setting is handed in as one value (SETTING_TYPE_NOT_SCALAR, an error: the rule the component
-      writer refuses at the write also holds at the gate, for a spec stored by hand or by an older
-      build; another project's type, `alias::name` or imported, is not judged here, its shape being
-      the producer's); and a default that does not read as a value of its type
+      scalar (string, int, float, bool, bytes, date, datetime, duration), a named scalar nor an enum
+      — any or void, an alias spelling that canonicalises to any (json, object, unknown), a legacy
+      builtin with no neutral meaning (read as any), an entity, a record (a value-object with
+      fields), a kinded value-object, a signature type, or a collection, map or union expression —
+      since a setting is handed in as one value (SETTING_TYPE_NOT_SCALAR, an error: the rule the
+      component writer refuses at the write also holds at the gate, for a spec stored by hand or by
+      an older build; another project's type, `alias::name` or imported, is not judged here, its
+      shape being the producer's); and a default that does not read as a value of its type
       (SETTING_DEFAULT_INVALID): for a primitive or a named scalar, a literal of the primitive it
-      holds (setting_declaration.defaultFault); for an enum, one of the enum's value names. An
-      ambiguous bare name — several own types match and nothing in the component's subsystem settles
-      which is meant, which counts as resolved here, so it is no UNDEFINED_TYPE_REFERENCE — is
-      classified ambiguous and judged no further: neither its kind nor its default, since there is
-      no one type to judge, and type-ref-scope reports it once (AMBIGUOUS_TYPE_REF). A default is
-      never judged when the type is undefined, ambiguous, no scalar, or another project's. Judged at
-      validate time on the component's own fields, so it holds at every design depth.
+      holds, read by its canonical spelling so an alias spelling such as boolean is judged as bool
+      (setting_declaration.defaultFault); for an enum, one of the enum's value names. The type is
+      classified by its canonical expression, an alias spelling respelled first. An ambiguous bare
+      name — several own types match and nothing in the component's subsystem settles which is
+      meant, which counts as resolved here, so it is no UNDEFINED_TYPE_REFERENCE — is classified
+      ambiguous and judged no further: neither its kind nor its default, since there is no one type
+      to judge, and type-ref-scope reports it once (AMBIGUOUS_TYPE_REF). A default is never judged
+      when the type is undefined, ambiguous, no scalar, or another project's. Judged at validate
+      time on the component's own fields, so it holds at every design depth.
     signature: 'settingTypes(ctx: RuleContext): void'
     returns: void
     params:
@@ -1231,9 +1239,10 @@ methods:
       - code: SETTING_TYPE_NOT_SCALAR
         severity: error
         summary: >-
-          A setting's type resolves, in this project, to something that is neither a primitive, a
-          named scalar nor an enum (an entity, a record, a kinded value-object, a signature, a
-          collection or union): a setting is handed in as one value
+          A setting's type resolves, in this project, to something that is neither a primitive
+          scalar, a named scalar nor an enum (any, void, an alias of any such as json, an entity, a
+          record, a kinded value-object, a signature, a collection or union): a setting is handed in
+          as one value
       - code: SETTING_DEFAULT_INVALID
         severity: error
         summary: >-
@@ -1241,4 +1250,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T03:22:44.068Z'
+updatedAt: '2026-12-15T03:49:22.078Z'

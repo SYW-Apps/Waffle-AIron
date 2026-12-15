@@ -409,10 +409,11 @@ methods:
       pattern staying under its owner, each with its old id appended to its rename trace
       (previousIds) — the record the design export shows as `formerly`, so a consumer can tell the
       rename from a delete plus an add. Every reference in the bound tree is rewritten: dependsOn,
-      owns, dispatch and lifecycle entries, an interface's local implements entry naming an
-      abstraction (a single string or a list entry; an `alias::name` entry is another project's and
-      is never rewritten), published interfaces at L1 and L0 (their component and interface),
-      narrative targets, auth sources naming a component, an entity's componentClass, an interface's
+      owns, dispatch and lifecycle entries, a Portal's guards naming it (each guard entry's
+      component, its request pipeline), an interface's local implements entry naming an abstraction
+      (a single string or a list entry; an `alias::name` entry is another project's and is never
+      rewritten), published interfaces at L1 and L0 (their component and interface), narrative
+      targets, auth sources naming a component, an entity's componentClass, an interface's
       component, an interface method's signatureFrom naming one of its methods (`component.method`),
       and an implementation's contract; rename traces are never rewritten. A published name
       survives: an L1 or L0 export entry whose public name was derived from the old id (it states no
@@ -457,17 +458,19 @@ methods:
       method with params is re-saved with the text they derive under the new name, a prose method
       has the name inside its prose renamed — and on the implementations of those contracts,
       carrying narrative, sourcePath, symbol, intent and findings unchanged. Narrative call,
-      register and dispatch steps naming it, dispatch-table bindings, lifecycle entrypoints and
-      every interface method whose signatureFrom names it (`component.method`) are retargeted, and
-      so are the findings keyed on it: a lint allow at the method on a spec it moved in or covering
+      register and dispatch steps naming it, dispatch-table bindings, a Portal's guards naming it (a
+      guard entry whose component and method it is), and, when the component is a Portal, the verbs
+      entries of its own guards naming the renamed verb, lifecycle entrypoints and every interface
+      method whose signatureFrom names it (`component.method`) are retargeted, and so are the
+      findings keyed on it: a lint allow at the method on a spec it moved in or covering
       <component>.<method>, and every debt-register entry (.wai/project.yaml
       rules.conformance.carried) keyed the same way, rewritten in place with every comment and all
       other formatting kept and each edit reported. Renaming a method of an abstraction renames the
       same method on every implementer of this project, directly or through a chain of abstractions,
       all or nothing (planRenameCascade finds them, moveContractMethod moves each): the
       implementer's contract with its own rename trace, its L4 method, every call, register,
-      dispatch, lifecycle and signatureFrom reference to it, every matching `omits` entry of a
-      Portal implementer, the lint allows and the debt register entries, with consumer impact
+      dispatch, guard, lifecycle and signatureFrom reference to it, every matching `omits` entry of
+      a Portal implementer, the lint allows and the debt register entries, with consumer impact
       reported for each renamed method as for the first; the dry run and the report name every
       implementer method that follows (followed). Another project's implementers are never written:
       the consumer-impact report names them. An implementation that declared no symbol is pinned,
@@ -1970,4 +1973,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T03:09:12.344Z'
+updatedAt: '2026-12-15T03:48:23.899Z'

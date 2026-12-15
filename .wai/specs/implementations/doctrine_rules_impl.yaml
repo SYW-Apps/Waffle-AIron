@@ -1281,7 +1281,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations
-        endStep: 11
+        endStep: 12
       - stepNumber: 2
         description: >-
           ownComponent = the component of ctx.interfaceMap.get(impl.contract); presenter =
@@ -1294,55 +1294,68 @@ methods:
         type: loop
         loopKind: forEach
         over: each narrative step of each method of impl
-        endStep: 11
+        endStep: 12
       - stepNumber: 4
+        label: security
+        description: >-
+          security = the schemes that secure the called verb, read exactly as portal-call-auth reads
+          them (and as the OpenAPI export reads a verb's security): for a call step whose target
+          resolves in this tree to a Portal, the auth of each guard of that Portal's guards that
+          carries auth and runs for step.targetMethod (states no verbs, or lists it), else, when
+          none does, the Portal's own auth; for a cross-project target (alias::portal), the
+          producer's surface contract entry the reference resolves to: its verbSecurity for
+          step.targetMethod, else the entry's auth; none for a dispatch step, a self-call, or a
+          target that resolves to no Portal. So a verb a guard's scheme secures on a Portal whose
+          own auth is none is judged too
+        type: local
+      - stepNumber: 5
         description: >-
           Is a MODELED credential source presented on an outbound call into another component's
-          authenticated Portal? A dispatch step is the portal's own inbound routing and a component
+          secured Portal verb? A dispatch step is the portal's own inbound routing and a component
           never calls its own portal, so neither is a cross-service call; a step with no source is
           portal-call-auth's finding, and an opaque one (env:, config:, vault:, a free note) stays a
           design note. COMPONENT_REF_PREFIX is a private constant of this file
         type: branch
         condition: >-
-          step.type is call, step.targetComponent is set and is not ownComponent, ctx.componentMap
-          resolves it to a Portal whose auth is set with a scheme other than none, and
-          step.auth.from is set and starts with COMPONENT_REF_PREFIX (component:)
+          step.type is call, step.targetComponent is set and is not ownComponent, security holds a
+          scheme other than none, and step.auth.from is set and starts with COMPONENT_REF_PREFIX
+          (component:)
         onFalseStep: 3
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Does the referenced source exist? srcId = from without the component: prefix; src =
           ctx.componentMap.get(srcId)
         type: branch
         condition: ctx.componentMap has no component srcId
-        onFalseStep: 8
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 7
         description: >-
           Report UNKNOWN_AUTH_SOURCE (warning, on impl.id; draft context draft) naming the step
           number, the method and srcId, which does not exist
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: 'Nothing resolved to judge: continue with the next step'
         type: jump
         toStep: 3
-      - stepNumber: 8
+      - stepNumber: 9
         label: provider
         description: Is the source something other than a credential provider?
         type: branch
         condition: src.componentType is neither Adapter nor Store
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
           Report AUTH_SOURCE_NOT_PROVIDER (warning, on impl.id; draft context draft) naming the step
           number, the method, srcId and its componentType: a credential source must be an Adapter
           (loads the secret) or a Store (holds it)
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: wiredCheck
         description: Is the presenter not wired to its credential source?
         type: branch
         condition: presenter is resolved and neither presenter.dependsOn nor presenter.owns includes srcId
         onFalseStep: 3
-      - stepNumber: 11
+      - stepNumber: 12
         label: unwired
         description: >-
           Report AUTH_SOURCE_UNWIRED (warning, on impl.id; draft context draft) naming the step
@@ -2156,15 +2169,17 @@ methods:
           whose enum is read from the same source. Only a producer neither pinned nor in the scan —
           an alias that resolves to no pin and no scanned project, or whose pin is missing or
           unreadable — leaves the type unread, as does a type the producer does not hold as an enum
-          or kinded value-object: its values are unknown, it adds none, and unread = the verbs,
-          capabilities and guards whose E is such a type. verbValues = for each verb v of the Portal
-          — each method of ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch Portal, each
-          capability of comp.dispatch, whose failure values are those of the method its binding
-          dispatches to (the target component's contract method, as guard-bindings and the surface
-          projector treat a capability as a verb) — the failure values of v's own E; guardValues =
-          for each guard g of comp.guards, the failure values of its method's E, with the verbs and
-          capabilities g runs for (all of them when it states no verbs, else those it lists); known
-          = every value of verbValues and guardValues
+          or kinded value-object: its values are unknown and it adds none. unread = the verbs,
+          capabilities and guards whose own E is such an unread type, each with that type (the
+          carriers of the unread type; every other verb, capability and guard of the Portal is read
+          and judged in full). verbValues = for each verb v of the Portal — each method of
+          ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch Portal, each capability of
+          comp.dispatch, whose failure values are those of the method its binding dispatches to (the
+          target component's contract method, as guard-bindings and the surface projector treat a
+          capability as a verb) — the failure values of v's own E; guardValues = for each guard g of
+          comp.guards, the failure values of its method's E, with the verbs and capabilities g runs
+          for (all of them when it states no verbs, else those it lists); known = every value of
+          verbValues and guardValues, the values of every readable type
         type: local
       - stepNumber: 7
         label: entries
@@ -2200,9 +2215,14 @@ methods:
         description: >-
           Is e.code a failure value of a verb, a dispatch capability or a guard of this Portal
           (known holds the verbs' values, each capability's values — those of the method its binding
-          targets — and the guards' values)? A code that may be a value of an unread foreign failure
-          type is not judged: with any unread type on this Portal, an entry known does not hold is
-          left unjudged rather than reported, since the type's values could not be read
+          targets — and the guards' values)? An unread foreign failure type suspends
+          ERROR_CODE_UNKNOWN narrowly, never for the whole Portal: only a code no readable type
+          holds (known does not hold it) is left unjudged, and only because one of the carriers in
+          unread might hold it — the code is set aside as a possible value of those verbs',
+          capabilities' or guards' unread type, and of nothing else. A code a readable type holds is
+          judged as always, and every verb, capability and guard whose type was read keeps all its
+          checks (its unmapped values are still ERROR_UNMAPPED below); with no carrier of an unread
+          type, a code known does not hold is reported
         type: branch
         condition: known does not hold e.code and unread is empty
         onFalseStep: 7
@@ -2247,4 +2267,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-15T02:57:08.591Z'
+updatedAt: '2026-12-15T03:43:23.922Z'

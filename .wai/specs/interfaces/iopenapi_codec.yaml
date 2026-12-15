@@ -34,23 +34,25 @@ methods:
       its schema's type (so a bool with spellings and no `as` reads back with no `as`, and a date
       with a grammar and an explicit `as: string` keeps it), with `pattern` its regex,
       `x-wairon-wire-grammar` its grammar, `x-wairon-time-zone` its time zone,
-      `x-wairon-wire-spellings` its bool spellings and `example` its example; an enum component
-      carrying `x-wairon-enum-wire` reads its value names from that map, each value whose spelling
-      differs from its name keeping the spelling as its wire. An inline anonymous enum on a
-      parameter has no name to become a type and is read as string with a description listing its
-      values; any other component is a data type, each property's description kept on its field. A
-      schema the export wrote for a type it could not resolve (`Unresolved type`, no `type`
-      constraint) names no type and reads back as `any` — a pre-existing limit: an unresolved
-      failure type does not survive the round trip, so write `alias::name` with a readable producer
-      for a full one. An http security scheme `custom` reads back as a custom auth. A security
-      scheme of any kind but oauth2 reads its offered scopes back from its `x-wairon-scopes` mark
-      ([{name, description}]) — an oauth2 scheme's come from its flow — for the Portal's auth and
-      for each guard's auth alike, so the scopes SCOPE_UNDECLARED checks a verb's against round-trip
-      whatever the scheme kind; a scheme without the mark offers none. The request pipeline's facts
-      read back completely from the document-level marks: the scheme the document's
-      `x-wairon-portal-auth` names is the entry's auth (a document without the mark takes the scheme
-      its document-wide security requirement names, else its only scheme, and never the first scheme
-      in key order); the document's `x-wairon-guards` rebuilds EVERY guard of the entry in pipeline
+      `x-wairon-wire-spellings` its bool spellings (`{true: <spelling>, false: <spelling>}`) and
+      `example` its example; an enum component carrying `x-wairon-enum-wire` reads its value names
+      from that map, each value whose spelling differs from its name keeping the spelling as its
+      wire. An inline anonymous enum on a parameter has no name to become a type and is read as
+      string with a description listing its values; any other component is a data type, each
+      property's description kept on its field. A schema the export wrote for a type it could not
+      resolve (`Unresolved type`, no `type` constraint) names no type and reads back as `any` — a
+      pre-existing limit: an unresolved failure type does not survive the round trip, so write
+      `alias::name` with a readable producer for a full one. An http security scheme `custom` reads
+      back as a custom auth. A security scheme of any kind but oauth2 reads its offered scopes back
+      from its `x-wairon-scopes` mark ([{name, description}]) — an oauth2 scheme's come from its
+      flow — for the Portal's auth and for each guard's auth alike, so the scopes SCOPE_UNDECLARED
+      checks a verb's against round-trip whatever the scheme kind; a scheme without the mark offers
+      none. The request pipeline's facts read back completely from the document-level marks: the
+      scheme the document's `x-wairon-portal-auth` names is the entry's auth, and `none` there means
+      the entry has no auth, so a guard's scheme is never taken for the Portal's (only a document
+      carrying neither that mark nor x-wairon-guards, one wairon did not write, takes the scheme its
+      document-wide security requirement names, else its only scheme, and never the first scheme in
+      key order); the document's `x-wairon-guards` rebuilds EVERY guard of the entry in pipeline
       order — each with its auth (the securitySchemes entry its scheme key names, which the export
       always writes), its verbs (verbs and dispatch capabilities alike), its failure type (the
       component its failureType key names, which the export always writes; or, for a guard carrying
@@ -64,26 +66,34 @@ methods:
       capability's security comes back from its guards' schemes. The guards that run for an
       operation are those whose verbs include its verb or list none. A `default` response is never
       set aside: when an operation has one, its body is the verb's E, so a verb whose E is also a
-      guard's failure type round-trips with result<T, E>. An explicit-status response every code of
-      which (by x-wairon-errors) is the failure of a guard running for the operation, or, on a
-      dispatch operation, of a capability it dispatches or a guard that runs only for capabilities,
-      and none a value of the `default`'s E, stays attributed to that guard or capability and is
-      never the verb's own E, so a verb with no `default` that answers only those failures reads its
-      returns without result<T, E>; a guard's or capability's failure values are its mark's
-      `failures`, else, for one carrying a failureRef beside a failureType key, the values of the
-      component that key names (the foreign type the export resolved and rendered), so its responses
-      are attributed exactly as an owned type's; one carrying a failureRef alone has no values to
-      attribute by. An operation's security is read as the export writes it: ONE requirement object
-      whose schemes all secure the verb together (an AND); several alternative objects, which wairon
-      never writes and does not model, are read from the first. A document without x-wairon-guards
-      records an operation's explicit security that names schemes other than the entry's auth as
-      that verb's security; the scopes listed under any scheme of the requirement — for any scheme
-      kind — become the method's scopes, each once however many schemes list it, a scheme's
+      guard's failure type round-trips with result<T, E>. Attribution is per operation, never over
+      the whole Portal's map: an explicit-status response's codes are the codes of THIS operation —
+      its verb's own failure values, its guards', and on a dispatch operation its capabilities' and
+      capability-only guards' — that x-wairon-errors sends to its status; a response every one of
+      whose codes is a guard's or capability's failure, none a value of the `default`'s E, stays
+      attributed to that guard or capability and is never the verb's own E; and in a wairon export
+      (a document carrying x-wairon-guards or x-wairon-errors) the verb's result<T, E> is read from
+      its `default` alone, so a verb with no result never imports as result<T, E> with a guard's or
+      capability's E; a guard's or capability's failure values are its mark's `failures`, else, for
+      one carrying a failureRef beside a failureType key, the values of the component that key names
+      (the foreign type the export resolved and rendered), so its responses are attributed exactly
+      as an owned type's; one carrying a failureRef alone has no values to attribute by. An
+      operation's security is read as the export writes it: ONE requirement object whose schemes all
+      secure the verb together (an AND); several alternative objects, which wairon never writes and
+      does not model, are read from the first. A document without x-wairon-guards records an
+      operation's explicit security that names schemes other than the entry's auth as that verb's
+      security; the scopes listed under any scheme of the requirement — for any scheme kind — become
+      the method's scopes, each once however many schemes list it, a scheme's
       `x-wairon-token-audience` its tokenAudience, and the document's `x-wairon-errors` the entry's
       failure mapping (errors), each entry kept as carried with its `answered` note dropped (the
       export's own observation, recomputed on a re-export), so a mapping round-trips whole; the
       document's `x-wairon-unresolved-failures` is read as information only and attributes nothing;
-      a document without x-wairon-errors yields none.
+      a document without x-wairon-errors yields none. When the document holds several entries of one
+      component, every pipeline mark is an object keyed by entry id and is read per entry, each
+      operation belonging to the entry its tag names. The parameters an operation's
+      x-wairon-credential-param names (one, or a list in scheme order) are put back first among its
+      params. A kinded component's discriminator constants and mapping keys that are wire spellings
+      are read back as the values they spell, by the discriminator enum's x-wairon-enum-wire.
     signature: 'fromOpenApi(document: string, projectName: string): SurfaceSnapshot'
     returns: SurfaceSnapshot
     params:
@@ -104,89 +114,94 @@ methods:
       portal on the same verb and path (placeholders compared by position, as OpenAPI compares
       templated paths) are refused (OpenApiRouteCollisionError, naming both): a document holds one
       operation per path and verb, so one would otherwise be dropped from what reads as the whole
-      surface. The parameter that IS the credential the Portal's auth scheme binds (credentialParam)
-      is no parameter of the operation — the security scheme carries it — and is named under
-      x-wairon-credential-param. Each other param goes where its endpoint carries it: named by a
-      path placeholder, `in: path`, required; else `in: query` for a verb without a body, and for
-      POST, PUT and PATCH the JSON body: the one object-typed param left IS the body (named under
-      x-wairon-body-param), as a client sends it, and several params are the properties of a body
-      object. A param or field is required unless it is optional or its type is `T?` (T or no value:
-      it may be left out, and admits null). Each operation answers the success code its endpoint
-      states (`status`: 202 Accepted, a 3xx redirect with a Location header and no body, a 201 for a
-      workflow verb that files something) — the design's own word — else the verb's conventional
-      one: 204 with no content when the method returns nothing (void, async void, a result whose
-      success type is void), else 201 Created for a POST that creates — a method whose effect is
-      `lifecycle`, or one whose effect is undeclared, `write` or `io` and whose name says it creates
-      (createOrder, placeOrder, signUp); never a method whose effect is `none` or `read` — and 200
-      otherwise (a POST that acts on an existing resource, a cancel or an archive, answers 200) —
-      and a method returning `result<T, E>` also answers a `default` error response whose body is
-      E's schema (a method that declares no failure type answers no `default` error response: the
-      design states none). Each operation carries its method's effect and guarantees as
-      x-wairon-effect and x-wairon-guarantees and, when the method declares a deadline, that
-      deadline as `x-wairon-deadline` ({policy, limit}, the limit written only when the method
-      states one and its policy is not none), so an import reads it back and a client sees the bound
-      it calls under. Every operation writes its security explicitly, never left to a document-wide
-      default, as ONE security requirement object holding every scheme that secures its verb — the
-      schemes of the Portal's authenticating guards that run for it (the entry's verbSecurity), else
-      the Portal's auth: several authenticating guards on one verb are an AND (every guard must
-      admit the request), so they share one object and are never written as alternatives; a verb no
-      scheme secures writes an empty requirement list. Every scheme of the pipeline sits once in
-      securitySchemes — the Portal's own and the auth of EVERY guard that carries one, whether or
-      not the guard runs for any operation — so x-wairon-guards never names a scheme key the
-      document lacks, a tokenAudience written as `x-wairon-token-audience` on its scheme, and the
-      scopes a scheme of any kind but oauth2 offers (its `scopes`; an oauth2 scheme writes them into
-      its flow, as OpenAPI defines) as `x-wairon-scopes` ([{name, description}]) on its scheme — the
-      Portal's auth and each guard's auth alike — so an import reads them back and the scopes a
-      requirement lists under a non-oauth2 scheme stay declared by it. In each requirement object
-      each of the verb's scopes is listed under every scheme of the verb whose own `scopes` declares
-      it, for every scheme kind (OpenAPI 3.1 allows role lists), not only oauth2. The whole request
-      pipeline is written once, on the document, so an import rebuilds it completely whatever
-      operations exist: the key of the Portal's own scheme as `x-wairon-portal-auth`;
-      `x-wairon-guards`, EVERY guard of the entry in pipeline order ({component, method, scheme: its
-      scheme's key when it authenticates, verbs: the verbs and dispatch capabilities it runs for,
-      absent when every one, failureType: its failure type's component key when it declares one and
-      the document holds it as a component, failureRef: the failure type's reference exactly as the
-      surface carries it when another project owns it, failureProducer: the surface's
-      failureProducer beside it when it carries one, failures: its method's failure values, absent
-      with a failureRef}), a guard that runs only for capabilities included; and, for a generic
-      dispatch Portal, `x-wairon-capabilities`, its whole dispatch table as the surface carries it
-      with each capability's facts ({capability, component, method, description, scopes,
-      failureType, failureRef and failureProducer as a guard's, failures, dispatchedBy}). Which
-      guards run for an operation is derived from x-wairon-guards by their verbs, never written per
-      operation. Each failure value the Portal's failure mapping (errors) maps for the verb — a
-      value of its result failure type, or one of the failure values of a guard that runs for it —
-      is a response under its status beside the `default` one, its body the failure type that holds
-      the value: a guard's failure the GUARD's E (its failureType), never the verb's E, since the
-      guard rejected the request before the verb ran; a value only the verb's E holds the verb's E;
-      a value several types hold a oneOf of the distinct types, and one $ref when they are the same
-      type (never oneOf [E, E]). On a generic dispatch Portal a capability is reached through the
-      Portal's dispatch operations (the operations of its dispatchedBy verbs, else every operation
-      of the entry), so each of those operations also answers the capability's own mapped failure
-      values, with the CAPABILITY's E as their body, and the mapped failures of every guard that
-      runs only for capabilities it dispatches, with that guard's E. A verb that declares no
-      result<T, E> still answers the mapped failures of every guard that runs for it (and of each
-      capability it dispatches), with that failure type's body. A guard's or capability's failure
-      type another project owns travels on the surface by reference only, with no values (as
-      `alias::name` wherever the design wrote one or the projector could spell it from an explicit
-      `use` list); the codec resolves an `alias::name` from its render context by that alias,
-      exactly as it resolves a foreign type an operation names (that external's pinned snapshot, or
-      that member project's surface as it exports it now), reads its failure values from the
-      resolved definition (an enum's values, or a kinded value-object's discriminator values),
-      attributes each mapped code exactly to the guard or capability whose type holds it, as for an
-      owned type, and writes those responses WITH the body, a $ref to the type rendered as a
-      component keyed `<alias>.<id>` like any foreign type an operation reaches (its closure with
-      it), its component key also named as that guard's or capability's failureType beside the
-      failureRef. When it cannot resolve it (no pin, no member surface, no such type there, or a
-      bare foreign name, below), the codec writes NO response for that guard's or capability's
-      codes, and the guard or capability carries its failureRef with no failureType. The whole
-      failure mapping is written on the document, verbatim, as `x-wairon-errors`, so an import reads
-      it back; each entry whose code the export answered with no response at all (no response of any
-      operation was written for it) also carries `answered: false`, so the gap is never silent.
-      Beside it, `x-wairon-unresolved-failures` lists, once each, every failure type the export
-      could not resolve — {ref: the reference as written, of: verb, guard or capability, name: the
-      verb's, guard's (component.method) or capability's name} — so a reader sees which types left
-      codes unanswered. A `custom` auth scheme becomes an apiKey scheme only where the design names
-      its header or parameter (auth.name, with auth.in, default header); naming none, it is an http
+      surface. The parameter that IS the credential a scheme securing the verb binds
+      (credentialParam, asked of each scheme of the verb's actual security: the schemes of its
+      authenticating guards that run for it, else the Portal's auth) is no parameter of the
+      operation — the security scheme carries it — and is named under x-wairon-credential-param (a
+      list in scheme order when several schemes each bind one). Each other param goes where its
+      endpoint carries it: named by a path placeholder, `in: path`, required; else `in: query` for a
+      verb without a body, and for POST, PUT and PATCH the JSON body: the one object-typed param
+      left IS the body (named under x-wairon-body-param), as a client sends it, and several params
+      are the properties of a body object. A param or field is required unless it is optional or its
+      type is `T?` (T or no value: it may be left out, and admits null). Each operation answers the
+      success code its endpoint states (`status`: 202 Accepted, a 3xx redirect with a Location
+      header and no body, a 201 for a workflow verb that files something) — the design's own word —
+      else the verb's conventional one: 204 with no content when the method returns nothing (void,
+      async void, a result whose success type is void), else 201 Created for a POST that creates — a
+      method whose effect is `lifecycle`, or one whose effect is undeclared, `write` or `io` and
+      whose name says it creates (createOrder, placeOrder, signUp); never a method whose effect is
+      `none` or `read` — and 200 otherwise (a POST that acts on an existing resource, a cancel or an
+      archive, answers 200) — and a method returning `result<T, E>` also answers a `default` error
+      response whose body is E's schema (a method that declares no failure type answers no `default`
+      error response: the design states none). Each operation carries its method's effect and
+      guarantees as x-wairon-effect and x-wairon-guarantees and, when the method declares a
+      deadline, that deadline as `x-wairon-deadline` ({policy, limit}, the limit written only when
+      the method states one and its policy is not none), so an import reads it back and a client
+      sees the bound it calls under. Every operation writes its security explicitly, never left to a
+      document-wide default, as ONE security requirement object holding every scheme that secures
+      its verb — the schemes of the Portal's authenticating guards that run for it (the entry's
+      verbSecurity), else the Portal's auth: several authenticating guards on one verb are an AND
+      (every guard must admit the request), so they share one object and are never written as
+      alternatives; a verb no scheme secures writes an empty requirement list. Every scheme of the
+      pipeline sits once in securitySchemes — the Portal's own and the auth of EVERY guard that
+      carries one, whether or not the guard runs for any operation — so x-wairon-guards never names
+      a scheme key the document lacks, a tokenAudience written as `x-wairon-token-audience` on its
+      scheme and part of the scheme's identity (two schemes differing only in it are two schemes,
+      never merged), and the scopes a scheme of any kind but oauth2 offers (its `scopes`; an oauth2
+      scheme writes them into its flow, as OpenAPI defines) as `x-wairon-scopes` ([{name,
+      description}]) on its scheme — the Portal's auth and each guard's auth alike — so an import
+      reads them back and the scopes a requirement lists under a non-oauth2 scheme stay declared by
+      it. In each requirement object each of the verb's scopes is listed under every scheme of the
+      verb whose own `scopes` declares it, for every scheme kind (OpenAPI 3.1 allows role lists),
+      not only oauth2. The whole request pipeline is written once, on the document, so an import
+      rebuilds it completely whatever operations exist: `x-wairon-portal-auth`, ALWAYS: the key of
+      the Portal's own scheme, or `none` when the Portal has no auth (no scheme is keyed `none`), so
+      an import never takes a guard's scheme for the Portal's; `x-wairon-guards`, EVERY guard of the
+      entry in pipeline order ({component, method, scheme: its scheme's key when it authenticates,
+      verbs: the verbs and dispatch capabilities it runs for, absent when every one, failureType:
+      its failure type's component key when it declares one and the document holds it as a
+      component, failureRef: the failure type's reference exactly as the surface carries it when
+      another project owns it, failureProducer: the surface's failureProducer beside it when it
+      carries one, failures: its method's failure values, absent with a failureRef}), a guard that
+      runs only for capabilities included; and, for a generic dispatch Portal,
+      `x-wairon-capabilities`, its whole dispatch table as the surface carries it with each
+      capability's facts ({capability, component, method, description, scopes, failureType,
+      failureRef and failureProducer as a guard's, failures, dispatchedBy}). Which guards run for an
+      operation is derived from x-wairon-guards by their verbs, never written per operation. Each
+      failure value the Portal's failure mapping (errors) maps for the verb — a value of its result
+      failure type, or one of the failure values of a guard that runs for it — is a response under
+      its status beside the `default` one, its body the failure type that holds the value: a guard's
+      failure the GUARD's E (its failureType), never the verb's E, since the guard rejected the
+      request before the verb ran; a value only the verb's E holds the verb's E; a value several
+      types hold a oneOf of the distinct types, and one $ref when they are the same type (never
+      oneOf [E, E]). On a generic dispatch Portal a capability is reached through the Portal's
+      dispatch operations (the operations of its dispatchedBy verbs, else every operation of the
+      entry), so each of those operations also answers the capability's own mapped failure values,
+      with the CAPABILITY's E as their body, and the mapped failures of every guard that runs only
+      for capabilities it dispatches, with that guard's E. A verb that declares no result<T, E>
+      still answers the mapped failures of every guard that runs for it (and of each capability it
+      dispatches), with that failure type's body. A guard's or capability's failure type another
+      project owns travels on the surface by reference only, with no values (as `alias::name`
+      wherever the design wrote one or the projector could spell it from an explicit `use` list);
+      the codec resolves an `alias::name` from its render context by that alias, exactly as it
+      resolves a foreign type an operation names (that external's pinned snapshot, or that member
+      project's surface as it exports it now), reads its failure values from the resolved definition
+      (an enum's values, or a kinded value-object's discriminator values), attributes each mapped
+      code exactly to the guard or capability whose type holds it, as for an owned type, and writes
+      those responses WITH the body, a $ref to the type rendered as a component keyed `<alias>.<id>`
+      like any foreign type an operation reaches (its closure with it), its component key also named
+      as that guard's or capability's failureType beside the failureRef. When it cannot resolve it
+      (no pin, no member surface, no such type there, or a bare foreign name, below), the codec
+      writes NO response for that guard's or capability's codes, and the guard or capability carries
+      its failureRef with no failureType. The whole failure mapping is written on the document,
+      verbatim, as `x-wairon-errors`, so an import reads it back; each entry whose code the export
+      answered with no response at all (no response of any operation was written for it) also
+      carries `answered: false`, so the gap is never silent. Beside it,
+      `x-wairon-unresolved-failures` lists, once each, every failure type the export could not
+      resolve — {ref: the reference as written, of: verb, guard or capability, name: the verb's,
+      guard's (component.method) or capability's name} — so a reader sees which types left codes
+      unanswered. A `custom` auth scheme becomes an apiKey scheme only where the design names its
+      header or parameter (auth.name, with auth.in, default header); naming none, it is an http
       scheme `custom` carrying the design's description, and no header name is invented. The types
       the document's operations reach and the failure type of EVERY guard x-wairon-guards lists and
       EVERY capability x-wairon-capabilities lists — this project's own, and another project's that
@@ -203,29 +218,29 @@ methods:
       of its own grammar), the stated `as` itself as `x-wairon-wire-as` whenever the design states
       one and never when it does not, `pattern` from its regex, `x-wairon-wire-grammar`,
       `x-wairon-time-zone`, its bool spellings as the `enum` of a string with
-      `x-wairon-wire-spellings`, its example as `example`, and the primitive it holds as
-      `x-wairon-holds` whenever the written schema's type and format do not state that primitive —
-      when the wire carries another (`as`), and also when a date or datetime scalar's grammar leaves
-      out the `format` its plain rendering carries, or a bool's spellings write it as a string — so
-      an import rebuilds what it holds from the one mark and its `as` from the other, never from the
-      schema's type; an enum whose values state wire spellings lists the wire spellings (a value's
-      wire, else its name) as its `enum` and maps each value name to its spelling under
-      `x-wairon-enum-wire`, so an import reads the names back. A plain `date` with no wire format
-      exports as `format: date`, as before. Which `x::name` is foreign is decided by the context's
-      declared aliases (open_api_render_context.declaredAliases: the project's externals and
-      members). A type named `alias::name` whose prefix IS a declared alias — one an operation
-      names, or a guard's or capability's failure type — resolves strictly from that external's
-      pinned snapshot (or that member project's surface as it exports it now) in the context: when
-      the context holds no snapshot for it, or the snapshot holds no such type, it is unresolved,
-      never taken for an own type that happens to carry the same local name. An `x::name` whose
-      prefix is no declared alias — an own subsystem-qualified reference (`billing::entry`, held in
-      the closure as `entry`), or a producer closure's own qualified reference inside that
-      producer's closure — keeps the own-type resolution, its suffix fallback included. A type is
-      identified by the project that owns it and its id there, so one reached under two aliases,
-      under a member's project id, or through another producer's closure is ONE component, keyed
-      `<alias>.<id>` by the first alias the context holds it under; every key matches
-      `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref names a key the
-      document holds. A general limit, in every type position: the codec resolves only this
+      `x-wairon-wire-spellings` holding `{true: <spelling>, false: <spelling>}`, its example as
+      `example`, and the primitive it holds as `x-wairon-holds` whenever the written schema's type
+      and format do not state that primitive — when the wire carries another (`as`), and also when a
+      date or datetime scalar's grammar leaves out the `format` its plain rendering carries, or a
+      bool's spellings write it as a string — so an import rebuilds what it holds from the one mark
+      and its `as` from the other, never from the schema's type; an enum whose values state wire
+      spellings lists the wire spellings (a value's wire, else its name) as its `enum` and maps each
+      value name to its spelling under `x-wairon-enum-wire`, so an import reads the names back. A
+      plain `date` with no wire format exports as `format: date`, as before. Which `x::name` is
+      foreign is decided by the context's declared aliases (open_api_render_context.declaredAliases:
+      the project's externals and members). A type named `alias::name` whose prefix IS a declared
+      alias — one an operation names, or a guard's or capability's failure type — resolves strictly
+      from that external's pinned snapshot (or that member project's surface as it exports it now)
+      in the context: when the context holds no snapshot for it, or the snapshot holds no such type,
+      it is unresolved, never taken for an own type that happens to carry the same local name. An
+      `x::name` whose prefix is no declared alias — an own subsystem-qualified reference
+      (`billing::entry`, held in the closure as `entry`), or a producer closure's own qualified
+      reference inside that producer's closure — keeps the own-type resolution, its suffix fallback
+      included. A type is identified by the project that owns it and its id there, so one reached
+      under two aliases, under a member's project id, or through another producer's closure is ONE
+      component, keyed `<alias>.<id>` by the first alias the context holds it under; every key
+      matches `^[a-zA-Z0-9._-]+$` (a qualified id's `::` written as `.`), and every $ref names a key
+      the document holds. A general limit, in every type position: the codec resolves only this
       project's own type ids and `alias::name` references, so a foreign type written as a bare name
       — one a `*` import supplies, or, for a verb's own E or any operation type, any bare name a
       `use` imports (the projector spells only a guard's or capability's failure type as
@@ -235,7 +250,14 @@ methods:
       with a readable producer in the design for a complete document and a full round trip. A
       signature type is a function type with no JSON form: no `type` constraint, a description
       saying so, and x-wairon-signature holding its params and returns. info.version is the
-      context's declared version, else the snapshot's, else 0.0.0.
+      context's declared version, else the snapshot's, else 0.0.0. A kinded value-object whose
+      discriminator enum states wire spellings writes each kind's discriminator constant and mapping
+      key as that one wire spelling, never the name too. When one document holds several entries of
+      one component (several exports or narrowings of one Portal), the pipeline marks
+      (x-wairon-portal-auth, x-wairon-guards, x-wairon-capabilities, x-wairon-errors,
+      x-wairon-unresolved-failures) are written per entry, each an object keyed by entry id whose
+      value is the mark as a lone entry writes it, carrying that entry's pipeline as the surface
+      projected it; each operation names its entry as its one tag.
     signature: >-
       toOpenApiSet(snapshot: SurfaceSnapshot, context?: OpenApiRenderContext):
       list<NamedOpenApiSpec>
@@ -274,11 +296,13 @@ methods:
         description: The method's HTTP endpoint path
   - name: credentialParam
     description: >-
-      The one string parameter of a method that is the credential its Portal's auth scheme binds, by
+      The one string parameter of a method that is the credential a given auth scheme binds, by
       name: for bearer, oauth2 and openIdConnect a token (token, bearerToken, accessToken,
       authToken, authorization, jwt, idToken …), for basic the credentials, for apiKey a param named
-      like the scheme's key (`apiKey` for `X-API-Key`) — or none, always none without auth. What an
-      operation leaves out of its parameters and body. Pure.
+      like the scheme's key (`apiKey` for `X-API-Key`) — or none, always none without auth. Asked of
+      each scheme that actually secures the verb (the schemes of its authenticating guards that run
+      for it, else the Portal's auth): what an operation leaves out of its parameters and body.
+      Pure.
     signature: 'credentialParam(method: MethodSignature, auth: PortalAuth?): string?'
     returns: string?
     params:
@@ -288,4 +312,4 @@ methods:
         type: PortalAuth?
 status: complete
 createdAt: '2026-07-10T23:13:57.188Z'
-updatedAt: '2026-12-15T02:23:36.369Z'
+updatedAt: '2026-12-15T03:47:35.555Z'

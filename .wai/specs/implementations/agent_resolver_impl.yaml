@@ -452,13 +452,16 @@ methods:
           code with its status, and the failure values of each verb that no entry maps, which answer
           the transport's default failure). Say once that guards run before dispatch in the listed
           order and are registered in the Portal's router, which imports each guard's source file
-          (any name: the method, its class, a default); that the check is an advisory notice
-          (GUARD_UNREALIZED), never a warning — where the router does not import a guard's file,
-          where the router's language's imports do not name files (C#, Java, Go), or where no router
-          is declared or its file is missing or unreadable, in which case declaring a router the
-          analysis reads (`router`, code linkage, no re-lock) lets it judge; that a verb's narrative
-          never calls its own guards; and that a capability's scopes are checked like a verb's
-          before it is dispatched. A record with none of these gets no such section
+          (any name: the method, its class, a default) or writes the guard itself (naming the guard
+          method in the router file counts as registering it); that the check is an advisory notice
+          (GUARD_UNREALIZED), never a warning — where the router does not import a guard's file, and
+          unjudged where the router's language's imports do not name files (C#, Java, Go), where the
+          router file's imports were not recorded (TypeScript or JavaScript read without the
+          compiler, at pattern grade), or where no router is declared or its file is missing or
+          unreadable, in which case declaring a router the analysis reads (`router`, code linkage,
+          no re-lock) lets it judge; that a verb's narrative never calls its own guards; and that a
+          capability's scopes are checked like a verb's before it is dispatched. A record with none
+          of these gets no such section
         type: local
       - stepNumber: 22
         label: wireAndDeadlineBrief
@@ -483,15 +486,18 @@ methods:
           ONE parameter the contract does not list, leading in Go and trailing elsewhere by the
           language's convention, that is either typed as a cancellation or context mechanic of the
           not-neutral list (a context.Context in Go, a CancellationToken in C#, an AbortSignal in
-          TypeScript, a Rust or Python cancellation token) or left unannotated under one of the
-          names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout. Any
-          other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an options
-          object holding a signal — is declared in the implementation's injectedParams; a request
-          handle such as HttpContext is no deadline carrier and is declared there too. Never a
-          contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). The section names
-          the position for the record's language when one is known, else states the rule. A record
-          that reaches no wire format and implements no method with a deadline gets none of these
-          lines
+          TypeScript, a Rust cancellation type — tokio_util's CancellationToken, the futures crate's
+          AbortHandle or AbortRegistration — or Python's anyio or trio CancelScope; a reference or
+          pointer to one, or a path-qualified spelling, counts the same) or left unannotated under
+          one of the names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline,
+          timeout. Any other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an
+          options object holding a signal — is declared in the implementation's injectedParams; a
+          request handle such as HttpContext is no deadline carrier and is declared there too. Never
+          a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). For Go it says
+          plainly that no Go parameter reader exists, so the leading `ctx context.Context` is the
+          convention to follow and is not checked. The section names the position for the record's
+          language when one is known, else states the rule. A record that reaches no wire format and
+          implements no method with a deadline gets none of these lines
         type: local
       - stepNumber: 23
         description: >-
@@ -544,4 +550,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T03:23:27.200Z'
+updatedAt: '2026-12-15T03:42:02.117Z'

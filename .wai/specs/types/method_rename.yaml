@@ -30,7 +30,9 @@ fields:
     type: list<string>
     description: >-
       Ids of the specs whose references were retargeted: narrative call, register and dispatch
-      steps, dispatch-table bindings, lifecycle entrypoints, and lint allows keyed on the method
+      steps, dispatch-table bindings, a Portal's guards naming the method (a guard's component and
+      method) and its own guards' verbs entries naming a renamed verb, lifecycle entrypoints, and
+      lint allows keyed on the method
     optional: false
   - name: mentions
     type: list<string>
@@ -87,4 +89,4 @@ fields:
 methods: []
 sourcePath: src/core/provision.ts
 createdAt: '2026-09-17T19:21:55.866Z'
-updatedAt: '2026-11-22T02:23:15.658Z'
+updatedAt: '2026-12-15T03:48:25.549Z'

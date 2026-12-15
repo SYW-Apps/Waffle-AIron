@@ -2239,7 +2239,13 @@ methods:
           language, without any injectedParams declaration. Exactly two shapes are recognised: a
           parameter whose type reads as a cancellation or context mechanic of the type vocabulary's
           not-neutral list (CancellationToken, AbortSignal, context.Context, a Rust or Python
-          cancellation token), or an UNANNOTATED parameter (or one whose type cannot be read) whose
+          cancellation type: tokio_util's CancellationToken, the futures crate's AbortHandle and
+          AbortRegistration, anyio's and trio's CancelScope), the type matched after stripping
+          reference and pointer sigils (`&`, `&mut`, `*`) and path qualification
+          (`&CancellationToken`, `tokio_util::sync::CancellationToken` and
+          `System.Threading.CancellationToken` all read CancellationToken) — save Go's
+          `context.Context`, whose package qualifier is part of the listed spelling, a bare Context
+          being a domain name — or an UNANNOTATED parameter (or one whose type cannot be read) whose
           name by nameKey is one of ct, ctx, cancellationToken, cancel, signal, abortSignal,
           deadline, timeout. A request handle is not a deadline carrier: HttpContext (and any other
           request or response handle on the not-neutral list) is never set aside here, though it
@@ -2249,7 +2255,9 @@ methods:
           implementation's injectedParams. The trailing end is tried first, then the leading one;
           only one parameter is set aside, only at an end, and only where the contract declares no
           parameter of that name. Under policy none, or with no deadline declared, such a parameter
-          is judged like any other (UNDECLARED_PARAM)
+          is judged like any other (UNDECLARED_PARAM). Go has no parameter reader (parameters are
+          read for TypeScript, JavaScript, Python and Rust only), so no Go function reaches this
+          step: its leading-carrier convention is guidance for the implementer, never checked
         type: local
       - stepNumber: 5
         description: >-
@@ -3208,4 +3216,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-15T03:25:53.007Z'
+updatedAt: '2026-12-15T03:41:35.445Z'

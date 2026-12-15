@@ -1313,8 +1313,10 @@ methods:
         endStep: 5
       - stepNumber: 5
         description: >-
-          Report TYPE_SPELLING_STALE on the spec holding it, at the method or field its path names,
-          with the written and the canonical text, saying any save or doctor --fix rewrites it
+          Report TYPE_SPELLING_STALE on the spec holding it, at the method, field or setting its
+          path names (a component's settings[].type among the positions), with the written and the
+          canonical text, saying any save or doctor --fix rewrites it: doctor --fix re-saves the
+          holding spec — an interface, a type, or, for a setting's type, the component
         type: local
       - stepNumber: 6
         label: shadowed
@@ -2372,9 +2374,14 @@ methods:
         onFalseStep: 4
       - stepNumber: 3
         description: >-
-          Group the values by their wire spelling (value.wire, else value.name, compared exactly: a
-          spelling is data) and report WIRE_FORMAT_INVALID for each group of two or more, naming the
-          enum, the values and the spelling they share, located on the enum at values
+          Judge only the values a stated wire spelling touches: take the values that state `wire`,
+          and each value that states none whose name equals a spelling another value's `wire` states
+          (it would collide with it); group those by their wire spelling (value.wire, else
+          value.name, compared exactly: a spelling is data) and report WIRE_FORMAT_INVALID for each
+          group of two or more, naming the enum, the values and the spelling they share, located on
+          the enum at values. An enum none of whose values states `wire` is not judged here, and two
+          values sharing a NAME with no wire on either are no wire fault: a duplicated value name is
+          the enum rule's business, never WIRE_FORMAT_INVALID
         type: local
       - stepNumber: 4
         description: Does it declare a wire format?
@@ -2465,15 +2472,19 @@ methods:
       - stepNumber: 7
         label: classify
         description: >-
-          Classify the type: a primitive scalar (setting.type is one); an own named type (one
-          ctx.resolveTypeRef resolves to a single type among this project's own types, from the
-          component's subsystem first — never a contained member's type, which ctx.types also
-          holds); an ambiguous one (a bare name ctx.resolveTypeRef answers ambiguous: several own
-          types match and nothing in the component's subsystem settles which is meant, which
-          isTypeResolved counts as resolved); or a foreign one (an `alias::name`, or a bare name
-          ctx.resolveTypeRef does not resolve but an import supplies, a contained member's
-          included); a type expression that is no single name (a collection, a map, a union, any) is
-          classified as not a scalar
+          Classify the type, read first as its canonical expression (type_expression.parse: an alias
+          spelling such as boolean, str, u32, json or object respelled to the primitive it stands
+          for): a primitive scalar (the canonical type is one of string, int, float, bool, bytes,
+          date, datetime, duration); an own named type (one ctx.resolveTypeRef resolves to a single
+          type among this project's own types, from the component's subsystem first — never a
+          contained member's type, which ctx.types also holds); an ambiguous one (a bare name
+          ctx.resolveTypeRef answers ambiguous: several own types match and nothing in the
+          component's subsystem settles which is meant, which isTypeResolved counts as resolved); or
+          a foreign one (an `alias::name`, or a bare name ctx.resolveTypeRef does not resolve but an
+          import supplies, a contained member's included). A type expression that is no single name
+          (a collection, a map, a union) is classified as not a scalar, and so is a builtin that
+          holds no one value: any and void, an alias that canonicalises to any (json, object,
+          unknown), and a legacy builtin with no neutral meaning, which reads as any
         type: local
       - stepNumber: 8
         description: >-
@@ -2493,17 +2504,19 @@ methods:
           an enum (a log level)
         type: branch
         condition: >-
-          the type is not a primitive scalar, and is no single name or names an own type that is
-          neither a value-object with holds nor an enum — an entity, a record (a value-object with
-          fields), a kinded value-object or a signature type
+          the type is not a primitive scalar, and is a builtin that is no scalar (any, void, or what
+          canonicalises to any), is no single name, or names an own type that is neither a
+          value-object with holds nor an enum — an entity, a record (a value-object with fields), a
+          kinded value-object or a signature type
         onFalseStep: 12
       - stepNumber: 10
         description: >-
           Report SETTING_TYPE_NOT_SCALAR (error, on comp.id; draft context draft) naming the
-          setting, its type and what that type is (an entity, a record, a kinded value-object, a
-          signature, a collection, a union), and the fix: a primitive, a named scalar holding one,
-          or an enum; its default is not judged. The writer refuses such a type too; this holds the
-          rule at the gate for a spec stored by hand or by an older build
+          setting, its type as written and what that type is (any, void, an alias of any such as
+          json, an entity, a record, a kinded value-object, a signature, a collection, a union), and
+          the fix: a primitive, a named scalar holding one, or an enum; its default is not judged.
+          The writer refuses such a type too; this holds the rule at the gate for a spec stored by
+          hand or by an older build
         type: local
       - stepNumber: 11
         description: Continue with the next setting
@@ -2513,8 +2526,10 @@ methods:
         label: defaultCheck
         description: >-
           Does the default not read as a value of the type? For a primitive or a named scalar, a
-          literal of the primitive it holds (the type itself, else the named scalar's holds;
-          setting.defaultFault(held)); for an enum, one of its value names
+          literal of the primitive it holds — held = the type's canonical spelling when it is a
+          primitive, else the named scalar's holds, read canonical too, so an alias spelling such as
+          boolean is judged as bool and str as string (setting.defaultFault(held)); for an enum, one
+          of its value names
         type: branch
         condition: >-
           setting.default is set, and either the type is an enum whose value names do not include
@@ -2531,4 +2546,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T03:22:39.088Z'
+updatedAt: '2026-12-15T03:49:16.914Z'

@@ -70,7 +70,7 @@ settings:
 | Field | Meaning |
 | --- | --- |
 | `name` | An identifier in the project's method casing, unique within the component. Neutral: never `DATABASE_URL`, never `ConnectionStrings__X` |
-| `type` | A neutral type: a primitive, a named scalar or an enum (a log level). A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references. It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it. An alias spelling in it is `TYPE_SPELLING_STALE`, and `wairon doctor --fix` respells it by re-saving the component, as it re-saves an interface or a type. The writer refuses an own type that is not a primitive, a named scalar or an enum, exactly where the gate reports `SETTING_TYPE_NOT_SCALAR`; another project's type (`alias::name`, or a bare name a `use` import supplies) is judged by neither, its shape being the producer's |
+| `type` | A neutral type: a primitive, a named scalar or an enum (a log level). A type position like any other: resolved (`UNDEFINED_TYPE_REFERENCE`), counted as a use by `UNUSED_TYPE`, rewritten by a type rename, and listed by delete and find-references (as a type use, never a depends-on reference, though a component holds it). It joins the type-expression path table (component kind, `settings[].type`) the family scan and migrations walk, so an `alias::name` setting type is a cross-project reference (`EXTERNAL_NOT_EXPORTED` judges it, `isTypeResolved` leaves it to that rule) and promote, demote, alias rename, internalize and externalize respell it (the migrations' position-to-kind table, `KINDS_AT`, names a component among the holders of a `type` position, so the respelled reference is written back to its component). An alias spelling in it is `TYPE_SPELLING_STALE`, and `wairon doctor --fix` respells it by re-saving the component, as it re-saves an interface or a type. The writer refuses an own type that is not a primitive, a named scalar or an enum, exactly where the gate reports `SETTING_TYPE_NOT_SCALAR`; another project's type (`alias::name`, or a bare name a `use` import supplies) is judged by neither, its shape being the producer's |
 | `default` | The value when none is given, in the type's literal form (for an enum, one of its values) (a duration as a number and a unit: `500ms`, `30s`, `5m`, `2h`). Absent: the setting is required, and a start without it fails |
 | `check` | Prose: what makes a value valid, checked at start-up |
 | `secret` | The value is a secret: never logged, read through a `secrets` port when the project has one |
@@ -94,7 +94,8 @@ Checks on the declaration:
 
 * `SETTING_DEFAULT_INVALID` (error): the default does not parse as its
   type (a literal of the held primitive, or, for an enum, one of its
-  values).
+  values). The type is read by its canonical spelling first, so an alias
+  such as `boolean` is judged as `bool`.
 * `SETTING_SECRET_DEFAULT` (notice): a secret with a default.
 * `SETTING_NAME_DUPLICATE` (error): two settings of one component share a
   name, compared by name key (`databaseUrl` and `database_url` are one).
@@ -104,9 +105,10 @@ Checks on the declaration:
 * `UNDEFINED_TYPE_REFERENCE` (error, the existing code): a setting type
   that resolves to nothing.
 * `SETTING_TYPE_NOT_SCALAR` (error): a setting type that resolves, in this
-  project, to something other than a primitive, a named scalar or an enum
-  (an entity, a record, a kinded value-object, a signature, a collection
-  or union). The writer refuses it too; this holds the rule at the gate
+  project, to something other than a primitive scalar (string, int,
+  float, bool, bytes, date, datetime, duration), a named scalar or an enum
+  (`any`, `void`, an alias of `any` such as `json`, an entity, a record, a
+  kinded value-object, a signature, a collection or union). The writer refuses it too; this holds the rule at the gate
   for a hand-stored spec. Another project's type is not judged here, and
   neither is an ambiguous bare name (several own types match and nothing
   in the component's subsystem settles which is meant): there is no one
@@ -243,9 +245,20 @@ guards:
 * `PORTAL_AUTH_UNMET` reads the called verb's security the same way: its
   guards' schemes, else the Portal's `auth`; for a cross-project call, the
   producer's `verbSecurity` for the verb, else its entry's `auth`.
+  `auth-source-wiring` reads it the same way, so a modeled `auth.from`
+  (`component:<id>`) on a call into a verb only a guard's scheme secures
+  is judged too (`UNKNOWN_AUTH_SOURCE`, `AUTH_SOURCE_NOT_PROVIDER`,
+  `AUTH_SOURCE_UNWIRED`).
 * `tokenAudience` (new field on a scheme): the audience an OIDC or bearer
   token must carry. (`audience` already means the exposure ceiling on a
-  surface entry.)
+  surface entry.) It is part of a scheme's identity in the OpenAPI export:
+  two schemes differing only in their token audience are two schemes,
+  never merged.
+* The credential parameter the export leaves out of an operation (the
+  security scheme carries it) follows the verb's actual security: each
+  scheme that secures it, its guards' schemes included, else the Portal's
+  `auth`. Several are named under `x-wairon-credential-param` as a list in
+  scheme order.
 * Per-verb scopes: a Portal verb declares `scopes: [name, ...]` on its
   contract method; each must be a scope one of the verb's schemes lists
   (`SCOPE_UNDECLARED`, error). The OpenAPI export lists each scope under
@@ -262,7 +275,11 @@ guards:
   `x-wairon-capabilities` (`{capability, component, method, description,
   scopes}`), which the import rebuilds, scopes included.
 * The export writes the whole pipeline once, on the document:
-  `x-wairon-portal-auth`, and `x-wairon-guards` listing EVERY guard in
+  `x-wairon-portal-auth`, ALWAYS (the key of the Portal's scheme, or
+  `none` when the Portal has no auth, so an import never takes a guard's
+  scheme for the Portal's; only a document carrying neither that mark nor
+  `x-wairon-guards` falls back to its document-wide or only scheme), and
+  `x-wairon-guards` listing EVERY guard in
   pipeline order (component, method, scheme, verbs and capabilities,
   failure type, failures), a guard narrowed to capabilities alone
   included. Which guards run for an operation is derived from it; the
@@ -270,13 +287,27 @@ guards:
   `securitySchemes` and every guard's and capability's failure type is a
   component, whether or not it answers on any operation, so neither mark
   names a missing key.
+* When one document holds several entries of one component (several
+  exports or narrowings of one Portal), the pipeline marks
+  (`x-wairon-portal-auth`, `x-wairon-guards`, `x-wairon-capabilities`,
+  `x-wairon-errors`, `x-wairon-unresolved-failures`) are written per
+  entry: each an object keyed by entry id, its value the mark as a lone
+  entry writes it, carrying that entry's pipeline as the surface projected
+  it on that entry. Each operation names its entry as its one tag, and the
+  import reads the marks per entry.
 * A capability is reached through the Portal's dispatch operations (the
   verbs whose narratives dispatch it, else every verb), so those
   operations also answer the capability's own mapped failures and those of
   guards that run only for capabilities, each with its own failure type as
   the body. The import keeps them attributed to the capability or guard,
-  never as the verb's own E. The surface carries each capability's failure
-  type, values and dispatching verbs (`capabilities`) for this.
+  never as the verb's own E. Attribution is per operation, never over the
+  whole Portal's map: a response's codes are the codes of THIS operation
+  (its verb's own failure values, its guards', its capabilities') that the
+  mapping sends to that status. In a wairon export the verb's
+  `result<T, E>` is read from its `default` response alone, so a verb with
+  no result never imports as `result<T, E>` with a guard's E. The surface
+  carries each capability's failure type, values and dispatching verbs
+  (`capabilities`) for this.
 * A pin's carried facts include each capability's scopes, security and
   failure facts, and the surface diff (`sdd_surface_diff`) writes a row a
   client can act on for each pipeline change: a scope added or removed
@@ -319,8 +350,13 @@ errors:
   export table and types, as a member's extension point is read), a
   hosted or git producer from its pinned snapshot (its enum values, or
   its kinded type's discriminator values). Only for a producer neither
-  pinned nor in the scan does the rule judge nothing against that type
-  (no `ERROR_CODE_UNKNOWN` on that Portal, no `ERROR_UNMAPPED` for it).
+  pinned nor in the scan is that type unread, and the suspension is
+  narrow, never the whole Portal's: a mapped code no readable type of the
+  Portal holds is left unjudged (no `ERROR_CODE_UNKNOWN`) only because a
+  verb, capability or guard carrying the unread type might hold it, and
+  the unread type's values raise no `ERROR_UNMAPPED`, being unknown. Every
+  code a readable type holds is judged as always, and every verb,
+  capability and guard whose type was read keeps all its checks.
 * `status` follows the Portal's transport: an HTTP status 400-599, a gRPC
   status name, a JSON-RPC error code, a CLI exit code 1-255. Other
   transports take no mapping (`ERROR_MAPPING_TRANSPORT`, error).
@@ -469,7 +505,10 @@ from its name.
   anything but a bool, `spellings` that spell true and false alike,
   `spellings` beside an `as` other than string (spellings travel as
   strings), an `as` other than string, int, float or bool, a `regex` that does not compile, or two
-  enum values sharing one wire spelling.
+  enum values sharing one wire spelling. Wire spellings are compared only
+  among the values that state `wire` and the values whose name a stated
+  `wire` would collide with: two values sharing a name where no wire is
+  stated are the enum rule's business, never `WIRE_FORMAT_INVALID`.
 * Code realizes the held type or the wire type: a named scalar written as
   its `wire.as` (`type FlagText = string`) is accepted by the type-shape
   check. The enum-values check compares code literals with an enum value's
@@ -486,7 +525,13 @@ from its name.
   and `as: string` keeps it. A component carrying `x-wairon-holds` or
   `x-wairon-wire-spellings` is read as a named scalar before the
   string-with-`enum` rule, so a bool whose spellings are written as the
-  string `enum` comes back a named scalar holding bool, not an enum.
+  string `enum` comes back a named scalar holding bool, not an enum. The
+  `x-wairon-wire-spellings` payload is `{true: <spelling>, false:
+  <spelling>}`, so the import knows which spelling is which. A kinded
+  value-object whose discriminator enum states wire spellings writes each
+  kind's discriminator constant and mapping key as that one spelling (the
+  wire), never the name too, and the import reads it back as the value it
+  spells.
 * Briefs and the type mapping show the wire rules beside the type, so every
   language's code writes the same wire.
 * Partner-side formats (an outside API's dates) are Phase 2: one named
@@ -517,11 +562,21 @@ the code's business; the contract never names it.
   `injectedParams`, where its language's convention puts it: leading in
   Go (`ctx context.Context` first), trailing elsewhere (a
   `CancellationToken` in C#, an `AbortSignal` in TypeScript, Rust and
-  Python as their conventions go). The parameter check sets aside one
+  Python as their conventions go). Go has no parameter reader (parameters
+  are read for TypeScript, JavaScript, Python and Rust), so the leading Go
+  carrier is guidance for the implementer only, never checked; the brief
+  says so. The parameter check sets aside one
   such parameter at either end, and only in two shapes: typed as a
   cancellation or context mechanic of the not-neutral list
   (`context.Context`, `CancellationToken`, `AbortSignal`, a Rust or
-  Python cancellation token), or unannotated under a carrier's name (`ct`,
+  Python cancellation type: tokio_util's `CancellationToken`, the futures
+  crate's `AbortHandle` and `AbortRegistration`, anyio's and trio's
+  `CancelScope`, none of which a domain type of this project takes), the
+  type matched after stripping reference and pointer sigils and path
+  qualification (`&CancellationToken` and
+  `tokio_util::sync::CancellationToken` read `CancellationToken`; Go's
+  `context.Context` is listed and matched with its package qualifier,
+  since a bare `Context` is a domain name), or unannotated under a carrier's name (`ct`,
   `ctx`, `cancellationToken`, `cancel`, `signal`, `abortSignal`,
   `deadline`, `timeout`). Any other carrier, a typed timeout argument or
   an options object holding a signal, is declared in `injectedParams`. A

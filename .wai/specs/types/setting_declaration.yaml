@@ -23,15 +23,17 @@ fields:
     description: >-
       A neutral type expression naming a primitive scalar (string, int, float, bool, bytes, date,
       datetime, duration), a named scalar (a value-object holding one of them) or an enum (one of
-      its values, as a log level). The writer refuses an own type that is anything else — a
-      collection, an entity, a record, a union, any — naming the replacement (one setting per value,
-      a named scalar or an enum), and validate holds the same rule at the gate: a type this project
-      holds that resolves to an entity, a record, a kinded value-object, a signature or a collection
-      or union expression is SETTING_TYPE_NOT_SCALAR (error, setting-types). Another project's type
-      (`alias::name`, or a bare name a `use` import supplies) is judged by neither the writer nor
-      that rule, its shape being the producer's. A type position like a field's: an unresolved one
-      is UNDEFINED_TYPE_REFERENCE, and it is a reference position of the family scan and migrations
-      (an `alias::name` here is another project's, judged by the family rules)
+      its values, as a log level), read by its canonical spelling (an alias such as boolean or str
+      respelled first). The writer refuses an own type that is anything else — a collection, an
+      entity, a record, a union, any or void, or an alias that canonicalises to any such as json —
+      naming the replacement (one setting per value, a named scalar or an enum), and validate holds
+      the same rule at the gate: a type this project holds that resolves to any, void, an entity, a
+      record, a kinded value-object, a signature or a collection or union expression is
+      SETTING_TYPE_NOT_SCALAR (error, setting-types). Another project's type (`alias::name`, or a
+      bare name a `use` import supplies) is judged by neither the writer nor that rule, its shape
+      being the producer's. A type position like a field's: an unresolved one is
+      UNDEFINED_TYPE_REFERENCE, and it is a reference position of the family scan and migrations (an
+      `alias::name` here is another project's, judged by the family rules)
     optional: false
   - name: default
     type: string
@@ -82,4 +84,4 @@ methods:
 sourcePath: src/models/specs.ts
 symbol: SettingDeclaration
 createdAt: '2026-12-14T22:17:39.178Z'
-updatedAt: '2026-12-15T02:07:52.325Z'
+updatedAt: '2026-12-15T03:42:49.133Z'
