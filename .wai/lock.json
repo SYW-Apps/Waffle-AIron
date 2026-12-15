@@ -2,9 +2,9 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "c90e0f13497c764aff3c6c0a5fe53940825123bdb4792cabbb7bcac994b7f4fd"
+    "digest": "a263432af1674b20c709c59ba2c582560b5116f6c2ffc3e7c65acafc07954a99"
   },
-  "lockedAt": "2026-12-15T08:48:11.624Z",
+  "lockedAt": "2026-12-15T10:43:20.607Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
@@ -873,7 +873,7 @@
     ".wai/specs/interfaces/igit_orchestrator.yaml": "b17eb1d332f1adf12dd5b54ab74e9a92b2b6ae9272536d55d55829629b8d8669",
     ".wai/specs/interfaces/igit_portal.yaml": "d3f3610f899ac66e2c55a8b5bd77858cee42e068c9505acedd48d5e5be7e2bc1",
     ".wai/specs/interfaces/igit_source_adapter.yaml": "4fadf3e50f75802473ec5e490427d0d21f3abbea6b962fc4722d3756e7bd50a2",
-    ".wai/specs/interfaces/iheuristic_rules.yaml": "838a5790c4b14794f134939767f97069ad30600ef9b522af0c1ac9b61b62ba3c",
+    ".wai/specs/interfaces/iheuristic_rules.yaml": "9705949812ef10d9a867bb46650af4374fabd3deecde5b297655225b9f580469",
     ".wai/specs/interfaces/ihost_core_adapter.yaml": "ab0452c8ec311130ef226c1bf1d754993090ce6bac5681a79a315df22a14625f",
     ".wai/specs/interfaces/ihost_git_adapter.yaml": "7cf37fd1780c5817b1881e67f6e22937fe5d3bd39e7e273ea8c74f42f54ccbbc",
     ".wai/specs/interfaces/ihost_http_portal.yaml": "c59efe07f27ba75af63d36c3843d29a32bd293b97ca0a2f27270c4f28fa38ea9",
@@ -904,7 +904,7 @@
     ".wai/specs/interfaces/iinstance_identity_store.yaml": "2e3600d867dff18af766fe36cbacd3eec396afdb2630149b8b7a4f93f068f245",
     ".wai/specs/interfaces/iinstance_upgrade.yaml": "8b22a11308942f9ba32a0c3478c22553b9f0428c3b5e6588a8ce9606a774a91f",
     ".wai/specs/interfaces/iinstance_version_store.yaml": "1650cacad1babb73f5bbc2adc5c716a5b8cad5018a98e5907a915c9d84b218fc",
-    ".wai/specs/interfaces/iintegrity_rules.yaml": "588685d211e167ddc554ea18a6b5ffcb8ad011b6605ad748f308be456e47b6ee",
+    ".wai/specs/interfaces/iintegrity_rules.yaml": "e857eef83c9243fdd2cf53c38f4de974555d38fd230e729354688b9e79e622c8",
     ".wai/specs/interfaces/iintrinsic_rules.yaml": "7259b2c63fc428d7adea95bc43736fb55366c6a61ba7fcc32b22e031fce5f066",
     ".wai/specs/interfaces/ilandscape_graph.yaml": "9732a5604ea9557516b2e3b85a901b5d2108c4c77c77fa78f0f9029a6560c57c",
     ".wai/specs/interfaces/ilandscape_orchestrator.yaml": "9fd4d4499025aaed299f613de3d0f69fad8ef8a79ca996f89c106331efa7628c",
@@ -1772,7 +1772,7 @@
     ".wai/specs/types/role_permission.yaml": "f5523dd7f8abdbeb33c2218e48ae03496e5c8ea5afff41e2117458018c177538",
     ".wai/specs/types/route_fact.yaml": "d83911b977f915f1df27ca5236068f6cf2c4d73aa2c032477b4e8c7dbb7abd44",
     ".wai/specs/types/rule_code.yaml": "ee1a15e24ff2c808a663dca6b8981c8fe4f37f367b5303fa2b544d866c7e9d5b",
-    ".wai/specs/types/rule_context.yaml": "aae8b55c8e466bb3a2e32c50164059adf0ad8dce10d3fb061269173a28a2cf3a",
+    ".wai/specs/types/rule_context.yaml": "7a6450aa5da22debd793297bba8e044901e83bc33d91f508918008ee2ad045dc",
     ".wai/specs/types/rule_ext.yaml": "5c3a0d805feac6e8017f8530ebac66f10c948ba8c1ccaf18e364be31471707b8",
     ".wai/specs/types/rule_judgement.yaml": "0f992360e4e978e45769d575f2220fc47dd4f433ed625228b146677bd56c336f",
     ".wai/specs/types/rule_lowering.yaml": "6f109477a7743d06a97db15bc0b5995544918bc44ed8eeb02867774fca86023d",
@@ -2002,18 +2002,18 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "645e92c787ea238bb73a33dc9c158bb183bac8c6b8de16b5d4d06c35ed5efa28",
+    "design": "32ae8df60a553562fd8beb7ab5410935e9f599978db9653e1f70fc821eb38349",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
   "code": {
     "analyzer": {
       "validatorVersion": "7.0.0-dev.63",
-      "doctrineDigest": "4a5c26763fff9fc911baa2ab6bd1e5021b1b9a08cc106940e1370583109984d7",
+      "doctrineDigest": "6bbe7a3d89a6119398e238970538b39b34baa40929262453adf345646db149f0",
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 26,
-    "notices": 124
+    "warnings": 16,
+    "notices": 116
   }
 }
