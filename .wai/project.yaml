@@ -299,6 +299,90 @@ rules:
             at: 'src/server/projects.ts'
             covers:
               - 'SUBPROJECT_SEPARATOR'
+      - kind: owed
+        why: "Owed: route clock reads through a clock port; service platform phase 1 measured these on
+          wairon itself"
+        findings:
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: architecture_diagrams_impl
+            at: src/core/diagram.ts#buildGraphModel
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#isExpired
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#resolveSessionPrincipal
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#signSsoState
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#signViewToken
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#verifySsoState
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: authentication_impl
+            at: src/server/auth.ts#verifyViewToken
+            covers:
+              - Date.now
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#buildHealthReport
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#collectUsage
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: diagnostics_impl
+            at: src/server/operations.ts#runChecks
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: landscape_graph_impl
+            at: src/server/landscape-graph.ts#buildLandscapeGraph
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: openapi_codec_impl
+            at: src/core/openapi.ts#fromOpenApi
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: share_snapshots_impl
+            at: src/server/sharesnapshotcapture.ts#captureSnapshot
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: spec_canvas_impl
+            at: src/core/canvas.ts#buildCanvasModel
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: spec_canvas_impl
+            at: src/core/canvas.ts#nameRelations
+            covers:
+              - new Date()
+          - code: PLATFORM_CALL_IN_LOGIC
+            spec: surface_projector_impl
+            at: src/core/surface-projector.ts#projectOwnSurface
+            covers:
+              - new Date()
 execution:
   tier: off
   overrides: {}
