@@ -58,11 +58,14 @@ methods:
       defaults it. A component may declare the `settings` it receives when it is built
       (setting_declaration: name, type, default, check, secret, description), each named in the
       project's method casing and typed by a primitive scalar, a named scalar or an enum (a log
-      level); a setting typed by an own type that is anything else (a collection, an entity, a
-      record, a union, any) is refused with its replacement, while another project's type
-      (`alias::name`, or a bare name a `use` import supplies) is not judged, as the gate's
-      setting-types rule does not judge it, and a pure Orchestrator's settings are
-      SETTING_ON_PURE_LOGIC. A generic dispatch Portal's `dispatch` table takes, on each entry
+      level); a setting typed by an own type (the one own type its name resolves to from the
+      component's subsystem first, as the gate resolves it) that is anything else (a collection, an
+      entity, a record, a union, any) is refused with its replacement, while another project's type
+      (`alias::name`, or a bare name a `use` import supplies, which the tree does not hold) is not
+      judged, as the gate's setting-types rule does not judge it, and an ambiguous bare name
+      (several own types match and none sits in the component's subsystem) is not refused but left
+      to the gate's AMBIGUOUS_TYPE_REF, as setting-types leaves it; a pure Orchestrator's settings
+      are SETTING_ON_PURE_LOGIC. A generic dispatch Portal's `dispatch` table takes, on each entry
       (dispatch_binding: capability, component, method, description?, scopes?), the `scopes` a
       caller's credential must grant to reach that capability: the tool's input schema for a
       dispatch entry, strict as it is, accepts `scopes` (a list of scope names) beside the other
@@ -439,18 +442,20 @@ methods:
       canonical and named in the report's respellings; one it writes that is not canonical is
       refused with its replacement, while a stored one it leaves alone is not judged. What
       sdd_add_component and sdd_define_interface refuse is refused in a delta too: a setting the
-      delta writes typed by an own type that is anything but a primitive scalar, a named scalar or
-      an enum (a collection, an entity, a record, a union, any), with its replacement — another
-      project's type, `alias::name` or a `use` import, is not judged, as at the gate —, a deadline
-      the delta writes whose limit is no duration literal, and a merged deadline whose policy is
-      none beside a limit, when the delta wrote either. The delta's arrays UPSERT by element
-      identity rather than replace, so a delta naming one element leaves the others intact — a
-      Portal's errors identified by code and its guards by component and method, a new guard
-      appended to the pipeline and a second delta restating the guards in another order reordering
-      them — and it is deliberately open below its top level — a key that is not a field at its
-      depth is named back under NO EFFECT instead of being silently dropped. The answer carries the
-      change report as structured content beside the rendered sentence, from the one report, so the
-      prose can never disagree with the data.
+      delta writes typed by an own type (resolved from the component's subsystem first) that is
+      anything but a primitive scalar, a named scalar or an enum (a collection, an entity, a record,
+      a union, any), with its replacement — another project's type, `alias::name` or a bare name a
+      `use` import supplies, which the tree does not hold, is not judged, as at the gate, and an
+      ambiguous bare name is not refused but left to the gate's AMBIGUOUS_TYPE_REF —, a deadline the
+      delta writes whose limit is no duration literal, and a merged deadline whose policy is none
+      beside a limit, when the delta wrote either. The delta's arrays UPSERT by element identity
+      rather than replace, so a delta naming one element leaves the others intact — a Portal's
+      errors identified by code and its guards by component and method, a new guard appended to the
+      pipeline and a second delta restating the guards in another order reordering them — and it is
+      deliberately open below its top level — a key that is not a field at its depth is named back
+      under NO EFFECT instead of being silently dropped. The answer carries the change report as
+      structured content beside the rendered sentence, from the one report, so the prose can never
+      disagree with the data.
     signature: >-
       updateSpec(kind: WritableSpecKind, id: string, delta: SpecDelta, dryRun?: bool, search?:
       list<string>): SpecChangeReport
@@ -1855,4 +1860,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T02:08:04.365Z'
+updatedAt: '2026-12-15T02:30:39.624Z'
