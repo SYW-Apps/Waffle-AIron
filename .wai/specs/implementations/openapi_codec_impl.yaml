@@ -31,11 +31,14 @@ methods:
           and set as the entry's basePath, and the parameter an operation's
           x-wairon-credential-param names put back first among its params — each schema read back
           into its canonical type expression's text (an inline anonymous enum as string, its values
-          listed in the description); each operation's x-wairon-effect, x-wairon-guarantees and
-          x-wairon-deadline read back onto its method — the deadline as {policy, limit}, its policy
-          one of required, optional or none and its limit a duration literal, a limit beside policy
-          none dropped (a design takes none there), a malformed mark ignored rather than failing the
-          import, and an operation without the mark declaring no deadline
+          listed in the description; a schema the export wrote for a type it could not resolve,
+          `Unresolved type` with no `type` constraint, names no type and reads back as `any` — a
+          pre-existing limit, so an unresolved E does not survive the round trip); each operation's
+          x-wairon-effect, x-wairon-guarantees and x-wairon-deadline read back onto its method — the
+          deadline as {policy, limit}, its policy one of required, optional or none and its limit a
+          duration literal, a limit beside policy none dropped (a design takes none there), a
+          malformed mark ignored rather than failing the import, and an operation without the mark
+          declaring no deadline
         type: local
       - stepNumber: 5
         description: >-
@@ -100,40 +103,42 @@ methods:
           read as a guard's), failures and dispatchedBy. The failure values a guard or capability is
           attributed by are its mark's `failures`, else, for one carrying a failureRef beside a
           failureType key, the values of the component that key names (the foreign type the export
-          resolved and rendered); one carrying a failureRef alone is attributed no code. The entry's
-          verbSecurity, for verbs and capabilities alike, is derived from those guards as the
-          projector derives it, so a capability's security comes back from its guards' schemes, and
-          the guards that run for an operation are those whose verbs include its verb or list none.
-          The verb's own failure type is the one its `default` response carries: a `default`
-          response is never stripped, and when an operation has one, its body is the E of result<T,
-          E> whatever its guards' or capabilities' failure types are — so a verb whose E is also a
-          guard's failure type round-trips with result<T, E>. An explicit-status response is
-          attributed, not the verb's, only when every code x-wairon-errors maps to its status is a
-          failure of a guard that runs for the operation, or, on a dispatch operation (one of a
-          capability's dispatchedBy verbs, else every operation when it names none), of a capability
-          it dispatches or a guard that runs only for capabilities, and none is a value of the E its
-          `default` carries: such a response stays attributed to the guard or capability
-          x-wairon-guards or x-wairon-capabilities names and is taken back out of what step 4 read,
-          so a verb with no `default` that answers only those failures reads its returns without
-          result<T, E>, as the export wrote it. An operation's security is read as the export writes
-          it: ONE requirement object, every scheme in it securing the verb together (an AND); a
-          document listing several alternative objects (which wairon never writes, and does not
-          model) is read from the first. A document without x-wairon-guards records, for an
-          operation whose explicit security names schemes other than the entry's auth, those schemes
-          as that verb's security. The scopes listed under any scheme of that object — for any
-          scheme kind — become the method's scopes, each once however many schemes list it, and the
-          document's x-wairon-errors (each code with its status) becomes the entry's errors, so a
-          failure mapping round-trips; a document without x-wairon-errors yields no errors (its
-          failure responses alone name no codes)
+          resolved and rendered); one carrying a failureRef alone has no values, and no response of
+          the document is attributed to it. The entry's verbSecurity, for verbs and capabilities
+          alike, is derived from those guards as the projector derives it, so a capability's
+          security comes back from its guards' schemes, and the guards that run for an operation are
+          those whose verbs include its verb or list none. The verb's own failure type is the one
+          its `default` response carries: a `default` response is never stripped, and when an
+          operation has one, its body is the E of result<T, E> whatever its guards' or capabilities'
+          failure types are — so a verb whose E is also a guard's failure type round-trips with
+          result<T, E>. An explicit-status response is attributed, not the verb's, only when every
+          code x-wairon-errors maps to its status is a failure of a guard that runs for the
+          operation, or, on a dispatch operation (one of a capability's dispatchedBy verbs, else
+          every operation when it names none), of a capability it dispatches or a guard that runs
+          only for capabilities, and none is a value of the E its `default` carries: such a response
+          stays attributed to the guard or capability x-wairon-guards or x-wairon-capabilities names
+          and is taken back out of what step 4 read, so a verb with no `default` that answers only
+          those failures reads its returns without result<T, E>, as the export wrote it. An
+          operation's security is read as the export writes it: ONE requirement object, every scheme
+          in it securing the verb together (an AND); a document listing several alternative objects
+          (which wairon never writes, and does not model) is read from the first. A document without
+          x-wairon-guards records, for an operation whose explicit security names schemes other than
+          the entry's auth, those schemes as that verb's security. The scopes listed under any
+          scheme of that object — for any scheme kind — become the method's scopes, each once
+          however many schemes list it, and the document's x-wairon-errors becomes the entry's
+          errors, each entry kept as carried (code, status, description) with its `answered` note
+          dropped, so a failure mapping round-trips whole, the codes the export answered with no
+          response included; a document without x-wairon-errors yields no errors (its failure
+          responses alone name no codes)
         type: local
       - stepNumber: 9
         label: unresolvedCodes
         description: >-
-          Read each x-wairon-errors entry's `unresolved` mark back: the code stays in the entry's
-          errors, attributed to the verb, guard or capability whose failure type is that reference
-          (a guard's or capability's failureRef, or a verb's E as written), with no response
-          expected for it — so it is neither read as an unknown code nor taken for the verb's own E,
-          and a re-export writes the same mark
+          Read the document's `x-wairon-unresolved-failures` as information only: it names failure
+          types the export could not resolve, and attributes nothing — no code, response or type is
+          derived from it. The x-wairon-errors entries were already taken as carried, their
+          `answered` notes dropped (the export's own observation, recomputed on a re-export), and a
+          schema written for an unresolved type reads back as `any` (step 4), a pre-existing limit
         type: local
       - stepNumber: 10
         description: >-
@@ -202,26 +207,30 @@ methods:
           each param and return type parsed (type_expression.parse) and rendered from its canonical
           expression; the components are exactly the types the operations reach, transitively, each
           identified by its owning project and its id there — an own type by its id, `alias::name`
-          from the context's pinned snapshot or member surface, a qualified closure id naming a
-          project the context holds read as that project's type — so a type reached under several
-          aliases, a member's project id or another producer's closure is rendered ONCE, under
-          `<alias>.<id>` for the first alias the context holds its project under, every key matching
-          `^[a-zA-Z0-9._-]+$` (`::` written `.`), each field's description carried on its property,
-          a kinded value-object (one naming a discriminator) rendered as oneOf with one object
-          schema per kind of its enum — the fields every kind carries plus the fields whose when
-          names that kind, the discriminator property fixed to that kind — under an OpenAPI
-          discriminator on that property mapping each kind to its schema, its discriminator's enum
-          reached as a component of its own and named on the oneOf under x-wairon-discriminator-enum
-          so a reader types the field by it again, resolving the names a producer's type uses inside
-          that producer's own closure, until none is left unrendered; derive
-          components.securitySchemes from the entries' projected auth (deduplicating identical
-          schemes — a scheme's offered scopes part of what makes it identical — an oauth2 scheme's
-          scopes in its flow and any other kind's as its x-wairon-scopes mark, each requirement
-          attached to its operations as the verbSecurity step writes it; a custom scheme an apiKey
-          only where auth.name names its header or parameter, else an http scheme `custom`); name
-          the basePath once as x-wairon-base-path and declare no servers; and set the info block
-          from the portal's name, the context's declared version (else the snapshot's, else 0.0.0),
-          the StateId and generatedAt.
+          from the context's pinned snapshot or member surface and only from there, a qualified
+          closure id naming a project the context holds read as that project's type — so a type
+          reached under several aliases, a member's project id or another producer's closure is
+          rendered ONCE, under `<alias>.<id>` for the first alias the context holds its project
+          under, every key matching `^[a-zA-Z0-9._-]+$` (`::` written `.`), each field's description
+          carried on its property, a kinded value-object (one naming a discriminator) rendered as
+          oneOf with one object schema per kind of its enum — the fields every kind carries plus the
+          fields whose when names that kind, the discriminator property fixed to that kind — under
+          an OpenAPI discriminator on that property mapping each kind to its schema, its
+          discriminator's enum reached as a component of its own and named on the oneOf under
+          x-wairon-discriminator-enum so a reader types the field by it again, resolving the names a
+          producer's type uses inside that producer's own closure, until none is left unrendered. An
+          `alias::name` whose alias the context does not hold, or whose alias's surface holds no
+          such type, is UNRESOLVED (`Unresolved type`): it never falls back to an own type that
+          carries the same local name — the suffix match that resolved such a name to an own type
+          (componentOf's and the id lookup's fallback) is removed, so a foreign reference can never
+          be rendered as the project's own type. Derive components.securitySchemes from the entries'
+          projected auth (deduplicating identical schemes — a scheme's offered scopes part of what
+          makes it identical — an oauth2 scheme's scopes in its flow and any other kind's as its
+          x-wairon-scopes mark, each requirement attached to its operations as the verbSecurity step
+          writes it; a custom scheme an apiKey only where auth.name names its header or parameter,
+          else an http scheme `custom`); name the basePath once as x-wairon-base-path and declare no
+          servers; and set the info block from the portal's name, the context's declared version
+          (else the snapshot's, else 0.0.0), the StateId and generatedAt.
         type: local
       - stepNumber: 7
         label: wireForm
@@ -317,15 +326,18 @@ methods:
       - stepNumber: 9
         label: unresolvedCodes
         description: >-
-          Flag every mapped code the export answered with no response because the failure type that
-          would hold it is unresolved: a verb's own E, a guard's or a capability's failure type that
-          is another project's and that the render context cannot resolve — including, as a general
+          Mark what the export could not answer, without touching the mapping itself, which
+          x-wairon-errors carries verbatim: on each x-wairon-errors entry whose code no response of
+          any operation was written for, add `answered: false` (computed from the responses just
+          written: a code answered on no operation). And list, once each, every failure type the
+          export could not resolve — a verb's own E, a guard's or a capability's failure type that
+          is another project's and that the render context cannot resolve, including, as a general
           limit of every type position, a foreign type written as a bare name (one a `*` import
           supplies, or a bare `use` name in a verb's own E or any operation type), since the codec
-          resolves only this project's own ids and `alias::name` references. On each such code's
-          x-wairon-errors entry write `unresolved: <the reference as written>` (the failure type's
-          reference that would hold it; for a verb's E, that E as written), so the document names
-          which mapped codes it leaves without a response and why instead of dropping them silently
+          resolves only this project's own ids and `alias::name` references — under the document's
+          `x-wairon-unresolved-failures` as {ref: the reference as written, of: verb, guard or
+          capability, name: the verb's name, the guard's component.method, or the capability's
+          name}, so a reader sees which types left codes unanswered instead of losing them silently
         type: local
       - stepNumber: 10
         description: >-
@@ -392,4 +404,4 @@ methods:
         outcome: the credential parameter, or none
 status: complete
 createdAt: '2026-07-10T23:15:26.486Z'
-updatedAt: '2026-12-15T00:54:23.848Z'
+updatedAt: '2026-12-15T01:02:14.599Z'

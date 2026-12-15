@@ -319,17 +319,24 @@ errors:
   resolves only the project's own type ids and `alias::name` references.
   A foreign type written as a bare name (one a `*` import supplies, or,
   for a verb's own E or any operation type, any bare `use` name) is not
-  resolved, and the export answers its codes with no response. The gap is
-  never silent: whenever a mapped code gets no response because its
-  failure type (a verb's E, a guard's or a capability's) is unresolved,
-  its `x-wairon-errors` entry carries `unresolved: <the reference as
-  written>`, which the import reads back. Write `alias::name` for a
-  complete document.
+  resolved, and the export answers its codes with no response. An
+  `alias::name` whose alias the render context lacks is unresolved too:
+  it never falls back to an own type of the same name. The gap is never
+  silent: `x-wairon-errors` carries the whole mapping verbatim, each entry
+  whose code got no response marked `answered: false`, and
+  `x-wairon-unresolved-failures` lists each unresolved failure type once
+  (`{ref, of: verb | guard | capability, name}`). The import keeps the
+  mapping entries as carried (dropping `answered`) and reads the list as
+  information only. An unresolved type itself still imports as `any` (a
+  pre-existing limit): write `alias::name` with a readable producer for a
+  complete document and a full round trip.
 * Moving a Portal verb away (`sdd_move_methods`) leaves the source Portal's
   `errors` as written; the report's `strandedErrors` names each entry whose
   code no verb, dispatch capability or guard left on the source holds
-  (counted as the failure-mapping rule counts them), which becomes
-  `ERROR_CODE_UNKNOWN` there.
+  (counted as the failure-mapping rule counts them, a readable foreign
+  failure type like an own one), which becomes `ERROR_CODE_UNKNOWN`
+  there. Only the codes a still-unread foreign type might hold are
+  exempt, as the rule leaves them unjudged.
 * Settings do not travel with a moved method: the report's
   `strandedSettings` names each setting a moved method cites that the
   target does not declare (`SETTING_UNDECLARED` there) and each source
