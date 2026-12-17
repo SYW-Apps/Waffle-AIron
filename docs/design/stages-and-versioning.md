@@ -1,6 +1,6 @@
 # Design stages, versions and one reference resolver
 
-Status: design, 2026-12-17. Part of v7 stable. Replaces §3 of
+Status: design, 2026-12-17; 9 review rounds, the last fixed, moved to specs at the maintainer's call. Part of v7 stable. Replaces §3 of
 [external-systems-and-stages.md](external-systems-and-stages.md) (stages) and
 its plan steps 5 and 6.
 
@@ -136,7 +136,10 @@ and open a pull request into the stage above dev; from there the fix promotes
 up as any version (§3.2). That merge takes the hotfix branch's `.wai/`
 whole: a stage holds one released design, so a newer version that stage held
 (promoted to it but not yet beyond) is replaced, and the check's report names
-it. Merge the hotfix back into dev afterwards, as git flows do; dev's next
+it. A git merge does not do this by itself (files only the newer version has
+survive, and edits on both sides mix), so the pull request resolves it: `git
+checkout <hotfix> -- .wai` and remove the `.wai/` files the hotfix does not
+have (`wairon stage check` lists them when they are left over). Merge the hotfix back into dev afterwards, as git flows do; dev's next
 promotion brings the newer work up again with the fix.
 
 ## 3. Versions and promotion
@@ -149,9 +152,9 @@ number per project (hosted, git-less) or the stage branch's commit (git).
 
 What a version releases is its **release key**: the approval stateId together
 with the inputs digest, a digest of the parsed `inputs.lock.yaml` as canonical
-JSON with its provenance fields (an external's `commit`, a pack's `source`)
-left out, so line endings and a producer commit that moved without changing
-the surface never change it. A family root's key also holds its `members`
+JSON with its provenance fields (an external's `commit`, `stage` and
+`version`, a pack's `source`) left out, so line endings, and a producer that
+moved or promoted without changing the surface, never change it. A family root's key also holds its `members`
 (each project member's own release key, §3.6), so a member's re-lock is a new
 root version too. A re-pin with no spec edit changes the key, so it is a new
 version, promoted and gated like any other; wherever this document compares
@@ -181,10 +184,12 @@ so `wairon stage check` takes it explicitly (`--by human|agent`, default
 needs the new permission `stage:promote`. Callers are classified by the call,
 as the hosted lock is today: `sdd_promote_stage` is the agent's tool and
 always counts as an agent; `sdd_host_promote_stage` (the human CLI's `wairon
-remote promote`, the web panel, a CI job) counts as the human approver, as
-`sdd_host_lock_project` does. A CI job therefore promotes under `--by human`
-through `sdd_host_promote_stage` with a service principal a human granted
-`stage:promote`; the record names the service principal.
+remote promote`, the web panel, a CI job) counts as the human approver only
+when the caller also holds `approval:decide`, exactly as
+`sdd_host_lock_project` does; without it, the approval setting applies as to
+an agent. A CI job therefore promotes under `--by human` through
+`sdd_host_promote_stage` with a service principal a human granted
+`stage:promote` and `approval:decide`; the record names the service principal.
 
 ### 3.2 Local, with git: a stage is a branch
 
@@ -193,7 +198,9 @@ request. wairon writes nothing; it gates. `wairon stage check <stage>` runs in
 CI on the stage branch (on the pull request and on the merge). It fetches the
 branches it compares itself (`origin/<lower branch>` and `origin/<stage
 branch>`, full first-parent history), so a shallow checkout is enough. It
-fails unless:
+never needs the pull request's context: on a pull request CI checks out the
+merge result, whose parents are the target and the source, so both cases read
+the commit's parents and fetch what they reach. It fails unless:
 
 * the lock holds at the checked tree, judged as **held at a commit** below
   (so the digest-drift allowance applies here too: a revert to a version
@@ -202,29 +209,33 @@ fails unless:
   (with `human`, an unratified agent lock fails, as `lock-check
   --require-human` does);
 * the release key was **held** below. For the stage above dev: held by dev's
-  branch, or by a merged branch that is no stage branch (a hotfix, §2) —
-  on a pull request its source branch, on the merge commit any parent other
-  than the first. For a higher stage: held by the stage below's branch. A
-  candidate branch holds the key when a commit in its first-parent history
-  records it (`lock.json` stateId and `inputs.lock.yaml` digest) and its lock
+  branch, or by a **hotfix**: a parent other than the first whose history
+  holds the key and whose fork point (its merge-base with the stage branches)
+  is a version commit of a stage at or above the target. A feature branch
+  cut from dev forks from dev, not from a released version, so it cannot skip
+  dev. For a higher stage: held by the stage below's branch. A candidate holds
+  the key when a commit in its first-parent history records it (`lock.json`
+  stateId, `inputs.lock.yaml` digest and, for a root, `members`) and its lock
   held at that commit;
 * **held at a commit** is judged from git objects, never a temporary
   checkout: every spec and policy part matches the lock record at that commit
-  by its per-spec digests and policy parts, and a spec or policy part whose
-  digest differs counts as holding when its bytes are unchanged since the
-  commit that wrote that lock record (the digest-drift allowance: a newer
+  by its per-spec digests and policy parts, and a spec whose digest differs
+  counts as holding when its bytes are unchanged since the commit that wrote
+  that lock record, a policy part when its parsed fields in `project.yaml` are
+  unchanged since then (the file's other fields, such as `stages`, may move) (the digest-drift allowance: a newer
   build reading a key an older one ignored never un-releases a version). Only
   commits recording the key are judged (usually one). A spec edit and lock
   made directly on a stage branch fails: no lower commit holds it (and
   `wairon lock` refuses there);
 * or, for a **revert**, the release key is an earlier version of the same
   branch that was itself held below: a commit in the branch's own
-  first-parent history recording it, which passes the held test against the
-  lower branch. A design merged in the past without ever being held below is
-  never a revert target;
+  first-parent history recording it, which passes the held rule its own
+  promotion used (held by the lower branch, or a hotfix parent of that
+  commit). A design merged in the past without ever being held below is never
+  a revert target;
 * for a family root, each contained project member's lock holds in the
-  checked tree and its stateId equals the one the root's `members` records
-  (§3.6);
+  checked tree and its release key equals the one the root's `members`
+  records (§3.6);
 * and no known consumer breaks (§4.3), or an override is committed for this
   promotion: `.wai/overrides/<stage>-<release key>.yaml` with the reason and
   the consumers it overrides. It passes only when it names every consumer the
@@ -233,7 +244,11 @@ fails unless:
   carries over to a later promotion.
 
 The stage's versions are the commits on its branch where the recorded release
-key changed and the check passed. The version a stage holds now is the last
+key changed and that pass what git alone can show again: the lock and held
+tests, and an override file present when the impact check fails. Nothing
+records that CI passed; branch protection (the check required, admin bypass
+off) is the team's guarantee that no merge skipped it, and `stage versions`,
+status and pins recompute the tests rather than trust the branch. The version a stage holds now is the last
 first-parent commit at or before the branch tip where the key changed; a
 code-only merge moves the tip, not the version. Pruning is git's business. A
 squash or rebase merge of dev or a lower stage into a stage branch is fine:
@@ -272,7 +287,10 @@ stage holds now cannot be removed. Git projects prune with git.
 
 A root's lock record gains `members`: each direct project member's alias and
 the release key of its lock when the root locked (§3). It is outside the approval
-identity, as member approvals are today. It is an optional field of lock
+identity, as member approvals are today: it is evidence beside the approval,
+so a re-lock of an unchanged design rewrites it (as the lock's evidence
+refresh does today, and the hosted lock alike) and "re-lock the root" always
+brings it up to date. It is an optional field of lock
 format 4 (v7 is unreleased; no format change).
 
 Promoting a root to stage S promotes each project member with it:
@@ -441,4 +459,7 @@ One branch, three steps, each specs → lock → code → review:
 * A git-less sibling is trusted for its stage records as for its lock.
 * A family promotion across local repositories is several merges; the root's
   check verifies the members but cannot make them one step.
+* With git, an admin merge past the check is caught only when the version is
+  next read (pins and status recompute the tests); branch protection is what
+  prevents it.
 * A stage records design, never what runs.
