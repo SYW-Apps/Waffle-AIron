@@ -44,13 +44,14 @@ methods:
       name, and the message names it) or vanished is EXTERNAL_INCOMPATIBLE (error); it is never
       drifted or unpinned. A HOSTED or GIT producer is compared as its inputs-lock pin records it: a
       used member changed, renamed or gone is EXTERNAL_INCOMPATIBLE (error) — pinned or not, a use
-      the pin does not hold included; one with uses never pinned at all is EXTERNAL_UNPINNED
-      (error), and the build owes a pin (inputs); a producer whose canonical contract changed while
-      nothing used changed, or whose pinned snapshot no longer carries what the producer says (a
-      stale abi, transport or role), is EXTERNAL_DRIFTED (notice; prose never drifts); a use that
-      cannot be compared — an unreachable, unfetchable or unreadable producer — is
-      EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the family run's gate over
-      producers inside its reach; everything else is advise's to report.
+      the pin does not hold included; one holding no pin (never pinned, or its snapshot file missing
+      or unreadable) is the owner's gate's EXTERNAL_UNPINNED (project-boundaries reports it once per
+      alias, so the composition reports no second one), and the build owes a pin (inputs); a
+      producer whose canonical contract changed while nothing used changed, or whose pinned snapshot
+      no longer carries what the producer says (a stale abi, transport or role), is EXTERNAL_DRIFTED
+      (notice; prose never drifts); a use that cannot be compared — an unreachable, unfetchable or
+      unreadable producer — is EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the
+      family run's gate over producers inside its reach; everything else is advise's to report.
     signature: 'compose(project: string): ExternalComposition'
     returns: ExternalComposition
     params:
@@ -73,11 +74,6 @@ methods:
         summary: >-
           A use of an external could not be compared with its producer: unpinned, not in the lock,
           or the producer unreachable
-      - code: EXTERNAL_UNPINNED
-        severity: error
-        summary: >-
-          A project uses an external it never pinned: nothing records what its design is judged
-          against
   - name: checkMembers
     description: >-
       The family checks over the root's graph. A declared member with no project on disk is
@@ -378,12 +374,13 @@ methods:
   - name: unpinned
     description: >-
       The bound project's declared externals and referenced project members with a hosted or git
-      source that the inputs lock holds no entry for: nothing records what its design is judged
+      source that hold no pin, each with its problem: never pinned (no lock entry), or a lock entry
+      whose snapshot file is missing or unreadable. Nothing records what its design is judged
       against. A path external (`../x`) is read live and never pinned, and a part is no producer:
-      both are left out. Read from the bound root's own pins
-      (validator_surfaces_adapter.listPinnedExternals); writes nothing.
-    signature: 'unpinned(): list<string>'
-    returns: list<string>
+      both are left out. Read from the bound root's pinned inputs as the one reference resolver
+      decides them (validator_surfaces_adapter.listPinnedExternals); writes nothing.
+    signature: 'unpinned(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
     params: []
     effect: read
   - name: unrecorded
@@ -449,15 +446,16 @@ methods:
     description: >-
       With one project's root bound: what its build inputs owe beside its approval
       (ProjectApproval.inputs), from its own committed files, so the answer is location-independent.
-      An external or referenced project member with a hosted or git source that the inputs lock
-      holds no entry for is `unpinned`; a use of a pinned one its pin does not record is
-      `unrecorded`, naming each use; a selected pack that cannot load, has no entry in the inputs
-      lock, or whose doctrine digest (approval_identity.packContents) differs from the one recorded
-      is `pack`; and, when the project sets composition.requireApprovedMembers, each direct member
-      project in `members` whose state is not approved is `member`. A path external (`../x`) is read
-      live and never owes a pin. Each debt carries the one sentence a verdict quotes, with the
-      command that clears it (`wairon externals pin <alias>`, `wairon pack sync`, the member's own
-      `wairon lock`). Empty when the inputs hold. Writes nothing.
+      An external or referenced project member with a hosted or git source that holds no pin (never
+      pinned, or its lock entry's snapshot file missing or unreadable) is `unpinned`, its sentence
+      naming the problem; a use of a pinned one its pin does not record is `unrecorded`, naming each
+      use; a selected pack that cannot load, has no entry in the inputs lock, or whose doctrine
+      digest (approval_identity.packContents) differs from the one recorded is `pack`; and, when the
+      project sets composition.requireApprovedMembers, each direct member project in `members` whose
+      state is not approved is `member`. A path external (`../x`) is read live and never owes a pin.
+      Each debt carries the one sentence a verdict quotes, with the command that clears it (`wairon
+      externals pin <alias>`, `wairon pack sync`, the member's own `wairon lock`). Empty when the
+      inputs hold. Writes nothing.
     signature: 'inputs(members: list<ProjectApproval>): list<InputDebt>'
     returns: list<InputDebt>
     params:
@@ -469,4 +467,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-13T13:42:32.106Z'
+updatedAt: '2026-12-17T22:00:52.239Z'

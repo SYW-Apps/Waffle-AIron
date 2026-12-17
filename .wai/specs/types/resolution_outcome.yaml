@@ -21,7 +21,8 @@ values:
   - name: unavailable
     description: >-
       Nothing to judge against: a member absent on disk, or a deprecated form naming no alias
-      (EXTERNAL_CHECK_UNAVAILABLE, never a pass). An alias holding no pin is unpinned, not this
+      (EXTERNAL_CHECK_UNAVAILABLE, never a pass). An alias holding no pin is the unpinned outcome
+      instead
   - name: forbidden
     description: >-
       It reaches a project the referrer does not declare, or a trusted link crosses into another
@@ -32,4 +33,4 @@ values:
       entry's snapshot file missing or unreadable): never a pass, and never reported per reference;
       EXTERNAL_UNPINNED names the alias once with the problem
 createdAt: '2026-10-04T23:33:12.779Z'
-updatedAt: '2026-12-17T21:54:46.347Z'
+updatedAt: '2026-12-17T22:02:16.211Z'

@@ -183,12 +183,13 @@ methods:
         description: >-
           Turn the status into findings on the consumer's external: each used member changed,
           renamed or removed is EXTERNAL_INCOMPATIBLE (naming the member, what the lock recorded and
-          what the live table now holds — for a rename, the new name the producer's trace carries it
+          what the live table now holds; for a rename, the new name the producer's trace carries it
           to, so the fix reads as "follow the rename" rather than "it is gone"); a drifted producer
-          with every used member unchanged is one EXTERNAL_DRIFTED; an external never pinned at all
-          whose uses are still present live is one EXTERNAL_UNPINNED (error) naming those uses — the
-          composed gate cannot tell what the design is judged against; each other unavailable or
-          unlocked use is EXTERNAL_CHECK_UNAVAILABLE with its reason — never a pass. Each severity
+          with every used member unchanged is one EXTERNAL_DRIFTED; an external holding no pin
+          (never pinned, or its snapshot file missing or unreadable) gets no finding here: the
+          owner's gate (project-boundaries) reports it once as EXTERNAL_UNPINNED, and the
+          composition reports neither a second one nor its uses as unavailable; each other
+          unavailable use is EXTERNAL_CHECK_UNAVAILABLE with its reason, never a pass. Each severity
           is the project's own sddRuleSeverity override, else the code default
         type: local
       - stepNumber: 8
@@ -1130,4 +1131,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-17T21:55:26.124Z'
+updatedAt: '2026-12-17T22:01:41.423Z'

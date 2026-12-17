@@ -403,9 +403,11 @@ It answers from, in order:
 
 A declared alias resolves only through its own source (2 or 3). A pinned kind
 without a pin (never pinned, or its lock entry's snapshot file missing or
-unreadable) binds `unpinned`: `EXTERNAL_UNPINNED` reports the alias once with
-the problem, no finding is reported per reference, and it never falls through
-to a foreign snapshot. A snapshot file without a lock entry is not a pin. Every
+unreadable) binds `unpinned`: the owner's gate (project-boundaries) reports
+`EXTERNAL_UNPINNED` once per alias with the problem, so a run without the
+family composition says it too; no finding is reported per reference, the
+composition adds no second one, and it never falls through to a foreign
+snapshot. A snapshot file without a lock entry is not a pin. Every
 reader takes the same decision; the scan's index still reads the pin files
 through its own file store (an Index may not depend on a Repository), but
 which of them count is the resolver's `pins`.

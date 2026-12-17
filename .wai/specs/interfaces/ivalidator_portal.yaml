@@ -228,11 +228,12 @@ methods:
   - name: unpinnedExternals
     description: >-
       The bound project's declared hosted and git externals (and referenced git or hosted project
-      members) with no entry in its inputs lock; a path producer is read live and never listed. An
-      input debt, never an approval refusal: `wairon lock` pins these before it approves. Reads the
-      bound root's own files; writes nothing.
-    signature: 'unpinnedExternals(): list<string>'
-    returns: list<string>
+      members) holding no pin, each with its problem: never pinned (no lock entry), or a lock entry
+      whose snapshot file is missing or unreadable; a path producer is read live and never listed.
+      An input debt, never an approval refusal: `wairon lock` pins these before it approves. Reads
+      the bound root's own files; writes nothing.
+    signature: 'unpinnedExternals(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
     params: []
     effect: read
   - name: unrecordedExternalUses
@@ -366,4 +367,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:49:08.152Z'
+updatedAt: '2026-12-17T22:01:19.389Z'

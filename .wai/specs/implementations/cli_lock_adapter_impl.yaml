@@ -642,7 +642,9 @@ methods:
   - name: refreshInputs
     narrative:
       - stepNumber: 1
-        description: Read the declared hosted and git externals the inputs lock holds no entry for
+        description: >-
+          Read the declared hosted and git externals holding no pin: never pinned, or a lock entry
+          whose snapshot file is missing or unreadable (re-pinning restores the file)
         type: call
         targetComponent: validator_portal
         targetMethod: unpinnedExternals
@@ -706,4 +708,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-11T18:37:35.868Z'
+updatedAt: '2026-12-17T22:01:33.376Z'

@@ -1392,8 +1392,10 @@ methods:
       - stepNumber: 5
         description: >-
           Take the reference's resolution from ctx.resolveCrossProject(spec, position, reference as
-          written) — decided before any severity from the project's own files: its scan, its
-          contained members' tables and its pins
+          written), decided before any severity from the project's own files: its scan, its
+          contained members' tables and its pins, through the one reference resolver. An unpinned
+          resolution is gathered under its alias, with the pin's problem and the referring spec, and
+          judged once per alias after the references
         type: local
       - stepNumber: 6
         description: What did it resolve to?
@@ -1408,6 +1410,8 @@ methods:
             step: 13
           - value: ambiguous
             step: 11
+          - value: unpinned
+            step: 16
         defaultStep: 14
       - stepNumber: 7
         label: undeclared
@@ -1454,8 +1458,7 @@ methods:
         description: >-
           Report EXTERNAL_CHECK_UNAVAILABLE (warning) on the referring spec, in its draft context,
           carrying the resolution and its reason: a member absent on disk, or a deprecated form
-          naming no alias (run `wairon doctor --fix`). Never a pass. An unpinned outcome never
-          reaches here: it is skipped like resolved, as EXTERNAL_UNPINNED names the alias once
+          naming no alias (run `wairon doctor --fix`). Never a pass
         type: local
       - stepNumber: 14
         label: implements-role
@@ -1508,6 +1511,16 @@ methods:
         description: The link is judged
         type: local
       - stepNumber: 22
+        label: unpinned
+        description: >-
+          Report EXTERNAL_UNPINNED (error) once per gathered alias, on the bound project's L0: the
+          alias, the pin's problem (never pinned, or its lock entry's snapshot file missing or
+          unreadable), the specs whose references use it, and the fix (`wairon externals pin
+          <alias>`). The owner's gate reports it, so a run without the family composition (recursive
+          false, the lock's own gate) says it too, and a deleted snapshot file is reported as surely
+          as a pin never taken; the family composition reports no second one
+        type: local
+      - stepNumber: 23
         description: Every boundary is judged
         type: return
         outcome: judged
@@ -2267,4 +2280,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-17T21:55:18.815Z'
+updatedAt: '2026-12-17T22:00:10.269Z'
