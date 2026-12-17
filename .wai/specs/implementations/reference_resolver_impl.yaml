@@ -217,9 +217,11 @@ methods:
         outcome: excerpt
       - stepNumber: 8
         description: >-
-          Answer through the foreign step with no provider; an unresolved answer carries the hint
-          naming a declared alias whose source exports the name without importing it, and the `use`
-          line that would
+          Answer through the foreign step with no provider and kind component: a bare name reaches a
+          foreign snapshot's contracts only, never its types, as the validator matches it today (a
+          bare type no import supplies stays unresolved, UNDEFINED_TYPE_REFERENCE). An unresolved
+          answer carries the hint naming a declared alias whose source exports the name without
+          importing it, and the `use` line that would
         type: call
         targetComponent: reference_resolver
         targetMethod: resolveForeign
@@ -232,7 +234,8 @@ methods:
       - stepNumber: 1
         description: >-
           Keep the foreign snapshots (sources.foreign) exposing the name by public name, narrowed by
-          kind; only the provider's when one is named
+          kind (contract entries for kind component, exported types for kind type); only the
+          provider's when one is named
         type: local
       - stepNumber: 2
         description: What do the matches say?
@@ -262,4 +265,4 @@ methods:
         outcome: ambiguous
 status: complete
 createdAt: '2026-12-17T21:31:29.180Z'
-updatedAt: '2026-12-17T21:53:15.263Z'
+updatedAt: '2026-12-17T22:12:41.816Z'

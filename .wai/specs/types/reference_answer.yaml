@@ -37,11 +37,13 @@ fields:
     optional: true
   - name: entry
     type: SurfaceContractEntry
-    description: The contract entry, for the pinned, excerpt and foreign steps when the name is a contract
+    description: >-
+      The contract entry, for the pinned and foreign steps when the name is a contract (the excerpt
+      step carries parentSpec instead)
     optional: true
   - name: exportedType
     type: SurfaceTypeExport
-    description: The exported type, for the pinned, excerpt and foreign steps when the name is a type
+    description: The exported type, for the pinned and foreign steps when the name is a type
     optional: true
   - name: snapshot
     type: SurfaceSnapshot
@@ -77,4 +79,4 @@ fields:
 methods: []
 sourcePath: src/models/references.ts
 createdAt: '2026-12-17T21:29:32.473Z'
-updatedAt: '2026-12-17T21:53:03.796Z'
+updatedAt: '2026-12-17T22:12:46.050Z'

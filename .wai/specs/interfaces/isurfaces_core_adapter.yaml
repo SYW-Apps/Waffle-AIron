@@ -272,7 +272,7 @@ methods:
     description: >-
       Forward to inputs_portal.readPin: the pinned snapshot file for an alias
       (.wai/externals/<alias>.yaml), or null. The file alone: whether it counts as a pin is the lock
-      entry's to say (listPins).
+      entry's to say (pinnedInputs).
     signature: 'readPin(alias: string): SurfaceSnapshot?'
     returns: SurfaceSnapshot?
     params:
@@ -366,4 +366,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-10T23:14:05.167Z'
-updatedAt: '2026-12-17T21:45:55.744Z'
+updatedAt: '2026-12-17T22:12:44.180Z'

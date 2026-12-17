@@ -948,6 +948,17 @@ lint:
           files and index (26-27), loader diagnostics (28), packs (30), round-trip (31), four
           rule-repository reads (32-35), config and lock (36-37), variants (39), external systems
           (40), export tables (42-43, 46), project graph (44), export usages (47-48)
+        - >-
+          validateProject narrative: 59 steps (39 calls, 1 register, 7 locals, 4 loops, 3 branches,
+          3 returns), all rule-context inputs gathered in steps 1-50 and the reference resolver
+          registered at step 51, before the rule loop at step 52
+        - >-
+          Inputs named: recursion depth and loader reset (1-2), six spec reads (14-19), groups (20),
+          reference sources with pins and foreign snapshots (21), binding modules (22-23), code
+          model (24), settled files and index (25-26), loader diagnostics (27), packs (29),
+          round-trip (30), four rule-repository reads (31-34), config and lock (35-36), variants
+          (38), external systems (39), export tables (41-42, 45), project graph (43), export usages
+          (46-47)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-17T22:02:30.015Z'
+updatedAt: '2026-12-17T22:12:55.284Z'

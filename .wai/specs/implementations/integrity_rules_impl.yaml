@@ -1001,9 +1001,9 @@ methods:
       - stepNumber: 9
         description: >-
           Is it exported? Look the name up by nameKey among the public names the producer exports to
-          this project: a contained member's resolved L0 table, an external's pinned snapshot
-          (ctx.pinnedExternals) — an external with no pin is skipped here, its references already
-          report EXTERNAL_CHECK_UNAVAILABLE
+          this project: a contained member's resolved L0 table, an external's pin
+          (ctx.pinnedExternals). An external holding no pin is skipped here: project-boundaries
+          reports it once as EXTERNAL_UNPINNED
         type: branch
         condition: the producer's table is known and carries no public name with that nameKey
         onFalseStep: 11
@@ -2546,4 +2546,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-15T03:49:16.914Z'
+updatedAt: '2026-12-17T22:12:39.729Z'

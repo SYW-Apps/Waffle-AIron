@@ -364,19 +364,19 @@ methods:
       pin is what its gate judges against, and nothing is climbed to find the producer. Every name
       an external's or a member's `use` lists by name must be a public name the producer exports to
       this project — a contained member's live L0 table, an external's pin — compared by nameKey
-      (IMPORT_UNRESOLVED, naming the closest public names; a `use` on an unpinned external is left
-      to the pin's own EXTERNAL_CHECK_UNAVAILABLE), and must not share its nameKey with a spec of
-      the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec wins every bare reference, so the
-      named import can never take effect and says something false — rename one or drop the import).
-      A `*` import shadowed by locals is no fault of the declaration, as a glob import yields to a
-      local in Rust: this rule reports nothing for it, and type-ref-scope tells it at each reference
-      that resolves to the local (LOCAL_SHADOWS_IMPORT, a notice). One code, one meaning:
-      IMPORT_UNRESOLVED is only a name the producer does not export, IMPORT_SHADOWED_BY_LOCAL only a
-      named import a local spec hides. A malformed `use` entry is the declaration's problem
-      (EXTERNAL_UNRESOLVED for an external, the member's for a member). The findings name no spec:
-      externals and members live in configuration. It reads the bound root's node of the project
-      graph, its alias-conflict problems, the members' export tables, the project's own spec ids and
-      ctx.pinnedExternals.
+      (IMPORT_UNRESOLVED, naming the closest public names; a `use` on an external holding no pin is
+      left to EXTERNAL_UNPINNED, which project-boundaries reports once per alias), and must not
+      share its nameKey with a spec of the project itself (IMPORT_SHADOWED_BY_LOCAL: the local spec
+      wins every bare reference, so the named import can never take effect and says something false
+      — rename one or drop the import). A `*` import shadowed by locals is no fault of the
+      declaration, as a glob import yields to a local in Rust: this rule reports nothing for it, and
+      type-ref-scope tells it at each reference that resolves to the local (LOCAL_SHADOWS_IMPORT, a
+      notice). One code, one meaning: IMPORT_UNRESOLVED is only a name the producer does not export,
+      IMPORT_SHADOWED_BY_LOCAL only a named import a local spec hides. A malformed `use` entry is
+      the declaration's problem (EXTERNAL_UNRESOLVED for an external, the member's for a member).
+      The findings name no spec: externals and members live in configuration. It reads the bound
+      root's node of the project graph, its alias-conflict problems, the members' export tables, the
+      project's own spec ids and ctx.pinnedExternals.
     signature: 'externalDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -1250,4 +1250,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-15T09:15:14.522Z'
+updatedAt: '2026-12-17T22:12:38.085Z'
