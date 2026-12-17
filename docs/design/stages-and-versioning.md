@@ -1,0 +1,364 @@
+# Design stages, versions and one reference resolver
+
+Status: design, 2026-12-17. Part of v7 stable. Replaces §3 of
+[external-systems-and-stages.md](external-systems-and-stages.md) (stages) and
+its plan steps 5 and 6.
+
+## Why
+
+Three gaps, one subject: which design does a reader see?
+
+| Gap | Today |
+| --- | --- |
+| No releases | A consumer pins a producer's live tree at the moment it is approved and unchanged. Every consumer pins its own moment. Nothing says "this design is the one released to production". |
+| No history | A hosted project keeps one lock record, overwritten by each lock, and may have no git. A local project without git has no way back. |
+| Two resolvers | `alias::name` is resolved in about ten places with different sources. The validator falls back to foreign surface snapshots (`.wai/surfaces/`); authoring (`extensionPointMethods`), renames and briefs do not. `readPinnedSpec` reads a snapshot file without a lock entry; `listPinnedExternals` requires one. |
+
+Decided with the maintainer (2026-12-17):
+
+* **Locking is not releasing.** A lock approves the design to implement. It
+  happens only in dev, the one stage where specs are edited, and it is taken as
+  often as the design changes. A lock never creates a version and never
+  promotes.
+* **Dev keeps history, not versions:** an audit log and manual checkpoints.
+* **A version is a release.** Promotion snapshots dev's approved design into
+  the next stage as a version; higher stages only receive promotions, never
+  edits or locks.
+* **Promotion is a manual release action** (or a CI/CD step acting for the
+  user). It requires the dev lock to hold; it does not judge whether the code
+  is finished.
+* **Locally, with git, a stage is a branch.** Promotion is a merge into the
+  stage's branch, gated in CI; versions are that branch's history. Without
+  git, wairon stores versions itself. Hosted, the server does.
+* **Versions stay until the user prunes them.** Remove, export and import are
+  commands; a version a stage holds now cannot be removed.
+* **A production fix** resets dev to the released version, fixes, locks and
+  promotes up again.
+* **Pins stay;** a pin can read a stage.
+* **An incompatible promotion is refused;** the promoter may override with a
+  stated reason, recorded with the promotion.
+* **A family root promotes its project members with it.**
+
+## 1. Stages
+
+A project declares its stages, lowest first. The lowest is dev.
+
+```yaml
+# .wai/project.yaml
+stages:
+  - { name: dev, branch: dev }
+  - { name: staging, branch: staging }
+  - { name: prod, branch: main }
+```
+
+* A project with no `stages` has only dev, and nothing changes for it.
+* `branch` maps a stage to a git branch (§3.2). Dev's branch is the one
+  feature work merges into. Hosted and git-less projects ignore `branch`; in a
+  git repository every stage above dev must name one (`stage check` and
+  `promote` refuse otherwise, naming the stage).
+* `wairon lock` and `sdd_lock` refuse on a branch mapped to a stage above dev:
+  locking happens only in dev.
+* A part has no stages: it shares its parent's.
+* `stages` is project configuration, outside the approval, written with
+  `sdd_configure_project` or by hand. A ladder change keeps the order of the
+  stages that stay (a reorder is refused), never removes dev, and removes a
+  stage that holds a version only when no known consumer pins it (§4.3 finds
+  them; locally, without `search`, the change says none was looked for).
+
+## 2. Dev: lock and history
+
+Dev is where specs are written, approved and locked, as today. The lock keeps
+its meaning: the human agrees with the design as it stands and implementation
+may follow it. The loop design → lock → implement → back to the specs repeats
+in dev as often as needed.
+
+Dev keeps history, never versions:
+
+* **The audit log.** Hosted, the server's audit already records each tool
+  call; it gains `project.locked` and `project.checkpoint_*` events. Locally,
+  git's log is the history; a project without git keeps a log of locks and
+  checkpoints in `.wai/.local/history.jsonl`.
+* **Checkpoints.** A checkpoint is a named copy of dev's design (its specs,
+  `project.yaml` and lock record) to reset to. With git, a checkpoint is a
+  commit and wairon adds nothing. Without git (`.wai/.local/checkpoints/`) and
+  hosted (the server store), `wairon checkpoint [name]` and `sdd_checkpoint`
+  take one. One taken with `keep` stays until removed; the others are capped.
+
+The user sets both for a local project, in `project.yaml` (outside the
+approval) or with `sdd_configure_project`:
+
+```yaml
+history:
+  log: true          # false turns the local history log off
+  logEntries: 200    # oldest dropped beyond this
+  checkpoints: 10    # unkept checkpoints kept; oldest dropped beyond this
+```
+
+The defaults are those shown. A solo developer or an agent with no use for a
+log turns it off. Hosted, `checkpoints` applies the same way, but the
+`project.*` events are instance audit and follow the instance's audit policy
+(which the administrator may turn off or shorten), never a project setting: a
+project editor cannot erase who locked.
+
+**Reset.** `wairon reset <checkpoint | stage@version>` and `sdd_reset_dev`
+(with `dryRun`) replace dev's design with a checkpoint or a released version:
+its specs, its catalogue, the policy fields of `project.yaml` (projectType,
+rules, composition, network, pack selections, catalogue folder), its lock
+record, and its inputs (`inputs.lock.yaml` and the pinned snapshots), so the
+lock stands and a production fix is judged against the contracts that release
+used. The rest of `project.yaml` (stages, history, externals, members,
+settings) stays dev's. It is refused while dev has changes no checkpoint holds
+(take one, or pass `discard`), and when the source's project id, parts or used
+aliases differ from dev's `project.yaml` (the refusal names the difference). With git, reset
+refuses and names the git command (`git restore --source=<commit> .wai`).
+
+A production fix: checkpoint dev, reset dev to the released version, fix, lock,
+promote up through the stages, then reset dev to the checkpoint and carry the
+fix over.
+
+## 3. Versions and promotion
+
+A **version** is a released design: dev's approved design as it was promoted.
+It holds the design (specs, catalogue, `project.yaml`, lock record), its
+inputs (`inputs.lock.yaml` and pinned snapshots) and its surface snapshot at `project` audience (the producer's whole export table). Its
+identity is a number per project (hosted, git-less) or the stage branch's
+commit (git); its approval stateId is an attribute.
+
+### 3.1 Promotion
+
+Promotion puts a version into the next stage:
+
+* from dev, it takes dev's design as a new version; the dev lock must hold
+  (approved, unchanged since, and final under the approval setting: with
+  `--by human`, an agent's unratified lock is refused);
+* from a higher stage, it moves the version that stage holds, unchanged;
+* one stage at a time, in ladder order;
+* it never locks, re-digests or changes dev.
+
+Who promotes follows the approval setting: with `--by human`, an agent's
+promotion answers its dry run and refuses the write. Hosted, promotion needs
+the new permission `stage:promote`; a CI job promotes with a token holding it.
+
+### 3.2 Local, with git: a stage is a branch
+
+Promotion is a merge into the stage's branch, through the team's own pull
+request. wairon writes nothing; it gates. `wairon stage check <stage>` runs in
+CI on the stage branch (on the pull request and on the merge). It fetches the
+branches it compares itself (`origin/<lower branch>` and `origin/<stage
+branch>`, full first-parent history), so a shallow checkout is enough. It
+fails unless:
+
+* the lock holds at the checked tree (the design equals its approval) and is
+  final under the approval setting (with `--by human`, an unratified agent
+  lock fails, as `lock-check --require-human` does);
+* the design was **held** by the stage below: some commit on the lower
+  branch's first-parent history records this stateId in its `lock.json` and
+  its own tree matches that lock (`diffAgainstApproval`, the check a pin
+  makes). Recorded stateIds are compared, never recomputed, so a newer wairon
+  release does not move them. A spec edit and lock made directly on a stage
+  branch fails: no lower commit holds it (and `wairon lock` refuses there);
+* or, for a **revert**, the design is an earlier version of the same branch:
+  a commit in its own first-parent history passing the same test;
+* and no known consumer breaks (§4.3), or an override is committed for this
+  promotion: `.wai/overrides/<stage>-<stateId>.yaml` with the reason. The file
+  is part of the PR, so the check sees it on the pull request, and it is
+  scoped to one stage and one design, so it never carries over to a later
+  promotion.
+
+The stage's versions are the commits on its branch where the recorded stateId
+changed and the check passed. Pruning is git's business. A squash or rebase
+merge into a stage branch is fine: the version is the commit on the stage
+branch.
+
+### 3.3 Local, without git
+
+`wairon promote <stage>` writes the version to `.wai/stages/<stage>/` (the
+design archive and its record) and moves `.wai/stages/<stage>.yaml`, the stage
+record: the version, when, who, the override reason when one was given, and
+the surface snapshot with its content digest. `--version <n>` puts back a
+version the stage held before (revert).
+
+### 3.4 Hosted
+
+The server keeps a stage store per project: numbered versions (design archive
+and surface snapshot), and per stage an append-only list of entries (promoted,
+reverted, with who, when and any override reason). `sdd_promote_stage` (with
+`dryRun` and `version` for a revert) promotes. Lock, promote and reset on one
+project run one at a time. A git-backed project publishes its design as today;
+its stages live in the store.
+
+### 3.5 Pruning, export and import
+
+`wairon stage versions`, `wairon stage prune <stage> <version…>`, `wairon
+stage export <stage> <version> <file>` and `wairon stage import <file>` (and
+the hosted `sdd_stage_versions`, `sdd_stage_prune`; export and import ride the
+transfer links of
+[paging-and-hosted-transfer.md](paging-and-hosted-transfer.md)). A version a
+stage holds now cannot be removed. Git projects prune with git.
+
+### 3.6 Families
+
+A root's lock record gains `members`: each direct project member's alias and
+the stateId of its lock when the root locked. It is outside the approval
+identity, as member approvals are today. It is an optional field of lock
+format 4 (v7 is unreleased; no format change).
+
+Promoting a root to stage S promotes each project member with it:
+
+* the member's stage below S must hold the version the root's record names
+  (for S above dev: the root's version there recorded it), and the member
+  moves to S with it;
+* a member whose S already holds that version is left as it is; a member
+  whose S holds another version, or a member without stage S, refuses the
+  promotion and is named;
+* a root lock without a `members` entry for a project member refuses
+  (re-lock the root);
+* every promoted project needs `stage:promote` and is impact-checked; one
+  override reason covers all and is recorded on each.
+
+Hosted, the promotion takes the per-project write mutexes of the root and its
+members in record-id order, and every entry is written or none. Locally with
+git, a contained member moves with the root's merge, so its ladder must map
+every stage to the root's branch (a ladder that differs is refused by the
+check and reported by the ladder change); a `../` or git member is promoted in
+its own repository first, and the root's `stage check` verifies it.
+
+A member may promote alone, ahead of its root.
+
+Family migrations keep stages consistent: demote and internalize are refused
+while the member's stages above dev hold versions; detach leaves the member
+its own stages and drops it from the root's `members`; `rename_member_alias`
+re-keys `members`; attach's dry run reports a ladder that differs from the
+root's.
+
+## 4. Consumers pin a stage
+
+```yaml
+externals:
+  billing: { source: hosted:billing, stage: prod }
+```
+
+### 4.1 Pinning
+
+The pin mechanism stays; with `stage` its source is the stage:
+
+* **hosted**: the stage store's current entry;
+* **git**: the branch the producer's ladder maps the stage to (the ladder read
+  from its default branch, and confirmed in the stage branch's own
+  `project.yaml`), at its tip; the pin runs the same test `stage check` runs
+  on that tip and refuses a tip that fails it;
+* **path**: the sibling's `origin/<branch>` when it has a remote, else its
+  local branch, with the same test; without git, its
+  `.wai/stages/<stage>.yaml`;
+* the inputs entry records `stage` and the version.
+
+Without `stage`, an external reads what it reads today: a path producer live,
+a git producer at its ref or default branch, a hosted producer from its lock;
+`stage` naming dev reads dev's branch (git) or lock. A producer without that
+stage refuses the pin (`EXTERNAL_STAGE_UNKNOWN`), and `stage` together with a
+git ref (`<url>#<ref>`) is refused: the stage names the branch.
+
+A promotion never moves a pinned consumer. The live comparison sees a new
+version at the stage and reports `EXTERNAL_DRIFTED` (advisory), naming the
+stage and the version; `wairon externals pin <alias>` takes it.
+
+### 4.2 Audience
+
+A pin narrows the version's snapshot to the consumer's audience by the
+projector's audience rule (an export narrower than the consumer's audience is
+dropped, the type closure recomputed). A test proves it equals a live
+projection at that audience. Hosted, a snapshot is served only narrowed,
+through a pin.
+
+### 4.3 Impact and refusal
+
+Before a promotion to S, the consumers that pin this project at S are compared
+with the promoted snapshot at their audience (the comparison
+`EXTERNAL_LIVE_INCOMPATIBLE` makes):
+
+* hosted, every project on the instance;
+* locally, the folders passed as `search` (`wairon stage check --search`).
+
+The report names each consumer the promoter may read (others are counted), its
+incompatible uses, and whether it already pins the version at a lower stage. A
+promotion with an incompatible consumer is refused unless an override reason
+is given; the reason is kept with the promotion and shown in those consumers'
+`EXTERNAL_LIVE_INCOMPATIBLE`.
+
+Members take no `stage`: §3.6 moves them.
+
+## 5. One reference resolver
+
+The core owns one resolver for `alias::name` and a bare imported name. Every
+reader asks it; none reads a pin file, a member table or a snapshot directly.
+It answers from, in order:
+
+1. the bound project's own id (`<ownId>::name`): its own export table;
+2. a scanned producer's live table: a contained or `../` member, and a path
+   external reading dev;
+3. a pinned producer's input: the pinned snapshot with its lock entry (git
+   and hosted members, git and hosted externals, and any external with a
+   stage);
+4. a part opened alone: its parent's pinned excerpt;
+5. a foreign surface snapshot (`.wai/surfaces/`, from `wairon surface
+   import`), as an implicit external whose alias is its provider, matched as
+   the validator matches it today.
+
+A declared alias resolves only through its own source (2 or 3). A pinned kind
+without a pin leaves its references `outside`, and `EXTERNAL_UNPINNED` reports
+the alias once; it no longer falls through to a foreign snapshot. A snapshot
+file without a lock entry is not a pin.
+
+Callers moved onto it: the scan's binding, the validator (`resolveSurfaceRef`,
+`importOf`, `exportedBy`), `extensionPointMethods` (define, update, rename),
+`readPinnedSpec`, `exportMethodsOf` (`signatureFrom`), `foreignSurfaces`,
+`implementsProblem`, the agent brief's externals, `readProjectSystem`, and the
+rules reading `pinnedExternals`.
+
+What changes for a tree: an extension point reached only through a foreign
+snapshot is found by authoring and renames as the validator finds it; a
+snapshot file without a lock entry is no longer read by authoring or briefs; a
+reference to a declared but unpinned alias no longer resolves through a
+foreign snapshot.
+
+## 6. Surfaces
+
+| Surface | Adds |
+| --- | --- |
+| CLI | `wairon stage check`, `wairon promote`, `wairon stage versions / prune / export / import`, `wairon checkpoint`, `wairon reset` |
+| MCP (local and hosted) | `sdd_promote_stage`, `sdd_stage_versions`, `sdd_checkpoint`, `sdd_reset_dev`; `stages` on `sdd_configure_project`; `stage` on `sdd_add_external` / `sdd_update_external` |
+| Status | `sdd_get_status` and `wairon status` name each stage and its version |
+| Web (hosted) | a Stages panel (versions per stage, promote with the impact report, revert, prune) and checkpoints |
+| Audit (hosted) | `project.locked`, `project.checkpoint_taken`, `project.dev_reset`, `project.stage_promoted`, `project.stage_reverted`, `project.version_pruned` |
+
+## 7. Plan
+
+One branch, three steps, each specs → lock → code → review:
+
+1. **One reference resolver** (§5). No new feature; closes the drift.
+2. **Stages and versions** (§1, §3, §4): ladder, promotion (git branch gate,
+   git-less store, hosted store), consumers pinning a stage, impact and
+   override, families, pruning, export and import.
+3. **Dev history** (§2): audit events, checkpoints, reset; the hosted web
+   panels.
+
+## Rejected
+
+* **Every lock is a version.** A lock approves work in progress; it is taken
+  many times per release. Versions are releases.
+* **Version files in a git repository.** Git already holds the stage
+  branch's history.
+* **Stage records written back by CI.** CI would commit to the branch it
+  checks, and the record would have to travel back to dev.
+* **Retiring pins.** A consumer reading a stage live moves the moment the
+  producer promotes, and an offline producer could not be judged.
+* **Promotion requires the code gate.** Code can pass and still not be ready
+  to release; promotion is the user's call.
+
+## Known limits
+
+* Locally, impact covers only the folders passed as `search`.
+* A git-less sibling is trusted for its stage records as for its lock.
+* A family promotion across local repositories is several merges; the root's
+  check verifies the members but cannot make them one step.
+* A stage records design, never what runs.
