@@ -16,7 +16,9 @@ fields:
     key: primary
   - name: project
     type: string
-    description: The producer's project id the lock recorded
+    description: >-
+      The producer's project id: the one the lock recorded, else the one the declaration names (a
+      never-pinned alias); empty when neither names one
     optional: false
   - name: entry
     type: ExternalLockEntry
@@ -39,4 +41,4 @@ fields:
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-09-28T06:01:54.841Z'
-updatedAt: '2026-11-20T01:30:43.401Z'
+updatedAt: '2026-12-17T22:06:01.666Z'

@@ -644,7 +644,8 @@ methods:
       - stepNumber: 1
         description: >-
           Read the declared hosted and git externals holding no pin: never pinned, or a lock entry
-          whose snapshot file is missing or unreadable (re-pinning restores the file)
+          whose snapshot file is missing or unreadable (pinned again from the producer's current
+          approved state, which may differ from the lost one)
         type: call
         targetComponent: validator_portal
         targetMethod: unpinnedExternals
@@ -708,4 +709,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-17T22:01:33.376Z'
+updatedAt: '2026-12-17T22:06:05.544Z'

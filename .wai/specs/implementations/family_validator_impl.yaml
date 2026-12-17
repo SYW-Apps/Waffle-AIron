@@ -975,9 +975,9 @@ methods:
         description: >-
           Answer every declared alias with a hosted or git source that holds no pin, with its
           problem: never pinned (no lock entry), or a lock entry whose snapshot file is missing or
-          unreadable. EXTERNAL_UNPINNED names each such alias once, with that problem, so a deleted
-          snapshot file is reported as surely as a pin never taken; a path external is read live and
-          is left out
+          unreadable. Each is an input debt (inputs); an alias one of the project's own references
+          uses is also reported once by the owner's gate as EXTERNAL_UNPINNED, while one nothing
+          uses stays a debt alone. A path external is read live and is left out
         type: return
         outcome: >-
           the hosted and git aliases holding no pin, each with its problem, parts and path externals
@@ -1083,8 +1083,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the declared hosted and git externals and referenced project members the inputs lock
-          holds no entry for
+          Read the declared hosted and git externals and referenced project members holding no pin,
+          each with its problem (never pinned, or the snapshot file missing or unreadable)
         type: call
         targetComponent: family_validator
         targetMethod: unpinned
@@ -1131,4 +1131,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-17T22:01:41.423Z'
+updatedAt: '2026-12-17T22:06:02.799Z'
