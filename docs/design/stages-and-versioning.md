@@ -63,7 +63,8 @@ stages:
   `sdd_configure_project` or by hand. A ladder change keeps the order of the
   stages that stay (a reorder is refused), never removes dev, and removes a
   stage that holds a version only when no known consumer pins it (§4.3 finds
-  them; locally, without `search`, the change says none was looked for).
+  them; locally, without `search`, the change says none was looked for). The
+  removed stage's versions stay in the store, held by no stage, until pruned.
 
 ## 2. Dev: lock and history
 
@@ -108,13 +109,21 @@ record, and its inputs (`inputs.lock.yaml` and the pinned snapshots), so the
 lock stands and a production fix is judged against the contracts that release
 used. The rest of `project.yaml` (stages, history, externals, members,
 settings) stays dev's. It is refused while dev has changes no checkpoint holds
-(take one, or pass `discard`), and when the source's project id, parts or used
-aliases differ from dev's `project.yaml` (the refusal names the difference). With git, reset
-refuses and names the git command (`git restore --source=<commit> .wai`).
+(take one, or pass `discard`), and when the source's project id or parts
+differ from dev's, or a used alias is declared differently (missing, another
+source or another stage) in dev's `project.yaml`; the refusal names the
+difference. Reset is for git-less and hosted projects; with git it refuses and
+names the git flow below.
 
 A production fix: checkpoint dev, reset dev to the released version, fix, lock,
 promote up through the stages, then reset dev to the checkpoint and carry the
 fix over.
+
+With git, the reset dev is a **hotfix branch**: cut it from the stage-branch
+commit of the released version, so it carries that release's code as well as
+its design. Fix, lock on it (it is no stage branch, so the lock is allowed),
+and open a pull request into the stage above dev; from there the fix promotes
+up as any version (§3.2). Merge it back into dev afterwards, as git flows do.
 
 ## 3. Versions and promotion
 
@@ -135,9 +144,13 @@ Promotion puts a version into the next stage:
 * one stage at a time, in ladder order;
 * it never locks, re-digests or changes dev.
 
-Who promotes follows the approval setting: with `--by human`, an agent's
-promotion answers its dry run and refuses the write. Hosted, promotion needs
-the new permission `stage:promote`; a CI job promotes with a token holding it.
+Who promotes follows the project-level approval setting (never a machine
+setting, so CI and a developer read the same one): with `--by human`, an
+agent's promotion answers its dry run and refuses the write. Hosted, promotion
+needs the new permission `stage:promote`. The caller is classified as the
+hosted lock classifies it today: an agent session is an agent; a user, or a
+service principal's token a human set up for CI, acts for that human, so a CI
+job promotes under `--by human`.
 
 ### 3.2 Local, with git: a stage is a branch
 
@@ -151,14 +164,27 @@ fails unless:
 * the lock holds at the checked tree (the design equals its approval) and is
   final under the approval setting (with `--by human`, an unratified agent
   lock fails, as `lock-check --require-human` does);
-* the design was **held** by the stage below: some commit on the lower
-  branch's first-parent history records this stateId in its `lock.json` and
-  its own tree matches that lock (`diffAgainstApproval`, the check a pin
-  makes). Recorded stateIds are compared, never recomputed, so a newer wairon
-  release does not move them. A spec edit and lock made directly on a stage
-  branch fails: no lower commit holds it (and `wairon lock` refuses there);
-* or, for a **revert**, the design is an earlier version of the same branch:
-  a commit in its own first-parent history passing the same test;
+* the design was **held** below. For the stage above dev, held by dev's
+  branch or by the pull request's source branch when that is no stage branch
+  (a hotfix, §2); for a higher stage, by the stage below's branch. Held means:
+  a commit in that branch's first-parent history records this stateId in its
+  `lock.json`, and its lock held there. Whether a lock held at a past commit is
+  judged as `lock-check` judges the working tree (per-spec digests and the
+  policy parts, a reread-only difference counting as holding), on that
+  commit's tree read from git into a temporary directory, and only for the
+  commits recording this stateId (usually one). The stateIds being matched are
+  the recorded ones; only the held-at-that-commit judgement runs the current
+  build, as every lock-check does. A spec edit and lock made directly on a
+  stage branch fails: no lower commit holds it (and `wairon lock` refuses
+  there);
+* or, for a **revert**, the design is an earlier version of the same branch
+  that was itself held below: a commit in the branch's own first-parent
+  history recording this stateId, which passes the held test against the
+  lower branch. A design merged in the past without ever being held below is
+  never a revert target;
+* for a family root, each contained project member's lock holds in the
+  checked tree and its stateId equals the one the root's `members` records
+  (§3.6);
 * and no known consumer breaks (§4.3), or an override is committed for this
   promotion: `.wai/overrides/<stage>-<stateId>.yaml` with the reason. The file
   is part of the PR, so the check sees it on the pull request, and it is
@@ -166,7 +192,9 @@ fails unless:
   promotion.
 
 The stage's versions are the commits on its branch where the recorded stateId
-changed and the check passed. Pruning is git's business. A squash or rebase
+changed and the check passed. The version a stage holds now is the last
+first-parent commit at or before the branch tip where the recorded stateId
+changed; a code-only merge moves the tip, not the version. Pruning is git's business. A squash or rebase
 merge into a stage branch is fine: the version is the commit on the stage
 branch.
 
@@ -205,12 +233,13 @@ format 4 (v7 is unreleased; no format change).
 
 Promoting a root to stage S promotes each project member with it:
 
-* the member's stage below S must hold the version the root's record names
-  (for S above dev: the root's version there recorded it), and the member
-  moves to S with it;
-* a member whose S already holds that version is left as it is; a member
-  whose S holds another version, or a member without stage S, refuses the
-  promotion and is named;
+* members are matched by stateId: the member's stage below S must hold a
+  version with the stateId the root's `members` records (at dev: the member's
+  current lock), and the member moves to S with that version (the newest one
+  with that stateId);
+* a member whose S already holds a version with that stateId is left as it
+  is; a member whose S holds another stateId, or a member without stage S,
+  refuses the promotion and is named;
 * a root lock without a `members` entry for a project member refuses
   (re-lock the root);
 * every promoted project needs `stage:promote` and is impact-checked; one
@@ -245,8 +274,9 @@ The pin mechanism stays; with `stage` its source is the stage:
 * **hosted**: the stage store's current entry;
 * **git**: the branch the producer's ladder maps the stage to (the ladder read
   from its default branch, and confirmed in the stage branch's own
-  `project.yaml`), at its tip; the pin runs the same test `stage check` runs
-  on that tip and refuses a tip that fails it;
+  `project.yaml`); the pin takes the version that branch holds now (§3.2),
+  runs the held test on it, refuses one that fails, and records the version
+  commit. Drift compares versions, so a code-only merge raises nothing;
 * **path**: the sibling's `origin/<branch>` when it has a remote, else its
   local branch, with the same test; without git, its
   `.wai/stages/<stage>.yaml`;
