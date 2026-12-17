@@ -76,7 +76,8 @@ in dev as often as needed.
 Dev keeps history, never versions:
 
 * **The audit log.** Hosted, the server's audit already records each tool
-  call; it gains `project.locked` and `project.checkpoint_*` events. Locally,
+  call and each hosted lock (`lifecycle.completed`, kind `project:lock`); it
+  gains `project.checkpoint_*` events. Locally,
   git's log is the history; a project without git keeps a log of locks and
   checkpoints in `.wai/.local/history.jsonl`.
 * **Checkpoints.** A checkpoint is a named copy of dev's design (its specs,
@@ -112,7 +113,11 @@ settings) stays dev's. It is refused while dev has changes no checkpoint holds
 (take one, or pass `discard`), and when the source's project id or parts
 differ from dev's, or a used alias is declared differently (missing, another
 source or another stage) in dev's `project.yaml`; the refusal names the
-difference. Reset is for git-less and hosted projects; with git it refuses and
+difference. Resetting a family root to a released version resets each project
+member to the version with the stateId the root's `members` recorded, in the
+same all-or-nothing step (hosted, under the mutexes of §3.6); a member with no
+such version refuses the reset and is named. Reset is for git-less and hosted
+projects; with git it refuses and
 names the git flow below.
 
 A production fix: checkpoint dev, reset dev to the released version, fix, lock,
@@ -129,9 +134,16 @@ up as any version (§3.2). Merge it back into dev afterwards, as git flows do.
 
 A **version** is a released design: dev's approved design as it was promoted.
 It holds the design (specs, catalogue, `project.yaml`, lock record), its
-inputs (`inputs.lock.yaml` and pinned snapshots) and its surface snapshot at `project` audience (the producer's whole export table). Its
-identity is a number per project (hosted, git-less) or the stage branch's
-commit (git); its approval stateId is an attribute.
+inputs (`inputs.lock.yaml` and pinned snapshots) and its surface snapshot at
+`project` audience (the producer's whole export table). Its identity is a
+number per project (hosted, git-less) or the stage branch's commit (git).
+
+What a version releases is its **release key**: the approval stateId together
+with the content digest of its `inputs.lock.yaml`. A re-pin with no spec edit
+changes the key, so it is a new version, promoted and gated like any other;
+wherever this document compares versions, it compares release keys. Promotion,
+like `lock-check`, refuses while input debts remain (an unpinned external, an
+unrecorded use).
 
 ### 3.1 Promotion
 
@@ -148,9 +160,11 @@ Who promotes follows the project-level approval setting (never a machine
 setting, so CI and a developer read the same one): with `--by human`, an
 agent's promotion answers its dry run and refuses the write. Hosted, promotion
 needs the new permission `stage:promote`. The caller is classified as the
-hosted lock classifies it today: an agent session is an agent; a user, or a
-service principal's token a human set up for CI, acts for that human, so a CI
-job promotes under `--by human`.
+hosted lock classifies it today: an agent's session is an agent; a user or a
+service principal is not, and is recorded as itself. A CI job therefore
+promotes under `--by human` with a service principal a human granted
+`stage:promote`; the grant is the human's decision, the record names the
+service principal.
 
 ### 3.2 Local, with git: a stage is a branch
 
@@ -161,25 +175,29 @@ branches it compares itself (`origin/<lower branch>` and `origin/<stage
 branch>`, full first-parent history), so a shallow checkout is enough. It
 fails unless:
 
-* the lock holds at the checked tree (the design equals its approval) and is
-  final under the approval setting (with `--by human`, an unratified agent
-  lock fails, as `lock-check --require-human` does);
-* the design was **held** below. For the stage above dev, held by dev's
-  branch or by the pull request's source branch when that is no stage branch
-  (a hotfix, §2); for a higher stage, by the stage below's branch. Held means:
-  a commit in that branch's first-parent history records this stateId in its
-  `lock.json`, and its lock held there. Whether a lock held at a past commit is
-  judged as `lock-check` judges the working tree (per-spec digests and the
-  policy parts, a reread-only difference counting as holding), on that
-  commit's tree read from git into a temporary directory, and only for the
-  commits recording this stateId (usually one). The stateIds being matched are
-  the recorded ones; only the held-at-that-commit judgement runs the current
-  build, as every lock-check does. A spec edit and lock made directly on a
-  stage branch fails: no lower commit holds it (and `wairon lock` refuses
-  there);
-* or, for a **revert**, the design is an earlier version of the same branch
-  that was itself held below: a commit in the branch's own first-parent
-  history recording this stateId, which passes the held test against the
+* the lock holds at the checked tree (the design equals its approval), input
+  debts are settled as `lock-check` requires, and the lock is final under the
+  approval setting (with `--by human`, an unratified agent lock fails, as
+  `lock-check --require-human` does);
+* the release key was **held** below. For the stage above dev: held by dev's
+  branch, or by a merged branch that is no stage branch (a hotfix, §2) —
+  on a pull request its source branch, on the merge commit any parent other
+  than the first. For a higher stage: held by the stage below's branch. A
+  candidate branch holds the key when a commit in its first-parent history
+  records it (`lock.json` stateId and `inputs.lock.yaml` digest) and its lock
+  held at that commit;
+* **held at a commit** is judged from git objects, never a temporary
+  checkout: every spec and policy part matches the lock record at that commit
+  by its per-spec digests and policy parts, and a spec or policy part whose
+  digest differs counts as holding when its bytes are unchanged since the
+  commit that wrote that lock record (the digest-drift allowance: a newer
+  build reading a key an older one ignored never un-releases a version). Only
+  commits recording the key are judged (usually one). A spec edit and lock
+  made directly on a stage branch fails: no lower commit holds it (and
+  `wairon lock` refuses there);
+* or, for a **revert**, the release key is an earlier version of the same
+  branch that was itself held below: a commit in the branch's own
+  first-parent history recording it, which passes the held test against the
   lower branch. A design merged in the past without ever being held below is
   never a revert target;
 * for a family root, each contained project member's lock holds in the
@@ -191,12 +209,12 @@ fails unless:
   scoped to one stage and one design, so it never carries over to a later
   promotion.
 
-The stage's versions are the commits on its branch where the recorded stateId
-changed and the check passed. The version a stage holds now is the last
-first-parent commit at or before the branch tip where the recorded stateId
-changed; a code-only merge moves the tip, not the version. Pruning is git's business. A squash or rebase
-merge into a stage branch is fine: the version is the commit on the stage
-branch.
+The stage's versions are the commits on its branch where the recorded release
+key changed and the check passed. The version a stage holds now is the last
+first-parent commit at or before the branch tip where the key changed; a
+code-only merge moves the tip, not the version. Pruning is git's business. A
+squash or rebase merge into a stage branch is fine: the version is the commit
+on the stage branch.
 
 ### 3.3 Local, without git
 
@@ -250,9 +268,14 @@ members in record-id order, and every entry is written or none. Locally with
 git, a contained member moves with the root's merge, so its ladder must map
 every stage to the root's branch (a ladder that differs is refused by the
 check and reported by the ladder change); a `../` or git member is promoted in
-its own repository first, and the root's `stage check` verifies it.
+its own repository first, and the root's `stage check` verifies it: a git
+member through its source, a `../` member only when its folder is present
+beside the root's checkout (CI checks it out as the family is built). A `../`
+member that is absent fails the check, naming it; the check never passes
+without reading a member.
 
-A member may promote alone, ahead of its root.
+A `../`, git or hosted member may promote alone, ahead of its root. A
+contained member moves only with its root.
 
 Family migrations keep stages consistent: demote and internalize are refused
 while the member's stages above dev hold versions; detach leaves the member
@@ -283,8 +306,9 @@ The pin mechanism stays; with `stage` its source is the stage:
 * the inputs entry records `stage` and the version.
 
 Without `stage`, an external reads what it reads today: a path producer live,
-a git producer at its ref or default branch, a hosted producer from its lock;
-`stage` naming dev reads dev's branch (git) or lock. A producer without that
+a git producer at its ref or default branch, a hosted producer from its lock.
+`stage` naming dev is the same as no `stage`, for every kind of source (a path
+producer stays live). A producer without that
 stage refuses the pin (`EXTERNAL_STAGE_UNKNOWN`), and `stage` together with a
 git ref (`<url>#<ref>`) is refused: the stage names the branch.
 
@@ -325,10 +349,10 @@ It answers from, in order:
 
 1. the bound project's own id (`<ownId>::name`): its own export table;
 2. a scanned producer's live table: a contained or `../` member, and a path
-   external reading dev;
+   external with no stage above dev;
 3. a pinned producer's input: the pinned snapshot with its lock entry (git
-   and hosted members, git and hosted externals, and any external with a
-   stage);
+   and hosted members, git and hosted externals, and a path external with a
+   stage above dev);
 4. a part opened alone: its parent's pinned excerpt;
 5. a foreign surface snapshot (`.wai/surfaces/`, from `wairon surface
    import`), as an implicit external whose alias is its provider, matched as
@@ -359,7 +383,7 @@ foreign snapshot.
 | MCP (local and hosted) | `sdd_promote_stage`, `sdd_stage_versions`, `sdd_checkpoint`, `sdd_reset_dev`; `stages` on `sdd_configure_project`; `stage` on `sdd_add_external` / `sdd_update_external` |
 | Status | `sdd_get_status` and `wairon status` name each stage and its version |
 | Web (hosted) | a Stages panel (versions per stage, promote with the impact report, revert, prune) and checkpoints |
-| Audit (hosted) | `project.locked`, `project.checkpoint_taken`, `project.dev_reset`, `project.stage_promoted`, `project.stage_reverted`, `project.version_pruned` |
+| Audit (hosted) | `project.checkpoint_taken`, `project.dev_reset`, `project.stage_promoted`, `project.stage_reverted`, `project.version_pruned` |
 
 ## 7. Plan
 
