@@ -81,10 +81,13 @@ Dev keeps history, never versions:
   git's log is the history; a project without git keeps a log of locks and
   checkpoints in `.wai/.local/history.jsonl`.
 * **Checkpoints.** A checkpoint is a named copy of dev's design (its specs,
-  `project.yaml` and lock record) to reset to. With git, a checkpoint is a
-  commit and wairon adds nothing. Without git (`.wai/.local/checkpoints/`) and
-  hosted (the server store), `wairon checkpoint [name]` and `sdd_checkpoint`
-  take one. One taken with `keep` stays until removed; the others are capped.
+  `project.yaml`, lock record and inputs) to reset to; a family root's
+  checkpoint also holds its project members' designs, so one reset brings the
+  family back together. With git, a checkpoint is a commit and wairon adds
+  nothing. Without git (`.wai/.local/checkpoints/`) and hosted (the server
+  store), `wairon checkpoint [name]` and `sdd_checkpoint` take one, list them
+  and remove one (`wairon checkpoint remove <name>`). One taken with `keep`
+  stays until removed; the others are capped.
 
 The user sets both for a local project, in `project.yaml` (outside the
 approval) or with `sdd_configure_project`:
@@ -109,13 +112,14 @@ rules, composition, network, pack selections, catalogue folder), its lock
 record, and its inputs (`inputs.lock.yaml` and the pinned snapshots), so the
 lock stands and a production fix is judged against the contracts that release
 used. The rest of `project.yaml` (stages, history, externals, members,
-settings) stays dev's. It is refused while dev has changes no checkpoint holds
-(take one, or pass `discard`), and when the source's project id or parts
+settings) stays dev's. It is refused while dev, or for a family root any of
+its project members, has changes no checkpoint holds (take one, or pass
+`discard`), and when the source's project id or parts
 differ from dev's, or a used alias is declared differently (missing, another
 source or another stage) in dev's `project.yaml`; the refusal names the
 difference. Resetting a family root to a released version resets each project
 member to the newest version with the release key the root's `members`
-recorded (versions with one key carry the same design and inputs), in the same
+recorded (versions with one key carry the same design, inputs and members), in the same
 all-or-nothing step (hosted, under the mutexes of §3.6); a member with no
 such version refuses the reset and is named. Reset is for git-less and hosted
 projects; with git it refuses and
@@ -129,7 +133,11 @@ With git, the reset dev is a **hotfix branch**: cut it from the stage-branch
 commit of the released version, so it carries that release's code as well as
 its design. Fix, lock on it (it is no stage branch, so the lock is allowed),
 and open a pull request into the stage above dev; from there the fix promotes
-up as any version (§3.2). Merge it back into dev afterwards, as git flows do.
+up as any version (§3.2). That merge takes the hotfix branch's `.wai/`
+whole: a stage holds one released design, so a newer version that stage held
+(promoted to it but not yet beyond) is replaced, and the check's report names
+it. Merge the hotfix back into dev afterwards, as git flows do; dev's next
+promotion brings the newer work up again with the fix.
 
 ## 3. Versions and promotion
 
@@ -143,11 +151,16 @@ What a version releases is its **release key**: the approval stateId together
 with the inputs digest, a digest of the parsed `inputs.lock.yaml` as canonical
 JSON with its provenance fields (an external's `commit`, a pack's `source`)
 left out, so line endings and a producer commit that moved without changing
-the surface never change it. A re-pin with no spec edit
-changes the key, so it is a new version, promoted and gated like any other;
-wherever this document compares versions, it compares release keys. Promotion,
-like `lock-check`, refuses while input debts remain (an unpinned external, an
-unrecorded use).
+the surface never change it. A family root's key also holds its `members`
+(each project member's own release key, §3.6), so a member's re-lock is a new
+root version too. A re-pin with no spec edit changes the key, so it is a new
+version, promoted and gated like any other; wherever this document compares
+versions, it compares release keys.
+
+Promotion, like `lock-check`, refuses while input debts remain (an unpinned
+external, an unrecorded use). It also refuses while a path external reads dev
+live (no stage above dev): a release pins everything it consumes, so a reset
+to it later is judged against the contracts it was released with.
 
 ### 3.1 Promotion
 
@@ -165,12 +178,13 @@ promotion answers its dry run and refuses the write. Locally the setting lives
 on each machine (`~/.wairon/approval.json`), which a CI runner does not have,
 so `wairon stage check` takes it explicitly (`--by human|agent`, default
 `human`), written in the CI configuration the team reviews. Hosted, promotion
-needs the new permission `stage:promote`. The caller is classified as the
-hosted lock classifies it today: an agent's session is an agent; a user or a
-service principal is not, and is recorded as itself. A CI job therefore
-promotes under `--by human` with a service principal a human granted
-`stage:promote`; the grant is the human's decision, the record names the
-service principal.
+needs the new permission `stage:promote`. Callers are classified by the call,
+as the hosted lock is today: `sdd_promote_stage` is the agent's tool and
+always counts as an agent; `sdd_host_promote_stage` (the human CLI's `wairon
+remote promote`, the web panel, a CI job) counts as the human approver, as
+`sdd_host_lock_project` does. A CI job therefore promotes under `--by human`
+through `sdd_host_promote_stage` with a service principal a human granted
+`stage:promote`; the record names the service principal.
 
 ### 3.2 Local, with git: a stage is a branch
 
@@ -390,8 +404,9 @@ foreign snapshot.
 
 | Surface | Adds |
 | --- | --- |
-| CLI | `wairon stage check`, `wairon promote`, `wairon stage versions / prune / export / import`, `wairon checkpoint`, `wairon reset` |
+| CLI | `wairon stage check`, `wairon promote`, `wairon remote promote`, `wairon stage versions / prune / export / import`, `wairon checkpoint [remove]`, `wairon reset` |
 | MCP (local and hosted) | `sdd_promote_stage`, `sdd_stage_versions`, `sdd_checkpoint`, `sdd_reset_dev`; `stages` on `sdd_configure_project`; `stage` on `sdd_add_external` / `sdd_update_external` |
+| MCP (hosted, human twin) | `sdd_host_promote_stage` |
 | Status | `sdd_get_status` and `wairon status` name each stage and its version |
 | Web (hosted) | a Stages panel (versions per stage, promote with the impact report, revert, prune) and checkpoints |
 | Audit (hosted) | `project.checkpoint_taken`, `project.dev_reset`, `project.stage_promoted`, `project.stage_reverted`, `project.version_pruned` |
