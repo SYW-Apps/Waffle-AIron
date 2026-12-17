@@ -7,13 +7,6 @@ contract: ivalidator_surfaces_adapter
 sourcePath: src/core/adapters/validator-surfaces.ts
 simPath: tests/core/validation.test.ts
 methods:
-  - name: listSnapshots
-    narrative:
-      - stepNumber: 1
-        description: Call listSnapshots on the surface portal
-        type: call
-        targetComponent: surface_portal
-        targetMethod: listSnapshots
   - name: listPinnedExternals
     narrative:
       - stepNumber: 1
@@ -65,4 +58,4 @@ methods:
         targetMethod: lockedPacks
 status: complete
 createdAt: '2026-07-10T23:16:00.415Z'
-updatedAt: '2026-11-20T00:09:03.133Z'
+updatedAt: '2026-12-17T21:54:25.616Z'

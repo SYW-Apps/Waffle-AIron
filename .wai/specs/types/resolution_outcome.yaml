@@ -20,11 +20,16 @@ values:
       with different contracts (SURFACE_REF_AMBIGUOUS)
   - name: unavailable
     description: >-
-      Nothing to judge against: no pin, an unreadable pin, a member absent on disk, or a deprecated
-      form naming no alias (EXTERNAL_CHECK_UNAVAILABLE, never a pass)
+      Nothing to judge against: a member absent on disk, or a deprecated form naming no alias
+      (EXTERNAL_CHECK_UNAVAILABLE, never a pass). An alias holding no pin is unpinned, not this
   - name: forbidden
     description: >-
       It reaches a project the referrer does not declare, or a trusted link crosses into another
       project (EXTERNAL_UNDECLARED, TRUSTED_LINK_CROSSES_PROJECT)
+  - name: unpinned
+    description: >-
+      The alias is a git or hosted member or external holding no pin (never pinned, or its lock
+      entry's snapshot file missing or unreadable): never a pass, and never reported per reference;
+      EXTERNAL_UNPINNED names the alias once with the problem
 createdAt: '2026-10-04T23:33:12.779Z'
-updatedAt: '2026-10-04T23:33:13.312Z'
+updatedAt: '2026-12-17T21:54:46.347Z'

@@ -13,7 +13,8 @@ dependsOn:
   - surface_repository
   - input_recorder
   - reference_reader
+  - reference_resolver
 transport: InProcess
 status: complete
 createdAt: '2026-12-17T21:34:23.005Z'
-updatedAt: '2026-12-17T21:46:32.118Z'
+updatedAt: '2026-12-17T21:53:25.563Z'

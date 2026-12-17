@@ -235,6 +235,13 @@ methods:
         type: call
         targetComponent: inputs_portal
         targetMethod: resolveReference
+  - name: resolveWith
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: resolveWith
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:42:47.653Z'
+updatedAt: '2026-12-17T21:53:31.794Z'

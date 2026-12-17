@@ -1453,9 +1453,9 @@ methods:
         label: unavailable
         description: >-
           Report EXTERNAL_CHECK_UNAVAILABLE (warning) on the referring spec, in its draft context,
-          carrying the resolution and its reason — no pin (run `wairon externals pin`), an
-          unreadable pin, a member absent on disk, or a deprecated form naming no alias (run `wairon
-          doctor --fix`). Never a pass
+          carrying the resolution and its reason: a member absent on disk, or a deprecated form
+          naming no alias (run `wairon doctor --fix`). Never a pass. An unpinned outcome never
+          reaches here: it is skipped like resolved, as EXTERNAL_UNPINNED names the alias once
         type: local
       - stepNumber: 14
         label: implements-role
@@ -2267,4 +2267,4 @@ methods:
     exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-15T03:43:23.922Z'
+updatedAt: '2026-12-17T21:55:18.815Z'

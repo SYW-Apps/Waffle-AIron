@@ -5,10 +5,6 @@ description: >-
   pinned externals for the owner's gate, and the externals status a family run composes from.
 component: validator_surfaces_adapter
 methods:
-  - name: listSnapshots
-    description: All surface snapshots available to this project, via the surface portal.
-    signature: 'listSnapshots(): SurfaceSnapshot[]'
-    returns: list<SurfaceSnapshot>
   - name: listPinnedExternals
     description: >-
       The bound project's declared externals with their inputs-lock entries and pinned snapshots,
@@ -77,4 +73,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-10T23:14:09.299Z'
-updatedAt: '2026-11-19T21:54:14.630Z'
+updatedAt: '2026-12-17T21:54:25.416Z'

@@ -30,13 +30,17 @@ values:
   - name: unresolved
     description: Nothing names the first segment, or no import supplies the bare name
   - name: local
-    description: A deprecated form that lands in the referring project itself
+    description: >-
+      Lands in the referring project itself: a deprecated form that does, or, for a part opened
+      alone, a spec of its parent read from the parent's pinned excerpt (the part's ids are the
+      parent's own)
   - name: ambiguous
     description: Two imports supply the bare name (IMPORT_AMBIGUOUS)
   - name: unpinned
     description: >-
       At the owner's gate: the alias is of a pinned kind (a git or hosted member or external) and
-      holds no pin with its lock entry, so nothing judges the reference; EXTERNAL_UNPINNED names the
-      alias once. It never falls through to a foreign surface snapshot
+      holds no pin (never pinned, or its lock entry's snapshot file missing or unreadable), so
+      nothing judges the reference; EXTERNAL_UNPINNED names the alias once with that problem, and no
+      finding is reported per reference. It never falls through to a foreign surface snapshot
 createdAt: '2026-10-04T23:11:18.805Z'
-updatedAt: '2026-12-17T21:29:09.893Z'
+updatedAt: '2026-12-17T21:53:06.380Z'

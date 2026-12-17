@@ -57,7 +57,24 @@ fields:
       Unresolved only: the declared alias whose table exports the name without importing it, and the
       `use` line that would
     optional: true
+  - name: export
+    type: ResolvedExport
+    description: >-
+      The export table entry it landed on, for the own and live steps: its kind, role, component and
+      narrowed interface, so a reader judges role implement or reads the narrowed contract without a
+      second lookup
+    optional: true
+  - name: problem
+    type: string
+    description: >-
+      Unpinned only: why the alias holds no pin, as pins decided it (never pinned, or the snapshot
+      file missing or unreadable)
+    optional: true
+  - name: parentSpec
+    type: any
+    description: 'The excerpt step only: the parent''s spec of that id, from the parent''s pinned excerpt'
+    optional: true
 methods: []
 sourcePath: src/models/references.ts
 createdAt: '2026-12-17T21:29:32.473Z'
-updatedAt: '2026-12-17T21:29:32.976Z'
+updatedAt: '2026-12-17T21:53:03.796Z'

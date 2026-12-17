@@ -287,6 +287,22 @@ methods:
         type: ExportKind
         optional: true
     effect: read
+  - name: resolveWith
+    description: >-
+      Forward to inputs_portal.resolveWith: the pure reference resolver over the sources the
+      validator gathered once (referenceSources). An in-process call that reads nothing, so the rule
+      context resolves every reference without I/O.
+    signature: 'resolveWith(ref: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+      - name: sources
+        type: ReferenceSources
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: none
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:42:46.555Z'
+updatedAt: '2026-12-17T21:53:37.617Z'

@@ -4,8 +4,8 @@ name: ReferenceSources
 description: >-
   Everything the reference resolver may read for one referring project, gathered by its caller: at
   the scan, the own and live steps only (the scan reads no pins); at the owner's gate and for
-  authoring and briefs, every step (spec_loader.referenceSources). The resolver itself reads nothing
-  else.
+  authoring and briefs, every step (reference_reader.referenceSources). The resolver itself reads
+  nothing else.
 subsystem: sdd_core
 fields:
   - name: ownId
@@ -37,4 +37,4 @@ fields:
 methods: []
 sourcePath: src/models/references.ts
 createdAt: '2026-12-17T21:29:26.749Z'
-updatedAt: '2026-12-17T21:29:27.264Z'
+updatedAt: '2026-12-17T21:53:07.446Z'

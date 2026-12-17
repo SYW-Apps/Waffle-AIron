@@ -102,6 +102,13 @@ methods:
         type: call
         targetComponent: reference_reader
         targetMethod: referenceSources
+  - name: resolveWith
+    narrative:
+      - stepNumber: 1
+        description: Ask the pure resolver over the sources handed in
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
 status: complete
 createdAt: '2026-12-17T21:34:49.892Z'
-updatedAt: '2026-12-17T21:46:38.353Z'
+updatedAt: '2026-12-17T21:53:28.507Z'

@@ -516,23 +516,23 @@ methods:
     returns: ReferenceResolution?
     description: >-
       The owner's resolution of one reference the scan recorded (the project graph's authored
-      references), before any severity: null for a reference that stays inside the bound project. A
-      reference bound to a contained member or a path producer (a node of the scan, read live) is
-      resolved against that project's live L0 export table (exported: resolved; unexported:
-      missing). A reference bound outside the scan — an alias of a declared hosted or git external,
-      or a path producer whose folder is missing — is resolved against pinnedExternals only: no pin
-      is unavailable, a public name or member the pinned snapshot does not carry is missing, one it
-      carries is resolved. A bare name of form import is resolved by the scan's import binding,
-      completed here for externals outside the scan: the names each such external's `use` supplies
-      are read from its pin (every exported name, closure-only types excluded, for `*`), compared by
-      nameKey, with the same precedence — an explicit name beats a `*`, one supplier resolves, two
-      are ambiguous (IMPORT_AMBIGUOUS), none leaves the name unresolved with a hint. A reference
-      that reaches a project the bound project does not declare, or names a first segment that is
-      neither one of its subsystems, a declared alias nor the provider of a foreign snapshot, is
-      forbidden. A deprecated form that names no alias is unavailable. The result carries the owner,
-      the call site, the canonical target, the import it came through and the digest of the input it
-      was judged against, so every rule that reads it agrees and only project-boundaries reports a
-      non-resolved outcome.
+      references), before any severity: null for a reference that stays inside the bound project. It
+      is the one reference resolver's answer over referenceSources
+      (validator_core_adapter.resolveWith), mapped onto an outcome: a reference the scan bound to a
+      contained member or a path producer (read live) is exported (resolved) or unexported
+      (missing); a reference the scan left outside (an alias of a git or hosted member or external,
+      or an import that may name one) is answered through that alias's pin alone: a name the pin
+      carries is resolved, one it does not is missing, and an alias holding no pin is unpinned,
+      which no rule reports per reference (EXTERNAL_UNPINNED names the alias once). A bare name of
+      form import takes the resolver's import step: an explicit name beats a `*`, one supplier
+      resolves, two are ambiguous (IMPORT_AMBIGUOUS), none leaves it unresolved with the hint. A
+      path producer whose folder is missing, and a deprecated form that names no alias, are
+      unavailable. A reference that reaches a project the bound project does not declare, or names a
+      first segment that is neither one of its subsystems, a declared alias nor the provider of a
+      foreign snapshot, is forbidden. The result carries the owner, the call site, the canonical
+      target, the import it came through and the digest of the input it was judged against, so every
+      rule that reads it agrees and only project-boundaries reports a non-resolved outcome (never
+      unpinned).
   - name: importHint
     signature: 'importHint(name: string): string | null'
     returns: string?
@@ -734,4 +734,4 @@ methods:
     sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-17T21:43:12.316Z'
+updatedAt: '2026-12-17T21:54:50.741Z'

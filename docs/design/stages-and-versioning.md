@@ -394,17 +394,21 @@ It answers from, in order:
 2. a scanned producer's live table: a contained or `../` member, and a path
    external with no stage above dev;
 3. a pinned producer's input: the pinned snapshot with its lock entry (git
-   and hosted members, git and hosted externals, and a path external with a
-   stage above dev);
+   and hosted members, git and hosted externals; a path external with a stage
+   above dev joins them in step 2 of §7, with stages);
 4. a part opened alone: its parent's pinned excerpt;
 5. a foreign surface snapshot (`.wai/surfaces/`, from `wairon surface
    import`), as an implicit external whose alias is its provider, matched as
    the validator matches it today.
 
 A declared alias resolves only through its own source (2 or 3). A pinned kind
-without a pin leaves its references `outside`, and `EXTERNAL_UNPINNED` reports
-the alias once; it no longer falls through to a foreign snapshot. A snapshot
-file without a lock entry is not a pin.
+without a pin (never pinned, or its lock entry's snapshot file missing or
+unreadable) binds `unpinned`: `EXTERNAL_UNPINNED` reports the alias once with
+the problem, no finding is reported per reference, and it never falls through
+to a foreign snapshot. A snapshot file without a lock entry is not a pin. Every
+reader takes the same decision; the scan's index still reads the pin files
+through its own file store (an Index may not depend on a Repository), but
+which of them count is the resolver's `pins`.
 
 Where it lives (sdd_core):
 
@@ -427,9 +431,11 @@ Callers moved onto it:
 * the scan's binding (the resolver with the scan's sources: no pins, so a
   pinned kind stays `outside` there);
 * the index's signature step, whose pins `pins` decides;
-* the validator, which gathers `referenceSources` once per run (the rule
-  context's `resolveSurfaceRef`, `importHint`, `importOfName`, `aliasSpelling`
-  and `pinnedExternals` answer from them);
+* the validator, which gathers `referenceSources` once per run and hands the
+  rule context the pure resolver (`inputs_portal.resolveWith`): the context's
+  `resolveCrossProject`, `resolveSurfaceRef`, `importHint`, `importOfName`,
+  `aliasSpelling` and `pinnedExternals` all answer from them, so
+  project-boundaries and the other reference rules take the same answer;
 * `implementsProblem`, define, update and rename (`extensionPointMethods`);
 * `readPinnedSpec`, the agent brief's externals, and the surfaces'
   `listPinnedExternals`.

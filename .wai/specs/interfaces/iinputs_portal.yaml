@@ -82,6 +82,13 @@ methods:
       complete, for a caller that resolves many references.
     signatureFrom: reference_reader.referenceSources
     effect: read
+  - name: resolveWith
+    description: >-
+      The pure resolver itself, over sources the caller already gathered (referenceSources): for a
+      caller that resolves many references in one run, such as the validator, so each reference
+      costs no read. Reads nothing.
+    signatureFrom: reference_resolver.resolve
+    effect: none
 status: complete
 createdAt: '2026-12-17T21:34:35.593Z'
-updatedAt: '2026-12-17T21:46:36.307Z'
+updatedAt: '2026-12-17T21:53:27.456Z'

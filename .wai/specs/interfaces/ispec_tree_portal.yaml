@@ -430,8 +430,8 @@ methods:
     returns: void
   - name: readPinnedSpec
     description: >-
-      Forward to spec_loader.readPinnedSpec: an external's spec read by `alias::name` from the
-      pinned snapshot this project holds, marked read-only and pinned
+      Forward to reference_reader.readPinnedSpec: an external's spec read by `alias::name` from the
+      pin this project holds (a snapshot with its lock entry), marked read-only and pinned
     signature: 'readPinnedSpec(kind: string, id: string): PinnedSpecRead?'
     returns: PinnedSpecRead?
     params:
@@ -567,9 +567,10 @@ methods:
     effect: read
   - name: extensionPointMethods
     description: >-
-      Forward to spec_loader.extensionPointMethods: the method names an `alias::name` extension
-      point declares (a member's live export table and contracts, or the external's pin), or null
-      when the reference resolves to no extension point exported with role implement
+      Forward to reference_reader.extensionPointMethods: the method names an `alias::name` extension
+      point declares, resolved through the one reference resolver (a member's live export table and
+      contracts, a pin, or a foreign surface snapshot), or null when the reference resolves to no
+      extension point exported with role implement
     signature: 'extensionPointMethods(ref: string): list<string>?'
     returns: list<string>?
     params:
@@ -579,4 +580,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:38:36.888Z'
+updatedAt: '2026-12-17T21:55:33.348Z'

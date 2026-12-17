@@ -964,16 +964,23 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
       - stepNumber: 2
-        description: The bound root's declared externals with their lock entries, read from its own files
+        description: >-
+          The bound root's pinned inputs as the one reference resolver decides them (pins): each
+          declared hosted or git alias with its lock entry and snapshot, or the problem
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: listPinnedExternals
       - stepNumber: 3
         description: >-
-          Answer every declared alias with a hosted or git source the inputs lock holds no entry
-          for; a path external is read live and is left out
+          Answer every declared alias with a hosted or git source that holds no pin, with its
+          problem: never pinned (no lock entry), or a lock entry whose snapshot file is missing or
+          unreadable. EXTERNAL_UNPINNED names each such alias once, with that problem, so a deleted
+          snapshot file is reported as surely as a pin never taken; a path external is read live and
+          is left out
         type: return
-        outcome: the hosted and git aliases with no lock entry, parts and path externals left out
+        outcome: >-
+          the hosted and git aliases holding no pin, each with its problem, parts and path externals
+          left out
   - name: unrecorded
     narrative:
       - stepNumber: 1
@@ -1005,11 +1012,13 @@ methods:
       - stepNumber: 3
         description: >-
           Decide from the answer: a head that is no alias and no foreign provider (unresolved, no
-          alias) is EXTERNAL_UNDECLARED; an alias that cannot be judged here (outside or unpinned)
-          answers null, EXTERNAL_UNPINNED being the owner's gate's; unexported is
-          EXTERNAL_NOT_EXPORTED; an exported entry whose role is not implement is
-          EXTERNAL_NOT_EXPORTED too, as it is exported for consumers to call and only an extension
-          point (role implement) is implemented
+          alias) is EXTERNAL_UNDECLARED; a part's alias (unresolved, with the hint to write the
+          local id) answers null, the scan's unresolved-reference finding already naming it with
+          that hint; an alias that cannot be judged here (outside or unpinned) answers null,
+          EXTERNAL_UNPINNED being the owner's gate's; unexported is EXTERNAL_NOT_EXPORTED; an
+          exported entry whose role is not implement (the answer's export for a live producer, its
+          contract entry for a pin or a foreign snapshot) is EXTERNAL_NOT_EXPORTED too, as it is
+          exported for consumers to call and only an extension point (role implement) is implemented
         type: local
       - stepNumber: 4
         description: Answer the sentence, prefixed with its code, or null
@@ -1121,4 +1130,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-17T21:42:58.175Z'
+updatedAt: '2026-12-17T21:55:26.124Z'

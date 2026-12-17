@@ -38,8 +38,8 @@ methods:
       - stepNumber: 6
         description: >-
           Look the name up among the public names of sources.ownTable, narrowed by kind: found,
-          binding exported to that entry's canonical target; not found, binding unexported. Source
-          own
+          binding exported to that entry's canonical target, the entry carried as the answer's
+          export; not found, binding unexported. Source own
         type: return
         outcome: own
       - stepNumber: 7
@@ -84,8 +84,9 @@ methods:
       - stepNumber: 12
         description: >-
           Look the name up among the live table's public names, narrowed by kind: found, binding
-          exported to the entry's canonical target; not found, binding unexported to the producer's
-          spec of that local id (EXTERNAL_NOT_EXPORTED). Source live
+          exported to the entry's canonical target, the entry (its role and narrowed interface)
+          carried as the answer's export; not found, binding unexported to the producer's spec of
+          that local id (EXTERNAL_NOT_EXPORTED). Source live
         type: return
         outcome: live
       - stepNumber: 13
@@ -98,8 +99,10 @@ methods:
         outcome: pinned
       - stepNumber: 14
         description: >-
-          Binding unpinned when sources.complete (EXTERNAL_UNPINNED names the alias once), outside
-          when not (the scan reads no pins). Source none; never a foreign snapshot
+          No pin (pins decided it: never pinned, or the lock entry's snapshot file missing or
+          unreadable): binding unpinned with that problem when sources.complete (EXTERNAL_UNPINNED
+          names the alias once; no finding per reference), outside when not (the scan reads no
+          pins). Source none; never a foreign snapshot
         type: return
         outcome: unpinned
       - stepNumber: 15
@@ -182,7 +185,8 @@ methods:
       - stepNumber: 3
         description: >-
           Binding exported through that supplier's alias, with its source (live or pinned) and what
-          it landed on
+          it landed on (the export entry for a live source, the contract entry or exported type for
+          a pin)
         type: return
         outcome: imported
       - stepNumber: 4
@@ -193,8 +197,8 @@ methods:
         outcome: ambiguous
       - stepNumber: 5
         description: >-
-          Binding unpinned for a pinned kind when sources.complete, else outside. Source none; never
-          a foreign snapshot
+          Binding unpinned for a pinned kind when sources.complete, with the pin's problem, else
+          outside. Source none; never a foreign snapshot
         type: return
         outcome: outside
       - stepNumber: 6
@@ -206,7 +210,9 @@ methods:
         onTrueStep: 7
         onFalseStep: 8
       - stepNumber: 7
-        description: 'Binding local, source excerpt: the parent''s spec of that id'
+        description: >-
+          Binding local, source excerpt, the parent's spec of that id carried as the answer's
+          parentSpec: a part's ids are its parent's own
         type: return
         outcome: excerpt
       - stepNumber: 8
@@ -256,4 +262,4 @@ methods:
         outcome: ambiguous
 status: complete
 createdAt: '2026-12-17T21:31:29.180Z'
-updatedAt: '2026-12-17T21:46:37.526Z'
+updatedAt: '2026-12-17T21:53:15.263Z'
