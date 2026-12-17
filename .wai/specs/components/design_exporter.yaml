@@ -14,9 +14,8 @@ componentType: Orchestrator
 owns: []
 dependsOn:
   - surfaces_core_adapter
-  - externals_repository
 dependencyClass: read
 variant: projector
 status: complete
 createdAt: '2026-10-04T13:53:51.689Z'
-updatedAt: '2026-10-04T17:32:46.518Z'
+updatedAt: '2026-12-17T21:25:07.825Z'

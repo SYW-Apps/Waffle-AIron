@@ -1,0 +1,20 @@
+id: reference_reader
+name: Reference Reader
+description: >-
+  Gathers what the bound project may read for a cross-project reference (its own and live export
+  tables, its inputs lock, pins and parent excerpt, its foreign surface snapshots) and asks the
+  Reference Resolver. It answers every read that decides a reference: one reference, the lock-gated
+  pins, a pinned spec, an extension point's methods. The scan's binding asks the resolver directly
+  with the scan's own sources.
+subsystem: sdd_core
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - spec_loader
+  - externals_repository
+  - surface_repository
+  - reference_resolver
+dependencyClass: read
+status: complete
+createdAt: '2026-12-17T21:39:05.261Z'
+updatedAt: '2026-12-17T21:46:31.468Z'

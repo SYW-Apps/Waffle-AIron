@@ -117,8 +117,8 @@ methods:
       - stepNumber: 7
         description: Persist the imported snapshot into the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: saveSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: saveForeignSurface
       - stepNumber: 8
         description: Return the imported snapshot
         type: return
@@ -129,22 +129,22 @@ methods:
       - stepNumber: 1
         description: Read all stored snapshots from the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: listSnapshots
+        targetComponent: surfaces_core_adapter
+        targetMethod: listForeignSurfaces
   - name: getSnapshot
     narrative:
       - stepNumber: 1
         description: Read the named snapshot from the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: getSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readForeignSurface
   - name: removeSnapshot
     narrative:
       - stepNumber: 1
         description: Remove the snapshot through the repository
         type: call
-        targetComponent: surface_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removeForeignSurface
   - name: pinExternals
     sourcePath: src/core/surfaces.ts
     narrative:
@@ -199,7 +199,7 @@ methods:
           Read the current inputs lock (none yet reads as empty). Its `packs` section is carried
           through unchanged: packs have their own writer (recordPacks)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 9
         description: For each external to pin
@@ -225,8 +225,8 @@ methods:
           Record the outcome as "read live, never pinned"; when an earlier wairon pinned it, drop
           its entry from the lock in hand and remove that snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 13
         description: Next external
         type: jump
@@ -274,7 +274,7 @@ methods:
       - stepNumber: 21
         description: Write the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 22
         label: answer
@@ -296,7 +296,7 @@ methods:
       - stepNumber: 2
         description: Read the externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 3
         description: For each declared external
@@ -309,8 +309,8 @@ methods:
           Read its pinned snapshot, if any — and carry the lock entry's digest and commit on the
           status (pinnedDigest, pinnedCommit) as provenance for a reader; neither is compared here
         type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 5
         description: Can the live producer be read?
         type: branch
@@ -417,7 +417,7 @@ methods:
       - stepNumber: 2
         description: Read the externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 3
         description: >-
@@ -436,35 +436,15 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the bound project's declared externals and its referenced git or hosted members from
-          its configuration through the core: the aliases and producer ids only; no producer is
-          bound and nothing is climbed. A path producer (a family or source.path external, a `../`
-          sibling member) is read live and never listed as pinned
+          Ask the core for the bound project's pinned inputs: its declared hosted and git externals
+          and its referenced git or hosted members, each with its lock entry and the snapshot that
+          entry names, or the problem (never pinned, the snapshot file missing or unreadable), as
+          the one reference resolver decides them. A path producer (a family or source.path
+          external, a `../` sibling member) is read live and never listed as pinned
         type: call
         targetComponent: surfaces_core_adapter
-        targetMethod: loadProjectConfig
+        targetMethod: pinnedInputs
       - stepNumber: 2
-        description: Read the inputs lock
-        type: call
-        targetComponent: externals_repository
-        targetMethod: readLock
-      - stepNumber: 3
-        description: For each declared alias
-        type: loop
-        loopKind: forEach
-        over: the declared hosted and git aliases, in declaration order
-        endStep: 5
-      - stepNumber: 4
-        description: Read its pinned snapshot, if the lock holds an entry for it
-        type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
-      - stepNumber: 5
-        description: >-
-          Record the alias with its producer id, the lock entry and the snapshot — or the problem:
-          never pinned, the snapshot file missing, or the snapshot unreadable
-        type: local
-      - stepNumber: 6
         description: Answer the pins in declaration order
         type: return
         outcome: PinnedExternal[]
@@ -474,7 +454,7 @@ methods:
       - stepNumber: 1
         description: Read the current externals lock (none yet reads as empty)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Is there a pin to carry?
@@ -491,8 +471,8 @@ methods:
         label: read-snapshot
         description: Read the alias's pinned snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 5
         description: >-
           Set the snapshot provenance's producer id to the new one, leaving its content — and so its
@@ -501,14 +481,14 @@ methods:
       - stepNumber: 6
         description: Save the snapshot under the new alias
         type: call
-        targetComponent: externals_repository
-        targetMethod: saveSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: savePin
       - stepNumber: 7
         description: >-
           Move the lock entry to the new alias with the new producer id and snapshot path, its
           digest and used map as pinned, and save the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 8
         description: Did the alias change?
@@ -518,8 +498,8 @@ methods:
       - stepNumber: 9
         description: Remove the snapshot kept under the old alias
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 10
         label: carried
         description: The pin now answers to the new alias and producer id
@@ -531,7 +511,7 @@ methods:
       - stepNumber: 1
         description: Read the current externals lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Is the alias pinned?
@@ -546,13 +526,13 @@ methods:
         label: drop
         description: Drop the entry and save the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 5
         description: Remove the alias's snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 6
         description: The pin is gone
         type: return
@@ -572,12 +552,12 @@ methods:
       - stepNumber: 3
         description: Read the part's externals lock and take its parent entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 4
         description: Read the excerpt the entry names, when there is an entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readExcerpt
       - stepNumber: 5
         description: >-
@@ -619,7 +599,7 @@ methods:
       - stepNumber: 5
         description: Read the part's externals lock (none yet reads as empty)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 6
         description: >-
@@ -627,21 +607,21 @@ methods:
           lock's parent entry carries the same digest and project and the stored excerpt is still
           readable
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readExcerpt
       - stepNumber: 7
         description: >-
           Write the excerpt to .wai/externals/<parent id>.yaml when its digest differs from the
           lock's parent entry
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveExcerpt
       - stepNumber: 8
         description: >-
           Record the lock's parent entry — the parent's id, the excerpt's path and digest, the
           commit, role parent, an empty used map — when it changed
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 9
         description: 'Answer one outcome, the parent''s: pinned, unchanged or unreachable'
@@ -661,8 +641,8 @@ methods:
       - stepNumber: 3
         description: Remove its snapshot
         type: call
-        targetComponent: externals_repository
-        targetMethod: removeSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: removePin
       - stepNumber: 4
         description: Answer whether any entry was dropped
         type: return
@@ -921,7 +901,7 @@ methods:
       - stepNumber: 1
         description: Read the inputs lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Answer its `packs` section, or an empty map when no lock was written
@@ -932,7 +912,7 @@ methods:
       - stepNumber: 1
         description: Read the inputs lock (none yet reads as empty)
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 2
         description: Does the section already say exactly this?
@@ -951,7 +931,7 @@ methods:
       - stepNumber: 5
         description: Write the lock
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: saveLock
       - stepNumber: 6
         description: Done
@@ -1005,8 +985,8 @@ methods:
       - stepNumber: 6
         description: Read the snapshot pinned for the alias now
         type: call
-        targetComponent: externals_repository
-        targetMethod: readSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 7
         description: >-
           Does a member the previous lock entry records as used no longer exist in the new snapshot:
@@ -1043,8 +1023,8 @@ methods:
           stats-api.getStats (GET /stats/{code} → GET /v2/stats/{code})`), so a re-pin never
           rewrites a route a hand-written client spells without a word
         type: call
-        targetComponent: externals_repository
-        targetMethod: saveSnapshot
+        targetComponent: surfaces_core_adapter
+        targetMethod: savePin
       - stepNumber: 10
         label: entry
         description: >-
@@ -1079,4 +1059,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-15T01:08:40.101Z'
+updatedAt: '2026-12-17T21:35:27.941Z'

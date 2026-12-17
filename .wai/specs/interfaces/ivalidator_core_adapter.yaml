@@ -265,6 +265,28 @@ methods:
         optional: true
     guarantees:
       - idempotent
+  - name: referenceSources
+    description: >-
+      Forward to inputs_portal.referenceSources: everything the bound project may read for a
+      cross-project reference, gathered once and complete (own and live tables, aliases with their
+      imports and lock-gated pins, a part's parent excerpt, foreign surface snapshots).
+    signature: 'referenceSources(): ReferenceSources'
+    returns: ReferenceSources
+    params: []
+    effect: read
+  - name: resolveReference
+    description: >-
+      Forward to inputs_portal.resolveReference: one cross-project reference answered by the one
+      reference resolver over every source.
+    signature: 'resolveReference(ref: string, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+      - name: kind
+        type: ExportKind
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-08T18:08:27.320Z'
+updatedAt: '2026-12-17T21:42:46.555Z'

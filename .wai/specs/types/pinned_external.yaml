@@ -7,7 +7,7 @@ description: >-
   .wai/externals/ and nothing else. The producer is never read: this is what the project pinned, not
   what the producer holds now (that comparison is the family run's composition). A path external is
   read live and has no entry.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 fields:
   - name: alias
     type: string

@@ -1,0 +1,63 @@
+kind: value-object
+id: reference_answer
+name: ReferenceAnswer
+description: >-
+  The reference resolver's one answer for `alias::name` or a bare imported name: how it bound, where
+  it was found, and the export it landed on. Every reader takes this answer instead of reading a pin
+  file, a member table or a snapshot itself.
+subsystem: sdd_core
+fields:
+  - name: ref
+    type: string
+    description: The reference as written
+    optional: false
+  - name: binding
+    type: ReferenceBinding
+    description: How it bound
+    optional: false
+  - name: source
+    type: ReferenceSource
+    description: The step that answered, none when no step held it
+    optional: false
+  - name: alias
+    type: string
+    description: The alias it went through (the provider, for a foreign snapshot)
+    optional: true
+  - name: producer
+    type: string
+    description: The producer's project id
+    optional: true
+  - name: publicName
+    type: string
+    description: The public name it landed on
+    optional: true
+  - name: target
+    type: string
+    description: The canonical target id, for the own and live steps
+    optional: true
+  - name: entry
+    type: SurfaceContractEntry
+    description: The contract entry, for the pinned, excerpt and foreign steps when the name is a contract
+    optional: true
+  - name: exportedType
+    type: SurfaceTypeExport
+    description: The exported type, for the pinned, excerpt and foreign steps when the name is a type
+    optional: true
+  - name: snapshot
+    type: SurfaceSnapshot
+    description: The snapshot that answered, for the pinned and foreign steps
+    optional: true
+  - name: providers
+    type: list<string>
+    description: 'Ambiguous only: the suppliers (imports, or foreign providers) that disagree'
+    optional: true
+  - name: hint
+    type: string
+    description: >-
+      Unresolved only: the declared alias whose table exports the name without importing it, and the
+      `use` line that would
+    optional: true
+methods: []
+sourcePath: src/models/references.ts
+createdAt: '2026-12-17T21:29:32.473Z'
+updatedAt: '2026-12-17T21:29:32.976Z'

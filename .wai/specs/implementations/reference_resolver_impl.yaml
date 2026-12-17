@@ -1,0 +1,259 @@
+id: reference_resolver_impl
+name: Reference Resolver Implementation
+description: >-
+  Pure decision logic over the sources a caller gathers. The caller keeps local-first: it asks only
+  for a reference whose name binds no local spec. Names compare by reference_resolution.nameKey, as
+  local resolution does.
+contract: ireference_resolver
+sourcePath: src/core/reference-resolver.ts
+methods:
+  - name: resolve
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Split the reference at its first `::` into a head and a name; with no `::` it is a bare
+          name
+        type: local
+      - stepNumber: 2
+        description: Is it a bare name?
+        type: branch
+        condition: no `::`
+        onTrueStep: 3
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Answer it through the import step
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolveImport
+      - stepNumber: 4
+        description: Answer the import step's answer
+        type: return
+        outcome: bare
+      - stepNumber: 5
+        description: Does the head name the referrer's own id (sources.ownId)?
+        type: branch
+        condition: the own id
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Look the name up among the public names of sources.ownTable, narrowed by kind: found,
+          binding exported to that entry's canonical target; not found, binding unexported. Source
+          own
+        type: return
+        outcome: own
+      - stepNumber: 7
+        description: Does the head name an alias the referrer declares (sources.aliases)?
+        type: branch
+        condition: a declared alias
+        onTrueStep: 10
+        onFalseStep: 8
+      - stepNumber: 8
+        description: >-
+          A head that is no declared alias may name a foreign snapshot's provider: answer through
+          the foreign step with that provider
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolveForeign
+      - stepNumber: 9
+        description: Answer the foreign step's answer
+        type: return
+        outcome: foreign
+      - stepNumber: 10
+        description: >-
+          Which source does the alias hold? Each alias answers through its own source only, never
+          another step
+        type: switch
+        'on': the alias source
+        cases:
+          - value: a part
+            step: 11
+          - value: a live table
+            step: 12
+          - value: a pinned kind holding a pin
+            step: 13
+          - value: a pinned kind without a pin
+            step: 14
+        defaultStep: 15
+      - stepNumber: 11
+        description: >-
+          A part names no namespace: binding unresolved, source none, with the hint to write the
+          local id
+        type: return
+        outcome: unresolved
+      - stepNumber: 12
+        description: >-
+          Look the name up among the live table's public names, narrowed by kind: found, binding
+          exported to the entry's canonical target; not found, binding unexported to the producer's
+          spec of that local id (EXTERNAL_NOT_EXPORTED). Source live
+        type: return
+        outcome: live
+      - stepNumber: 13
+        description: >-
+          Look the name up in the pinned snapshot (aliasSource.pin, a snapshot with its lock entry):
+          its contract entries by public name for kind component, its exported types for kind type,
+          both when kind is omitted. Found, binding exported with the entry or exported type and the
+          snapshot; not found, binding unexported. Source pinned
+        type: return
+        outcome: pinned
+      - stepNumber: 14
+        description: >-
+          Binding unpinned when sources.complete (EXTERNAL_UNPINNED names the alias once), outside
+          when not (the scan reads no pins). Source none; never a foreign snapshot
+        type: return
+        outcome: unpinned
+      - stepNumber: 15
+        description: 'A `../` member or path external the scan did not reach: binding outside, source none'
+        type: return
+        outcome: outside
+  - name: pins
+    narrative:
+      - stepNumber: 1
+        description: For each declared pinned-kind alias, in declaration order
+        type: loop
+        loopKind: forEach
+        over: declared
+        endStep: 9
+      - stepNumber: 2
+        description: Does the inputs lock hold an entry for the alias (lock.externals, read as an own key)?
+        type: branch
+        condition: a lock entry
+        onTrueStep: 5
+        onFalseStep: 3
+      - stepNumber: 3
+        label: never
+        description: >-
+          Record the alias with the declared project and the problem that it was never pinned; a
+          snapshot file without its lock entry is not a pin
+        type: local
+      - stepNumber: 4
+        description: Next alias
+        type: jump
+        toStep: 9
+      - stepNumber: 5
+        label: file
+        description: Was the snapshot the entry names read?
+        type: branch
+        condition: the alias is in snapshots
+        onTrueStep: 8
+        onFalseStep: 6
+      - stepNumber: 6
+        label: missing
+        description: >-
+          Record the alias with the entry's project and the problem that the snapshot file is
+          missing or unreadable
+        type: local
+      - stepNumber: 7
+        description: Next alias
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        label: held
+        description: Record the alias with the entry's project, the entry and the snapshot
+        type: local
+      - stepNumber: 9
+        label: pinned
+        description: End of the alias
+        type: local
+      - stepNumber: 10
+        description: Answer the pinned inputs in declaration order
+        type: return
+        outcome: success
+  - name: resolveImport
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Collect the suppliers of the name: each alias whose uses name it explicitly, or hold `*`;
+          each looked up in its own source only (its live table, or its pin), narrowed by kind. An
+          explicit supplier beats a `*` one
+        type: local
+      - stepNumber: 2
+        description: How many suppliers hold it?
+        type: switch
+        'on': the suppliers
+        cases:
+          - value: one
+            step: 3
+          - value: several
+            step: 4
+          - value: none, while an import names an alias whose source is not held
+            step: 5
+        defaultStep: 6
+      - stepNumber: 3
+        description: >-
+          Binding exported through that supplier's alias, with its source (live or pinned) and what
+          it landed on
+        type: return
+        outcome: imported
+      - stepNumber: 4
+        description: >-
+          Two explicit suppliers, or two `*` suppliers and no explicit one: binding ambiguous
+          (IMPORT_AMBIGUOUS), naming the suppliers. Source none
+        type: return
+        outcome: ambiguous
+      - stepNumber: 5
+        description: >-
+          Binding unpinned for a pinned kind when sources.complete, else outside. Source none; never
+          a foreign snapshot
+        type: return
+        outcome: outside
+      - stepNumber: 6
+        description: >-
+          A part opened alone: does its parent's pinned excerpt (sources.excerpt) hold a spec of
+          that id?
+        type: branch
+        condition: the excerpt holds it
+        onTrueStep: 7
+        onFalseStep: 8
+      - stepNumber: 7
+        description: 'Binding local, source excerpt: the parent''s spec of that id'
+        type: return
+        outcome: excerpt
+      - stepNumber: 8
+        description: >-
+          Answer through the foreign step with no provider; an unresolved answer carries the hint
+          naming a declared alias whose source exports the name without importing it, and the `use`
+          line that would
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolveForeign
+      - stepNumber: 9
+        description: Answer the foreign step's answer
+        type: return
+        outcome: foreign
+  - name: resolveForeign
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Keep the foreign snapshots (sources.foreign) exposing the name by public name, narrowed by
+          kind; only the provider's when one is named
+        type: local
+      - stepNumber: 2
+        description: What do the matches say?
+        type: switch
+        'on': the matches
+        cases:
+          - value: none
+            step: 3
+          - value: one provider, or every match the same contract or type
+            step: 4
+        defaultStep: 5
+      - stepNumber: 3
+        description: Binding unresolved, source none
+        type: return
+        outcome: unresolved
+      - stepNumber: 4
+        description: >-
+          Binding exported, source foreign, the alias being the provider, with the entry or exported
+          type and the snapshot
+        type: return
+        outcome: foreign
+      - stepNumber: 5
+        description: >-
+          Binding ambiguous, naming the providers whose contracts disagree (SURFACE_REF_AMBIGUOUS).
+          Source foreign
+        type: return
+        outcome: ambiguous
+status: complete
+createdAt: '2026-12-17T21:31:29.180Z'
+updatedAt: '2026-12-17T21:46:37.526Z'

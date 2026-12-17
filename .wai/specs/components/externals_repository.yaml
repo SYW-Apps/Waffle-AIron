@@ -6,7 +6,7 @@ description: >-
   .wai/externals/, one aggregate, apart from the legacy .wai/surfaces snapshots the Surface
   Repository holds. Reads and writes forward 1:1 to the Pinned Externals Store; the file I/O lives
   in the Externals File Adapter. Consumers use the facade only.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 componentType: Repository
 owns:
   - pinned_externals_store
@@ -15,4 +15,4 @@ dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-09-26T18:11:59.426Z'
-updatedAt: '2026-11-20T01:30:19.124Z'
+updatedAt: '2026-12-17T21:26:21.972Z'

@@ -1,7 +1,10 @@
 kind: enum
 id: reference_binding
 name: ReferenceBinding
-description: What an authored cross-project reference bound to when the family was scanned.
+description: >-
+  What an authored cross-project reference bound to: at the scan, against the producers the scan
+  read; at the owner's gate, against every source the reference resolver reads
+  (reference_answer.binding).
 subsystem: sdd_core
 fields: []
 methods: []
@@ -21,14 +24,19 @@ values:
       project declares no alias for it (EXTERNAL_UNDECLARED)
   - name: outside
     description: >-
-      The alias, or an import that may supply the name, is a declared external whose producer the
-      scan did not read; kept as written and resolved by the owner's gate against that external's
-      pin
+      The alias, or an import that may supply the name, is a declared external or a referenced
+      member whose producer the scan did not read; kept as written at the scan, and resolved by the
+      owner's gate through the reference resolver against that alias's pin
   - name: unresolved
     description: Nothing names the first segment, or no import supplies the bare name
   - name: local
     description: A deprecated form that lands in the referring project itself
   - name: ambiguous
     description: Two imports supply the bare name (IMPORT_AMBIGUOUS)
+  - name: unpinned
+    description: >-
+      At the owner's gate: the alias is of a pinned kind (a git or hosted member or external) and
+      holds no pin with its lock entry, so nothing judges the reference; EXTERNAL_UNPINNED names the
+      alias once. It never falls through to a foreign surface snapshot
 createdAt: '2026-10-04T23:11:18.805Z'
-updatedAt: '2026-10-04T23:11:19.189Z'
+updatedAt: '2026-12-17T21:29:09.893Z'

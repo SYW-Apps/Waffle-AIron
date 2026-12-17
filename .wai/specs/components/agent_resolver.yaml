@@ -18,6 +18,7 @@ dependsOn:
   - files_adapter
   - extension_orchestrator
   - core_orchestrator
+  - reference_reader
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-06T19:22:23.325Z'
+updatedAt: '2026-12-17T21:43:38.706Z'

@@ -1148,7 +1148,7 @@ methods:
           extension point): exactly the methods the casing guard below exempts and leaves out of the
           voters
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: extensionPointMethods
       - stepNumber: 8
         label: casing
@@ -4237,7 +4237,7 @@ methods:
           entry that resolves to none): what the follow-conflict check below asks of an extension
           point
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: extensionPointMethods
       - stepNumber: 9
         description: >-
@@ -4824,4 +4824,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T03:09:01.898Z'
+updatedAt: '2026-12-17T21:40:12.197Z'

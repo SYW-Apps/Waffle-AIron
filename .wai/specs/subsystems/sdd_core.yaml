@@ -38,7 +38,12 @@ publicInterfaces:
       and the context documents written for AI tools.
     component: agent_context_portal
     interface: iagent_context_portal
+  - details: >-
+      The project's inputs (inputs lock, pins, parent excerpt, foreign surface snapshots) and the
+      one reference resolver: every other subsystem reads and writes inputs, and decides a
+      cross-project reference, through it.
+    component: inputs_portal
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-10-06T18:55:20.901Z'
+updatedAt: '2026-12-17T21:34:53.627Z'

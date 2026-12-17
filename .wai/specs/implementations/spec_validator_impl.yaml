@@ -80,13 +80,12 @@ methods:
         targetMethod: listSnapshots
       - stepNumber: 10
         description: >-
-          Read the bound project's pinned externals via the surfaces adapter, identical to
-          validateProject — the lock gate judges a reference into a hosted or git project against
-          its pin alone, and one into a path producer against that producer's live export table in
-          the scan, never an ancestor
+          Read the bound project's reference sources through the core adapter, identical to
+          validateProject: the pins, lock-gated, come with them, and the context takes its
+          pinnedExternals from them
         type: call
-        targetComponent: validator_surfaces_adapter
-        targetMethod: listPinnedExternals
+        targetComponent: validator_core_adapter
+        targetMethod: referenceSources
       - stepNumber: 11
         description: >-
           Read the binding modules the implementations name through the binding module adapter,
@@ -488,15 +487,18 @@ methods:
       - stepNumber: 22
         label: pins
         description: >-
-          Read the bound project's pinned externals via the surfaces adapter: each declared hosted
-          or git alias with its lock entry and the snapshot it names, from the project's own
-          .wai/inputs.lock.yaml and .wai/externals/ only. A reference into a hosted or git project
-          is judged against its pin alone: that producer is never read here. A reference into a path
-          producer lands on that producer's live export table in the scan (project-family); a path
+          Read the bound project's reference sources through the core adapter, gathered once and
+          complete: its own and live export tables, its aliases with their `use` imports and their
+          pins (a snapshot counts only with its lock entry in .wai/inputs.lock.yaml, as the one
+          reference resolver decides), a part's parent excerpt and its foreign surface snapshots.
+          The context keeps them (referenceSources), takes its pinnedExternals from them, and every
+          reference rule resolves through the same resolver over them. A reference into a hosted or
+          git project is judged against its pin alone: that producer is never read here. A reference
+          into a path producer lands on that producer's live export table in the scan; a path
           producer whose folder is missing is unavailable (EXTERNAL_CHECK_UNAVAILABLE), never a pass
         type: call
-        targetComponent: validator_surfaces_adapter
-        targetMethod: listPinnedExternals
+        targetComponent: validator_core_adapter
+        targetMethod: referenceSources
       - stepNumber: 23
         label: bindings
         description: >-
@@ -945,4 +947,4 @@ lint:
           (40), export tables (42-43, 46), project graph (44), export usages (47-48)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T02:46:11.181Z'
+updatedAt: '2026-12-17T21:42:54.480Z'

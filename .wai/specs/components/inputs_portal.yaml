@@ -1,0 +1,19 @@
+id: inputs_portal
+name: Inputs Portal
+description: >-
+  sdd_core's published face for the project's inputs and the one reference resolver: reads of the
+  inputs lock, the pins, the parent excerpt and the foreign surface snapshots; their writes, routed
+  through the Input Recorder; and resolveReference and pinnedInputs, the answers every other
+  subsystem takes instead of reading a pin or a snapshot to decide a reference itself.
+subsystem: sdd_core
+componentType: Portal
+owns: []
+dependsOn:
+  - externals_repository
+  - surface_repository
+  - input_recorder
+  - reference_reader
+transport: InProcess
+status: complete
+createdAt: '2026-12-17T21:34:23.005Z'
+updatedAt: '2026-12-17T21:46:32.118Z'

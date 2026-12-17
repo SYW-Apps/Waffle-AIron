@@ -485,63 +485,72 @@ methods:
       - stepNumber: 20
         label: bound
         description: >-
-          Local first; then by form. alias — the first segment is an alias of the referring root: a
-          PART's alias names no namespace (its specs are the root's own), so `part::x` binds nothing
-          and is unresolved with the hint to write the local id; otherwise the name is looked up
-          among the public names of the named producer's resolved L0 table: found, it binds to that
-          entry's canonical target (exported); not found, to the producer's spec of that local id
-          (unexported, lenient until stage 4); an alias whose producer the scan did not read — an
-          external outside the family, or a referenced project member — keeps the text as written
-          (outside). leading `::a::rest` and path `a::rest` (a first segment the root does not
-          declare) are read the stage-2 way, as a member path from the bound root, one alias per
-          segment, the last segment a local id; a path whose first segment walks no member path from
-          the bound root but names exactly one project of the family by its id — the bound root
-          included, as a path written from a root above it reads — walks on from that project, one
-          alias per segment, at any depth, so a deprecated form lands on the same target whichever
-          root the family is loaded from, for its one-release grace; `super::x` climbs one
-          containing project per hop and reads the rest there, local first. A deprecated form
-          landing in the referring root is local; landing in another project it binds like the alias
-          form when the referrer declares that producer, else leniently (undeclared). A first
-          segment that names no alias, no member path and no family project id stays as written
-          (unresolved). Record the form, the binding, the producer, the public name and the rewrite
-          the writer would emit (AuthoredReference)
-        type: local
+          Local first. The deprecated forms are read here, the stage-2 way: leading `::a::rest` and
+          path `a::rest` (a first segment the root does not declare) as a member path from the bound
+          root, one alias per segment, the last segment a local id; a path whose first segment walks
+          no member path from the bound root but names exactly one project of the family by its id
+          (the bound root included) walks on from that project, one alias per segment, at any depth,
+          so a deprecated form lands on the same target whichever root the family is loaded from,
+          for its one-release grace; `super::x` climbs one containing project per hop and reads the
+          rest there, local first. A deprecated form landing in the referring root is local; landing
+          in another project it binds like the alias form when the referrer declares that producer,
+          else leniently (undeclared). Every alias form, and a first segment that is no member path
+          and no family project id, goes to the reference resolver with the referring root's scan
+          sources: its id and own table, its aliases with the live tables the scan resolved and
+          their `use` imports, no pins, no excerpt, no foreign snapshots, not complete. The resolver
+          answers the binding as the gate's resolution would on those sources: a part's alias binds
+          nothing (unresolved, write the local id); a producer the scan read binds exported or
+          unexported; a pinned kind or a producer out of reach stays as written (outside), for the
+          owner's gate to resolve against its pin. Record the form, the binding, the producer, the
+          public name and the rewrite the writer would emit (AuthoredReference)
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
       - stepNumber: 21
         label: imports
         description: >-
-          Bind every bare name set aside, per root, through the root's imports — local first always
-          held, so an import never shadows a local spec (a NAMED import a local spec hides is
-          IMPORT_SHADOWED_BY_LOCAL, reported by external-declarations; a `*` import hidden by locals
-          binds nothing, as in Rust, and type-ref-scope tells it at each such reference as
-          LOCAL_SHADOWS_IMPORT, a notice). The candidates are the public names each import supplies:
-          a member's or external's resolved L0 table when the scan read the producer (its `use`
-          names, or every name for `*`), compared by nameKey. An explicit name beats a `*` from
-          another import (the ES-module and Rust idiom); exactly one supplier binds it to that
-          entry's canonical target (exported); two explicit suppliers, or two `*` suppliers and no
-          explicit one, bind nothing (ambiguous, IMPORT_AMBIGUOUS); no supplier the scan read, while
-          an import names an external the scan did not read, keeps the name as written (outside —
-          the owner's gate resolves it against that external's pin); otherwise it is unresolved,
-          with the hint naming a declared external or member whose table exports the key without
-          importing it and the `use` line that would. Nothing outside the root's own alias table is
-          ever consulted: no family-wide lookup. Record each as an AuthoredReference of form import
-        type: local
+          Bind every bare name set aside, per root, through the reference resolver with the same
+          scan sources: local first always held by the scan, so an import never shadows a local spec
+          (a NAMED import a local spec hides is IMPORT_SHADOWED_BY_LOCAL, reported by
+          external-declarations; a `*` import hidden by locals binds nothing, as in Rust, and
+          type-ref-scope tells it at each such reference as LOCAL_SHADOWS_IMPORT, a notice). The
+          resolver takes the suppliers from the root's imports only, an explicit name beating a `*`:
+          one supplier binds exported, two bind nothing (ambiguous, IMPORT_AMBIGUOUS), an import of
+          a producer the scan did not read keeps the name as written (outside: the owner's gate
+          resolves it against that alias's pin), otherwise unresolved with the hint naming a
+          declared alias whose table exports the key without importing it and the `use` line that
+          would. Nothing outside the root's own alias table is ever consulted. Record each as an
+          AuthoredReference of form import
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: resolve
       - stepNumber: 22
+        description: >-
+          Per root, read its inputs lock and its .wai/externals snapshot files through the file
+          store, and ask the resolver which of its git and hosted members and externals hold a pin
+          (a snapshot counts only with its lock entry)
+        type: call
+        targetComponent: reference_resolver
+        targetMethod: pins
+      - stepNumber: 23
         label: signatures
         description: >-
           Once every reference of the family is bound, resolve the index's signatures, handing over
           every root's authored references so an `alias::` signature type lands where the scan bound
-          it, and the methods of other projects' export entries a signatureFrom may name — each
-          root's declared externals' pinned entries (read from its own .wai/externals snapshots) and
-          its contained members' live L0 entries, keyed `<namespace>|<alias>::<public
-          name>.<method>`, their named types respelled `<alias>::<public name>` as the referrer
-          writes them: each signatureFrom read with its source's params and returns, each
-          params-bearing contract method and type method given its derived text (a signature type's
-          text is derived on display, never stored); the resolved interfaces and types replace the
-          index's, and the facts are kept on the index as its signatures
+          it, and the methods of other projects' export entries a signatureFrom may name: each
+          root's pinned inputs (its inputs lock and its .wai/externals snapshot files read through
+          the file store, and which of them count as pins decided by reference_resolver.pins: a
+          snapshot counts only with its lock entry) and its contained members' live L0 entries,
+          keyed `<namespace>|<alias>::<public name>.<method>`, their named types respelled
+          `<alias>::<public name>` as the referrer writes them: each signatureFrom read with its
+          source's params and returns, each params-bearing contract method and type method given its
+          derived text (a signature type's text is derived on display, never stored); the resolved
+          interfaces and types replace the index's, and the facts are kept on the index as its
+          signatures
         type: call
         targetComponent: signature_resolver
         targetMethod: resolveTree
-      - stepNumber: 23
+      - stepNumber: 24
         label: respelled-texts
         description: >-
           Drop each stale-text fact whose stored text equals the text the method's params derive as
@@ -551,15 +560,12 @@ methods:
           rewrites together with the text — one cause, reported once. A text that contradicts its
           params as stored stays a stale-text fact
         type: local
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Record per root its key, parent, alias and form, the description its parent's declaration
           gives it, L0, configuration, alias table, tables, spec keys, its parts, and authored
           references, and the family problems met (its members' part-unavailable and kind-mismatch
-          problems included)
-        type: local
-      - stepNumber: 25
-        description: Answer the recorded roots, bound root first
+          problems included); answer the recorded roots, bound root first
         type: return
         outcome: ScannedProjectRoot[]
   - name: subsystemPath
@@ -753,4 +759,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-15T01:51:15.533Z'
+updatedAt: '2026-12-17T21:46:05.957Z'

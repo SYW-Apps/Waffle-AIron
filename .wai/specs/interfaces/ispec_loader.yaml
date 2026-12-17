@@ -264,26 +264,6 @@ methods:
     signature: 'unlockTree(): void'
     returns: void
     effect: io
-  - name: readPinnedSpec
-    description: >-
-      Read a spec of an EXTERNAL from the pinned snapshot this project holds of it, by
-      `alias::name`: the alias one this project declares as an external, the name a public name its
-      pin recorded — an export entry (for a component or an interface asked for, or no kind) or a
-      type (for a type asked for, or no kind when no entry holds the name): the exported type, else
-      a type the pinned shapes carry without exporting it (by its closure id, or the local segment
-      of exactly one), answered with the public names carrying it. Null when the alias is no
-      declared external, its pin is absent or unreadable, or the pin holds no such name. Read-only:
-      the answer says it is pinned, and nothing is written.
-    signature: 'readPinnedSpec(kind: string, id: string): PinnedSpecRead?'
-    returns: PinnedSpecRead?
-    params:
-      - name: kind
-        type: string
-        description: 'The kind asked for: component or interface read the contract entry, type the exported type'
-      - name: id
-        type: string
-        description: The `alias::name` asked for
-    effect: read
   - name: inspectLock
     description: >-
       The bound project's spec-tree write lock as its file stands, or none. Pure 1:1 forward to the
@@ -294,14 +274,14 @@ methods:
     effect: read
   - name: readProjectSystem
     description: >-
-      Read the L0 a system id names — the one place that decides it. A bare id names this project's
+      Read the L0 a system id names: the one place that decides it. A bare id names this project's
       own L0 when it is `system`, the L0's name or the project id. An `alias::name` (or
       `project-id::name`) id names a MEMBER project's own L0, read from its root as stored, when the
       name is `system`, the member's L0 name or its project id. Otherwise the answer carries the
-      reason no L0 answers — a name the L0 does not go by, a part (no L0 of its own: its subsystems
-      are this project's), an external (its pin records only the names it exports, which are named),
-      or a prefix that is no member, part or external — so no read ever answers one project's L0
-      under another's id. Read-only.
+      reason no L0 answers: a name the L0 does not go by, a part (no L0 of its own: its subsystems
+      are this project's), an external (its L0 is not held here; its exports are read by
+      `alias::name`), or a prefix that is no member, part or external. So no read ever answers one
+      project's L0 under another's id. Read-only.
     signature: 'readProjectSystem(id: string): ProjectSystemRead'
     returns: ProjectSystemRead
     params:
@@ -386,22 +366,6 @@ methods:
       already holds, which a clone's rewrite of its staged copy uses.
     signatureFrom: spec_registry.rewriteInPlace
     effect: write
-  - name: extensionPointMethods
-    description: >-
-      The method names an `alias::name` extension point declares: the one read rename and authoring
-      ask to exempt exactly those methods of a contract that implements it from the project's method
-      casing, and to leave them out of its voters. A member alias is read live from its L0 export
-      table and its own contracts (the narrowed interface the entry names, else every contract of
-      its component); a declared external from its pinned snapshot's contract entry. Null when the
-      alias names no member or declared external, the external is not pinned, no entry holds that
-      public name, or the entry is not exported with role implement. Writes nothing.
-    signature: 'extensionPointMethods(ref: string): list<string>?'
-    returns: list<string>?
-    params:
-      - name: ref
-        type: string
-        description: The `alias::name` entry of `implements`
-    effect: read
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T13:36:26.257Z'
+updatedAt: '2026-12-17T21:41:50.673Z'

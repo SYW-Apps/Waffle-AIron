@@ -9,7 +9,7 @@ description: >-
   project member (pinned exactly as an external), or, in a non-contained part's lock, the part's
   parent (whose snapshot is a ParentExcerpt). An external or member entry is taken from the
   producer's approved state, never from unapproved live specs.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 fields:
   - name: project
     type: string

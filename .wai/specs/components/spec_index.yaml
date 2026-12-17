@@ -34,6 +34,7 @@ dependsOn:
   - git_source_adapter
   - signature_resolver
   - files_adapter
+  - reference_resolver
 lint:
   allow:
     - code: INDEX_DOES_IO
@@ -57,4 +58,4 @@ lint:
           commit, decl.source?.dir) materialises a git part's files for the scan
 status: complete
 createdAt: '2026-07-18T22:57:53.159Z'
-updatedAt: '2026-12-11T12:04:19.061Z'
+updatedAt: '2026-12-17T21:32:36.928Z'

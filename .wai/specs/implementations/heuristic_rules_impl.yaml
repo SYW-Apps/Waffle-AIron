@@ -267,16 +267,14 @@ methods:
       - stepNumber: 14
         label: methodLoop
         description: >-
-          For each method on the interface, check its name and its parameters' names — except a
+          For each method on the interface, check its name and its parameters' names, except a
           method the other project's extension point the interface implements (an `alias::name`
-          entry of `implements`, resolved as implements-contracts resolves it) declares under the
-          same name: the producer named it and its parameters, in its own language, so it is exempt.
-          A local abstraction's methods are this project's own and are never exempt. Known limit
-          until the foreign-reference resolvers are unified: this rule also resolves an entry
-          through the bound root's foreign surface snapshots, which
-          spec_loader.extensionPointMethods does not read, so for an extension point reached only
-          through one (not a member, not a declared external) this rule exempts its methods while
-          define, update and rename judge them by casing and count them as voters (failing closed)
+          entry of `implements`, resolved through the one reference resolver as implements-contracts
+          resolves it) declares under the same name: the producer named it and its parameters, in
+          its own language, so it is exempt. A local abstraction's methods are this project's own
+          and are never exempt. Define, update and rename read the same resolver
+          (reference_reader.extensionPointMethods), so an extension point reached through a foreign
+          surface snapshot is exempt for them too
         type: loop
         loopKind: forEach
         over: intf.methods
@@ -1345,4 +1343,4 @@ methods:
     exportedVia: signatureMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-15T02:23:55.727Z'
+updatedAt: '2026-12-17T21:43:50.092Z'

@@ -204,7 +204,7 @@ methods:
           Read the externals lock for each dependency's pinned digest; a lock that is absent or
           cannot be read pins nothing
         type: call
-        targetComponent: externals_repository
+        targetComponent: surfaces_core_adapter
         targetMethod: readLock
       - stepNumber: 6
         description: >-
@@ -218,4 +218,4 @@ methods:
     symbol: dependencies
 status: complete
 createdAt: '2026-10-04T13:54:26.399Z'
-updatedAt: '2026-12-08T17:59:45.386Z'
+updatedAt: '2026-12-17T21:25:01.019Z'

@@ -310,7 +310,7 @@ methods:
       - stepNumber: 1
         description: Forward to the spec loader
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: readPinnedSpec
   - name: memberRevisions
     narrative:
@@ -395,8 +395,8 @@ methods:
       - stepNumber: 1
         description: Forward to the spec loader
         type: call
-        targetComponent: spec_loader
+        targetComponent: reference_reader
         targetMethod: extensionPointMethods
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:39:28.287Z'
+updatedAt: '2026-12-17T21:40:15.282Z'

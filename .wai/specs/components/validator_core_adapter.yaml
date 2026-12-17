@@ -9,6 +9,7 @@ dependsOn:
   - approval_portal
   - project_config_portal
   - extension_portal
+  - inputs_portal
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-09-25T17:35:37.985Z'
+updatedAt: '2026-12-17T21:42:43.890Z'

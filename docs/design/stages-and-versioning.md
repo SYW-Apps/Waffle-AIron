@@ -406,11 +406,36 @@ without a pin leaves its references `outside`, and `EXTERNAL_UNPINNED` reports
 the alias once; it no longer falls through to a foreign snapshot. A snapshot
 file without a lock entry is not a pin.
 
-Callers moved onto it: the scan's binding, the validator (`resolveSurfaceRef`,
-`importOf`, `exportedBy`), `extensionPointMethods` (define, update, rename),
-`readPinnedSpec`, `exportMethodsOf` (`signatureFrom`), `foreignSurfaces`,
-`implementsProblem`, the agent brief's externals, `readProjectSystem`, and the
-rules reading `pinnedExternals`.
+Where it lives (sdd_core):
+
+* `reference_resolver`, pure logic: `resolve` (with its import and foreign
+  steps) over sources its caller hands in, and `pins`, the one rule for which
+  snapshot files count as pins (a file with its lock entry).
+* `reference_reader`, a read Orchestrator: gathers the bound project's sources
+  (own and live tables, aliases with imports and pins, parent excerpt, foreign
+  snapshots) and answers `resolveReference`, `referenceSources`,
+  `pinnedInputs`, `readPinnedSpec` and `extensionPointMethods`. The last two
+  leave the spec loader facade.
+* The inputs data moves into sdd_core: `externals_repository` (inputs lock,
+  pins, parent excerpt) and `surface_repository` (`.wai/surfaces/`). sdd_core
+  publishes them through `inputs_portal`, whose writes go through
+  `input_recorder`; sdd_surfaces keeps the pin workflows and reaches the data
+  through its core adapter.
+
+Callers moved onto it:
+
+* the scan's binding (the resolver with the scan's sources: no pins, so a
+  pinned kind stays `outside` there);
+* the index's signature step, whose pins `pins` decides;
+* the validator, which gathers `referenceSources` once per run (the rule
+  context's `resolveSurfaceRef`, `importHint`, `importOfName`, `aliasSpelling`
+  and `pinnedExternals` answer from them);
+* `implementsProblem`, define, update and rename (`extensionPointMethods`);
+* `readPinnedSpec`, the agent brief's externals, and the surfaces'
+  `listPinnedExternals`.
+
+`readProjectSystem` decides no reference and reads no pin: for an external it
+says its L0 is not held here and its exports are read by `alias::name`.
 
 What changes for a tree: an extension point reached only through a foreign
 snapshot is found by authoring and renames as the validator finds it; a

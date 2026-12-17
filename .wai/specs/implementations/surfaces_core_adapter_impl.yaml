@@ -185,6 +185,90 @@ methods:
         type: call
         targetComponent: project_config_portal
         targetMethod: readCatalogue
+  - name: readLock
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readLock
+  - name: saveLock
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: saveLock
+  - name: readPin
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readPin
+  - name: savePin
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: savePin
+  - name: removePin
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: removePin
+  - name: readExcerpt
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readExcerpt
+  - name: saveExcerpt
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: saveExcerpt
+  - name: saveForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: saveForeignSurface
+  - name: readForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readForeignSurface
+  - name: listForeignSurfaces
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: listForeignSurfaces
+  - name: removeForeignSurface
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: removeForeignSurface
+  - name: pinnedInputs
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core subsystem's published inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: pinnedInputs
 status: complete
 createdAt: '2026-07-10T23:15:53.589Z'
-updatedAt: '2026-12-02T17:44:45.727Z'
+updatedAt: '2026-12-17T21:45:55.935Z'

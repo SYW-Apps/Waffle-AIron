@@ -10,7 +10,7 @@ description: >-
   excerpt. `packs` records each extension pack as resolved. With the snapshots it names under
   .wai/externals/, it is one aggregate. A pin, a pack sync or a lock refreshes it; none of them
   moves the approval.
-subsystem: sdd_surfaces
+subsystem: sdd_core
 fields:
   - name: externals
     type: map<string, ExternalLockEntry>

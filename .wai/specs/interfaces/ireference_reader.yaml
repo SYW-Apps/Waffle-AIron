@@ -1,0 +1,83 @@
+id: ireference_reader
+name: Reference Reader Interface
+description: >-
+  Every read that decides a cross-project reference of the bound project, answered through the one
+  reference resolver over every source.
+component: reference_reader
+methods:
+  - name: resolveReference
+    description: >-
+      Answer one cross-project reference of the bound project, `alias::name` or a bare imported
+      name, through the reference resolver over every source it may read: its own export table, the
+      live tables of the producers the scan read, its lock-gated pins, a part's parent excerpt and
+      its foreign surface snapshots. The one answer the owner's gate, authoring, signatures and
+      briefs take. Writes nothing.
+    signature: 'resolveReference(ref: string, kind?: ExportKind): ReferenceAnswer'
+    returns: ReferenceAnswer
+    params:
+      - name: ref
+        type: string
+        description: The reference as written
+      - name: kind
+        type: ExportKind
+        description: component for a contract, type for a type; omitted, either
+        optional: true
+    effect: read
+  - name: pinnedInputs
+    description: >-
+      The bound project's pinned inputs as the reference resolver decides them: each git or hosted
+      member or external with its lock entry and the snapshot that entry names, or the problem. A
+      snapshot file without its lock entry is not a pin. Writes nothing.
+    signature: 'pinnedInputs(): list<PinnedExternal>'
+    returns: list<PinnedExternal>
+    params: []
+    effect: read
+  - name: readPinnedSpec
+    description: >-
+      Read a spec of an EXTERNAL from the pin this project holds of it, by `alias::name`: the alias
+      one this project declares as an external, the name a public name its pin recorded: an export
+      entry (for a component or an interface asked for, or no kind) or a type (for a type asked for,
+      or no kind when no entry holds the name): the exported type, else a type the pinned shapes
+      carry without exporting it (by its closure id, or the local segment of exactly one), answered
+      with the public names carrying it. The pin is the one resolveReference reads: a snapshot file
+      with its lock entry. Null when the alias is no declared external, it holds no pin, or the pin
+      holds no such name. Read-only: the answer says it is pinned, and nothing is written.
+    signature: 'readPinnedSpec(kind: string, id: string): PinnedSpecRead?'
+    returns: PinnedSpecRead?
+    params:
+      - name: kind
+        type: string
+        description: 'The kind asked for: component or interface read the contract entry, type the exported type'
+      - name: id
+        type: string
+        description: The `alias::name` asked for
+    effect: read
+  - name: extensionPointMethods
+    description: >-
+      The method names an `alias::name` extension point declares: the one read rename and authoring
+      ask to exempt exactly those methods of a contract that implements it from the project's method
+      casing, and to leave them out of its voters. Resolved through resolveReference, so it finds
+      what the owner's gate finds: a member read live, a pinned producer through its pin, a foreign
+      surface snapshot as an implicit external. Null when the reference does not bind exported, the
+      entry is no contract, or it is not exported with role implement. Writes nothing.
+    signature: 'extensionPointMethods(ref: string): list<string>?'
+    returns: list<string>?
+    params:
+      - name: ref
+        type: string
+        description: The `alias::name` entry of `implements`
+    effect: read
+  - name: referenceSources
+    description: >-
+      Everything the bound project may read for a cross-project reference, gathered once and
+      complete: its id and own L0 table, its aliases with the live tables the scan resolved, their
+      `use` imports and their lock-gated pins, a part's parent excerpt, its foreign surface
+      snapshots. What a caller that resolves many references (the validator, once per run) hands the
+      reference resolver for each. Writes nothing.
+    signature: 'referenceSources(): ReferenceSources'
+    returns: ReferenceSources
+    params: []
+    effect: read
+status: complete
+createdAt: '2026-12-17T21:39:45.903Z'
+updatedAt: '2026-12-17T21:46:35.104Z'
