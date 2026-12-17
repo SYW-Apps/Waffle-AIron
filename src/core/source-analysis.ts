@@ -1668,6 +1668,8 @@ interface ExactFacts {
   reexportOnly: boolean;
   /** Module-scope const containers a function, method or accessor body mutates (see SourceFileFacts.topLevelMutatedContainers). */
   mutatedContainers: Set<string>;
+  /** The lines of each no-argument `new Date()` per named function-like (see SourceFileFacts.clockConstructions). */
+  clockConstructions: Map<string, number[]>;
 }
 
 const CONTAINER_MUTATORS: ReadonlySet<string> = new Set([
@@ -1794,6 +1796,8 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   const statements = new Map<string, number>();
   const calls = new Map<string, Map<string, CallSiteFact>>();
   const bodies = new Map<string, FunctionBodyFact[]>();
+  // readClockConstructions: the no-argument `new Date()` lines per function.
+  const clockConstructions = new Map<string, number[]>();
   const importBindings = new Map<string, ImportBindingFact>();
   /**
    * The names a destructured lazy load binds — `const { f } = require('m')`,
@@ -2359,8 +2363,11 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
   // complexity (decision points + 1) AND direct callee names. Nested NAMED
   // function-likes are excluded — they get their own entries — while
   // anonymous callbacks count into the enclosing function.
-  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; statements: number; callees: Map<string, CallSiteFact> } => {
+  const collectFunctionFacts = (fn: import('typescript').Node & { body?: import('typescript').Node }): { score: number; statements: number; callees: Map<string, CallSiteFact>; clockLines: number[] } => {
     let score = 1;
+    // The no-argument `new Date()` constructions the body writes: a clock read
+    // no call site records (source_file_facts.clockConstructions).
+    const clockLines: number[] = [];
     // Statements, counted deeply: every statement of nested blocks too (a Block
     // is no statement of its own); an expression-bodied arrow counts as one.
     let statementCount = fn.body && !ts.isBlock(fn.body) ? 1 : 0;
@@ -2554,6 +2561,12 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
             addSite(chain.length >= 2 ? { name, member: true, receiverPath: chain } : { name, member: true });
           }
         }
+      } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+        && node.expression.text === 'Date' && (node.arguments === undefined || node.arguments.length === 0)) {
+        // `new Date()` reads the clock; `new Date(value)` parses a value and is
+        // not kept. Whether `Date` is the platform's is settled once the file's
+        // imports are known (an imported Date is the project's own).
+        clockLines.push(sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1);
       }
       ts.forEachChild(node, count);
     };
@@ -2568,7 +2581,7 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
       if (awaited) site.awaited = awaited;
       if (guarded) site.guarded = guarded;
     }
-    return { score, statements: statementCount, callees };
+    return { score, statements: statementCount, callees, clockLines };
   };
 
   // Whether a function-like completes LATER: declared `async`, or annotated
@@ -2638,6 +2651,11 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
         sites.set(key, prior ? { ...mergeMannerInto(prior, site), ...(site.line !== undefined ? { line: site.line } : {}) } : site);
       }
       calls.set(fnName, sites);
+      if (facts.clockLines.length > 0) {
+        const lines = clockConstructions.get(fnName) ?? [];
+        for (const line of facts.clockLines) if (!lines.includes(line)) lines.push(line);
+        clockConstructions.set(fnName, lines.sort((a, b) => a - b));
+      }
       // And this body's own sites, under where it is bound, so a reader can
       // tell it from the other bodies of its name.
       const named = bodies.get(fnName) ?? [];
@@ -3143,7 +3161,9 @@ function walkExact(ts: TsModule, sourceText: string, fileName: string, decorator
     visitReference(sf);
   }
 
-  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, statements, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf) };
+  return { declared, anchors, exported, imports, reexports, starExports, namedReexports, namespaceReexports, typeOnlyStars, runtimeStars, exportAliases, returnTypes, complexity, statements, calls, bodies, importBindings, typeOnlyBindings, typePositionOnlyBindings, fieldTypes, localTypes, memberTypes, aliasTargets, implementsClauses, typeShapes, functionParams, paramSites, functionRoutes, routePrefixes, tableSpreads, asyncFunctions, lateBodies, functionReturns, classMembers, classReferences, enumValues, aliasTypes, mutableBindings, reexportOnly, mutatedContainers: collectMutatedContainers(ts, sf),
+    // A Date an import binds is the project's own: no construction of it reads the clock.
+    clockConstructions: importBindings.has('Date') ? new Map() : clockConstructions };
 }
 
 /**
@@ -5186,6 +5206,7 @@ export function buildCodeModel(
             aliasTypes: Object.fromEntries(facts.aliasTypes),
             topLevelMutableBindings: [...facts.mutableBindings],
             topLevelMutatedContainers: [...facts.mutatedContainers],
+            ...(facts.clockConstructions.size > 0 ? { clockConstructions: Object.fromEntries(facts.clockConstructions) } : {}),
             reexportOnly: facts.reexportOnly,
           };
           checkerRoots.set(absolute, sourcePath);

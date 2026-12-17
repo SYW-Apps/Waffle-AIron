@@ -16,7 +16,7 @@ export const abstractionShapeRule: SddRule = {
     "An abstraction is a component marked abstract: it holds a contract several other components implement, and callers depend on it, never on an implementer. The mark stands on a Portal, Orchestrator, Supervisor, Actor, Store, Index, Query, Registry or Adapter, and never on an Observer (reached by its topic), a pattern or a UI block. An abstract Portal states only its verbs: transport, endpoints, auth, basePath, dispatch and invokedBy belong to each implementer Portal, which binds its own, and an abstract Portal never omits a verb: its contract is complete. An abstraction's own L4 carries code linkage only, the sourcePath of the file declaring the interface, trait or Protocol and, per method, the symbol naming the member (an abstraction's implementation has no symbol of its own): no narrative, intent, calls or reaches, because its methods are realized by declaration and its behaviour lives in the implementers — except a reach of a runtime entry (external_system_kind runtime), a working library the declaration itself uses (async-trait on a Rust trait), which documents the stack and is no behaviour. In a language or codebase that uses one, an abstract class is such a declaration too, whatever constructor, helpers or default bodies it also holds: the design reads only the signatures it declares for the contract's methods, and never models a body there or lets an implementer inherit one, since each implementer realizes every method of its contract in its own code (UNREALIZED_METHOD otherwise).",
   codes: [
     { code: 'ABSTRACT_NOT_ALLOWED', defaultSeverity: 'error', summary: 'abstract on an Observer, a pattern or a UI block' },
-    { code: 'ABSTRACT_PORTAL_BINDS', defaultSeverity: 'error', summary: 'An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch or invokedBy' },
+    { code: 'ABSTRACT_PORTAL_BINDS', defaultSeverity: 'error', summary: "An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch, invokedBy, guards or errors" },
     { code: 'ABSTRACTION_HAS_BEHAVIOUR', defaultSeverity: 'error', summary: 'An abstraction\'s L4 carries a narrative, an intent, calls or a reach of anything but a runtime entry: it carries code linkage only' },
   ],
   check(ctx) {
@@ -45,6 +45,8 @@ export const abstractionShapeRule: SddRule = {
         if (comp.auth !== undefined) binds.push('auth');
         if (comp.dispatch !== undefined) binds.push('dispatch');
         if (comp.invokedBy !== undefined) binds.push('invokedBy');
+        if ((comp.guards ?? []).length > 0) binds.push('guards');
+        if ((comp.errors ?? []).length > 0) binds.push('errors');
         for (const intf of interfaces) {
           for (const m of intf.methods) {
             if (m.endpoint !== undefined) binds.push(`the endpoint of method "${m.name}"`);
@@ -55,7 +57,7 @@ export const abstractionShapeRule: SddRule = {
           ctx.addIssue(
             'error',
             'ABSTRACT_PORTAL_BINDS',
-            `Abstract Portal "${comp.id}" binds what only an implementer Portal binds: ${binds.join(', ')}. An abstract Portal states only the verbs, and each implementer Portal binds its own transport, endpoints, auth, basePath, dispatch and entry.`,
+            `Abstract Portal "${comp.id}" binds what only an implementer Portal binds: ${binds.join(', ')}. An abstract Portal states only the verbs, and each implementer Portal binds its own transport, endpoints, auth, basePath, dispatch, entry, guards and failure mapping.`,
             comp.id,
             draft,
           );

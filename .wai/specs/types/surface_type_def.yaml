@@ -69,7 +69,14 @@ fields:
       A kinded value-object's discriminator field, so a consumer reads which field says the kind and
       which fields each kind carries
     optional: true
+  - name: wire
+    type: WireFormat
+    description: >-
+      A named scalar's wire format as the producer declares it, so a consumer writes the same wire;
+      shape, so it enters the type's digest (a changed wire format breaks a pinned consumer). An
+      enum's per-value wire spellings travel on its values.
+    optional: true
 methods: []
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:32.022Z'
-updatedAt: '2026-12-05T15:37:37.875Z'
+updatedAt: '2026-12-14T22:19:01.602Z'

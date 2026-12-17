@@ -4,14 +4,14 @@
 - id: gateway
   base: Portal
   guidance: >-
-    A Portal that authenticates, authorizes, validates or rate-limits inbound
-    requests before dispatching them. Declare its inbound authentication in
-    `auth`. Checking the credential `auth` declares — reading it from the
-    request and verifying it (a token comparison, a signature check) — is the
-    gateway's own admission step and may be a step of its own narrative. A
-    check that needs state or policy (the caller's grants, a quota, a
-    revocation list) is CALLED instead — read or pure Orchestrators, or one
-    ingress Orchestrator when the admission sequence carries its own policy.
-    Return early on a rejection, before anything is dispatched. Once a request
-    is admitted, dispatch it as any Portal does; writes still route through
-    Orchestrators.
+    A Portal whose job is admission: it authenticates, authorizes, validates
+    or rate-limits inbound requests before dispatching them. List its
+    admission checks as the Portal's `guards`, in the order a request meets
+    them: each a guard-variant Orchestrator the Portal depends on, carrying its
+    own `auth` when it authenticates, narrowed with `verbs` when it runs for
+    some verbs only. The Portal's own `auth` is the scheme of every verb no
+    authenticating guard covers. A guard's rejection answers through the
+    Portal's failure mapping (`errors`), before anything is dispatched; a
+    verb may require `scopes` a scheme that runs for it offers. Once a
+    request is admitted, dispatch it as any Portal does; writes still route
+    through Orchestrators.

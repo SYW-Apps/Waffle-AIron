@@ -342,6 +342,35 @@ methods:
           A catch names an error none of the guarded calls can raise: each guarded call declares a
           closed result error (an enum, or a kinded value-object), and the label is none of them,
           nor panic or any
+  - name: settingCitations
+    description: >-
+      Rule setting-citations. Judges where the design says a setting is used against what the
+      component declares. Every name a narrative step cites in its settings, a step-less method
+      cites in its own settings, or a step's auth.from cites as `setting:<name>`, must be a setting
+      the implementation's own component declares — only the declaring component receives a setting,
+      so another component's setting is undeclared here too (SETTING_UNDECLARED, naming the method,
+      the step or the method's own list, and the component's settings). A declared setting that no
+      step, step-less method or auth.from of any of the component's implementations cites is
+      SETTING_UNUSED (a notice), judged only on a component that has an implementation; a binding
+      (implementation_spec.settingBindings) is not a citation. SETTING_UNUSED is an expectation
+      finding, held back by the depth gate below implementations depth (a tree designed only to
+      components or interfaces writes no citations); SETTING_UNDECLARED is soundness and always
+      applies.
+    signature: 'settingCitations(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_UNDECLARED
+        severity: error
+        summary: >-
+          A step, a step-less method or an auth.from setting: source cites a setting its component
+          does not declare
+      - code: SETTING_UNUSED
+        severity: notice
+        summary: A declared setting is cited by no step, step-less method or auth.from of its component
 status: complete
 createdAt: '2026-09-14T06:06:18.256Z'
-updatedAt: '2026-12-08T22:53:47.175Z'
+updatedAt: '2026-12-14T22:19:53.441Z'

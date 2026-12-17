@@ -388,6 +388,17 @@ fields:
       one. Exact grade only, and same-named functions record their maximum — fuel for the colocation
       lint, beside functionComplexity
     optional: true
+  - name: clockConstructions
+    type: map<string, list<int>>
+    description: >-
+      The clock reads the file writes as a construction rather than a call, by named function-like:
+      the line of each no-argument `new Date()` its body writes (anonymous callbacks counted toward
+      their enclosing function, as call sites are), where `Date` is bound by no import of the file —
+      an imported Date value-object is the project's own, and a `new Date(x)` parses a value rather
+      than reading the clock. Exact grade only, filled by the TypeScript reader; the other readers
+      record no constructions, since their clock reads are calls already (Rust `SystemTime::now()`,
+      Python `datetime.now()`). Read by PLATFORM_CALL_IN_LOGIC beside functionCallSites
+    optional: true
 methods:
   - name: resolveImport
     signature: >-
@@ -506,4 +517,4 @@ methods:
       alias or its right side names no single type
 sourcePath: src/models/code-model.ts
 createdAt: '2026-07-11T17:51:42.278Z'
-updatedAt: '2026-12-08T13:38:49.507Z'
+updatedAt: '2026-12-15T01:26:56.922Z'

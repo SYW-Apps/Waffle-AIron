@@ -1,0 +1,32 @@
+schemaVersion: 1.0.0
+id: idispatch_orchestrator
+name: IDispatchOrchestrator
+description: Records dispatches and books their pickups in the background.
+component: dispatch-orchestrator
+methods:
+  - name: record
+    description: Records a dispatch at the current time with its pickup slot and hands the booking to the dispatch lane.
+    params:
+      - name: parcelId
+        type: string
+      - name: dispatchOn
+        type: dispatch_date
+    returns: dispatch_receipt
+    effect: write
+    deadline:
+      policy: required
+      limit: 10s
+  - name: bookPickup
+    description: Books the carrier pickup for a recorded dispatch; run by the dispatch lane.
+    params:
+      - name: dispatchId
+        type: string
+    returns: void
+    effect: write
+    deadline:
+      policy: optional
+    invokedBy:
+      kind: runtime
+      caller: The dispatch lane, running each dispatch it was handed
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

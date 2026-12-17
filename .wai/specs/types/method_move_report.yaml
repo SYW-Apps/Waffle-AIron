@@ -39,9 +39,11 @@ fields:
     description: >-
       How many references were re-pointed to follow the methods, across every kind that names a
       component: narrative `call`, `register` and `dispatch` steps by their targetComponent,
-      dispatch-table bindings, lifecycle entrypoints, and `calls` entries by their
-      `<component>.<method>` string. The same set `sdd_rename_method` retargets — a move that covers
-      fewer leaves a dangling reference the validator will find later.
+      dispatch-table bindings, lifecycle entrypoints, `calls` entries by their
+      `<component>.<method>` string, and a Portal's guards entries naming the source and a moved
+      guard method (and, for a moved Portal verb, its own guards' verbs entries it leaves). The same
+      set `sdd_rename_method` retargets — a move that covers fewer leaves a dangling reference the
+      validator will find later.
     optional: false
   - name: refusals
     type: list<string>
@@ -106,7 +108,38 @@ fields:
       refused (refusals) and nothing is written. Empty when it brings none or the rehearsal could
       not run
     optional: true
+  - name: strandedErrors
+    type: list<string>
+    description: >-
+      When the source is a Portal: each entry of the source Portal's failure mapping (errors) whose
+      code a moved verb's own failure type held and that no failure type this project owns, still on
+      the source, holds — the verbs it keeps, each dispatch capability of its table (the method its
+      binding targets), and each guard that still runs for a kept verb or capability, a
+      capability-only guard included — as `<portal>: <code> → <status>`, naming the moved verb. Only
+      this project's own failure types are read (the move reads neither the family scan nor pins): a
+      code a failure type of another project might hold (an `alias::name`, or a name a `use`
+      imports) is never named. The move leaves the entry in place (a mapping is the Portal's design,
+      never rewritten silently); the list is a heads-up that validate will likely report
+      ERROR_CODE_UNKNOWN on the source Portal — validate is the authority — to map the code on the
+      target Portal or remove the entry. A dry run names them too. Empty or absent when the source
+      is no Portal or every mapped code is still held there
+    optional: true
+  - name: strandedSettings
+    type: list<string>
+    description: >-
+      The settings the move leaves out of step, each one line: every setting a moved method cites
+      (its own settings, its steps' settings, a step's auth.from setting:<name>) that the target
+      component does not declare, as `<to>: <setting> cited by <method> at <site> — not declared
+      (SETTING_UNDECLARED)`; and every setting the source declares that a moved method cited and no
+      method remaining on the source cites, as `<from>: <setting> no longer cited (SETTING_UNUSED)`,
+      naming any settingBindings entry for it left on the source implementation — a source setting
+      no moved method cited is not the move's doing and is never listed, even when nothing cites it.
+      Nothing is moved, declared or removed automatically — a setting is the component's design and
+      a binding is code linkage — so the caller declares it on the target or removes it. A dry run
+      names them too. Empty or absent when the moved methods cite no setting, or every setting they
+      cite is declared on the target and still cited on the source
+    optional: true
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-09-20T12:02:20.127Z'
-updatedAt: '2026-12-02T17:45:20.767Z'
+updatedAt: '2026-12-15T02:46:35.027Z'

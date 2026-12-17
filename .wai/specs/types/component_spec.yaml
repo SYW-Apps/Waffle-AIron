@@ -186,6 +186,38 @@ fields:
       it, and changing it moves the files: the component's component, contract and implementation
       together, in one write. Zero functional effect: the id and every reference are unchanged.
     optional: true
+  - name: guards
+    type: list<PortalGuard>
+    description: >-
+      Portal-only: the ordered request pipeline, the guards every request passes before dispatch
+      (portal_guard). Each names an Orchestrator of the guard variant the Portal depends on, and a
+      method on its contract; reachability treats each guard as called by every verb it runs for. An
+      abstract Portal takes none (ABSTRACT_PORTAL_BINDS), and a non-Portal declaring guards is
+      UNEXPECTED_PORTAL_FIELD. Design, inside the approval
+    optional: true
+  - name: errors
+    type: list<ErrorMapping>
+    description: >-
+      Portal-only: the failure mapping, each failure value of a verb's (or a guard's) result failure
+      type mapped to a transport status (error_mapping). An abstract Portal takes none
+      (ABSTRACT_PORTAL_BINDS), and a non-Portal declaring errors is UNEXPECTED_PORTAL_FIELD. Design,
+      inside the approval
+    optional: true
+  - name: settings
+    type: list<SettingDeclaration>
+    description: >-
+      The settings this component receives when it is built, each declared once
+      (setting_declaration): the composition root reads every value and hands it in, and only this
+      component receives it — another component that needs the value asks this one through its
+      contract. A setting many components need is declared once on a shared Adapter (published with
+      shared: true), never on a Store, which an Adapter may not depend on and which is not reachable
+      across subsystems. Pure logic takes none: a value it needs comes in as a parameter
+      (SETTING_ON_PURE_LOGIC on a pure Orchestrator). Narrative steps and step-less methods of the
+      component's implementations cite them by name (narrative_step.settings,
+      method_implementation.settings, auth.from setting:<name>); the name each one is read under in
+      code is a binding (implementation_spec.settingBindings), never part of the declaration.
+      Design: inside the approval.
+    optional: true
 methods:
   - name: defaultConformanceTier
     signature: 'defaultConformanceTier(): string'
@@ -269,4 +301,4 @@ methods:
     symbol: componentWithoutLinkage
 sourcePath: src/models/specs.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-12T01:34:08.750Z'
+updatedAt: '2026-12-15T01:16:03.471Z'

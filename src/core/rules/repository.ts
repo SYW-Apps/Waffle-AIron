@@ -19,6 +19,10 @@ import { typeExpressionsRule } from './integrity/type-expressions.js';
 import { enumTypesRule } from './integrity/enum-types.js';
 import { namedScalarTypesRule } from './integrity/named-scalar-types.js';
 import { kindedTypesRule } from './integrity/kinded-types.js';
+import { wireFormatsRule } from './integrity/wire-formats.js';
+import { settingDeclarationsRule } from './integrity/setting-declarations.js';
+import { settingTypesRule } from './integrity/setting-types.js';
+import { settingBindingsRule } from './integrity/setting-bindings.js';
 import { renameTracesRule } from './integrity/rename-traces.js';
 import { typeGroupsRule } from './integrity/groups.js';
 import { publicSurfaceBindingRule } from './integrity/public-surface-binding.js';
@@ -43,6 +47,7 @@ import { narrativeStepConfigRule } from './narrative/narrative-step-config.js';
 import { narrativeReachabilityRule } from './narrative/narrative-reachability.js';
 import { narrativeJumpEdgesRule } from './narrative/narrative-jump-edges.js';
 import { catchErrorsRule } from './narrative/catch-errors.js';
+import { settingCitationsRule } from './narrative/setting-citations.js';
 import { meaninglessBranchesRule } from './narrative/meaningless-branches.js';
 import { inescapableCyclesRule } from './narrative/inescapable-cycles.js';
 import { unconditionalCallCyclesRule } from './narrative/unconditional-call-cycles.js';
@@ -51,6 +56,8 @@ import { openComplexityRule } from './narrative/open-complexity.js';
 import { portalFieldsRule } from './intrinsic/portal-fields.js';
 import { durabilityDeclarationRule } from './intrinsic/durability-declaration.js';
 import { logicDeclarationRule } from './intrinsic/logic-declaration.js';
+import { verbScopesRule } from './doctrine/verb-scopes.js';
+import { failureMappingRule } from './doctrine/failure-mapping.js';
 import { portalsRule } from './doctrine/portal-endpoints.js';
 import { nonPortalEndpointsRule } from './doctrine/non-portal-endpoints.js';
 import { portalCallAuthRule } from './doctrine/portal-call-auth.js';
@@ -58,6 +65,7 @@ import { authSourceWiringRule } from './doctrine/auth-source-wiring.js';
 import { subsystemBoundaryDepsRule } from './doctrine/subsystem-boundary-dependencies.js';
 import { libraryCallsRule } from './doctrine/library-calls.js';
 import { logicDependencyClassRule } from './doctrine/logic-dependency-class.js';
+import { pureLogicSettingsRule } from './doctrine/pure-logic-settings.js';
 import { dataBlockDepsRule } from './doctrine/data-block-dependencies.js';
 import { entrypointDepsRule } from './doctrine/entrypoint-dependencies.js';
 import { portalWriteShortcutRule } from './doctrine/portal-write-shortcut.js';
@@ -86,6 +94,7 @@ import { reproducibilityRule } from './extension/pack-reproducibility.js';
 import { packRequirementsRule } from './extension/pack-requirements.js';
 import { cyclesRule } from './wiring/dependency-cycles.js';
 import { dispatchTableBindingsRule } from './wiring/dispatch-table-bindings.js';
+import { guardBindingsRule } from './wiring/guard-bindings.js';
 import { dispatchStepRoutingRule } from './wiring/dispatch-step-routing.js';
 import { lifecycleRule } from './wiring/lifecycle-entrypoints.js';
 import { entryDeclarationsRule } from './wiring/entry-declarations.js';
@@ -106,6 +115,7 @@ import { methodRealizationRule } from './conformance/method-realization.js';
 import { findingRealizationRule } from './conformance/finding-realization.js';
 import { callConformanceRule } from './conformance/call-conformance.js';
 import { hiddenStateRule } from './conformance/hidden-state.js';
+import { platformCallsRule } from './conformance/platform-calls.js';
 import { colocationRule } from './conformance/colocation.js';
 import { dependencyConformanceRule } from './conformance/dependency-conformance.js';
 import { portalImportsRule } from './conformance/portal-imports.js';
@@ -121,6 +131,8 @@ import { asyncConformanceRule } from './conformance/async-conformance.js';
 import { callMannerConformanceRule } from './conformance/call-manner-conformance.js';
 import { bindingModulesRule } from './conformance/binding-modules.js';
 import { routeCoverageRule } from './conformance/route-coverage.js';
+import { guardRealizationRule } from './conformance/guard-realization.js';
+import { settingBindingRealizationRule } from './conformance/setting-binding-realization.js';
 import { unclaimedSourceRule } from './conformance/unclaimed-source.js';
 import { exportConformanceRule } from './conformance/export-conformance.js';
 import { carriedDebtRule } from './conformance/carried-debt.js';
@@ -133,6 +145,8 @@ import { namingRule } from './heuristic/naming-conventions.js';
 import { complexityRule } from './heuristic/complexity-and-metadata.js';
 import { narrativeComplexityRule } from './heuristic/narrative-complexity.js';
 import { namingDisciplineRule } from './heuristic/naming-discipline.js';
+import { runtimeMechanicsRule } from './heuristic/runtime-mechanics.js';
+import { signatureMechanicsRule } from './heuristic/signature-mechanics.js';
 import { methodCohesionRule } from './heuristic/method-cohesion.js';
 import { removableForwarderRule } from './heuristic/removable-forwarder.js';
 import { signatureSourceSuggestionsRule } from './heuristic/signature-source-suggestions.js';
@@ -183,7 +197,14 @@ export const SDD_RULES: SddRule[] = [
   externalReachesRule,
   enumTypesRule,
   namedScalarTypesRule,
+  // A named scalar's wire format and an enum value's wire spelling.
+  wireFormatsRule,
   kindedTypesRule,
+  // A component's settings in three questions: the declaration's name and
+  // secrecy, its type and default, and the setting names its bindings key.
+  settingDeclarationsRule,
+  settingTypesRule,
+  settingBindingsRule,
   // The groups: the reasoned namespaces members sit in, and the files that follow them.
   typeGroupsRule,
   // The rename traces: a former key a consumer resolves must name one element.
@@ -207,6 +228,8 @@ export const SDD_RULES: SddRule[] = [
   narrativeReachabilityRule,
   narrativeJumpEdgesRule,
   catchErrorsRule,
+  // The settings a step or a step-less method cites must be its component's own.
+  settingCitationsRule,
   // Antipatterns right after flow soundness: they read the same step graphs
   // and only make sense once the graphs are structurally valid. Three things
   // structure alone can prove, in widening scope: a decision that decides
@@ -222,6 +245,10 @@ export const SDD_RULES: SddRule[] = [
   // stereotype explains the endpoint findings around it, and this half is
   // spec-scoped so the write boundary refuses it first.
   portalFieldsRule,
+  // A Portal's request pipeline beside its fields: the scopes a verb requires,
+  // and the failure mapping its verbs, capabilities and guards answer through.
+  verbScopesRule,
+  failureMappingRule,
   // Endpoints from both sides: a Portal binds every method to its transport,
   // and nothing that is not a Portal may bind one at all.
   portalsRule,
@@ -243,6 +270,8 @@ export const SDD_RULES: SddRule[] = [
   // bridge judge it instead.
   libraryCallsRule,
   logicDependencyClassRule,
+  // Pure logic takes no settings: a value it needs comes in as a parameter.
+  pureLogicSettingsRule,
   dataBlockDepsRule,
   entrypointDepsRule,
   portalWriteShortcutRule,
@@ -309,6 +338,8 @@ export const SDD_RULES: SddRule[] = [
   // reader sees the broken edge finding next to the unused-detection fallout
   // it explains.
   dispatchTableBindingsRule,
+  // A Portal's guards beside its dispatch table: both are edges the walk follows.
+  guardBindingsRule,
   dispatchStepRoutingRule,
   lifecycleRule,
   // The declared entries' shape and prose before the walk their declarations
@@ -353,6 +384,8 @@ export const SDD_RULES: SddRule[] = [
   callConformanceRule,
   // The fields-vs-Store criterion: mutable module state in logic-only files.
   hiddenStateRule,
+  // A logic component's direct read of the clock or randomness.
+  platformCallsRule,
   // The N:1 shortcut's limit: a guest sharing a file whose method grows logic.
   colocationRule,
   dependencyConformanceRule,
@@ -383,10 +416,14 @@ export const SDD_RULES: SddRule[] = [
   // How a realized call runs, where the narrative says it: waited for, detached, caught.
   callMannerConformanceRule,
   routeCoverageRule,
+  // Whether the Portal's router file registers each guard (advisory).
+  guardRealizationRule,
   unclaimedSourceRule,
   exportConformanceRule,
   // A consumer's hand-written binding module against the pins it binds.
   bindingModulesRule,
+  // Each setting binding's name somewhere in the analyzed code.
+  settingBindingRealizationRule,
   couplingRule,
   // Target-language fit: what a NARRATIVE may describe. What a contract may
   // name is the neutral type grammar's (type-expressions), not a language's.
@@ -402,6 +439,9 @@ export const SDD_RULES: SddRule[] = [
   // same complexity dial.
   narrativeComplexityRule,
   namingDisciplineRule,
+  // Runtime mechanics in a contract, then in a signature type.
+  runtimeMechanicsRule,
+  signatureMechanicsRule,
   methodCohesionRule,
   removableForwarderRule,
   signatureSourceSuggestionsRule,

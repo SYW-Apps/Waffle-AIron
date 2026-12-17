@@ -1,0 +1,12 @@
+schemaVersion: 1.0.0
+id: dispatch_lane_impl
+name: Dispatch Lane Implementation
+description: An in-process queue per lane, drained by its readers.
+contract: idispatch_lane
+sourcePath: src/platform/lane.ts
+methods:
+  - name: enqueue
+    settings: [readers, itemTimeout]
+    intent: Appends the dispatch id to the named lane's queue; one of the lane's readers takes it, runs the dispatch orchestrator's pickup booking for it within the item timeout, and drops it when that times out.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

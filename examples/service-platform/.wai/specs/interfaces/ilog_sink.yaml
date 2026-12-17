@@ -1,0 +1,15 @@
+schemaVersion: 1.0.0
+id: ilog_sink
+name: ILogSink
+description: Structured log entries.
+component: log-sink
+methods:
+  - name: write
+    description: Writes one structured entry at its level, when the level is at or above the configured one.
+    params:
+      - name: entry
+        type: log_entry
+    returns: void
+    effect: io
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

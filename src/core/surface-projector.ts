@@ -13,6 +13,15 @@ import {
   methodTypeRefs,
   isTypeVocabulary,
   canonicalTypeRef,
+  parseTypeExpression,
+  effectiveProjectId,
+  WHOLE_TABLE_CAPABILITY,
+  SurfaceGuard,
+  SurfaceCapability,
+  PortalAuth,
+  ImplementationSpec,
+  ProjectConfig,
+  MethodSignature,
 } from '../models/index.js';
 import {
   loadSystemSpec,
@@ -21,8 +30,10 @@ import {
   loadTypeSpecs,
   computeStateId,
   resolveProjectExports,
+  loadImplementationSpecs,
+  loadProjectConfig,
 } from './adapters/surfaces-core.js';
-import { boundProjectId, lastSegment } from './surfaces-shared.js';
+import { lastSegment } from './surfaces-shared.js';
 
 // ---------------------------------------------------------------------------
 // Projection (surface_projector)
@@ -57,7 +68,7 @@ function qualifiedTypeId(spec: TypeSpec): string {
  * with the same id is written under its qualified id, so no two definitions
  * in one snapshot share an id.
  */
-function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], exported: TypeSpec[] = []): SurfaceTypeDef[] {
+function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], exported: TypeSpec[] = [], ownFailureRefs: readonly string[] = []): SurfaceTypeDef[] {
   const included = new Map<string, TypeSpec>();
   const queue: string[] = [];
 
@@ -80,6 +91,8 @@ function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], 
       for (const ref of methodTypeRefs(m)) enqueueRef(ref);
     }
   }
+  // Every guard and capability failure type this project owns: the body a mapped failure answers with.
+  for (const ref of ownFailureRefs) enqueueRef(ref);
   while (queue.length) {
     const spec = included.get(queue.shift()!)!;
     // The named types each parsed type expression references (type_expression.namedRefs).
@@ -121,10 +134,11 @@ function computeTypeClosure(entries: SurfaceContractEntry[], types: TypeSpec[], 
         : {}),
       // An enum travels with its values, in declared order.
       ...(t.kind === 'enum'
-        ? { values: (t.values ?? []).map(v => ({ name: v.name, ...(v.description ? { description: v.description } : {}) })) }
+        ? { values: (t.values ?? []).map(v => ({ name: v.name, ...(v.description ? { description: v.description } : {}), ...(v.wire !== undefined ? { wire: v.wire } : {}) })) }
         : {}),
-      // A named scalar travels with the primitive it holds.
+      // A named scalar travels with the primitive it holds, and its wire format whole.
       ...(t.holds !== undefined ? { holds: t.holds } : {}),
+      ...(t.wire !== undefined ? { wire: { ...t.wire } } : {}),
       // A kinded value-object travels with its discriminator field.
       ...(t.discriminator !== undefined ? { discriminator: t.discriminator } : {}),
       // Its own methods (checked constructors, pure operations) travel with it — carried, never digested.
@@ -159,8 +173,12 @@ function contractEntry(entry: ResolvedExport, comp: ComponentSpec, interfaces: I
     // signatureFrom — it names no producer-internal method. A rename trace
     // travels as `formerly` (each former key's method name), which no digest
     // reads: a renamed method moves no digest beyond the name it changed.
-    .map(({ signatureFrom: _source, previousNames: trace, ...method }) => ({
+    .map(({ signatureFrom: _source, previousNames: trace, deadline, scopes, ...method }) => ({
       ...method,
+      // The deadline policy as the method states it (digested); its limit only under required or optional (carried).
+      ...(deadline ? { deadline: deadline.policy === 'none' ? { policy: deadline.policy } : { ...deadline } } : {}),
+      // The method's scopes on every entry, an abstract Portal's and an extension point's included (carried).
+      ...(scopes && scopes.length ? { scopes: [...scopes] } : {}),
       ...formerlyOf(trace?.map((key) => key.slice(key.lastIndexOf('.') + 1)), method.name),
     }));
   // The entry's own rename trace: the former public names, when the public
@@ -195,6 +213,198 @@ function contractEntry(entry: ResolvedExport, comp: ComponentSpec, interfaces: I
     ...(entry.interface ? { interface: entry.interface } : {}),
     ...(derived ? formerlyOf(named?.previousIds, entry.publicName) : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The request pipeline (step 11): guards, verb security, failure mapping and
+// dispatch capabilities, copied as carried facts onto each Portal entry.
+// ---------------------------------------------------------------------------
+
+/** What the configuration says about the aliases a foreign failure type is spelled by (step 10). */
+interface AliasBook {
+  /** Every alias the project declares: its externals' and its members'. */
+  declared: ReadonlySet<string>;
+  /** A declared external's alias → the producer project id its declaration names. */
+  producers: ReadonlyMap<string, string>;
+  /** A bare name an explicit `use` list names → the alias that list belongs to (never `*`). */
+  used: ReadonlyMap<string, string>;
+}
+
+/** Step 10: the configuration's externals and members as the projector spells foreign types by them. */
+function aliasBook(config: ProjectConfig | null | undefined): AliasBook {
+  const declared = new Set<string>();
+  const producers = new Map<string, string>();
+  const used = new Map<string, string>();
+  const imports = (alias: string, names: readonly string[] | undefined): void => {
+    for (const name of names ?? []) if (name !== '*' && !used.has(name)) used.set(name, alias);
+  };
+  for (const [alias, decl] of Object.entries(config?.externals ?? {})) {
+    declared.add(alias);
+    producers.set(alias, decl.project ?? alias);
+    imports(alias, decl.use);
+  }
+  for (const [alias, decl] of Object.entries(config?.members ?? {})) {
+    declared.add(alias);
+    if (typeof decl !== 'string') imports(alias, decl.use);
+  }
+  return { declared, producers, used };
+}
+
+/** The failure type E a returns text names (`result<T, E>`, async or not), as written. */
+function failureTypeOf(returns: string | undefined): string | undefined {
+  if (!returns) return undefined;
+  let expr = parseTypeExpression(returns, 'returns').expression;
+  if (expr?.form === 'async') expr = expr.args[0] ?? null;
+  if (expr?.form !== 'result') return undefined;
+  const err = expr.args[1];
+  return err?.form === 'named' && err.name ? err.name : undefined;
+}
+
+/** The own type spec a reference names, matched as the closure matches it. */
+function ownTypeOf(ref: string, types: readonly TypeSpec[]): TypeSpec | undefined {
+  return types.find((t) => matchTypeRef(ref, qualifiedTypeId(t)));
+}
+
+/** An own failure type's values: an enum's, or a kinded value-object's discriminator enum's, in declared order. */
+function failureValuesOf(spec: TypeSpec, types: readonly TypeSpec[]): string[] | undefined {
+  if (spec.kind === 'enum') return (spec.values ?? []).map((v) => v.name);
+  if (!spec.discriminator) return undefined;
+  const field = spec.fields.find((f) => f.name === spec.discriminator);
+  const expr = field ? parseTypeExpression(field.type, 'field').expression : null;
+  const named = expr?.form === 'named' && expr.name ? ownTypeOf(expr.name, types) : undefined;
+  return named?.kind === 'enum' ? (named.values ?? []).map((v) => v.name) : undefined;
+}
+
+/** A failure type's carried facts, and whether this project owns it (it then enters the closure). */
+type FailureFacts = Pick<SurfaceGuard, 'failureType' | 'failures' | 'failureProducer'> & { own?: string };
+
+/**
+ * A guard's or capability's failure type as the surface carries it: an own
+ * type with its values; another project's by reference only — `alias::name`
+ * as written, a bare name an explicit `use` list names spelled with that
+ * alias, an external's producer id beside it — and a bare name nothing
+ * explains kept bare.
+ */
+function failureFacts(written: string | undefined, types: readonly TypeSpec[], book: AliasBook): FailureFacts {
+  if (!written) return {};
+  const cut = written.indexOf('::');
+  const prefix = cut === -1 ? undefined : written.slice(0, cut);
+  const foreign = (alias: string, ref: string): FailureFacts => ({
+    failureType: ref,
+    ...(book.producers.has(alias) ? { failureProducer: book.producers.get(alias)! } : {}),
+  });
+  if (prefix !== undefined && book.declared.has(prefix)) return foreign(prefix, written);
+  const own = ownTypeOf(written, types);
+  if (own) {
+    const failures = failureValuesOf(own, types);
+    return { failureType: written, ...(failures ? { failures } : {}), own: written };
+  }
+  const alias = cut === -1 ? book.used.get(written) : undefined;
+  return alias !== undefined ? foreign(alias, `${alias}::${written}`) : { failureType: written };
+}
+
+/** The contract method a component's interfaces declare under a name. */
+function contractMethod(componentId: string, name: string, interfaces: readonly InterfaceSpec[]): MethodSignature | undefined {
+  const same = (id: string): boolean => id === componentId || lastSegment(id) === lastSegment(componentId);
+  return interfaces.filter((i) => same(i.component)).flatMap((i) => i.methods).find((m) => m.name === name);
+}
+
+/** Whether a guard runs for a verb or capability: it states no verbs, or lists the name. */
+function runsFor(verbs: readonly string[] | undefined, name: string): boolean {
+  return verbs === undefined || verbs.length === 0 || verbs.includes(name);
+}
+
+/** The Portal's own verbs whose narratives dispatch a capability, or route through the whole table. */
+function dispatchedBy(comp: ComponentSpec, capability: string, verbs: readonly string[], interfaces: readonly InterfaceSpec[], impls: readonly ImplementationSpec[]): string[] {
+  const contracts = new Set(interfaces.filter((i) => i.component === comp.id).map((i) => i.id));
+  const routes = (step: { type: string; targetComponent?: string; capability?: string }): boolean =>
+    step.type === 'dispatch'
+    && (step.targetComponent === undefined || lastSegment(step.targetComponent) === lastSegment(comp.id))
+    && (step.capability === capability || step.capability === WHOLE_TABLE_CAPABILITY);
+  const out = impls.filter((impl) => contracts.has(impl.contract))
+    .flatMap((impl) => impl.methods ?? [])
+    .filter((m) => verbs.includes(m.name) && (m.narrative ?? []).some(routes))
+    .map((m) => m.name);
+  return [...new Set(out)];
+}
+
+/** What step 11 reads beside the entry and its Portal. */
+interface PipelineReads {
+  interfaces: readonly InterfaceSpec[];
+  types: readonly TypeSpec[];
+  impls: readonly ImplementationSpec[];
+  book: AliasBook;
+  /** Collects every own guard or capability failure type, for the closure (step 12). */
+  ownFailures: string[];
+}
+
+/** The entry's guards, each narrowed to the entry's verbs and capabilities; one running for none is left out. */
+function surfaceGuards(comp: ComponentSpec, names: readonly string[], reads: PipelineReads): SurfaceGuard[] {
+  const out: SurfaceGuard[] = [];
+  for (const guard of comp.guards ?? []) {
+    const narrowed = guard.verbs?.length ? guard.verbs.filter((v) => names.includes(v)) : undefined;
+    if (narrowed && narrowed.length === 0) continue;
+    const { own, ...facts } = failureFacts(failureTypeOf(contractMethod(guard.component, guard.method, reads.interfaces)?.returns), reads.types, reads.book);
+    if (own) reads.ownFailures.push(own);
+    out.push({ component: guard.component, method: guard.method, ...(guard.auth ? { auth: { ...guard.auth } } : {}), ...(narrowed ? { verbs: narrowed } : {}), ...facts });
+  }
+  return out;
+}
+
+/** Per verb or capability, the auth of each authenticating guard that runs for it, in pipeline order. */
+function verbSecurityOf(comp: ComponentSpec, names: readonly string[]): Record<string, PortalAuth[]> {
+  const out: Record<string, PortalAuth[]> = {};
+  for (const name of names) {
+    const schemes = (comp.guards ?? []).filter((g) => g.auth && runsFor(g.verbs, name)).map((g) => ({ ...g.auth! }));
+    if (schemes.length > 0) out[name] = schemes;
+  }
+  return out;
+}
+
+/** Whether a Portal uses the request pipeline: it declares `errors` or `guards` (step 12). */
+function usesPipeline(comp: ComponentSpec): boolean {
+  return (comp.errors?.length ?? 0) > 0 || (comp.guards?.length ?? 0) > 0;
+}
+
+/** One SurfaceCapability per dispatch entry: its bound method's failure type and values, and the verbs that dispatch it. */
+function surfaceCapabilities(comp: ComponentSpec, entry: SurfaceContractEntry, reads: PipelineReads): SurfaceCapability[] {
+  const verbs = entry.methods.map((m) => m.name);
+  return (entry.dispatch ?? []).map((binding) => {
+    const { own, ...facts } = failureFacts(failureTypeOf(contractMethod(binding.component, binding.method, reads.interfaces)?.returns), reads.types, reads.book);
+    // Step 12: a capability failure type joins the closure only when the Portal has a failure mapping (errors or guards).
+    if (own && usesPipeline(comp)) reads.ownFailures.push(own);
+    const by = dispatchedBy(comp, binding.capability, verbs, reads.interfaces, reads.impls);
+    return { capability: binding.capability, ...facts, ...(by.length ? { dispatchedBy: by } : {}) };
+  });
+}
+
+/**
+ * Step 11: the backing Portal's request pipeline facts on its entry — guards,
+ * verbSecurity, errors and capabilities. An abstract or non-Portal target
+ * carries none of them (its methods' scopes are step 7's).
+ */
+function withPipeline(entry: SurfaceContractEntry, comp: ComponentSpec, reads: PipelineReads): SurfaceContractEntry {
+  if (comp.componentType !== 'Portal' || comp.abstract) return entry;
+  const names = [...entry.methods.map((m) => m.name), ...(entry.dispatch ?? []).map((d) => d.capability)];
+  const guards = surfaceGuards(comp, names, reads);
+  const verbSecurity = verbSecurityOf(comp, names);
+  const capabilities = surfaceCapabilities(comp, entry, reads);
+  return {
+    ...entry,
+    ...(guards.length ? { guards } : {}),
+    ...(Object.keys(verbSecurity).length ? { verbSecurity } : {}),
+    ...(comp.errors && comp.errors.length ? { errors: comp.errors.map((e) => ({ ...e })) } : {}),
+    ...(capabilities.length ? { capabilities } : {}),
+  };
+}
+
+/** Step 10: the bound project's configuration, or none when it has none or it fails its schema (reported elsewhere). */
+function readProjectConfig(): ProjectConfig | null {
+  try {
+    return loadProjectConfig() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -244,22 +454,33 @@ export function projectOwnSurface(maxAudience: string, ownHttpPortals = false): 
     }
   }
 
-  // Step 9: exported types listed apart, and the closure over both.
+  // Step 9: the implementations, for the dispatch steps that route a capability.
+  const impls = loadImplementationSpecs();
+  // Step 10: the configuration, read before the pipeline facts are copied.
+  const config = readProjectConfig();
+  // Step 11: each Portal entry's request pipeline facts.
+  const reads: PipelineReads = { interfaces, types, impls, book: aliasBook(config), ownFailures: [] };
+  const piped = entries.map((entry) => {
+    const comp = components.find((c) => c.id === entry.component);
+    return comp ? withPipeline(entry, comp, reads) : entry;
+  });
+
+  // Step 12: exported types listed apart, and the closure over both (own guard and capability failure types with them).
   const exportedTypes = visible.filter(e => e.kind === 'type');
   const exportedSpecs = exportedTypes
     .map(e => types.find(t => t.id === e.typeDef && (t.subsystem ?? e.source) === e.source))
     .filter((t): t is TypeSpec => !!t);
-  const closure = computeTypeClosure(entries, types, exportedSpecs);
+  const closure = computeTypeClosure(piped, types, exportedSpecs, reads.ownFailures);
   const closureIdOf = (e: ResolvedExport): string => {
     const spec = types.find(t => t.id === e.typeDef && (t.subsystem ?? e.source) === e.source);
     if (!spec) return String(e.typeDef);
     return closure.some(d => d.id === qualifiedTypeId(spec)) ? qualifiedTypeId(spec) : spec.id;
   };
 
-  // Steps 10-12: the project's id, the StateId, and the stamp — with the
+  // Steps 13-14: the project's id, the StateId, and the stamp — with the
   // producer's targetLanguage, what a consumer in another language judges a
   // native-ABI library call against.
-  const projectId = boundProjectId();
+  const projectId = config ? effectiveProjectId(config) ?? undefined : undefined;
   const targetLanguage = system.targetLanguage?.trim().toLowerCase();
   // The public names the L0 declares that no longer resolve (a named
   // re-export whose source dropped or renamed the item): provenance a
@@ -275,7 +496,7 @@ export function projectOwnSurface(maxAudience: string, ownHttpPortals = false): 
     origin: 'generated',
     stateId: stateIdString(),
     generatedAt: new Date().toISOString(),
-    interfaces: entries,
+    interfaces: piped,
     types: closure,
     ...(exportedTypes.length
       ? { exportedTypes: exportedTypes.map(e => ({ id: e.publicName, type: closureIdOf(e), audience: e.audience ?? 'instance' })) }
@@ -307,6 +528,9 @@ function canonicalReferences(snapshot: SurfaceSnapshot): SurfaceSnapshot {
         returns: canon(m.returns),
         ...(m.params ? { params: m.params.map((p) => ({ ...p, type: canon(p.type) })) } : {}),
       })),
+      // A guard's or capability's failure type: an own one canonical, a foreign one kept as written.
+      ...(entry.guards ? { guards: entry.guards.map((g) => (g.failureType ? { ...g, failureType: canon(g.failureType) } : g)) } : {}),
+      ...(entry.capabilities ? { capabilities: entry.capabilities.map((c) => (c.failureType ? { ...c, failureType: canon(c.failureType) } : c)) } : {}),
     })),
     types: snapshot.types.map((def) => ({
       ...def,

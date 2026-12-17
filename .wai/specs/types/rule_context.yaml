@@ -350,19 +350,23 @@ methods:
       the bound project may name — owner-scoped and explicit, with no family-wide suffix matching
       anywhere. A bare identifier resolves among the bound project's OWN types first, by
       type_ref_resolution.resolve(ref, from, types): the referrer's subsystem `from` (a contract's
-      component's subsystem, a type's own subsystem; absent for the L0) is preferred, and an
-      ambiguous match counts as resolved here — the type-ref-scope rule reports it once — then
-      through the project's imports exactly as resolveCrossProject resolves a bare name: to a public
-      type one import supplies — a contained member's live L0 table, or the pin of a declared
-      external (its exported types; a type only inside a signature's closure is not importable). A
-      contained member's types are never matched otherwise: the suffix match that used to accept
-      `WafflerError` from anywhere in the scan is gone. A reference written through an alias
-      (`billing::money`) resolves to a public type of that project the same way. The dotted form
-      `billing.money` is a SUBSYSTEM reference: when its first segment names no subsystem of the
-      bound project but one of its aliases, it does NOT resolve — another project is reached only as
-      `alias::name`, and a dotted spelling left behind by a boundary move must never pass silently
-      (aliasSpelling names the replacement). A first segment equal to the project's own id is read
-      as its own id and resolves locally, reported by reference-forms as a deprecated form.
+      component's subsystem, a type's own subsystem, a component's own subsystem for its setting
+      types; absent for the L0) is preferred, and an ambiguous match counts as resolved here — the
+      type-ref-scope rule reports it once — then through the project's imports exactly as
+      resolveCrossProject resolves a bare name: to a public type one import supplies — a contained
+      member's live L0 table, or the pin of a declared external (its exported types; a type only
+      inside a signature's closure is not importable). A contained member's types are never matched
+      otherwise: the suffix match that used to accept `WafflerError` from anywhere in the scan is
+      gone. A reference written through an alias (`billing::money`) at any position the scan records
+      as a type position — a field, param or return type, or a component's setting type
+      (settings[].type) — counts as resolved here, its verdict (EXTERNAL_UNDECLARED,
+      EXTERNAL_NOT_EXPORTED) being project-boundaries'; so an `alias::name` setting type is accepted
+      by the settings rule and judged once, by the family rules. The dotted form `billing.money` is
+      a SUBSYSTEM reference: when its first segment names no subsystem of the bound project but one
+      of its aliases, it does NOT resolve — another project is reached only as `alias::name`, and a
+      dotted spelling left behind by a boundary move must never pass silently (aliasSpelling names
+      the replacement). A first segment equal to the project's own id is read as its own id and
+      resolves locally, reported by reference-forms as a deprecated form.
   - name: targetLanguageFor
     signature: 'targetLanguageFor(subsystemId?: string): string | undefined'
     returns: string?
@@ -670,8 +674,12 @@ methods:
     description: >-
       The design depth this code needs, when the effective design depth of the spec's subsystem is
       shallower and the depth gate therefore skips the code there (UNUSED_METHOD and
-      UNUSED_COMPONENT need implementations); none when the code is judged at that depth. The
-      lint-allows audit reads it to tell an allow the depth does not judge from a stale one
+      UNUSED_COMPONENT need implementations, as do SETTING_UNUSED — a tree designed only to
+      components or interfaces writes no citations — and SETTING_BINDING_UNREALIZED, a code finding;
+      ERROR_UNMAPPED needs interfaces, an expectation held back while a subsystem is designed only
+      to components, whose verbs state no failure types yet); none when the code is judged at that
+      depth. The lint-allows audit reads it to tell an allow the depth does not judge from a stale
+      one
     sourcePath: src/core/rules/depth-gate.ts
   - name: methodCasingOf
     signature: 'methodCasingOf(specId: string): string'
@@ -686,6 +694,32 @@ methods:
       set, else the casing most of the voters' multi-word names use). Read once per project per run
       and kept. The target language plays no part
     sourcePath: src/core/rules/method-casing.ts
+  - name: verbSecurityOf
+    signature: 'verbSecurityOf(component: string, method: string, fromSubsystem?: string): list<PortalAuth>?'
+    params:
+      - name: component
+        type: string
+        description: >-
+          The target component as written: a component id this tree holds, or an alias::name
+          reference into another project
+      - name: method
+        type: string
+        description: The verb (or, on a generic dispatch Portal, the capability) whose security is asked
+      - name: fromSubsystem
+        type: string
+        description: The subsystem the reference is written in, which an alias::name reference resolves from
+        optional: true
+    returns: list<PortalAuth>?
+    description: >-
+      The schemes that secure a verb or capability, read as the OpenAPI export reads it: a Portal
+      this tree holds by its pipeline (the auth of each authenticating guard that runs for it, in
+      pipeline order, else the Portal's own auth, none when it declares none; a guard runs for a
+      name when it states no verbs or lists it); another project's Portal by the producer's surface
+      contract entry the reference resolves to (its verbSecurity for the verb, else the entry's
+      auth); none for a target that resolves to no Portal. Shared by guard-bindings, verb-scopes,
+      failure-mapping, portal-call-auth, auth-source-wiring, call-conformance and the reachability
+      walk so they agree
+    sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-13T02:18:26.831Z'
+updatedAt: '2026-12-15T10:20:13.055Z'

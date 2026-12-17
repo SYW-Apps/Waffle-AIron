@@ -245,8 +245,10 @@ function placeOfSpec(index: Index, project: string, ref: SpecRef): LookupPlace {
 }
 
 function kindOfPosition(position: string, holder: SpecRef['kind']): LookupReference['kind'] {
-  if (/narrative\.step|\.calls$|^dispatch$|^lifecycle$/.test(position)) return 'call-step';
-  if (holder === 'type' || /^fields\.|^signature$|^methods\.[^.]+$/.test(position)) return 'type-position';
+  // A Portal's guards entry: the pipeline runs the guard method for its verbs, as a dispatch table routes a capability.
+  if (/narrative\.step|\.calls$|^dispatch$|^lifecycle$|^guards\[/.test(position)) return 'call-step';
+  // A setting's type (settings.<name>.type) is a type use, never a depends-on reference, though a component holds it.
+  if (holder === 'type' || /^fields\.|^signature$|^methods\.[^.]+$|^settings\./.test(position)) return 'type-position';
   if (position === 'implements') return 'implements';
   return 'depends-on';
 }
@@ -332,7 +334,8 @@ export function collect(target: string, includeText?: boolean): LookupReferences
   for (const { ref, through } of [...walked.map((w) => ({ ref: w, through: undefined as string | undefined })), ...viaAbstraction]) {
     // The target's own component and contract are part of it, not references to it; its
     // implementation stays, since one of its methods calling another is a real (component-wide) use.
-    if (subject.specIds.has(ref.id) && ref.kind !== 'implementation') continue;
+    // A Portal's own guards naming one of its verbs are a reference to that verb all the same.
+    if (subject.specIds.has(ref.id) && ref.kind !== 'implementation' && !ref.position.startsWith('guards[')) continue;
     const member = /^methods\.([^.]+)/.exec(ref.position)?.[1];
     const entry: LookupReference = {
       kind: kindOfPosition(ref.position, ref.kind),

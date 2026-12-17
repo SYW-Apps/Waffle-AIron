@@ -516,6 +516,9 @@
                   },
                   "example": {
                     "type": "string"
+                  },
+                  "tokenAudience": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -543,6 +546,13 @@
                     },
                     "description": {
                       "type": "string"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
                     }
                   },
                   "required": [
@@ -1097,6 +1107,13 @@
                           },
                           "error": {
                             "type": "string"
+                          },
+                          "settings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
                           }
                         },
                         "required": [
@@ -1463,6 +1480,10 @@
                     },
                     "description": {
                       "type": "string"
+                    },
+                    "wire": {
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "required": [

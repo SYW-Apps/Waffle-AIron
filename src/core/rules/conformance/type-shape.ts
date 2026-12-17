@@ -90,6 +90,10 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
   if (own(facts.aliasTypes)) {
     const annotation = facts.aliasTypes![symbol];
     if (dialect.agrees(annotation, holds, new Map())) return;
+    // Code realizes the held type or the wire type: a named scalar whose wire format states `as`
+    // may be declared as that primitive instead (`type FlagText = string` for a bool sent as text).
+    const wireAs = type.wire?.as !== undefined ? parseTypePosition(type.wire.as, 'holds').expression : null;
+    if (wireAs && dialect.agrees(annotation, wireAs, new Map())) return;
     declared = `an alias of \`${annotation}\``;
   } else if (own(judgedShapes(facts))) {
     declared = 'a record (an object shape)';
@@ -99,7 +103,7 @@ function judgeNamedScalar(ctx: RuleContext, type: TypeSpec, file: string, facts:
   ctx.addIssue(
     'warning',
     'TYPE_HOLDS_MISMATCH',
-    `Named scalar "${type.id}" holds ${type.holds}, but "${file}" declares "${symbol}" as ${declared}. Every reader `
+    `Named scalar "${type.id}" holds ${type.holds}${type.wire?.as !== undefined ? ` (and travels on the wire as ${type.wire.as})` : ''}, but "${file}" declares "${symbol}" as ${declared}. Every reader `
     + 'of a named scalar is told what one value of it is, and the code says otherwise. Make the declaration an alias '
     + `of the primitive (in TypeScript, \`type ${symbol} = ${dialect.write(holds)}\`), or change what the type holds.`,
     type.id,
@@ -131,7 +135,7 @@ export const typeShapeRule: SddRule = {
     {
       code: 'TYPE_HOLDS_MISMATCH',
       defaultSeverity: 'warning',
-      summary: 'A named scalar\'s holds disagrees with what its sourcePath declares under its name — an alias of another type, or a record — so every reader is told one value of it is something the code says it is not',
+      summary: "A named scalar's holds disagrees with what its sourcePath declares under its name — an alias of another type (neither the held primitive nor its wire format's `as`), or a record — so every reader is told one value of it is something the code says it is not",
       carryable: true,
     },
     {

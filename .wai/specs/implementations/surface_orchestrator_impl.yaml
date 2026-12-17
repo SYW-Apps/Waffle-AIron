@@ -32,8 +32,12 @@ methods:
           contained member and a `../` sibling member alike, read where it is stored — and the bound
           project's own surface under its own id (where a member's types written `<this project's
           id>::name` — this project's L0 re-exports, the shape `member promote` writes — resolve),
-          so a schema's `alias::name` resolves for every project the design composes and the version
-          the project declares in its package manifest (package.json, else Cargo.toml or
+          so a schema's `alias::name` resolves for every project the design composes; the project's
+          declared aliases (open_api_render_context.declaredAliases: every external and member alias
+          its configuration declares, whether or not a snapshot was read for it, never the project's
+          own id), so the codec resolves an `x::name` whose prefix is one of them strictly through
+          that alias and keeps the own-type resolution for any other prefix; and the version the
+          project declares in its package manifest (package.json, else Cargo.toml or
           pyproject.toml), read here
         type: call
         targetComponent: openapi_codec
@@ -1075,4 +1079,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-10T18:36:41.552Z'
+updatedAt: '2026-12-15T01:08:40.101Z'

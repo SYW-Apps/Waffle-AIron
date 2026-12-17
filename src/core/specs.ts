@@ -59,6 +59,7 @@ import {
   GroupSpec,
   GroupSpecSchema,
   type GroupMemberKind,
+  type PortalGuard,
   parseTypeExpression,
   canonicalTypeText,
   type TypeExpression,
@@ -96,6 +97,7 @@ import {
   deriveMethodSignature,
   // The neutral type grammar: the scan, the writer and the delta update read
   // every spec's type positions through the same two type methods.
+  componentCanonicalTypes,
   interfaceCanonicalTypes,
   typeCanonicalTypes,
   widthNotices,
@@ -109,7 +111,9 @@ import {
   type V5FormHolder,
   type SpecRef,
 } from '../models/index.js';
+import { methodCitedSettings, settingOfAuthSource } from '../models/settings.js';
 import type { SpecWrite } from '../models/spec-write.js';
+import type { TypedSpecKind } from '../models/type-grammar.js';
 import type { ValidationIssue } from './validation.js';
 import { resolveNarrativeLabels } from './narrative-labels.js';
 import {
@@ -905,7 +909,7 @@ function mapSignatureSource(value: string, map: ReferenceMapper): string {
  */
 export type TypeExpressionPath =
   | 'methods.params.type' | 'methods.returns' | 'methods.signature' | 'methods.signatureFrom'
-  | 'fields.type' | 'params.type' | 'returns';
+  | 'fields.type' | 'params.type' | 'returns' | 'settings.type';
 
 /**
  * The type-expression positions — ONE list of where a spec writes a type
@@ -917,9 +921,10 @@ export type TypeExpressionPath =
  * method's `signatureFrom` is a type position only when it names no
  * `component.method` source; its readers decide that per value.
  */
-export const TYPE_EXPRESSION_PATHS: Readonly<Record<'interface' | 'type', readonly TypeExpressionPath[]>> = {
+export const TYPE_EXPRESSION_PATHS: Readonly<Record<TypedSpecKind, readonly TypeExpressionPath[]>> = {
   interface: ['methods.params.type', 'methods.returns', 'methods.signature', 'methods.signatureFrom'],
   type: ['fields.type', 'params.type', 'returns', 'methods.params.type', 'methods.returns', 'methods.signature'],
+  component: ['settings.type'],
 };
 
 /** One type-expression slot of a document: the object holding it, its key, its path, and the method it belongs to. */
@@ -933,7 +938,7 @@ export interface TypeExpressionSlot {
 /** Every string slot of `doc` at a type-expression path of its kind (TYPE_EXPRESSION_PATHS), in table order. */
 export function typeExpressionSlots(kind: string, doc: unknown): TypeExpressionSlot[] {
   const out: TypeExpressionSlot[] = [];
-  const paths = kind === 'interface' || kind === 'type' ? TYPE_EXPRESSION_PATHS[kind] : [];
+  const paths = kind === 'interface' || kind === 'type' || kind === 'component' ? TYPE_EXPRESSION_PATHS[kind] : [];
   const walk = (node: unknown, segments: string[], at: TypeExpressionPath, method: Record<string, any> | undefined): void => {
     if (!node || typeof node !== 'object') return;
     const holder = node as Record<string, any>;
@@ -1067,6 +1072,10 @@ function rawReferences(kind: ReferenceKind, spec: unknown): { position: string; 
   switch (kind) {
     case 'subsystem':
       for (const link of (spec as SubsystemSpec).trustedLinks ?? []) add('trustedLinks', link.subsystem);
+      break;
+    case 'component':
+      // A component's setting types (settings[].type): type positions like a field's.
+      typeSlotReferences(kind, spec).forEach((t) => add('type', t));
       break;
     case 'interface':
     case 'type':
@@ -1249,6 +1258,7 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
       each(doc, 'owns', 'owns');
       each(doc, 'dependsOn', 'dependsOn');
       for (const b of list(doc.dispatch)) at(b, 'component', 'dispatch');
+      typedSlots('component', doc, map);
       break;
     case 'interface':
       at(doc, 'component', 'contract');
@@ -1295,7 +1305,7 @@ function respellStoredReferences(kind: string, doc: Record<string, unknown>, map
  * through `map` token by token, in place. A signatureFrom that names a
  * `component.method` source has its component head mapped instead.
  */
-function typedSlots(kind: 'interface' | 'type', doc: Record<string, unknown>, map: ReferenceMapper): void {
+function typedSlots(kind: TypedSpecKind, doc: Record<string, unknown>, map: ReferenceMapper): void {
   for (const slot of typeExpressionSlots(kind, doc)) {
     const value = slot.holder[slot.key] as string;
     slot.holder[slot.key] = slot.path === 'methods.signatureFrom' && signatureSourceParts(value)
@@ -1316,6 +1326,7 @@ function mapRawReferences<T>(kind: ReferenceKind, spec: T, map: ReferenceMapper)
       const s = spec as unknown as SubsystemSpec;
       return { ...s, trustedLinks: (s.trustedLinks ?? []).map((l) => ({ ...l, subsystem: map('trustedLinks', l.subsystem) })) } as unknown as T;
     }
+    case 'component':
     case 'interface':
     case 'type': {
       // Every type-expression slot (TYPE_EXPRESSION_PATHS), on a copy. A type
@@ -1863,6 +1874,13 @@ function canonicalizeRootTypes(raws: RawRoot[]): TypeSpellingFacts {
     });
     raw.index.types = raw.index.types.map((type) => {
       const read = typeCanonicalTypes(type);
+      facts.respellings.push(...read.respellings);
+      facts.problems.push(...read.problems);
+      return read.spec;
+    });
+    // A component's setting types (settings[].type), read as a field's are.
+    raw.index.components = raw.index.components.map((component) => {
+      const read = componentCanonicalTypes(component);
       facts.respellings.push(...read.respellings);
       facts.problems.push(...read.problems);
       return read.spec;
@@ -2525,6 +2543,20 @@ export interface MethodMoveReport {
    * rehearsal could not run.
    */
   findings?: string[];
+  /**
+   * When the source is a Portal: each entry of its failure mapping whose code a
+   * moved verb's own failure type held and no failure type this project owns,
+   * still on the source, holds — as `<portal>: <code> → <status>`, naming the
+   * moved verb. A heads-up of a likely ERROR_CODE_UNKNOWN; the entry stays.
+   */
+  strandedErrors?: string[];
+  /**
+   * The settings the move leaves out of step: each a moved method cites that
+   * the target does not declare, and each source setting a moved method cited
+   * that no method left on the source cites (with any settingBindings entry left
+   * for it). Nothing is declared or removed automatically.
+   */
+  strandedSettings?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -2649,6 +2681,12 @@ export function rewriteSpecRefs(
     // A Portal's dispatch table carries component refs of its own, each with
     // the method that component serves the capability with.
     for (const binding of entries(raw.dispatch)) rewritePair(binding, 'component', 'method');
+    // A Portal's request pipeline names each guard component with the method
+    // it runs, and each guard's verbs name methods of the Portal itself.
+    for (const guard of entries(raw.guards)) {
+      rewritePair(guard, 'component', 'method');
+      entries(guard?.verbs).forEach((_, i) => rewriteMethod(guard.verbs, String(i), raw.id));
+    }
   } else if (kind === 'subsystem') {
     // Lifecycle entrypoints name components (same-subsystem by rule, but
     // rewrite defensively so a legacy/misdeclared tree can't silently dangle
@@ -2762,6 +2800,10 @@ function identityKeyOf(field: string, item: unknown): string | null {
     // alone a delta for one site would overwrite its neighbours.
     case 'allow':              return `${String(o.code)} ${o.at === undefined ? '' : String(o.at)}`;
     case 'findings':           return str(o.code);       // an interface method's findings
+    // A Portal's failure mapping: one code answers one status.
+    case 'errors':             return str(o.code);
+    // A Portal's request pipeline: a guard is its component's method, run once in its place.
+    case 'guards':             return str(o.component) && str(o.method) ? `${String(o.component)}.${String(o.method)}` : null;
     case 'invariants':         return str(o.id);
     case 'patterns':           return str(o.id);
     case 'boundaries':         return str(o.name);
@@ -7563,6 +7605,7 @@ export class SpecWorkspace {
      * when the delta names the whole list.
      */
     const inDeltaOrder = (field: string, stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      if (field === 'guards') return guardsInDeltaOrder(stored, delta, merged);
       if (delta.length < 2 || delta.length !== stored.length || merged.length !== stored.length) return merged;
       if (delta.some(carriesEditMarker)) return merged;
       const plain = [...stored, ...delta].every((v) => isPlainValue(v) || isRequirementObject(field, v));
@@ -7572,6 +7615,45 @@ export class SpecWorkspace {
       const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
       if (byKey.size !== merged.length || !order.every((k) => byKey.has(k))) return merged;
       return order.map((k) => byKey.get(k));
+    };
+
+    /**
+     * A Portal's guards are an ORDERED pipeline: which guard rejects first
+     * decides the failure a client sees, so a delta never places a guard
+     * silently. A delta restating every stored guard (with or without new
+     * ones) sets the pipeline to its order exactly, each new guard where it
+     * places it (stored [A, B] with [B, A, C] gives [B, A, C]). One restating
+     * only some stored guards is accepted when it keeps their stored relative
+     * order and lists every new guard after them: the new guards append. Any
+     * other partial delta is refused, never a silent no-op. A delete marker
+     * places nothing: its guard leaves, and the rest is judged without it.
+     */
+    const guardsInDeltaOrder = (stored: unknown[], delta: unknown[], merged: unknown[]): unknown[] => {
+      const keyOf = (v: unknown): string | null => identityKeyOf('guards', v);
+      const isDelete = (v: unknown): boolean => {
+        const o = v as { remove?: unknown; action?: unknown } | null;
+        return !!o && typeof o === 'object' && (o.remove === true || o.action === 'delete');
+      };
+      const deleted = new Set(delta.filter(isDelete).map(keyOf));
+      const order = delta.filter((d) => !isDelete(d)).map(keyOf);
+      if (order.some((k) => k === null) || new Set(order).size !== order.length) return merged;
+      const kept = stored.map(keyOf).filter((k) => !deleted.has(k));
+      const byKey = new Map(merged.map((m) => [keyOf(m), m] as const));
+      // The whole pipeline restated: the delta's order is the pipeline's.
+      if (kept.every((k) => order.includes(k)) && byKey.size === order.length && order.every((k) => byKey.has(k))) {
+        return order.map((k) => byKey.get(k));
+      }
+      // A partial delta: its restated guards in their stored relative order, every new guard after them.
+      const restated = order.filter((k) => kept.includes(k));
+      const firstNew = order.findIndex((k) => !kept.includes(k));
+      const newAfter = firstNew === -1 || order.slice(firstNew).every((k) => !kept.includes(k));
+      const keepsOrder = restated.every((k, i) => i === 0 || kept.indexOf(restated[i - 1]) < kept.indexOf(k));
+      if (newAfter && keepsOrder) return merged;
+      throw new Error(
+        `Refusing the guards delta: it restates only some of the stored guards (${kept.join(', ')}) and `
+        + `${keepsOrder ? 'places a new guard before or between them' : 'lists them out of their stored order'} (${order.join(', ')}) — `
+        + 'restate the whole guards list to place or reorder guards.',
+      );
     };
 
     /** Keys whose merge the enclosing level performs itself, so the generic one must not. */
@@ -8476,6 +8558,9 @@ export class SpecWorkspace {
     // Step 7: every reference that names the old home, re-pointed to follow the
     // methods; prose and wire addresses recorded and left alone.
     const repointed = this.repointToNewHome(from, to, methods, plan);
+    // Step 9: the request pipelines that name the old home, and the failure
+    // mapping the source keeps when it is a Portal.
+    const strandedErrors = this.followPipelines(from, to, methods, contracts, plan);
     const mentions = this.moveMentions(from, plan);
     // Step 8: findings keyed on a moved method follow it — its lint allows are
     // staged like any other reference, and the debt register is rekeyed below.
@@ -8523,6 +8608,8 @@ export class SpecWorkspace {
           + `${edits.length} spec${edits.length === 1 ? '' : 's'}${createdClause(plan.created, 'would create')} and re-point ${repointed} reference${repointed === 1 ? '' : 's'}`
           + `${registerClause(carried, 'would rekey')}. Nothing was written.`,
         dryRun: true, mentions, created: plan.created, carried,
+        ...(strandedErrors.length > 0 ? { strandedErrors } : {}),
+        ...this.strandedSettingsField(from, methods, plan, contracts),
       };
     }
 
@@ -8540,7 +8627,57 @@ export class SpecWorkspace {
         + `${registerClause(carried, 'rekeyed')}`
         + `${mentions.length ? `, ${mentions.length} still naming the old home in prose or on the wire` : ''}.`,
       dryRun: false, mentions, created: plan.created, carried,
+      ...(strandedErrors.length > 0 ? { strandedErrors } : {}),
+      ...this.strandedSettingsField(from, methods, plan, contracts),
     };
+  }
+
+  /**
+   * Step 9 (strandedSettings): the settings a method move leaves out of step,
+   * read off the stored tree before the move and the plan: each setting a
+   * moved method cites (method_implementation.citedSettings) that the target
+   * does not declare, and each source setting a moved method cited that no
+   * method remaining on the source's implementations cites (with any
+   * settingBindings entry left for it). Nothing is declared or removed. Left
+   * out of the report when empty.
+   */
+  private strandedSettingsField(from: string, methods: string[], plan: MethodMovePlan, contracts: InterfaceSpec[]): { strandedSettings?: string[] } {
+    const moved = new Set(methods);
+    const sourceContracts = new Set(contracts.filter((c) => c.component === from).map((c) => c.id));
+    const sourceImpls = this.loadImplementationSpecs().filter((impl) => sourceContracts.has(impl.contract));
+    const targetDeclares = new Set((plan.target.settings ?? []).map((s) => s.name));
+    const sourceDeclares = new Set((plan.source.settings ?? []).map((s) => s.name));
+    const out: string[] = [];
+    const citedByMoved = new Set<string>();
+    const citedByKept = new Set<string>();
+    for (const impl of sourceImpls) {
+      for (const method of impl.methods) {
+        const cited = methodCitedSettings(method);
+        if (!moved.has(method.name)) {
+          for (const name of cited) citedByKept.add(name);
+          continue;
+        }
+        for (const name of cited) {
+          citedByMoved.add(name);
+          if (targetDeclares.has(name)) continue;
+          const sites = [
+            ...((method.settings ?? []).includes(name) ? ['its own settings'] : []),
+            ...(method.narrative ?? [])
+              .filter((st) => (st.settings ?? []).includes(name) || settingOfAuthSource(st.auth?.from) === name)
+              .map((st) => `step ${st.stepNumber}`),
+          ];
+          out.push(`${method.name} cites setting "${name}" (at ${sites.join(', ')}), which "${plan.target.id}" does not declare: declare it on the target, or it is SETTING_UNDECLARED there`);
+        }
+      }
+    }
+    for (const name of citedByMoved) {
+      if (!sourceDeclares.has(name) || citedByKept.has(name)) continue;
+      const bound = sourceImpls
+        .filter((impl) => impl.settingBindings?.[name] !== undefined)
+        .map((impl) => `${impl.id} binds it to ${impl.settingBindings![name]}`);
+      out.push(`"${from}" declares setting "${name}", which no method left on it cites once the move is done: it may become SETTING_UNUSED there — cite it or remove it${bound.length ? ` (${bound.join('; ')}, left in place)` : ''}`);
+    }
+    return out.length > 0 ? { strandedSettings: out } : {};
   }
 
   /** Refuse a method move, naming every subsystem it may not change, before anything is written. */
@@ -8658,6 +8795,14 @@ export class SpecWorkspace {
     if (travelling && !implementations.some((i) => i.contract === contractId) && implHolder) {
       return `no implementation realizes "${contractId}", and the one the move would create for it, "${implId}", is `
         + `already the id of the implementation of "${implHolder.contract}" — rename it, or realize "${contractId}" first.`;
+    }
+    // A Portal's own guard listing only moved verbs would be left running for
+    // none of its verbs, and an emptied list reads as every verb.
+    const stranded = (source.guards ?? []).filter((g) => (g.verbs ?? []).length > 0 && g.verbs!.every((v) => methods.includes(v)));
+    if (source.componentType === 'Portal' && stranded.length > 0) {
+      const named = stranded.map((g) => `"${g.component}.${g.method}"`).join(', ');
+      return `the guard(s) ${named} of "${from}" run only for moved verbs — taking them out would leave a list that runs `
+        + 'the guard for none (and an emptied list reads as every verb): change its verbs, or remove the guard, first.';
     }
     return null;
   }
@@ -8837,6 +8982,87 @@ export class SpecWorkspace {
   }
 
   /**
+   * Step 9 of moveMethods: the request pipelines follow the moved methods. A
+   * guard re-pointed at the target (repointToNewHome rewrote its component)
+   * joins its Portal's dependsOn when it is not there, the report saying the
+   * target must be a guard-variant Orchestrator; when the source is a Portal,
+   * each moved verb leaves its own guards' verbs, and each guard of a target
+   * Portal that now runs for it is named. Answers the source Portal's
+   * stranded failure mapping entries (strandedErrors).
+   */
+  private followPipelines(from: string, to: string, methods: string[], contracts: InterfaceSpec[], plan: MethodMovePlan): string[] {
+    const moved = new Set(methods);
+    for (const { kind, id, spec } of this.everySpecInTree()) {
+      if (kind !== 'component' || id.includes('::')) continue;
+      const repointed = ((spec as ComponentSpec).guards ?? []).filter((g) => g.component === from && moved.has(g.method));
+      if (repointed.length === 0) continue;
+      const staged = plan.edits.get(`component:${id}`);
+      const subject = staged ? staged.after : cloneSpec(spec);
+      if (!(subject.dependsOn ?? []).includes(to)) {
+        subject.dependsOn = [...(subject.dependsOn ?? []), to];
+        if (!staged) this.stageMoveEdit(plan, 'component', id, spec, subject);
+      }
+      plan.notices.push(`Portal "${id}" now runs ${repointed.map((g) => `"${to}.${g.method}"`).join(', ')} as a guard, and depends on "${to}": "${to}" must be an Orchestrator of the guard variant for the pipeline to hold (GUARD_NOT_A_GUARD otherwise).`);
+    }
+    if (plan.source.componentType !== 'Portal') return [];
+    this.dropMovedVerbsFromGuards(from, moved, plan);
+    if (plan.target.componentType === 'Portal') {
+      for (const verb of methods) {
+        const running = (plan.target.guards ?? []).filter((g) => guardStatesNoVerbs(g) || (g.verbs ?? []).includes(verb));
+        if (running.length > 0) plan.notices.push(`The verb "${verb}" joins the pipeline of "${to}": ${running.map((g) => `"${g.component}.${g.method}"`).join(', ')} now run${running.length === 1 ? 's' : ''} for it.`);
+      }
+    }
+    return this.strandedErrorsOf(plan.source, moved, contracts);
+  }
+
+  /** A source Portal's own guards no longer list a verb that left it. */
+  private dropMovedVerbsFromGuards(from: string, moved: Set<string>, plan: MethodMovePlan): void {
+    if (!(plan.source.guards ?? []).some((g) => (g.verbs ?? []).some((v) => moved.has(v)))) return;
+    const staged = plan.edits.get(`component:${from}`);
+    const subject = staged ? staged.after : cloneSpec(plan.source);
+    subject.guards = (subject.guards ?? []).map((g: PortalGuard) =>
+      (g.verbs ?? []).some((v) => moved.has(v)) ? { ...g, verbs: g.verbs!.filter((v) => !moved.has(v)) } : g);
+    if (!staged) this.stageMoveEdit(plan, 'component', from, plan.source, subject);
+    plan.notices.push(`The moved verbs leave the guards' verbs of "${from}".`);
+  }
+
+  /**
+   * The source Portal's errors entries whose code a moved verb's own failure
+   * type held and no failure type this project owns, still on the source
+   * (kept verbs, dispatch capabilities, guards that still run), holds. Read
+   * from own types only: a kept carrier whose failure type is another
+   * project's might hold any code, so then none is named.
+   */
+  private strandedErrorsOf(source: ComponentSpec, moved: Set<string>, contracts: InterfaceSpec[]): string[] {
+    const errors = source.errors ?? [];
+    if (errors.length === 0) return [];
+    const types = this.loadTypeSpecs();
+    const failureOf = (compId: string, method: string): string[] | 'foreign' | undefined => {
+      const returns = contracts.filter((i) => i.component === compId).flatMap((i) => i.methods).find((m) => m.name === method)?.returns;
+      return ownFailureValues(returns, types);
+    };
+    const ownVerbs = contracts.filter((i) => i.component === source.id).flatMap((i) => i.methods.map((m) => m.name));
+    const kept = ownVerbs.filter((v) => !moved.has(v));
+    const keptCarriers = [
+      ...kept.map((v) => failureOf(source.id, v)),
+      ...(source.dispatch ?? []).map((d) => failureOf(d.component, d.method)),
+      ...(source.guards ?? []).filter((g) => [...kept, ...(source.dispatch ?? []).map((d) => d.capability)].some((n) => guardStatesNoVerbs(g) || (g.verbs ?? []).includes(n)))
+        .map((g) => failureOf(g.component, g.method)),
+    ];
+    if (keptCarriers.includes('foreign')) return [];
+    const keptValues = new Set(keptCarriers.flatMap((c) => (Array.isArray(c) ? c : [])));
+    const stranded: string[] = [];
+    for (const verb of [...moved].filter((v) => ownVerbs.includes(v))) {
+      const values = failureOf(source.id, verb);
+      if (!Array.isArray(values)) continue;
+      for (const e of errors) {
+        if (values.includes(e.code) && !keptValues.has(e.code)) stranded.push(`${source.id}: ${e.code} → ${e.status} (held by the moved verb "${verb}")`);
+      }
+    }
+    return [...new Set(stranded)];
+  }
+
+  /**
    * The components that now reach the new home without declaring it. The move
    * re-points the reference; it never edits another component's dependency
    * list, because a dependency nobody judged is exactly what the gate exists to
@@ -8993,6 +9219,38 @@ interface MoveEdit {
 }
 
 /** The whole move, computed before anything is written. */
+/** Whether a guard states no verbs: it runs for every verb and capability of its Portal. */
+function guardStatesNoVerbs(g: PortalGuard): boolean {
+  return g.verbs === undefined || g.verbs.length === 0;
+}
+
+/**
+ * The failure values of a returns text's failure type E (`result<T, E>`, async
+ * or not), read from the project's own types only: an enum's values, or a
+ * kinded value-object's discriminator enum's. 'foreign' for an E no own type
+ * holds (another project's, or a name a `use` imports); undefined for no E, or
+ * an own E that is neither.
+ */
+function ownFailureValues(returns: string | undefined, types: TypeSpec[]): string[] | 'foreign' | undefined {
+  if (!returns) return undefined;
+  let expr = parseTypeExpression(returns, 'returns').expression;
+  if (expr?.form === 'async') expr = expr.args[0] ?? null;
+  if (expr?.form !== 'result') return undefined;
+  const err = expr.args[1];
+  if (err?.form !== 'named' || !err.name) return undefined;
+  const last = (ref: string): string => ref.split(/::|\./).filter(Boolean).pop() ?? ref;
+  const find = (ref: string): TypeSpec | undefined => types.find((t) => t.id === ref)
+    ?? (ref.includes('::') ? undefined : types.find((t) => t.name === last(ref) || t.id === last(ref)));
+  const type = find(err.name);
+  if (!type) return 'foreign';
+  if (type.kind === 'enum') return (type.values ?? []).map((v) => v.name);
+  if (type.kind !== 'value-object' || !type.discriminator) return undefined;
+  const field = type.fields.find((f) => f.name === type.discriminator);
+  const ref = field ? parseTypeExpression(field.type, 'field').expression : null;
+  const enumType = ref?.form === 'named' && ref.name ? find(ref.name) : undefined;
+  return enumType?.kind === 'enum' ? (enumType.values ?? []).map((v) => v.name) : undefined;
+}
+
 interface MethodMovePlan {
   /** Every spec the move rewrites, keyed `<kind>:<id>`. */
   edits: Map<string, MoveEdit>;

@@ -82,12 +82,17 @@ methods:
   - name: portalCallAuth
     description: >-
       Rule portal-call-auth. Hardens authenticated cross-service calls. An OUTBOUND narrative `call`
-      into ANOTHER component's Portal whose auth is not `none` must (a) be made by an Adapter — the
-      client block a call to another service goes through, so its transport and the credential it
-      presents are kept in one place — and (b) declare the credential source it presents via the
-      step's `auth.from`. Absence of a source warns PORTAL_AUTH_UNMET; a non-Adapter presenter warns
-      AUTH_PRESENTER_NOT_ADAPTER. The actual secret is never stored in the spec. Dispatch steps (a
-      portal's OWN inbound routing) and self-calls are not cross-service calls and are excluded.
+      into ANOTHER component's Portal verb that is secured — its security being the schemes of the
+      authenticating guards (guards carrying auth) that run for the verb, else the Portal's own
+      auth, as the OpenAPI export reads it; for a cross-project call (alias::portal.verb), the
+      producer's verbSecurity for the verb, else its entry's auth — by any scheme other than `none`
+      must (a) be made by an Adapter — the client block a call to another service goes through, so
+      its transport and the credential it presents are kept in one place — and (b) declare the
+      credential source it presents via the step's `auth.from`. Absence of a source warns
+      PORTAL_AUTH_UNMET; a non-Adapter presenter warns AUTH_PRESENTER_NOT_ADAPTER. The actual secret
+      is never stored in the spec. A verb no guard secures on a Portal whose auth is none needs no
+      source. Dispatch steps (a portal's OWN inbound routing) and self-calls are not cross-service
+      calls and are excluded.
     signature: 'portalCallAuth(ctx: RuleContext): void'
     returns: void
     params:
@@ -98,8 +103,9 @@ methods:
       - code: PORTAL_AUTH_UNMET
         severity: warning
         summary: >-
-          A narrative call into another component's authed Portal does not declare where its
-          credential loads from
+          A narrative call into another component's secured Portal verb (a guard's scheme, the
+          Portal's auth, or the producer's verb security) does not declare where its credential
+          loads from
       - code: AUTH_PRESENTER_NOT_ADAPTER
         severity: warning
         summary: >-
@@ -107,12 +113,19 @@ methods:
           through an Adapter)
   - name: authSourceWiring
     description: >-
-      Rule auth-source-wiring. Resolves the credential source a narrative call presents to an
-      authenticated Portal. When the step's `auth.from` is a modeled reference (`component:<id>`) it
-      must name a component that exists (UNKNOWN_AUTH_SOURCE), that can hold or load a secret — an
-      Adapter or a Store (AUTH_SOURCE_NOT_PROVIDER) — and that the presenting component depends on
-      or owns (AUTH_SOURCE_UNWIRED). Opaque sources (env:/config:/vault:/free note) are design notes
-      and are never resolved; a missing source is portal-call-auth's finding.
+      Rule auth-source-wiring. Resolves the credential source a narrative call presents to a secured
+      Portal verb — its security read exactly as portal-call-auth reads it: the schemes of the
+      authenticating guards (guards carrying auth) that run for the verb, else the Portal's own
+      auth; for a cross-project call (alias::portal.verb), the producer's verbSecurity for the verb,
+      else its entry's auth — so a call into a verb only a guard's scheme secures is judged too.
+      When the step's `auth.from` is a modeled reference (`component:<id>`) it must name a component
+      that exists (UNKNOWN_AUTH_SOURCE), that can hold or load a secret — an Adapter or a Store
+      (AUTH_SOURCE_NOT_PROVIDER) — and that the presenting component depends on or owns
+      (AUTH_SOURCE_UNWIRED). Opaque sources (env:/config:/vault:/free note) are design notes and are
+      never resolved; a checked `setting:<name>` source is a citation of the presenting component's
+      own setting, resolved by setting-citations (SETTING_UNDECLARED), never here; a missing source
+      is portal-call-auth's finding. Dispatch steps and self-calls are not cross-service calls and
+      are excluded.
     signature: 'authSourceWiring(ctx: RuleContext): void'
     returns: void
     params:
@@ -599,7 +612,9 @@ methods:
         summary: abstract on an Observer, a pattern or a UI block
       - code: ABSTRACT_PORTAL_BINDS
         severity: error
-        summary: An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch or invokedBy
+        summary: >-
+          An abstract Portal declaring a transport, endpoints, auth, basePath, dispatch, invokedBy,
+          guards or errors
       - code: ABSTRACTION_HAS_BEHAVIOUR
         severity: error
         summary: >-
@@ -723,6 +738,113 @@ methods:
           A finding code an abstraction's method declares that no concrete implementer, direct or
           through the chain, declares on that method: callers would handle a code nobody raises; a
           code only an implementer declares is its own and is never reported
+  - name: verbScopes
+    description: >-
+      Rule verb-scopes. A contract method's scopes are what a caller's credential must grant, so
+      each must be offered by a scheme that runs for that verb: the schemes of the authenticating
+      guards (guards carrying auth) of the Portal's pipeline that run for the verb, else, when none
+      does, the Portal's own auth — for every scheme kind, not only oauth2 (OpenAPI 3.1 allows role
+      lists). A dispatch table entry on a generic dispatch Portal may declare scopes too
+      (dispatch_binding.scopes): they are the capability's scopes, judged exactly as a verb's
+      against the schemes that run for the capability (a guard's verbs may list capabilities). A
+      scope on a method of a non-Portal contract has no scheme at all and is reported the same way.
+      An abstract Portal binds no auth, so its verbs' scopes are never judged on the abstraction:
+      implements-contracts holds every implementer Portal that restates the verb to the same scopes
+      (IMPLEMENTS_MISMATCH), and this rule keeps judging those scopes, as each concrete Portal's
+      own, against that Portal's schemes.
+    signature: 'verbScopes(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SCOPE_UNDECLARED
+        severity: error
+        summary: >-
+          A verb's or dispatch capability's scope that no scheme running for it (an authenticating
+          guard's auth, else the Portal's auth) lists, or a scope on a method of a non-Portal
+          contract
+  - name: failureMapping
+    description: >-
+      Rule failure-mapping. A Portal's errors map failure values to transport statuses. A failure
+      value is a value of the failure type E of a verb's returns result<T, E> (async or not): an
+      enum's values, or the values of a kinded value-object's discriminator enum. A failure type
+      another project owns (`alias::name`, or a bare name a `use` imports) is read the same way
+      where its producer is held: a producer composed live in the run's family scan (a contained
+      member or a `../` path producer, which the pins never hold) live, as implements-contracts
+      reads a member's extension point — the member's project export table (exportTables, through
+      the family graph's aliases), the type entry by public name, and the type it names among the
+      scan's types; a pinned producer (a hosted or git external or project member) from its pinned
+      snapshot, its surface_type_def by public name. Only a producer neither pinned nor in the scan
+      (or whose pin is missing or unreadable), or a type it does not hold as an enum or kinded
+      value-object, leaves that type's values unknown, and the suspension is narrow, never the whole
+      Portal's: a mapped code no readable type of the Portal holds is left unjudged (never
+      ERROR_CODE_UNKNOWN) only because a verb, capability or guard carrying that unread type might
+      hold it, and the unread type's own values raise no ERROR_UNMAPPED, being unknown; every code a
+      readable type holds is judged as always, and every verb, capability and guard whose type was
+      read keeps all its checks. On a generic dispatch Portal each capability is a verb, as
+      guard-bindings and the surface projector treat it: its failure values are those of the method
+      its dispatch binding targets. The values of a guard method's failure type count for every verb
+      (or capability) the guard runs for. findings are a validator-style method's codes and are
+      never failure values. Each mapped code must be such a value of a verb or capability the Portal
+      serves or of a guard that runs for one; each status must be one the Portal's transport has —
+      an HTTP status 400-599, a gRPC status name, a JSON-RPC error code (an integer), a CLI exit
+      code 1-255 — and a Portal whose transport is any other takes no mapping. A code answers one
+      status, so one code mapped twice on a Portal is ERROR_CODE_DUPLICATE (error), whatever the
+      statuses, reported once with the first entry and judged no further. A failure value no entry
+      maps answers the transport's default failure, which is said as a notice, an expectation held
+      back while the subsystem is designed only to components (the depth gate, at interfaces): a
+      verb's own value once per verb, at the verb; a guard's value once per guard on the Portal, at
+      the guard entry, naming the verbs it runs for — never repeated for each verb the guard covers.
+      Errors on a non-Portal are portal-fields' UNEXPECTED_PORTAL_FIELD, and on an abstract Portal
+      abstraction-shape's ABSTRACT_PORTAL_BINDS, so neither is judged here.
+    signature: 'failureMapping(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: ERROR_CODE_UNKNOWN
+        severity: warning
+        summary: >-
+          A Portal's errors entry maps a code that is no value of the failure type of a verb it
+          serves, of the method a dispatch capability it serves targets, nor of a guard method that
+          runs for a verb or capability
+      - code: ERROR_MAPPING_TRANSPORT
+        severity: error
+        summary: >-
+          A Portal's errors entry on a transport that takes no mapping (only HTTP, gRPC, JSONRPC and
+          CLI do), or a status that is not one of the transport's (HTTP 400-599, a gRPC status name,
+          an integer JSON-RPC code, CLI exit 1-255)
+      - code: ERROR_UNMAPPED
+        severity: notice
+        summary: >-
+          A failure value of a verb or capability the Portal serves (once per verb), or of a guard
+          that runs for one (once per guard), that no errors entry maps: it answers the transport's
+          default failure
+      - code: ERROR_CODE_DUPLICATE
+        severity: error
+        summary: 'A Portal''s errors map one code twice: a code answers one status'
+  - name: pureLogicSettings
+    description: >-
+      Rule pure-logic-settings. Pure logic takes no settings: a value it needs comes in as a
+      parameter from its caller, so it stays a function of its arguments and is the same in every
+      deployment. A pure Orchestrator (dependencyClass pure) that declares settings is reported,
+      naming each setting and the parameter it should become (SETTING_ON_PURE_LOGIC). Read logic,
+      workflows and every other block may declare settings; which ones a shared value belongs on is
+      the author's (a shared Adapter for a value many components need).
+    signature: 'pureLogicSettings(ctx: RuleContext): void'
+    returns: void
+    params:
+      - name: ctx
+        type: RuleContext
+        description: The validation run's shared read model and issue sink
+    findings:
+      - code: SETTING_ON_PURE_LOGIC
+        severity: error
+        summary: 'A pure Orchestrator declares settings: pure logic takes the value as a parameter'
 status: complete
 createdAt: '2026-09-14T06:06:55.453Z'
-updatedAt: '2026-12-12T21:08:02.897Z'
+updatedAt: '2026-12-15T03:43:31.461Z'

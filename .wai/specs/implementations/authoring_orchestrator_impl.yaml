@@ -111,14 +111,30 @@ methods:
           the resulting componentType that decides whether a field belongs. The merge is over the
           spec as STORED, so a method that takes its signature from a source carries only the
           source; the hook refuses a merged interface method that names a signatureFrom and also
-          states params or returns (SIGNATURE_SOURCE_RESTATED). For an interface or a type it reads
-          the merged spec's type positions under the grammar: every alias is respelled and recorded,
-          and a position the delta itself WROTE that is not canonical is refused, naming the
-          replacement; a stored one the delta leaves alone is not judged. It refuses a method,
-          parameter or field name the delta introduces that breaks the identifier grammar, is
-          reserved in the target language, repeats one in its place, or — a contract method other
-          than one an `alias::name` entry of the merged contract's `implements` declares (the names
-          step 12 read; only those methods are exempt; the contract's other methods, and a local
+          states params or returns (SIGNATURE_SOURCE_RESTATED). For an interface, a type or a
+          component (its settings' types) it reads the merged spec's type positions under the
+          grammar: every alias is respelled and recorded, and a position the delta itself WROTE that
+          is not canonical is refused, naming the replacement; a stored one the delta leaves alone
+          is not judged. It refuses what sdd_add_component and sdd_define_interface refuse in the
+          fields they share with a delta, judged on what the delta WROTE: for a component, a setting
+          whose type is this project's own — the one own type its name resolves to from the
+          component's subsystem first, as the gate's ctx.resolveTypeRef resolves it — and is not a
+          primitive scalar, a named scalar or an enum the tree holds (a collection, an entity, a
+          record, a union, any), naming the replacement; another project's type (an `alias::name`,
+          or a bare name a `use` import supplies, which the tree does not hold) is exempt exactly as
+          the gate's setting-types rule exempts it, its shape being the producer's, and an ambiguous
+          bare name (several own types match and nothing in the component's subsystem settles which
+          is meant) is not refused either but left to the gate's AMBIGUOUS_TYPE_REF, exactly as
+          setting-types leaves it; every setting's type stored in canonical spelling; for an
+          interface, a method's deadline whose limit is no duration literal (a number and a unit:
+          500ms, 30s, 5m) or whose policy is not required, optional or none, and a method's merged
+          deadline whose policy is none beside a limit, judged when the delta wrote either the limit
+          or the policy (a method that takes no deadline has no bound to state) — so a delta never
+          stores what the add and define tools would have refused. It refuses a method, parameter or
+          field name the delta introduces that breaks the identifier grammar, is reserved in the
+          target language, repeats one in its place, or — a contract method other than one an
+          `alias::name` entry of the merged contract's `implements` declares (the names step 12
+          read; only those methods are exempt; the contract's other methods, and a local
           abstraction's methods, are this project's own and follow the casing) — breaks the
           project's method casing (naming_rule_config.methodCasingFor over the project's other
           contract method names, the names the delta writes left out unless those other methods hold
@@ -960,7 +976,10 @@ methods:
         description: >-
           Ask the index which references specs outside that set still hold to it
           (spec_index.referencesTo), each with the spec holding it and its position: a dependsOn or
-          owns, a contract's local implements entry naming an abstraction among them. A group is
+          owns, a contract's local implements entry naming an abstraction among them, and a Portal's
+          guards entry naming a guard component that goes, or a method of a contract that goes — a
+          Portal whose pipeline would run a guard no longer designed refuses the deletion as a
+          dependsOn does, so a deleted guard never leaves a dangling `guards` entry. A group is
           referenced by every member that names it, of any kind (a type's, a component's or a
           subsystem's `group`), and by every child group's `parent`: deleting a group is refused
           while any of them names it. An `owns` entry naming a removed component is set apart as
@@ -1158,4 +1177,4 @@ lint:
           narrative
 status: complete
 createdAt: '2026-09-18T21:13:15.300Z'
-updatedAt: '2026-12-13T13:39:53.727Z'
+updatedAt: '2026-12-15T02:37:15.072Z'

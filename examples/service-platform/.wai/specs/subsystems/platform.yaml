@@ -1,0 +1,20 @@
+schemaVersion: 1.0.0
+id: platform
+name: Platform
+description: The runtime ports every service of this system takes from its platform — the time, background work, secret values and the log.
+parentSystem: ParcelDispatch
+publicInterfaces:
+  - component: system-clock
+    details: The current instant, read by logic that needs the time
+    shared: true
+  - component: dispatch-lane
+    details: Background work on named lanes
+    shared: true
+  - component: secret-vault
+    details: Secret values by name
+    shared: true
+  - component: log-sink
+    details: Structured log entries
+    shared: true
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

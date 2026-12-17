@@ -26,6 +26,8 @@ const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
   MISSING_ENDPOINT: 'interfaces',
   MISSING_EFFECT_TAG: 'interfaces',
   UNUSED_TYPE: 'interfaces',
+  // A verb's failure values a Portal leaves unmapped: below interface depth its verbs state no failure types yet.
+  ERROR_UNMAPPED: 'interfaces',
   // L4 expectations: implementations and their code linkage.
   MISSING_IMPLEMENTATION_METHOD: 'implementations',
   MISSING_SOURCE_PATH: 'implementations',
@@ -45,6 +47,8 @@ const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
   UNREALIZED_DEPENDENCY: 'implementations',
   IMPORT_BYPASSES_PORTAL: 'implementations',
   MISSING_INTEGRATION_SIM: 'implementations',
+  // A setting binding's code name: a code finding, like the linkage above.
+  SETTING_BINDING_UNREALIZED: 'implementations',
   // L5 expectations: narratives and everything whose fuel is narrative edges
   // (the reachability walk and the hydration round-trip would drown a
   // narrative-less tree in findings about flows nobody designed).
@@ -54,6 +58,9 @@ const DEPTH_GATED_CODES: Record<string, DesignDepth> = {
   MISSING_HYDRATION: 'implementations',
   UNUSED_COMPONENT: 'implementations',
   UNUSED_METHOD: 'implementations',
+  // A declared setting no step, method or auth.from cites: a tree designed only to
+  // components or interfaces writes no citations.
+  SETTING_UNUSED: 'implementations',
 };
 
 /** The gate over one validation run: the effective design depth each spec is judged under. */

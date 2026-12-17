@@ -22,6 +22,7 @@ import {
 import { CodeIndex, ForwardedName, ResolvedMethod, RuleContext, SddRule } from '../types.js';
 import { dispatchBindingsOf } from '../../../models/index.js';
 import { signatureDrifts } from './param-conformance.js';
+import { guardRunsFor } from '../request-pipeline.js';
 import { bodyNameAt, codeNamesAt, contractMethodsByCodeName, siblingsIn } from '../read-model.js';
 
 // ---------------------------------------------------------------------------
@@ -303,6 +304,16 @@ export const throughText = (through: readonly string[]): string =>
 export function isRemoteLink(caller: Pick<ComponentSpec, 'componentType'>, target: Pick<ComponentSpec, 'componentType' | 'transport'>): boolean {
   return caller.componentType === 'Adapter' && target.componentType === 'Portal'
     && target.transport !== undefined && target.transport !== 'InProcess';
+}
+
+/**
+ * Whether a Portal verb's claim restates a guard its pipeline already runs for
+ * that verb: guard-bindings says it once (GUARD_RESTATED), and the router, not
+ * the verb, is where the code calls it (guard-realization).
+ */
+export function restatesGuard(caller: Pick<ComponentSpec, 'componentType' | 'guards'>, verb: string, claim: { component: string; method: string }): boolean {
+  return caller.componentType === 'Portal'
+    && (caller.guards ?? []).some((g) => g.component === claim.component && g.method === claim.method && guardRunsFor(g, verb));
 }
 
 /** A modelled method's identity in its file: `<exportedVia>.<symbol>` when it is reached through a handle, else its symbol. */
@@ -909,6 +920,7 @@ export const callConformanceRule: SddRule = {
             if (foreignProjectOf(claim.component) !== undefined) foreignClaims.push(foreignClaim(claim));
             continue;
           }
+          if (restatesGuard(component, implMethod.name, claim)) continue;
           const target = resolveCallTarget(ctx, claim.component, claim.method);
           // Another project's component: where the call lands is not judged here,
           // whether it is made is - unless it crosses into another language,
@@ -1116,6 +1128,8 @@ export const callConformanceRule: SddRule = {
           if (foreignProjectOf(claim.component) !== undefined) foreignClaims.push(foreignClaim(claim));
           continue;
         }
+        // A verb's claim on a guard its pipeline runs for it is GUARD_RESTATED's, never a missing call.
+        if (restatesGuard(component, implMethod.name, claim)) continue;
 
         const target = resolveCallTarget(ctx, claim.component, claim.method);
 

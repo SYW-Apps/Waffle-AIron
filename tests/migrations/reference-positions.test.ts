@@ -82,6 +82,7 @@ const REFERENCE_POSITIONS: Position[] = [
   { kind: 'type', path: 'methods.params.type', position: 'type', marker: 'ext::zz-tmpar', scanned: true },
   { kind: 'type', path: 'params.type', position: 'type', marker: 'ext::zz-sigpar', scanned: true },
   { kind: 'type', path: 'returns', position: 'type', marker: 'ext::zz-sigret', scanned: true },
+  { kind: 'component', path: 'settings.type', position: 'type', marker: 'ext::zz-setting', scanned: true },
   // An implementation's narrative and declared calls.
   { kind: 'implementation', path: 'methods.narrative.targetComponent', position: 'narrative', marker: 'ext::zz-narr', scanned: true },
   { kind: 'implementation', path: 'methods.narrative.auth.from', position: 'auth', marker: 'component:ext::zz-auth', scanned: true },
@@ -159,6 +160,20 @@ const NOT_A_REFERENCE: Record<string, string> = {
   'type.params.name': 'a parameter name', 'type.params.description': 'prose', 'type.params.previousNames': 'a parameter rename trace, carried verbatim', 'type.values.name': 'an enum value', 'type.values.description': 'prose',
   'type.holds': 'a primitive',
   'type.discriminator': 'a field name of the type itself', 'type.fields.when': 'enum value names of the discriminator\'s enum',
+  // The service platform: the request pipeline, settings, wire formats and the deadline.
+  'component.auth.tokenAudience': 'a token audience', 'component.dispatch.scopes': 'scope names a credential grants',
+  'component.guards.component': 'a guard component id: a guard lives in its Portal\'s subsystem (CROSS_SUBSYSTEM_TARGET_NON_PORTAL), so no family migration respells it; sdd_rename_component rewrites it',
+  'component.guards.method': 'a method name (sdd_rename_method)', 'component.guards.verbs': 'verb or capability names of this Portal (sdd_rename_method)',
+  'component.guards.auth.bearerFormat': 'a token format', 'component.guards.auth.authorizationUrl': 'a URL', 'component.guards.auth.tokenUrl': 'a URL',
+  'component.guards.auth.refreshUrl': 'a URL', 'component.guards.auth.openIdConnectUrl': 'a URL', 'component.guards.auth.example': 'an example value',
+  'component.guards.auth.tokenAudience': 'a token audience', 'component.guards.auth.scopes.name': 'a scope name',
+  'component.errors.code': 'a failure value of a failure type', 'component.errors.status': 'a transport status',
+  'component.settings.default': 'a literal value', 'component.settings.check': 'prose',
+  'interface.methods.scopes': 'scope names a credential grants', 'interface.methods.deadline.limit': 'a duration literal',
+  'implementation.methods.narrative.settings': 'setting names of the step\'s own component', 'implementation.methods.settings': 'setting names of the method\'s own component',
+  'type.values.wire': 'a wire spelling', 'type.wire.as': 'a primitive', 'type.wire.grammar': 'prose', 'type.wire.regex': 'a regular expression',
+  'type.wire.timeZone': 'an IANA time zone', 'type.wire.spellings.true': 'a wire spelling', 'type.wire.spellings.false': 'a wire spelling',
+  'type.wire.example': 'an example value',
 };
 
 const SCHEMAS: Record<Kind, unknown> = {
@@ -216,7 +231,7 @@ describe('the reference-position table — enumerated against the spec schemas',
   });
 
   it('the type-expression rows are exactly the code\'s one table (TYPE_EXPRESSION_PATHS)', () => {
-    for (const kind of ['interface', 'type'] as const) {
+    for (const kind of ['interface', 'type', 'component'] as const) {
       const rows = REFERENCE_POSITIONS.filter((p) => p.kind === kind && p.position === 'type').map((p) => p.path).sort();
       expect(rows, kind).toEqual([...TYPE_EXPRESSION_PATHS[kind]].sort());
     }
@@ -268,6 +283,7 @@ describe('every reference position is recorded by the scan and respelled by the 
       id: 'zz-c', name: 'zz-c', description: 'd', subsystem: m('subsystem'), group: m('group', 'component'), componentType: 'Portal', transport: 'Custom', status: 'complete', createdAt: STAMP, updatedAt: STAMP,
       owns: [m('owns')], dependsOn: [m('dependsOn')],
       dispatch: [{ capability: 'cap', component: m('dispatch.component'), method: 'run' }],
+      settings: [{ name: 'level', type: m('settings.type') }],
     }));
     put(specs(root, 'zz-sub', 'zz-c', '.interface.yaml'), InterfaceSpecSchema.parse({
       id: 'izz-c', name: 'izz-c', description: 'd', component: m('component', 'interface'), status: 'complete', createdAt: STAMP, updatedAt: STAMP,

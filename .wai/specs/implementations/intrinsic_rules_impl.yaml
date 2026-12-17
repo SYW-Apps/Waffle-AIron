@@ -75,18 +75,19 @@ methods:
       - stepNumber: 12
         label: nonPortal
         description: >-
-          Branch (non-Portal): is an abi or basePath set, or a transport on anything but an Adapter
-          (an Adapter may state the transport it calls its target Portal over)?
+          Branch (non-Portal): is an abi, basePath, guards or errors set, or a transport on anything
+          but an Adapter (an Adapter may state the transport it calls its target Portal over)?
         type: branch
         condition: >-
-          comp.abi or comp.basePath is set, or comp.transport is set on a component that is not an
-          Adapter
+          comp.abi or comp.basePath is set, comp.guards or comp.errors is non-empty, or
+          comp.transport is set on a component that is not an Adapter
         onFalseStep: 14
       - stepNumber: 13
         description: >-
           Report UNEXPECTED_PORTAL_FIELD (error; isDraftCtx) naming the component's actual
-          componentType and that abi and basePath are Portal-only and transport is a Portal's (or an
-          Adapter's, as the one it calls over).
+          componentType and that abi, basePath, guards and errors are Portal-only (a request
+          pipeline and a failure mapping belong to the Portal requests arrive at) and transport is a
+          Portal's (or an Adapter's, as the one it calls over).
         type: local
       - stepNumber: 14
         label: auth
@@ -204,4 +205,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-09-14T23:17:12.294Z'
-updatedAt: '2026-12-11T17:56:25.764Z'
+updatedAt: '2026-12-14T22:19:19.915Z'

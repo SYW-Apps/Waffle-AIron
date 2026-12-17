@@ -409,10 +409,11 @@ methods:
       pattern staying under its owner, each with its old id appended to its rename trace
       (previousIds) — the record the design export shows as `formerly`, so a consumer can tell the
       rename from a delete plus an add. Every reference in the bound tree is rewritten: dependsOn,
-      owns, dispatch and lifecycle entries, an interface's local implements entry naming an
-      abstraction (a single string or a list entry; an `alias::name` entry is another project's and
-      is never rewritten), published interfaces at L1 and L0 (their component and interface),
-      narrative targets, auth sources naming a component, an entity's componentClass, an interface's
+      owns, dispatch and lifecycle entries, a Portal's guards naming it (each guard entry's
+      component, its request pipeline), an interface's local implements entry naming an abstraction
+      (a single string or a list entry; an `alias::name` entry is another project's and is never
+      rewritten), published interfaces at L1 and L0 (their component and interface), narrative
+      targets, auth sources naming a component, an entity's componentClass, an interface's
       component, an interface method's signatureFrom naming one of its methods (`component.method`),
       and an implementation's contract; rename traces are never rewritten. A published name
       survives: an L1 or L0 export entry whose public name was derived from the old id (it states no
@@ -457,17 +458,19 @@ methods:
       method with params is re-saved with the text they derive under the new name, a prose method
       has the name inside its prose renamed — and on the implementations of those contracts,
       carrying narrative, sourcePath, symbol, intent and findings unchanged. Narrative call,
-      register and dispatch steps naming it, dispatch-table bindings, lifecycle entrypoints and
-      every interface method whose signatureFrom names it (`component.method`) are retargeted, and
-      so are the findings keyed on it: a lint allow at the method on a spec it moved in or covering
+      register and dispatch steps naming it, dispatch-table bindings, a Portal's guards naming it (a
+      guard entry whose component and method it is), and, when the component is a Portal, the verbs
+      entries of its own guards naming the renamed verb, lifecycle entrypoints and every interface
+      method whose signatureFrom names it (`component.method`) are retargeted, and so are the
+      findings keyed on it: a lint allow at the method on a spec it moved in or covering
       <component>.<method>, and every debt-register entry (.wai/project.yaml
       rules.conformance.carried) keyed the same way, rewritten in place with every comment and all
       other formatting kept and each edit reported. Renaming a method of an abstraction renames the
       same method on every implementer of this project, directly or through a chain of abstractions,
       all or nothing (planRenameCascade finds them, moveContractMethod moves each): the
       implementer's contract with its own rename trace, its L4 method, every call, register,
-      dispatch, lifecycle and signatureFrom reference to it, every matching `omits` entry of a
-      Portal implementer, the lint allows and the debt register entries, with consumer impact
+      dispatch, guard, lifecycle and signatureFrom reference to it, every matching `omits` entry of
+      a Portal implementer, the lint allows and the debt register entries, with consumer impact
       reported for each renamed method as for the first; the dry run and the report name every
       implementer method that follows (followed). Another project's implementers are never written:
       the consumer-impact report names them. An implementation that declared no symbol is pinned,
@@ -585,8 +588,15 @@ methods:
       subsystem, a contract's component, an implementation's contract — the delta engine would
       otherwise write a second spec under the new id or move the file and leave every reference
       behind; the refusal names the tool that owns the change), a mis-selected kind on the singleton
-      L0, and a delta key the level's canonical schema does not know — an unknown key is dropped on
-      write, so the edit would otherwise report success and change nothing. Merges identity-keyed
+      L0, a delta key the level's canonical schema does not know — an unknown key is dropped on
+      write, so the edit would otherwise report success and change nothing — and a delta that
+      restates SOME of a Portal's stored guards (not every one) and either names them out of their
+      stored relative order or places a new guard before or between them, which cannot say where the
+      guards it leaves out go: it is refused, `restate the whole guards list to place or reorder
+      guards`, never merged as a silent no-op. A delta restating EVERY stored guard, with or without
+      new ones, sets the pipeline to its order exactly, each new guard where it places it (stored
+      [A, B] with [B, A, C] gives [B, A, C]); one restating some stored guards in their stored
+      relative order, with every new guard after them, appends its new guards. Merges identity-keyed
       arrays element by element at every depth (a list restated with exactly its stored elements in
       another order takes that order), applies narrative step deltas in ascending order with every
       jump relocating around the inserted and deleted steps, rebuilds a step whose type changes for
@@ -678,33 +688,54 @@ methods:
       created as it restores what it edited. Narrative call, register and dispatch steps naming the
       old home, dispatch-table bindings, lifecycle entrypoints, `calls` entries and every
       signatureFrom naming a moved method (`component.method`) are retargeted to the new one. A
-      moved method keeps its own signatureFrom as written; whether its new component still reaches
-      the source is the validator's question (SIGNATURE_SOURCE_OFF_EDGE). A method moved off an
-      abstraction, or onto one, does not carry its implementers with it: an implementer keeps
-      declaring what it declared, and implements-contracts reports the mismatch on each
-      (IMPLEMENTS_MISMATCH), so the same move is asked of each implementer. A local implements entry
-      names the component, which a move of methods never changes. Findings keyed on a moved method
-      follow it: a lint allow anchored at it moves to the receiving spec, one covering
-      <from>.<method> names <to>.<method>, and the debt register (.wai/project.yaml
-      rules.conformance.carried) is rekeyed the same way in place, every comment and all other
-      formatting kept, each register edit reported (on a dry run, the edits it would make). Prose is
-      never rewritten and a wire endpoint keeps its address — moving a method between components
-      must not silently re-address an RPC; both are reported as mentions. Every edit is computed
-      before the first is written, and a write that fails — the register's included, which is
-      written last — restores the ones already made, because a half-moved method leaves callers
-      naming a home it no longer has. The caller's judgement runs as a write hook on the resulting
-      components at the last point before anything reaches disk, which is where a move that breaks a
-      dependency rule is refused. Refuses, before the first write: a component or method that does
-      not exist, a method name already declared on the target or retired on the receiving contract,
-      a source and target that are the same component, a target with several contracts none of which
-      is named i<target>, a contract or implementation to create whose id another spec already
-      holds, a component inside a chained subproject (move it from that project's root), and a
-      register that cannot be rewritten without disturbing its formatting. A lock goes stale as with
-      any edit. Inside a hosted request every spec the move would write — the source, the target,
-      what it creates and every referrer it retargets — is judged against the request's write reach
-      with the rest of its edits, before the first write: a move that would change a spec of a
-      subsystem the request may not change is refused (SubsystemWriteDenied), naming every such
-      subsystem and the rung that decided each, and nothing is written.
+      Portal's request pipeline follows too: a guards entry naming the source and a moved method
+      names the target instead, the target joining that Portal's dependsOn when it is not there
+      (whether the target is a guard-variant Orchestrator is the validator's question,
+      GUARD_NOT_A_GUARD); and when the source is a Portal each moved verb leaves its own guards'
+      verbs, the report naming the guards of the target Portal that now run for it. A source
+      Portal's failure mapping (errors) stays as written, but the report names, as a heads-up, each
+      entry whose code a moved verb's own failure type held and no failure type this project owns,
+      still on the source, holds (method_move_report.strandedErrors) — the verbs it keeps, each
+      dispatch capability of its table (the method its binding targets), and each guard that still
+      runs for a kept verb or capability, a capability-only guard included — to be mapped on the
+      target or removed. Only this project's own failure types are read (the move reads neither the
+      family scan nor pins), so a code a failure type of another project might hold is never named;
+      validate is the authority on what it then reports ERROR_CODE_UNKNOWN. Settings do not travel:
+      the report names, in method_move_report.strandedSettings, each setting a moved method cites
+      (its own settings, its steps' settings, a step's auth.from setting:<name>) that the target
+      does not declare, which becomes SETTING_UNDECLARED there, and each setting the source declares
+      that a moved method cited and no method remaining on it cites, which may become
+      SETTING_UNUSED, with any settingBindings entry for it left on the source implementation — a
+      source setting no moved method cited is not the move's doing and is never named; nothing is
+      declared, moved or removed automatically. A moved method keeps its own signatureFrom as
+      written; whether its new component still reaches the source is the validator's question
+      (SIGNATURE_SOURCE_OFF_EDGE). A method moved off an abstraction, or onto one, does not carry
+      its implementers with it: an implementer keeps declaring what it declared, and
+      implements-contracts reports the mismatch on each (IMPLEMENTS_MISMATCH), so the same move is
+      asked of each implementer. A local implements entry names the component, which a move of
+      methods never changes. Findings keyed on a moved method follow it: a lint allow anchored at it
+      moves to the receiving spec, one covering <from>.<method> names <to>.<method>, and the debt
+      register (.wai/project.yaml rules.conformance.carried) is rekeyed the same way in place, every
+      comment and all other formatting kept, each register edit reported (on a dry run, the edits it
+      would make). Prose is never rewritten and a wire endpoint keeps its address — moving a method
+      between components must not silently re-address an RPC; both are reported as mentions. Every
+      edit is computed before the first is written, and a write that fails — the register's
+      included, which is written last — restores the ones already made, because a half-moved method
+      leaves callers naming a home it no longer has. The caller's judgement runs as a write hook on
+      the resulting components, and on each Portal whose guards followed, at the last point before
+      anything reaches disk, which is where a move that breaks a dependency rule is refused.
+      Refuses, before the first write: a component or method that does not exist, a method name
+      already declared on the target or retired on the receiving contract, a source and target that
+      are the same component, a target with several contracts none of which is named i<target>, a
+      contract or implementation to create whose id another spec already holds, a component inside a
+      chained subproject (move it from that project's root), a source Portal with a guard whose
+      verbs lists only moved verbs (it would run for none of them, and an emptied list reads as
+      every verb), and a register that cannot be rewritten without disturbing its formatting. A lock
+      goes stale as with any edit. Inside a hosted request every spec the move would write — the
+      source, the target, what it creates and every referrer it retargets — is judged against the
+      request's write reach with the rest of its edits, before the first write: a move that would
+      change a spec of a subsystem the request may not change is refused (SubsystemWriteDenied),
+      naming every such subsystem and the rung that decided each, and nothing is written.
     signature: >-
       moveMethods(from: string, to: string, methods: list<string>, hooks?: SpecWriteHooks, dryRun?:
       bool): MethodMoveReport
@@ -1146,12 +1177,13 @@ methods:
   - name: repairTypeSpellings
     description: >-
       Plan, and with apply write, the one-time rewrite of stored type positions into their canonical
-      spelling: every interface and type of the bound project holding a position that is an alias
-      (TYPE_SPELLING_STALE — `Result<T, E>` and `()` included, which become `result<T, E>` and void)
-      is re-saved, and the writer stores every position canonical — so what it writes is exactly
-      what any later save would, and the derived signature texts follow. It never guesses: a
-      `number` position whose name plainly says an integer (count, size, length, limit, port, step,
-      index, depth, level, days, minutes, seconds, bytes, version, ...) gets int PROPOSED
+      spelling: every interface, type and component of the bound project holding a position that is
+      an alias (TYPE_SPELLING_STALE — `Result<T, E>` and `()` included, which become `result<T, E>`
+      and void; a component's positions are its settings' types, settings[].type) is re-saved, and
+      the writer stores every position canonical — so what it writes is exactly what any later save
+      would, and the derived signature texts follow. It never guesses: a `number` position whose
+      name plainly says an integer (count, size, length, limit, port, step, index, depth, level,
+      days, minutes, seconds, bytes, version, ...) gets int PROPOSED
       (type_expression_problem.intProposal), a union of string literals gets an enum PROPOSED
       (type_expression_problem.enumProposal: the id from the position's name, the values in written
       order), each left as written for an author to confirm, and every position no rewrite or
@@ -1176,39 +1208,39 @@ methods:
       this type from where they are written are respelled — a bare name resolves in the referring
       subsystem first, so a same-named type of another subsystem is left alone — in every type
       position of the bound tree: contract and type-method params and returns, fields, a signature
-      type's params and returns; so is a signatureFrom naming it as a signature type, and an L1 or
-      L0 export entry's typeDef. A contract method's stored signature text is re-derived from its
-      params; a prose signature without params has only its result respelled. An export entry that
-      exported it without `as` gets `as: <the old public name>` first, so the published name stays —
-      unless that name is type vocabulary ignoring case (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare
-      reference ever reached it, and keeping it would keep the defect the rename fixes, so the entry
-      publishes the new id, the report lists the old name as dropped, and its qualified consumers
-      are among the breaks. Rename traces are never rewritten. Findings keyed on the type follow it:
-      lint allows naming it, and debt-register entries anchored on it, rewritten in place with every
-      comment and all other formatting kept and each edit reported. The report names publishedIn —
-      every public name a consumer reaches the type through: an exported type that is or embeds it,
-      and an exported contract whose methods name one in their signature closure (those methods) —
-      so a caller can name the consumers whose code still spells the old name. A `subsystem::id`
-      also reaches the second half of a duplicate id (two types of different subsystems declaring
-      one id): that half moves to the new id and only the references that resolve to it are
-      respelled. Refuses a type that does not exist, one inside a chained subproject, a new id
-      outside the id grammar, a new id another type of the same owner holds or retired (id-taken,
-      id-retired naming the holder), a new id that is type vocabulary ignoring case
-      (shadowed-by-vocabulary: no bare reference could name it), a reference that matches several
-      types including this one (ambiguous-ref: every such site is listed as `<file> <position>:
-      "<token>" matches <ids>`; qualify each as subsystem::name first), a reference that binds to
-      this type while another type carries that name and sits at least as close to where it is
-      written (shadowed-ref: every such site is listed as `<file> <position>: "<token>" binds to
-      <boundTo> while <shadowedBy> carries that name`; write which type is meant, the type's id or
-      subsystem::name, in those specs, or pass allowShadowed to rename anyway and respell them), and
-      a register that cannot be rewritten that precisely; every refusal happens before the first
-      write. With allowShadowed the shadowed sites are respelled and listed in the report's
-      `shadowed`. A dry run never refuses on a shadowed site: it answers the plan with those sites
-      listed separately (shadowed) and says the real rename refuses without allowShadowed; an
-      ambiguous site still refuses a dry run. Display names are the author's to change, and a lock
-      goes stale as with any edit. Inside a hosted request every spec it would write is judged
-      against the request's write reach before the first write (SubsystemWriteDenied), and nothing
-      is written on a refusal.
+      type's params and returns, and a component's setting types (settings[].type); so is a
+      signatureFrom naming it as a signature type, and an L1 or L0 export entry's typeDef. A
+      contract method's stored signature text is re-derived from its params; a prose signature
+      without params has only its result respelled. An export entry that exported it without `as`
+      gets `as: <the old public name>` first, so the published name stays — unless that name is type
+      vocabulary ignoring case (TYPE_NAME_SHADOWED_BY_VOCABULARY): no bare reference ever reached
+      it, and keeping it would keep the defect the rename fixes, so the entry publishes the new id,
+      the report lists the old name as dropped, and its qualified consumers are among the breaks.
+      Rename traces are never rewritten. Findings keyed on the type follow it: lint allows naming
+      it, and debt-register entries anchored on it, rewritten in place with every comment and all
+      other formatting kept and each edit reported. The report names publishedIn — every public name
+      a consumer reaches the type through: an exported type that is or embeds it, and an exported
+      contract whose methods name one in their signature closure (those methods) — so a caller can
+      name the consumers whose code still spells the old name. A `subsystem::id` also reaches the
+      second half of a duplicate id (two types of different subsystems declaring one id): that half
+      moves to the new id and only the references that resolve to it are respelled. Refuses a type
+      that does not exist, one inside a chained subproject, a new id outside the id grammar, a new
+      id another type of the same owner holds or retired (id-taken, id-retired naming the holder), a
+      new id that is type vocabulary ignoring case (shadowed-by-vocabulary: no bare reference could
+      name it), a reference that matches several types including this one (ambiguous-ref: every such
+      site is listed as `<file> <position>: "<token>" matches <ids>`; qualify each as
+      subsystem::name first), a reference that binds to this type while another type carries that
+      name and sits at least as close to where it is written (shadowed-ref: every such site is
+      listed as `<file> <position>: "<token>" binds to <boundTo> while <shadowedBy> carries that
+      name`; write which type is meant, the type's id or subsystem::name, in those specs, or pass
+      allowShadowed to rename anyway and respell them), and a register that cannot be rewritten that
+      precisely; every refusal happens before the first write. With allowShadowed the shadowed sites
+      are respelled and listed in the report's `shadowed`. A dry run never refuses on a shadowed
+      site: it answers the plan with those sites listed separately (shadowed) and says the real
+      rename refuses without allowShadowed; an ambiguous site still refuses a dry run. Display names
+      are the author's to change, and a lock goes stale as with any edit. Inside a hosted request
+      every spec it would write is judged against the request's write reach before the first write
+      (SubsystemWriteDenied), and nothing is written on a refusal.
     signature: 'renameType(typeId: string, newId: string, dryRun?: bool, allowShadowed?: bool): TypeRename'
     returns: TypeRename
     params:
@@ -1941,4 +1973,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T02:18:35.724Z'
+updatedAt: '2026-12-15T03:48:23.899Z'

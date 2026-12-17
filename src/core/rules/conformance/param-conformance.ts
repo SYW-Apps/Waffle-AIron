@@ -2,6 +2,7 @@ import {
   defaultConformanceTier,
   dialectOf,
   namesAgree,
+  nameKey,
   readCodeAnnotation,
   parseTypePosition,
   pathKey,
@@ -270,6 +271,30 @@ function pairUp(
   return align(best);
 }
 
+/**
+ * The deadline carriers a type names (deadlineParam): the cancellation and
+ * context mechanics of the not-neutral list, lower-cased, read after the
+ * reference and pointer sigils and the path qualification are stripped —
+ * save Go's context.Context, whose package qualifier is part of the spelling
+ * (a bare Context is a domain name). A request handle (HttpContext) is none.
+ */
+const CARRIER_TYPES: ReadonlySet<string> = new Set(['cancellationtoken', 'abortsignal', 'aborthandle', 'abortregistration', 'cancelscope']);
+const QUALIFIED_CARRIER_TYPES: ReadonlySet<string> = new Set(['context.context']);
+/** The names an unannotated deadline carrier goes by, by nameKey. */
+const CARRIER_NAMES: ReadonlySet<string> = new Set(['ct', 'ctx', 'cancellationToken', 'cancel', 'signal', 'abortSignal', 'deadline', 'timeout'].map(nameKey));
+
+/** Whether a realized parameter carries a deadline the way its language does: typed as a carrier, or unannotated under a carrier's name. */
+export function isDeadlineCarrier(param: Pick<ParameterFact, 'name' | 'type'>): boolean {
+  if (param.type === undefined || param.type.trim() === '') return param.name !== undefined && CARRIER_NAMES.has(nameKey(param.name));
+  let type = param.type.trim()
+    .replace(/\s*\|\s*(undefined|null)\s*$/, '')
+    .replace(/^(?:&\s*(?:'\w+\s+)?(?:mut\s+)?|\*\s*)+/, '')
+    .trim();
+  if (QUALIFIED_CARRIER_TYPES.has(type.toLowerCase())) return true;
+  type = type.split('::').pop()!.split('.').pop()!;
+  return CARRIER_TYPES.has(type.toLowerCase());
+}
+
 /** Every reading of one candidate body. */
 function judge(
   declared: MethodParam[],
@@ -279,6 +304,7 @@ function judge(
   expected: (declared: MethodParam) => Expected | undefined,
   typescript: boolean,
   scalarDisagrees: (declared: MethodParam, realized: ParameterFact) => boolean = () => false,
+  takesDeadline = false,
 ): Judgement {
   // ---- 3. align: drop the leading and trailing runs the implementation declares ----
   // An injected name matches with or without its leading underscore, so a
@@ -326,6 +352,17 @@ function judge(
     }
   }
   if (bundle) taken = taken.filter(entry => entry !== bundle?.entry);
+
+  // ---- 3c (step 4). the deadline carrier ----
+  // On a method whose deadline policy is required or optional, ONE parameter
+  // at the trailing (then the leading) end that carries the deadline the way
+  // its language does is set aside, where the contract declares no parameter
+  // of its name: no injectedParams needed.
+  if (takesDeadline && taken.length > 0) {
+    const ends = taken.length === 1 ? [taken[0]] : [taken[taken.length - 1], taken[0]];
+    const carrier = ends.find(({ param }) => isDeadlineCarrier(param) && !(param.name !== undefined && declaredNames.has(bare(param.name))));
+    if (carrier) taken = taken.filter(entry => entry !== carrier);
+  }
   const pairable = declared.flatMap((param, index) => (bundle?.covers.has(index) ? [] : [{ param, index }]));
 
   // ---- 4. pair in order, the best-agreeing pairing winning ----
@@ -1121,7 +1158,10 @@ function paramJudgements(ctx: RuleContext): ParamJudgements {
     const typescript = facts.language === 'typescript';
     const scalarDisagrees = (param: MethodParam, realized: ParameterFact): boolean =>
       realized.type !== undefined && scalarAgrees(facts.language, realized.type, param.type, 'param', true, true) === false;
-    const judgements = candidates.map(realized => judge(declared, realized, injected, typeAgrees, expected, typescript, scalarDisagrees));
+    // The method's own deadline (signatureFrom never carries one): required or optional lets one carrier stand aside.
+    const policy = contract?.methods.find(m => m.name === method.name)?.deadline?.policy;
+    const takesDeadline = policy === 'required' || policy === 'optional';
+    const judgements = candidates.map(realized => judge(declared, realized, injected, typeAgrees, expected, typescript, scalarDisagrees, takesDeadline));
     const subject = candidates.length > 1
       ? `every function called "${symbol}" in "${file}"`
       : `the function "${symbol}" in "${file}"`;
@@ -1305,7 +1345,7 @@ export const paramConformanceRule: SddRule = {
     {
       code: 'UNDECLARED_PARAM',
       defaultSeverity: 'warning',
-      summary: 'The realizing function takes a parameter no contract parameter names and no declared injection accounts for — an argument a caller must supply that the design never mentions',
+      summary: "The realizing function takes a parameter no contract parameter names and no declared injection accounts for — an argument a caller must supply that the design never mentions; on a method whose deadline policy is required or optional, one deadline carrier at the leading or the trailing end (leading in Go, trailing elsewhere) is never reported — a cancellation or context type of the not-neutral list, or an unannotated parameter named as one (ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline, timeout); a request handle such as HttpContext is not a carrier, and any other carrier (a typed timeout, an options object holding a signal) is declared in injectedParams",
       carryable: true,
     },
     {

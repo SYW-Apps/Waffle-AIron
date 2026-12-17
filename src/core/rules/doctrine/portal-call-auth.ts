@@ -19,9 +19,9 @@ export const portalCallAuthRule: SddRule = {
   name: 'portal-call-auth',
   judges: 'design',
   description:
-    "Hardens authenticated cross-service calls. An OUTBOUND narrative `call` into ANOTHER component's Portal whose auth is not `none` must (a) be made by an Adapter — the client block a call to another service goes through, so its transport and the credential it presents are kept in one place — and (b) declare the credential source it presents via the step's `auth.from`. Absence of a source warns PORTAL_AUTH_UNMET; a non-Adapter presenter warns AUTH_PRESENTER_NOT_ADAPTER. The actual secret is never stored in the spec. Dispatch steps (a portal's OWN inbound routing) and self-calls are not cross-service calls and are excluded.",
+    "Hardens authenticated cross-service calls. An OUTBOUND narrative `call` into ANOTHER component's Portal verb that is secured — its security being the schemes of the authenticating guards (guards carrying auth) that run for the verb, else the Portal's own auth, as the OpenAPI export reads it; for a cross-project call (alias::portal.verb), the producer's verbSecurity for the verb, else its entry's auth — by any scheme other than `none` must (a) be made by an Adapter — the client block a call to another service goes through, so its transport and the credential it presents are kept in one place — and (b) declare the credential source it presents via the step's `auth.from`. Absence of a source warns PORTAL_AUTH_UNMET; a non-Adapter presenter warns AUTH_PRESENTER_NOT_ADAPTER. The actual secret is never stored in the spec. A verb no guard secures on a Portal whose auth is none needs no source. Dispatch steps (a portal's OWN inbound routing) and self-calls are not cross-service calls and are excluded.",
   codes: [
-    { code: 'PORTAL_AUTH_UNMET', defaultSeverity: 'warning', summary: 'A narrative call into another component\'s authed Portal does not declare where its credential loads from' },
+    { code: 'PORTAL_AUTH_UNMET', defaultSeverity: 'warning', summary: "A narrative call into another component's secured Portal verb (a guard's scheme, the Portal's auth, or the producer's verb security) does not declare where its credential loads from" },
     { code: 'AUTH_PRESENTER_NOT_ADAPTER', defaultSeverity: 'warning', summary: 'A non-Adapter component authenticates an outbound call to a portal (external I/O must go through an Adapter)' },
   ],
   check(ctx) {
@@ -36,9 +36,11 @@ export const portalCallAuthRule: SddRule = {
           // never calls its own portal — both are excluded.
           if (step.type !== 'call') continue;
           if (!step.targetComponent || step.targetComponent === ownComponent) continue;
-          const target = ctx.componentMap.get(step.targetComponent);
-          if (!target || target.componentType !== 'Portal') continue;
-          if (!target.auth || target.auth.scheme === 'none') continue;
+          // The verb's security: its authenticating guards' schemes, else the
+          // Portal's auth; across projects, the producer's verbSecurity.
+          const schemes = ctx.verbSecurityOf(step.targetComponent, step.targetMethod ?? '', presenter?.subsystem);
+          if (!schemes || !schemes.some((s) => s.scheme !== 'none')) continue;
+          const target = { id: step.targetComponent };
 
           // (1) The credential PRESENTER — the component making the authenticated
           // outbound call — must be an Adapter. An authenticated cross-service call
@@ -61,7 +63,7 @@ export const portalCallAuthRule: SddRule = {
             ctx.addIssue(
               'warning',
               'PORTAL_AUTH_UNMET',
-              `Narrative step ${step.stepNumber} of "${method.name}" in "${impl.id}" calls the authenticated portal "${target.id}" (auth scheme: ${target.auth.scheme}) but does not declare where its credential is loaded from. Add the credential source (the step's auth.from — a secret-store component, env var, config key, or vault ref), or drop the portal's auth if it needs none.`,
+              `Narrative step ${step.stepNumber} of "${method.name}" in "${impl.id}" calls "${step.targetMethod}" on the authenticated portal "${target.id}" (secured by: ${schemes.map((s) => s.scheme).join(', ')}) but does not declare where its credential is loaded from. Add the credential source (the step's auth.from — a secret-store component, env var, config key, or vault ref), or drop the auth that secures the verb if it needs none.`,
               impl.id,
               draft,
             );

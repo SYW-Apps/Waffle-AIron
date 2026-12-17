@@ -104,9 +104,11 @@ methods:
       - stepNumber: 16
         description: >-
           Ask where the spec of each type a component's contracts use lives (and of the types their
-          fields name), for its implementer's readPaths. Each reference is resolved from the
-          contract's component's subsystem first (type_ref_resolution.resolve), and an ambiguous one
-          puts every candidate in the brief
+          fields name), and of each type its settings name (component_spec.settings, each setting's
+          type: an enum, a named scalar), for its implementer's readPaths. Each reference is
+          resolved from the contract's component's subsystem first (type_ref_resolution.resolve) — a
+          setting's from the component's own subsystem first — and an ambiguous one puts every
+          candidate in the brief
         type: call
         targetComponent: spec_loader
         targetMethod: typePath
@@ -143,11 +145,11 @@ methods:
           fallback path meeting a named one) is taken out of both. So no path has two owners; the
           brief lists such a file as shared. An implementer's readPaths are the system spec, its
           component, contract and implementation specs, the specs of the types its contracts use and
-          of the types their fields name, its dependencies' contract specs and the files that
-          realize them. A planned path is declared at design time since code linkage left the
-          approval, so the fence of a component with no code yet is already the file the implementer
-          must create. Each record carries the rendered variantGuidance for its variant-tagged
-          components.
+          of the types their fields name, the specs of the types its component's settings name, its
+          dependencies' contract specs and the files that realize them. A planned path is declared
+          at design time since code linkage left the approval, so the fence of a component with no
+          code yet is already the file the implementer must create. Each record carries the rendered
+          variantGuidance for its variant-tagged components.
         type: local
   - name: composeAgentBrief
     narrative:
@@ -297,29 +299,30 @@ methods:
           directory outside the repository. So a first implementation (composition root, module
           setup, test setup) is never blocked, and nothing it writes outside its own files is
           silent. An implementer's readPaths add the specs of every type its contracts use (and of
-          the types their fields name), its dependencies' contracts and the files realizing them, so
-          it reads the code it will call instead of guessing it. The mapping: find the language the
-          record's implementations are written in (the language their source files are analyzed as,
-          else the language a planned file's extension names, else the L0 targetLanguage), take its
-          write table (type_dialect.mappingFor — a shipped dialect's, or a mapping-only table for a
-          language no analyzer reads yet, which says so) and, when there is one, carry it as the
-          brief's typeMapping and as a '## Types in <language>' section of the instructions — so an
-          implementer maps `list<T>`, `T?`, `async T` and an enum by rule rather than by guess.
-          Whether or not that language has a type table, the brief states how the contract's method
-          names are written in that language's code — inside the '## Types in <language>' section
-          when there is one, else in a '## Method names in <language>' section of its own, so a C#
-          or Go brief, where PascalCase makes most names differ, carries it too (the first entry of
-          naming_rule_config.methodCodeNames with the contract's sibling set
-          (naming_rule_config.methodCodeNames siblingNames)), naming each of the record's contract
-          methods whose code name differs from its contract name — contract method addParcel is
-          add_parcel in this Rust code — so the implementer writes the name the conformance checks
-          look up. When no language is known at all (no source file, no planned file's extension, no
-          targetLanguage), the method-names section is left out: methodCodeName would render
-          camelCase, which says nothing about the code. The externals: for a component the record
-          implements that reaches another project — a dependsOn, a narrative or declared call, an
-          `implements`, or a type its contracts' params and returns write, naming `alias::name` — a
-          '## Externals used' section names each alias, the names it uses, the transport and abi of
-          the producer Portal where the pin records them, the pinned snapshot
+          the types their fields name) and of every type its component's settings name (the enums
+          and named scalars the '## Settings' section renders), its dependencies' contracts and the
+          files realizing them, so it reads the code it will call instead of guessing it. The
+          mapping: find the language the record's implementations are written in (the language their
+          source files are analyzed as, else the language a planned file's extension names, else the
+          L0 targetLanguage), take its write table (type_dialect.mappingFor — a shipped dialect's,
+          or a mapping-only table for a language no analyzer reads yet, which says so) and, when
+          there is one, carry it as the brief's typeMapping and as a '## Types in <language>'
+          section of the instructions — so an implementer maps `list<T>`, `T?`, `async T` and an
+          enum by rule rather than by guess. Whether or not that language has a type table, the
+          brief states how the contract's method names are written in that language's code — inside
+          the '## Types in <language>' section when there is one, else in a '## Method names in
+          <language>' section of its own, so a C# or Go brief, where PascalCase makes most names
+          differ, carries it too (the first entry of naming_rule_config.methodCodeNames with the
+          contract's sibling set (naming_rule_config.methodCodeNames siblingNames)), naming each of
+          the record's contract methods whose code name differs from its contract name — contract
+          method addParcel is add_parcel in this Rust code — so the implementer writes the name the
+          conformance checks look up. When no language is known at all (no source file, no planned
+          file's extension, no targetLanguage), the method-names section is left out: methodCodeName
+          would render camelCase, which says nothing about the code. The externals: for a component
+          the record implements that reaches another project — a dependsOn, a narrative or declared
+          call, an `implements`, or a type its contracts' params and returns write, naming
+          `alias::name` — a '## Externals used' section names each alias, the names it uses, the
+          transport and abi of the producer Portal where the pin records them, the pinned snapshot
           `.wai/externals/<alias>.yaml`, which also joins readPaths (the pin is the contract the
           consumer codes against) — or, for a contained member project (named by its alias or its
           project id) or a path external (a `../` source, read live like a member and never pinned),
@@ -414,20 +417,103 @@ methods:
           components sit in no group, in a subsystem in no group, gets no such section
         type: local
       - stepNumber: 20
+        label: settingsBrief
+        description: >-
+          Fold in the settings of the record's components, in a '## Settings' section ahead of the
+          project guidance: for each component it implements that declares settings
+          (component_spec.settings), one line per setting — its name, its type (a primitive as
+          written; an enum with its value names in order, so the code accepts exactly those; a named
+          scalar with the primitive it holds; another project's type by its `alias::name`), its
+          default or that it is required, its check, its description, and, when secret, that it is
+          never logged and is read through the project's secrets port when there is one (an Adapter
+          with the secrets variant) — followed by the name each implementation binds it to in code
+          for its own realization (implementation_spec.settingBindings), or that it is unbound yet.
+          Say once how settings reach the code: the composition root reads each value and hands it
+          to the component when it is built, the component never reads the process environment
+          itself, and a start without a required setting fails; the check is enforced at start-up;
+          each method's cited settings (method_implementation.citedSettings) are the ones it uses;
+          and the binding is code linkage the implementer declares once its code reads the value
+          under a name (sdd_update_spec settingBindings — no re-lock), looked for as a literal
+          across every analyzed file (SETTING_BINDING_UNREALIZED otherwise, a notice while the
+          project declares no source roots, rules.conformance.sourceRoots, since only then is the
+          composition root read). A record whose components declare no settings gets no such section
+        type: local
+      - stepNumber: 21
+        label: pipelineBrief
+        description: >-
+          For a record implementing a Portal that declares guards, a failure mapping or a dispatch
+          table whose entries declare scopes, fold in a '## Request pipeline' section ahead of the
+          project guidance: each guard in order (its component and method, the verbs and dispatch
+          capabilities it runs for or that it runs for every one, and the scheme it authenticates
+          with), each verb's security (the schemes of the guards that run for it, else the Portal's
+          auth, with the verb's scopes and the token audience), each dispatch capability's security
+          beside the verbs' (the schemes of the guards that run for it, else the Portal's auth, with
+          the capability's scopes, dispatch_binding.scopes), and the failure mapping (each failure
+          code with its status, and the failure values of each verb that no entry maps, which answer
+          the transport's default failure). Say once that guards run before dispatch in the listed
+          order and are registered in the Portal's router, which imports each guard's source file
+          (any name: the method, its class, a default) or writes the guard itself (naming the guard
+          method in the router file counts as registering it); that the check is an advisory notice
+          (GUARD_UNREALIZED), never a warning — where the router does not import a guard's file, and
+          unjudged where the router's language's imports do not name files (C#, Java, Go), where the
+          router file's imports were not recorded (TypeScript or JavaScript read without the
+          compiler, at pattern grade), or where no router is declared or its file is missing or
+          unreadable, in which case declaring a router the analysis reads (`router`, code linkage,
+          no re-lock) lets it judge; that a verb's narrative never calls its own guards; and that a
+          capability's scopes are checked like a verb's before it is dispatched. A record with none
+          of these gets no such section
+        type: local
+      - stepNumber: 22
+        label: wireAndDeadlineBrief
+        description: >-
+          Fold in the wire rules and the deadline carrier, for every language whether or not a
+          dialect is shipped. Wire: walk the named types the record's contracts reach (params and
+          returns, transitively through their types' fields and a signature type's params and
+          returns) and, for each named scalar stating a wire format, append to the brief's
+          typeMapping one line naming the type, the primitive it holds and its wire form (the `as`
+          it travels as, its grammar or regex, its time zone, its bool spellings, its example), and
+          for each enum whose values state wire spellings one line naming the type and each value
+          with its wire spelling; the lines follow the dialect's mapping lines, or stand alone when
+          the language has no type table, and are rendered into the '## Types in <language>' section
+          (else a '## Wire formats' section of their own), saying once that the code writes and
+          reads each value in exactly that form on the project's wire, the same in every language,
+          while the contract keeps the neutral type. Deadline: for each contract method the record
+          implements whose deadline policy is required or optional, one line in a '## Deadlines'
+          section naming the method, its policy (required: every caller passes one; optional: a
+          caller may) and its limit when it states one (the upper bound a deadline may carry), and
+          saying once how the code carries it, naming exactly the carriers the parameter check
+          accepts without injectedParams (conformance_rules_impl.paramConformance deadlineParam):
+          ONE parameter the contract does not list, leading in Go and trailing elsewhere by the
+          language's convention, that is either typed as a cancellation or context mechanic of the
+          not-neutral list (a context.Context in Go, a CancellationToken in C#, an AbortSignal in
+          TypeScript, a Rust cancellation type — tokio_util's CancellationToken, the futures crate's
+          AbortHandle or AbortRegistration — or Python's anyio or trio CancelScope; a reference or
+          pointer to one, or a path-qualified spelling, counts the same) or left unannotated under
+          one of the names ct, ctx, cancellationToken, cancel, signal, abortSignal, deadline,
+          timeout. Any other carrier — a typed timeout argument (`timeout: number`, a TimeSpan), an
+          options object holding a signal — is declared in the implementation's injectedParams; a
+          request handle such as HttpContext is no deadline carrier and is declared there too. Never
+          a contract parameter (DEADLINE_RESTATED, RUNTIME_MECHANIC_IN_CONTRACT). For Go it says
+          plainly that no Go parameter reader exists, so the leading `ctx context.Context` is the
+          convention to follow and is not checked. The section names the position for the record's
+          language when one is known, else states the rule. A record that reaches no wire format and
+          implements no method with a deadline gets none of these lines
+        type: local
+      - stepNumber: 23
         description: >-
           Derive the execution profile of the agent's record from the live topology, the input to
           its resource budget
         type: call
         targetComponent: execution_profiler
         targetMethod: derive
-      - stepNumber: 21
+      - stepNumber: 24
         description: >-
           Resolve the resource budget the profile earns under the project's execution tier; absent
           at tier off
         type: call
         targetComponent: budget_policy
         targetMethod: resolve
-      - stepNumber: 22
+      - stepNumber: 25
         description: >-
           Return the AgentBrief: rendered instructions plus the structured scope fields (ownedPaths,
           readPaths, codeFence, sharedPaths, domainRoot, template)
@@ -464,4 +550,4 @@ lint:
           resolveLayer (:290).
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T13:32:13.506Z'
+updatedAt: '2026-12-15T03:42:02.117Z'

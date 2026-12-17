@@ -1,5 +1,5 @@
 import { SddRule } from '../types.js';
-import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef } from '../../../models/index.js';
+import { fieldTypeRefs, methodTypeRefs, signatureTypeRefs, typeMatchesRef, writtenTypeRefs } from '../../../models/index.js';
 
 /**
  * A type nothing names: no field of any type, no contract signature, no
@@ -14,9 +14,9 @@ export const unusedTypesRule: SddRule = {
   needsWholeTree: true,
   judges: 'design',
   description:
-    "Flags types no field of any type, no interface method signature, no contract method's signatureFrom, no other type's method signature and no export table references. References are matched through the type-reference grammar (generic arguments, collections, qualified ids), and the declaring type's own generic parameters are left out: a type parameter is not a reference to a type. A position that does not parse under the grammar (a trailing note, a tuple, a form it leaves out) still references every type identifier written in it, read leniently token by token: an absence finding never rests on a position nobody could read, so the type it names is never reported unused because the text around it is malformed (TYPE_EXPRESSION_INVALID reports the text itself). A signature type is used when a method names it as its signatureFrom or a param is typed by it. A type exported by an L1 or L0 export entry (typeDef) is used by definition: its consumers are outside this tree. A type named only by its OWN methods stays unused, the way a function that only calls itself is.",
+    "Flags types no field of any type, no interface method signature, no contract method's signatureFrom, no other type's method signature, no component's setting (setting_declaration.type) and no export table references. References are matched through the type-reference grammar (generic arguments, collections, qualified ids), and the declaring type's own generic parameters are left out: a type parameter is not a reference to a type. A position that does not parse under the grammar (a trailing note, a tuple, a form it leaves out) still references every type identifier written in it, read leniently token by token: an absence finding never rests on a position nobody could read, so the type it names is never reported unused because the text around it is malformed (TYPE_EXPRESSION_INVALID reports the text itself). A signature type is used when a method names it as its signatureFrom or a param is typed by it. A named scalar a setting is typed by is used, as a field's type is. A type exported by an L1 or L0 export entry (typeDef) is used by definition: its consumers are outside this tree. A type named only by its OWN methods stays unused, the way a function that only calls itself is.",
   codes: [
-    { code: 'UNUSED_TYPE', defaultSeverity: 'warning', summary: 'Type never referenced by fields, signatures, type methods or an export table' },
+    { code: 'UNUSED_TYPE', defaultSeverity: 'warning', summary: "Type never referenced by fields, signatures, settings, type methods or an export table" },
   ],
   check(ctx) {
     const referencedTypes = new Set<string>();
@@ -83,6 +83,15 @@ export const unusedTypesRule: SddRule = {
         for (const ref of refs) {
           markTypeReferenced(ref, t.subsystem, t.id);
         }
+      }
+    }
+
+    // 4b. Each component's setting types (setting_declaration.type), read from
+    // the component's subsystem: a named scalar or an enum a setting is typed
+    // by is used, as a field's type is.
+    for (const comp of ctx.components) {
+      for (const setting of comp.settings ?? []) {
+        for (const ref of writtenTypeRefs(setting.type, 'field')) markTypeReferenced(ref, comp.subsystem);
       }
     }
 

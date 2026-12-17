@@ -1,0 +1,24 @@
+schemaVersion: 1.0.0
+id: ishop_portal
+name: IShopPortal
+description: The dispatch request a shop sends.
+component: shop-portal
+methods:
+  - name: requestDispatch
+    description: Records a dispatch for a parcel on the day the shop asks for and answers its receipt.
+    params:
+      - name: parcelId
+        type: string
+      - name: dispatchOn
+        type: dispatch_date
+    returns: dispatch_receipt
+    effect: write
+    deadline:
+      policy: required
+      limit: 10s
+    endpoint:
+      transport: HTTP
+      method: POST
+      path: /dispatches
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

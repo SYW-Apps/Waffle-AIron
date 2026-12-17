@@ -608,6 +608,15 @@ export interface SourceFileFacts {
    */
   functionBodies?: Record<string, FunctionBodyFact[]>;
   /**
+   * The clock reads the file writes as a construction rather than a call, by
+   * named function-like: the line of each no-argument `new Date()` its body
+   * writes (anonymous callbacks counted toward their enclosing function, as
+   * call sites are), where `Date` is bound by no import of the file. EXACT
+   * grade only, filled by the TypeScript reader; read by PLATFORM_CALL_IN_LOGIC
+   * beside functionCallSites.
+   */
+  clockConstructions?: Record<string, number[]>;
+  /**
    * Runtime (value) import bindings by local name (see ImportBindingFact).
    * EXACT grade only — a weaker grade sees module specifiers but never which
    * local name they bound.

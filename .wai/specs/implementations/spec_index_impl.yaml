@@ -463,15 +463,17 @@ methods:
       - stepNumber: 18
         label: types
         description: >-
-          Before any reference is bound, read every root's interfaces and types under the type
-          grammar (interface_spec.canonicalTypes, type_spec.canonicalTypes): each structured type
-          position is respelled to its canonical text in memory, so every consumer — the binder, the
-          signature resolver's derived texts, the rules, the canvas, the surfaces — reads one
-          spelling; each position whose stored text is an alias is kept as a respelling and each
-          that is not canonical as a problem, located by spec and path, together the index's
-          typeSpellings. Run on the specs as read, so a respelling compares the file's own text and
-          never a bound reference; a position that is not canonical is left as written and read by
-          consumers as opaque
+          Before any reference is bound, read every root's interfaces, types and components under
+          the type grammar — every type position the type-expression path table lists for those
+          kinds (interface_spec.canonicalTypes, type_spec.canonicalTypes, and a component's setting
+          types, settings[].type, the component kind of the table): each structured type position is
+          respelled to its canonical text in memory, so every consumer — the binder, the signature
+          resolver's derived texts, the rules, the canvas, the surfaces — reads one spelling (a
+          setting stored as `boolean` is read as bool); each position whose stored text is an alias
+          is kept as a respelling and each that is not canonical as a problem, located by spec and
+          path, together the index's typeSpellings. Run on the specs as read, so a respelling
+          compares the file's own text and never a bound reference; a position that is not canonical
+          is left as written and read by consumers as opaque
         type: local
       - stepNumber: 19
         label: bind
@@ -751,4 +753,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-12T01:21:54.042Z'
+updatedAt: '2026-12-15T01:51:15.533Z'

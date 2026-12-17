@@ -1478,19 +1478,24 @@ methods:
           database, a bus, a CLI) is the LINK the design models, never a call into the remote
           Portal's source file: what realizes it is the transport client the Adapter drives, so it
           is never resolved to that file and never reported (the caller's call to the Adapter stays
-          checked as any call); and a claim whose target's code is in ANOTHER language than the
-          caller's TypeScript or JavaScript file — every file resolveCallTarget names is in a
-          language this call graph does not read, or, naming none, the member or project the
-          component belongs to (its `ns::` qualifier in ctx.projectFamily) declares such a target
-          language — is noted on its language boundary (the project and the language, the claim as
-          `impl.method → component.method`) and skipped: a call graph of one language never resolves
-          into another's file. A link or a language crossing skipped here whose target is another
-          project's component (`alias::name`) is appended to foreignClaims: not judged here.
-          Continue with the next claim
+          checked as any call); a Portal verb's claim on a guard method its Portal's pipeline
+          already runs for that verb (an entry of the Portal's guards naming claim.component and
+          claim.method that states no verbs or lists the verb) restates the guard — guard-bindings
+          says it once as GUARD_RESTATED, and the router, not the verb, is where the code calls it
+          (guard-realization) — so it is never also judged here as a missing call; and a claim whose
+          target's code is in ANOTHER language than the caller's TypeScript or JavaScript file —
+          every file resolveCallTarget names is in a language this call graph does not read, or,
+          naming none, the member or project the component belongs to (its `ns::` qualifier in
+          ctx.projectFamily) declares such a target language — is noted on its language boundary
+          (the project and the language, the claim as `impl.method → component.method`) and skipped:
+          a call graph of one language never resolves into another's file. A link or a language
+          crossing skipped here whose target is another project's component (`alias::name`) is
+          appended to foreignClaims: not judged here. Continue with the next claim
         type: branch
         condition: >-
           ctx.componentMap has claim.component, it is not an Adapter's claim on a Portal whose
-          transport is out of process, and the target's code is in the caller's language
+          transport is out of process, it is not a Portal verb's claim on a guard its pipeline runs
+          for that verb, and the target's code is in the caller's language
         onFalseStep: 8
       - stepNumber: 10
         description: >-
@@ -2121,19 +2126,24 @@ methods:
           (source_file_facts.dialect)
         type: local
       - stepNumber: 12
-        description: Does the code disagree with holds?
+        description: >-
+          Does the code disagree with holds? Code realizes the held type or the wire type: a named
+          scalar whose wire format states `as` may be declared as that primitive instead (`type
+          FlagText = string` for a bool sent as text)
         type: branch
         condition: >-
-          the file was read at exact grade and has a dialect, and either the alias's right side does
-          not agree with the primitive holds names (type_dialect.agrees) or the name is declared as
-          an object shape instead of an alias
+          the file was read at exact grade and has a dialect, and either the alias's right side
+          agrees (type_dialect.agrees) neither with the primitive holds names nor, when the type
+          states wire.as, with that primitive, or the name is declared as an object shape instead of
+          an alias
         onTrueStep: 13
         onFalseStep: 14
       - stepNumber: 13
         description: >-
-          Report TYPE_HOLDS_MISMATCH naming the type, the primitive it holds and what the code
-          declares under its name instead — another primitive, a named type, or a record; every
-          reader of a named scalar is told what one value of it is, and the code says otherwise
+          Report TYPE_HOLDS_MISMATCH naming the type, the primitive it holds (and the wire
+          primitive, when its wire format states one) and what the code declares under its name
+          instead — another primitive, a named type, or a record; every reader of a named scalar is
+          told what one value of it is, and the code says otherwise
         type: local
       - stepNumber: 14
         description: >-
@@ -2195,7 +2205,7 @@ methods:
           one function of that name has a body, or, for an abstraction's method, the declaring shape
           holds at least one signature of that name
         onTrueStep: 3
-        onFalseStep: 9
+        onFalseStep: 10
       - stepNumber: 3
         label: align
         description: >-
@@ -2219,6 +2229,37 @@ methods:
           paired
         type: local
       - stepNumber: 4
+        label: deadlineParam
+        description: >-
+          When the contract method declares a deadline whose policy is required or optional
+          (method.deadline, read from the method's own contract: signatureFrom never carries one),
+          set aside ONE remaining parameter at the LEADING or the TRAILING end of the list when it
+          is how the language carries that deadline — its convention puts it first in Go (`ctx
+          context.Context`) and last elsewhere, and either end is accepted whatever the file's
+          language, without any injectedParams declaration. Exactly two shapes are recognised: a
+          parameter whose type reads as a cancellation or context mechanic of the type vocabulary's
+          not-neutral list (CancellationToken, AbortSignal, context.Context, a Rust or Python
+          cancellation type: tokio_util's CancellationToken, the futures crate's AbortHandle and
+          AbortRegistration, anyio's and trio's CancelScope), the type matched after stripping
+          reference and pointer sigils (`&`, `&mut`, `*`) and path qualification
+          (`&CancellationToken`, `tokio_util::sync::CancellationToken` and
+          `System.Threading.CancellationToken` all read CancellationToken) — save Go's
+          `context.Context`, whose package qualifier is part of the listed spelling, a bare Context
+          being a domain name — or an UNANNOTATED parameter (or one whose type cannot be read) whose
+          name by nameKey is one of ct, ctx, cancellationToken, cancel, signal, abortSignal,
+          deadline, timeout. A request handle is not a deadline carrier: HttpContext (and any other
+          request or response handle on the not-neutral list) is never set aside here, though it
+          stays on that list for TYPE_NOT_NEUTRAL — a framework handle is declared in
+          injectedParams. Any other carrier — a typed timeout argument (`timeout: number`, a
+          TimeSpan), an options object holding a signal — is not recognised and is declared in the
+          implementation's injectedParams. The trailing end is tried first, then the leading one;
+          only one parameter is set aside, only at an end, and only where the contract declares no
+          parameter of that name. Under policy none, or with no deadline declared, such a parameter
+          is judged like any other (UNDECLARED_PARAM). Go has no parameter reader (parameters are
+          read for TypeScript, JavaScript, Python and Rust only), so no Go function reaches this
+          step: its leading-carrier convention is guidance for the implementer, never checked
+        type: local
+      - stepNumber: 5
         description: >-
           Pair what remains with the declared parameters in ORDER, as many pairs as the shorter side
           holds — a caller passes arguments in order, so the pairing keeps both sides' order. Among
@@ -2235,13 +2276,13 @@ methods:
           keyed by the same verb names — and only what they ALL agree on is reported: a wider answer
           can only narrow what this rule accuses
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Decide which side has more
         type: branch
         condition: the declared parameters and the realized ones are the same in number
-        onTrueStep: 7
-        onFalseStep: 6
-      - stepNumber: 6
+        onTrueStep: 8
+        onFalseStep: 7
+      - stepNumber: 7
         label: count
         description: >-
           Report the surplus on whichever side has it: a declared parameter with no pair is one the
@@ -2270,7 +2311,7 @@ methods:
           wiring, the finding names both ways a parameter is read off it, with this method's own
           names
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: compare
         description: >-
           For each pair: where the dialect does not say the types agree, the code holds a DIFFERENT
@@ -2344,14 +2385,14 @@ methods:
           Read Python signatures the same way through its reader, naming parameters in the
           language's snake_case: a code `document_id` is the contract's `documentId`
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Report each matched position where the two sides disagree about whether the argument may
           be left out. A default value or a rest parameter makes it omittable just as a question
           mark does, because what a caller may leave out is the thing the contract is describing
         type: return
         outcome: judged
-      - stepNumber: 9
+      - stepNumber: 10
         label: silent
         description: >-
           Say nothing. Below exact grade a parameter list cannot be told from a call, and a method
@@ -2537,12 +2578,13 @@ methods:
         description: >-
           Report each value the enum lists that the declaration does not hold
           (UNREALIZED_ENUM_VALUE), compared exactly — a value is data, and `local_only` is not
-          `local-only`
+          `local-only`: a value stating a wire spelling is held when the declaration holds that
+          spelling or its name, any other value when it holds its name
         type: local
       - stepNumber: 4
         description: >-
-          Report each value the declaration holds that the enum does not list
-          (UNDECLARED_ENUM_VALUE)
+          Report each value the declaration holds that is neither the name nor the wire spelling of
+          any value the enum lists (UNDECLARED_ENUM_VALUE)
         type: local
       - stepNumber: 5
         description: 'Done: the enum''s values were compared to the code''s'
@@ -2838,6 +2880,328 @@ methods:
         type: local
     symbol: check
     exportedVia: colocationRule
+  - name: settingBindingRealization
+    sourcePath: src/core/rules/conformance/setting-binding-realization.ts
+    narrative:
+      - stepNumber: 1
+        description: files = every readable file of ctx.codeModel.files
+        type: local
+      - stepNumber: 2
+        description: Was any source analyzed?
+        type: branch
+        condition: files is non-empty
+        onFalseStep: 9
+      - stepNumber: 3
+        description: >-
+          codeKeys = the union over files of each file's anchoredNames (its string literals and
+          property-access names), each normalised into its key-segment sequence: split on __, :, .
+          and /, empty segments dropped (a name with no separator a sequence of one); exact = every
+          file of files was read at exact grade; rooted = the project declares source roots
+          (ctx.rules.conformance.sourceRoots is non-empty) — without them only the files the specs
+          name are read (src/core/source-analysis.ts sourceFileSet), and the composition root that
+          usually reads a setting is rarely one of them
+        type: local
+      - stepNumber: 4
+        label: impl
+        description: For each loaded implementation that declares settingBindings
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations, in scope, whose settingBindings is non-empty
+        endStep: 7
+      - stepNumber: 5
+        label: binding
+        description: >-
+          For each (setting, name) of impl.settingBindings whose setting the implementation's
+          component declares (an unknown key is setting-bindings' finding)
+        type: loop
+        loopKind: forEach
+        over: impl.settingBindings, keys declared on its component
+        endStep: 7
+      - stepNumber: 6
+        description: >-
+          Is the bound name nowhere in the code? Normalise name into its segment sequence the same
+          way as step 3; it is found when that sequence appears as a contiguous run of the segments
+          of some entry of codeKeys (ConnectionStrings__SafeShipping in
+          "ConnectionStrings:SafeShipping"; DATABASE_URL in "DATABASE_URL" or
+          process.env.DATABASE_URL), or when its last segment alone is an entry of codeKeys of one
+          segment (SafeShipping, as GetConnectionString("SafeShipping") reads it), segments compared
+          exactly
+        type: branch
+        condition: >-
+          the bound name's segment sequence is no contiguous run of any codeKeys entry's segments,
+          and its last segment is no one-segment codeKeys entry
+        onFalseStep: 5
+      - stepNumber: 7
+        description: >-
+          Report SETTING_BINDING_UNREALIZED (on impl.id) naming the setting and the bound name, and
+          that every analyzed file was searched as a literal, a key segment and a property name: a
+          warning when exact and rooted; else a notice — when not rooted, saying to declare source
+          roots (rules.conformance.sourceRoots) so the composition root is read; when a file was
+          read below exact grade, naming that grade (a pattern or generic scan can miss a literal) —
+          as why it is not judged firmly. Each binding is judged on its own: a name found anywhere
+          is never reported
+        type: local
+      - stepNumber: 8
+        description: 'Done: every binding was looked for'
+        type: return
+        outcome: judged
+      - stepNumber: 9
+        description: 'Nothing to judge: no source was analyzed'
+        type: return
+        outcome: unjudged
+    symbol: check
+    exportedVia: settingBindingRealizationRule
+  - name: guardRealization
+    sourcePath: src/core/rules/conformance/guard-realization.ts
+    narrative:
+      - stepNumber: 1
+        label: portals
+        description: >-
+          Judge the pipeline of every concrete Portal that declares guards, whether or not its
+          implementation names a router. Every finding here is an ADVISORY notice, never a warning
+        type: loop
+        loopKind: forEach
+        over: >-
+          each implementation impl of each concrete Portal comp of ctx.components declaring a
+          non-empty guards list
+        endStep: 17
+      - stepNumber: 2
+        description: >-
+          entries = the DISTINCT component+method entries of comp.guards, in pipeline order of their
+          first listing (a guard listed twice is one entry: GUARD_DUPLICATE reports the repeat).
+          routerFacts = ctx.codeIndex().factsAt(the file the router entry names: its file part as
+          route-coverage resolves it, else impl.sourcePath) when impl names a router, else none.
+          guardFiles(g) = the source files of g.component: each of its implementations' sourcePath
+          and each of their methods' sourcePath. bindsGuard(facts, g) = some import binding of the
+          file (facts.importBindings, an ImportBindingFact each, src/models/code-model.ts) has a
+          `from` that lands on a file of guardFiles(g) — resolved by source_file_facts.resolveImport
+          against the code model's files and its local packages (code_model.packages); for Rust the
+          `from` the module resolver already rewrote to the file it lands in
+          (src/core/rust-modules.ts) — whatever name it binds (`imported` when renamed, else its
+          key: the method, a class, a default). registers(facts, g) = the file is itself one of
+          guardFiles(g) (the guard is written there), or bindsGuard(facts, g), or, for the router
+          file, g.method's code names (naming_rule_config.methodCodeNames) meeting its anchoredNames
+          or the names its functionCallSites call
+        type: local
+      - stepNumber: 3
+        label: routerRead
+        description: Does the analysis read the Portal's router?
+        type: branch
+        condition: impl names a router, routerFacts is set and its status is readable
+        onTrueStep: 6
+        onFalseStep: 4
+      - stepNumber: 4
+        label: noRouter
+        description: >-
+          For each entry g of entries (one per distinct guard), report GUARD_UNREALIZED as a notice
+          (unjudged; spec impl.id; site the Portal, or the router when one is named; draft context
+          ctx.isComponentDraft(comp.id)) reading `unjudged: the Portal declares no router the
+          analysis reads`, naming why — no router declared (declare `router` on the implementation,
+          code linkage), or a router file that is missing or unreadable (source-file-linkage reports
+          the file) — so a guarded Portal is never silently unjudged
+        type: local
+      - stepNumber: 5
+        description: Continue with the next Portal
+        type: jump
+        toStep: 17
+      - stepNumber: 6
+        label: language
+        description: >-
+          Can the router file's imports be judged? They can when its language's imports name files —
+          TypeScript and JavaScript (relative specifiers and local packages), Python and Rust
+          (through the module resolver), never C#, Java or Go, whose imports name namespaces — and
+          when its import bindings were recorded (a TypeScript or JavaScript file read without the
+          compiler, at pattern grade, records none, and an absent import is then no evidence)
+        type: branch
+        condition: >-
+          routerFacts.language is one whose import bindings resolve to files, and
+          routerFacts.importBindings is set
+        onTrueStep: 9
+        onFalseStep: 7
+      - stepNumber: 7
+        label: noFiles
+        description: >-
+          For each entry g of entries, report GUARD_UNREALIZED as a notice (unjudged; spec impl.id;
+          site the router; draft context ctx.isComponentDraft(comp.id)) naming which of the two it
+          is: `unjudged for <language>: imports do not name files`, or `unjudged: the router file's
+          imports were not recorded` with the grade it was read at — never that the router does not
+          import the guard
+        type: local
+      - stepNumber: 8
+        description: Continue with the next Portal
+        type: jump
+        toStep: 17
+      - stepNumber: 9
+        label: guards
+        description: Claim each distinct guard on the router file
+        type: loop
+        loopKind: forEach
+        over: each entry g of entries
+        endStep: 16
+      - stepNumber: 10
+        label: registered
+        description: >-
+          Does the router file import the guard's code, or, for a guard written in it, name its
+          method?
+        type: branch
+        condition: registers(routerFacts, g)
+        onFalseStep: 12
+      - stepNumber: 11
+        description: 'Counted as registered: continue with the next guard'
+        type: jump
+        toStep: 16
+      - stepNumber: 12
+        label: elsewhere
+        description: >-
+          Does another analysed file import the guard's code instead — a composition root, a host
+          builder?
+        type: branch
+        condition: >-
+          bindsGuard(facts, g) holds for some other readable file of ctx.codeModel.files that
+          realizes no implementation of g.component
+        onFalseStep: 15
+      - stepNumber: 13
+        description: >-
+          Report GUARD_UNREALIZED as a notice (unjudged; spec impl.id; site the router) naming the
+          guard and the file that imports it: registration outside the router file is not placed by
+          this rule
+        type: local
+      - stepNumber: 14
+        description: Continue with the next guard
+        type: jump
+        toStep: 16
+      - stepNumber: 15
+        label: missing
+        description: >-
+          Report GUARD_UNREALIZED as an advisory notice (spec impl.id; site the router; draft
+          context ctx.isComponentDraft(comp.id)) naming the guard, its method and what counts: an
+          import in the router file of one of guardFiles(g), by any name, or, for a guard written in
+          the router file, its method's name there. Never a warning: the check is advisory, and one
+          import of a guard's file counts even when that guard is not the one the router wires
+        type: local
+      - stepNumber: 16
+        label: next
+        description: Continue with the next guard
+        type: local
+      - stepNumber: 17
+        label: nextPortal
+        description: Continue with the next Portal
+        type: local
+    symbol: check
+    exportedVia: guardRealizationRule
+  - name: platformCalls
+    sourcePath: src/core/rules/conformance/platform-calls.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Define PLATFORM_READS, the clock and randomness reads the language readers record, each as
+          {receiver, name, modules}: the call name, its receiver (the identifier it is called on, or
+          the path segment before it in Rust), and the import modules that bind the receiver — or,
+          for a bare call, the name itself — to the platform: Date.now, performance.now,
+          Math.random, crypto.randomUUID and crypto.getRandomValues (node:crypto, crypto), and the
+          construction `new Date()` with no argument (read from clockConstructions, not from call
+          sites); Utc::now, Local::now (chrono), SystemTime::now, Instant::now (std::time),
+          rand::random, thread_rng (rand), Uuid::new_v4 (uuid); datetime.now, datetime.utcnow,
+          date.today (datetime), time.time, time.monotonic (time), random.random, random.randint
+          (random), uuid.uuid4 (uuid); Guid.NewGuid, Stopwatch.GetTimestamp, Random.Shared.Next
+          (System), which match nothing until a reader records C# call sites
+        type: local
+      - stepNumber: 2
+        description: >-
+          Find the clock ports: clockPorts = the components whose componentType is Adapter and whose
+          variant is clock
+        type: local
+      - stepNumber: 3
+        label: mapFiles
+        description: >-
+          Map each source file to the components that name it, as hidden-state does: for each
+          implementation, impl.sourcePath and each method's sourceFile, each unless its conformance
+          dial is off, skipping implementations whose component does not resolve or sits in a
+          chained subproject
+        type: local
+      - stepNumber: 4
+        label: fileLoop
+        description: Judge each mapped file
+        type: loop
+        loopKind: forEach
+        over: the mapped files
+        endStep: 10
+      - stepNumber: 5
+        description: >-
+          Is the file judged? Every component mapping it must be logic, at least one must be judged
+          — a pure or read Orchestrator always, a workflow Orchestrator or an Actor only when
+          clockPorts is not empty — and its facts must carry call sites
+        type: branch
+        condition: >-
+          every mapped component is an Orchestrator or an Actor, at least one is judged, and
+          ctx.codeIndex().factsAt(path).functionCallSites is set
+        onFalseStep: 4
+      - stepNumber: 6
+        description: >-
+          sites = each call site of facts.functionCallSites under its function, and each line of
+          facts.clockConstructions under its function as a construction site `new Date()` (its Date
+          already known to be bound by no import, which the reader checked)
+        type: local
+      - stepNumber: 7
+        label: siteLoop
+        description: For each function in the file and each call site it records
+        type: loop
+        loopKind: forEach
+        over: sites, by function
+        endStep: 10
+      - stepNumber: 8
+        description: >-
+          Is the site a platform read? A construction site always is. A call on a receiver is when
+          its name and receiver (site.via, or the call's path) are an entry of PLATFORM_READS and
+          its receiver is either bound by no import (facts.importBindings) or bound by an import
+          from one of the entry's modules — an imported Date value-object is the project's own. A
+          bare call (no receiver) is when its name is bound by an import (facts.importBindings, the
+          function body's own bindings first) whose module is one of an entry's modules and whose
+          published name — the binding's imported name when the import renamed it, else the bare
+          name — is that entry's name (randomUUID imported from crypto or node:crypto, uuid4 from
+          uuid). A Rust binding is read by its path: the Rust reader records `use rand::random` (and
+          any use of a lower-case item) as {from: 'rand::random', namespace: true}, the whole path
+          with the item as its last segment, so for a Rust binding whose `from` is a `::` path the
+          module is every segment but the last and the published name is the last segment (or the
+          binding's imported name when the use renamed it, `use rand::random as roll`) — so random()
+          and thread_rng() bound from rand match, and a binding that rust-modules resolved to a
+          project file (its from now a source path) is the project's own; a bare name no import
+          binds, or one bound from another module, is the project's own function
+        type: branch
+        condition: >-
+          the site is a construction site; or it is a call on a receiver that matches a
+          PLATFORM_READS entry by name and receiver, the receiver's import binding absent or from
+          one of that entry's modules; or it is a bare call whose name an import binds from one of
+          an entry's modules under that entry's name — a Rust `::` path binding read as its module
+          (all but the last segment) and its name (the last segment, or the imported name)
+        onFalseStep: 7
+      - stepNumber: 9
+        description: >-
+          Pick the judged component and the fix. The judged component is a mapped one whose kind
+          made step 5 judge the file — a pure or read Orchestrator always, a workflow Orchestrator
+          or an Actor only when clockPorts is not empty — the one with the lowest id among those, so
+          a file mapped to several logic components never reports on one step 5 would not judge. The
+          fix follows the read's kind and that component's kind. For a time read (Date.now,
+          performance.now, `new Date()`, Utc::now, Local::now, SystemTime::now, Instant::now,
+          datetime.now, datetime.utcnow, date.today, time.time, time.monotonic,
+          Stopwatch.GetTimestamp): for a pure Orchestrator, take the value as a parameter; for a
+          read Orchestrator, depend on a clock port (naming one from clockPorts when there is one);
+          for a workflow Orchestrator or an Actor, depend on the clock port, naming it. For a
+          randomness or id read (Math.random, crypto.randomUUID, crypto.getRandomValues,
+          rand::random, thread_rng, Uuid::new_v4, random.random, random.randint, uuid.uuid4,
+          Guid.NewGuid, Random.Shared.Next): take the value as a parameter, or depend on an Adapter
+          that owns randomness or id generation — never the clock port, whatever the component's
+          kind
+        type: local
+      - stepNumber: 10
+        description: >-
+          ctx.addIssue('warning', 'PLATFORM_CALL_IN_LOGIC') on the judged component's implementation
+          mapping the file (the lowest id when it has several), at the function and line of the
+          call, naming the read, that component and its kind, and the fix step 9 picked; carrying
+          that implementation's draft state
+        type: local
+    symbol: check
+    exportedVia: platformCallsRule
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -2852,4 +3216,4 @@ lint:
           RuleContext, so released with it.
 status: complete
 createdAt: '2026-09-14T23:15:29.785Z'
-updatedAt: '2026-12-13T13:34:16.834Z'
+updatedAt: '2026-12-15T03:41:35.445Z'

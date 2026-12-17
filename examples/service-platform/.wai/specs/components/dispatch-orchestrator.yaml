@@ -1,0 +1,9 @@
+schemaVersion: 1.0.0
+id: dispatch-orchestrator
+name: Dispatch Orchestrator
+description: Records a dispatch, picks its slot at the current time and hands the carrier booking to the dispatch lane.
+subsystem: dispatch
+componentType: Orchestrator
+dependsOn: [system-clock, dispatch-lane, log-sink, slot-rules, dispatch-store, carrier-client]
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

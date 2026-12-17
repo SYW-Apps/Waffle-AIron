@@ -1,0 +1,11 @@
+schemaVersion: 1.0.0
+id: system_clock_impl
+name: System Clock Implementation
+description: Reads the platform clock.
+contract: isystem_clock
+sourcePath: src/platform/clock.ts
+methods:
+  - name: now
+    intent: Reads the platform's current instant and answers it as a UTC datetime.
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'

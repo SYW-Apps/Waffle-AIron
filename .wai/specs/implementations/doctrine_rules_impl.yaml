@@ -1206,7 +1206,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations
-        endStep: 8
+        endStep: 9
       - stepNumber: 2
         description: >-
           ownComponent = the component of ctx.interfaceMap.get(impl.contract); presenter =
@@ -1219,29 +1219,41 @@ methods:
         type: loop
         loopKind: forEach
         over: each narrative step of each method of impl
-        endStep: 8
+        endStep: 9
       - stepNumber: 4
         description: >-
-          Is the step an outbound call into another component's authenticated Portal? Dispatch steps
-          (a portal's own inbound routing), self-calls, unresolved or non-Portal targets, and
-          Portals without auth or with scheme none are skipped
+          security = the schemes that secure the called verb, read as the OpenAPI export reads a
+          verb's security: for a call step whose target resolves in this tree to a Portal, the auth
+          of each guard of that Portal's guards that carries auth and runs for step.targetMethod
+          (states no verbs, or lists it), else, when none does, the Portal's own auth; for a
+          cross-project target (alias::portal), the producer's surface contract entry the reference
+          resolves to (a member read live, an external through its pinned snapshot, as
+          cross-tree-references resolves it): its verbSecurity for step.targetMethod, else, when the
+          map holds no entry for the verb, the entry's auth; none for a dispatch step, a self-call,
+          or a target that resolves to no Portal
+        type: local
+      - stepNumber: 5
+        description: >-
+          Is the step an outbound call into another component's authenticated Portal verb? Dispatch
+          steps (a portal's own inbound routing), self-calls, unresolved or non-Portal targets, and
+          verbs whose every scheme is none are skipped
         type: branch
         condition: >-
-          step.type is call, step.targetComponent is set and is not ownComponent, ctx.componentMap
-          resolves it to a Portal, and that Portal's auth is set with a scheme other than none
+          step.type is call, step.targetComponent is set and is not ownComponent, and security holds
+          a scheme other than none
         onFalseStep: 3
-      - stepNumber: 5
+      - stepNumber: 6
         description: Is the credential presenter something other than an Adapter?
         type: branch
         condition: presenter is resolved and presenter.componentType is not Adapter
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 8
+      - stepNumber: 7
         description: >-
           Report AUTH_PRESENTER_NOT_ADAPTER (warning, on impl.id; draft context draft) naming the
           step number, the method, the presenter with its componentType and the target Portal: an
           authenticated cross-service call is external I/O, so route it through a client Adapter
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         label: source
         description: >-
           Does the step leave out where its credential loads from? What a source it does name
@@ -1249,13 +1261,14 @@ methods:
         type: branch
         condition: step.auth.from is not set
         onFalseStep: 3
-      - stepNumber: 8
+      - stepNumber: 9
         label: unmet
         description: >-
           Report PORTAL_AUTH_UNMET (warning, on impl.id; draft context draft) naming the step
-          number, the method, the target Portal and its auth scheme: add the step's auth.from (a
-          secret-store component, env var, config key or vault ref), or drop the Portal's auth if it
-          needs none
+          number, the method, the target Portal and verb, and the schemes that secure the verb (a
+          guard's or the Portal's own, or the producer's for a cross-project call): add the step's
+          auth.from (a secret-store component, env var, config key or vault ref), or drop the auth
+          if the verb needs none
         type: local
     symbol: check
     exportedVia: portalCallAuthRule
@@ -1268,7 +1281,7 @@ methods:
         type: loop
         loopKind: forEach
         over: ctx.implementations
-        endStep: 11
+        endStep: 12
       - stepNumber: 2
         description: >-
           ownComponent = the component of ctx.interfaceMap.get(impl.contract); presenter =
@@ -1281,55 +1294,68 @@ methods:
         type: loop
         loopKind: forEach
         over: each narrative step of each method of impl
-        endStep: 11
+        endStep: 12
       - stepNumber: 4
+        label: security
+        description: >-
+          security = the schemes that secure the called verb, read exactly as portal-call-auth reads
+          them (and as the OpenAPI export reads a verb's security): for a call step whose target
+          resolves in this tree to a Portal, the auth of each guard of that Portal's guards that
+          carries auth and runs for step.targetMethod (states no verbs, or lists it), else, when
+          none does, the Portal's own auth; for a cross-project target (alias::portal), the
+          producer's surface contract entry the reference resolves to: its verbSecurity for
+          step.targetMethod, else the entry's auth; none for a dispatch step, a self-call, or a
+          target that resolves to no Portal. So a verb a guard's scheme secures on a Portal whose
+          own auth is none is judged too
+        type: local
+      - stepNumber: 5
         description: >-
           Is a MODELED credential source presented on an outbound call into another component's
-          authenticated Portal? A dispatch step is the portal's own inbound routing and a component
+          secured Portal verb? A dispatch step is the portal's own inbound routing and a component
           never calls its own portal, so neither is a cross-service call; a step with no source is
           portal-call-auth's finding, and an opaque one (env:, config:, vault:, a free note) stays a
           design note. COMPONENT_REF_PREFIX is a private constant of this file
         type: branch
         condition: >-
-          step.type is call, step.targetComponent is set and is not ownComponent, ctx.componentMap
-          resolves it to a Portal whose auth is set with a scheme other than none, and
-          step.auth.from is set and starts with COMPONENT_REF_PREFIX (component:)
+          step.type is call, step.targetComponent is set and is not ownComponent, security holds a
+          scheme other than none, and step.auth.from is set and starts with COMPONENT_REF_PREFIX
+          (component:)
         onFalseStep: 3
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Does the referenced source exist? srcId = from without the component: prefix; src =
           ctx.componentMap.get(srcId)
         type: branch
         condition: ctx.componentMap has no component srcId
-        onFalseStep: 8
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 7
         description: >-
           Report UNKNOWN_AUTH_SOURCE (warning, on impl.id; draft context draft) naming the step
           number, the method and srcId, which does not exist
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: 'Nothing resolved to judge: continue with the next step'
         type: jump
         toStep: 3
-      - stepNumber: 8
+      - stepNumber: 9
         label: provider
         description: Is the source something other than a credential provider?
         type: branch
         condition: src.componentType is neither Adapter nor Store
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
           Report AUTH_SOURCE_NOT_PROVIDER (warning, on impl.id; draft context draft) naming the step
           number, the method, srcId and its componentType: a credential source must be an Adapter
           (loads the secret) or a Store (holds it)
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         label: wiredCheck
         description: Is the presenter not wired to its credential source?
         type: branch
         condition: presenter is resolved and neither presenter.dependsOn nor presenter.owns includes srcId
         onFalseStep: 3
-      - stepNumber: 11
+      - stepNumber: 12
         label: unwired
         description: >-
           Report AUTH_SOURCE_UNWIRED (warning, on impl.id; draft context draft) naming the step
@@ -1685,15 +1711,15 @@ methods:
         description: Does an abstract Portal bind what only an implementer Portal binds?
         type: branch
         condition: >-
-          comp is a Portal that declares a transport, basePath, auth, dispatch or invokedBy, or
-          whose contract methods bind an endpoint or an invokedBy of their own
+          comp is a Portal that declares a transport, basePath, auth, dispatch, invokedBy, guards or
+          errors, or whose contract methods bind an endpoint or an invokedBy of their own
         onFalseStep: 8
       - stepNumber: 7
         description: >-
           Report ABSTRACT_PORTAL_BINDS (error, on comp.id; draft context
           ctx.isComponentDraft(comp.id)) naming each field and method that binds: an abstract Portal
           states only the verbs, and each implementer Portal binds its own transport, endpoints,
-          auth, basePath, dispatch and entry
+          auth, basePath, dispatch, entry, guards and failure mapping
         type: local
       - stepNumber: 8
         label: behaviour
@@ -1998,6 +2024,247 @@ methods:
         type: local
     symbol: check
     exportedVia: abstractionFindingsRule
+  - name: pureLogicSettings
+    sourcePath: src/core/rules/doctrine/pure-logic-settings.ts
+    narrative:
+      - stepNumber: 1
+        description: For each loaded component
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope
+        endStep: 3
+      - stepNumber: 2
+        description: >-
+          Is it pure logic that declares settings? A retired stereotype is retired-stereotypes' to
+          report and is skipped
+        type: branch
+        condition: >-
+          comp.componentType is Orchestrator, comp.dependencyClass is pure and comp.settings is
+          non-empty
+        onFalseStep: 1
+      - stepNumber: 3
+        description: >-
+          Report SETTING_ON_PURE_LOGIC (error, on comp.id; draft context
+          ctx.isComponentDraft(comp.id)) naming each declared setting: pure logic takes the value as
+          a parameter its caller passes; move the declaration to the component that builds and calls
+          it
+        type: local
+    symbol: check
+    exportedVia: pureLogicSettingsRule
+  - name: verbScopes
+    sourcePath: src/core/rules/doctrine/verb-scopes.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          units = every unit that declares a non-empty scopes list, each as {comp, name, scopes,
+          at}: each method m of each interface of ctx.interfaces, with comp = the component the
+          interface belongs to in ctx.componentMap, name = m.name, at = the interface at m.name; and
+          each entry d of each generic dispatch Portal comp's dispatch table, name = d.capability,
+          scopes = d.scopes, at = the component at dispatch[d.capability] — a capability's scopes
+          are judged as a verb's
+        type: local
+      - stepNumber: 2
+        label: methods
+        description: Judge every unit that declares scopes
+        type: loop
+        loopKind: forEach
+        over: units
+        endStep: 10
+      - stepNumber: 3
+        description: >-
+          An abstract Portal binds no auth: its verbs' scopes are not judged here on the abstraction
+          — implements-contracts holds each implementer Portal's restated verb to the same scopes,
+          and that implementer's own unit is judged against its schemes when the loop reaches it
+        type: branch
+        condition: u.comp is an abstract Portal
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Continue with the next method
+        type: jump
+        toStep: 2
+      - stepNumber: 5
+        label: schemes
+        description: >-
+          schemes = the auth of each guard of u.comp.guards that carries auth and runs for u.name
+          (states no verbs, or lists u.name: a verb, or a capability on a generic dispatch Portal);
+          when none does, u.comp.auth alone (no scheme when u.comp is no Portal, or declares no
+          auth, or its auth is none). offered = the names of every scope those schemes list,
+          whatever their kind
+        type: local
+      - stepNumber: 6
+        label: scopes
+        description: Check each scope the verb requires
+        type: loop
+        loopKind: forEach
+        over: each scope s of u.scopes
+        endStep: 8
+      - stepNumber: 7
+        description: Is s offered by a scheme that runs for the verb?
+        type: branch
+        condition: offered does not hold s
+        onFalseStep: 6
+      - stepNumber: 8
+        description: >-
+          Report SCOPE_UNDECLARED (error; draft context ctx.isComponentDraft(u.comp.id)) at u.at,
+          naming s, the verb or capability, and the schemes that run for it (or that the component
+          is no Portal and no scheme runs at all)
+        type: local
+      - stepNumber: 9
+        description: All scopes of this unit read
+        type: local
+      - stepNumber: 10
+        label: next
+        description: Continue with the next unit
+        type: local
+    symbol: check
+    exportedVia: verbScopesRule
+  - name: failureMapping
+    sourcePath: src/core/rules/doctrine/failure-mapping.ts
+    narrative:
+      - stepNumber: 1
+        label: portals
+        description: Judge the failure mapping of every concrete Portal
+        type: loop
+        loopKind: forEach
+        over: the components comp of ctx.components that are Portals and are not abstract
+        endStep: 17
+      - stepNumber: 2
+        description: >-
+          draft = ctx.isComponentDraft(comp.id); mapped = comp.errors, none when it declares no
+          errors
+        type: local
+      - stepNumber: 3
+        description: Only HTTP, gRPC, JSONRPC and CLI have failure statuses
+        type: branch
+        condition: mapped is non-empty and comp.transport is not HTTP, gRPC, JSONRPC or CLI
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Report ERROR_MAPPING_TRANSPORT (error; draft context from draft) on comp.id, naming its
+          transport (or that it states none) and the transports that take a mapping
+        type: local
+      - stepNumber: 5
+        description: >-
+          A mapping the transport cannot carry has no status or code worth judging: continue with
+          the next Portal
+        type: jump
+        toStep: 1
+      - stepNumber: 6
+        label: values
+        description: >-
+          Read the failure values, reading each failure type E of a result<T, E> returns (async or
+          not) as its values — an enum's values, or the values of the discriminator enum of a kinded
+          value-object, none for any other E. A failure type another project owns (`alias::name`, or
+          a bare name a `use` imports, resolved to its alias as rule_context.resolveCrossProject
+          resolves it) is read where that producer is held, in two ways and no other: (a) a producer
+          composed live in the run's family scan — a contained member or a `../` path producer,
+          which ctx.pinnedExternals never holds (listPinnedExternals keeps only hosted and git
+          producers) — is read live, the way implements-contracts reads a member's extension point:
+          the alias's key from the bound node of ctx.projectFamily (its aliases map), that key's
+          project-level table in ctx.exportTables, the type entry whose publicName is the name, and
+          the type its typeDef names among the scan's types (ctx.types); (b) a pinned producer (a
+          hosted or git external, or a git or hosted project member) is read from its pinned
+          snapshot in ctx.pinnedExternals: its surface_type_def by the public name. Either way the
+          reading is the local one: an enum type's values, or a kinded value-object's discriminator,
+          whose enum is read from the same source. Only a producer neither pinned nor in the scan —
+          an alias that resolves to no pin and no scanned project, or whose pin is missing or
+          unreadable — leaves the type unread, as does a type the producer does not hold as an enum
+          or kinded value-object: its values are unknown and it adds none. unread = the verbs,
+          capabilities and guards whose own E is such an unread type, each with that type (the
+          carriers of the unread type; every other verb, capability and guard of the Portal is read
+          and judged in full). verbValues = for each verb v of the Portal — each method of
+          ctx.interfaceMethodsOf(comp.id), and, on a generic dispatch Portal, each capability of
+          comp.dispatch, whose failure values are those of the method its binding dispatches to (the
+          target component's contract method, as guard-bindings and the surface projector treat a
+          capability as a verb) — the failure values of v's own E; guardValues = for each guard g of
+          comp.guards, the failure values of its method's E, with the verbs and capabilities g runs
+          for (all of them when it states no verbs, else those it lists); known = every value of
+          verbValues and guardValues, the values of every readable type
+        type: local
+      - stepNumber: 7
+        label: entries
+        description: >-
+          Check each mapping entry, each code at its first entry (a code mapped again is reported
+          with its first entry, below, and judged no further)
+        type: loop
+        loopKind: forEach
+        over: each entry e of mapped, at the first entry of its code
+        endStep: 12
+      - stepNumber: 8
+        label: repeatedCode
+        description: >-
+          repeats = the later entries of mapped with e.code; when repeats is non-empty, report
+          ERROR_CODE_DUPLICATE (error; draft context from draft) on comp.id, naming the code, the
+          statuses each entry maps it to (the same or not) and the fix: a code answers one status,
+          so map it once
+        type: local
+      - stepNumber: 9
+        description: Is e.status a status of the Portal's transport?
+        type: branch
+        condition: >-
+          e.status is not an HTTP status 400-599 on HTTP, a gRPC status name on gRPC, an integer on
+          JSONRPC, or an exit code 1-255 on CLI
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Report ERROR_MAPPING_TRANSPORT (error; draft context from draft) on comp.id, naming
+          e.code, e.status and the statuses the transport takes
+        type: local
+      - stepNumber: 11
+        label: code
+        description: >-
+          Is e.code a failure value of a verb, a dispatch capability or a guard of this Portal
+          (known holds the verbs' values, each capability's values — those of the method its binding
+          targets — and the guards' values)? An unread foreign failure type suspends
+          ERROR_CODE_UNKNOWN narrowly, never for the whole Portal: only a code no readable type
+          holds (known does not hold it) is left unjudged, and only because one of the carriers in
+          unread might hold it — the code is set aside as a possible value of those verbs',
+          capabilities' or guards' unread type, and of nothing else. A code a readable type holds is
+          judged as always, and every verb, capability and guard whose type was read keeps all its
+          checks (its unmapped values are still ERROR_UNMAPPED below); with no carrier of an unread
+          type, a code known does not hold is reported
+        type: branch
+        condition: known does not hold e.code and unread is empty
+        onFalseStep: 7
+      - stepNumber: 12
+        description: >-
+          Report ERROR_CODE_UNKNOWN (warning; draft context from draft) on comp.id, naming e.code
+          and the failure types of the Portal's verbs, capabilities and guards (findings are never
+          failure values)
+        type: local
+      - stepNumber: 13
+        label: unmapped
+        description: >-
+          A failure value no entry maps answers the transport's default failure: judge each verb's
+          own values per verb, and each guard's values once per guard on this Portal
+        type: loop
+        loopKind: forEach
+        over: >-
+          each (verb or capability v, f) of verbValues, then each (guard g, f) of guardValues, once
+          per pair
+        endStep: 15
+      - stepNumber: 14
+        description: Does an entry map f?
+        type: branch
+        condition: comp.transport takes a mapping and no entry of mapped has code f
+        onFalseStep: 13
+      - stepNumber: 15
+        description: >-
+          Report ERROR_UNMAPPED (notice; an expectation the depth gate holds back below interfaces
+          depth; draft context from draft) on comp.id, naming f and the transport's default failure
+          it answers instead: for a verb's own value, at v; for a guard's value, once, at that guard
+          entry (`guards[<i>]`), naming the guard's component and method and the verbs and
+          capabilities it runs for — never once per verb the guard runs for
+        type: local
+      - stepNumber: 16
+        description: 'All failure values of this Portal read: clear verbValues, guardValues and known'
+        type: local
+      - stepNumber: 17
+        label: next
+        description: Continue with the next Portal
+        type: local
+    symbol: check
+    exportedVia: failureMappingRule
 status: complete
 createdAt: '2026-09-14T23:15:53.747Z'
-updatedAt: '2026-12-12T21:04:54.209Z'
+updatedAt: '2026-12-15T03:43:23.922Z'

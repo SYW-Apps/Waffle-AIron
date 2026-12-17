@@ -105,9 +105,14 @@ methods:
         description: >-
           Plan the bound project's edits only: the alias rekeyed; every authored reference of the
           bound project that went through the alias respelled with the new first segment at its
-          position, L0 `from` entries included; the pin of a git or hosted external carried to the
-          new alias with the same producer (a path external has none); a local spec id equal to the
-          new alias is a note
+          position (respellThrough over the graph's authoredReferences: every position
+          AuthoredReference records, a component's setting types, settings[].type, among the type
+          positions), each edit naming the kind of the spec that holds the reference, read off its
+          position by the position-to-kind table (KINDS_AT): a `type` position is held by an
+          interface, a type, an implementation or a component (a component's settings[].type), so a
+          setting type's reference is written back to its component; L0 `from` entries included; the
+          pin of a git or hosted external carried to the new alias with the same producer (a path
+          external has none); a local spec id equal to the new alias is a note
         type: local
       - stepNumber: 5
         description: Read the bound project's pinned externals, to find the lock the renamed alias carries
@@ -179,4 +184,4 @@ methods:
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:43.534Z'
-updatedAt: '2026-11-20T19:38:46.372Z'
+updatedAt: '2026-12-15T03:40:52.335Z'

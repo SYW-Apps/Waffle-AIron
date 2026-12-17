@@ -59,11 +59,15 @@ methods:
         description: >-
           Plan each consumer's edits: one that already declares an alias for the bound project gets
           its `member::name` references respelled to that alias at their positions (from the graph's
-          authoredReferences, a contract's implements entry among the positions), the member alias's
-          `use` merged into it, and the member external removed; any other gets its external
-          repointed at the bound project's id (a source path re-expressed; a path external stays
-          unpinned, being read live), and — when the bound project (or the member it takes in) uses
-          that consumer — a note that the two now depend on each other in a loop
+          authoredReferences, a contract's implements entry and a component's setting types,
+          settings[].type, among the positions), each edit naming the kind of the spec that holds
+          the reference, read off its position by the position-to-kind table (KINDS_AT): a `type`
+          position is held by an interface, a type, an implementation or a component (a component's
+          settings[].type), so a setting type's reference is written back to its component; the
+          member alias's `use` merged into it, and the member external removed; any other gets its
+          external repointed at the bound project's id (a source path re-expressed; a path external
+          stays unpinned, being read live), and — when the bound project (or the member it takes in)
+          uses that consumer — a note that the two now depend on each other in a loop
           (PROJECT_DEPENDENCY_CYCLE), with the uses that close it and the exits (move what the
           consumer uses into it, or demote it first). A project member in a `../` sibling checkout
           is demoted in place and moved in as the part it became. Plan the core's internalize with
@@ -475,4 +479,4 @@ methods:
         outcome: MigrationPlan
 status: complete
 createdAt: '2026-09-30T20:35:23.802Z'
-updatedAt: '2026-12-07T18:26:49.999Z'
+updatedAt: '2026-12-15T03:40:55.719Z'

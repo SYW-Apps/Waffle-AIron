@@ -529,10 +529,11 @@ methods:
           file paths (sourcePath, each method's sourcePath, simPath, each binding-module path) and
           each moved type's (sourcePath, each method's sourcePath) relative to the bound root. Each
           reference that crossed the old boundary is re-expressed with the target the scan bound it
-          to before the move, so the re-save below keeps every target — a type position through the
-          one type-reference rewriter a type move uses, token by token: a bare parameter type, a
-          generic argument (`list<alias::x>`), an optional (`alias::x?`), a union and a returns
-          alike, so no position keeps the alias the internalize retires
+          to before the move, so the re-save below keeps every target — a type position (every one
+          the reference-position table lists, a component's setting types, settings[].type,
+          included) through the one type-reference rewriter a type move uses, token by token: a bare
+          parameter type, a generic argument (`list<alias::x>`), an optional (`alias::x?`), a union
+          and a returns alike, so no position keeps the alias the internalize retires
         type: local
       - stepNumber: 12
         description: Is there a project boundary to dissolve, or only storage to move?
@@ -1033,15 +1034,15 @@ methods:
         description: >-
           Rewrite every reference to a renamed id across the bound tree with the provisioning
           rewriter, the moved specs' own files included: a component's dependsOn, owns and dispatch
-          components; an interface's local implements entry naming it (a single string or a list
-          entry; an `alias::name` entry is another project's and is never rewritten); a subsystem's
-          lifecycle components and its published interfaces' component and interface; the system's
-          published interfaces' component and interface; narrative call, dispatch and register
-          targets, and a step's auth.from component source; an interface's component; an
-          implementation's contract; and an entity's componentClass. Before an L1 or L0 export
-          entry's component or interface is respelled, an entry that states no `as` (whose public
-          name was derived from the old id) gets `as: <that public name>` written, so the published
-          name and every consumer's pin stay
+          components, and its guards' components (a Portal's request pipeline); an interface's local
+          implements entry naming it (a single string or a list entry; an `alias::name` entry is
+          another project's and is never rewritten); a subsystem's lifecycle components and its
+          published interfaces' component and interface; the system's published interfaces'
+          component and interface; narrative call, dispatch and register targets, and a step's
+          auth.from component source; an interface's component; an implementation's contract; and an
+          entity's componentClass. Before an L1 or L0 export entry's component or interface is
+          respelled, an entry that states no `as` (whose public name was derived from the old id)
+          gets `as: <that public name>` written, so the published name and every consumer's pin stay
         type: local
       - stepNumber: 19
         description: >-
@@ -1297,11 +1298,14 @@ methods:
           Retarget every reference to the method, for the component and for each implementer that
           followed it, with the provisioning rewriter, which persists what it changes: narrative
           call, register and dispatch steps naming that component and that method; dispatch-table
-          bindings routing a capability to that component and method; lifecycle entrypoints naming
-          it for a phase; and every interface method whose signatureFrom names it. Then rekey every
-          lint allow in the bound tree by the same moves (identity_rename.rekeyAnchor): an allow at
-          the method on a spec it moved in follows to newName, and a covered <component>.<method>
-          unit anywhere follows too, for each of them. Record the specs either rewrote
+          bindings routing a capability to that component and method; a Portal's guards naming that
+          component and that method (a guard's method), and, when the component is a Portal, the
+          entries of its own guards' verbs naming the method (a renamed verb); lifecycle entrypoints
+          naming it for a phase; and every interface method whose signatureFrom names it. Then rekey
+          every lint allow in the bound tree by the same moves (identity_rename.rekeyAnchor): an
+          allow at the method on a spec it moved in follows to newName, and a covered
+          <component>.<method> unit anywhere follows too, for each of them. Record the specs either
+          rewrote
         type: local
       - stepNumber: 24
         description: >-
@@ -1544,53 +1548,85 @@ methods:
         type: throw
         error: 'identity-refused: the delta changes which spec this is or where it lives'
       - stepNumber: 12
+        label: guard-order-guard
+        description: >-
+          Guard: a Portal's guards are an ordered pipeline, so a delta that restates SOME of the
+          stored guards (by component and method) — not every one — says a position only when it
+          keeps their stored relative order and lists every new guard after all of them (the new
+          guards then append). Restated out of their stored order, or with a new guard placed before
+          or between restated stored ones, it cannot say where the guards it leaves out go: merging
+          it would either drop the placement silently or guess a pipeline nobody wrote. A delta
+          restating EVERY stored guard says the whole order and merges below
+        type: branch
+        condition: >-
+          the delta's guards name some stored guards but not every one, and either name them in a
+          relative order other than the stored one or place a new guard before or between them
+        onFalseStep: 14
+      - stepNumber: 13
+        label: guard-partial-reorder
+        description: >-
+          Refuse the whole delta, writing nothing, naming the guards restated or placed out of turn
+          and the stored order: restate the whole guards list to place or reorder guards (new guards
+          alone, or after the restated ones in their stored order, append; the whole list sets the
+          order exactly)
+        type: throw
+        error: 'guard-partial-reorder: restate the whole guards list to place or reorder guards'
+      - stepNumber: 14
+        label: merge
         description: >-
           Merge the delta onto the stored spec: references qualify against the spec's namespace
           first (a removal marker's value included), identity-keyed arrays upsert element by element
-          and honour their delete markers at every depth, narrative steps insert and delete in
-          ascending order, and `unset` removes the fields it names at the level it sits in while
-          `[]` clears the list it names. A list of plain values (strings, numbers, booleans — owns,
-          dependsOn, guarantees, previousNames, a matches list, the L0's globalRequirements written
-          as text) merges too, at every depth: each value the delta names that the list does not
-          hold is appended, every value it holds is kept, and a value is removed only by naming it
-          in a removal marker `{ value, action: 'delete' }` (or `remove: true`) — a requirement also
-          by `{ description, action: 'delete' }`, a requirement written as text and as `{
-          description }` being the same requirement, and a requirement added as `{ description }` to
-          a stored list of text only stored as text, the form its siblings take (anywhere else as
-          written); a marker naming a value the list does not hold is refused, naming the values it
-          does. So restating a list never loses a value, and only an explicit marker, `[]` or an
-          `unset` takes one away. An existing element merges field by field: a field the delta
-          leaves out, or passes as null, leaves the stored value untouched at every depth — a method
-          named without its narrative keeps its narrative, a step named without its catches keeps
-          them — so only `[]` or an `unset` ever clears one. Every STORED jump field relocates
-          around each insert and delete; a jump the delta itself writes — on an inserted, appended
-          or edited step — names its target in the numbering the whole delta leaves behind, after
-          all of its inserts and deletes, so no later step of the same delta moves it. A step whose
-          type changes is rebuilt for its new type keeping its description and label. A new element
-          takes the shape every stored one has: an implementation method the delta adds without a
-          narrative is an intent-level method with none ([]), one whose narrative is not a list is
-          refused naming the field, and a defaulted list an `unset` removed is back at its default —
-          the write path reads those lists before the schema does, and must never die on one with a
-          raw TypeError. A step delete is refused outright when it addresses no step, when a stored
-          jump still targets it, when a restated label or description does not match it, or when it
-          is a region header whose body would be left standing. When the delta names exactly the
-          stored elements of a list — the same identities, none added, none removed, no marker — in
-          another order, the merged list takes the delta's order: a reorder is an edit, never a
-          silent no-op, while an element the delta adds still appends. Two code-linkage lists of an
-          implementation are the exception: injectedParams and bindings, restated, REPLACE what is
-          stored — the first states the realization's leading (and trailing) parameters in order,
-          the second its binding modules, each whole, and an entry left over from an earlier
-          statement is itself reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal
-          marker in them still removes one value and keeps the rest
+          (a Portal's errors keyed by code and its guards by component and method, beside the keys
+          the identity table already holds) and honour their delete markers at every depth,
+          narrative steps insert and delete in ascending order, and `unset` removes the fields it
+          names at the level it sits in while `[]` clears the list it names. A list of plain values
+          (strings, numbers, booleans — owns, dependsOn, guarantees, previousNames, a matches list,
+          the L0's globalRequirements written as text) merges too, at every depth: each value the
+          delta names that the list does not hold is appended, every value it holds is kept, and a
+          value is removed only by naming it in a removal marker `{ value, action: 'delete' }` (or
+          `remove: true`) — a requirement also by `{ description, action: 'delete' }`, a requirement
+          written as text and as `{ description }` being the same requirement, and a requirement
+          added as `{ description }` to a stored list of text only stored as text, the form its
+          siblings take (anywhere else as written); a marker naming a value the list does not hold
+          is refused, naming the values it does. So restating a list never loses a value, and only
+          an explicit marker, `[]` or an `unset` takes one away. An existing element merges field by
+          field: a field the delta leaves out, or passes as null, leaves the stored value untouched
+          at every depth — a method named without its narrative keeps its narrative, a step named
+          without its catches keeps them — so only `[]` or an `unset` ever clears one. Every STORED
+          jump field relocates around each insert and delete; a jump the delta itself writes — on an
+          inserted, appended or edited step — names its target in the numbering the whole delta
+          leaves behind, after all of its inserts and deletes, so no later step of the same delta
+          moves it. A step whose type changes is rebuilt for its new type keeping its description
+          and label. A new element takes the shape every stored one has: an implementation method
+          the delta adds without a narrative is an intent-level method with none ([]), one whose
+          narrative is not a list is refused naming the field, and a defaulted list an `unset`
+          removed is back at its default — the write path reads those lists before the schema does,
+          and must never die on one with a raw TypeError. A step delete is refused outright when it
+          addresses no step, when a stored jump still targets it, when a restated label or
+          description does not match it, or when it is a region header whose body would be left
+          standing. When the delta names exactly the stored elements of a list — the same
+          identities, none added, none removed, no marker — in another order, the merged list takes
+          the delta's order: a reorder is an edit, never a silent no-op, while an element the delta
+          adds still appends. A Portal's guards, an ordered pipeline, go further: a delta that
+          restates EVERY stored guard, with or without new ones, sets the pipeline to the delta's
+          order exactly, each new guard where the delta places it (stored [A, B] with a delta [B, A,
+          C] gives [B, A, C], never [A, B, C]); one restating only some stored guards in their
+          stored relative order, with every new guard after them, appends the new guards; any other
+          partial delta was refused above. Two code-linkage lists of an implementation are the
+          exception: injectedParams and bindings, restated, REPLACE what is stored — the first
+          states the realization's leading (and trailing) parameters in order, the second its
+          binding modules, each whole, and an entry left over from an earlier statement is itself
+          reported (UNUSED_INJECTED_PARAM, BINDING_UNREAD) — while a removal marker in them still
+          removes one value and keeps the rest
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Resolve the narratives' symbolic label references against the merged numbering, a label
           supplied by the delta replacing the stored number it twins; an unresolved reference aborts
           the whole update, because a dropped reference would silently become a dangling numeric
           jump
         type: local
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Collect every difference between the stored spec and the merged one as an addressed
           change, both read through the level's canonical schema so a key the writer would drop
@@ -1619,7 +1655,7 @@ methods:
           as the whole list set; and an unset that puts a defaulted list back at its default counts
           as the removal it is
         type: local
-      - stepNumber: 15
+      - stepNumber: 17
         description: >-
           Name the step references the renumbering left behind: for each narrative whose steps this
           write moved (an insert or a delete shifted them), read the prose of that same method's
@@ -1631,12 +1667,12 @@ methods:
           a step of another method, and only the author knows which, so the write names the
           reference and leaves the text as written. A write that moved no step adds none
         type: local
-      - stepNumber: 16
+      - stepNumber: 18
         description: Decide whether there is anything to write
         type: branch
         condition: the merged spec matches what is stored
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 20
+      - stepNumber: 19
         description: >-
           Write nothing, leave the stored updatedAt untouched, and report that the delta matched
           what is stored, naming the paths it did not act on; when the delta restated a list of
@@ -1646,13 +1682,13 @@ methods:
           there is nothing it would do
         type: return
         outcome: unchanged
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           Run the caller's injected judgement on the merged spec — the last point before anything
           could reach disk, and run for a caller asking only what the delta would do as well, so an
           answer that reports changes reports a write that would really be accepted
         type: local
-      - stepNumber: 19
+      - stepNumber: 21
         label: stage
         description: >-
           Stage the write exactly as the save will make it: the merged spec prepared for its level's
@@ -1660,12 +1696,12 @@ methods:
           for a dry run too, so a dry run is refused exactly when the write would be (an object in a
           list of plain values, an unset required field) and the disk is the only thing it skips
         type: local
-      - stepNumber: 20
+      - stepNumber: 22
         description: Decide whether the caller wanted the write or only the account of it
         type: branch
         condition: the caller asked only what the delta would do
-        onFalseStep: 22
-      - stepNumber: 21
+        onFalseStep: 24
+      - stepNumber: 23
         label: dry-run
         description: >-
           Answer with the changes the write would make, the paths it would not act on, the stored
@@ -1674,14 +1710,14 @@ methods:
           rather than a write: nothing is stamped and not one byte of the stored file moves
         type: return
         outcome: dry run
-      - stepNumber: 22
+      - stepNumber: 24
         description: >-
           Stamp updatedAt and persist the merged spec through the saver for its level, allowing a
           deliberate status demotion when the delta carried an explicit status
         type: call
         targetComponent: spec_loader
         targetMethod: saveComponentSpec
-      - stepNumber: 23
+      - stepNumber: 25
         description: >-
           Report what was written: every change it made, every path of the delta it did not act on,
           the stored keys the write dropped (strippedKeys), the store's placement notices and the
@@ -1777,7 +1813,10 @@ methods:
           retired there (listed as `<receiving contract>.<name>` in a target method's
           previousNames), the target's receiving contract is decidable (none yet, one, or one named
           i<target>), no other spec already holds the id of a contract or implementation the move
-          would create, and neither component sits inside a chained subproject
+          would create, neither component sits inside a chained subproject, and, when the source is
+          a Portal, no guard of its own pipeline lists only moved verbs in its verbs (taking them
+          out would leave a list that runs the guard for none of its verbs, and an emptied list
+          reads as every verb)
         type: local
       - stepNumber: 3
         description: Decide whether the request itself is answerable
@@ -1793,8 +1832,10 @@ methods:
         error: unmovable request
       - stepNumber: 5
         description: >-
-          Load the interfaces of both components, so the contract entries to move and the names
-          already declared on the target are both in hand
+          Load the interfaces: those of both components, so the contract entries to move and the
+          names already declared on the target are both in hand, and, when the source is a Portal,
+          the contracts of its guard components and of its dispatch capabilities' targets, whose
+          methods' failure types the stranded-errors reading of step 9 counts
         type: call
         targetComponent: spec_loader
         targetMethod: loadInterfaceSpecs
@@ -1824,6 +1865,51 @@ methods:
         targetMethod: loadImplementationSpecs
       - stepNumber: 8
         description: >-
+          When the source is a Portal, load the type specs: the failure types this project owns that
+          the source's verbs, guards and capabilities return (the enums, and the kinded
+          value-objects with their discriminator enums), whose values the stranded-errors reading of
+          step 9 counts
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadTypeSpecs
+      - stepNumber: 9
+        description: >-
+          Load every component to find the request pipelines that name the old home: each Portal
+          guards entry naming the source and a moved method is re-pointed at the target (the guard's
+          component becomes <to>, its method kept), the target joining that Portal's dependsOn when
+          it is not there, and the report saying that the target must be a guard-variant
+          Orchestrator for the pipeline to hold (GUARD_NOT_A_GUARD otherwise); and, when the source
+          is a Portal, each moved verb is taken out of its own guards' verbs, the report naming each
+          guard of the target Portal that now runs for it (one listing no verbs) so a pipeline the
+          verb leaves or joins is read, never assumed. When the source is a Portal, read its failure
+          mapping (errors) against what it keeps, from the failure types THIS project owns only (the
+          move reads neither the family scan nor pins): the values of each verb the source keeps; on
+          a generic dispatch Portal, of each capability of its dispatch table (the method its
+          binding targets, as retargeted by this move); and of each guard that still runs for a kept
+          verb or a capability, a capability-only guard included. Each entry whose code none of
+          those holds, and that a moved verb's own failure type held, is left in place and named in
+          the report's strandedErrors with the moved verb, as a likely ERROR_CODE_UNKNOWN on the
+          source Portal once the verb has gone. A code a failure type of another project might hold
+          (any `alias::name`, or a name a `use` imports, among the source's kept verbs, capabilities
+          or guards) is never named: the move cannot read that type. The list is a heads-up, not a
+          verdict: validate is the authority on ERROR_CODE_UNKNOWN. Then read the settings the move
+          leaves behind (strandedSettings), from the plan of step 6 and the components loaded here:
+          each setting a moved method cites — its own `settings`, each of its steps' `settings`, and
+          a step's `auth.from` written setting:<name> (method_implementation.citedSettings) — that
+          the target component does not declare, named with the method and where it is cited,
+          because it becomes SETTING_UNDECLARED on the receiving implementation; each setting the
+          source declares that a moved method cited and that, once the moved methods are gone, no
+          method remaining on the source's implementations cites, named because it may become
+          SETTING_UNUSED there, with any settingBindings entry for it left on the source
+          implementation — a source setting no moved method cited is not the move's doing and is
+          never named, even when nothing cites it. Nothing is moved, declared or removed
+          automatically: the settings are the component's design and its bindings code linkage, so
+          the report names them for the caller to declare on the target or remove
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 10
+        description: >-
           Describe the move as the debt register and the lint allows key findings by it
           (identity_rename): each spec the methods left re-homes the findings anchored at a moved
           method to the spec they arrived in, and <from>.<method> becomes <to>.<method> wherever a
@@ -1831,37 +1917,37 @@ methods:
           staging each spec it changes like any other reference: an allow at a moved method moves to
           the receiving spec, a covered unit follows in place
         type: local
-      - stepNumber: 9
+      - stepNumber: 11
         description: Decide whether a judgement was injected
         type: branch
         condition: the caller passed write hooks
-        onTrueStep: 10
-        onFalseStep: 14
-      - stepNumber: 10
+        onTrueStep: 12
+        onFalseStep: 16
+      - stepNumber: 12
         description: >-
-          Judge the resulting source and target components at the write boundary; the hook throws to
-          refuse
+          Judge the resulting source and target components, and each Portal whose guards followed
+          the move, at the write boundary; the hook throws to refuse
         type: local
-      - stepNumber: 11
+      - stepNumber: 13
         description: Decide on the judgement
         type: branch
         condition: the hook refused the resulting target
-        onTrueStep: 12
-        onFalseStep: 14
-      - stepNumber: 12
+        onTrueStep: 14
+        onFalseStep: 16
+      - stepNumber: 14
         description: >-
           Enumerate the other components of the source's subsystem as candidate homes and ask the
           hook to assess each without throwing, recording the dependencies each would have to add
           and the rule codes that would refuse it
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Answer with the refusal: the rule codes, and the candidates ranked cheapest legal home
           first with the requested target among them so its shortfall reads beside the rest. Nothing
           has reached disk
         type: return
         outcome: refused
-      - stepNumber: 14
+      - stepNumber: 16
         description: >-
           Rekey the debt register as a DRY RUN: the register edits the move makes, computed and
           proven writable without disturbing the register's comments and formatting before anything
@@ -1869,28 +1955,28 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 15
+      - stepNumber: 17
         description: Decide whether the caller wanted the write
         type: branch
         condition: the caller asked for a dry run
-        onTrueStep: 16
-        onFalseStep: 17
-      - stepNumber: 16
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Answer with the edits the move would have made, the register edits it would make, and
           write nothing
         type: return
         outcome: previewed
-      - stepNumber: 17
+      - stepNumber: 19
         description: >-
           Write every edit in the plan — the specs it creates, both contracts, both implementations,
-          and each referencing implementation — restoring the ones already written if any write
-          fails, and deleting any it created, because a half-moved method leaves callers naming a
-          home it no longer has
+          each referencing implementation and each Portal whose guards followed — restoring the ones
+          already written if any write fails, and deleting any it created, because a half-moved
+          method leaves callers naming a home it no longer has
         type: call
         targetComponent: spec_loader
         targetMethod: saveImplementationSpec
-      - stepNumber: 18
+      - stepNumber: 20
         description: >-
           Rekey the debt register for real, as the last write of the move and inside the same guard:
           a register that cannot be written restores every spec already written, so nothing moves by
@@ -1898,7 +1984,7 @@ methods:
         type: call
         targetComponent: project_config_repository
         targetMethod: rekeyCarried
-      - stepNumber: 19
+      - stepNumber: 21
         description: >-
           Answer with what moved, what the move created, how many references followed it, the
           register edits it made, and the prose still naming the old home
@@ -2187,10 +2273,11 @@ methods:
           unchanged, and record each: a component or contract position as before, and every
           qualified token of every type expression at every type position the reference-position
           table lists (an interface method's params, returns, signature and type signatureFrom; a
-          type's fields, params, returns and each type method's params, returns and signature; an
-          asserted invariant's type) — `alias::name` into the new project, `<parent id>::name` back
-          out, and the new project's own self-prefixed token (its id now equal to the prefix) bare.
-          Then re-save every respelled spec so the writer spells each again from where it lives
+          type's fields, params, returns and each type method's params, returns and signature; a
+          component's setting types, settings[].type; an asserted invariant's type) — `alias::name`
+          into the new project, `<parent id>::name` back out, and the new project's own
+          self-prefixed token (its id now equal to the prefix) bare. Then re-save every respelled
+          spec so the writer spells each again from where it lives
         type: call
         targetComponent: spec_loader
         targetMethod: normalizeReferences
@@ -2425,12 +2512,14 @@ methods:
         description: >-
           Re-save every spec that referenced across the old boundary, targets unchanged: the
           parent's `alias::name` references and the member's `<parent id>::name` references become
-          local ids — an `alias::<type>` token of a type expression or an asserted invariant written
-          `<subsystem>.<type>` (the bare id for a project-level type); a consumers list that still
-          restricts a surface widened by the subsystems across the old boundary that use it —
-          depending on the component, or implementing the abstraction an export with role implement
-          publishes — each recorded in consumersRestored; the exports and the parent external that
-          existed only for the boundary are dropped; then drop the spec cache
+          local ids — an `alias::<type>` token of a type expression at any type position the
+          reference-position table lists (a component's setting types, settings[].type, included) or
+          an asserted invariant written `<subsystem>.<type>` (the bare id for a project-level type);
+          a consumers list that still restricts a surface widened by the subsystems across the old
+          boundary that use it — depending on the component, or implementing the abstraction an
+          export with role implement publishes — each recorded in consumersRestored; the exports and
+          the parent external that existed only for the boundary are dropped; then drop the spec
+          cache
         type: call
         targetComponent: spec_loader
         targetMethod: normalizeReferences
@@ -2612,21 +2701,22 @@ methods:
         targetMethod: signatureFacts
       - stepNumber: 3
         description: >-
-          Group into one repair per interface or type of the bound project itself (a contained
-          member's specs are keyed under its namespace and are its own doctor's — the doctor
-          cascades into it): its respellings as rewritten — except on an interface holding a
-          differing restatement, whose aliases stay as they are (reported by TYPE_SPELLING_STALE
-          beside SIGNATURE_SOURCE_RESTATED) until its author settles the restatement; each of its
-          problems for which type_expression_problem.intProposal answers a proposal (a `number`
-          position whose name plainly says an integer) as that proposal, never applied; each for
-          which type_expression_problem.enumProposal answers one (a union of string literals) as an
-          enum proposal, never applied; and every other problem as needing an author
+          Group into one repair per interface, type or component of the bound project itself (a
+          contained member's specs are keyed under its namespace and are its own doctor's — the
+          doctor cascades into it; a component's positions are its settings' types): its respellings
+          as rewritten — except on an interface holding a differing restatement, whose aliases stay
+          as they are (reported by TYPE_SPELLING_STALE beside SIGNATURE_SOURCE_RESTATED) until its
+          author settles the restatement; each of its problems for which
+          type_expression_problem.intProposal answers a proposal (a `number` position whose name
+          plainly says an integer) as that proposal, never applied; each for which
+          type_expression_problem.enumProposal answers one (a union of string literals) as an enum
+          proposal, never applied; and every other problem as needing an author
         type: local
       - stepNumber: 4
         description: Was the write asked for?
         type: branch
         condition: apply, and at least one repair rewrites a position
-        onFalseStep: 14
+        onFalseStep: 17
       - stepNumber: 5
         description: Read every interface, before the first write, since each save invalidates the index
         type: call
@@ -2638,43 +2728,68 @@ methods:
         targetComponent: spec_loader
         targetMethod: loadTypeSpecs
       - stepNumber: 7
+        description: Read every component, before the first write, since each save invalidates the index
+        type: call
+        targetComponent: spec_loader
+        targetMethod: loadComponentSpecs
+      - stepNumber: 8
         description: For each repair that rewrites a position
         type: loop
         loopKind: forEach
         over: the planned repairs with rewritten positions
-        endStep: 12
-      - stepNumber: 8
-        description: Is it an interface?
-        type: branch
-        condition: the repair's kind is interface
-        onFalseStep: 11
+        endStep: 15
       - stepNumber: 9
+        description: Which kind of spec does the repair concern?
+        type: switch
+        'on': the repair's kind
+        cases:
+          - value: interface
+            step: 10
+          - value: type
+            step: 12
+          - value: component
+            step: 14
+        defaultStep: 15
+      - stepNumber: 10
         description: >-
           Re-save the loaded interface: the writer stores every type position canonical, and every
           params-bearing method's derived text follows
         type: call
         targetComponent: spec_loader
         targetMethod: saveInterfaceSpec
-      - stepNumber: 10
+      - stepNumber: 11
         description: Done with this spec
         type: jump
-        toStep: 12
-      - stepNumber: 11
+        toStep: 15
+      - stepNumber: 12
         label: type
         description: Re-save the loaded type, whose writer stores every type position canonical
         type: call
         targetComponent: spec_loader
         targetMethod: saveSpec
-      - stepNumber: 12
+      - stepNumber: 13
+        description: Done with this spec
+        type: jump
+        toStep: 15
+      - stepNumber: 14
+        label: component
+        description: >-
+          Re-save the loaded component: it was loaded through the spec index, whose canonicalisation
+          already respelled each setting's type in memory, so the saved text carries the canonical
+          spelling
+        type: call
+        targetComponent: spec_loader
+        targetMethod: saveSpec
+      - stepNumber: 15
         label: next
         description: On to the next repair
         type: local
-      - stepNumber: 13
+      - stepNumber: 16
         description: Drop the spec loader's cache, so the next read sees the re-saved specs
         type: call
         targetComponent: spec_loader
         targetMethod: invalidateCache
-      - stepNumber: 14
+      - stepNumber: 17
         label: report
         description: >-
           Answer the planned repairs, written or not, with their int and enum proposals and the
@@ -2862,23 +2977,24 @@ methods:
           bound tree with a type-expression walk over the raw spec files (the shared reference-field
           table reads a position whole and never covered contract or type-method returns or typeDef,
           so it is left to the boundary moves): in every type position — contract method params and
-          returns, type fields, type-method params and returns, signature-type params and returns —
-          the named members of the expression for which type_ref_resolution.resolve(member, the
-          spec's own subsystem, every type spec of steps 9 and 10 — the second half of a duplicate
-          id included) resolves to this type are respelled in the style they were written, and a
-          params-derived signature text is re-derived. A bare name settles in the referring
-          subsystem first, so a same-named type of another subsystem keeps its spelling. The
-          shadowed sites among them (only reachable with allowShadowed) are respelled the same way
-          and recorded for the report. A contract method's stored signature is re-derived from its
-          params; a prose signature without params has only its result respelled. A signatureFrom, a
-          table type's linkedEntity, a field's references and an L1 or L0 export entry's typeDef
-          naming the type follow too — an export entry that states no `as` first getting `as: <its
-          public name>`, recorded as kept, unless that public name is type vocabulary ignoring case
-          (isTypeVocabulary): no bare reference ever reached such a name, and keeping it would keep
-          the TYPE_NAME_SHADOWED_BY_VOCABULARY the rename exists to fix, so the entry publishes the
-          new id and the old name is recorded as dropped (its qualified consumers are among the
-          breaks). Rename traces are never rewritten. Then rekey every lint allow naming the type
-          (identity_rename.rekeyAnchor). Record the specs either changed
+          returns, type fields, type-method params and returns, signature-type params and returns,
+          and a component's setting types (settings[].type, resolved from the component's own
+          subsystem) — the named members of the expression for which
+          type_ref_resolution.resolve(member, the spec's own subsystem, every type spec of steps 9
+          and 10 — the second half of a duplicate id included) resolves to this type are respelled
+          in the style they were written, and a params-derived signature text is re-derived. A bare
+          name settles in the referring subsystem first, so a same-named type of another subsystem
+          keeps its spelling. The shadowed sites among them (only reachable with allowShadowed) are
+          respelled the same way and recorded for the report. A contract method's stored signature
+          is re-derived from its params; a prose signature without params has only its result
+          respelled. A signatureFrom, a table type's linkedEntity, a field's references and an L1 or
+          L0 export entry's typeDef naming the type follow too — an export entry that states no `as`
+          first getting `as: <its public name>`, recorded as kept, unless that public name is type
+          vocabulary ignoring case (isTypeVocabulary): no bare reference ever reached such a name,
+          and keeping it would keep the TYPE_NAME_SHADOWED_BY_VOCABULARY the rename exists to fix,
+          so the entry publishes the new id and the old name is recorded as dropped (its qualified
+          consumers are among the breaks). Rename traces are never rewritten. Then rekey every lint
+          allow naming the type (identity_rename.rekeyAnchor). Record the specs either changed
         type: local
       - stepNumber: 21
         description: Drop the cached spec index, so the save below reads the rewritten tree
@@ -4708,4 +4824,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T22:26:20.026Z'
+updatedAt: '2026-12-15T03:09:01.898Z'

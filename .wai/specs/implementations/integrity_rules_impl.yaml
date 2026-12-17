@@ -1313,8 +1313,10 @@ methods:
         endStep: 5
       - stepNumber: 5
         description: >-
-          Report TYPE_SPELLING_STALE on the spec holding it, at the method or field its path names,
-          with the written and the canonical text, saying any save or doctor --fix rewrites it
+          Report TYPE_SPELLING_STALE on the spec holding it, at the method, field or setting its
+          path names (a component's settings[].type among the positions), with the written and the
+          canonical text, saying any save or doctor --fix rewrites it: doctor --fix re-saves the
+          holding spec — an interface, a type, or, for a setting's type, the component
         type: local
       - stepNumber: 6
         label: shadowed
@@ -1541,13 +1543,27 @@ methods:
           `export entry <as>` (the entry's public name)
         type: local
       - stepNumber: 7
+        label: settings
+        description: For each type a setting declares
+        type: loop
+        loopKind: forEach
+        over: each component comp of ctx.components and each setting of comp.settings
+        endStep: 8
+      - stepNumber: 8
+        label: settingsEnd
+        description: >-
+          Note setting.type as written on the component, exactly as step 2 does: owner = comp.id,
+          from = comp.subsystem, isDraftCtx = ctx.isComponentDraft(comp.id), position = `setting
+          <name>`
+        type: local
+      - stepNumber: 9
         label: report
         description: For each written reference of each spec
         type: loop
         loopKind: forEach
-        over: each (owner, ref) noted by steps 2, 4 and 6, in the order first noted
-        endStep: 8
-      - stepNumber: 8
+        over: each (owner, ref) noted by steps 2, 4, 6 and 8, in the order first noted
+        endStep: 10
+      - stepNumber: 10
         label: reportEnd
         description: >-
           Judge the reference once per (owner, ref), however many positions note it and however many
@@ -1848,15 +1864,20 @@ methods:
           below
         type: local
       - stepNumber: 8
-        description: Does the interface declare it with the same params and returns?
+        description: Does the interface declare it with the same params, returns, deadline policy and scopes?
         type: branch
         condition: >-
-          the interface lacks the method, or declares it with other returns, or — both sides stating
-          structured params — other params. Types are compared semantically, not by spelling: every
-          type expression in canonical form, the extension point's named types read as the public
-          names its producer exports them by, and the implementer's `alias::name` and the bare name
-          its `use` imports from that alias both read as `name` — so `geo::coordinate` and the
-          producer's own `coordinate` are one type
+          the interface lacks the method, or declares it with other returns, or with another
+          deadline policy (an absent deadline read as none on either side; the limit is not
+          compared, it is the method's own upper bound — an extension point's policy read from its
+          pinned or live contract entry), or with other scopes (compared as sets of scope names,
+          order and repeats ignored, an absent list read as empty on either side; an extension
+          point's scopes read from its pinned or live contract entry, as its policy is), or — both
+          sides stating structured params — other params. Types are compared semantically, not by
+          spelling: every type expression in canonical form, the extension point's named types read
+          as the public names its producer exports them by, and the implementer's `alias::name` and
+          the bare name its `use` imports from that alias both read as `name` — so `geo::coordinate`
+          and the producer's own `coordinate` are one type
         onFalseStep: 11
       - stepNumber: 9
         description: >-
@@ -1872,10 +1893,13 @@ methods:
         description: >-
           Report IMPLEMENTS_MISMATCH (error, on intf.id, sited at the method; draft context when
           intf.status is draft or design) naming the extension point or abstraction, the method and
-          what differs — and, when the interface lacks the method but still declares a former name
-          the producer's rename trace records for it, that it was renamed from that name, to rename
-          it; for a Portal implementer lacking the verb, that it is to be served or listed in omits
-          with a reason
+          what differs — the params, the returns, the deadline policy, naming the policy each side
+          states (`deadline required on the abstraction, none here`), or the scopes, naming the
+          scopes each side states and those one side lacks (`scopes [orders:write] on the
+          abstraction, [] here`) — and, when the interface lacks the method but still declares a
+          former name the producer's rename trace records for it, that it was renamed from that
+          name, to rename it; for a Portal implementer lacking the verb, that it is to be served or
+          listed in omits with a reason
         type: local
       - stepNumber: 11
         label: methodsEnd
@@ -2222,6 +2246,304 @@ methods:
         type: local
     symbol: check
     exportedVia: kindedTypesRule
+  - name: settingDeclarations
+    sourcePath: src/core/rules/integrity/setting-declarations.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 10
+      - stepNumber: 2
+        description: >-
+          seen = the name keys (reference_resolution.nameKey) already met on this component; draft =
+          ctx.isComponentDraft(comp.id); casing = ctx.methodCasingOf(comp.id), the project's method
+          casing a setting name follows
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 10
+      - stepNumber: 4
+        description: >-
+          Is the name not an identifier in the project's method casing? An identifier starts with a
+          letter and holds only letters and digits (and the underscores the casing itself writes),
+          and it matches casing as naming-conventions matches a contract method name: never
+          DATABASE_URL, never ConnectionStrings__X
+        type: branch
+        condition: setting.name is not an identifier, or does not match casing
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Report SETTING_NAME_INVALID (warning, on comp.id; draft context draft) naming the setting,
+          the casing it should follow (and whether the project configured it or its contracts' names
+          chose it), and that the platform's own spelling of the name belongs in an implementation's
+          settingBindings
+        type: local
+      - stepNumber: 6
+        label: duplicate
+        description: >-
+          Is the name already taken on this component? Names are compared by nameKey, so databaseUrl
+          and database_url are one setting
+        type: branch
+        condition: seen holds nameKey(setting.name)
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Report SETTING_NAME_DUPLICATE (error, on comp.id; draft context draft) naming both
+          spellings and that only one declaration of it can be handed in
+        type: local
+      - stepNumber: 8
+        label: remember
+        description: Add nameKey(setting.name) to seen
+        type: local
+      - stepNumber: 9
+        description: Is a secret given a default?
+        type: branch
+        condition: setting.secret is true and setting.default is set
+        onFalseStep: 3
+      - stepNumber: 10
+        label: secretReport
+        description: >-
+          Report SETTING_SECRET_DEFAULT (notice, on comp.id) naming the setting: a secret's fallback
+          sits in the tree, readable by everyone who reads the design; leave it required
+        type: local
+    symbol: check
+    exportedVia: settingDeclarationsRule
+  - name: settingBindings
+    sourcePath: src/core/rules/integrity/setting-bindings.ts
+    narrative:
+      - stepNumber: 1
+        label: impl
+        description: >-
+          For each loaded implementation that declares settingBindings, judge its keys. A binding
+          belongs to its own implementation: several implementations of one contract (one engine per
+          deployment, a Postgres and a MySQL realization) each bind a setting for their own
+          realization, so different names across them are legitimate and never compared
+        type: loop
+        loopKind: forEach
+        over: ctx.implementations, in scope, whose settingBindings is non-empty
+        endStep: 5
+      - stepNumber: 2
+        description: >-
+          comp = the component of ctx.interfaceMap.get(impl.contract), resolved through
+          ctx.componentMap; declared = the names of comp.settings (none when comp is unresolved:
+          hierarchy-integrity reports the dangling contract)
+        type: local
+      - stepNumber: 3
+        label: binding
+        description: For each (setting, name) of impl.settingBindings, in written order
+        type: loop
+        loopKind: forEach
+        over: impl.settingBindings
+        endStep: 5
+      - stepNumber: 4
+        description: Does the key name a setting the component does not declare?
+        type: branch
+        condition: comp is resolved and declared lacks setting
+        onFalseStep: 3
+      - stepNumber: 5
+        label: unknown
+        description: >-
+          Report SETTING_BINDING_UNKNOWN (warning, on impl.id) naming the key, the component and the
+          settings it declares
+        type: local
+    symbol: check
+    exportedVia: settingBindingsRule
+  - name: wireFormats
+    sourcePath: src/core/rules/integrity/wire-formats.ts
+    narrative:
+      - stepNumber: 1
+        label: typeLoop
+        description: For each loaded type
+        type: loop
+        loopKind: forEach
+        over: ctx.types, in scope
+        endStep: 11
+      - stepNumber: 2
+        description: >-
+          Is it an enum? Its values' wire spellings are judged; a type-level wire on it is judged
+          below with the rest
+        type: branch
+        condition: type.kind is enum
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Judge only the values a stated wire spelling touches: take the values that state `wire`,
+          and each value that states none whose name equals a spelling another value's `wire` states
+          (it would collide with it); group those by their wire spelling (value.wire, else
+          value.name, compared exactly: a spelling is data) and report WIRE_FORMAT_INVALID for each
+          group of two or more, naming the enum, the values and the spelling they share, located on
+          the enum at values. An enum none of whose values states `wire` is not judged here, and two
+          values sharing a NAME with no wire on either are no wire fault: a duplicated value name is
+          the enum rule's business, never WIRE_FORMAT_INVALID
+        type: local
+      - stepNumber: 4
+        description: Does it declare a wire format?
+        type: branch
+        condition: type.wire is set
+        onFalseStep: 1
+      - stepNumber: 5
+        description: >-
+          Is it anything but a named scalar? On an entity, an enum, a signature or a value-object
+          with fields the wire's fields mean nothing
+        type: branch
+        condition: type.kind is not value-object, or type.holds is not set
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Report WIRE_FORMAT_INVALID located on the type at wire, naming the kind it is (an entity,
+          an enum, a signature, a value-object with fields) and that only a named scalar (a
+          value-object with holds) takes a wire format
+        type: local
+      - stepNumber: 7
+        description: 'Nothing more to judge on this type''s wire: continue with the next type'
+        type: jump
+        toStep: 1
+      - stepNumber: 8
+        label: heldChecks
+        description: >-
+          Read held = the canonical primitive type.holds names. Report WIRE_FORMAT_INVALID located
+          at wire.timeZone when it is set and held is neither date nor datetime; at wire.spellings
+          when it is set and held is not bool; and at wire.spellings when its true and false
+          spellings are equal (compared exactly: a spelling is data), naming the spelling both
+          share, since a reader could not tell true from false
+        type: local
+      - stepNumber: 9
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.as when it is set and, read as a type position,
+          is not one of the primitives string, int, float, bool (an alias such as boolean reads as
+          its primitive); and located at wire.spellings when spellings is set beside an `as` that
+          reads as any primitive but string, naming that `as`: spellings travel as the strings they
+          are, so a bool spelled "Y"/"N" takes no `as` or `as: string`
+        type: local
+      - stepNumber: 10
+        description: >-
+          Report WIRE_FORMAT_INVALID located at wire.regex when it is set and does not compile as a
+          regular expression, naming the compiler's reason
+        type: local
+      - stepNumber: 11
+        description: Every fault of this type is reported; continue with the next type
+        type: local
+    symbol: check
+    exportedVia: wireFormatsRule
+  - name: settingTypes
+    sourcePath: src/core/rules/integrity/setting-types.ts
+    narrative:
+      - stepNumber: 1
+        label: component
+        description: For each loaded component that declares settings
+        type: loop
+        loopKind: forEach
+        over: ctx.components, in scope, whose settings is non-empty
+        endStep: 13
+      - stepNumber: 2
+        description: draft = ctx.isComponentDraft(comp.id)
+        type: local
+      - stepNumber: 3
+        label: setting
+        description: For each setting of the component, in declared order
+        type: loop
+        loopKind: forEach
+        over: comp.settings
+        endStep: 13
+      - stepNumber: 4
+        description: >-
+          Does the setting's type resolve to nothing? setting.type is a type position like a
+          field's: read from the component's own subsystem first; an `alias::name` the scan recorded
+          is resolved here and judged by the family rules
+        type: branch
+        condition: ctx.isTypeResolved(setting.type, no generics, comp.subsystem) is false
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Report UNDEFINED_TYPE_REFERENCE (error, on comp.id; draft context draft) naming the
+          setting, the component and the undefined reference; its default is not judged
+        type: local
+      - stepNumber: 6
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: classify
+        description: >-
+          Classify the type, read first as its canonical expression (type_expression.parse: an alias
+          spelling such as boolean, str, u32, json or object respelled to the primitive it stands
+          for): a primitive scalar (the canonical type is one of string, int, float, bool, bytes,
+          date, datetime, duration); an own named type (one ctx.resolveTypeRef resolves to a single
+          type among this project's own types, from the component's subsystem first — never a
+          contained member's type, which ctx.types also holds); an ambiguous one (a bare name
+          ctx.resolveTypeRef answers ambiguous: several own types match and nothing in the
+          component's subsystem settles which is meant, which isTypeResolved counts as resolved); or
+          a foreign one (an `alias::name`, or a bare name ctx.resolveTypeRef does not resolve but an
+          import supplies, a contained member's included). A type expression that is no single name
+          (a collection, a map, a union) is classified as not a scalar, and so is a builtin that
+          holds no one value: any and void, an alias that canonicalises to any (json, object,
+          unknown), and a legacy builtin with no neutral meaning, which reads as any
+        type: local
+      - stepNumber: 8
+        description: >-
+          Is it another project's type, or an ambiguous one? A foreign type's shape is the
+          producer's, which this run does not hold; an ambiguous name has no one type to judge, and
+          type-ref-scope already reports it (AMBIGUOUS_TYPE_REF, naming every candidate). Neither
+          its kind nor its default is judged here
+        type: branch
+        condition: the type is foreign or ambiguous
+        onTrueStep: 3
+        onFalseStep: 9
+      - stepNumber: 9
+        label: scalarCheck
+        description: >-
+          Is the type neither a primitive scalar, a named scalar nor an enum? A setting is handed in
+          as one value: a primitive, a value-object that holds one (a named scalar), or one value of
+          an enum (a log level)
+        type: branch
+        condition: >-
+          the type is not a primitive scalar, and is a builtin that is no scalar (any, void, or what
+          canonicalises to any), is no single name, or names an own type that is neither a
+          value-object with holds nor an enum — an entity, a record (a value-object with fields), a
+          kinded value-object or a signature type
+        onFalseStep: 12
+      - stepNumber: 10
+        description: >-
+          Report SETTING_TYPE_NOT_SCALAR (error, on comp.id; draft context draft) naming the
+          setting, its type as written and what that type is (any, void, an alias of any such as
+          json, an entity, a record, a kinded value-object, a signature, a collection, a union), and
+          the fix: a primitive, a named scalar holding one, or an enum; its default is not judged.
+          The writer refuses such a type too; this holds the rule at the gate for a spec stored by
+          hand or by an older build
+        type: local
+      - stepNumber: 11
+        description: Continue with the next setting
+        type: jump
+        toStep: 3
+      - stepNumber: 12
+        label: defaultCheck
+        description: >-
+          Does the default not read as a value of the type? For a primitive or a named scalar, a
+          literal of the primitive it holds — held = the type's canonical spelling when it is a
+          primitive, else the named scalar's holds, read canonical too, so an alias spelling such as
+          boolean is judged as bool and str as string (setting.defaultFault(held)); for an enum, one
+          of its value names
+        type: branch
+        condition: >-
+          setting.default is set, and either the type is an enum whose value names do not include
+          it, or it is a primitive or named scalar and setting.defaultFault(held) answers a fault
+        onFalseStep: 3
+      - stepNumber: 13
+        label: defaultReport
+        description: >-
+          Report SETTING_DEFAULT_INVALID (error, on comp.id; draft context draft) naming the
+          setting, its type, the default and the fault: the literal form the type takes (a duration
+          as a number and a unit: 500ms, 30s, 5m, 2h), or, for an enum, its value names
+        type: local
+    symbol: check
+    exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-13T00:05:01.888Z'
+updatedAt: '2026-12-15T03:49:16.914Z'

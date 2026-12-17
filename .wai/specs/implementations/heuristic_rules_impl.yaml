@@ -1214,6 +1214,135 @@ methods:
         type: local
     symbol: check
     exportedVia: removableForwarderRule
+  - name: runtimeMechanics
+    sourcePath: src/core/rules/heuristic/runtime-mechanics.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Define MECHANIC_NAMES, the parameter names that mean a runtime mechanic and nothing else,
+          by nameKey: ct, cancellationToken, serviceProvider, cancel; and RESTATING_NAMES: deadline,
+          timeout
+        type: local
+      - stepNumber: 2
+        label: contractLoop
+        description: For each contract in scope
+        type: loop
+        loopKind: forEach
+        over: ctx.interfaces
+        endStep: 9
+      - stepNumber: 3
+        label: methodLoop
+        description: >-
+          For each method that states its own params, and each method with a signatureFrom that
+          declares its own deadline under policy required or optional (the deadline is the method's
+          and never inherited, so the params it takes from its source are judged against it here;
+          its source judges them for RUNTIME_MECHANIC_IN_CONTRACT)
+        type: loop
+        loopKind: forEach
+        over: >-
+          the contract's methods with structured params and no signatureFrom, and those with a
+          signatureFrom and a deadline of their own whose policy is required or optional
+        endStep: 9
+      - stepNumber: 4
+        label: paramLoop
+        description: >-
+          For each of the method's params: its own, or for a sourced method the params its
+          signatureFrom resolves to (the loader's resolved signature)
+        type: loop
+        loopKind: forEach
+        over: method.params, or the resolved params of its signatureFrom source
+        endStep: 9
+      - stepNumber: 5
+        description: >-
+          Is the parameter named as a runtime mechanic, with a type the not-neutral list does not
+          already report?
+        type: branch
+        condition: >-
+          the method states its own params (a sourced method's params are judged at its source),
+          MECHANIC_NAMES holds nameKey(param.name) and param.type does not read as a runtime
+          mechanic of the type vocabulary's not-neutral list (TYPE_NOT_NEUTRAL reports that
+          position)
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          ctx.addIssue('warning', 'RUNTIME_MECHANIC_IN_CONTRACT') located on the contract at the
+          method and parameter, naming the parameter and the fix: a cancellation or deadline name
+          asks for a deadline on the method and for the parameter's removal; serviceProvider asks
+          for the services it reaches to be dependsOn collaborators; carrying the component's draft
+          state
+        type: local
+      - stepNumber: 7
+        description: >-
+          Is the parameter named deadline or timeout on a method whose deadline policy is required
+          or optional? Under policy none the method takes no deadline, so such a parameter is real
+          data (a delivery deadline) and is not reported, as on a method declaring no deadline
+        type: branch
+        condition: >-
+          RESTATING_NAMES holds nameKey(param.name) and method.deadline.policy is required or
+          optional
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          ctx.addIssue('warning', 'DEADLINE_RESTATED') located on the contract at the method and
+          parameter, naming the method's policy and asking for the parameter's removal, since the
+          method's deadline already says how one reaches it — for a sourced method naming the source
+          the parameter comes from, whose own contract states it, and asking either for the
+          parameter's removal there or for the deadline to be dropped here; carrying the component's
+          draft state
+        type: local
+      - stepNumber: 9
+        description: Continue with the next parameter
+        type: local
+    symbol: check
+    exportedVia: runtimeMechanicsRule
+  - name: signatureMechanics
+    sourcePath: src/core/rules/heuristic/signature-mechanics.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          MECHANIC_NAMES = the parameter names that mean a runtime mechanic and nothing else, by
+          nameKey, shared with runtime-mechanics: ct, cancellationToken, serviceProvider, cancel
+        type: local
+      - stepNumber: 2
+        label: typeLoop
+        description: >-
+          For each signature type in scope: a contract method taking its signature from one is
+          judged here, at the type, so each parameter is reported once, where it is stated
+        type: loop
+        loopKind: forEach
+        over: the types of ctx.types whose kind is signature
+        endStep: 6
+      - stepNumber: 3
+        label: paramLoop
+        description: For each of the signature type's params
+        type: loop
+        loopKind: forEach
+        over: type.params
+        endStep: 6
+      - stepNumber: 4
+        description: >-
+          Is the parameter named as a runtime mechanic, with a type the not-neutral list does not
+          already report?
+        type: branch
+        condition: >-
+          MECHANIC_NAMES holds nameKey(param.name) and param.type does not read as a runtime
+          mechanic of the type vocabulary's not-neutral list (TYPE_NOT_NEUTRAL reports that
+          position)
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          ctx.addIssue('warning', 'RUNTIME_MECHANIC_IN_CONTRACT') located on the signature type at
+          the parameter, naming the parameter and the fix as runtime-mechanics does (a cancellation
+          or deadline name asks for a deadline on the methods that take the signature and for the
+          parameter's removal; serviceProvider asks for the services it reaches to be dependsOn
+          collaborators), and that every method taking its signature from this type inherits it
+        type: local
+      - stepNumber: 6
+        label: nextParam
+        description: Continue with the next parameter or signature type
+        type: local
+    symbol: check
+    exportedVia: signatureMechanicsRule
 status: complete
 createdAt: '2026-09-14T23:24:48.087Z'
-updatedAt: '2026-12-13T14:06:58.862Z'
+updatedAt: '2026-12-15T02:23:55.727Z'

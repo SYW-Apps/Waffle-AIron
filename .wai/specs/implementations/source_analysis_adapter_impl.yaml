@@ -498,6 +498,16 @@ methods:
           like functionComplexity)
         type: local
       - stepNumber: 20
+        label: readClockConstructions
+        description: >-
+          Beside each named function-like's call sites, record at exact grade the line of each
+          no-argument `new Date()` its body writes (anonymous callbacks counted toward the enclosing
+          named function, as call sites are), when the file binds `Date` by no import: a
+          construction that reads the clock, which no call site records
+          (source_file_facts.clockConstructions). A `new Date(value)` parses a value and is not
+          kept, and a Date reached through another name (`const D = Date; new D()`) is not followed
+        type: local
+      - stepNumber: 21
         description: >-
           Return the assembled CodeModel: per-file facts, the resolved project root, the walked
           root-file list the unclaimed-source rule judges, the local-package map every import
@@ -609,4 +619,4 @@ methods:
       code that changed.
 status: complete
 createdAt: '2026-07-11T17:52:15.266Z'
-updatedAt: '2026-12-13T02:51:19.458Z'
+updatedAt: '2026-12-14T23:20:13.277Z'

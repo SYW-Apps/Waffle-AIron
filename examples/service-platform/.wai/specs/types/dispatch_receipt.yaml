@@ -1,0 +1,22 @@
+schemaVersion: 1.0.0
+kind: value-object
+id: dispatch_receipt
+name: DispatchReceipt
+description: A recorded dispatch, as the shop sees it.
+subsystem: dispatch
+fields:
+  - name: dispatchId
+    type: string
+  - name: parcelId
+    type: string
+  - name: dispatchOn
+    type: dispatch_date
+  - name: slot
+    type: string
+  - name: state
+    type: dispatch_state
+  - name: recordedAt
+    type: datetime
+sourcePath: src/dispatch/types.ts
+createdAt: '2026-12-15T10:00:00Z'
+updatedAt: '2026-12-15T10:00:00Z'
