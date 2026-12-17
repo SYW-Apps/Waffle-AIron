@@ -940,16 +940,7 @@ lint:
         has, and stage 4 removed the parent walk rather than adding to it.
       evidence:
         - >-
-          validateProject narrative: 57 steps (40 calls, 7 locals, 4 loops, 3 branches, 3 returns),
-          all rule-context inputs gathered in steps 1-50 before the rule loop at step 52
-        - >-
-          Inputs named: recursion depth and loader reset (1-2), six spec reads (14-19), groups (20),
-          foreign snapshots and pins (21-22), binding modules (23-24), code model (25), settled
-          files and index (26-27), loader diagnostics (28), packs (30), round-trip (31), four
-          rule-repository reads (32-35), config and lock (36-37), variants (39), external systems
-          (40), export tables (42-43, 46), project graph (44), export usages (47-48)
-        - >-
-          validateProject narrative: 59 steps (39 calls, 1 register, 7 locals, 4 loops, 3 branches,
+          validateProject narrative: 57 steps (39 calls, 1 register, 7 locals, 4 loops, 3 branches,
           3 returns), all rule-context inputs gathered in steps 1-50 and the reference resolver
           registered at step 51, before the rule loop at step 52
         - >-
@@ -961,4 +952,4 @@ lint:
           (46-47)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-17T22:12:55.284Z'
+updatedAt: '2026-12-17T22:15:52.588Z'
