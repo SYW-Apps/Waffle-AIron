@@ -31,7 +31,7 @@ function pinned(alias: string, snap: SurfaceSnapshot, project = 'pay-id'): Pinne
 }
 
 function alias(a: Partial<AliasSource> & { alias: string }): AliasSource {
-  return { part: false, pinnedKind: false, uses: [], ...a };
+  return { part: false, pinnedKind: false, uses: [], section: 'externals', ...a };
 }
 
 function sources(s: Partial<ReferenceSources> = {}): ReferenceSources {
@@ -168,7 +168,36 @@ describe('reference_resolver.resolveImport', () => {
   it('an unresolved bare name carries the hint of an alias exporting it without importing it', () => {
     const a = resolveImport('stock', sources({ aliases: [alias({ alias: 'inv', table: liveTable })] }));
     expect(a.binding).toBe('unresolved');
-    expect(a.hint).toContain('"inv" exports "stock"');
+    expect(a.hint).toBe('externals.inv.use: [stock]');
+  });
+  it('the hint names the `use` line under the alias section', () => {
+    const member = alias({ alias: 'inv', table: liveTable, section: 'members' });
+    expect(resolveImport('Stock', sources({ aliases: [member] })).hint).toBe('members.inv.use: [stock]');
+  });
+  it('an explicit import whose source is not held beats a `*` holder: unpinned through the explicit alias', () => {
+    const star = alias({ alias: 'inv', table: liveTable, uses: ['*'] });
+    const pay = alias({ alias: 'pay', pinnedKind: true, uses: ['stock'] });
+    const a = resolveImport('stock', sources({ aliases: [star, pay] }));
+    expect(a).toMatchObject({ binding: 'unpinned', source: 'none', alias: 'pay' });
+    expect(a.problem).toContain('never pinned');
+  });
+  it('an explicit import that does not hold the name is not passed over for a `*` holder', () => {
+    const star = alias({ alias: 'inv', table: liveTable, uses: ['*'] });
+    const other = alias({ alias: 'oth', table: table('oth', []), uses: ['stock'] });
+    expect(resolveImport('stock', sources({ aliases: [star, other] }))).toMatchObject({ binding: 'unresolved', source: 'none' });
+  });
+  it('a held `*` holder wins over an unheld `*` importer', () => {
+    const star = alias({ alias: 'inv', table: liveTable, uses: ['*'] });
+    const pay = alias({ alias: 'pay', pinnedKind: true, uses: ['*'] });
+    expect(resolveImport('stock', sources({ aliases: [pay, star] }))).toMatchObject({ binding: 'exported', source: 'live', alias: 'inv' });
+  });
+  it('a bare type no import supplies is unresolved, never a foreign snapshot contract of that name', () => {
+    const foreign = [snapshot('acme', [contract('invoice')])];
+    expect(resolveImport('invoice', sources({ foreign }), 'type')).toEqual({ ref: 'invoice', binding: 'unresolved', source: 'none' });
+  });
+  it('a bare type no import supplies carries the hint of an alias exporting the type', () => {
+    const pay = alias({ alias: 'pay', pinnedKind: true, pin: pinned('pay', paySnap) });
+    expect(resolveImport('money', sources({ aliases: [pay] }), 'type')).toMatchObject({ binding: 'unresolved', hint: 'externals.pay.use: [money]' });
   });
 });
 

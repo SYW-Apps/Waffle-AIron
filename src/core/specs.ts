@@ -152,7 +152,7 @@ import type { WebGraphModel } from '../server/types.js';
 // family is bound: sourced methods filled, every params-bearing method's text derived.
 import { resolveTree, type SignatureFacts } from './signature-sources.js';
 import * as referenceResolver from './reference-resolver.js';
-import type { AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
+import type { AliasSection, AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
 import { InputsLockSchema, type InputsLock, type PinnedExternal } from '../models/specs.js';
 import { dict, ownGet } from '../utils/own.js';
 
@@ -1723,15 +1723,15 @@ function resolveFamilyTables(raws: RawRoot[]): void {
  */
 function scanSources(raw: RawRoot, raws: RawRoot[]): ReferenceSources {
   const config = raw.record.config;
-  const source = (alias: string, pinnedKind: boolean, uses: string[]): AliasSource => {
+  const source = (alias: string, pinnedKind: boolean, uses: string[], section: AliasSection): AliasSource => {
     const part = raw.members.some((m) => m.kind === 'part' && m.alias === alias);
     const key = part || pinnedKind ? undefined : raw.record.aliases.get(alias);
     const table = key === undefined ? undefined : raws.find((r) => r.record.namespace === key)?.record.exports;
-    return { alias, part, pinnedKind: !part && pinnedKind, ...(table ? { table } : {}), uses: part ? [] : uses };
+    return { alias, part, pinnedKind: !part && pinnedKind, ...(table ? { table } : {}), uses: part ? [] : uses, section };
   };
   const aliases = config ? [
-    ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use)),
-    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined, e.use)),
+    ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use, 'members')),
+    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined, e.use, 'externals')),
   ] : [];
   return { ownId: idOf(raw) ?? '', ownTable: raw.record.exports, aliases, foreign: [], complete: false };
 }

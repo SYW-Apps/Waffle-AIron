@@ -1,8 +1,8 @@
 import * as path from 'path';
 import { aiPathsAt } from '../config/paths.js';
 import type { ExportKind, ResolvedExportTable } from '../models/exports.js';
-import type { ProjectNode } from '../models/project-family.js';
-import type { AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
+import type { ProjectNode, ResolvedExternal } from '../models/project-family.js';
+import type { AliasSection, AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
 import type { InputsLock, ParentExcerpt, PinnedExternal, SurfaceSnapshot } from '../models/specs.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { externalsRepository } from './externals.js';
@@ -75,7 +75,15 @@ function aliasSourceOf(node: ProjectNode, alias: string, pinned: PinnedExternal[
     ...(table ? { table } : {}),
     ...(pinnedKind && pin ? { pin } : {}),
     uses: node.imports.find((i) => i.alias === alias)?.use ?? [],
+    section: sectionOf(node, alias, part, external),
   };
+}
+
+/** The project.yaml section an alias is declared under: its import's, else a part's or a member's `members`, an external's `externals`. */
+function sectionOf(node: ProjectNode, alias: string, part: boolean, external: ResolvedExternal | undefined): AliasSection {
+  const declared = node.imports.find((i) => i.alias === alias)?.section;
+  if (declared) return declared;
+  return !part && external?.role === 'external' ? 'externals' : 'members';
 }
 
 /** Every alias the bound root declares: parts, members and externals, in declaration order. */

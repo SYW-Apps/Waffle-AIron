@@ -21,13 +21,6 @@ interface SnapshotMatch {
   exportedType?: SurfaceTypeExport;
 }
 
-/** One supplier of a bare name: the alias whose own source holds it, and what it landed on. */
-interface Supplier {
-  source: AliasSource;
-  explicit: boolean;
-  answer: ReferenceAnswer;
-}
-
 /**
  * reference_resolver.resolve — answer one reference, `alias::name` or a bare
  * name the referrer imports, from the sources in the one order: own, live,
@@ -195,26 +188,32 @@ function ownGet<T>(record: Record<string, T> | undefined, key: string): T | unde
 
 /**
  * reference_resolver.resolveImport — the import step of resolve, for a bare
- * name: the suppliers among the referrer's imports (an explicit name beating a
- * `*`), each looked up in its own alias's source only, then a part's parent
- * excerpt, then the foreign step.
+ * name: the importing aliases (the explicit ones when any, else the `*` ones),
+ * each looked up in its own alias's source only, then a part's parent excerpt,
+ * then — for a component — the foreign step.
  */
 export function resolveImport(name: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer {
-  // Step 1: the suppliers of the name, an explicit one beating a `*` one.
-  const suppliers = suppliersOf(name, sources, kind);
-  // Step 2: how many suppliers hold it?
-  if (suppliers.length === 1) {
+  // Step 1: the importing aliases, each looked up in its own source only.
+  const importers = importersOf(name, sources, kind);
+  // Step 2: what do the importing aliases' sources say?
+  const unheldExplicit = importers.find((i) => i.explicit && !i.held);
+  if (unheldExplicit) {
+    // Step 5: an explicit importing alias whose source is not held.
+    return unheldAnswer(name, unheldExplicit.source, sources);
+  }
+  const holders = importers.filter((i) => i.answer !== undefined);
+  if (holders.length === 1) {
     // Step 3: exported through that supplier's alias.
-    return suppliers[0].answer;
+    return holders[0].answer!;
   }
-  if (suppliers.length > 1) {
+  if (holders.length > 1) {
     // Step 4: ambiguous, naming the suppliers.
-    return { ref: name, binding: 'ambiguous', source: 'none', providers: suppliers.map((s) => s.source.alias) };
+    return { ref: name, binding: 'ambiguous', source: 'none', providers: holders.map((h) => h.source.alias) };
   }
-  const unheld = unheldImport(name, sources);
-  if (unheld) {
-    // Step 5: an import names an alias whose source is not held.
-    return unheldAnswer(name, unheld, sources);
+  const unheldStar = importers.find((i) => !i.held);
+  if (unheldStar) {
+    // Step 5: none holds it, while a `*` importing alias's source is not held.
+    return unheldAnswer(name, unheldStar.source, sources);
   }
   // Step 6: a part opened alone — does its parent's pinned excerpt hold a spec of that id?
   const parentSpec = excerptSpec(name, sources);
@@ -222,21 +221,44 @@ export function resolveImport(name: string, sources: ReferenceSources, kind?: Ex
     // Step 7: local, from the parent's excerpt.
     return { ref: name, binding: 'local', source: 'excerpt', producer: sources.excerpt!.project, parentSpec };
   }
-  // Steps 8-9: the foreign step, contracts only for a bare name; an unresolved answer carries the hint.
+  // Step 8: was the reference asked for as a type?
+  if (kind === 'type') {
+    // Step 9 (bareType): unresolved, never a foreign snapshot's contract; with the hint.
+    return withHint({ ref: name, binding: 'unresolved', source: 'none' }, name, sources, kind);
+  }
+  // Steps 10-11 (foreignStep): the foreign step, contracts only for a bare name; an unresolved answer carries the hint.
   return withHint(resolveForeign(name, null, sources, 'component'), name, sources, kind);
 }
 
-/** resolveImport step 1: each import naming the name (or `*`) whose own source holds it; the explicit ones when any. */
-function suppliersOf(name: string, sources: ReferenceSources, kind?: ExportKind): Supplier[] {
-  const all: Supplier[] = [];
-  for (const source of sources.aliases) {
-    const explicit = importsByName(source, name);
-    if (!explicit && !source.uses.includes('*')) continue;
-    const answer = supplierAnswer(name, source, kind);
-    if (answer) all.push({ source, explicit, answer });
-  }
-  const explicit = all.filter((s) => s.explicit);
-  return explicit.length > 0 ? explicit : all;
+/** One importing alias of a bare name: how it imports it, whether its source is held, and its source's answer when it holds the name. */
+interface Importer {
+  source: AliasSource;
+  explicit: boolean;
+  held: boolean;
+  answer?: ReferenceAnswer;
+}
+
+/** resolveImport step 1: the aliases whose uses name it explicitly; only when none does, those holding `*`. */
+function importersOf(name: string, sources: ReferenceSources, kind?: ExportKind): Importer[] {
+  const explicit = sources.aliases.filter((a) => importsByName(a, name));
+  const importing = explicit.length > 0 ? explicit : sources.aliases.filter((a) => a.uses.includes('*'));
+  return importing.map((source) => ({
+    source,
+    explicit: explicit.length > 0,
+    held: isHeld(source),
+    ...withAnswer(supplierAnswer(name, source, kind)),
+  }));
+}
+
+/** The answer field of an importer, present only when its source holds the name. */
+function withAnswer(answer: ReferenceAnswer | undefined): { answer?: ReferenceAnswer } {
+  return answer ? { answer } : {};
+}
+
+/** Whether an alias's source is held: a live table, or a pin. */
+function isHeld(source: AliasSource): boolean {
+  const state = aliasState(source);
+  return state === 'live' || state === 'pinned';
 }
 
 /** Whether an alias's `use` names the bare name explicitly. */
@@ -247,17 +269,11 @@ function importsByName(source: AliasSource, name: string): boolean {
 
 /** A supplier's own source answering the name: its live table, or its pin; undefined when it does not hold it. */
 function supplierAnswer(name: string, source: AliasSource, kind?: ExportKind): ReferenceAnswer | undefined {
-  const state = aliasState(source);
-  if (state !== 'live' && state !== 'pinned') return undefined;
-  const answer = state === 'live'
+  if (!isHeld(source)) return undefined;
+  const answer = aliasState(source) === 'live'
     ? { ...tableAnswer(name, name, source.table!, kind, 'live', source.table!.owner), alias: source.alias }
     : pinnedAnswer(name, name, source, kind);
   return answer.binding === 'exported' ? answer : undefined;
-}
-
-/** An import naming the name (or `*`) whose alias's source is not held. */
-function unheldImport(name: string, sources: ReferenceSources): AliasSource | undefined {
-  return sources.aliases.find((a) => (importsByName(a, name) || a.uses.includes('*')) && aliasState(a) !== 'live' && aliasState(a) !== 'pinned');
 }
 
 /** resolveImport step 5: unpinned for a pinned kind when every step was gathered, else outside. */
@@ -272,15 +288,24 @@ function excerptSpec(name: string, sources: ReferenceSources): unknown {
   return sources.excerpt?.specs.find((s) => typeof s.id === 'string' && nameKey(s.id) === key);
 }
 
-/** resolveImport step 8: an unresolved answer names a declared alias whose source exports the name without importing it. */
+/**
+ * resolveImport steps 9-10: an unresolved answer names a declared alias whose
+ * source exports the name without importing it, and the `use` line that
+ * would, under its section: `externals.shared.use: [waffler-error]`.
+ */
 function withHint(answer: ReferenceAnswer, name: string, sources: ReferenceSources, kind?: ExportKind): ReferenceAnswer {
   if (answer.binding !== 'unresolved') return answer;
   for (const source of sources.aliases) {
     if (importsByName(source, name) || source.uses.includes('*')) continue;
     const found = supplierAnswer(name, source, kind);
-    if (found?.publicName) return { ...answer, hint: `"${source.alias}" exports "${found.publicName}" without importing it: add it to its use (use: [${found.publicName}])` };
+    if (found?.publicName) return { ...answer, hint: useLine(source, found.publicName) };
   }
   return answer;
+}
+
+/** The `use` line that imports a public name through an alias, written under its section. */
+function useLine(source: AliasSource, publicName: string): string {
+  return `${source.section}.${source.alias}.use: [${publicName}]`;
 }
 
 /**

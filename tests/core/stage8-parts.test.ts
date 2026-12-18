@@ -452,6 +452,29 @@ describe('property: part-alone-judges-against-pin', () => {
     expect(alone).toContain('CROSS_SUBSYSTEM_PRIVATE_ACCESS');
     expect(alone).toEqual(fromParent.filter((code) => code !== 'UNUSED_COMPONENT'));
   });
+
+  it('resolves a cross-project reference of the part alone through the registered resolver', () => {
+    const root = clinic('sibling');
+    const part = path.join(path.dirname(root), 'scheduling');
+    // A foreign surface snapshot under the part's own .wai/surfaces/, and a dependsOn that reaches it.
+    fs.mkdirSync(path.join(part, '.wai', 'surfaces'), { recursive: true });
+    fs.writeFileSync(path.join(part, '.wai', 'surfaces', 'acme.yaml'), [
+      'projectName: acme', 'origin: authored', "generatedAt: '2026-09-01T00:00:00Z'", 'interfaces:',
+      '  - id: billing', '    name: Billing', '    audience: instance', '    type: Custom', '    component: billing',
+      '    methods:', '      - name: charge', '        description: Charge', "        signature: 'charge(): void'", '        returns: void',
+      'types: []', '',
+    ].join('\n'));
+    writeSpecFile(specs(part, 'scheduling', 'appointment-planner', '.index.yaml'), ComponentSpecSchema.parse({
+      id: 'appointment-planner', name: 'appointment-planner', description: 'Plans appointments for registered patients', subsystem: 'scheduling',
+      componentType: 'Orchestrator', owns: [], dependsOn: ['patient-registry', 'acme::billing'], status: 'complete', createdAt: STAMP, updatedAt: STAMP,
+    }));
+    bind(part);
+    pinExternals();
+    const issues = gateAt(part).issues;
+    expect(issues.some((i) => i.code === 'PART_JUDGED_ALONE')).toBe(true);
+    // Unresolved for want of a resolver, it would be EXTERNAL_UNDECLARED: the foreign snapshot answers it.
+    expect(issues.filter((i) => i.message.includes('acme::billing')).map((i) => i.code)).not.toContain('EXTERNAL_UNDECLARED');
+  });
 });
 
 describe('a part contract implementing an abstraction of its parent', () => {

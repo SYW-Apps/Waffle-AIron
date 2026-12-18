@@ -113,6 +113,8 @@ describe('reference_reader.referenceSources', () => {
     expect(by.ref).toMatchObject({ pinnedKind: true });
     expect(by.loc).toMatchObject({ pinnedKind: false });
     expect(by.loc.table).toBeUndefined();
+    expect(Object.fromEntries(s.aliases.map((a) => [a.alias, a.section])))
+      .toEqual({ web: 'members', inv: 'members', pay: 'externals', ref: 'members', loc: 'externals' });
     expect(s.excerpt).toBeUndefined();
   });
 

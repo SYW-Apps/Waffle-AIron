@@ -15,6 +15,12 @@ import type { ParentExcerpt, PinnedExternal, SurfaceContractEntry, SurfaceSnapsh
 export type ReferenceSource = 'own' | 'live' | 'pinned' | 'excerpt' | 'foreign' | 'none';
 
 /**
+ * alias_section — where `.wai/project.yaml` declares an alias: the section
+ * its `use` line is written under (`members.<alias>.use`, `externals.<alias>.use`).
+ */
+export type AliasSection = 'members' | 'externals';
+
+/**
  * alias_source — one alias of the referring project as the reference resolver
  * reads it: what it declares and the one source that may answer for it.
  */
@@ -31,6 +37,8 @@ export interface AliasSource {
   pin?: PinnedExternal;
   /** The public names its `use` imports, `*` for every name; empty when it imports none. */
   uses: string[];
+  /** Where project.yaml declares it, so an answer's hint can name the `use` line as it is written. */
+  section: AliasSection;
 }
 
 /**

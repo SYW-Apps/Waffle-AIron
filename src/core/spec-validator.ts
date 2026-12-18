@@ -1041,6 +1041,10 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
     ],
     staleTexts: ownSignatures.staleTexts,
   };
+  // Step 10: the part's reference sources, gathered once: its aliases with
+  // their pins, and the parent's pinned excerpt, so a bare name the part's own
+  // specs do not hold binds through the excerpt.
+  const sources = referenceSources();
   const all = {
     subsystems: [...own.subsystems, ...context.subsystems], components: [...own.components, ...context.components],
     interfaces: resolved.interfaces, implementations: [...own.implementations, ...context.implementations],
@@ -1072,6 +1076,10 @@ function judgePartAlone(config: ProjectConfig, scopeSubsystem: string | undefine
     signatureFacts: partSignatures,
     typeSpellingFacts: partTypeSpellings,
     pinnedExternals: [],
+    referenceSources: sources,
+    // Step 11: the one reference resolver on the part's rule context, bound to
+    // those sources, as the whole-project run registers it.
+    resolveWith,
     packSelections: packs.filter((p): p is PackSelection => typeof p !== 'string'),
     packRequirements: [],
     surfaceSnapshots: [],

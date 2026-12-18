@@ -477,21 +477,14 @@ export function buildRuleContext(opts: BuildContextOptions): RuleContext {
     aliases.map((a) => `${a} (${importsByName(a, name) ? 'by name' : 'by *'})`).join(', ');
 
   /**
-   * rule_context.importHint — when the resolver's unresolved answer carries a
-   * hint, the `use` line it names, as `<section>.<alias>.use: [<publicName>]`:
-   * the first declared alias that does not import the name and whose own
-   * source exports it, as the resolver reads that alias. Null when the answer
-   * carries no hint.
+   * rule_context.importHint — the hint of the resolver's unresolved answer for
+   * a bare name, carried as it is: the declared alias whose source exports the
+   * name without importing it, and the `use` line that would
+   * (`externals.shared.use: [waffler-error]`). Null when it carries none.
    */
   const importHint = (name: string): string | null => {
     const found = answer(name);
-    if (found.binding !== 'unresolved' || !found.hint) return null;
-    for (const source of sources?.aliases ?? []) {
-      if (source.uses.includes('*') || importsByName(source.alias, name)) continue;
-      const via = answer(`${source.alias}::${name}`);
-      if (via.binding === 'exported' && via.publicName) return `${sectionOf(source.alias)}.${source.alias}.use: [${via.publicName}]`;
-    }
-    return found.hint;
+    return found.binding === 'unresolved' ? found.hint ?? null : null;
   };
 
   /** The `alias::publicName (<section>.<alias>.use: [*])` a `*` import of this alias supplies for a bare name; null when it does not. */

@@ -54,7 +54,7 @@ function sourcesOf(overrides: Partial<BuildContextOptions>): ReferenceSources {
     aliases: (overrides.pinnedExternals ?? []).map((pin) => ({
       alias: pin.alias, part: false, pinnedKind: true,
       pin: pin.snapshot ? { entry: { project: pin.project, snapshot: `${pin.alias}.yaml`, digest: 'sha256:pin' } as never, ...pin } : pin,
-      uses: [],
+      uses: [], section: 'externals' as const,
     })),
     foreign: overrides.surfaceSnapshots ?? [],
     complete: true,
