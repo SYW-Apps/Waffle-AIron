@@ -2,24 +2,24 @@
   "format": 4,
   "stateId": {
     "algorithm": "sha256+design+policy",
-    "digest": "3a87341d239965dc62e817d3bbd5cc829d8c2e4b6c81003aeb3bd2543940c6ba"
+    "digest": "0a85ed276abb1efec480af9d008ab0f4a9f3d83615b688f92e49650d3a19f8c9"
   },
-  "lockedAt": "2026-12-18T01:47:34.387Z",
+  "lockedAt": "2026-12-18T10:02:10.365Z",
   "lockedBy": {
     "id": "Robbe-Vr <robbe.vrijenhoek@kpnmail.nl>",
     "source": "git"
   },
   "lockedVia": "claude-code",
   "review": {
-    "stateId": "sha256+design+policy:3a87341d239965dc62e817d3bbd5cc829d8c2e4b6c81003aeb3bd2543940c6ba",
+    "stateId": "sha256+design+policy:0a85ed276abb1efec480af9d008ab0f4a9f3d83615b688f92e49650d3a19f8c9",
     "by": "agent",
     "reviewer": {
       "id": "claude-code",
       "source": "agent"
     },
-    "session": "4f4dd909-c22f-4e40-994f-3fe412761b29",
+    "session": "db8b86cf-fde6-4e4d-9275-2bde186863bc",
     "verdict": "approved",
-    "at": "2026-12-17T22:15:28.812Z"
+    "at": "2026-12-18T03:12:10.084Z"
   },
   "validatorVersion": "7.0.0-dev.64",
   "validationResult": {
@@ -665,8 +665,8 @@
     ".wai/specs/implementations/quota_rules_impl.yaml": "ba1dd8ad6505a966390777d3e37e0d660989825e4c6c647e2b4427bc0750c5ab",
     ".wai/specs/implementations/reach_model_projector_impl.yaml": "5e78b2c783b4dc29bfd412110c995e47005cdd51076cf7b345e7e46832f670a1",
     ".wai/specs/implementations/reference_finder_impl.yaml": "d2518c463b06e91d99e01b3a2c7eeb45dda9189c066ab72971c98428144512da",
-    ".wai/specs/implementations/reference_reader_impl.yaml": "04995ca8c49cc4c4a7657f0fc314902a456be8fa851c5531f5247bfad016245d",
-    ".wai/specs/implementations/reference_resolver_impl.yaml": "c79223352bfef7808f007e3d9287825e08b5298c7148b1edbb187e535ef78022",
+    ".wai/specs/implementations/reference_reader_impl.yaml": "e81ff6fc089cb039e540307d8ecbb830a1e97551b04e4e11f46808d4d0038202",
+    ".wai/specs/implementations/reference_resolver_impl.yaml": "c9af67da61bf9d2dcaa23fe76d2d476e94d153ad3115e4c16bc57cff8bffeb20",
     ".wai/specs/implementations/remote_binding_store_impl.yaml": "bb82746b2a7b677e59630dccdbdc113753049032fd3a242d3f8e7a0ec03c553d",
     ".wai/specs/implementations/remote_orchestrator_impl.yaml": "91038c869e7b9aeaee72216baac2d0c396f713a4191e7270ebd4d80519031465",
     ".wai/specs/implementations/retired_value_migration_impl.yaml": "65de04d905b1d08d4e6a6e0b7f76faf77821a29af9b5b4b64dbb31bca2dbf99b",
@@ -722,7 +722,7 @@
     ".wai/specs/implementations/spec_search_impl.yaml": "5aa2e029d55427166cbacc614bd4576fcc6e9c24e7bfc2eaa2e7a01ecbcf94cb",
     ".wai/specs/implementations/spec_store_portal_impl.yaml": "712b9565e57f407c9b6c193439d0641854517dc2f1083a15d37731ef0129c688",
     ".wai/specs/implementations/spec_tree_portal_impl.yaml": "b965546a35a1ea9e98077b47b8c2dee238275bc02d71cddb134bfb51a5e3df2f",
-    ".wai/specs/implementations/spec_validator_impl.yaml": "782514daec91ae881f4b869fb8808dfc3e4e4d3de6b919a5cff4786d737008ce",
+    ".wai/specs/implementations/spec_validator_impl.yaml": "5d02aaa99966e909b460186182cbd263b50703b76c9bfc90f405cb6ae867d905",
     ".wai/specs/implementations/state_hash_impl.yaml": "26e7bb451931f12e9c4f6c32ab96e5ec427a184160056582ffe3dbe8ae4de331",
     ".wai/specs/implementations/surface_exchange_orchestrator_impl.yaml": "69ceaee49cb59b9987e80773166a13a4a761d60a5baa4da3bc832c12cf2f8c25",
     ".wai/specs/implementations/surface_fs_adapter_impl.yaml": "a11facbc3742cd99cbc07335a0ad5c5fb9e8de7c0be23287c48761c48e1dc8e0",
@@ -1175,7 +1175,8 @@
     ".wai/specs/types/agent_record.yaml": "7253e3d1607c5b93d70803d5fdd0a2dc9974efdeb59a0278d0836b34b4a1017d",
     ".wai/specs/types/agent_status.yaml": "833e9867bb7e878c7f029d2368255d1fc9e29ddb28be6c6869aab6e1e96172fb",
     ".wai/specs/types/agent_template.yaml": "353cd63552ef31f241b5e43742c89e9b76fc4468bd9d5a1a5c1d465c36d46efb",
-    ".wai/specs/types/alias_source.yaml": "5c8b7eccba31777cada799d4b637a2ce58584e89b4ea2c24b9aace231dfa846d",
+    ".wai/specs/types/alias_section.yaml": "fa784c47cceb71368b186f865c8bb9d2640f93846a0582cba49ba7c22d2ebefd",
+    ".wai/specs/types/alias_source.yaml": "532cd8c7625c71fa5a22df0cee18eb37416d4484a2a291ad5ee5b698e33b54ab",
     ".wai/specs/types/allow_census.yaml": "9c75f181586b52aa4ce8b2e52331fcd6991d02ade8ead3ddf30d8741e720ffc4",
     ".wai/specs/types/allow_relocation.yaml": "95cea782b565b4178312149745fbf0a8ef5bfbf27655c153820d7a8f8ad024e0",
     ".wai/specs/types/allowed_edge.yaml": "6aeb1b82da070634767f35bb9b59657460184b736559ab97ce4ccf3c12b1ef5e",
@@ -1750,7 +1751,7 @@
     ".wai/specs/types/recovered_transaction.yaml": "0e08170e9bcce5313d2582d94cadb1d8ed37346425b8ced4ca7213d57d5b331b",
     ".wai/specs/types/recovery_action.yaml": "c67ee7dbb4087fa2de015b79cb54525762d865bc1d91555343c6328cbe02c2b2",
     ".wai/specs/types/reexport_binding_fact.yaml": "8423bf0d9b507578ada1e1fca50755e63d9218bc312afbf7240c8d011de7352d",
-    ".wai/specs/types/reference_answer.yaml": "2214dd0bbf1f83f52c1cda66bffcbf408ed861c25c0794f15aa85bdf2793974e",
+    ".wai/specs/types/reference_answer.yaml": "a9a6ddf1fcf756156d30e433f0ea663a26b843f98c167a170dd0489250f86a42",
     ".wai/specs/types/reference_binding.yaml": "225ed182862b3eaec22364670310f945fc4bc64efd8572a57f98a9d150a2c784",
     ".wai/specs/types/reference_edit.yaml": "0756ca7af0d8a062edb45dfe8a996dda8cea5e47d640aeb7e0d104701e735f9d",
     ".wai/specs/types/reference_form.yaml": "b221d377989157beea6fc5b8a0554e5c4d821e1810485ae43e2888eb1c177063",
@@ -2030,7 +2031,7 @@
   "parts": {
     "catalogue": "ab8ae6eba25071dfc731fc04110fe9255308b90690e8ad888a0a2f9e1b7dfbbb",
     "composition": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-    "design": "cc41508c14c821f460ccc5d2a4cfeff59ca5174ef0e63329c7ba7292ca779e5a",
+    "design": "53245c0aba167eef77da08844bdc25baeca62a433a939081cc73e31ba003339d",
     "rules": "4a60b488dd62b4e35c19f985d3270f68efb5079a629a91ce3f665cd87a51c0c4",
     "selections": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
   },
@@ -2041,7 +2042,7 @@
       "grade": "exact"
     },
     "errors": 0,
-    "warnings": 67,
-    "notices": 125
+    "warnings": 2,
+    "notices": 116
   }
 }
