@@ -168,6 +168,20 @@ methods:
         type: list<string>
         description: Blob ids or `<commit>:<path>` names
     effect: io
+  - name: mergesOn
+    description: >-
+      The merge commits of a ref's first-parent history with their parents in order, in one git
+      process (git rev-list --first-parent --merges --parents <ref>), by commit.
+    signature: 'mergesOn(root: string, ref: string): map<string, list<string>>'
+    returns: map<string, list<string>>
+    params:
+      - name: root
+        type: string
+        description: The checkout's folder
+      - name: ref
+        type: string
+        description: The branch ref or commit to walk
+    effect: io
 status: complete
 createdAt: '2026-12-18T10:34:42.284Z'
-updatedAt: '2026-12-18T11:02:31.931Z'
+updatedAt: '2026-12-18T11:13:56.767Z'

@@ -5,23 +5,33 @@ description: >-
   impact step the check and the git-less promotion share. Paths read at a commit are the project's
   own, prefixed with its folder's path in the repository. A gate is built per run (one check, one
   listing) and remembers, for that run only, each commit's key and held verdict, so no commit is
-  judged twice in a run; nothing outlives the run.
+  judged twice in a run; nothing outlives the run. A stage branch's OWN history is its first-parent
+  commits on no lower stage branch's first-parent history (dev's included). The branch rule this
+  rests on: no branch ever fast-forwards onto another stage's branch — a promotion into a stage is a
+  merge commit (--no-ff) or a squash, and a back-merge into a lower branch (a hotfix merged back
+  into dev) is a merge commit (--no-ff), never a fast-forward. Known limits: a squash-made
+  (single-parent) promotion taken into a lower branch by a fast-forward cannot be told from that
+  branch's own work and is not detected; a hotfix branch that merged dev in as a second parent still
+  counts as a hotfix (only its first-parent history is read).
 component: stage_gate
 methods:
   - name: check
     description: >-
       `wairon stage check <stage>`, run in CI on the stage branch (on the pull request and on the
-      merge), judging the checkout's HEAD. Fetches origin/<branch> of the stage below and of the
-      target stage and every stage above it (full first-parent history, so a shallow checkout is
-      enough), reading the commit's parents rather than any pull request context. Fails, each reason
-      named in the report: an unknown stage, dev, a part, a stage without a branch, a folder that is
-      no git checkout (a git-less project promotes with `wairon promote`); the lock not holding at
-      the checked commit (heldAt); under --by human an unratified agent lock; input debts as
-      lock-check counts them; a path external reading dev live; a release key nothing held below
-      (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
-      not covered. Lists the .wai files a hotfix merge left over. The same commit gets the same
-      verdict on the pull request and after the merge: every test reads first-parent histories,
-      which a merge only extends. Writes nothing but remote-tracking refs.
+      merge), judging the checkout's HEAD. Fetches origin/<branch> of every stage of the ladder
+      (full first-parent history, so a shallow checkout is enough), reading the commit's parents
+      rather than any pull request context. Fails, each reason named in the report: an unknown
+      stage, dev, a part, a stage without a branch, a folder that is no git checkout (a git-less
+      project promotes with `wairon promote`); a checked commit that is on a lower stage branch's
+      first-parent history (a fast-forward promotes nothing: merge with a merge commit, --no-ff, or
+      squash) — on a pull request run the checked commit is the test merge commit, so this fires
+      only on the push run of a real fast-forward; the lock not holding at the checked commit
+      (heldAt); under --by human an unratified agent lock; input debts as lock-check counts them; a
+      path external reading dev live; a release key nothing held below (heldBelow), a single-parent
+      commit saying a hotfix needs a true merge commit; and an impact not covered. Lists the .wai
+      files a hotfix merge left over. Under the branch rule (no fast-forward onto a stage branch),
+      the same commit gets the same verdict on the pull request's merge result and after a --no-ff
+      merge. Writes nothing but remote-tracking refs.
     signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
     returns: StageCheck
     params:
@@ -42,19 +52,24 @@ methods:
     description: >-
       Every stage of the ladder with what it holds now and its versions, newest first. Git: per
       stage above dev, the version commits of its OWN history (origin/<branch> when the checkout has
-      it, else the local branch; nothing is fetched, so status stays offline): its first-parent
-      commits that are on no lower stage branch's first-parent history (dev's included), whose
-      recorded release key differs from their first parent's. The creation point of a stage branch
-      cut from a lower one is that lower branch's commit, so it is never a version: creating a
-      branch promotes nothing, and no check ever gated that commit. Each version commit has its
-      tests recomputed (heldAt and heldBelow); the stage holds the last PASSING version commit at or
-      before the tip: a version commit that fails (an admin merge past the check) is listed with its
-      problems and never held; a code-only merge moves the tip, not the version. With full false
-      (status) each stage's version commits are judged newest first and the walk stops at the first
-      that passes, so status costs one key batch and the first-parent walks per stage plus, usually,
-      one heldAt and one heldBelow; the full recompute is `wairon stage versions` and
-      sdd_stage_versions. Git-less: each stage's record and folder from the stage store. Dev is
-      listed with its branch and no version; a project with no ladder answers dev alone.
+      it, else the local branch; nothing is fetched, so status stays offline): own first-parent
+      commits whose recorded release key differs from their first parent's. The creation point of a
+      stage branch cut from a lower one is that lower branch's commit, so it is never a version:
+      creating a branch promotes nothing, and no check ever gated that commit. Where git shows the
+      branch rule broken it reports it rather than silently holding nothing: a merge commit on a
+      lower branch's first-parent history whose second parent is itself on a lower stage's
+      first-parent history is a promotion merge, a stage commit taken into the lower branch by a
+      fast-forward; the stage's problems name the branch and the commit and say: back-merge with
+      --no-ff; to repair, reset <lower branch> to before the fast-forward, or re-merge. Each version
+      commit has its tests recomputed (heldAt and heldBelow); the stage holds the last PASSING
+      version commit at or before the tip: a version commit that fails (an admin merge past the
+      check) is listed with its problems and never held; a code-only merge moves the tip, not the
+      version. With full false (status) each stage's version commits are judged newest first and the
+      walk stops at the first that passes, so status costs one key batch and the first-parent and
+      merge walks per stage plus, usually, one heldAt and one heldBelow; the full recompute is
+      `wairon stage versions` and sdd_stage_versions. Git-less: each stage's record and folder from
+      the stage store. Dev is listed with its branch and no version; a project with no ladder
+      answers dev alone.
     signature: 'versions(full: bool): list<StageHolding>'
     returns: list<StageHolding>
     params:
@@ -136,20 +151,21 @@ methods:
   - name: heldBelow
     description: >-
       What held a key below for a commit of (or merging into) a stage's branch, as one line, or
-      none. A stage branch's OWN history is its first-parent commits on no lower stage branch's
-      first-parent history (dev's included). Judged against the branches as they were before this
-      commit, never against a moving tip: (1) the stage below's branch (holder of origin/<below>,
-      else the local branch); (2) for the stage above dev, a hotfix: a parent H other than the first
-      that holds the key, whose fork point (the newest commit of H's first-parent history in the own
-      history of the commit's first parent, or of a stage branch above the target) is a version
-      commit there (its recorded key differs from its own first parent's), and none of whose
-      first-parent commits newer than the fork point lies on dev's first-parent history (a branch
-      carrying dev work is no hotfix), so a feature branch cut from dev cannot skip dev; (3) when
-      revert is asked, an earlier version commit of the target's own history before this commit
-      recording the key that was itself held below by (1) or (2). Same verdict before and after the
-      merge: first-parent histories only grow, and an own history only gains commits newer than
-      every commit judged here, so no test of a commit changes when it is merged or when the
-      branches move on.
+      none. Judged against the branches as they were before this commit, never against a moving tip:
+      (1) the stage below's branch (holder of origin/<below>, else the local branch); (2) for the
+      stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
+      point (the newest commit of H's first-parent history in the own history of the commit's first
+      parent, or of a stage branch above the target) is a version commit there (its recorded key
+      differs from its own first parent's), and none of whose first-parent commits newer than the
+      fork point lies on dev's first-parent history (a branch carrying dev work is no hotfix), so a
+      feature branch cut from dev cannot skip dev; (3) when revert is asked, an earlier version
+      commit of the target's own history before this commit recording the key that was itself held
+      below by (1) or (2). Same verdict before and after the merge, on the condition of the branch
+      rule (no branch fast-forwards onto a stage branch): first-parent histories only grow, and
+      under that rule a lower branch's first-parent history never takes in a stage branch's own
+      commits, so own histories only gain newer commits and no test of a commit changes when it is
+      merged or when the branches move on. A fast-forward that breaks the rule is reported by check
+      and versions.
     signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
     returns: string?
     params:
@@ -180,4 +196,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T11:08:07.786Z'
+updatedAt: '2026-12-18T11:14:55.168Z'
