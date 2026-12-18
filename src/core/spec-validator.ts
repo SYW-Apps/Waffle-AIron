@@ -42,10 +42,12 @@ import {
   resolveSignatures,
   typeSpellingFacts,
   loadExtensionsFor,
+  referenceSources,
+  resolveWith,
 } from './adapters/validator-core.js';
 import type { SignatureFacts } from './signature-sources.js';
 import type { TypeSpellingFacts } from '../models/type-grammar.js';
-import { listSnapshots, listPinnedExternals, memberApprovedSurfaces, pinnedParent } from './adapters/validator-surfaces.js';
+import { memberApprovedSurfaces, pinnedParent } from './adapters/validator-surfaces.js';
 import { readBindingModules } from './binding-modules.js';
 import { buildRuleContext, makeScopeFilter, SddRule } from './rules/index.js';
 import { project as projectReach } from './rules/reach-model-projector.js';
@@ -587,16 +589,16 @@ function runOwnersGate(
   const interfaces = loadInterfaceSpecs();
   const implementations = loadImplementationSpecs();
   const types = loadTypeSpecs();
-  // Stored surface snapshots (.wai/surfaces/): declared contracts that
-  // unresolved cross-tree/remote references validate against.
-  const surfaceSnapshots = listSnapshots();
-  // Step 10: the bound project's pinned externals — its own lock and
-  // snapshots, never the producer — what a reference into a project outside
-  // the scan is judged against.
-  // A part declared with a `../` or git source is no producer (stage 8): its
-  // specs are this project's own, so it has no pin to be judged against.
-  const parts = new Set(projectFamily().nodes.find((n) => n.namespace === '')?.parts.map((p) => p.alias) ?? []);
-  const pinnedExternals = listPinnedExternals().filter((p) => !parts.has(p.alias));
+  // Step 21 (pins): the bound project's reference sources, gathered once and
+  // complete through the core adapter — its own and live export tables, its
+  // aliases with their `use` imports and lock-gated pins, a part's parent
+  // excerpt and its foreign surface snapshots. The context keeps them, takes
+  // its pinned externals (a pin counts only with its lock entry; a part is no
+  // producer and holds none) and its foreign snapshots from them, and every
+  // reference rule resolves through the one resolver over them.
+  const sources = referenceSources();
+  const surfaceSnapshots = sources.foreign;
+  const pinnedExternals = sources.aliases.flatMap((a) => (a.pin ? [a.pin] : []));
   // The binding modules the implementations name, read once through the
   // binding module adapter: what binding conformance compares with the pins —
   // the bound project's own (a contained member's are its own gate's). A
@@ -823,6 +825,11 @@ function runOwnersGate(
       // The bound project's practice selection, for practice-references.
       ...(boundConfig?.practices ? { practiceSelection: boundConfig.practices } : {}),
       surfaceSnapshots,
+      referenceSources: sources,
+      // Step 51: hand the context the one reference resolver (the core's pure
+      // resolveWith, an in-process call that reads nothing), bound to the
+      // sources above: every reference query of the context answers through it.
+      resolveWith,
       codeModel,
       roundTripIssues,
       knownIssueCodes: knownCodes,
