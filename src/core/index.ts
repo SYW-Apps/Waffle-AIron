@@ -21,7 +21,9 @@ import { resolveTree, type SignatureResolution } from './signature-sources.js';
 //
 // This one file realizes seven capability portals (N:1): spec_tree_portal,
 // spec_store_portal, spec_maintenance_portal, approval_portal,
-// project_config_portal, extension_portal and agent_context_portal. Every
+// project_config_portal, extension_portal and agent_context_portal; and it
+// publishes the eighth, inputs_portal, whose own module (inputs-portal.ts)
+// realizes it. Every
 // runtime name below is declared on one of their contracts, or is the shared
 // rule vocabulary, or is one of the reported exceptions named where it is
 // exported.
@@ -136,6 +138,26 @@ export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpec
 // extensionPointMethods (the method names an `alias::name` extension point
 // declares), both resolved through the one reference resolver.
 export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
+// inputs_portal: the project's inputs (inputs lock, pins, parent excerpt,
+// foreign surface snapshots) and the one reference resolver, published by
+// sdd_core for every other subsystem.
+export {
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  resolveReference,
+  pinnedInputs,
+  referenceSources,
+  resolveWith,
+} from './inputs-portal.js';
 import { practiceSelection as corePracticeSelection } from './practice-selection.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';

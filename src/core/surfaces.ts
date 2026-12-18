@@ -53,17 +53,27 @@ import {
   approvedRevision,
   memberRevisions,
   diffAgainstApproval,
+  // The project's inputs, through sdd_core's inputs portal: the inputs lock,
+  // the pins, a part's parent excerpt and the foreign surface snapshots.
+  readLock,
+  saveLock,
+  readPin,
+  savePin,
+  removePin,
+  readExcerpt,
+  saveExcerpt,
+  saveForeignSurface,
+  readForeignSurface,
+  listForeignSurfaces,
+  removeForeignSurface,
+  pinnedInputs,
 } from './adapters/surfaces-core.js';
-// The pinned-externals aggregate (externals_repository): the lock and the
-// snapshots it names, apart from the legacy .wai/surfaces snapshots.
-import { externalsRepository } from './externals.js';
 import { fromOpenApi, isOpenApiDocument, toOpenApiSet, type OpenApiRenderContext } from './openapi.js';
 // design_exporter: the design export's projector, beside the snapshot's.
 import { exportDesign as projectDesign } from './design-export.js';
 import { ownGet } from '../utils/own.js';
-// surface_projector and surface_repository: the modules split out of this file.
+// surface_projector: the module split out of this file.
 import { projectOwnSurface } from './surface-projector.js';
-import { surfaceRepository } from './surface-repository.js';
 import { boundProjectId, lastSegment } from './surfaces-shared.js';
 
 // ---------------------------------------------------------------------------
@@ -80,62 +90,33 @@ import { boundProjectId, lastSegment } from './surfaces-shared.js';
 
 /** surface_orchestrator.listSnapshots — every snapshot the bound root holds. */
 export function listSnapshots(): SurfaceSnapshot[] {
-  return surfaceRepository.listSnapshots();
+  return listForeignSurfaces();
 }
 
 /** surface_orchestrator.getSnapshot — the named project's snapshot, or null. */
 export function getSnapshot(projectName: string): SurfaceSnapshot | null {
-  return surfaceRepository.getSnapshot(projectName);
+  return readForeignSurface(projectName);
 }
 
 /** surface_orchestrator.removeSnapshot — remove the named project's snapshot; whether one existed. */
 export function removeSnapshot(projectName: string): boolean {
-  return surfaceRepository.removeSnapshot(projectName);
+  return removeForeignSurface(projectName);
 }
 
 /**
  * surface_orchestrator.listPinnedExternals — the owner's gate read of the bound
- * project's pins: each declared external's alias with its lock entry and the
- * snapshot that entry names, read from the bound root's own
- * .wai/inputs.lock.yaml and .wai/externals/ through the externals
- * Repository. It never resolves a producer, never reads another root and never
- * climbs: an alias never pinned, or whose snapshot file is missing or
- * malformed, is answered with its problem instead of a snapshot. Writes nothing.
+ * project's pins: each declared hosted or git external and referenced git or
+ * hosted member with its lock entry and the snapshot that entry names, as the
+ * core's one reference resolver decides them (lock-gated). It never resolves a
+ * producer, never reads another root and never climbs: an alias never pinned,
+ * or whose snapshot file is missing or malformed, is answered with its problem
+ * instead of a snapshot. Writes nothing.
  */
 export function listPinnedExternals(): PinnedExternal[] {
-  // Step 1: the declared aliases and producer ids only — nothing is bound. A
-  // referenced project member (stage 8: a git or hosted source) is judged
-  // against its pin exactly as an external; a part among them is dropped by
-  // the gate, which knows what the scan found it to be. A `../` sibling member
-  // is composed live like a contained one (round 8): never pinned.
-  let declared: { alias: string; project: string }[] = [];
-  try {
-    const config = loadProjectConfig();
-    declared = config ? [
-      ...declaredExternals(config).filter((e) => e.sourceHosted !== undefined || e.sourceGit !== undefined),
-      ...declaredMembers(config).filter((m) => !m.problem && m.storage !== 'contained' && m.storage !== 'path').map((m) => ({ alias: m.alias, project: m.alias })),
-    ] : [];
-  } catch {
-    // A configuration that fails its schema is reported by the paths that load it.
-    return [];
-  }
-  // Step 2: the inputs lock; one that cannot be read pins nothing.
-  let lock: InputsLock | null = null;
-  let lockProblem: string | undefined;
-  try {
-    lock = externalsRepository.readLock();
-  } catch (e) {
-    lockProblem = `the inputs lock cannot be read: ${e instanceof Error ? e.message : String(e)}`;
-  }
-  // Steps 3-5: each declared alias, with its entry and snapshot — or the problem.
-  return declared.map(({ alias, project }): PinnedExternal => {
-    if (lockProblem) return { alias, project, problem: lockProblem };
-    const entry = ownGet(lock?.externals, alias);
-    if (!entry) return { alias, project, problem: `the external "${alias}" was never pinned (run \`wairon externals pin\`)` };
-    const snapshot = externalsRepository.readSnapshot(alias);
-    if (!snapshot) return { alias, project: entry.project, entry, problem: `the pinned snapshot ${entry.snapshot} is missing or unreadable (re-pin with \`wairon externals pin\`)` };
-    return { alias, project: entry.project, entry, snapshot };
-  });
+  // Step 1: the core's pinned inputs, lock-gated.
+  const pinned = pinnedInputs();
+  // Step 2: the pins in declaration order.
+  return pinned;
 }
 
 /**
@@ -541,7 +522,7 @@ export function importSurface(sourcePath: string, origin: SurfaceOrigin): Surfac
     snapshot = SurfaceSnapshotSchema.parse(parseYaml(body, resolved));
     snapshot = { ...snapshot, origin };
   }
-  surfaceRepository.saveSnapshot(snapshot);
+  saveForeignSurface(snapshot);
   return snapshot;
 }
 
@@ -792,7 +773,7 @@ export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEnt
   }
   const digest = contentDigest(snapshot);
   // Step 6: the snapshot pinned for the alias now.
-  const pinned = externalsRepository.readSnapshot(external.alias);
+  const pinned = readPin(external.alias);
   // Step 7: a member the last pin recorded as used that the producer renamed or
   // removed is followed in the uses first — pinned over, the uses would point at
   // nothing the lock compares, and a second pin and lock would be owed.
@@ -812,7 +793,7 @@ export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEnt
   // its digest: the rules read facts no digest covers (a library's abi, an
   // entry's transport and role), and a re-pin is how they are refreshed.
   const snapshotChanged = !pinned || contentDigest(pinned) !== digest || pinnedContentKey(pinned) !== pinnedContentKey(snapshot);
-  if (snapshotChanged) externalsRepository.saveSnapshot(external.alias, snapshot);
+  if (snapshotChanged) savePin(external.alias, snapshot);
   // What moved since the replaced pin that no digest reads — a used verb's
   // route above all: a re-pin never rewrites it without a word.
   const moved = pinned && snapshotChanged ? carriedFactChanges(pinned, snapshot) : [];
@@ -870,7 +851,7 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
   if (unknown.length) throw new UnknownExternalAliasError(unknown, declared);
   const kept = named ? bindings.filter((b) => named.includes(b.external.alias)) : bindings;
   // Step 8: the current lock (none yet reads as empty); its packs ride through unchanged.
-  const lock: InputsLock = externalsRepository.readLock() ?? { externals: {}, packs: {} };
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   const pins: ExternalPin[] = [];
   let lockChanged = false;
   // Steps 9-18: each external to pin.
@@ -888,7 +869,7 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
         delete lock.externals[external.alias];
         lockChanged = true;
       }
-      const removed = externalsRepository.removeSnapshot(external.alias);
+      const removed = removePin(external.alias);
       pins.push({ alias: external.alias, outcome: 'unchanged', project: external.project, usedNames: 0, unexported: [], detail: earlier || removed ? 'read live, never pinned; the pin an earlier wairon recorded for it was removed' : 'read live, never pinned' });
       continue;
     }
@@ -904,7 +885,7 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
   // Step 19: with no aliases named, prune the aliases no longer declared.
   if (!named) lockChanged = prune(lock, declared) || lockChanged;
   // Steps 20-21: the lock, written only when an entry was added, changed or pruned.
-  if (lockChanged) externalsRepository.saveLock(lock);
+  if (lockChanged) saveLock(lock);
   // Step 22: one outcome per external handled, in declaration order.
   return pins;
 }
@@ -915,7 +896,7 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
  */
 export function lockedPacks(): Record<string, LockedPack> {
   // Steps 1-2.
-  return externalsRepository.readLock()?.packs ?? {};
+  return readLock()?.packs ?? {};
 }
 
 /**
@@ -926,11 +907,11 @@ export function lockedPacks(): Record<string, LockedPack> {
  */
 export function recordPacks(packs: Record<string, LockedPack>): void {
   // Step 1: the lock (none yet reads as empty).
-  const lock: InputsLock = externalsRepository.readLock() ?? { externals: {}, packs: {} };
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   // Steps 2-3: a sync that resolved nothing new never churns the file.
   if (canonicalize(lock.packs ?? {}) === canonicalize(packs)) return;
   // Steps 4-6: the section replaced, the lock written.
-  externalsRepository.saveLock({ ...lock, packs });
+  saveLock({ ...lock, packs });
 }
 
 // The two pin writes the family migrations make (stage 6): a rename carries a
@@ -942,21 +923,21 @@ export function recordPacks(packs: Record<string, LockedPack>): void {
 /** isurface_orchestrator.renamePin — carry the bound project's pin of one external to a new alias or producer id, digest unchanged. */
 export function renamePin(alias: string, newAlias: string, project: string): boolean {
   // Step 1: the current lock (none yet reads as empty).
-  const lock: InputsLock = externalsRepository.readLock() ?? { externals: {}, packs: {} };
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   const entry = ownGet(lock.externals, alias);
   // Steps 2-3: nothing to carry.
   if (entry === undefined || (alias === newAlias && entry.project === project)) return false;
   // Step 4: the pinned snapshot.
-  const snapshot = externalsRepository.readSnapshot(alias);
+  const snapshot = readPin(alias);
   // Steps 5-6: its producer id set to the new one — its content, and so its digest, untouched.
-  if (snapshot) externalsRepository.saveSnapshot(newAlias, { ...snapshot, projectId: project });
+  if (snapshot) savePin(newAlias, { ...snapshot, projectId: project });
   // Step 7: the entry under the new alias with the new producer id, digest and `used` as pinned.
   const externals = Object.fromEntries(Object.entries(lock.externals)
     .filter(([key]) => key !== alias)
     .concat([[newAlias, { ...entry, project, snapshot: `.wai/externals/${newAlias}.yaml` }]]));
-  externalsRepository.saveLock({ ...lock, externals });
+  saveLock({ ...lock, externals });
   // Steps 8-9: the snapshot under the old alias goes.
-  if (newAlias !== alias) externalsRepository.removeSnapshot(alias);
+  if (newAlias !== alias) removePin(alias);
   // Step 10.
   return true;
 }
@@ -964,14 +945,14 @@ export function renamePin(alias: string, newAlias: string, project: string): boo
 /** isurface_orchestrator.unpin — remove the bound project's pin of one alias: its lock entry and its snapshot. */
 export function unpin(alias: string): boolean {
   // Step 1.
-  const lock = externalsRepository.readLock();
+  const lock = readLock();
   // Steps 2-3: nothing pinned.
   if (!lock || ownGet(lock.externals, alias) === undefined) return false;
   // Step 4: the entry dropped and the lock saved.
   const externals = Object.fromEntries(Object.entries(lock.externals).filter(([key]) => key !== alias));
-  externalsRepository.saveLock({ ...lock, externals });
+  saveLock({ ...lock, externals });
   // Step 5.
-  externalsRepository.removeSnapshot(alias);
+  removePin(alias);
   // Step 6.
   return true;
 }
@@ -986,7 +967,7 @@ export function prune(lock: InputsLock, declared: string[]): boolean {
   const dropped = Object.keys(lock.externals).filter((alias) => !declared.includes(alias));
   for (const alias of dropped) delete lock.externals[alias];
   // Steps 2-3: each one's snapshot goes with it.
-  for (const alias of dropped) externalsRepository.removeSnapshot(alias);
+  for (const alias of dropped) removePin(alias);
   // Step 4.
   return dropped.length > 0;
 }
@@ -1004,9 +985,9 @@ export function pinnedParent(): PinnedParent | null {
   if (!isPart(config)) return null;
   const project = config!.partOf!.project;
   // Step 3: the part's lock and its parent entry.
-  const entry = externalsRepository.readLock()?.parent;
+  const entry = readLock()?.parent;
   // Step 4: the excerpt the entry names.
-  const excerpt = entry ? externalsRepository.readExcerpt(entry.project) : null;
+  const excerpt = entry ? readExcerpt(entry.project) : null;
   // Step 5: the parent with its entry and excerpt — or the problem.
   const problem = !entry
     ? `part of "${project}"; validate from the parent — it has never been pinned here`
@@ -1044,16 +1025,16 @@ export function pinParent(aliases?: string[]): ExternalPin[] {
     return [{ alias: project, outcome: 'unreachable', project, usedNames: 0, unexported: [], detail: e instanceof Error ? e.message : String(e) }];
   }
   // Step 4: the part's lock (none yet reads as empty).
-  const lock: InputsLock = externalsRepository.readLock() ?? { externals: {}, packs: {} };
+  const lock: InputsLock = readLock() ?? { externals: {}, packs: {} };
   const snapshot = `.wai/externals/${excerpt.project}.yaml`;
   const unchanged = lock.parent?.digest === excerpt.digest && lock.parent.project === excerpt.project
-    && externalsRepository.readExcerpt(excerpt.project) !== null;
+    && readExcerpt(excerpt.project) !== null;
   // Step 5: the excerpt, written when its digest moved.
-  if (!unchanged) externalsRepository.saveExcerpt(excerpt);
+  if (!unchanged) saveExcerpt(excerpt);
   // Step 6: the lock's parent entry, recorded when it changed.
   const entry: ExternalLockEntry = { project: excerpt.project, snapshot, digest: excerpt.digest, used: {}, role: 'parent', ...(excerpt.commit ? { commit: excerpt.commit } : {}) };
   const entryMoved = canonicalize(lock.parent ?? null) !== canonicalize(entry);
-  if (entryMoved) externalsRepository.saveLock({ ...lock, parent: entry });
+  if (entryMoved) saveLock({ ...lock, parent: entry });
   // Step 7: one outcome, the parent's.
   return [{
     alias: excerpt.project, outcome: unchanged && !entryMoved ? 'unchanged' : 'pinned', project: excerpt.project,
@@ -1363,7 +1344,7 @@ function externalStatus(binding: ExternalBinding, lock: InputsLock | null): Exte
   const entry = ownGet(lock?.externals, external.alias);
   // Step 4: its pinned snapshot, if any — and the lock entry's digest and
   // commit carried as provenance for a reader; neither is compared here.
-  const pinned = entry !== undefined && externalsRepository.readSnapshot(external.alias) !== null;
+  const pinned = entry !== undefined && readPin(external.alias) !== null;
   const base = {
     alias: external.alias, project: external.project, sourceKind: external.sourceKind, pinned,
     ...(entry !== undefined ? { pinnedDigest: entry.digest } : {}),
@@ -1395,7 +1376,7 @@ function externalStatus(binding: ExternalBinding, lock: InputsLock | null): Exte
   }
   // Step 8: every used member compared at signature level, for every producer
   // alike — family, path, git, hosted, a referenced project (stage 8).
-  const snapshot = entry !== undefined ? externalsRepository.readSnapshot(external.alias) : null;
+  const snapshot = entry !== undefined ? readPin(external.alias) : null;
   const uses = compareUses(entry, binding.usage, live, snapshot, external.sourceKind === 'family' || external.sourceKind === 'path');
   // A pinned snapshot that no longer carries what the producer says (an abi,
   // a transport, a role) is stale even when its digest is not: never ok.
@@ -1503,7 +1484,7 @@ export function getExternalsStatus(offline?: boolean): ExternalStatus[] {
   // offline, no producer is read over the network.
   const bindings = resolveExternals(offline);
   // Step 2: the lock.
-  const lock = externalsRepository.readLock();
+  const lock = readLock();
   // Steps 3-12: one status per declared external, in declaration order.
   return bindings.map((binding) => externalStatus(binding, lock));
 }
@@ -1517,7 +1498,7 @@ export function listExternals(): ExternalListing[] {
   // Step 1: the declared externals.
   const bindings = resolveExternals();
   // Step 2: the lock.
-  const lock = externalsRepository.readLock();
+  const lock = readLock();
   // Step 3: one row per declared external, in declaration order.
   const declared = bindings.map(({ external }): ExternalListing => {
     const entry = ownGet(lock?.externals, external.alias);
