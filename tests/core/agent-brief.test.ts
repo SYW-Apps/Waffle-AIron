@@ -55,6 +55,7 @@ function createTempProject(execution?: Record<string, unknown>) {
   return {
     writeSpec,
     writeFile,
+    root: tempDir,
     activate: () => { vi.spyOn(process, 'cwd').mockReturnValue(tempDir); },
     cleanup: () => {
       invalidateSpecCache();
@@ -62,6 +63,14 @@ function createTempProject(execution?: Record<string, unknown>) {
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { /* win file locks */ }
     },
   };
+}
+
+/** Declare `geo` a hosted external (judged against its pin) and write its snapshot file — no lock entry. */
+function declareHostedGeo(proj: ReturnType<typeof createTempProject>): void {
+  const configFile = path.join(proj.root, '.wai', 'project.yaml');
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  proj.writeFile('.wai/project.yaml', JSON.stringify({ ...config, externals: { geo: { source: { hosted: 'geo-rec' } } } }));
+  proj.writeFile('.wai/externals/geo.yaml', "projectName: geo-sdk\norigin: exchanged\ngeneratedAt: '2026-08-08T10:00:00Z'\ninterfaces:\n  - id: distance\n    name: distance\n    component: distance\n    transport: InProcess\n    abi: c\n    methods: []\n");
 }
 
 describe('composeAgentBrief (live delegation briefs)', () => {
@@ -185,7 +194,9 @@ describe('composeAgentBrief (live delegation briefs)', () => {
     proj.writeSpec('implementation', 'planner_impl', 'id: planner_impl\nname: Planner\ndescription: d\ncontract: iplanner\nsourcePath: src/beta/planner.ts\nmethods: []');
     proj.writeFile('package.json', '{"name":"x"}');
     proj.writeFile('tsconfig.json', '{}');
-    proj.writeFile('.wai/externals/geo.yaml', 'projectName: geo-sdk\ninterfaces:\n  - id: distance\n    transport: InProcess\n    abi: c\n    methods: []\n');
+    // geo is a hosted external, judged against its pin: the snapshot counts with its lock entry.
+    declareHostedGeo(proj);
+    proj.writeFile('.wai/inputs.lock.yaml', 'externals:\n  geo:\n    project: geo-sdk\n    snapshot: .wai/externals/geo.yaml\n    digest: sha256:1\n    used: {}\npacks: {}\n');
     proj.activate();
     try {
       const owner = composeAgentBrief('beta-owner');
@@ -200,6 +211,23 @@ describe('composeAgentBrief (live delegation briefs)', () => {
       // The setup is shared for an implementer too (its module setup must not stop it), never its fence.
       expect(planner.codeFence).not.toContain('package.json');
       expect(planner.sharedPaths).toEqual(expect.arrayContaining(['package.json', 'tsconfig.json']));
+    } finally { proj.cleanup(); }
+  });
+
+  it('a pinned snapshot without its lock entry is named unpinned and joins no readPaths', () => {
+    const proj = createTempProject();
+    proj.writeSpec('subsystem', 'beta', SUB.replace(/alpha/g, 'beta').replace('Alpha', 'Beta'));
+    proj.writeSpec('component', 'planner', 'id: planner\nname: Planner\ndescription: d\nsubsystem: beta\ncomponentType: Orchestrator\ndependsOn: [geo::distance]');
+    proj.writeSpec('interface', 'iplanner', 'id: iplanner\nname: IPlanner\ndescription: d\ncomponent: planner\nmethods: []');
+    proj.writeSpec('implementation', 'planner_impl', 'id: planner_impl\nname: Planner\ndescription: d\ncontract: iplanner\nsourcePath: src/beta/planner.ts\nmethods: []');
+    declareHostedGeo(proj);
+    proj.activate();
+    try {
+      const planner = composeAgentBrief('planner');
+      expect(planner.instructions).toContain('## Externals used');
+      expect(planner.instructions).toContain('not pinned yet');
+      expect(planner.instructions).not.toContain('(transport InProcess, abi c)');
+      expect(planner.readPaths).not.toContain('.wai/externals/geo.yaml');
     } finally { proj.cleanup(); }
   });
 
