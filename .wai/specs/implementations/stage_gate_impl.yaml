@@ -334,9 +334,12 @@ methods:
         label: parts
         description: >-
           A part the commit cannot show? A member of project.yaml is a project, and skipped, when it
-          is hosted, says `as: project`, or (stored in the repository) its .wai at the commit holds
-          lock.json, specs/.index.yaml or a project.yaml with an id; any other member is a part. A
-          part stored outside the repository is one the commit cannot show
+          is hosted or says `as: project`; it is a part when it says `as: part`. Otherwise its
+          content decides: a member stored in the repository is a project when its .wai at the
+          commit holds lock.json, specs/.index.yaml or a project.yaml with an id, else a part; a
+          member stored outside the repository is a part when the lock record approved specs under
+          members/<alias>/, else a project. A part stored outside the repository is one the commit
+          cannot show
         type: branch
         condition: a part is stored outside the repository
         onFalseStep: 9
@@ -497,35 +500,29 @@ methods:
         targetMethod: resolveRef
       - stepNumber: 3
         description: >-
-          For the stage above dev: does dev's first-parent history hold the key (the newest commit
-          recording it with its lock holding)?
-        type: call
-        targetComponent: stage_gate
-        targetMethod: holder
-      - stepNumber: 4
-        description: >-
-          For a stage higher up: which own version commit of the branch below released the key? An
-          own commit that only carries the key on holds nothing, and a key locked on dev before that
-          branch was cut is never held by it
+          Which commit of the branch below released the key: for dev, the newest commit of its
+          first-parent history recording it with its lock holding; for a stage above dev, an own
+          version commit, so an own commit that only carries the key on holds nothing and a key
+          locked on dev before that branch was cut is never held by it
         type: call
         targetComponent: stage_gate
         targetMethod: releasedAt
-      - stepNumber: 5
+      - stepNumber: 4
         description: Held by the branch below?
         type: branch
-        condition: 'it does: dev''s history holds it, or the branch below released it'
-        onFalseStep: 7
-      - stepNumber: 6
+        condition: the branch below released it
+        onFalseStep: 6
+      - stepNumber: 5
         description: Answer `<branch below> at <commit>`
         type: return
         outcome: branch below
-      - stepNumber: 7
+      - stepNumber: 6
         label: histories
         description: 'Read the commit''s parents: the first is the stage branch as it was before this commit'
         type: call
         targetComponent: git_history_adapter
         targetMethod: parents
-      - stepNumber: 8
+      - stepNumber: 7
         description: >-
           Walk the first-parent histories of the first parent (the target before the merge), of each
           stage branch above the target and of each lower stage branch, dev's included. A branch's
@@ -534,23 +531,23 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 9
+      - stepNumber: 8
         description: Can a hotfix hold it?
         type: branch
         condition: the stage is the one above dev
-        onFalseStep: 17
-      - stepNumber: 10
+        onFalseStep: 16
+      - stepNumber: 9
         label: merged
         description: For each merged branch
         type: loop
         over: each parent H other than the first
-        endStep: 16
-      - stepNumber: 11
+        endStep: 15
+      - stepNumber: 10
         description: Walk H's first-parent history
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 12
+      - stepNumber: 11
         description: >-
           Take H's fork point (the newest commit of H's first-parent history in the own history of
           the target before the merge, or of a stage branch above it) and read its key and its first
@@ -558,64 +555,64 @@ methods:
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 13
+      - stepNumber: 12
         description: Does H's history hold the key?
         type: call
         targetComponent: stage_gate
         targetMethod: holder
-      - stepNumber: 14
+      - stepNumber: 13
         description: Not a hotfix?
         type: branch
         condition: H has no fork point, it is no version commit, or H does not hold the key
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 15
+      - stepNumber: 14
         description: Continue with the next parent
         type: jump
-        toStep: 10
-      - stepNumber: 16
+        toStep: 9
+      - stepNumber: 15
         label: hotfix-found
         description: Answer `hotfix <H>, forked at <fork point> on <branch>`
         type: return
         outcome: hotfix
-      - stepNumber: 17
+      - stepNumber: 16
         label: revert
         description: May a revert hold it?
         type: branch
         condition: revert is asked
-        onFalseStep: 24
-      - stepNumber: 18
+        onFalseStep: 23
+      - stepNumber: 17
         description: >-
           Read the keys of the target's own history before this commit (the first parent's own
           commits) and of their first parents, in one batch
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 19
+      - stepNumber: 18
         label: earlier
         description: Find an earlier version with the same key
         type: loop
         over: each own version commit recording the key, newest first
-        endStep: 23
-      - stepNumber: 20
+        endStep: 22
+      - stepNumber: 19
         description: Was it itself held below, by the branch below or a hotfix (revert not asked)?
         type: call
         targetComponent: stage_gate
         targetMethod: heldBelow
-      - stepNumber: 21
+      - stepNumber: 20
         description: Never held below?
         type: branch
         condition: it was not
-        onFalseStep: 23
-      - stepNumber: 22
+        onFalseStep: 22
+      - stepNumber: 21
         description: Continue with the next earlier version
         type: jump
-        toStep: 19
-      - stepNumber: 23
+        toStep: 18
+      - stepNumber: 22
         label: revert-found
         description: Answer `revert of <version commit>`
         type: return
         outcome: revert
-      - stepNumber: 24
+      - stepNumber: 23
         label: nothing
         description: Answer none
         type: return
@@ -633,48 +630,64 @@ methods:
         targetComponent: git_history_adapter
         targetMethod: resolveRef
       - stepNumber: 3
+        description: Dev?
+        type: branch
+        condition: the stage is dev
+        onFalseStep: 6
+      - stepNumber: 4
+        description: >-
+          Dev releases every key its first-parent history records with its lock holding: take the
+          newest such commit of the resolved dev branch
+        type: call
+        targetComponent: stage_gate
+        targetMethod: holder
+      - stepNumber: 5
+        description: Answer that commit, or none
+        type: return
+        outcome: dev commit
+      - stepNumber: 6
         description: >-
           Walk the first-parent histories of the stage's branch and of every lower stage branch: the
           stage's own history is its first-parent commits on none of theirs
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 4
+      - stepNumber: 7
         description: Read in one batch the keys of the own commits and of each one's first parent
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 5
+      - stepNumber: 8
         label: versions
         description: Judge the version commits that record the key, newest first
         type: loop
         over: >-
           each own version commit recording the key (its key differs from its first parent's),
           newest first
-        endStep: 9
-      - stepNumber: 6
+        endStep: 12
+      - stepNumber: 9
         description: Judge the lock there
         type: call
         targetComponent: stage_gate
         targetMethod: heldAt
-      - stepNumber: 7
+      - stepNumber: 10
         description: Not held?
         type: branch
         condition: the lock does not hold there
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 12
+      - stepNumber: 11
         description: Continue with the next version commit
         type: jump
-        toStep: 5
-      - stepNumber: 9
+        toStep: 8
+      - stepNumber: 12
         label: released
         description: Answer this version commit
         type: return
         outcome: commit
-      - stepNumber: 10
+      - stepNumber: 13
         description: 'Answer none: no own version commit of the stage records the key with its lock holding'
         type: return
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T16:41:17.907Z'
+updatedAt: '2026-12-18T16:48:23.614Z'

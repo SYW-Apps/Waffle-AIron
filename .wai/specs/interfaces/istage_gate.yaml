@@ -18,17 +18,20 @@ description: >-
   and that stage's versions stop counting as own; a squash-made (single-parent) promotion taken into
   a lower branch by a fast-forward likewise cannot be told from that branch's own work; the push
   that creates a stage branch from the stage below fails the check as a fast-forward (nothing is
-  released until its first promotion); a run of the lower branch's check at the very commit a higher
-  stage was cut from (a CI re-run, or a push run still going when the branch was cut) fails the
-  guard, reading that commit as the higher stage's release; a stage inserted by cutting its branch
-  from a higher release fails the guard, and if it is kept anyway that higher stage's versions stay
-  on the new branch's first-parent history for good and stop counting as the higher stage's own; a
-  hotfix branch that merged dev in as a second parent still counts as a hotfix (only its
-  first-parent history is read); a version commit of the stage below that failed its own check (an
-  admin merge past CI) still counts as released for the stage above, though versions lists it as not
-  held; a stage inserted between two others (cut from the stage below, as the rule asks) holds
-  nothing older than its cut, so the stage above it lists its earlier versions as not held and holds
-  nothing until its next promotion through the new stage.
+  released until its first promotion); a run of a lower branch's check at any commit at or before
+  the point a higher stage was cut from it (a CI re-run, or a push run still going when the branch
+  was cut) fails the guard, reading that commit as the higher stage's release, since the guard
+  computes the higher stage's own history without the checked branch; a stage inserted by cutting
+  its branch from a higher release fails the guard, and if it is kept anyway that higher stage's
+  versions stay on the new branch's first-parent history for good and stop counting as the higher
+  stage's own; a hotfix branch that merged dev in as a second parent still counts as a hotfix (only
+  its first-parent history is read); a version commit of the stage below whose lock holds but that
+  failed another test of its own check (an admin merge past CI: its key not held below it, an input
+  debt, an unratified lock, a live external, an uncovered impact) still counts as released for the
+  stage above; versions lists it as not held only when its key was not held below it; a stage
+  inserted between two others (cut from the stage below, as the rule asks) holds nothing older than
+  its cut, so the stage above it lists its earlier versions as not held and holds nothing until its
+  next promotion through the new stage.
 component: stage_gate
 methods:
   - name: check
@@ -179,23 +182,24 @@ methods:
     description: >-
       What held a key below for a commit of (or merging into) a stage's branch, as one line, or
       none. Judged against the branches as they were before this commit, never against a moving tip:
-      (1) the stage below: for the stage above dev, dev's first-parent history (holder of
-      origin/<dev>, else the local branch); for a stage higher up, an own version commit of the
-      branch below that released the key (releasedAt), so an own commit that only carries a key on
-      holds nothing and a key locked on dev before that branch was cut is never held by it; (2) for
-      the stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
-      point (the newest commit of H's first-parent history in the own history of the commit's first
-      parent, or of a stage branch above the target) is a version commit there (its recorded key
-      differs from its own first parent's); since first-parent histories are chains, no commit of H
-      newer than an own-history fork point lies on dev's first-parent history, so a feature branch
-      cut from dev has no fork point and cannot skip dev; (3) when revert is asked, an earlier
-      version commit of the target's own history before this commit recording the key that was
-      itself held below by (1) or (2). Same verdict before and after the merge, on the condition of
-      the branch rule (no branch fast-forwards onto a stage branch): first-parent histories only
-      grow, and under that rule a lower branch's first-parent history never takes in a stage
-      branch's own commits, so own histories only gain newer commits and no test of a commit changes
-      when it is merged or when the branches move on. A fast-forward that breaks the rule is refused
-      by the check on its push.
+      (1) the stage below, as releasedAt answers it: for the stage above dev, the newest commit of
+      dev's first-parent history recording the key with its lock holding (origin/<dev>, else the
+      local branch); for a stage higher up, an own version commit of the branch below that records
+      the key, so an own commit that only carries a key on holds nothing and a key locked on dev
+      before that branch was cut is never held by it; (2) for the stage above dev, a hotfix: a
+      parent H other than the first that holds the key, whose fork point (the newest commit of H's
+      first-parent history in the own history of the commit's first parent, or of a stage branch
+      above the target) is a version commit there (its recorded key differs from its own first
+      parent's); since first-parent histories are chains, no commit of H newer than an own-history
+      fork point lies on dev's first-parent history, so a feature branch cut from dev has no fork
+      point and cannot skip dev; (3) when revert is asked, an earlier version commit of the target's
+      own history before this commit recording the key that was itself held below by (1) or (2).
+      Same verdict before and after the merge, on the condition of the branch rule (no branch
+      fast-forwards onto a stage branch): first-parent histories only grow, and under that rule a
+      lower branch's first-parent history never takes in a stage branch's own commits, so own
+      histories only gain newer commits and a held verdict never turns into not held when the commit
+      is merged or the branches move on (a not-held verdict turns held once the branch below
+      releases the key). A fast-forward that breaks the rule is refused by the check on its push.
     signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
     returns: string?
     params:
@@ -226,13 +230,14 @@ methods:
     effect: io
   - name: releasedAt
     description: >-
-      The newest own version commit of a stage's branch that records the key with its lock holding,
-      or none: the commit that released the key into the stage. A version commit is one of the
-      branch's own history (its first-parent commits on no lower stage branch's) whose recorded key
-      differs from its own first parent's; an own commit that only carries a key on (a CI commit, a
-      code-only merge) released nothing, and a commit from before the branch was cut is no own
-      commit. Reads origin/<branch>, else the local branch. Agrees with versions on which commits
-      are versions; it does not re-judge whether that version was itself held below.
+      The commit of a stage's branch that released the key into the stage, or none (origin/<branch>,
+      else the local branch). Dev releases every key its first-parent history records with its lock
+      holding: the newest such commit. A stage above dev releases a key only at an own version
+      commit: one of the branch's own history (its first-parent commits on no lower stage branch's)
+      whose recorded key differs from its own first parent's, with its lock holding, newest first;
+      an own commit that only carries a key on (a CI commit, a code-only merge) released nothing,
+      and a commit from before the branch was cut is no own commit. Agrees with versions on which
+      commits are versions; it does not re-judge whether that version was itself held below.
     signature: 'releasedAt(stage: string, key: ReleaseKey): string?'
     returns: string?
     params:
@@ -245,4 +250,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T16:41:43.448Z'
+updatedAt: '2026-12-18T16:48:58.306Z'
