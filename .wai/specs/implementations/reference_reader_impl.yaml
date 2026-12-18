@@ -61,15 +61,18 @@ methods:
     narrative: []
     intent: >-
       Splits the id at its first `::`: the head must be an alias the bound project declares as an
-      external (a member's alias is not one: its specs are read under its key), the rest a public
-      name. Asks resolveReference for it, with the kind asked for; an answer from any source but
-      pinned answers null. For a component or an interface asked for (or no kind), answers the
-      pinned contract entry; for a type, the exported type under that public name, else a type the
-      pinned shapes carry without exporting it (its definition from the snapshot's type closure).
-      The answer carries the alias, the producer project, the snapshot file and its StateId beside
-      the entry, and is never cached or written: it is the pin's record, read-only.
+      external (a member's alias is not one: its specs are read under its key), which it checks
+      against the loader's graph (spec_loader.graph: the externals it declares, by alias), since a
+      resolver answer does not say which declaration an alias comes from; the rest is a public name.
+      Asks resolveReference for it, with the kind asked for; an answer from any source but pinned
+      answers null. For a component or an interface asked for (or no kind), answers the pinned
+      contract entry; for a type, the exported type under that public name, else a type the pinned
+      shapes carry without exporting it (its definition from the snapshot's type closure). The
+      answer carries the alias, the producer project, the snapshot file and its StateId beside the
+      entry, and is never cached or written: it is the pin's record, read-only.
     calls:
       - reference_reader.resolveReference
+      - spec_loader.graph
   - name: extensionPointMethods
     narrative: []
     intent: >-
@@ -133,4 +136,4 @@ methods:
         outcome: success
 status: complete
 createdAt: '2026-12-17T21:40:00.045Z'
-updatedAt: '2026-12-17T21:46:37.906Z'
+updatedAt: '2026-12-18T03:05:32.824Z'

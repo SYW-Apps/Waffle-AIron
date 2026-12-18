@@ -166,20 +166,23 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Collect the suppliers of the name: each alias whose uses name it explicitly, or hold `*`;
-          each looked up in its own source only (its live table, or its pin), narrowed by kind. An
-          explicit supplier beats a `*` one
+          Collect the importing aliases: those whose uses name it explicitly; only when none does,
+          those holding `*`. Look each up in its own source only (its live table, or its pin),
+          narrowed by kind. An explicit import is decided through its own alias: it is never passed
+          over for a `*` one, held or not
         type: local
       - stepNumber: 2
-        description: How many suppliers hold it?
+        description: What do the importing aliases' sources say?
         type: switch
         'on': the suppliers
         cases:
-          - value: one
+          - value: an explicit importing alias whose source is not held
+            step: 5
+          - value: one holds it
             step: 3
-          - value: several
+          - value: several hold it
             step: 4
-          - value: none, while an import names an alias whose source is not held
+          - value: none holds it, while a `*` importing alias's source is not held
             step: 5
         defaultStep: 6
       - stepNumber: 3
@@ -191,14 +194,15 @@ methods:
         outcome: imported
       - stepNumber: 4
         description: >-
-          Two explicit suppliers, or two `*` suppliers and no explicit one: binding ambiguous
-          (IMPORT_AMBIGUOUS), naming the suppliers. Source none
+          Two explicit importing aliases hold it, or two `*` ones and no explicit one: binding
+          ambiguous (IMPORT_AMBIGUOUS), naming the suppliers. Source none
         type: return
         outcome: ambiguous
       - stepNumber: 5
         description: >-
           Binding unpinned for a pinned kind when sources.complete, with the pin's problem, else
-          outside. Source none; never a foreign snapshot
+          outside; alias the importing alias whose source is not held. Source none; never a foreign
+          snapshot
         type: return
         outcome: outside
       - stepNumber: 6
@@ -216,16 +220,31 @@ methods:
         type: return
         outcome: excerpt
       - stepNumber: 8
+        description: Was the reference asked for as a type?
+        type: branch
+        condition: kind is type
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
+        label: bareType
         description: >-
-          Answer through the foreign step with no provider and kind component: a bare name reaches a
-          foreign snapshot's contracts only, never its types, as the validator matches it today (a
-          bare type no import supplies stays unresolved, UNDEFINED_TYPE_REFERENCE). An unresolved
-          answer carries the hint naming a declared alias whose source exports the name without
-          importing it, and the `use` line that would
+          Binding unresolved, source none: a bare type no import supplies stays unresolved
+          (UNDEFINED_TYPE_REFERENCE), never a foreign snapshot's contract of that name. With the
+          hint naming a declared alias whose source exports the name without importing it, and the
+          `use` line that would, under its section
+        type: return
+        outcome: unresolved
+      - stepNumber: 10
+        label: foreignStep
+        description: >-
+          Answer through the foreign step with no provider and kind component: a bare component name
+          reaches a foreign snapshot's contracts only, never its types, as the validator matches it
+          today. An unresolved answer carries the hint naming a declared alias whose source exports
+          the name without importing it, and the `use` line that would, under its section
         type: call
         targetComponent: reference_resolver
         targetMethod: resolveForeign
-      - stepNumber: 9
+      - stepNumber: 11
         description: Answer the foreign step's answer
         type: return
         outcome: foreign
@@ -265,4 +284,4 @@ methods:
         outcome: ambiguous
 status: complete
 createdAt: '2026-12-17T21:31:29.180Z'
-updatedAt: '2026-12-17T22:12:41.816Z'
+updatedAt: '2026-12-18T03:07:52.967Z'

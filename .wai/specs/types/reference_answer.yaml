@@ -56,8 +56,10 @@ fields:
   - name: hint
     type: string
     description: >-
-      Unresolved only: the declared alias whose table exports the name without importing it, and the
-      `use` line that would
+      Unresolved only: the declared alias whose source exports the name without importing it, and
+      the `use` line that would, written under the alias's section (`externals.shared.use:
+      [waffler-error]`). The one rendering every caller shows: the scan's reference and the rule
+      context's importHint carry it as it is
     optional: true
   - name: export
     type: ResolvedExport
@@ -79,4 +81,4 @@ fields:
 methods: []
 sourcePath: src/models/references.ts
 createdAt: '2026-12-17T21:29:32.473Z'
-updatedAt: '2026-12-17T22:12:46.050Z'
+updatedAt: '2026-12-18T03:06:37.979Z'

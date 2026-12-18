@@ -38,7 +38,13 @@ fields:
     type: list<string>
     description: The public names its `use` imports, `*` for every name; empty when it imports none
     optional: false
+  - name: section
+    type: AliasSection
+    description: >-
+      Where project.yaml declares it, so an answer's hint can name the `use` line as it is written
+      (`externals.shared.use: [x]`)
+    optional: false
 methods: []
 sourcePath: src/models/references.ts
 createdAt: '2026-12-17T21:29:22.355Z'
-updatedAt: '2026-12-17T21:29:22.928Z'
+updatedAt: '2026-12-18T03:06:36.476Z'
