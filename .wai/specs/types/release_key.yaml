@@ -38,6 +38,7 @@ methods:
       members (members left out when absent, so a key without members never changes when the field
       arrives). Used to compare keys and to name an override file
       (.wai/overrides/<stage>-<id>.yaml).
+    symbol: releaseKeyId
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:31:56.029Z'
-updatedAt: '2026-12-18T11:37:10.047Z'
+updatedAt: '2026-12-18T15:52:16.444Z'

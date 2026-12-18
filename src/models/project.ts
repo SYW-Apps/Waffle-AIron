@@ -701,6 +701,19 @@ const NetworkFieldSchema = z.preprocess(
   NetworkDeclarationSchema.optional(),
 );
 
+/**
+ * stage_declaration — one rung of the stage ladder (.wai/project.yaml `stages`,
+ * lowest first; the first is dev): its name and, in a git repository, the
+ * branch the stage is. Configuration outside the approval.
+ */
+export const StageDeclarationSchema = z.object({
+  /** The stage's name (dev, staging, prod), unique in the ladder; the lowest is dev. */
+  name: z.string().min(1),
+  /** The git branch this stage is; required for every stage in a git repository, ignored elsewhere. */
+  branch: z.string().min(1).optional(),
+});
+export type StageDeclaration = z.infer<typeof StageDeclarationSchema>;
+
 const PracticeEntriesSchema = z.array(z.string().min(1));
 export const PracticeSelectionSchema = z.object({
   /** Inherited from the family: filled when the configuration is loaded, never read from or written to project.yaml. */
@@ -828,6 +841,14 @@ export const ProjectConfigSchema = z.object({
    * part of the approval identity.
    */
   clonedFrom: ClonedFromSchema.optional(),
+
+  /**
+   * The stage ladder, lowest first; the lowest is dev. Absent: the project has
+   * only dev. In a git repository every stage, dev included, names its branch.
+   * A part has none (it shares its parent's). Configuration outside the
+   * approval: the approval identity never reads it.
+   */
+  stages: z.array(StageDeclarationSchema).optional(),
 
   /**
    * The type/profile of the project, which configures targeted guidelines, rules,
@@ -1015,6 +1036,12 @@ export interface ProjectChange {
    * appended after the entries already there; one already present is kept where it is.
    */
   usePractices?: string[];
+  /**
+   * The stage ladder, replacing the stored one (an empty list removes it,
+   * leaving dev alone). Judged before it is written (ladderProblems). Outside
+   * the approval: no re-lock.
+   */
+  stages?: StageDeclaration[];
 }
 
 /** What a ProjectChange did, or with dryRun would do. */
@@ -1027,6 +1054,12 @@ export interface ProjectRevision {
   approvalMoves: string[];
   /** Whether the configuration was written. */
   wrote: boolean;
+  /**
+   * For a ladder change: one sentence per stage removed, saying its versions stay
+   * in the store held by no stage until pruned, and that no consumer pinning it
+   * was looked for.
+   */
+  stageNotes?: string[];
 }
 
 /**
@@ -1060,6 +1093,84 @@ export function pluginTargetTypes(config: ProjectConfig): string[] {
  */
 export function catalogueFolder(config: Pick<ProjectConfig, 'catalogue'>): string {
   return config.catalogue ?? '.wai/catalogue';
+}
+
+/** The one stage every project has: dev, with no branch. */
+const DEV_ONLY: StageDeclaration[] = [{ name: 'dev' }];
+
+/**
+ * project_config.stageLadder — the ladder in force: `stages` as declared, or a
+ * ladder of dev alone (no branch) when none is.
+ */
+export function stageLadder(config: Pick<ProjectConfig, 'stages'>): StageDeclaration[] {
+  const declared = config.stages;
+  return declared !== undefined && declared.length > 0 ? declared.map((s) => ({ ...s })) : DEV_ONLY.map((s) => ({ ...s }));
+}
+
+/**
+ * project_config.stageOfBranch — the name of the stage whose branch is this
+ * branch, or undefined when no stage names it.
+ */
+export function stageOfBranch(config: Pick<ProjectConfig, 'stages'>, branch: string): string | undefined {
+  return stageLadder(config).find((s) => s.branch !== undefined && s.branch === branch)?.name;
+}
+
+/**
+ * project_config.stageBelow — the stage directly below the named one in the
+ * ladder: dev for the second rung. Undefined for dev itself and for a name the
+ * ladder does not hold.
+ */
+export function stageBelow(config: Pick<ProjectConfig, 'stages'>, stage: string): StageDeclaration | undefined {
+  const ladder = stageLadder(config);
+  const at = ladder.findIndex((s) => s.name === stage);
+  return at > 0 ? ladder[at - 1] : undefined;
+}
+
+/**
+ * project_config.ladderProblems — what refuses a ladder change from this
+ * configuration's ladder to `next`, each one sentence naming the stage: a part
+ * declaring stages; a first stage not named dev, or dev missing; a name or a
+ * branch used twice; the stages that stay in another order than they had; in a
+ * git repository, a stage naming no branch. An empty `next` removes the ladder
+ * and is never refused. Empty result: the change may be written. Removing a
+ * stage above dev is not refused (its versions stay in the store, held by no
+ * stage).
+ */
+export function ladderProblems(config: Pick<ProjectConfig, 'stages' | 'partOf'>, next: readonly StageDeclaration[], inGit: boolean): string[] {
+  if (next.length === 0) return [];
+  const problems: string[] = [];
+  if (isPart(config)) problems.push('a part declares no stages: it shares its parent\'s ladder');
+  if (!next.some((s) => s.name === 'dev')) problems.push('the ladder has no stage named dev: dev is the lowest stage and cannot be removed');
+  else if (next[0].name !== 'dev') problems.push(`the first stage is "${next[0].name}": the lowest stage is named dev`);
+  const names = new Set<string>();
+  const branches = new Map<string, string>();
+  for (const stage of next) {
+    if (names.has(stage.name)) problems.push(`the stage "${stage.name}" is named twice`);
+    names.add(stage.name);
+    if (stage.branch !== undefined) {
+      const holder = branches.get(stage.branch);
+      if (holder !== undefined && holder !== stage.name) problems.push(`the stage "${stage.name}" names the branch "${stage.branch}", which "${holder}" names too`);
+      else branches.set(stage.branch, stage.name);
+    } else if (inGit) {
+      problems.push(`the stage "${stage.name}" names no branch: every stage names its branch in a git repository`);
+    }
+  }
+  // The stages that stay keep the order they had: a reorder is refused.
+  const staying = stageLadder(config).map((s) => s.name).filter((n) => names.has(n));
+  const stayingNow = next.map((s) => s.name).filter((n) => staying.includes(n));
+  if (staying.some((n, i) => stayingNow[i] !== n)) {
+    problems.push(`the stages that stay (${staying.map((n) => `"${n}"`).join(', ')}) are in another order: a reorder is refused`);
+  }
+  return problems;
+}
+
+/**
+ * project_config.liveExternals — the aliases of the declared externals that read
+ * dev live: every path external (a `../` source). Until externals can name a
+ * stage, every path external is one.
+ */
+export function liveExternals(config: Pick<ProjectConfig, 'externals'> & Partial<Pick<ProjectConfig, 'members'>>): string[] {
+  return declaredExternals(config).filter((e) => e.sourcePath !== undefined).map((e) => e.alias);
 }
 
 // ── project_config type behaviour ───────────────────────────────────────────

@@ -255,6 +255,39 @@ export function designDigests(root?: string): Record<string, SpecDigest> {
   });
 }
 
+/** The spec kinds a key's folder names (`.wai/specs/<folder>/…`, a part's under `members/<alias>/`). */
+const KIND_OF_FOLDER: Readonly<Record<string, LinkedKind>> = {
+  subsystems: 'subsystem',
+  components: 'component',
+  interfaces: 'interface',
+  implementations: 'implementation',
+  types: 'type',
+};
+
+/** The kind an approval key's path names; undefined for the L0, a group and any other file. */
+function kindOfKey(key: string): LinkedKind | undefined {
+  const folder = /(?:^|\/)specs\/([^/]+)\//.exec(key)?.[1];
+  return folder === undefined ? undefined : KIND_OF_FOLDER[folder];
+}
+
+/**
+ * approval_comparison.digestsOf — the design digest of each spec text handed
+ * in, by its approval key: the arithmetic captureApprovedSpecs applies to the
+ * files on disk (each text parsed and projected to its design view by the kind
+ * its key's folder names, canonical form, sha256), applied to texts the caller
+ * read elsewhere, such as a commit's objects. A text that does not parse is
+ * absent from the answer, which the caller reads as a spec that does not hold.
+ * Reads no file.
+ */
+export function digestsOf(files: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, content] of Object.entries(files)) {
+    if (parsedSpec(content) === null) continue;
+    out[key] = designDigest(kindOfKey(key), content);
+  }
+  return out;
+}
+
 /**
  * approval_comparison.designViews — the design view of each named spec as it
  * stands, by approval key, in the kept form the field diff compares. A key the

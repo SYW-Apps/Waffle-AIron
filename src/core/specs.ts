@@ -1,4 +1,4 @@
-import { files as ioFiles } from '../io/index.js';
+import { files as ioFiles, gitHead } from '../io/index.js';
 import * as path from 'path';
 import { z } from 'zod';
 import { aiPathsAt, WaiPaths } from '../config/paths.js';
@@ -8,6 +8,8 @@ import {
   declaredExternals,
   declaredMembers,
   effectiveProjectId,
+  ladderProblems,
+  stageLadder,
   type MemberKind,
   type MemberStorage,
   type PartOf,
@@ -10016,9 +10018,32 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
   return projectConfigRepository.reviseDebt(change, carryable, dryRun);
 }
 
-/** core_orchestrator.reviseProject — one change to the bound project's own settings, through the project config Repository. */
+/**
+ * core_orchestrator.reviseProject — one change to the bound project's own
+ * settings, through the project config Repository. A ladder change (`stages`)
+ * is judged first (ProjectConfig.ladderProblems) and refused, writing nothing,
+ * naming each problem; the revision then carries one note per stage removed.
+ */
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
-  return projectConfigRepository.reviseProject(change, dryRun);
+  // Step 1: a change that states no ladder is the Repository's alone.
+  if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
+  // Step 2: a git checkout names a branch for every stage.
+  const inGit = gitHead.head(getProjectRoot()) !== undefined;
+  // Step 3: the configuration as stored, for the ladder in force.
+  const stored = projectConfigRepository.load();
+  // Steps 4-6: judge the ladder change; refuse it whole.
+  const problems = stored === null ? [] : ladderProblems(stored, change.stages, inGit);
+  if (problems.length > 0) {
+    throw new WaironError(`Refusing the stage ladder change at ${getProjectRoot()}: ${problems.join('; ')}.`);
+  }
+  // Step 7: write through the Repository.
+  const revision = projectConfigRepository.reviseProject(change, dryRun);
+  // Step 8: a stage the change removed keeps its versions in the store.
+  const kept = new Set(change.stages.map((stage) => stage.name));
+  const stageNotes = stageLadder(stored ?? {}).filter((stage) => stage.name !== 'dev' && !kept.has(stage.name)).map((stage) =>
+    `The stage "${stage.name}" is removed from the ladder: its versions stay in the store, held by no stage, until pruned; no consumer pinning it was looked for (consumers pin stages with the stage pins to come).`);
+  // Step 9.
+  return { ...revision, stageNotes };
 }
 
 /** Record the profile selection hosted policy applied. */

@@ -297,12 +297,19 @@ function validateEnvelopeParts(parts: unknown, roots: string[]): void {
 
 /** Root-relative names of machine-local state: one checkout's, never an archive's. */
 const MACHINE_LOCAL_DIRS = ['.local', 'transactions'];
+/**
+ * A git-less project's stage store: committed, but never archived. The archive is
+ * also what a released version holds, and a version never holds versions.
+ */
+const NEVER_ARCHIVED_DIRS = ['stages'];
 const SPEC_WRITE_LOCK = '.spec-write.lock';
 
-/** True for a path of machine-local state, relative to a root's .wai/ directory. */
+/** True for a path no archive carries, relative to a root's .wai/ directory. */
 function isMachineLocalPath(relPath: string): boolean {
   const first = relPath.split('/')[0];
-  return MACHINE_LOCAL_DIRS.includes(first) || first.startsWith(SPEC_WRITE_LOCK);
+  return MACHINE_LOCAL_DIRS.includes(first)
+    || NEVER_ARCHIVED_DIRS.includes(first)
+    || first.startsWith(SPEC_WRITE_LOCK);
 }
 
 /** True for a path under a regenerable root, relative to a root's .wai/ directory. */

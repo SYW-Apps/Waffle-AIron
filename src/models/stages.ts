@@ -1,0 +1,144 @@
+import { createHash } from 'crypto';
+import { z } from 'zod';
+import { canonicalize } from '../utils/canonical-json.js';
+import { SurfaceSnapshotSchema } from './specs.js';
+
+// ---------------------------------------------------------------------------
+// stages — a git-less project's released versions (sdd_core)
+//
+// The value objects of the stage store (.wai/stages/) and the stage recorder
+// that writes it: ReleaseKey (what a version releases), StageVersion (one
+// released version's record), StageRecord (what a stage holds now and held
+// before), PromotionRequest, StagePromotion and StageVersionBundle.
+// ---------------------------------------------------------------------------
+
+/**
+ * release_key — what a version releases: the approval identity of the design
+ * with the digest of the inputs it was built against (and, for a family root,
+ * each project member's own release key).
+ */
+export const ReleaseKeySchema = z.object({
+  /** The approval identity the lock records (algorithm and digest as one string). */
+  stateId: z.string(),
+  /** InputsLock.releaseDigest of the inputs.lock.yaml beside that lock. */
+  inputs: z.string(),
+  /** A family root's only: each direct project member's alias with the id of its own release key. */
+  members: z.record(z.string(), z.string()).optional(),
+});
+export type ReleaseKey = z.infer<typeof ReleaseKeySchema>;
+
+/**
+ * release_key.id — the key as one printable digest: sha256 hex over the
+ * canonical JSON of stateId, inputs and members (members left out when
+ * absent, so a key without members never changes when the field arrives).
+ */
+export function releaseKeyId(key: ReleaseKey): string {
+  const body: ReleaseKey = { stateId: key.stateId, inputs: key.inputs, ...(key.members !== undefined ? { members: key.members } : {}) };
+  return createHash('sha256').update(canonicalize(body)).digest('hex');
+}
+
+/**
+ * held_verdict — whether the lock recorded at a commit holds at that commit,
+ * judged from git objects (never a checkout): every spec and policy part
+ * matches the record by its digest, or counts as holding under the digest-drift
+ * allowance.
+ */
+export interface HeldVerdict {
+  /** Whether the lock holds at the commit. */
+  holds: boolean;
+  /** The commit judged. */
+  commit: string;
+  /** The release key the commit records (lock stateId and inputs digest). */
+  key?: ReleaseKey;
+  /** Whether the lock is final with a human behind it (LockRecord.ratified). */
+  ratified: boolean;
+  /** The spec keys and policy parts that hold only under the digest-drift allowance. */
+  allowed: string[];
+  /** Why it does not hold: each spec added, removed or changed and each policy part moved since the lock. */
+  problems: string[];
+}
+
+/** stage_version — the record of one released version in a git-less project's stage store. */
+export const StageVersionSchema = z.object({
+  /** The version's number, per project; kept as the version moves up. */
+  number: z.number().int(),
+  /** The stage this copy of the record belongs to. */
+  stage: z.string(),
+  /** What the version releases. */
+  key: ReleaseKeySchema,
+  /** The stage it was promoted from (dev for a new version). */
+  from: z.string(),
+  /** When it was promoted into this stage (ISO 8601). */
+  promotedAt: z.string(),
+  /** Who promoted it. */
+  promotedBy: z.string(),
+  /** The agent that ran the promotion, absent for a human's. */
+  via: z.string().optional(),
+  /** The reason given to promote past an incompatible consumer. */
+  overrideReason: z.string().optional(),
+  /** The version's surface snapshot at project audience. */
+  surface: SurfaceSnapshotSchema,
+  /** The content digest of that snapshot. */
+  surfaceDigest: z.string(),
+});
+export type StageVersion = z.infer<typeof StageVersionSchema>;
+
+/** stage_record — the version a stage holds now and the numbers of the ones it held before, oldest first. */
+export const StageRecordSchema = z.object({
+  stage: z.string(),
+  holds: StageVersionSchema,
+  held: z.array(z.number().int()),
+});
+export type StageRecord = z.infer<typeof StageRecordSchema>;
+
+/** promotion_request — one git-less promotion as the caller hands it to the stage recorder. */
+export interface PromotionRequest {
+  /** The target stage; the version comes from the stage below it in the ladder. */
+  stage: string;
+  /** A revert: the number of a version the target stage held before, to put back. */
+  version?: number;
+  /** The project-audience snapshot of dev's design, read only when dev is promoted. */
+  surface?: z.infer<typeof SurfaceSnapshotSchema>;
+  /** Who promotes: the local approver identity. */
+  promotedBy: string;
+  /** The agent running the promotion, when one does. */
+  via?: string;
+  /** The override reason, recorded with the version. */
+  reason?: string;
+}
+
+/** stage_promotion — what a git-less promotion did or, as a dry run, would do. */
+export interface StagePromotion {
+  /** The target stage. */
+  stage: string;
+  /** The version the stage holds after it (or would). */
+  version?: StageVersion;
+  /** The number of the version the stage held before, when it held one. */
+  replaces?: number;
+  /** Whether the store was written. */
+  wrote: boolean;
+  /** Why it was refused, with the fix. */
+  refusal?: string;
+}
+
+/** stage_version_bundle — one version as `wairon stage export` writes it: its record and its design archive. */
+export interface StageVersionBundle {
+  version: StageVersion;
+  /** The version's design archive (.waitree bytes). */
+  archive: Uint8Array;
+}
+
+/** The YAML shape of a bundle on disk: the archive base64-encoded. */
+export const StageVersionBundleFileSchema = z.object({
+  version: StageVersionSchema,
+  archive: z.string(),
+});
+
+/** stage_override — a committed override for one promotion (.wai/overrides/<stage>-<release key id>.yaml). */
+export const StageOverrideSchema = z.object({
+  /** Why the promotion goes ahead, kept with the promotion. */
+  reason: z.string(),
+  /** The consumers (project ids) it overrides. */
+  consumers: z.array(z.string()),
+});
+export type StageOverride = z.infer<typeof StageOverrideSchema>;

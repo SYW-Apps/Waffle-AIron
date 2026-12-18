@@ -2,7 +2,8 @@ import { AgentRecord } from '../models/agent.js';
 import { ProjectConfig, RulesConfig } from '../models/project.js';
 import { Registry } from '../models/registry.js';
 import * as path from 'path';
-import type { CatalogueRead } from '../models/external-systems.js';
+import { ExternalSystemSchema, type CatalogueRead, type ExternalSystem } from '../models/external-systems.js';
+import { parseYaml } from '../utils/yaml.js';
 import { implementationReaches } from '../models/specs.js';
 import { compareOrdinal } from '../utils/canonical-json.js';
 
@@ -83,7 +84,7 @@ import {
   type SystemSpec,
   type TypeSpec,
 } from '../models/index.js';
-import { declaredMembers, isPart, ProjectConfigSchema, RulesConfigSchema } from '../models/project.js';
+import { catalogueFolder, declaredMembers, isPart, ProjectConfigSchema, RulesConfigSchema } from '../models/project.js';
 import type {
   SubsystemSpec, ComponentSpec, InterfaceSpec, ImplementationSpec, MethodImplementation,
 } from '../models/index.js';
@@ -1282,8 +1283,81 @@ function catalogueGateOf(config: NonNullable<ReturnType<typeof loadProjectConfig
       .flatMap((impl) => implementationReaches(impl).map((reach) => reach.system)),
   );
   if (reached.size === 0) return {};
-  const entries = readCatalogue().entries.filter((entry) => reached.has(entry.id));
-  return entries.length > 0 ? { externalSystems: [...entries].sort((a, b) => compareOrdinal(a.id, b.id)) } : {};
+  return reachedCatalogueGate(reached, readCatalogue().entries);
+}
+
+/** The catalogue policy of the own entries a project's implementations reach, in id order; nothing when none is reached. */
+function reachedCatalogueGate(reached: ReadonlySet<string>, entries: readonly ExternalSystem[]): Pick<GateConfig, 'externalSystems'> {
+  const own = entries.filter((entry) => reached.has(entry.id));
+  return own.length > 0 ? { externalSystems: [...own].sort((a, b) => compareOrdinal(a.id, b.id)) } : {};
+}
+
+/** The text at a project-relative path in a set of files keyed by such paths (either slash). */
+function textAt(files: Readonly<Record<string, string>>, relative: string): string | undefined {
+  for (const [key, text] of Object.entries(files)) if (key.replace(/\\/g, '/') === relative) return text;
+  return undefined;
+}
+
+/**
+ * spec_validator.policyPartsOf — the approval identity's policy parts (rules,
+ * composition, network, selections, catalogue: every part but design) for a
+ * project's files handed in rather than read from the bound root, projected
+ * exactly as computeApprovalId projects them, so they compare with a lock
+ * record's parts. The files are project.yaml, the catalogue folder's entry
+ * files and the own implementation spec files (for the catalogue entries they
+ * reach), by path relative to the project root. A project.yaml that fails its
+ * schema answers no policy part.
+ */
+export function policyPartsOf(files: Readonly<Record<string, string>>): Record<string, string> {
+  // Step 1: project.yaml with the ProjectConfig schema and its defaults.
+  const text = textAt(files, '.wai/project.yaml');
+  if (text === undefined) return {};
+  let config: ReturnType<typeof ProjectConfigSchema.parse>;
+  try {
+    config = ProjectConfigSchema.parse(parseYaml(text));
+  } catch {
+    return {};
+  }
+  // Step 2: the catalogue entries and the reaches of the own implementations.
+  let catalogue: Pick<GateConfig, 'catalogueFolder' | 'externalSystems'> = {};
+  if (config.catalogue !== undefined) {
+    catalogue = { catalogueFolder: config.catalogue };
+  } else {
+    const reached = new Set<string>();
+    const entries: ExternalSystem[] = [];
+    const folder = `${catalogueFolder(config)}/`;
+    for (const [key, body] of Object.entries(files)) {
+      const rel = key.replace(/\\/g, '/');
+      try {
+        if (/(?:^|\/)specs\/implementations\//.test(rel)) {
+          const impl = parseYaml(body) as { id?: unknown; reaches?: unknown } | null;
+          if (impl && typeof impl.id === 'string' && !impl.id.includes('::') && Array.isArray(impl.reaches)) {
+            for (const reach of implementationReaches({ reaches: impl.reaches.map(String) })) reached.add(reach.system);
+          }
+        } else if (rel.startsWith(folder) && rel.endsWith('.yaml') && !rel.slice(folder.length).includes('/')) {
+          const entry = ExternalSystemSchema.safeParse(parseYaml(body));
+          if (entry.success) entries.push(entry.data);
+        }
+      } catch { /* a file that does not parse names nothing, as the readers skip it */ }
+    }
+    if (reached.size > 0) catalogue = reachedCatalogueGate(reached, entries);
+  }
+  // Step 3: the gate config exactly as computeApprovalId takes it.
+  const gate: GateConfig = {
+    projectType: config.projectType,
+    rules: config.rules,
+    composition: config.composition ?? null,
+    ...(config.network ? { network: config.network } : {}),
+    selections: packSelectionsOf(config),
+    ...catalogue,
+  };
+  // Steps 4-5: the built-in rules, whose sequence tells the code-judging overrides apart.
+  registerBuiltinRules();
+  const builtin = ruleSequence();
+  // Step 6: each half digested on its own; the design is judged spec by spec.
+  const { design: _design, ...policy } = approvalParts({ algorithm: 'sha256-design-2', digest: '' }, builtin, gate);
+  // Step 7.
+  return policy;
 }
 
 /** A configuration's pack selections as the policy states them: name, declared version, scope. */
@@ -1340,4 +1414,4 @@ function memberApprovedSurfacesOrNone(): Record<string, import('../models/specs.
   } catch {
     return undefined;
   }
-}
+}

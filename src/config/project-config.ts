@@ -1282,6 +1282,11 @@ function reviseProjectSettings(config: ProjectConfig, change: ProjectChange, roo
   if (change.useGlobalPacks !== undefined) next = { ...next, extensions: { ...next.extensions, packs: packsOf(next), useGlobalPacks: change.useGlobalPacks } };
   if (change.targets !== undefined) next.targets = change.targets;
   if (change.composition !== undefined) next.composition = change.composition;
+  if (change.stages !== undefined) {
+    // An empty ladder removes the key: the project has only dev again.
+    if (change.stages.length === 0) delete next.stages;
+    else next.stages = change.stages.map((stage) => ({ ...stage }));
+  }
   if (change.usePractices !== undefined) {
     const use = [...(next.practices?.use ?? [])];
     for (const entry of change.usePractices) if (!use.includes(entry)) use.push(entry);

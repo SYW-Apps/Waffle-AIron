@@ -137,6 +137,7 @@ export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpec
 // declares), both resolved through the one reference resolver.
 export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
 import { practiceSelection as corePracticeSelection } from './practice-selection.js';
+import { digestsOf } from './approval.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -473,6 +474,15 @@ export {
   approvalVerdict,
 } from './approval.js';
 export type { ApprovalDiff, ApprovalVerdict } from './approval.js';
+
+/**
+ * approval_portal.designDigestsOf — the design digest of each spec text handed
+ * in, by approval key, as a lock records them: forwarded 1:1 to the approval
+ * comparison. What the stage gate compares a commit's lock record with.
+ */
+export function designDigestsOf(files: Record<string, string>): Record<string, string> {
+  return digestsOf(files);
+}
 // approval_portal diffOrigin: the bound clone's origin diff. Republished by
 // IDENTITY: the Portal method and origin_comparison.diff are the same function.
 export { diff as diffOrigin } from './origin-diff.js';

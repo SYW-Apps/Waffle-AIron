@@ -5,7 +5,9 @@ import type { StateId } from './statehash.js';
 import { LockRecordUnreadableError } from '../utils/errors.js';
 // The approver is shared vocabulary, not this store's private shape: a command
 // that only wants to RENDER one must not have to reach a Store to do it.
-import type { ApproverIdentity, CodeAnalysis } from '../models/lock.js';
+import { lockRatified, type ApproverIdentity, type CodeAnalysis } from '../models/lock.js';
+import { releaseDigest, type InputsLock } from '../models/specs.js';
+import type { HeldVerdict, ReleaseKey } from '../models/stages.js';
 import type { ReviewSummary } from './reviews.js';
 
 // ---------------------------------------------------------------------------
@@ -107,6 +109,84 @@ export interface LockRecord {
   commitSha?: string;
   /** For git-backed projects: the compare/PR URL a human opens to merge. */
   compareUrl?: string;
+}
+
+/**
+ * lock_record.releaseKey — the release key this record and these inputs carry:
+ * the record's stateId (algorithm and digest as one string) and the inputs'
+ * release digest (that of an empty inputs lock when there is none). Members are
+ * left out until families record them. Pure.
+ */
+export function releaseKey(record: Pick<LockRecord, 'stateId'>, inputs?: InputsLock): ReleaseKey {
+  return {
+    stateId: `${record.stateId.algorithm}:${record.stateId.digest}`,
+    inputs: releaseDigest(inputs ?? { externals: {}, packs: {} }),
+  };
+}
+
+/** The one part of a lock's `parts` that is not policy: the design, judged spec by spec. */
+const DESIGN_PART = 'design';
+
+/**
+ * lock_record.heldBy — whether this record holds at the commit, judged from
+ * what was read there: every key of `specs` has a digest equal to the
+ * record's or is in `unchanged`, no own spec exists that the record does not
+ * name, and every policy part of `parts` equals the one computed or is in
+ * `policyUnchanged` (the digest-drift allowance: a newer build reading a key
+ * an older one ignored never un-releases a version). A key or part that only
+ * the allowance holds (its digest was computed and differs, its bytes or parsed
+ * fields did not change) is named in `allowed`; each one that fails is named in
+ * `problems`. Carries releaseKey(inputs) and the record's ratification. Pure.
+ */
+export function heldBy(
+  record: LockRecord,
+  commit: string,
+  digests: Readonly<Record<string, string>>,
+  unchanged: ReadonlySet<string>,
+  policy: Readonly<Record<string, string>>,
+  policyUnchanged: ReadonlySet<string>,
+  inputs?: InputsLock,
+): HeldVerdict {
+  const problems: string[] = [];
+  const allowed: string[] = [];
+  const present = (key: string): boolean => Object.prototype.hasOwnProperty.call(digests, key) || unchanged.has(key);
+  // Every spec the record approved: equal, allowed by unchanged bytes, changed or removed.
+  for (const [key, approved] of Object.entries(record.specs)) {
+    if (Object.prototype.hasOwnProperty.call(digests, key)) {
+      if (digests[key] === approved) continue;
+      if (unchanged.has(key)) allowed.push(key);
+      else problems.push(`the spec ${key} changed since the lock`);
+    } else if (!unchanged.has(key)) {
+      problems.push(`the spec ${key} is gone since the lock`);
+    }
+  }
+  // Every own spec the commit holds that the record does not name.
+  const keys = new Set([...Object.keys(digests), ...unchanged]);
+  for (const key of [...keys].sort()) {
+    if (present(key) && !Object.prototype.hasOwnProperty.call(record.specs, key)) problems.push(`the spec ${key} was added since the lock`);
+  }
+  // Every policy part: the record's, and any the commit now has that the record lacks.
+  const approvedParts = Object.entries(record.parts).filter(([part]) => part !== DESIGN_PART);
+  for (const [part, approved] of approvedParts) {
+    if (Object.prototype.hasOwnProperty.call(policy, part)) {
+      if (policy[part] === approved) continue;
+      if (policyUnchanged.has(part)) allowed.push(part);
+      else problems.push(`the policy part ${part} moved since the lock`);
+    } else if (!policyUnchanged.has(part)) {
+      problems.push(`the policy part ${part} cannot be read at the commit`);
+    }
+  }
+  for (const part of Object.keys(policy)) {
+    if (part !== DESIGN_PART && !Object.prototype.hasOwnProperty.call(record.parts, part)) problems.push(`the policy part ${part} was added since the lock`);
+  }
+  return {
+    holds: problems.length === 0,
+    commit,
+    key: releaseKey(record, inputs),
+    ratified: lockRatified(record),
+    allowed,
+    problems,
+  };
 }
 
 function lockPath(): string {

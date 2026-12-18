@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import { z } from 'zod';
+import { canonicalize } from '../utils/canonical-json.js';
 // The zod 3 wording of refused values, set before any parse (models/zod-messages.ts).
 import './zod-messages';
 import { INVISIBLE_CHARACTERS, MAX_IDENTIFIER_LENGTH } from './identifiers.js';
@@ -2896,6 +2898,31 @@ export const InputsLockSchema = z.object({
   packs: z.record(z.string(), LockedPackSchema).default({}),
 });
 export type InputsLock = z.infer<typeof InputsLockSchema>;
+
+/** An external's lock entry without its provenance: the commit it was pinned at and, once externals pin stages, its stage and version. */
+function withoutProvenance(entry: ExternalLockEntry): Record<string, unknown> {
+  const { commit: _commit, stage: _stage, version: _version, ...rest } = entry as ExternalLockEntry & { stage?: unknown; version?: unknown };
+  return rest;
+}
+
+/**
+ * inputs_lock.releaseDigest — the inputs half of a release key: sha256 hex over
+ * this inputs lock as canonical JSON (keys sorted at every depth, no
+ * whitespace), with its provenance fields left out: each external's and the
+ * parent's `commit` (and `stage` and `version`), and each pack's `source`.
+ * Line endings, and a producer that moved or promoted without changing its
+ * surface, never change it; a re-pin that changes a snapshot digest or the uses
+ * does. Pure.
+ */
+export function releaseDigest(inputs: InputsLock): string {
+  const read = InputsLockSchema.parse(inputs);
+  const body = {
+    externals: Object.fromEntries(Object.entries(read.externals).map(([alias, entry]) => [alias, withoutProvenance(entry)])),
+    ...(read.parent !== undefined ? { parent: withoutProvenance(read.parent) } : {}),
+    packs: Object.fromEntries(Object.entries(read.packs).map(([name, { source: _source, ...rest }]) => [name, rest])),
+  };
+  return createHash('sha256').update(canonicalize(body)).digest('hex');
+}
 
 /**
  * parent_excerpt — the pinned slice of a parent that a part opened alone is

@@ -110,7 +110,7 @@ import { listConsumers as externalConsumers, diffSurface as surfaceDiff } from '
 // The read-only network tools' workflows (mcp_network_orchestrator).
 import { flows as networkFlows, explain as explainNetworkFlow, declare as declareNetwork } from './network.js';
 import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, reviseProject as reviseProjectSettings, reviseMember } from './configuration.js';
-import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, type PackSelection, type TargetConfig, type CompositionConfig } from '../models/project.js';
+import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
 import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork } from './adapters/validator.js';
@@ -4685,10 +4685,10 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
   );
 
-  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; dryRun?: boolean }>(server,
+  reg<{ name?: string; description?: string; projectType?: string; executionTier?: string; selectPacks?: PackSelection[]; deselectPacks?: string[]; useGlobalPacks?: boolean; targets?: TargetConfig[]; composition?: CompositionConfig; usePractices?: string[]; stages?: StageDeclaration[]; dryRun?: boolean }>(server,
     'sdd_configure_project',
     {
-      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
+      description: 'Change the bound project\'s own settings in .wai/project.yaml — name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks, targets, composition, the stage ladder (stages) and the practices selected for the whole project (usePractices; a session picks its own with sdd_use_practices); each only when stated. Members, externals, network and rules have their own tools. Answers the configuration before and after and the parts of the approval the change moves (packs, composition, projectType), which the human re-locks. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing. A tree-scoped write.',
       inputSchema: {
         name: z.string().optional().describe('The project\'s human-readable name'),
         description: z.string().optional().describe('The project\'s description'),
@@ -4700,6 +4700,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         targets: z.array(TargetConfigSchema).optional().describe('The output targets, replacing the stored list'),
         composition: CompositionConfigSchema.optional().describe('The composition policy, replacing the stored one'),
         usePractices: z.array(z.string().min(1)).optional().describe('Practice entries to add to practices.use (the whole project), each appended after the entries already there; one already present stays where it is; `!<id>` drops an inherited practice. A practice selection is process and moves nothing the lock approves'),
+        stages: z.array(StageDeclarationSchema).optional().describe('The stage ladder, lowest first (the first is dev), replacing the stored one; an empty list removes it. Every stage names its branch in a git repository. Refused for a reorder, a missing or moved dev, a duplicate name or branch, or a part. Configuration outside the approval: no re-lock'),
         dryRun: z.boolean().optional().describe('Answer what the change would do and write nothing'),
       },
     },
@@ -4714,6 +4715,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
           revision.approvalMoves.length > 0
             ? `The change moves what the lock approves (${revision.approvalMoves.join(', ')}): the human re-locks.`
             : 'The change moves nothing the lock approves.',
+          ...(revision.stageNotes ?? []),
           JSON.stringify({ before: revision.before, after: revision.after }, null, 2),
         ].join('\n');
         return structured(text, { ...revision });
