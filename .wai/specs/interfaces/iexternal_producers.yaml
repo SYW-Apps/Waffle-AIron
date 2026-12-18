@@ -129,9 +129,10 @@ methods:
       keeps its stages, for the stage gate to judge which version the stage holds: a git source's
       full-history mirror in the cache (cloned or updated unless offline; offline the cached mirror
       as it is, or the problem that it is not fetched), a path producer's own repository when it is
-      in one, else its ladder and its stage store's record for the stage. A hosted source answers
-      that a hosted stage is read through the hosting server. Externals with no stage are left out.
-      The caller's binding is restored before it answers.
+      in one, else its ladder and its stage store's record for the stage. A declaration with a
+      problem (a stage on a hosted source, whose stages are not read yet, among them) answers that
+      problem. Externals with no stage are left out. The caller's binding is restored before it
+      answers.
     signature: 'stagedSources(offline?: bool): list<StagedSource>'
     returns: list<StagedSource>
     params:
@@ -166,4 +167,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-18T22:35:43.925Z'
+updatedAt: '2026-12-18T22:42:44.499Z'

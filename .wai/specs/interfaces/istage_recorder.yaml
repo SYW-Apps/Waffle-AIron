@@ -109,20 +109,6 @@ methods:
         type: string
         description: The stage
     effect: read
-  - name: releasedTree
-    description: >-
-      A folder holding the bound project as a commit of its own git repository has it: that commit
-      materialized in the fetch cache from the repository itself, the project's folder inside it.
-      What a stage check projects to judge the consumers a promotion releases to, without touching
-      the checkout. Throws SourceUnavailable naming why when the bound project is in no git
-      repository or the commit cannot be read.
-    signature: 'releasedTree(commit: string): string'
-    returns: string
-    params:
-      - name: commit
-        type: string
-        description: The commit whose design is released
-    effect: io
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-18T22:20:45.407Z'
+updatedAt: '2026-12-18T22:42:11.902Z'

@@ -146,39 +146,47 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Resolve, offline, the version each staged external's producer holds at its stage now: a
+          staged external is composed against that version, never against its producer's live dev
+          design
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 2
+        description: >-
           Read, through the surfaces adapter, each of the bound project's externals compared at
-          signature level with its live producer: per used member unchanged, changed, removed,
-          unlocked or unavailable, whether the producer drifted from its pin, and whether it lay out
-          of reach (then it was never read)
+          signature level with its live producer — a staged one with the version its stage holds,
+          handed in: per used member unchanged, changed, removed, unlocked or unavailable, whether
+          the producer drifted, and whether it lay out of reach
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the bound project's configuration through the core adapter for its own severity
           overrides
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 3
+      - stepNumber: 4
         description: For each external's status
         type: loop
         loopKind: forEach
         over: the statuses, in declaration order
-        endStep: 8
-      - stepNumber: 4
+        endStep: 9
+      - stepNumber: 5
         description: Is the producer out of reach?
         type: branch
         condition: the status is outOfReach
-        onFalseStep: 7
-      - stepNumber: 5
+        onFalseStep: 8
+      - stepNumber: 6
         description: 'Record it as not selected — no finding: the run did not reach it'
         type: local
-      - stepNumber: 6
+      - stepNumber: 7
         description: Next external
         type: jump
-        toStep: 8
-      - stepNumber: 7
+        toStep: 9
+      - stepNumber: 8
         label: judge
         description: >-
           Turn the status into findings on the consumer's external: each used member changed,
@@ -192,11 +200,11 @@ methods:
           unavailable use is EXTERNAL_CHECK_UNAVAILABLE with its reason, never a pass. Each severity
           is the project's own sddRuleSeverity override, else the code default
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         label: next
         description: The external is judged
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Return the composition findings, with the aliases of the externals not selected
         type: return
         outcome: ValidationIssue[]
@@ -644,7 +652,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the selected projects, root first
-        endStep: 17
+        endStep: 18
       - stepNumber: 4
         description: Ask whether the project's root exists on disk within the request's reach
         type: call
@@ -657,7 +665,7 @@ methods:
           the project loaded and its root is on disk (or in the fetch cache) and within the reach
           the caller granted — on a hosted request, a contained member's record is one the request's
           record lookup answers
-        onFalseStep: 16
+        onFalseStep: 17
       - stepNumber: 6
         description: >-
           Bind the project's own root for the next calls, keeping the granted reach and restoring
@@ -665,13 +673,20 @@ methods:
         type: local
       - stepNumber: 7
         description: >-
-          Read its externals status there through the surfaces adapter — every external and
-          referenced project member it consumes, per use, a producer out of reach marked outOfReach
-          and unread
+          With that project's root bound, resolve offline the version each of its staged externals'
+          producers holds at its stage now
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 8
+        description: >-
+          Read its externals status there through the surfaces adapter, a staged external compared
+          with that version — every external and referenced project member it consumes, per use, a
+          producer out of reach marked outOfReach and unread
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Does it reference a CONTAINED project member of its own that no status above already
           answers? A contained member is not an external (resolveDeclared walks only the declared
@@ -681,27 +696,27 @@ methods:
         condition: >-
           its own project graph holds a reference from it into a contained project member whose
           alias no status above names
-        onFalseStep: 14
-      - stepNumber: 9
+        onFalseStep: 15
+      - stepNumber: 10
         description: >-
           Read its own project graph there: the references it writes into each contained project
           member, each with its spec, position and the public name it bound to
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 10
+      - stepNumber: 11
         description: Read its own configuration, so its own rule severities judge it
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Run its own gate there — the same call its own validate makes — for the findings it raises
           on those references
         type: call
         targetComponent: validation_memo
         targetMethod: validateProject
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Read, through the surfaces adapter, each live member compared with the approval it is
           judged against (the one this project's lock records, else the member's own last committed
@@ -709,7 +724,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: memberStatuses
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Answer each such member with one status under the alias the project declares it by: each
           reference a use, removed (so the relation reads incompatible) when the gate raised
@@ -723,25 +738,25 @@ methods:
           the request's reach is answered unreachable and out of reach, every use unavailable —
           never ok
         type: local
-      - stepNumber: 14
+      - stepNumber: 15
         label: record
         description: Record the project's statuses with the time they were read
         type: local
-      - stepNumber: 15
+      - stepNumber: 16
         description: Next project
         type: jump
-        toStep: 17
-      - stepNumber: 16
+        toStep: 18
+      - stepNumber: 17
         label: unopened
         description: >-
           Record the project with no statuses and the reason (not on disk, not fetched, or outside
           the request's reach), so every edge from it is drawn unavailable — never a pass
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         label: next
         description: On to the next project
         type: local
-      - stepNumber: 18
+      - stepNumber: 19
         description: Return the entries, root first
         type: return
         outcome: ProjectRelations[]
@@ -1147,4 +1162,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-18T22:29:11.800Z'
+updatedAt: '2026-12-18T22:41:15.070Z'

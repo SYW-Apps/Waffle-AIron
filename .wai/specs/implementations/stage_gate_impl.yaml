@@ -526,7 +526,7 @@ methods:
       - stepNumber: 4
         description: >-
           Answer the source's problem as the version's (a mirror not fetched offline, a remote out
-          of reach, a hosted producer's stages read through the hosting server)
+          of reach, a declaration with a problem such as a stage on a hosted source)
         type: jump
         toStep: 16
       - stepNumber: 5
@@ -617,4 +617,4 @@ methods:
         outcome: ProducerStageVersion[]
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T22:27:13.930Z'
+updatedAt: '2026-12-18T22:42:50.300Z'

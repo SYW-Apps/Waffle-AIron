@@ -193,12 +193,14 @@ methods:
         onFalseStep: 5
       - stepNumber: 4
         description: >-
-          Materialize the project at the checked commit from its own repository; a commit that
-          cannot be read answers the impact not covered, every searched folder named and the reason
-          in the note
+          List the project's own .wai folder at the checked commit (blob ids), read its files in one
+          batch (readObjects) and write them into a temporary folder through the files adapter: the
+          released design, never touching the checkout; the folder is removed once the impact is
+          judged. A commit that cannot be read answers the impact not covered, every searched folder
+          named and the reason in the note
         type: call
-        targetComponent: validator_core_adapter
-        targetMethod: releasedTree
+        targetComponent: git_history_adapter
+        targetMethod: blobsAt
       - stepNumber: 5
         label: consumers
         description: >-
@@ -222,4 +224,4 @@ methods:
         outcome: StageImpact
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-18T22:27:50.989Z'
+updatedAt: '2026-12-18T22:42:17.466Z'

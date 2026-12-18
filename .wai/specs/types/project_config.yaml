@@ -360,7 +360,7 @@ methods:
     description: >-
       The aliases of the declared externals that read dev live: every path external (a `../` source)
       that names no stage above dev. A promotion refuses while any remains, since a release pins
-      everything it consumes. Until externals can name a stage, every path external is one.
+      everything it consumes.
 sourcePath: src/models/project.ts
 createdAt: '2026-06-10T22:00:00.000Z'
-updatedAt: '2026-12-18T10:34:06.227Z'
+updatedAt: '2026-12-18T22:41:18.183Z'

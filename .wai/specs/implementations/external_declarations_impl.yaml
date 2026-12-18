@@ -30,9 +30,10 @@ methods:
           quotes, whitespace, the YAML of an object pasted as a string) — a git `#<commit>` becoming
           the declaration's ref, which the pin then follows fixed at that commit; `ref` and `dir`
           only beside a git source; a `stage` never beside a ref or a `#<ref>` (the stage names the
-          branch), and `dev` dropped as no stage; the producer id against the project-id grammar;
-          each `use` entry `*` or a public name. Build the normalized declaration in object form, or
-          the one-sentence refusal naming the accepted form
+          branch) and never on a hosted source (a hosted producer's stages are not read yet), and
+          `dev` dropped as no stage; the producer id against the project-id grammar; each `use`
+          entry `*` or a public name. Build the normalized declaration in object form, or the
+          one-sentence refusal naming the accepted form
         type: local
       - stepNumber: 3
         description: Anything refused?
@@ -252,11 +253,11 @@ methods:
         description: >-
           Read the request: the alias must be a declared external; every added and removed entry `*`
           or a public name ([a-z0-9-_]+); a new location through the one location grammar, refused
-          as declare refuses it; a new stage refused while the resulting source carries a git ref,
-          `dev` removing the stage. Compute the resulting list: the current names in order, minus
-          the removed, plus each added name not already there (`*` covers every name); and the
-          resulting declaration: the current one with the new location and stage in place of the
-          old, every other field kept
+          as declare refuses it; a new stage refused while the resulting source carries a git ref or
+          is hosted (a hosted producer's stages are not read yet), `dev` removing the stage. Compute
+          the resulting list: the current names in order, minus the removed, plus each added name
+          not already there (`*` covers every name); and the resulting declaration: the current one
+          with the new location and stage in place of the old, every other field kept
         type: local
       - stepNumber: 3
         description: Anything refused?
@@ -390,4 +391,4 @@ methods:
         outcome: changed
 status: complete
 createdAt: '2026-10-06T10:14:16.933Z'
-updatedAt: '2026-12-18T22:30:21.086Z'
+updatedAt: '2026-12-18T22:42:38.660Z'

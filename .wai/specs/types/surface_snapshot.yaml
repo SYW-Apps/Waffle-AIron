@@ -379,13 +379,14 @@ methods:
     returns: SurfaceSnapshot
     description: >-
       The snapshot as a consumer reading at `audience` may see it, by the projector's audience rule:
-      every entry exported to an audience narrower than `audience` is dropped, the exported types
-      likewise, and the type closure is recomputed from what is kept (a type only a dropped entry
-      reached leaves with it); stamped with `audience` as the audience it was filtered to. A
-      snapshot already filtered to `audience` or narrower is answered unchanged. Equal, for every
-      audience, to projecting the same design live at that audience — what lets a git-less stage
-      version, recorded once at project audience, be pinned at any consumer's audience.
+      every entry exported to an audience narrower than `audience` (project < department < instance
+      < partner < external) is dropped, the exported types likewise, and the type closure is
+      recomputed from what is kept (a type only a dropped entry reached leaves with it); stamped
+      with `audience` as the audience it was filtered to. A snapshot already filtered to `audience`
+      or a wider one (holding nothing narrower) is answered unchanged. Equal, for every audience, to
+      projecting the same design live at that audience — what lets a git-less stage version,
+      recorded once at project audience, be pinned at any consumer's audience.
     sourcePath: src/models/surface-references.ts
 sourcePath: src/models/specs.ts
 createdAt: '2026-07-10T23:11:45.776Z'
-updatedAt: '2026-12-18T22:17:29.728Z'
+updatedAt: '2026-12-18T22:41:20.472Z'

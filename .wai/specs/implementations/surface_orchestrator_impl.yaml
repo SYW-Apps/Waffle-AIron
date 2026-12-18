@@ -1133,29 +1133,40 @@ methods:
         type: loop
         loopKind: forEach
         over: the kept consumers
-        endStep: 12
+        endStep: 13
       - stepNumber: 10
         description: >-
-          Narrow the released snapshot to the audience it reads at (SurfaceSnapshot.narrowTo) and
-          compare each public name and method it uses with it as EXTERNAL_LIVE_INCOMPATIBLE compares
-          a live producer: a name or method the snapshot does not hold is removed (or renamed, per
-          its rename trace, with the new name), a changed signature or a moved wire route is
-          changed; each is recorded in its broken list with how it moved
-        type: local
-      - stepNumber: 11
-        description: >-
-          With the consumer's root bound read-only, read its inputs lock: when another of its
-          externals of the bound project, pinned at a stage below, records the content digest the
-          narrowed released snapshot has (the same surface: it already pins this release there),
-          name that stage as alsoPinsAt; restore the caller's binding
+          With the consumer's root bound read-only, read its inputs lock: its entry for the alias
+          (the member digests its uses were pinned at) and its entries for any other alias of the
+          bound project, pinned at a stage below
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: readLock
+      - stepNumber: 11
+        description: >-
+          Read the snapshot the consumer pinned for the alias (its wire endpoints and rename traces,
+          which no digest carries); restore the caller's binding
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readPin
       - stepNumber: 12
+        description: >-
+          Narrow the released snapshot to the audience the consumer reads at
+          (SurfaceSnapshot.narrowTo) and judge each public name and method it uses, as
+          EXTERNAL_LIVE_INCOMPATIBLE judges a live producer: one the released snapshot does not hold
+          is removed, or renamed per its rename trace with the new name; one it holds whose
+          SurfaceSnapshot.memberDigest differs from the digest the consumer's lock records is
+          changed; a used contract method whose wire endpoint differs from the pinned snapshot's has
+          moved; a use the lock does not record is judged by its name alone. Each is recorded in its
+          broken list with how it moved. When another of its entries for the bound project, at a
+          stage below, records the narrowed released snapshot's content digest, name that stage as
+          alsoPinsAt
+        type: local
+      - stepNumber: 13
         label: judged
         description: The consumer is judged
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: Answer every consumer pinning the stage, in the order found; read-only, nothing written
         type: return
         outcome: StageConsumerImpact[]
@@ -1163,4 +1174,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-18T22:19:17.182Z'
+updatedAt: '2026-12-18T22:41:48.289Z'

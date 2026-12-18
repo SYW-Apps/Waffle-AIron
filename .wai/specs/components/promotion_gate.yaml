@@ -18,6 +18,7 @@ dependsOn:
   - validator_surfaces_adapter
   - git_head_adapter
   - git_history_adapter
+  - files_adapter
 status: complete
 createdAt: '2026-12-18T22:21:35.309Z'
-updatedAt: '2026-12-18T22:21:35.575Z'
+updatedAt: '2026-12-18T22:42:19.476Z'

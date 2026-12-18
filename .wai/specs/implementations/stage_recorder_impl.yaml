@@ -354,27 +354,6 @@ methods:
         description: Answer them
         type: return
         outcome: versions
-  - name: releasedTree
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Find the git repository holding the bound root (no git process); none throws
-          SourceUnavailable: the project is in no git repository
-        type: call
-        targetComponent: git_source_adapter
-        targetMethod: repositoryRoot
-      - stepNumber: 2
-        description: >-
-          Materialize the commit from that repository into the fetch cache, under the bound root's
-          path inside it, and answer that folder; a commit the repository cannot serve throws
-          SourceUnavailable with the reason
-        type: call
-        targetComponent: git_source_adapter
-        targetMethod: fetch
-      - stepNumber: 3
-        description: Answer the folder
-        type: return
-        outcome: the folder
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-18T22:20:46.968Z'
+updatedAt: '2026-12-18T22:42:09.411Z'
