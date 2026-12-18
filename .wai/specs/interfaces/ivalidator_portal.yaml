@@ -367,8 +367,8 @@ methods:
     effect: read
   - name: stageCheck
     description: >-
-      Forward to stage_gate.check: `wairon stage check <stage>`, the CI gate on a stage branch. Its
-      params are stated here, the boundary contract.
+      Forward to promotion_gate.check: `wairon stage check <stage>`, the CI gate on a stage branch.
+      Its params are stated here, the boundary contract.
     signature: 'stageCheck(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
     returns: StageCheck
     params:
@@ -397,11 +397,11 @@ methods:
     effect: io
   - name: stageImpact
     description: >-
-      Forward to stage_gate.impact: the consumer impact of promoting a key to a stage, which the
-      git-less promotion asks before it writes.
+      Forward to promotion_gate.impact: the consumer impact of promoting a key to a stage, which the
+      git-less promotion asks before it writes, handing in the version's snapshot.
     signature: >-
-      stageImpact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>):
-      StageImpact
+      stageImpact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
+      commit?: string, surface?: SurfaceSnapshot): StageImpact
     returns: StageImpact
     params:
       - name: stage
@@ -417,7 +417,29 @@ methods:
         type: list<string>
         description: Folders holding consumer checkouts
         optional: true
-    effect: read
+      - name: commit
+        type: string
+        description: 'With git: the commit whose design is released'
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: io
+  - name: stageProducerVersions
+    description: >-
+      Published: forward to stage_gate.producerVersions — the version each staged external's
+      producer holds at its stage now, which a caller hands to the surface portal's pin and status
+      (they cannot judge a release themselves). `wairon externals pin` and `status`, `wairon lock`
+      and the MCP externals tools ask it first.
+    signature: 'stageProducerVersions(offline?: bool): list<ProducerStageVersion>'
+    returns: list<ProducerStageVersion>
+    params:
+      - name: offline
+        type: bool
+        description: Read no producer over the network
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T11:08:19.923Z'
+updatedAt: '2026-12-18T22:28:08.272Z'

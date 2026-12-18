@@ -1,86 +1,43 @@
 id: istage_gate
 name: Stage Gate Interface
 description: >-
-  The stage check, the versions every stage holds, the held tests behind both, and the consumer
-  impact step the check and the git-less promotion share. Paths read at a commit are the project's
-  own, prefixed with its folder's path in the repository. A gate is built per run (one check, one
-  listing) and remembers, for that run only, each commit's key and held verdict, so no commit is
-  judged twice in a run; nothing outlives the run. A stage branch's OWN history is its first-parent
-  commits on no lower stage branch's first-parent history (dev's included); a stage whose branch is
-  not cut yet has none. The branch rule this rests on: no branch ever fast-forwards onto another
-  stage's branch — a promotion into a stage is a merge commit (--no-ff) or a squash, a back-merge
-  into a lower branch (a hotfix merged back into dev) is a merge commit (--no-ff), never a
-  fast-forward, and a new stage's branch is cut from the stage below it, never from a higher
-  release. The check guards the rule at the one moment git shows a break, the push: a commit on a
-  lower branch's first-parent history, or in a higher stage's own history (computed without the
-  checked branch, whose tip is the commit under test), fails it. Known limits: a lower branch
-  fast-forwarded onto a stage branch (a back-merge without --no-ff) cannot be detected afterwards,
-  and that stage's versions stop counting as own; a squash-made (single-parent) promotion taken into
-  a lower branch by a fast-forward likewise cannot be told from that branch's own work; the push
-  that creates a stage branch from the stage below fails the check as a fast-forward (nothing is
-  released until its first promotion); a run of a lower branch's check at any commit at or before
-  the point a higher stage was cut from it (a CI re-run, or a push run still going when the branch
-  was cut) fails the guard, reading that commit as the higher stage's release, since the guard
-  computes the higher stage's own history without the checked branch; a stage inserted by cutting
-  its branch from a higher release fails the guard, and if it is kept anyway that higher stage's
-  versions stay on the new branch's first-parent history for good and stop counting as the higher
-  stage's own; a hotfix branch that merged dev in as a second parent still counts as a hotfix (only
-  its first-parent history is read); a version commit of the stage below whose lock holds but that
-  failed another test of its own check (an admin merge past CI: its key not held below it, an input
-  debt, an unratified lock, a live external, an uncovered impact) still counts as released for the
-  stage above; versions lists it as not held only when its key was not held below it; a stage
-  inserted between two others (cut from the stage below, as the rule asks) holds nothing older than
-  its cut, so the stage above it lists its earlier versions as not held and holds nothing until its
-  next promotion through the new stage.
+  The versions every stage holds, the held tests behind them, and the version a staged external's
+  producer holds at its stage; the promotion gate's check asks the same tests. Paths read at a
+  commit are the project's own, prefixed with its folder's path in the repository. A gate is built
+  per run (one check, one listing, one resolution of producer versions) over one repository view:
+  the bound checkout with its ladder, or a producer's repository (the cache's mirror of a git
+  source, or a sibling's own repository) with the producer's folder and ladder. It remembers, for
+  that run only, each commit's key and held verdict, so no commit is judged twice in a run; nothing
+  outlives the run. A stage branch's OWN history is its first-parent commits on no lower stage
+  branch's first-parent history (dev's included); a stage whose branch is not cut yet has none. The
+  branch rule this rests on: no branch ever fast-forwards onto another stage's branch — a promotion
+  into a stage is a merge commit (--no-ff) or a squash, a back-merge into a lower branch (a hotfix
+  merged back into dev) is a merge commit (--no-ff), never a fast-forward, and a new stage's branch
+  is cut from the stage below it, never from a higher release. The promotion gate's check guards the
+  rule at the one moment git shows a break, the push: a commit on a lower branch's first-parent
+  history, or in a higher stage's own history (computed without the checked branch, whose tip is the
+  commit under test), fails it. Known limits: a lower branch fast-forwarded onto a stage branch (a
+  back-merge without --no-ff) cannot be detected afterwards, and that stage's versions stop counting
+  as own; a squash-made (single-parent) promotion taken into a lower branch by a fast-forward
+  likewise cannot be told from that branch's own work; the push that creates a stage branch from the
+  stage below fails the check as a fast-forward (nothing is released until its first promotion); a
+  run of a lower branch's check at any commit at or before the point a higher stage was cut from it
+  (a CI re-run, or a push run still going when the branch was cut) fails the guard, reading that
+  commit as the higher stage's release, since the guard computes the higher stage's own history
+  without the checked branch; a stage inserted by cutting its branch from a higher release fails the
+  guard, and if it is kept anyway that higher stage's versions stay on the new branch's first-parent
+  history for good and stop counting as the higher stage's own; a hotfix branch that merged dev in
+  as a second parent still counts as a hotfix (only its first-parent history is read); a version
+  commit of the stage below whose lock holds but that failed another test of its own check (an admin
+  merge past CI: its key not held below it, an input debt, an unratified lock, a live external, an
+  uncovered impact) still counts as released for the stage above; versions lists it as not held only
+  when its key was not held below it; a stage inserted between two others (cut from the stage below,
+  as the rule asks) holds nothing older than its cut, so the stage above it lists its earlier
+  versions as not held and holds nothing until its next promotion through the new stage. A
+  producer's version is judged by these same tests, so the same limits hold for what a consumer
+  pins.
 component: stage_gate
 methods:
-  - name: check
-    description: >-
-      `wairon stage check <stage>`, a CI gate: it needs an origin remote (status and versions work
-      offline from local branches). It judges the checkout's HEAD. CI must check out the merge
-      result on a pull request (GitHub's default pull_request ref); a CI that checks out the pull
-      request's source head fails every promotion pull request as a fast-forward. Fetches
-      origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
-      is enough), reading the commit's parents rather than any pull request context. A branch origin
-      does not have fails the check, naming it, only when it is the checked stage's own branch or a
-      lower branch the held tests need; a higher stage branch origin does not have is not cut yet:
-      it has no own history and is skipped, so a ladder may be declared before its higher branches
-      exist. First the fast-forward guard, for every stage: the checked commit fails when it lies on
-      a lower stage branch's first-parent history (a fast-forward promotes nothing: merge with
-      --no-ff or squash; if this push created the stage branch, nothing is released until its first
-      promotion) or in the own history of a higher stage branch, computed against every lower branch
-      except the checked stage's own, whose fetched tip is the commit under test (<branch>
-      fast-forwarded onto <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to
-      before the fast-forward and re-merge; a new stage's branch is cut from the stage below it,
-      never from a higher release). On a pull request run the checked commit is the test merge
-      commit, so the guard fires only on the push run of a real fast-forward. `wairon stage check
-      dev` is the guard alone (dev has nothing below it): teams run it on pushes to dev, and every
-      stage's check runs it against the stages above. For a stage above dev it then fails, each
-      reason named in the report: an unknown stage, a part, a stage without a branch, a folder that
-      is no git checkout (a git-less project promotes with `wairon promote`); the lock not holding
-      at the checked commit (heldAt); under --by human an unratified agent lock; input debts as
-      lock-check counts them; a path external reading dev live; a release key nothing held below
-      (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
-      not covered. A check that ends before the impact is judged answers no impact. Lists the .wai
-      files a hotfix merge left over. Under the branch rule, the same commit gets the same verdict
-      on the pull request's merge result and after a --no-ff merge. Writes nothing but
-      remote-tracking refs.
-    signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
-    returns: StageCheck
-    params:
-      - name: stage
-        type: string
-        description: The stage whose branch the commit is (or is merged into)
-      - name: by
-        type: ApprovalApprover
-        description: >-
-          --by human|agent from the CI configuration, default human: with human, an agent's
-          unratified lock fails
-      - name: search
-        type: list<string>
-        description: '--search: folders holding consumer checkouts, for the impact step'
-        optional: true
-    effect: io
   - name: versions
     description: >-
       Every stage of the ladder with what it holds now and its versions, newest first. Git: per
@@ -110,36 +67,6 @@ methods:
           sdd_stage_versions); false: per stage only the version it holds, judged newest first until
           the first that passes (status)
     effect: io
-  - name: impact
-    description: >-
-      The one impact step of a promotion to a stage: which consumers pinning this project at the
-      stage break under the promoted key, and whether an override covers them. In this release no
-      consumer can pin a stage yet, so nothing is looked for: without search the note says no
-      consumer was looked for; with search the note says the folders were not read because no
-      project can pin a stage yet. Either way broken is empty, lookedFor false, overridden true, and
-      a given override's reason is carried so it is recorded with the promotion. Consumer stage pins
-      fill this step in.
-    signature: >-
-      impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>):
-      StageImpact
-    returns: StageImpact
-    params:
-      - name: stage
-        type: string
-        description: The target stage
-      - name: key
-        type: ReleaseKey
-        description: The release key promoted
-      - name: override
-        type: StageOverride?
-        description: >-
-          The committed override for this stage and key (git), or the --reason given (git-less),
-          when there is one
-      - name: search
-        type: list<string>
-        description: Folders holding consumer checkouts
-        optional: true
-    effect: read
   - name: heldAt
     description: >-
       Whether the lock recorded at a commit holds at that commit, judged from git objects and
@@ -250,6 +177,37 @@ methods:
         type: ReleaseKey
         description: The release key
     effect: io
+  - name: producerVersions
+    description: >-
+      The version each staged external of the bound project (its declaration names a stage other
+      than dev) holds at that stage now, for the pin and the live comparison to take (they cannot
+      judge a release themselves). Where the producer keeps its stages comes from the core
+      (stagedSources): with git, a repository holding its stage branches with their history (the
+      cache's mirror of a git source, fetched unless offline; a sibling's own repository, read as
+      origin/<branch>, else its local branch); without git, its ladder and its stage store's record.
+      The ladder is the producer's own: a sibling's configuration as checked out, a git source's at
+      its default branch; the stage branch's own project.yaml must map the stage to that branch too.
+      With git the version is what the stage holds by the same tests `versions` runs, over a gate
+      built on the producer's repository, its folder and its ladder: the newest own version commit
+      of the stage branch that passes them (its lock holds there, its key was held below); the
+      override the producer committed for that promotion
+      (.wai/overrides/<stage>-<ReleaseKey.id>.yaml at the commit) gives its reason. Without git it
+      is the record's current version, its snapshot and its override reason. A version is never
+      answered for a producer whose ladder lacks the stage (unknownStage, EXTERNAL_STAGE_UNKNOWN,
+      naming the stages it has), whose stage branch is not cut or maps another stage, whose stage
+      holds no version yet or none that passes, or whose stages cannot be read (a mirror not fetched
+      offline, a remote out of reach, a hosted producer): each answers its problem with the fix.
+      Writes nothing beyond the cache's mirror.
+    signature: 'producerVersions(offline?: bool): list<ProducerStageVersion>'
+    returns: list<ProducerStageVersion>
+    params:
+      - name: offline
+        type: bool
+        description: >-
+          Read no producer over the network: a git source is judged from the mirror the cache
+          already holds, or answers that it is not compared offline
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T16:52:01.002Z'
+updatedAt: '2026-12-18T22:27:00.145Z'

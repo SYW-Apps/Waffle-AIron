@@ -1,0 +1,107 @@
+id: ipromotion_gate
+name: Promotion Gate Interface
+description: >-
+  The CI gate on a promotion into a stage and the consumer impact step it shares with the git-less
+  promotion. It asks the stage gate the release questions (held at a commit, held below) and the
+  family validator for the project's own input debts, and judges the consumers in the searched
+  folders against the release.
+component: promotion_gate
+methods:
+  - name: check
+    description: >-
+      `wairon stage check <stage>`, a CI gate: it needs an origin remote (status and versions work
+      offline from local branches). It judges the checkout's HEAD. CI must check out the merge
+      result on a pull request (GitHub's default pull_request ref); a CI that checks out the pull
+      request's source head fails every promotion pull request as a fast-forward. Fetches
+      origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
+      is enough), reading the commit's parents rather than any pull request context. A branch origin
+      does not have fails the check, naming it, only when it is the checked stage's own branch or a
+      lower branch the held tests need; a higher stage branch origin does not have is not cut yet:
+      it has no own history and is skipped, so a ladder may be declared before its higher branches
+      exist. First the fast-forward guard, for every stage: the checked commit fails when it lies on
+      a lower stage branch's first-parent history (a fast-forward promotes nothing: merge with
+      --no-ff or squash; if this push created the stage branch, nothing is released until its first
+      promotion) or in the own history of a higher stage branch, computed against every lower branch
+      except the checked stage's own, whose fetched tip is the commit under test (<branch>
+      fast-forwarded onto <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to
+      before the fast-forward and re-merge; a new stage's branch is cut from the stage below it,
+      never from a higher release). On a pull request run the checked commit is the test merge
+      commit, so the guard fires only on the push run of a real fast-forward. `wairon stage check
+      dev` is the guard alone (dev has nothing below it): teams run it on pushes to dev, and every
+      stage's check runs it against the stages above. For a stage above dev it then fails, each
+      reason named in the report: an unknown stage, a part, a stage without a branch, a folder that
+      is no git checkout (a git-less project promotes with `wairon promote`); the lock not holding
+      at the checked commit (heldAt); under --by human an unratified agent lock; input debts as
+      lock-check counts them; a path external reading dev live; a release key nothing held below
+      (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
+      not covered. A check that ends before the impact is judged answers no impact. Lists the .wai
+      files a hotfix merge left over. Under the branch rule, the same commit gets the same verdict
+      on the pull request's merge result and after a --no-ff merge. Writes nothing but
+      remote-tracking refs.
+    signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
+    returns: StageCheck
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch the commit is (or is merged into)
+      - name: by
+        type: ApprovalApprover
+        description: >-
+          --by human|agent from the CI configuration, default human: with human, an agent's
+          unratified lock fails
+      - name: search
+        type: list<string>
+        description: '--search: folders holding consumer checkouts, for the impact step'
+        optional: true
+    effect: io
+    previousNames:
+      - istage_gate.check
+  - name: impact
+    description: >-
+      The one impact step of a promotion to a stage: the consumers in the searched folders that pin
+      this project at the stage, each judged against the snapshot the promotion releases at the
+      audience it reads at (surface_portal.stageConsumers), and whether an override covers the
+      broken ones. The released snapshot is the design at the checked commit (with git: that commit
+      materialized from the project's own repository, stage_portal.releasedTree) or the git-less
+      version's own snapshot. A broken consumer is one with an incompatible use; the override covers
+      them when it is a committed override (git) whose consumers name every broken one, or a reason
+      given to the git-less promotion; its reason is carried so it is recorded with the promotion
+      and shown in those consumers' EXTERNAL_LIVE_INCOMPATIBLE. Without search nothing is looked for
+      (locally, impact covers only the folders passed as --search), lookedFor false, nothing broken,
+      overridden true, and the note says so; a released tree that cannot be read leaves the impact
+      not covered, naming why. The note says which folders were read and how many consumers were
+      found.
+    signature: >-
+      impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
+      commit?: string, surface?: SurfaceSnapshot): StageImpact
+    returns: StageImpact
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: key
+        type: ReleaseKey
+        description: The release key promoted
+      - name: override
+        type: StageOverride?
+        description: >-
+          The committed override for this stage and key (git), or the --reason given (git-less),
+          when there is one
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts
+        optional: true
+      - name: commit
+        type: string
+        description: 'With git: the checked commit whose design is released'
+        optional: true
+      - name: surface
+        type: SurfaceSnapshot
+        description: 'Without git: the version''s snapshot at project audience'
+        optional: true
+    effect: io
+    previousNames:
+      - istage_gate.impact
+status: complete
+createdAt: '2026-12-18T22:22:35.850Z'
+updatedAt: '2026-12-18T22:27:34.369Z'

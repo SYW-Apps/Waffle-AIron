@@ -8,9 +8,11 @@ methods:
   - name: fetch
     description: >-
       The cache directory holding `dir` of the repository at exactly that commit, fetching it (that
-      commit only, shallow) when the cache does not hold it yet. Throws SourceUnavailable naming why
-      when it cannot: offline, refused credentials, an unknown commit, or a `dir` the commit does
-      not hold. Idempotent: a cached commit is answered without touching the network.
+      commit only, shallow) when the cache does not hold it yet. The URL may be a local repository
+      too (a sibling checkout, a mirror): a commit its refs reach only through a remote-tracking
+      branch is fetched as well. Throws SourceUnavailable naming why when it cannot: offline,
+      refused credentials, an unknown commit, or a `dir` the commit does not hold. Idempotent: a
+      cached commit is answered without touching the network.
     signature: 'fetch(url: string, commit: string, dir?: string): string'
     returns: string
     params:
@@ -140,6 +142,24 @@ methods:
         type: string
         description: An absolute directory
     effect: io
+  - name: mirror
+    description: >-
+      The cache's full-history mirror of a repository (every branch with its whole history, a bare
+      repository nothing checks out), what a stage's versions are read from when the producer is
+      only reachable by URL. With fetch, it is cloned when the cache does not hold it and brought up
+      to date (branches added, moved and removed as the remote has them) when it does: network,
+      throwing SourceUnavailable naming why it cannot reach the remote. Without fetch, the mirror
+      the cache holds as it is, or none when it holds none: no network.
+    signature: 'mirror(url: string, fetch: bool): string?'
+    returns: string?
+    params:
+      - name: url
+        type: string
+        description: The repository URL as the source declares it
+      - name: fetch
+        type: bool
+        description: Whether to clone or update it from the remote now
+    effect: io
 status: complete
 createdAt: '2026-10-02T20:19:32.127Z'
-updatedAt: '2026-12-09T06:33:35.407Z'
+updatedAt: '2026-12-18T22:14:17.492Z'

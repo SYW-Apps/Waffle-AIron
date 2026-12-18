@@ -1,0 +1,225 @@
+id: promotion_gate_impl
+name: Promotion Gate Implementation
+description: >-
+  The promotion gate's check and impact step: the fast-forward guard over the stage branches read
+  through the git history adapter, the release questions asked of the stage gate, the input debts of
+  the family validator, and the consumer impact through the surfaces adapter.
+contract: ipromotion_gate
+sourcePath: src/validator/promotion-gate.ts
+methods:
+  - name: check
+    narrative:
+      - stepNumber: 1
+        description: 'Read the configuration: the ladder (ProjectConfig.stageLadder) and the externals'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: >-
+          Read the checked commit: the checkout's HEAD (on a pull request the merge result CI checks
+          out, after the merge the merge itself)
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 3
+        description: A check that cannot run?
+        type: branch
+        condition: >-
+          the project is a part, the ladder does not hold the stage, a stage of the ladder names no
+          branch, or the folder is no git checkout (or HEAD has no commit)
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Fail naming why: a part shares its parent's stages; an unknown stage with the ladder's
+          names; the stage without a branch (a git ladder names one for every stage); no git (a
+          project without git promotes with `wairon promote <stage>`)
+        type: return
+        outcome: 'failed: cannot check'
+      - stepNumber: 5
+        label: fetch
+        description: >-
+          Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
+          a shallow CI checkout is enough. A branch origin does not have (fetchBranch answers false)
+          fails the check, naming it, only when it is the checked stage's own branch or a lower
+          branch the held tests need; a higher stage branch origin does not have is not cut yet: it
+          has no own history and is skipped by the guard
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 6
+        description: >-
+          Walk the first-parent history of every stage branch that exists: those below this stage
+          (dev's included) and those above it. For the guard, a higher stage's OWN history is its
+          first-parent commits on no lower stage branch's first-parent history EXCEPT the checked
+          stage's own branch, whose fetched tip is the commit under test: a branch fast-forwarded
+          onto a higher release would otherwise take that release out of the higher stage's own
+          history and pass
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 7
+        description: A fast-forward?
+        type: branch
+        condition: >-
+          the checked commit is on a lower stage branch's first-parent history, or in the own
+          history of a higher stage branch
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Fail. Onto a lower branch: a fast-forward promotes nothing; merge with --no-ff or squash
+          (if this push created the stage branch, nothing is released until its first promotion).
+          Into a higher stage's release: <branch> fast-forwarded onto <stage>'s release <commit>:
+          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge (a new
+          stage's branch is cut from the stage below it, never from a higher release)
+        type: return
+        outcome: 'failed: fast-forward'
+      - stepNumber: 9
+        label: dev
+        description: Dev?
+        type: branch
+        condition: the stage is dev
+        onFalseStep: 11
+      - stepNumber: 10
+        description: 'Pass: dev has nothing below it, so its check is the fast-forward guard alone'
+        type: return
+        outcome: 'passed: dev'
+      - stepNumber: 11
+        label: held
+        description: Judge the lock at the checked commit from git objects, with the digest-drift allowance
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldAt
+      - stepNumber: 12
+        description: No holding lock?
+        type: branch
+        condition: the lock does not hold there (no key to judge)
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Fail with the held test's problems: lock dev and merge the locked design (a spec edit and
+          lock made directly on a stage branch is never held below, and `wairon lock` refuses there)
+        type: return
+        outcome: 'failed: lock'
+      - stepNumber: 14
+        label: debts
+        description: >-
+          Read the bound project's own approval entry (depth 0) for its input debts, as lock-check
+          counts them
+        type: call
+        targetComponent: family_validator
+        targetMethod: approvals
+      - stepNumber: 15
+        description: >-
+          Record the problems: under --by human, a lock that is not ratified (an agent's unratified
+          lock fails, as `lock-check --require-human` does); each input debt with its fix (`wairon
+          externals pin`, `wairon pack sync`); each path external that reads dev live
+          (ProjectConfig.liveExternals), since a release pins everything it consumes
+        type: local
+      - stepNumber: 16
+        description: Ask what held the checked key below, reverts counted
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldBelow
+      - stepNumber: 17
+        description: A hotfix?
+        type: branch
+        condition: a hotfix parent held it
+        onFalseStep: 19
+      - stepNumber: 18
+        description: >-
+          List the .wai files of the checked commit and of the hotfix parent; the leftovers are the
+          files the checked commit has under .wai that the hotfix does not (the merge takes the
+          hotfix's .wai whole, so they are removed in the pull request)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: filesAt
+      - stepNumber: 19
+        label: unheld
+        description: Not held below?
+        type: branch
+        condition: nothing held it
+        onFalseStep: 22
+      - stepNumber: 20
+        description: Read the checked commit's parents, to word the problem
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: parents
+      - stepNumber: 21
+        description: >-
+          Record the problem: no lower branch holds the key; on a single-parent commit, that a
+          hotfix needs a true merge commit into the stage above dev, since only the merged branch
+          holds its key
+        type: local
+      - stepNumber: 22
+        label: impact
+        description: >-
+          Read the override file for this promotion at the checked commit,
+          .wai/overrides/<stage>-<ReleaseKey.id>.yaml, when the pull request committed one
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fileAt
+      - stepNumber: 23
+        description: >-
+          Judge the consumer impact of the key at the stage, with the override, the search folders
+          and the checked commit
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: impact
+      - stepNumber: 24
+        description: >-
+          Answer the report: passed when no problem was recorded and the impact is covered, with the
+          key, what held it, the problems, the leftovers and the impact
+        type: return
+        outcome: report
+  - name: impact
+    narrative:
+      - stepNumber: 1
+        description: Folders to search?
+        type: branch
+        condition: search folders were given
+        onTrueStep: 3
+        onFalseStep: 2
+      - stepNumber: 2
+        description: >-
+          Answer lookedFor false, searched empty, no consumer, broken empty, overridden true, the
+          override's reason when one was given, and the note that no consumer was looked for
+          (locally, impact covers only the folders passed as --search)
+        type: return
+        outcome: none looked for
+      - stepNumber: 3
+        description: Is the release a commit (with git)?
+        type: branch
+        condition: a commit was given
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Materialize the project at the checked commit from its own repository; a commit that
+          cannot be read answers the impact not covered, every searched folder named and the reason
+          in the note
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: releasedTree
+      - stepNumber: 5
+        label: consumers
+        description: >-
+          Judge the consumers in the searched folders that pin this project at the stage against the
+          release: the materialized tree, or the git-less version's snapshot
+        type: call
+        targetComponent: validator_surfaces_adapter
+        targetMethod: stageConsumers
+      - stepNumber: 6
+        description: >-
+          Broken are the consumers with an incompatible use. They are overridden when none is
+          broken, when the override is a committed one whose consumers name every broken consumer's
+          project id, or when it is a reason given to a git-less promotion (which names none)
+        type: local
+      - stepNumber: 7
+        description: >-
+          Answer lookedFor true, the folders searched, every consumer found with its incompatible
+          uses, the broken ids, whether they are overridden, the override's reason, and the note
+          naming the folders read and the consumers found (none found says so)
+        type: return
+        outcome: StageImpact
+status: complete
+createdAt: '2026-12-18T22:22:35.851Z'
+updatedAt: '2026-12-18T22:27:50.989Z'

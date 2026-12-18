@@ -57,14 +57,18 @@ methods:
     description: >-
       Forward to the core portal: the bound project's declared externals and its referenced project
       members (a `../`, git or hosted source), each bound to its producer (family, source.path, git,
-      hosted), with the project's references into each by public name. The surfaces plane never
-      walks the family itself.
-    signature: 'resolveExternals(offline?: bool): list<ExternalBinding>'
+      hosted), with the project's references into each by public name; a staged external at the
+      version `versions` hands in. The surfaces plane never walks the family itself.
+    signature: 'resolveExternals(offline?: bool, versions?: list<ProducerStageVersion>): list<ExternalBinding>'
     returns: list<ExternalBinding>
     params:
       - name: offline
         type: bool
-        description: Read no producer over the network (see external_producers.resolveDeclared)
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: excerptParent
     description: >-
@@ -366,4 +370,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-10T23:14:05.167Z'
-updatedAt: '2026-12-17T22:12:44.180Z'
+updatedAt: '2026-12-18T22:16:11.675Z'

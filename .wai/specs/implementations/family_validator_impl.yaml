@@ -750,48 +750,57 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
+          Resolve, OFFLINE, the version each staged external's producer holds at its stage now (a
+          sibling's repository or store as it is, a git source's mirror as the cache holds it): what
+          such an external is compared with
+        type: call
+        targetComponent: stage_gate
+        targetMethod: producerVersions
+      - stepNumber: 2
+        description: >-
           Read, through the surfaces adapter and OFFLINE, each of the bound project's externals
-          compared at signature level with its live producer within the request's reach: per used
-          member unchanged, changed, renamed (with renamedTo), removed, unlocked or unavailable,
-          whether the producer drifted, and whether it lay out of reach
+          compared at signature level with its live producer within the request's reach — a staged
+          one with the version its stage holds, handed in: per used member unchanged, changed,
+          renamed (with renamedTo), removed, unlocked or unavailable, whether the producer drifted,
+          and whether it lay out of reach
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 2
+      - stepNumber: 3
         description: >-
           Read the bound project's configuration through the core adapter for its own severity
           overrides
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
           Read the project graph through the core adapter for the bound project's references into
           other projects, to name every spec that uses each moved member
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
           For each external's status not already composed by the run (an alias in `composed` is the
           gate's, so it gets no second word)
         type: loop
         loopKind: forEach
         over: the statuses whose alias is not in composed, in declaration order
-        endStep: 12
-      - stepNumber: 5
+        endStep: 13
+      - stepNumber: 6
         description: Which word does the relation's health give?
         type: switch
         'on': status.health()
         cases:
           - value: incompatible
-            step: 6
+            step: 7
           - value: drifted
-            step: 8
+            step: 9
           - value: unavailable
-            step: 10
-        defaultStep: 12
-      - stepNumber: 6
+            step: 11
+        defaultStep: 13
+      - stepNumber: 7
         label: moved
         description: >-
           Report one EXTERNAL_LIVE_INCOMPATIBLE (warning, advisory) for the external naming each
@@ -800,25 +809,28 @@ methods:
           binding module the implementations of those specs (by id, contract or component) declare,
           said to be compared with the pin and so to draw BINDING_DRIFT once the re-pin lands, and
           the fix: adapt the uses (follow the rename), then re-pin with `wairon externals pin
-          <alias>`
+          <alias>`. For a staged external it names the stage and the version that moved, and the
+          reason the producer recorded for promoting that version past incompatible consumers when
+          it recorded one
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 8
+        toStep: 13
+      - stepNumber: 9
         label: drift
         description: >-
           Report one EXTERNAL_DRIFTED (notice, advisory): the producer moved while nothing this
-          project uses did — re-pin when convenient. A used verb whose wire endpoint moved is no
-          drift: its use is changed, and step 6 reports it as EXTERNAL_LIVE_INCOMPATIBLE with the
-          old and new route
+          project uses did — re-pin when convenient; for a staged external, its stage holds a newer
+          version than the pin (both named). A used verb whose wire endpoint moved is no drift: its
+          use is changed, and step 7 reports it as EXTERNAL_LIVE_INCOMPATIBLE with the old and new
+          route
         type: local
-      - stepNumber: 9
+      - stepNumber: 10
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 10
+        toStep: 13
+      - stepNumber: 11
         label: uncompared
         description: >-
           Report one EXTERNAL_LIVE_UNCOMPARED (notice, advisory). A pinned, reachable external whose
@@ -827,19 +839,23 @@ methods:
           records nothing they are judged against, so `wairon lock` refuses and `wairon lock-check`
           fails until it is re-pinned — the fix named — so a validate log never stays silent on what
           the approval gates refuse; validate itself does not fail on it (the approval is
-          lock-check's to gate). Otherwise name why the live producer could not be read —
-          unreachable, unresolved, out of reach, or a git source not fetched offline — and that
-          `wairon externals status` compares it. Never a pass, never a failure of the owner gate
+          lock-check's to gate). A staged external whose producer's ladder has no such stage is
+          reported instead as EXTERNAL_STAGE_UNKNOWN (warning, advisory), naming the stages the
+          producer has and the fix (name one of them, or none to read its dev design); any other
+          version problem is named as the version gives it. Otherwise name why the live producer
+          could not be read — unreachable, unresolved, out of reach, or a git source not fetched
+          offline — and that `wairon externals status` compares it. Never a pass, never a failure of
+          the owner gate
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Next external
         type: jump
-        toStep: 12
-      - stepNumber: 12
+        toStep: 13
+      - stepNumber: 13
         label: next
         description: The external is advised on
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Return the advisory findings, each marked advisory and stamped with its severity (the
           project's sddRuleSeverity override, else the default)
@@ -1131,4 +1147,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-17T22:06:02.799Z'
+updatedAt: '2026-12-18T22:29:11.800Z'

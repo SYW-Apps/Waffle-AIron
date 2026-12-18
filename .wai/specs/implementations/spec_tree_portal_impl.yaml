@@ -217,7 +217,7 @@ methods:
   - name: resolveExternals
     narrative:
       - stepNumber: 1
-        description: Dispatch to the external-producers workflow, passing `offline` through
+        description: Dispatch to the external-producers workflow, passing `offline` and `versions` through
         type: call
         targetComponent: external_producers
         targetMethod: resolveDeclared
@@ -397,6 +397,13 @@ methods:
         type: call
         targetComponent: reference_reader
         targetMethod: extensionPointMethods
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: Dispatch to the external-producers workflow, passing `offline` through
+        type: call
+        targetComponent: external_producers
+        targetMethod: stagedSources
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:55:27.670Z'
+updatedAt: '2026-12-18T22:15:56.932Z'

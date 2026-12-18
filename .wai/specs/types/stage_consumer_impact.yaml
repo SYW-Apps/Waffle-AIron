@@ -1,0 +1,42 @@
+kind: value-object
+id: stage_consumer_impact
+name: StageConsumerImpact
+description: >-
+  One consumer that pins the bound project at a stage, judged against the snapshot a promotion to
+  that stage would release, at the audience the consumer reads it at, by the comparison
+  EXTERNAL_LIVE_INCOMPATIBLE makes.
+subsystem: sdd_core
+fields:
+  - name: project
+    type: string
+    description: The consumer's project id.
+    optional: false
+  - name: directory
+    type: string
+    description: The consumer's root, as found in the searched folders.
+    optional: false
+  - name: alias
+    type: string
+    description: The alias it declares the bound project under.
+    optional: false
+  - name: audience
+    type: string
+    description: The audience it reads the bound project at.
+    optional: false
+  - name: broken
+    type: list<string>
+    description: >-
+      Each use the released snapshot no longer fits, with how it moved (`stats-api.getStats
+      removed`); empty when it fits.
+    optional: false
+  - name: alsoPinsAt
+    type: string
+    description: >-
+      A lower stage at which this consumer already pins the released surface (another of its
+      externals of the bound project, pinned at that stage, records the same content digest), when
+      one does.
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T22:12:15.087Z'
+updatedAt: '2026-12-18T22:19:19.850Z'

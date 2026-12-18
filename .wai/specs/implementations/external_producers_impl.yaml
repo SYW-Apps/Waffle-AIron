@@ -51,11 +51,13 @@ methods:
         type: loop
         loopKind: forEach
         over: the consumer node's externals and referenced project members
-        endStep: 21
+        endStep: 24
       - stepNumber: 8
-        description: Is the producer in the family?
+        description: >-
+          Is the producer in the family, and read live? A staged one (its declaration names a stage
+          other than dev) never is: it is bound like a pinned producer below
         type: branch
-        condition: the external's sourceKind is family
+        condition: the external's sourceKind is family and it names no stage
         onFalseStep: 11
       - stepNumber: 9
         description: Map the consumer's references into the producer onto the producer's public names
@@ -65,7 +67,7 @@ methods:
       - stepNumber: 10
         description: A family producer is bound
         type: jump
-        toStep: 21
+        toStep: 24
       - stepNumber: 11
         label: outside
         description: >-
@@ -77,27 +79,49 @@ methods:
         targetComponent: spec_loader
         targetMethod: pinnedUsage
       - stepNumber: 12
+        label: staged
+        description: >-
+          Does the declaration name a stage (DeclaredExternal.stage, dev read as none)? A staged
+          producer is bound at the version its stage holds, handed in by the caller (the stage gate
+          resolves it: this component cannot judge a release), and is never read live, whatever its
+          source
+        type: branch
+        condition: the external names a stage
+        onFalseStep: 15
+      - stepNumber: 13
+        description: >-
+          Bind it at the version its stage holds, as `versions` hands it in, or with the reason it
+          cannot be
+        type: call
+        targetComponent: external_producers
+        targetMethod: bindStaged
+      - stepNumber: 14
+        description: A staged producer is bound
+        type: jump
+        toStep: 24
+      - stepNumber: 15
+        label: gitSource
         description: Is the producer in a git repository?
         type: branch
         condition: the producer's source is git
-        onFalseStep: 19
-      - stepNumber: 13
+        onFalseStep: 22
+      - stepNumber: 16
         description: >-
           Offline, an external's live head is unknowable without the network (a referenced member
           keeps its pinned commit, which the cache may already hold)
         type: branch
         condition: offline and the binding is an external
-        onFalseStep: 16
-      - stepNumber: 14
+        onFalseStep: 19
+      - stepNumber: 17
         description: >-
           Bind it without a directory and with the problem "not compared offline — `wairon externals
           status` fetches it": unavailable, never a pass
         type: local
-      - stepNumber: 15
+      - stepNumber: 18
         description: An offline git external is bound
         type: jump
-        toStep: 21
-      - stepNumber: 16
+        toStep: 24
+      - stepNumber: 19
         label: resolveHead
         description: >-
           For an external, resolve its ref's head now: that is the live producer a status compares
@@ -108,7 +132,7 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: resolve
-      - stepNumber: 17
+      - stepNumber: 20
         description: >-
           Materialize that commit (served from the cache offline when it is there) and take its
           directory, under the source's dir, as the producer's root; record the commit on the
@@ -116,11 +140,11 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: fetch
-      - stepNumber: 18
+      - stepNumber: 21
         description: A git producer is bound
         type: jump
-        toStep: 21
-      - stepNumber: 19
+        toStep: 24
+      - stepNumber: 22
         label: hosted
         description: >-
           For a source.hosted external, ask the request binding's hosted record lookup for the
@@ -134,7 +158,7 @@ methods:
           git_source_adapter.head); a family, contained or same-repository producer records no
           commit and runs no git process
         type: local
-      - stepNumber: 20
+      - stepNumber: 23
         description: >-
           For a `../` sibling or path producer, find the git repository holding it and the
           consumer's (no git process): only a producer in another repository has its work tree's
@@ -142,17 +166,14 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
-      - stepNumber: 21
+      - stepNumber: 24
         label: bound
         description: >-
           Record the binding: the external, its usage when one was mapped, and whether the family
           was read whole
         type: local
-      - stepNumber: 22
-        description: Restore the caller's binding
-        type: local
-      - stepNumber: 23
-        description: Answer the bindings in declaration order
+      - stepNumber: 25
+        description: Restore the caller's binding and answer the bindings in declaration order
         type: return
         outcome: ExternalBinding[]
   - name: resolveCandidate
@@ -512,6 +533,134 @@ methods:
         description: Answer one entry per live member, in declaration order
         type: return
         outcome: list<member_revision>
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remember the bound root — the consumer — and the caller's binding, which every path
+          restores
+        type: local
+      - stepNumber: 2
+        description: >-
+          Read the project graph at the bound root: the consumer's node with its declared externals,
+          each with its stage and its source, and the node of each path producer the scan read, with
+          its configuration
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 3
+        description: For each staged external
+        type: loop
+        loopKind: forEach
+        over: the consumer's declared externals that name a stage other than dev, in declaration order
+        endStep: 14
+      - stepNumber: 4
+        description: Where is its producer?
+        type: switch
+        'on': the external's source
+        cases:
+          - value: git
+            step: 5
+          - value: path
+            step: 7
+        defaultStep: 13
+      - stepNumber: 5
+        label: git
+        description: >-
+          A git source: its full-history mirror in the cache, fetched unless offline (offline, the
+          mirror the cache holds). The source keeps `mirror: true` and the declaration's dir; an
+          offline read with no mirror cached answers the problem "not compared offline — `wairon
+          externals status` fetches it", and a remote that cannot be reached its reason. Its ladder
+          is left for the gate to read at the mirror's default branch
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: mirror
+      - stepNumber: 6
+        description: A git source is found
+        type: jump
+        toStep: 14
+      - stepNumber: 7
+        label: path
+        description: >-
+          A path source (a `../` sibling, or a family producer named by path): the git repository
+          holding the producer's root, if any (no git process). The source carries the producer's
+          ladder as its configuration declares it; a producer root the scan could not read answers
+          its problem
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 8
+        description: Is it in a git repository?
+        type: branch
+        condition: the producer's root is in a git repository
+        onFalseStep: 11
+      - stepNumber: 9
+        description: >-
+          The source is that repository, `mirror: false` (its branches read as origin/<branch>, else
+          local), and the producer's folder in it as dir
+        type: local
+      - stepNumber: 10
+        description: A path source with git is found
+        type: jump
+        toStep: 14
+      - stepNumber: 11
+        label: store
+        description: >-
+          Without git: bind the producer's root read-only and read what its stage store holds for
+          the stage (none when nothing yet); restore the consumer's binding
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 12
+        description: A git-less source is found
+        type: jump
+        toStep: 14
+      - stepNumber: 13
+        label: hosted
+        description: >-
+          A hosted source, or one that does not resolve: the source carries the problem — a hosted
+          producer's stages are read through the hosting server's stage store, or the declaration's
+          own problem
+        type: local
+      - stepNumber: 14
+        label: sourced
+        description: The external's source is recorded
+        type: local
+      - stepNumber: 15
+        description: Restore the caller's binding
+        type: local
+      - stepNumber: 16
+        description: Answer the sources in declaration order
+        type: return
+        outcome: StagedSource[]
+  - name: bindStaged
+    narrative:
+      - stepNumber: 1
+        description: Is its version a commit to materialize?
+        type: branch
+        condition: versions holds one for the alias with a commit and a repository, and no problem
+        onFalseStep: 4
+      - stepNumber: 2
+        description: >-
+          Materialize the version commit from the repository the version names, under its dir;
+          answer the external with that directory as its root and the stage, the version and its
+          commit recorded. A commit that cannot be fetched answers it without a directory, with the
+          reason
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: fetch
+      - stepNumber: 3
+        description: Answer the bound external
+        type: return
+        outcome: ResolvedExternal
+      - stepNumber: 4
+        label: noTree
+        description: >-
+          Without git, answer it with no directory and the version carried; with no version for its
+          alias, or one answering a problem, answer it with no directory and that problem (or that
+          its stage version is not resolved here, naming `wairon externals pin <alias>`)
+        type: return
+        outcome: ResolvedExternal
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-07T18:27:07.783Z'
+updatedAt: '2026-12-18T22:36:45.837Z'

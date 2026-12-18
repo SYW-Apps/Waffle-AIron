@@ -19,6 +19,7 @@ dependsOn:
   - validation_memo
   - validation_runner
   - stage_gate
+  - promotion_gate
 transport: InProcess
 invokedBy:
   kind: entry
@@ -28,4 +29,4 @@ invokedBy:
     own process
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T10:45:10.357Z'
+updatedAt: '2026-12-18T22:22:07.453Z'

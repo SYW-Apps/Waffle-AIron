@@ -21,12 +21,18 @@ methods:
       (family_validator.advise) into EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED and
       EXTERNAL_LIVE_UNCOMPARED. The caller must gate on reach itself: a producer outside the
       request's reach comes back outOfReach, unread.
-    signature: 'getExternalsStatus(offline?: bool): list<ExternalStatus>'
+    signature: >-
+      getExternalsStatus(offline?: bool, versions?: list<ProducerStageVersion>):
+      list<ExternalStatus>
     returns: list<ExternalStatus>
     params:
       - name: offline
         type: bool
-        description: Read no producer over the network (the advisory pass asks offline)
+        description: Read no producer over the network
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: pinnedParent
     description: >-
@@ -71,6 +77,11 @@ methods:
     returns: map<string, LockedPack>
     params: []
     effect: read
+  - name: stageConsumers
+    description: >-
+      The consumers in the searched folders pinning the bound project at a stage, judged against
+      what a promotion releases, via the surface portal: the stage gate's impact step.
+    signatureFrom: surface_portal.stageConsumers
 status: complete
 createdAt: '2026-07-10T23:14:09.299Z'
-updatedAt: '2026-12-17T21:54:25.416Z'
+updatedAt: '2026-12-18T22:20:21.756Z'

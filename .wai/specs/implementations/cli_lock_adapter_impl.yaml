@@ -658,16 +658,24 @@ methods:
         description: Is any external owed?
         type: branch
         condition: an alias is unpinned or used beyond its pin
-        onFalseStep: 5
+        onFalseStep: 6
       - stepNumber: 4
         description: >-
-          Pin exactly those aliases, each from its producer's approved state; every other pin stays
-          as it is. A refused pin (a producer with no approved design, a used member renamed or
-          removed) keeps its previous pin and is kept as an outcome to report
+          Resolve the version each owed staged external's producer holds at its stage now, which the
+          pin takes
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stageProducerVersions
+      - stepNumber: 5
+        description: >-
+          Pin exactly those aliases, each from its producer's approved state (a staged one from the
+          version its stage holds); every other pin stays as it is. A refused pin (a producer with
+          no approved design, a used member renamed or removed, a stage version with a problem)
+          keeps its previous pin and is kept as an outcome to report
         type: call
         targetComponent: surface_portal
         targetMethod: pinExternals
-      - stepNumber: 5
+      - stepNumber: 6
         label: packs
         description: >-
           Resolve the selected packs as they load now: declared and resolved versions, source and
@@ -675,12 +683,12 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: resolvedPacks
-      - stepNumber: 6
+      - stepNumber: 7
         description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
         type: call
         targetComponent: surface_portal
         targetMethod: recordPacks
-      - stepNumber: 7
+      - stepNumber: 8
         description: Answer the pin outcomes and whether the packs section moved
         type: return
         outcome: InputsRefresh
@@ -746,4 +754,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-18T10:45:43.954Z'
+updatedAt: '2026-12-18T22:34:07.053Z'

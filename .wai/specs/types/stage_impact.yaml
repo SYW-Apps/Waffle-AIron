@@ -3,14 +3,14 @@ id: stage_impact
 name: StageImpact
 description: >-
   What a promotion to a stage does to the consumers that pin this project at that stage, as the
-  check and the promotion report it: whether consumers were looked for and where, which break, and
-  whether an override covers them. Until consumers can pin a stage, no consumer is looked for, and
-  the answer says so in its note.
+  check and the promotion report it: whether consumers were looked for and where, each one found
+  with its incompatible uses, which break, and whether an override covers them. Locally only the
+  --search folders are looked in; the note says what was and was not looked at.
 subsystem: sdd_validator
 fields:
   - name: lookedFor
     type: bool
-    description: Whether any consumer was looked for; false while consumers cannot pin a stage
+    description: 'Whether any consumer was looked for: false when no --search folder was given'
     optional: false
   - name: searched
     type: list<string>
@@ -18,11 +18,15 @@ fields:
     optional: false
   - name: broken
     type: list<string>
-    description: The consumers found broken by the promoted snapshot
+    description: >-
+      The project ids of the consumers with an incompatible use (StageConsumerImpact.broken not
+      empty)
     optional: false
   - name: overridden
     type: bool
-    description: Whether an override names every broken consumer (true when none is broken)
+    description: >-
+      Whether an override covers every broken consumer (true when none is broken): with git a
+      committed override naming each one, without git a reason given to the promotion
     optional: false
   - name: overrideReason
     type: string
@@ -32,7 +36,13 @@ fields:
     type: string
     description: One sentence saying what was and was not looked at, printed with the report
     optional: false
+  - name: consumers
+    type: list<StageConsumerImpact>
+    description: >-
+      Every consumer found pinning this project at the stage, each with its incompatible uses; empty
+      when none was looked for or found
+    optional: false
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:17.077Z'
-updatedAt: '2026-12-18T10:32:17.611Z'
+updatedAt: '2026-12-18T22:12:22.407Z'

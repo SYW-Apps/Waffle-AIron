@@ -58,7 +58,9 @@ methods:
   - name: resolveExternals
     narrative:
       - stepNumber: 1
-        description: Forward the externals resolution, with `offline`, to the core subsystem's published portal
+        description: >-
+          Forward the externals resolution, with `offline` and `versions`, to the core subsystem's
+          published portal
         type: call
         targetComponent: spec_tree_portal
         targetMethod: resolveExternals
@@ -271,4 +273,4 @@ methods:
         targetMethod: pinnedInputs
 status: complete
 createdAt: '2026-07-10T23:15:53.589Z'
-updatedAt: '2026-12-17T21:45:55.935Z'
+updatedAt: '2026-12-18T22:16:20.597Z'

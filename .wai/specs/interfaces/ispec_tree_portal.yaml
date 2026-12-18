@@ -274,14 +274,19 @@ methods:
       The bound project's declared externals — and its referenced project members (a `../`, git or
       hosted source; stage 8) — each bound to its producer through its family, an explicit
       source.path, a git source materialized in the fetch cache, or the hosted lookup, with the
-      project's references into each producer by public name. Read-only; the caller's binding is
-      restored before it answers.
-    signature: 'resolveExternals(offline?: bool): list<ExternalBinding>'
+      project's references into each producer by public name; a staged external at the version its
+      stage holds, as `versions` hands it in (see external_producers.resolveDeclared). Read-only;
+      the caller's binding is restored before it answers.
+    signature: 'resolveExternals(offline?: bool, versions?: list<ProducerStageVersion>): list<ExternalBinding>'
     returns: list<ExternalBinding>
     params:
       - name: offline
         type: bool
         description: Read no producer over the network (see external_producers.resolveDeclared)
+        optional: true
+      - name: versions
+        type: list<ProducerStageVersion>
+        description: The version each staged external's stage holds now, as the stage gate resolved it
         optional: true
   - name: excerptParent
     description: >-
@@ -578,6 +583,20 @@ methods:
         type: string
         description: The `alias::name` entry of `implements`
     effect: read
+  - name: stagedSources
+    description: >-
+      Where each staged external's producer keeps its stages (see external_producers.stagedSources),
+      for the stage gate.
+    signature: 'stagedSources(offline?: bool): list<StagedSource>'
+    returns: list<StagedSource>
+    params:
+      - name: offline
+        type: bool
+        description: >-
+          Read no producer over the network: a git source is read from the mirror the cache already
+          holds
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:55:33.348Z'
+updatedAt: '2026-12-18T22:25:47.077Z'

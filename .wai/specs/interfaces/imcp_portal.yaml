@@ -1686,12 +1686,13 @@ methods:
       name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks,
       targets, composition and the stage ladder (`stages`, lowest first, the lowest dev; in a git
       repository each stage names its branch; a reorder, a missing dev or a duplicate is refused,
-      and a removed stage's versions stay in the store); each only when stated. Members, externals,
-      network, practices and rules have their own tools. Answers the configuration before and after
-      and the parts of the approval the change moves (packs, composition, projectType), which the
-      human re-locks; the ladder moves none. Use it instead of editing .wai/project.yaml by hand.
-      dryRun writes nothing.
-    signature: 'configureProject(change: ProjectChange, dryRun?: bool): ProjectRevision'
+      and a removed stage's versions stay in the store); each only when stated. With `search`
+      folders, a ladder change that removes or renames a stage names the consumers there that pin it
+      (they would read EXTERNAL_STAGE_UNKNOWN). Members, externals, network, practices and rules
+      have their own tools. Answers the configuration before and after and the parts of the approval
+      the change moves (packs, composition, projectType), which the human re-locks; the ladder moves
+      none. Use it instead of editing .wai/project.yaml by hand. dryRun writes nothing.
+    signature: 'configureProject(change: ProjectChange, dryRun?: bool, search?: list<string>): ProjectRevision'
     returns: ProjectRevision
     params:
       - name: change
@@ -1700,6 +1701,10 @@ methods:
       - name: dryRun
         type: bool
         description: Answer what the change would do and write nothing
+        optional: true
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts, for a ladder change
         optional: true
     endpoint:
       transport: JSONRPC
@@ -1895,4 +1900,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T11:02:54.074Z'
+updatedAt: '2026-12-18T22:32:36.394Z'

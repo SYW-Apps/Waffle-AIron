@@ -68,6 +68,13 @@ methods:
         description: Answer them
         type: return
         outcome: versions
+  - name: releasedTree
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: releasedTree
 status: complete
 createdAt: '2026-12-18T10:37:14.486Z'
-updatedAt: '2026-12-18T10:37:14.679Z'
+updatedAt: '2026-12-18T22:20:52.324Z'

@@ -242,9 +242,9 @@ methods:
   - name: stageCheck
     narrative:
       - stepNumber: 1
-        description: Forward to the stage gate
+        description: Forward to the promotion gate
         type: call
-        targetComponent: stage_gate
+        targetComponent: promotion_gate
         targetMethod: check
   - name: stageVersions
     narrative:
@@ -256,10 +256,17 @@ methods:
   - name: stageImpact
     narrative:
       - stepNumber: 1
-        description: Forward to the stage gate
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: impact
+  - name: stageProducerVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate, with `offline`
         type: call
         targetComponent: stage_gate
-        targetMethod: impact
+        targetMethod: producerVersions
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T10:45:07.141Z'
+updatedAt: '2026-12-18T22:28:54.637Z'

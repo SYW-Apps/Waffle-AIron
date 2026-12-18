@@ -10,170 +10,6 @@ contract: istage_gate
 sourcePath: src/validator/stages.ts
 simPath: tests/validator/stages.sim.test.ts
 methods:
-  - name: check
-    narrative:
-      - stepNumber: 1
-        description: 'Read the configuration: the ladder (ProjectConfig.stageLadder) and the externals'
-        type: call
-        targetComponent: validator_core_adapter
-        targetMethod: loadProjectConfig
-      - stepNumber: 2
-        description: >-
-          Read the checked commit: the checkout's HEAD (on a pull request the merge result CI checks
-          out, after the merge the merge itself)
-        type: call
-        targetComponent: git_head_adapter
-        targetMethod: head
-      - stepNumber: 3
-        description: A check that cannot run?
-        type: branch
-        condition: >-
-          the project is a part, the ladder does not hold the stage, a stage of the ladder names no
-          branch, or the folder is no git checkout (or HEAD has no commit)
-        onFalseStep: 5
-      - stepNumber: 4
-        description: >-
-          Fail naming why: a part shares its parent's stages; an unknown stage with the ladder's
-          names; the stage without a branch (a git ladder names one for every stage); no git (a
-          project without git promotes with `wairon promote <stage>`)
-        type: return
-        outcome: 'failed: cannot check'
-      - stepNumber: 5
-        label: fetch
-        description: >-
-          Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
-          a shallow CI checkout is enough. A branch origin does not have (fetchBranch answers false)
-          fails the check, naming it, only when it is the checked stage's own branch or a lower
-          branch the held tests need; a higher stage branch origin does not have is not cut yet: it
-          has no own history and is skipped by the guard
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: fetchBranch
-      - stepNumber: 6
-        description: >-
-          Walk the first-parent history of every stage branch that exists: those below this stage
-          (dev's included) and those above it. For the guard, a higher stage's OWN history is its
-          first-parent commits on no lower stage branch's first-parent history EXCEPT the checked
-          stage's own branch, whose fetched tip is the commit under test: a branch fast-forwarded
-          onto a higher release would otherwise take that release out of the higher stage's own
-          history and pass
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: firstParents
-      - stepNumber: 7
-        description: A fast-forward?
-        type: branch
-        condition: >-
-          the checked commit is on a lower stage branch's first-parent history, or in the own
-          history of a higher stage branch
-        onFalseStep: 9
-      - stepNumber: 8
-        description: >-
-          Fail. Onto a lower branch: a fast-forward promotes nothing; merge with --no-ff or squash
-          (if this push created the stage branch, nothing is released until its first promotion).
-          Into a higher stage's release: <branch> fast-forwarded onto <stage>'s release <commit>:
-          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge (a new
-          stage's branch is cut from the stage below it, never from a higher release)
-        type: return
-        outcome: 'failed: fast-forward'
-      - stepNumber: 9
-        label: dev
-        description: Dev?
-        type: branch
-        condition: the stage is dev
-        onFalseStep: 11
-      - stepNumber: 10
-        description: 'Pass: dev has nothing below it, so its check is the fast-forward guard alone'
-        type: return
-        outcome: 'passed: dev'
-      - stepNumber: 11
-        label: held
-        description: Judge the lock at the checked commit from git objects, with the digest-drift allowance
-        type: call
-        targetComponent: stage_gate
-        targetMethod: heldAt
-      - stepNumber: 12
-        description: No holding lock?
-        type: branch
-        condition: the lock does not hold there (no key to judge)
-        onFalseStep: 14
-      - stepNumber: 13
-        description: >-
-          Fail with the held test's problems: lock dev and merge the locked design (a spec edit and
-          lock made directly on a stage branch is never held below, and `wairon lock` refuses there)
-        type: return
-        outcome: 'failed: lock'
-      - stepNumber: 14
-        label: debts
-        description: >-
-          Read the bound project's own approval entry (depth 0) for its input debts, as lock-check
-          counts them
-        type: call
-        targetComponent: family_validator
-        targetMethod: approvals
-      - stepNumber: 15
-        description: >-
-          Record the problems: under --by human, a lock that is not ratified (an agent's unratified
-          lock fails, as `lock-check --require-human` does); each input debt with its fix (`wairon
-          externals pin`, `wairon pack sync`); each path external that reads dev live
-          (ProjectConfig.liveExternals), since a release pins everything it consumes
-        type: local
-      - stepNumber: 16
-        description: Ask what held the checked key below, reverts counted
-        type: call
-        targetComponent: stage_gate
-        targetMethod: heldBelow
-      - stepNumber: 17
-        description: A hotfix?
-        type: branch
-        condition: a hotfix parent held it
-        onFalseStep: 19
-      - stepNumber: 18
-        description: >-
-          List the .wai files of the checked commit and of the hotfix parent; the leftovers are the
-          files the checked commit has under .wai that the hotfix does not (the merge takes the
-          hotfix's .wai whole, so they are removed in the pull request)
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: filesAt
-      - stepNumber: 19
-        label: unheld
-        description: Not held below?
-        type: branch
-        condition: nothing held it
-        onFalseStep: 22
-      - stepNumber: 20
-        description: Read the checked commit's parents, to word the problem
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: parents
-      - stepNumber: 21
-        description: >-
-          Record the problem: no lower branch holds the key; on a single-parent commit, that a
-          hotfix needs a true merge commit into the stage above dev, since only the merged branch
-          holds its key
-        type: local
-      - stepNumber: 22
-        label: impact
-        description: >-
-          Read the override file for this promotion at the checked commit,
-          .wai/overrides/<stage>-<ReleaseKey.id>.yaml, when the pull request committed one
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: fileAt
-      - stepNumber: 23
-        description: >-
-          Judge the consumer impact of the key at the stage, with the override and the search
-          folders
-        type: call
-        targetComponent: stage_gate
-        targetMethod: impact
-      - stepNumber: 24
-        description: >-
-          Answer the report: passed when no problem was recorded and the impact is covered, with the
-          key, what held it, the problems, the leftovers and the impact
-        type: return
-        outcome: report
   - name: versions
     narrative:
       - stepNumber: 1
@@ -280,28 +116,6 @@ methods:
           version commit at or before the tip) and, with full, its versions newest first
         type: return
         outcome: git holdings
-  - name: impact
-    narrative:
-      - stepNumber: 1
-        description: Folders to search?
-        type: branch
-        condition: search folders were given
-        onFalseStep: 3
-      - stepNumber: 2
-        description: >-
-          Answer lookedFor false, searched empty, broken empty, overridden true, the override's
-          reason when one was given, and the note that the folders were not read because no project
-          can pin a stage yet
-        type: return
-        outcome: not read
-      - stepNumber: 3
-        label: none
-        description: >-
-          Answer lookedFor false, searched empty, broken empty, overridden true, the override's
-          reason when one was given, and the note that no consumer was looked for (locally, impact
-          covers only the folders passed as --search)
-        type: return
-        outcome: none looked for
   - name: heldAt
     narrative:
       - stepNumber: 1
@@ -689,6 +503,118 @@ methods:
         description: 'Answer none: no own version commit of the stage records the key with its lock holding'
         type: return
         outcome: none
+  - name: producerVersions
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the core where each staged external's producer keeps its stages, passing `offline`
+          through (a git source's mirror is fetched unless offline)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: stagedSources
+      - stepNumber: 2
+        description: For each staged external
+        type: loop
+        loopKind: forEach
+        over: the staged sources, in declaration order
+        endStep: 16
+      - stepNumber: 3
+        description: Can its stages be read?
+        type: branch
+        condition: the source carries a problem
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Answer the source's problem as the version's (a mirror not fetched offline, a remote out
+          of reach, a hosted producer's stages read through the hosting server)
+        type: jump
+        toStep: 16
+      - stepNumber: 5
+        label: kind
+        description: With git?
+        type: branch
+        condition: the source names a repository
+        onTrueStep: 8
+        onFalseStep: 6
+      - stepNumber: 6
+        description: >-
+          Without git: a ladder (the source's) that lacks the stage answers unknownStage with the
+          problem EXTERNAL_STAGE_UNKNOWN naming the stages it has; a record holding nothing answers
+          "the stage <stage> of <alias> holds no version yet: nothing to pin until its first
+          promotion"; otherwise the version is the record's current one: its number, its snapshot
+          and its override reason
+        type: local
+      - stepNumber: 7
+        description: A git-less version is answered
+        type: jump
+        toStep: 16
+      - stepNumber: 8
+        label: ladder
+        description: >-
+          The producer's ladder: the source's when it carries one (a sibling's configuration as
+          checked out); a mirror's is read from <dir>/.wai/project.yaml at its default branch (HEAD)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fileAt
+      - stepNumber: 9
+        description: Does the producer have that stage, with a branch?
+        type: branch
+        condition: the ladder lacks the stage, or names no branch for it
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Answer unknownStage with EXTERNAL_STAGE_UNKNOWN naming the stages the producer's ladder
+          has, or that the stage names no branch in a git ladder
+        type: jump
+        toStep: 16
+      - stepNumber: 11
+        label: branch
+        description: >-
+          The stage branch's tip: in a mirror its own branch, in a sibling's repository
+          origin/<branch>, else its local branch; none answers "the stage branch <branch> of <alias>
+          is not cut yet: nothing is released"
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: resolveRef
+      - stepNumber: 12
+        description: >-
+          Read <dir>/.wai/project.yaml at the tip: a configuration that does not map the stage to
+          that branch answers "<branch> of <alias> does not declare itself the <stage> branch",
+          naming what its ladder says, and no version
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fileAt
+      - stepNumber: 13
+        description: >-
+          Ask a gate built over the producer's view (its repository, its folder, its ladder, nothing
+          fetched) what each stage holds, full false: the stage's version is the newest own version
+          commit of its branch that passes the held tests. None passing answers "the stage <stage>
+          of <alias> holds no version that passes its tests" with the newest one's problems, and
+          none at all that it holds no version yet
+        type: call
+        targetComponent: stage_gate
+        targetMethod: versions
+      - stepNumber: 14
+        description: >-
+          Read the override the producer committed for that promotion,
+          <dir>/.wai/overrides/<stage>-<ReleaseKey.id>.yaml at the version commit, for its reason;
+          an unreadable one is ignored here (its own check reported it)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fileAt
+      - stepNumber: 15
+        description: >-
+          Answer the version: the stage, its branch, the version commit, the repository and the
+          folder it is read from, and the override reason
+        type: local
+      - stepNumber: 16
+        label: answered
+        description: The external's version or problem is recorded
+        type: local
+      - stepNumber: 17
+        description: Answer one per staged external, in declaration order
+        type: return
+        outcome: ProducerStageVersion[]
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T17:16:43.390Z'
+updatedAt: '2026-12-18T22:27:13.930Z'

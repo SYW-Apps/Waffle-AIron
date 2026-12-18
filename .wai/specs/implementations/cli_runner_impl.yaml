@@ -3607,18 +3607,18 @@ methods:
           - value: add
             step: 2
           - value: pin
-            step: 4
+            step: 7
           - value: status
-            step: 6
-          - value: list
-            step: 8
-          - value: remove
             step: 10
+          - value: list
+            step: 13
+          - value: remove
+            step: 15
           - value: use
-            step: 12
+            step: 17
           - value: consumers
-            step: 14
-        defaultStep: 16
+            step: 19
+        defaultStep: 21
       - stepNumber: 2
         label: add
         description: >-
@@ -3629,6 +3629,24 @@ methods:
         targetComponent: cli_surfaces_client_adapter
         targetMethod: declareExternal
       - stepNumber: 3
+        description: 'A staged external is left unpinned by the declaration: pin it here?'
+        type: branch
+        condition: the external was written, --stage named a stage other than dev, and --no-pin was not given
+        onFalseStep: 6
+      - stepNumber: 4
+        description: Resolve the version its producer holds at the stage (a git source's mirror fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 5
+        description: >-
+          Pin the new alias from that version; a version problem (an unknown stage, nothing released
+          yet) leaves it declared and unpinned, printed with its fix and exit 2
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: pinExternals
+      - stepNumber: 6
+        label: printAdded
         description: >-
           Print what was declared (the normalized declaration, the producer id it answers to, the
           pin) or what a dry run would declare — the producer checked in both; on a refusal print
@@ -3638,13 +3656,20 @@ methods:
           — or the JSON answer
         type: return
         outcome: added
-      - stepNumber: 4
+      - stepNumber: 7
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now (a git source's
+          mirror fetched): the pin cannot judge a release itself
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 8
         label: pin
         description: Pin the named aliases, else every declared external
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: pinExternals
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Print one line per alias — pinned, unchanged, unresolved, unreachable or refused, with the
           used-name count and each unexported reference (export it from the producer's L0 to pin
@@ -3653,7 +3678,14 @@ methods:
           alias could not be pinned (its previous pin stays)
         type: return
         outcome: pinned
-      - stepNumber: 6
+      - stepNumber: 10
+        description: >-
+          Resolve the version each staged external's producer holds at its stage now: what such an
+          external is compared with
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageProducerVersions
+      - stepNumber: 11
         label: status
         description: >-
           Read each external's status against its live producer, fetching git producers (not
@@ -3661,7 +3693,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: getExternalsStatus
-      - stepNumber: 7
+      - stepNumber: 12
         description: >-
           Print the status table — per alias: source, pinned, reachable, then its health
           (incompatible | not compared | drifted | ok — never `current` beside `unreachable`), the
@@ -3675,20 +3707,20 @@ methods:
           otherwise
         type: return
         outcome: status reported
-      - stepNumber: 8
+      - stepNumber: 13
         label: list
         description: List the declared externals
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listExternals
-      - stepNumber: 9
+      - stepNumber: 14
         description: >-
           Print the table — alias, producer id, source kind and relation, audience, pinned digest or
           the problem (a malformed declaration is listed with its problem, never hidden) — or the
           JSON answer
         type: return
         outcome: listed
-      - stepNumber: 10
+      - stepNumber: 15
         label: remove
         description: >-
           Remove the external named by the first argument — its declaration and its pin together
@@ -3696,13 +3728,13 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: removeExternal
-      - stepNumber: 11
+      - stepNumber: 16
         description: >-
           Print what was removed (the declaration, the pin) or the one-sentence refusal, exiting 1 —
           or the JSON answer
         type: return
         outcome: removed
-      - stepNumber: 12
+      - stepNumber: 17
         label: use
         description: >-
           Change the `use` imports of the external named by the first argument: --add and --remove
@@ -3710,13 +3742,13 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: updateExternalUse
-      - stepNumber: 13
+      - stepNumber: 18
         description: >-
           Print the resulting `use` list and what moved, or the one-sentence refusal, exiting 1 — or
           the JSON answer
         type: return
         outcome: use changed
-      - stepNumber: 14
+      - stepNumber: 19
         label: consumers
         description: >-
           List the projects that consume this project: the family in reach, and with --search the
@@ -3724,7 +3756,7 @@ methods:
         type: call
         targetComponent: cli_surfaces_client_adapter
         targetMethod: listConsumers
-      - stepNumber: 15
+      - stepNumber: 20
         description: >-
           Print one line per consumer — its project, the alias and section it declares this project
           under, the root of one found by the search, the names it uses and the names it still
@@ -3734,7 +3766,7 @@ methods:
           hosted one declares its dependency on its own side); or the JSON answer, `uses` included
         type: return
         outcome: consumers listed
-      - stepNumber: 16
+      - stepNumber: 21
         label: unknown
         description: 'Unknown externals action (supported: add, pin, status, list, remove, use, consumers)'
         type: throw
@@ -5081,8 +5113,8 @@ methods:
         outcome: refused or nothing to do
       - stepNumber: 19
         description: >-
-          Judge the consumer impact of the version's key at the stage, with --reason as the override
-          and --search
+          Judge the consumer impact of the version's key at the stage, handing in the version's
+          snapshot, with --reason as the override and --search
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: stageImpact
@@ -5313,4 +5345,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T16:49:00.919Z'
+updatedAt: '2026-12-18T22:33:21.343Z'

@@ -17,7 +17,7 @@ methods:
   - name: getExternalsStatus
     narrative:
       - stepNumber: 1
-        description: Call getExternalsStatus on the surface portal, passing `offline` through
+        description: Call getExternalsStatus on the surface portal, passing `offline` and `versions` through
         type: call
         targetComponent: surface_portal
         targetMethod: getExternalsStatus
@@ -56,6 +56,13 @@ methods:
         type: call
         targetComponent: surface_portal
         targetMethod: lockedPacks
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: Call stageConsumers on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: stageConsumers
 status: complete
 createdAt: '2026-07-10T23:16:00.415Z'
-updatedAt: '2026-12-17T21:54:25.616Z'
+updatedAt: '2026-12-18T22:20:32.886Z'

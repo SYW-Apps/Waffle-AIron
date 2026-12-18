@@ -153,6 +153,12 @@ methods:
     description: 'Forward to validator_portal.stageImpact: the consumer impact of a promotion.'
     signatureFrom: validator_portal.stageImpact
     effect: read
+  - name: stageProducerVersions
+    description: >-
+      Forward to validator_portal.stageProducerVersions: the version each staged external's producer
+      holds at its stage now, for `wairon externals add`, `pin` and `status`.
+    signatureFrom: validator_portal.stageProducerVersions
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T10:45:15.657Z'
+updatedAt: '2026-12-18T22:33:27.968Z'

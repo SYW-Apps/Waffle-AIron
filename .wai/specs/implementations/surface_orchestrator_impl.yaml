@@ -174,8 +174,9 @@ methods:
         description: >-
           Resolve the bound project's declared externals and its referenced project members through
           the core: each bound to its producer (family, source.path, git at its ref's head or a
-          member's pinned commit, hosted), with the consumer's references into each by public name.
-          A `../` sibling member is composed live like a contained one and is not among them
+          member's pinned commit, hosted), a staged external at the version `versions` hands in for
+          it, with the consumer's references into each by public name. A `../` sibling member is
+          composed live like a contained one and is not among them
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: resolveExternals
@@ -208,17 +209,21 @@ methods:
         over: the kept bindings
         endStep: 18
       - stepNumber: 10
-        description: Is its producer resolved?
+        description: >-
+          Is its producer resolved? A staged external is resolved only with a usable version: a
+          directory at its version commit, or a git-less version's snapshot
         type: branch
-        condition: the binding's sourceKind is unresolved
+        condition: >-
+          the binding's sourceKind is unresolved, or it is staged and carries neither a directory
+          nor a version snapshot
         onTrueStep: 17
         onFalseStep: 11
       - stepNumber: 11
         description: >-
-          Is it a path producer: a family or source.path (`../`) external, read live like a Cargo
-          path dependency?
+          Is it a path producer read live: a family or source.path (`../`) external naming no stage,
+          read like a Cargo path dependency? A staged path producer is pinned like a git one
         type: branch
-        condition: the binding's sourceKind is family or path
+        condition: the binding's sourceKind is family or path and it names no stage
         onFalseStep: 14
       - stepNumber: 12
         description: >-
@@ -234,8 +239,8 @@ methods:
       - stepNumber: 14
         label: pin
         description: >-
-          Pin the hosted or git producer from its approved state, passing the lock entry pinned for
-          the alias now
+          Pin the hosted, git or staged producer from its approved state (a staged one from the
+          version its stage holds), passing the lock entry pinned for the alias now
         type: call
         targetComponent: surface_orchestrator
         targetMethod: pinProducer
@@ -253,7 +258,10 @@ methods:
         description: >-
           Record the outcome as unresolved with the external's problem (the producer could not be
           resolved; for a source.hosted external pinned outside a hosted server, "hosted-only
-          producer `<id>`: available only through the hosted server"), and its previous pin stays
+          producer `<id>`: available only through the hosted server"; for a staged one, its
+          version's problem: EXTERNAL_STAGE_UNKNOWN naming the producer's stages for a stage its
+          ladder lacks, a stage holding no version yet, a version failing the held test, or a stage
+          version this caller did not resolve), and its previous pin stays
         type: local
       - stepNumber: 18
         label: next
@@ -289,7 +297,8 @@ methods:
           Resolve the bound project's declared externals and its referenced project members (a
           `../`, git or hosted source) through the core, with the consumer's references as they are
           now — counted by public name for every producer, the outside ones included — passing
-          `offline` through, so an offline read never touches the network
+          `offline` through, so an offline read never touches the network, and `versions`, so a
+          staged external is bound at the version its stage holds now
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: resolveExternals
@@ -312,12 +321,15 @@ methods:
         targetComponent: surfaces_core_adapter
         targetMethod: readPin
       - stepNumber: 5
-        description: Can the live producer be read?
+        description: >-
+          Can the live producer be read? A staged one is read at its stage's version: a directory at
+          the version commit, or a git-less version's snapshot
         type: branch
         condition: >-
           the producer is resolved, its root is in the request's reach (a git producer — a fetched
           commit — and a referenced member — a root its declarer names explicitly — are never a root
-          above the family, so no ceiling applies to them) and holds a project
+          above the family, so no ceiling applies to them) and holds a project; or it is a staged
+          producer bound with a git-less version's snapshot
         onFalseStep: 11
       - stepNumber: 6
         description: >-
@@ -325,7 +337,10 @@ methods:
           consumer's binding afterwards
         type: local
       - stepNumber: 7
-        description: Project the producer's live export table at the external's audience ceiling
+        description: >-
+          Project the producer's live export table at the external's audience ceiling; for a
+          git-less staged version, narrow its snapshot to that ceiling instead
+          (SurfaceSnapshot.narrowTo), with nothing bound
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
@@ -395,12 +410,18 @@ methods:
           problem, a malformed source naming the accepted forms included), unreachable (why its root
           could not be read), a git producer that could not be fetched or resolved (offline,
           refused, unknown ref — or not compared because the read was asked offline, naming `wairon
-          externals status` as the command that fetches it), or a source.hosted producer read
-          outside a hosted server or out of the request's reach (outOfReach). Never a pass
+          externals status` as the command that fetches it), a source.hosted producer read outside a
+          hosted server or out of the request's reach (outOfReach), or a staged producer whose stage
+          version was not resolved or has a problem (its unknown stage, a stage holding no version,
+          a version failing the held test), named as the version names it. Never a pass
         type: local
       - stepNumber: 12
         label: reported
-        description: The external's status is recorded
+        description: >-
+          The external's status is recorded. A staged one also carries its stage, the version its
+          pin records (the lock entry's commit, or `v<number>`), the version its stage holds now and
+          the override reason that version was promoted with, and is drifted whenever the two
+          versions differ, whatever the content digests say
         type: local
       - stepNumber: 13
         description: Answer one status per declared external, in declaration order
@@ -943,32 +964,38 @@ methods:
       - stepNumber: 1
         description: >-
           Bind the producer's root read-only (for a git producer the cache directory of the bound
-          commit; for a hosted one its record), restoring the consumer's binding afterwards. The
-          caller must gate on reach itself: a producer root outside the request's reach, missing,
-          unfetchable or holding no project is answered as unreachable with the reason, with no
-          entry
+          commit, for a staged one with git that of its version commit; for a hosted one its
+          record), restoring the consumer's binding afterwards. A staged producer without git binds
+          no root: its version's snapshot is read instead (step 4). The caller must gate on reach
+          itself: a producer root outside the request's reach, missing, unfetchable or holding no
+          project is answered as unreachable with the reason, with no entry
         type: local
       - stepNumber: 2
         description: >-
           Read the producer's own approval with its root bound: what differs between its tree and
           the approval it committed (for a git producer, the lock.json at the fetched commit; for a
-          hosted one, its record's lock)
+          hosted one, its record's lock). A staged version is not read here: its approval was judged
+          when it was released (step 3)
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: diffAgainstApproval
       - stepNumber: 3
         description: >-
           A pin is taken from the producer's approved state only: is its design approved as it
-          stands?
+          stands? A staged version was approved when it was promoted (with git, its lock holds at
+          the version commit, which the stage gate's held test established), so it passes
         type: branch
-        condition: the producer has an approval on record and no spec was added, changed or removed since
+        condition: >-
+          the producer has an approval on record and no spec was added, changed or removed since, or
+          it is a staged version
         onFalseStep: 12
       - stepNumber: 4
         description: >-
           Project the producer's resolved project export table at the external's audience ceiling
           (instance for a git or hosted producer), each entry with its stereotype, narrowed
           interface and full contract, plus the exported types and the type closure of every
-          signature
+          signature. A git-less staged version is not projected: its snapshot, recorded at project
+          audience, is narrowed to that ceiling (SurfaceSnapshot.narrowTo)
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
@@ -1029,13 +1056,14 @@ methods:
         label: entry
         description: >-
           Compute the lock entry: the producer id, the snapshot path, the content digest, the role
-          (external, or member for a referenced project member), the commit for a git producer only
-          (its fetched commit; a hosted producer records none), and `used`: each public name of the
-          binding's usage mapped to each of its members' SurfaceSnapshot.memberDigest (an empty map
-          for a name only depended on; a member the snapshot does not carry is reported missing and
-          not pinned, and one the producer does export, only to an audience narrower than the one
-          this project reads it at, is said so: the audience it is exported at, the one this project
-          reads at and the ranking, never "gone")
+          (external, or member for a referenced project member), the commit for a git producer and
+          for a staged producer with git (its version commit; a hosted producer records none), the
+          stage and, for a git-less staged producer, the version number, and `used`: each public
+          name of the binding's usage mapped to each of its members' SurfaceSnapshot.memberDigest
+          (an empty map for a name only depended on; a member the snapshot does not carry is
+          reported missing and not pinned, and one the producer does export, only to an audience
+          narrower than the one this project reads it at, is said so: the audience it is exported
+          at, the one this project reads at and the ranking, never "gone")
         type: local
       - stepNumber: 11
         description: Answer the pinned outcome with its entry
@@ -1055,8 +1083,84 @@ methods:
         description: Answer the refused outcome
         type: return
         outcome: ProducerPin
+  - name: stageConsumers
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the projects in the searched folders that declare the bound project, each with its
+          alias, the stage it names, the audience it reads at and the public names and methods its
+          specs use
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: listExternalConsumers
+      - stepNumber: 2
+        description: Keep the consumers whose declaration names `stage`
+        type: local
+      - stepNumber: 3
+        description: Does any consumer pin the bound project at the stage?
+        type: branch
+        condition: no consumer names the stage
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Answer none, projecting nothing
+        type: return
+        outcome: StageConsumerImpact[] (empty)
+      - stepNumber: 5
+        label: released
+        description: Is the released design a folder to project (with git)?
+        type: branch
+        condition: a root was handed in
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Bind the root read-only and project its export table at audience project (the whole
+          table), then restore the caller's binding; a tree that fails to parse leaves every
+          consumer unjudged, each with the reason, never a pass
+        type: call
+        targetComponent: surface_projector
+        targetMethod: projectOwnSurface
+      - stepNumber: 7
+        description: The released snapshot is in hand
+        type: jump
+        toStep: 9
+      - stepNumber: 8
+        label: stored
+        description: Without git, the released snapshot is the version's own, recorded at project audience
+        type: local
+      - stepNumber: 9
+        label: judge
+        description: For each consumer pinning the stage
+        type: loop
+        loopKind: forEach
+        over: the kept consumers
+        endStep: 12
+      - stepNumber: 10
+        description: >-
+          Narrow the released snapshot to the audience it reads at (SurfaceSnapshot.narrowTo) and
+          compare each public name and method it uses with it as EXTERNAL_LIVE_INCOMPATIBLE compares
+          a live producer: a name or method the snapshot does not hold is removed (or renamed, per
+          its rename trace, with the new name), a changed signature or a moved wire route is
+          changed; each is recorded in its broken list with how it moved
+        type: local
+      - stepNumber: 11
+        description: >-
+          With the consumer's root bound read-only, read its inputs lock: when another of its
+          externals of the bound project, pinned at a stage below, records the content digest the
+          narrowed released snapshot has (the same surface: it already pins this release there),
+          name that stage as alsoPinsAt; restore the caller's binding
+        type: call
+        targetComponent: surfaces_core_adapter
+        targetMethod: readLock
+      - stepNumber: 12
+        label: judged
+        description: The consumer is judged
+        type: local
+      - stepNumber: 13
+        description: Answer every consumer pinning the stage, in the order found; read-only, nothing written
+        type: return
+        outcome: StageConsumerImpact[]
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-17T21:35:27.941Z'
+updatedAt: '2026-12-18T22:19:17.182Z'

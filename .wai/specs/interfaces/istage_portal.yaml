@@ -72,6 +72,17 @@ methods:
         type: string
         description: The stage
     effect: read
+  - name: releasedTree
+    description: >-
+      A folder holding the bound project as a commit of its own repository has it (see
+      stage_recorder.releasedTree): what the stage check projects for its consumer impact.
+    signature: 'releasedTree(commit: string): string'
+    returns: string
+    params:
+      - name: commit
+        type: string
+        description: The commit whose design is released
+    effect: io
 status: complete
 createdAt: '2026-12-18T10:37:09.678Z'
-updatedAt: '2026-12-18T10:52:33.913Z'
+updatedAt: '2026-12-18T22:26:05.377Z'

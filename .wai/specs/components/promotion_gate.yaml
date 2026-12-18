@@ -1,0 +1,23 @@
+id: promotion_gate
+name: Promotion Gate
+description: >-
+  The CI gate on a promotion into a stage (`wairon stage check <stage>`) and its consumer impact
+  step, shared with the git-less promotion: the fast-forward guard over the stage branches, the held
+  tests the stage gate answers, the project's own input debts as lock-check counts them, and the
+  consumers in the searched folders the promoted release would break, with the override that covers
+  them. Kept apart from the stage gate, which only judges releases (what a commit holds, what each
+  stage holds, which version a producer's stage holds), because the family validator needs those
+  judgements while this workflow needs the family validator's input debts.
+subsystem: sdd_validator
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - stage_gate
+  - family_validator
+  - validator_core_adapter
+  - validator_surfaces_adapter
+  - git_head_adapter
+  - git_history_adapter
+status: complete
+createdAt: '2026-12-18T22:21:35.309Z'
+updatedAt: '2026-12-18T22:21:35.575Z'

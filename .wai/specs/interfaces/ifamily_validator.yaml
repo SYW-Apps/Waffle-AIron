@@ -284,20 +284,26 @@ methods:
       externals the run did not compose with its LIVE producer within the request's reach, offline
       (no network: a git external's head is not fetched), and report what moved — every finding
       marked advisory, so it is printed and counted but never decides `valid` or `validate --ci`:
-      the pin stays the reproducible gate. Every finding is about one external, which the project
-      declares in its project.yaml and no single spec holds, so it sits on the bound project's L0
-      system spec at the external's alias (its specId and `at`), never on an empty spec id: a
-      consumer of findings always reads where it lands, and the specs that use the external are
-      named in its message. A used member that changed, was renamed or vanished live since the pin
-      is EXTERNAL_LIVE_INCOMPATIBLE (warning), one finding per external naming each moved member and
+      the pin stays the reproducible gate. A staged external's live producer is the version its
+      stage holds now, which the stage gate resolves offline first (stage_gate.producerVersions) and
+      hands to the comparison. Every finding is about one external, which the project declares in
+      its project.yaml and no single spec holds, so it sits on the bound project's L0 system spec at
+      the external's alias (its specId and `at`), never on an empty spec id: a consumer of findings
+      always reads where it lands, and the specs that use the external are named in its message. A
+      used member that changed, was renamed or vanished live since the pin is
+      EXTERNAL_LIVE_INCOMPATIBLE (warning), one finding per external naming each moved member and
       how (changed at signature level; renamed to <new name> per the producer's rename trace; gone
       from its export table), every spec of this project that uses it, every binding module those
       specs' implementations declare (implementation_spec.bindings) — named, never compared live: a
       binding is compared with the pin, so the finding says it draws BINDING_DRIFT once the re-pin
       lands and is where the code follows — and the fix: adapt the uses (follow the rename), then
-      re-pin (`wairon externals pin <alias>`). A producer that moved while nothing used did is
-      EXTERNAL_DRIFTED (notice: re-pin when convenient). A producer that could not be read live —
-      unreachable, unresolved, a git source not fetched offline, a hosted record out of reach — is
+      re-pin (`wairon externals pin <alias>`); for a staged external it names the stage, the version
+      and the reason the producer recorded for promoting it past incompatible consumers. A producer
+      that moved while nothing used did is EXTERNAL_DRIFTED (notice: re-pin when convenient); a
+      staged one drifts when its stage holds another version than the pin. A staged external whose
+      producer's ladder has no such stage is EXTERNAL_STAGE_UNKNOWN (warning), naming the stages it
+      has. A producer that could not be read live — unreachable, unresolved, a git source not
+      fetched offline, a hosted record out of reach, a staged version with another problem — is
       EXTERNAL_LIVE_UNCOMPARED (notice) naming why and the command that compares it (`wairon
       externals status`): honest, never a pass, and never a failure of the owner gate. Each severity
       is the project's own sddRuleSeverity override, else the default. Writes nothing.
@@ -325,6 +331,11 @@ methods:
       - code: EXTERNAL_DRIFTED
         severity: notice
         summary: An external's producer changed since it was pinned, but nothing the project uses changed
+      - code: EXTERNAL_STAGE_UNKNOWN
+        severity: warning
+        summary: >-
+          A staged external names a stage its producer's ladder does not have (advisory: the pin is
+          refused, the live comparison cannot run)
   - name: checkReach
     description: >-
       The reachability and network checks only the family run can make. It composes the family's
@@ -467,4 +478,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-17T22:00:52.239Z'
+updatedAt: '2026-12-18T22:29:36.699Z'

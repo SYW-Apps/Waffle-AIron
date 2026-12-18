@@ -563,22 +563,29 @@ methods:
     description: >-
       `wairon externals <action> [alias…]`: add (`externals add <alias> [<source>]`: declare one
       external in .wai/project.yaml from the one location grammar members use, `../sibling` |
-      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --use, --description,
-      --no-pin and --dry-run; refused in one sentence naming the accepted form, checked against the
-      producer it reaches, pinned by default when the producer is hosted or git; exit 1 on a
-      refusal), pin (pin the named declared hosted and git externals, else all, each from its
-      producer's approved state, into .wai/externals/ and .wai/inputs.lock.yaml, printing each
-      alias's outcome and its unexported references; a path external is reported as read live, never
-      pinned; exit 1 when an alias could not be pinned: unresolved, unreachable, a producer with no
-      approved design, or refused over a used member the producer renamed or removed, because its
-      previous pin stays and nothing new was recorded), status (each external's pin compared with
-      its live producer at signature level: unchanged, changed, renamed, removed, unlocked, or
-      unavailable with EXTERNAL_CHECK_UNAVAILABLE; a CI gate on the LIVE producer for teams that
-      want one: exit 1 when any external is incompatible, 2 when nothing is incompatible but
-      something could not be compared (never a pass), 0 otherwise, from external_status.health), and
-      list (the declared externals, how each resolves, and what is pinned; a malformed declaration
-      listed with its problem, never hidden). `--json` prints the structured answer instead of the
-      table, with the same exit code. A pin refreshes a build input and never moves the approval.
+      `hosted:<id>` | `<git url>[#<commit>]`, with --project, --ref, --dir, --stage, --use,
+      --description, --no-pin and --dry-run; --stage names the producer's stage to pin (refused
+      beside --ref or a `#<ref>`; dev reads its dev design); refused in one sentence naming the
+      accepted form, checked against the producer it reaches, pinned by default when the producer is
+      hosted or git or the external is staged (a staged one from the version its stage holds,
+      resolved first); exit 1 on a refusal), pin (pin the named declared hosted, git and staged
+      externals, else all, each from its producer's approved state — a staged one from the version
+      its stage holds, which the stage gate resolves first, fetching a git producer's full-history
+      mirror — into .wai/externals/ and .wai/inputs.lock.yaml, printing each alias's outcome, its
+      stage and version, and its unexported references; an unstaged path external is reported as
+      read live, never pinned; exit 1 when an alias could not be pinned: unresolved, unreachable, a
+      producer with no approved design, a stage version with a problem (an unknown stage, nothing
+      released yet, a version failing its tests), or refused over a used member the producer renamed
+      or removed, because its previous pin stays and nothing new was recorded), status (each
+      external's pin compared with its live producer at signature level — a staged one with the
+      version its stage holds now, naming the pinned and the live version: unchanged, changed,
+      renamed, removed, unlocked, or unavailable with EXTERNAL_CHECK_UNAVAILABLE; a CI gate on the
+      LIVE producer for teams that want one: exit 1 when any external is incompatible, 2 when
+      nothing is incompatible but something could not be compared (never a pass), 0 otherwise, from
+      external_status.health), and list (the declared externals, how each resolves, its stage, and
+      what is pinned; a malformed declaration listed with its problem, never hidden). `--json`
+      prints the structured answer instead of the table, with the same exit code. A pin refreshes a
+      build input and never moves the approval.
     signature: 'runExternals(action: string, aliases: list<string>, options?: ExternalsOptions): async void'
     returns: async void
     params:
@@ -1173,4 +1180,4 @@ methods:
         description: The exported file
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T16:32:38.101Z'
+updatedAt: '2026-12-18T22:34:26.318Z'

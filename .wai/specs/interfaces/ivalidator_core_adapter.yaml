@@ -317,6 +317,18 @@ methods:
     description: 'Forward to stage_portal.versions: a git-less stage folder''s versions.'
     signatureFrom: stage_portal.versions
     effect: read
+  - name: stagedSources
+    description: >-
+      Forward to spec_tree_portal.stagedSources: where each staged external's producer keeps its
+      stages.
+    signatureFrom: spec_tree_portal.stagedSources
+    effect: io
+  - name: releasedTree
+    description: >-
+      Forward to stage_portal.releasedTree: the bound project as a commit of its own repository has
+      it.
+    signatureFrom: stage_portal.releasedTree
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T10:38:01.944Z'
+updatedAt: '2026-12-18T22:20:55.535Z'
