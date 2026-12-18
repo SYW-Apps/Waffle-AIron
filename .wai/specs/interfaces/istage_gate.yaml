@@ -8,24 +8,28 @@ description: >-
   judged twice in a run; nothing outlives the run. A stage branch's OWN history is its first-parent
   commits on no lower stage branch's first-parent history (dev's included); a stage whose branch is
   not cut yet has none. The branch rule this rests on: no branch ever fast-forwards onto another
-  stage's branch — a promotion into a stage is a merge commit (--no-ff) or a squash, and a
-  back-merge into a lower branch (a hotfix merged back into dev) is a merge commit (--no-ff), never
-  a fast-forward. The check guards the rule at the one moment git shows a break, the push: a commit
-  on a lower branch's first-parent history, or in a higher stage's own history, fails it. Known
-  limits: a lower branch fast-forwarded onto a stage branch (a back-merge without --no-ff) cannot be
-  detected afterwards, and that stage's versions stop counting as own; a squash-made (single-parent)
-  promotion taken into a lower branch by a fast-forward likewise cannot be told from that branch's
-  own work; the push that creates a stage branch from a lower one fails the check as a fast-forward,
-  and so does the push that inserts a new stage by cutting its branch from a higher stage's release
-  (in both, nothing is released until the new stage's first promotion); a hotfix branch that merged
-  dev in as a second parent still counts as a hotfix (only its first-parent history is read).
+  stage's branch — a promotion into a stage is a merge commit (--no-ff) or a squash, a back-merge
+  into a lower branch (a hotfix merged back into dev) is a merge commit (--no-ff), never a
+  fast-forward, and a new stage's branch is cut from the stage below it, never from a higher
+  release. The check guards the rule at the one moment git shows a break, the push: a commit on a
+  lower branch's first-parent history, or in a higher stage's own history (computed without the
+  checked branch, whose tip is the commit under test), fails it. Known limits: a lower branch
+  fast-forwarded onto a stage branch (a back-merge without --no-ff) cannot be detected afterwards,
+  and that stage's versions stop counting as own; a squash-made (single-parent) promotion taken into
+  a lower branch by a fast-forward likewise cannot be told from that branch's own work; the push
+  that creates a stage branch from the stage below fails the check as a fast-forward (nothing is
+  released until its first promotion); a stage inserted by cutting its branch from a higher release
+  fails the guard, and if it is kept anyway that higher stage's versions stay on the new branch's
+  first-parent history for good and stop counting as the higher stage's own; a hotfix branch that
+  merged dev in as a second parent still counts as a hotfix (only its first-parent history is read).
 component: stage_gate
 methods:
   - name: check
     description: >-
-      `wairon stage check <stage>`, run in CI judging the checkout's HEAD. CI must check out the
-      merge result on a pull request (GitHub's default pull_request ref); a CI that checks out the
-      pull request's source head fails every promotion pull request as a fast-forward. Fetches
+      `wairon stage check <stage>`, a CI gate: it needs an origin remote (status and versions work
+      offline from local branches). It judges the checkout's HEAD. CI must check out the merge
+      result on a pull request (GitHub's default pull_request ref); a CI that checks out the pull
+      request's source head fails every promotion pull request as a fast-forward. Fetches
       origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
       is enough), reading the commit's parents rather than any pull request context. A branch origin
       does not have fails the check, naming it, only when it is the checked stage's own branch or a
@@ -34,17 +38,18 @@ methods:
       branches exist. First the fast-forward guard, for every stage: the checked commit fails when
       it lies on a lower stage branch's first-parent history (a fast-forward promotes nothing: merge
       with --no-ff or squash; if this push created the stage branch, nothing is released until its
-      first promotion) or in the own history of a higher stage branch (<branch> fast-forwarded onto
-      <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to before the fast-forward
-      and re-merge; if <branch> was just cut from <stage>'s release as a new stage, nothing is
-      released until its first promotion). On a pull request run the checked commit is the test
-      merge commit, so the guard fires only on the push run of a real fast-forward. `wairon stage
-      check dev` is the guard alone (dev has nothing below it): teams run it on pushes to dev, and
-      every stage's check runs it against the stages above. For a stage above dev it then fails,
-      each reason named in the report: an unknown stage, a part, a stage without a branch, a folder
-      that is no git checkout (a git-less project promotes with `wairon promote`); the lock not
-      holding at the checked commit (heldAt); under --by human an unratified agent lock; input debts
-      as lock-check counts them; a path external reading dev live; a release key nothing held below
+      first promotion) or in the own history of a higher stage branch, computed against every lower
+      branch except the checked stage's own, whose fetched tip is the commit under test (<branch>
+      fast-forwarded onto <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to
+      before the fast-forward and re-merge; a new stage's branch is cut from the stage below it,
+      never from a higher release). On a pull request run the checked commit is the test merge
+      commit, so the guard fires only on the push run of a real fast-forward. `wairon stage check
+      dev` is the guard alone (dev has nothing below it): teams run it on pushes to dev, and every
+      stage's check runs it against the stages above. For a stage above dev it then fails, each
+      reason named in the report: an unknown stage, a part, a stage without a branch, a folder that
+      is no git checkout (a git-less project promotes with `wairon promote`); the lock not holding
+      at the checked commit (heldAt); under --by human an unratified agent lock; input debts as
+      lock-check counts them; a path external reading dev live; a release key nothing held below
       (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
       not covered. Lists the .wai files a hotfix merge left over. Under the branch rule, the same
       commit gets the same verdict on the pull request's merge result and after a --no-ff merge.
@@ -210,4 +215,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T11:31:01.397Z'
+updatedAt: '2026-12-18T11:36:40.542Z'

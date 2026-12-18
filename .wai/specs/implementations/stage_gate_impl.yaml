@@ -51,8 +51,11 @@ methods:
       - stepNumber: 6
         description: >-
           Walk the first-parent history of every stage branch that exists: those below this stage
-          (dev's included) and those above it, whose OWN histories (their first-parent commits on no
-          lower stage branch's) are their releases
+          (dev's included) and those above it. For the guard, a higher stage's OWN history is its
+          first-parent commits on no lower stage branch's first-parent history EXCEPT the checked
+          stage's own branch, whose fetched tip is the commit under test: a branch fast-forwarded
+          onto a higher release would otherwise take that release out of the higher stage's own
+          history and pass
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
@@ -68,9 +71,8 @@ methods:
           Fail. Onto a lower branch: a fast-forward promotes nothing; merge with --no-ff or squash
           (if this push created the stage branch, nothing is released until its first promotion).
           Into a higher stage's release: <branch> fast-forwarded onto <stage>'s release <commit>:
-          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge (if
-          <branch> was just cut from <stage>'s release as a new stage, nothing is released until its
-          first promotion)
+          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge (a new
+          stage's branch is cut from the stage below it, never from a higher release)
         type: return
         outcome: 'failed: fast-forward'
       - stepNumber: 9
@@ -609,4 +611,4 @@ methods:
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T11:29:58.916Z'
+updatedAt: '2026-12-18T11:35:52.566Z'

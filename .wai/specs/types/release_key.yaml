@@ -5,7 +5,9 @@ description: >-
   What a version releases: the approval identity of the design together with the digest of the
   inputs it was built against (and, for a family root, each project member's own release key). Two
   versions with one key carry the same design, inputs and members; wherever versions are compared,
-  their keys are. A re-pin with no spec edit changes the key.
+  their keys are. A re-pin that changes a snapshot digest or the uses changes the key, even with no
+  spec edit; a re-pin whose producer only moved (its commit, stage or version) does not, since those
+  provenance fields are left out of the inputs digest.
 subsystem: sdd_core
 fields:
   - name: stateId
@@ -38,4 +40,4 @@ methods:
       (.wai/overrides/<stage>-<id>.yaml).
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:31:56.029Z'
-updatedAt: '2026-12-18T10:31:56.587Z'
+updatedAt: '2026-12-18T11:37:10.047Z'
