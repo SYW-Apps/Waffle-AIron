@@ -555,7 +555,7 @@ describe('journey: an unpinned git external is owed by the build, and `wairon lo
     expect(s.stdout).toMatch(/geo → geo: git, not pinned, reachable, not compared/);
     const v = await sb.run(['validate', '--family'], p.studio);
     expect(v.code, transcript(v)).toBe(1);
-    expect(v.all).toMatch(/\[EXTERNAL_UNPINNED\] .*which was never pinned/);
+    expect(v.all).toMatch(/\[EXTERNAL_UNPINNED\] .*holds no pin: .*was never pinned/);
     expect(v.all).toMatch(/Build inputs owe: external "geo" is not pinned/);
   });
 

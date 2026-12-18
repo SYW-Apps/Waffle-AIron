@@ -5,7 +5,7 @@
  *
  * Rules pinned here:
  *  - project-boundaries (src/core/rules/doctrine/project-boundaries.ts):
- *    EXTERNAL_UNDECLARED, EXTERNAL_NOT_EXPORTED, TRUSTED_LINK_CROSSES_PROJECT.
+ *    EXTERNAL_UNDECLARED, EXTERNAL_NOT_EXPORTED, EXTERNAL_UNPINNED, TRUSTED_LINK_CROSSES_PROJECT.
  *  - external-declarations (src/core/rules/integrity/external-declarations.ts):
  *    EXTERNAL_UNRESOLVED.
  *  - export-tables (EXPORT_WIDENS_AUDIENCE): an L0 re-export of a member's
@@ -206,6 +206,25 @@ export default [
     reason: 'Billing\'s L0 exports the invoice portal as "invoicing" at audience project, which covers the whole family.',
     scenario: 'Billing re-exports its invoice portal from its L0 as "invoicing" at audience project, and the operations console depends on `billing::invoicing`.',
     tree: fleet({ billingExports: BILLING_EXPORTS, consoleDependsOn: ['billing::invoicing'] }),
+  }),
+
+  // -------------------------------------------------------------------------
+  // EXTERNAL_UNPINNED
+  // -------------------------------------------------------------------------
+  defineRuleFixture({
+    code: 'EXTERNAL_UNPINNED',
+    severity: 'error',
+    anchoredTo: null,
+    expectFire: true,
+    scenario: 'Judged by its own gate, the dispatch route planner depends on `billing::invoice-portal`, but dispatch declares billing as a git external it never pinned — nothing records what its design is judged against, said once for the alias.',
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true }),
+  }),
+  defineRuleFixture({
+    code: 'EXTERNAL_UNPINNED',
+    expectFire: false,
+    reason: 'Dispatch holds a pin of billing (a lock entry with the snapshot it names), so the reference is judged against the pin instead.',
+    scenario: 'Dispatch declares billing as a git external and has pinned it; its route planner depends on `billing::invoice-portal`.',
+    tree: fleet({ dispatchExternals: { billing: BILLING_GIT }, plannerDependsOn: 'billing::invoice-portal', fromDispatch: true, dispatchPin: true }),
   }),
 
   // -------------------------------------------------------------------------

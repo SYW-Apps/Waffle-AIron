@@ -124,7 +124,9 @@ describe('parent discovery sits behind the reach gate', () => {
     expect(probedSpecsOf(fam.root)).toBe(false);
     const verdict = (r: ValidationResult) => r.issues.map((i) => `${i.severity} ${i.code} ${i.specId ?? ''}`).sort();
     expect(verdict(reaching)).toEqual(verdict(narrowed));
-    expect(verdict(reaching)).toContain('warning EXTERNAL_CHECK_UNAVAILABLE k-orch');
+    // The unpinned git parent is said once for its alias (on the L0), never per reference.
+    expect(verdict(reaching)).toContain('error EXTERNAL_UNPINNED ');
+    expect(verdict(reaching)).not.toContain('warning EXTERNAL_CHECK_UNAVAILABLE k-orch');
   });
 
   it('a credential narrowed to the child never reads the parent spec tree, not even to discover it', () => {

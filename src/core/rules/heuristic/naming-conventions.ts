@@ -167,7 +167,9 @@ export const namingRule: SddRule = {
       // and rename tools ask the same question.
       const methodCasing = ctx.methodCasingOf(intf.id);
       // The producer named the methods of an extension point this contract
-      // implements — and their parameters — in its own language.
+      // implements — and their parameters — in its own language. The entry is
+      // resolved through the one reference resolver, as implements-contracts
+      // resolves it, so a foreign snapshot's extension point is exempt too.
       const dictated = extensionPointMethodNames(ctx, intf.id, intf.implements);
       for (const m of intf.methods) {
         if (dictated.has(m.name)) continue;
