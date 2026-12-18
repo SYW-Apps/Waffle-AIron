@@ -1,0 +1,27 @@
+id: stage_gate
+name: Stage Gate
+description: >-
+  Judges releases. With git, a stage is a branch and wairon only gates: `wairon stage check <stage>`
+  asks it whether the checked commit may be (or rightly was) merged into the stage's branch: the
+  lock holds at the checked commit judged from git objects (held at a commit, with the digest-drift
+  allowance), it is final under --by, input debts are settled and no path external reads dev live,
+  the release key was held below (by the stage below's branch, by a hotfix parent forked from a
+  version commit, or by an earlier version for a revert), and the consumer impact is covered. It
+  fetches the branches it compares itself and reads git objects only, never a checkout. It also
+  lists what every stage holds and its versions (git: the stage branch commits where the recorded
+  key changed, each with its tests recomputed rather than trusted; git-less: the stage store), which
+  status and the MCP tool print, and it owns the one impact step the check and the git-less
+  promotion share. It lives in sdd_validator because what it decides is an approval question:
+  whether a recorded lock holds, judged with the approval identity's own parts.
+subsystem: sdd_validator
+componentType: Orchestrator
+owns: []
+dependsOn:
+  - validator_core_adapter
+  - spec_validator
+  - family_validator
+  - git_head_adapter
+  - git_history_adapter
+status: complete
+createdAt: '2026-12-18T10:40:01.867Z'
+updatedAt: '2026-12-18T10:40:02.114Z'

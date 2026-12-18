@@ -1,0 +1,158 @@
+id: git_history_adapter_impl
+name: Git History Adapter Implementation
+description: >-
+  src/io/git-history.ts: each method is one git invocation through the process adapter (no shell),
+  run in the checkout's folder, its output parsed; git's own failure is raised as it is, except
+  where the contract answers none.
+contract: igit_history_adapter
+sourcePath: src/io/git-history.ts
+reaches:
+  - git
+methods:
+  - name: fetchBranch
+    narrative:
+      - stepNumber: 1
+        description: Ask git whether the clone is shallow (git rev-parse --is-shallow-repository)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Fetch refs/heads/<branch> from origin into refs/remotes/origin/<branch> (git fetch origin
+          +refs/heads/<branch>:refs/remotes/origin/<branch>), with --unshallow when the clone is
+          shallow so the whole first-parent history is present; git's failure (no origin, no such
+          branch) is raised naming the branch
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 3
+        description: Done
+        type: return
+        outcome: fetched
+  - name: resolveRef
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the ref to a commit id (git rev-parse --verify --quiet <ref>^{commit}); a failure
+          answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the commit, or none
+        type: return
+        outcome: commit or none
+  - name: firstParents
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the first-parent history (git rev-list --first-parent <commit>), one commit id per
+          line, newest first
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the ids
+        type: return
+        outcome: commits
+  - name: parents
+    narrative:
+      - stepNumber: 1
+        description: 'Read the commit''s parents (git rev-list --parents -n 1 <commit>): the ids after the first'
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer them in order
+        type: return
+        outcome: parents
+  - name: describe
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the id, author and committer date (git show -s --format=%H%x00%an <%ae>%x00%cI
+          <commit>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer them as a GitCommit
+        type: return
+        outcome: commit
+  - name: fileAt
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the blob (git cat-file blob <commit>:<path>) as bytes; a path the commit does not
+          have answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the bytes, or none
+        type: return
+        outcome: bytes or none
+  - name: filesAt
+    narrative:
+      - stepNumber: 1
+        description: List the tracked files under the folder (git ls-tree -r --name-only <commit> -- <folder>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the paths
+        type: return
+        outcome: paths
+  - name: lastChange
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask for the last commit touching the path (git log -1 --format=%H <commit> -- <path>);
+          empty output answers none
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer the commit, or none
+        type: return
+        outcome: commit or none
+  - name: pathInRepository
+    narrative:
+      - stepNumber: 1
+        description: Ask git for the folder's prefix (git rev-parse --show-prefix)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer it, empty at the repository root
+        type: return
+        outcome: prefix
+  - name: blobsAt
+    narrative:
+      - stepNumber: 1
+        description: >-
+          List the tracked files under the folder with their blob ids (git ls-tree -r <commit> --
+          <folder>)
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer path to blob id
+        type: return
+        outcome: blobs
+  - name: readObjects
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read every named object in one git process (git cat-file --batch, the names on its input);
+          a `missing` answer leaves the name out
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: Answer name to bytes
+        type: return
+        outcome: objects
+status: complete
+createdAt: '2026-12-18T10:34:56.817Z'
+updatedAt: '2026-12-18T11:02:32.141Z'

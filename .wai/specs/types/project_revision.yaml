@@ -23,7 +23,13 @@ fields:
     type: bool
     description: Whether the configuration was written
     optional: false
+  - name: stageNotes
+    type: list<string>
+    description: >-
+      For a ladder change: one sentence per stage removed, saying its versions stay in the store
+      held by no stage until pruned, and that no consumer pinning it was looked for
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-11-14T16:09:02.422Z'
-updatedAt: '2026-11-14T16:13:08.775Z'
+updatedAt: '2026-12-18T10:34:12.435Z'

@@ -4163,10 +4163,50 @@ methods:
   - name: reviseProject
     narrative:
       - stepNumber: 1
+        description: A ladder change?
+        type: branch
+        condition: the change states a stage ladder
+        onFalseStep: 7
+      - stepNumber: 2
+        description: Is the project a git checkout (every stage then names its branch)?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 3
+        description: Read the configuration as stored, for the ladder in force
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 4
+        description: >-
+          Judge the change with ProjectConfig.ladderProblems(change.stages, inGit): a part, a first
+          stage not dev or dev removed, a duplicate name or branch, a reorder of the stages that
+          stay, a stage without a branch in a git repository
+        type: local
+      - stepNumber: 5
+        description: Refused?
+        type: branch
+        condition: any problem
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Refuse, writing nothing, naming each problem and its stage
+        type: throw
+        error: the ladder change is refused
+      - stepNumber: 7
         description: Write through the project config Repository
         type: call
         targetComponent: project_config_repository
         targetMethod: reviseProject
+      - stepNumber: 8
+        description: >-
+          For each stage the ladder change removed, add a stage note: its versions stay in the
+          store, held by no stage, until pruned, and no consumer pinning it was looked for
+          (consumers pin stages with the stage pins to come)
+        type: local
+      - stepNumber: 9
+        description: Answer the revision with its stage notes
+        type: return
+        outcome: revision
   - name: planRenameCascade
     sourcePath: src/core/provision.ts
     narrative:
@@ -4824,4 +4864,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:40:12.197Z'
+updatedAt: '2026-12-18T10:49:17.447Z'

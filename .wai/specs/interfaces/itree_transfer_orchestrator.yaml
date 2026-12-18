@@ -11,12 +11,14 @@ methods:
     description: >-
       Pack the bound project's spec tree — its own .wai, the .wai of every chained subproject, and
       the .wai of every contained part (marked as a part in the envelope) — into a .waitree archive,
-      stamped with the tree's current content state. Throws when the bound root holds no spec tree,
-      rather than returning an empty archive that would look like a successful export of nothing.
-      Refuses, naming every mount it would leave out and why (escaping its project, missing on disk,
-      cyclic, nested too deep, or holding no spec tree), rather than returning an archive that looks
-      complete but is not — unless allowPartial is set, in which case the archive is built and the
-      result lists what was skipped.
+      stamped with the tree's current content state. A git-less project's stage store (.wai/stages/)
+      is never packed: the archive is also what a released version holds, and a version never holds
+      versions. Throws when the bound root holds no spec tree, rather than returning an empty
+      archive that would look like a successful export of nothing. Refuses, naming every mount it
+      would leave out and why (escaping its project, missing on disk, cyclic, nested too deep, or
+      holding no spec tree), rather than returning an archive that looks complete but is not —
+      unless allowPartial is set, in which case the archive is built and the result lists what was
+      skipped.
     signature: 'exportSpecTree(includeDerived?: bool, allowPartial?: bool): TreeExportResult'
     returns: TreeExportResult
     params:
@@ -125,4 +127,4 @@ methods:
         description: The part's project-relative path in the staged tree
 status: complete
 createdAt: '2026-08-12T17:24:29.791Z'
-updatedAt: '2026-12-12T02:28:19.439Z'
+updatedAt: '2026-12-18T10:49:33.686Z'

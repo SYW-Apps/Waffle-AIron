@@ -242,6 +242,27 @@ methods:
         type: call
         targetComponent: inputs_portal
         targetMethod: resolveWith
+  - name: designDigestsOf
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: designDigestsOf
+  - name: stageHolding
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: holding
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: versions
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:53:31.794Z'
+updatedAt: '2026-12-18T10:38:07.251Z'

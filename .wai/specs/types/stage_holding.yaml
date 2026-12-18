@@ -1,0 +1,37 @@
+kind: value-object
+id: stage_holding
+name: StageHolding
+description: >-
+  One stage of the ladder with what it holds: the version it holds now and its versions newest
+  first. Dev holds no version (it is where specs are locked), so its line names only its branch.
+subsystem: sdd_validator
+fields:
+  - name: stage
+    type: string
+    description: The stage's name
+    optional: false
+  - name: branch
+    type: string
+    description: The branch the stage is, in a git repository
+    optional: true
+  - name: holds
+    type: string
+    description: >-
+      The version it holds now: with git, the last first-parent commit at or before the branch tip
+      where the recorded key changed and that passes; without, the stage record's version; absent
+      when none
+    optional: true
+  - name: versions
+    type: list<ReleasedVersion>
+    description: Its versions, newest first; empty for dev
+    optional: false
+  - name: problems
+    type: list<string>
+    description: >-
+      What could not be read (a branch missing locally and at origin, a ladder stage with no branch
+      in a git repository), each named
+    optional: false
+methods: []
+sourcePath: src/validator/stages.ts
+createdAt: '2026-12-18T10:32:34.077Z'
+updatedAt: '2026-12-18T10:32:34.625Z'

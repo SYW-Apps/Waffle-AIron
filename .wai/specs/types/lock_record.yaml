@@ -196,6 +196,58 @@ methods:
       ratifies it by replacing the record. Pure.
     sourcePath: src/models/lock.ts
     symbol: lockRatified
+  - name: releaseKey
+    signature: 'releaseKey(inputs: InputsLock?): ReleaseKey'
+    params:
+      - name: inputs
+        type: InputsLock?
+        description: >-
+          The inputs lock beside this record (at the same commit, or on disk); none when the project
+          has none
+    returns: ReleaseKey
+    description: >-
+      The release key this record and these inputs carry: stateId (algorithm and digest as one
+      string) and the inputs' releaseDigest (the digest of an empty inputs lock when none). Members
+      are left out until families record them.
+  - name: heldBy
+    signature: >-
+      heldBy(commit: string, digests: map<string, string>, unchanged: set<string>, policy:
+      map<string, string>, policyUnchanged: set<string>, inputs: InputsLock?): HeldVerdict
+    params:
+      - name: commit
+        type: string
+        description: The commit judged
+      - name: digests
+        type: map<string, string>
+        description: >-
+          The design digest of each own spec file at that commit whose bytes changed since the
+          commit that wrote this record, by approval key
+      - name: unchanged
+        type: set<string>
+        description: >-
+          The approval keys whose bytes at that commit equal their bytes at the commit that wrote
+          this record (equal blob ids); with digests' keys, every own spec at the commit
+      - name: policy
+        type: map<string, string>
+        description: >-
+          The policy parts computed from the commit's files when a policy file changed since the
+          writer; empty otherwise
+      - name: policyUnchanged
+        type: set<string>
+        description: >-
+          The policy parts whose parsed fields (or whose files) are unchanged since the commit that
+          wrote this record
+      - name: inputs
+        type: InputsLock?
+        description: The inputs lock at that commit, for the key
+    returns: HeldVerdict
+    description: >-
+      Whether this record holds at the commit, judged from what was read there: every key of `specs`
+      has a digest equal to the record's or is in `unchanged`, no own spec exists that the record
+      does not name, and every policy part of `parts` equals the one computed or is in
+      `policyUnchanged` (the digest-drift allowance: a newer build reading a key an older one
+      ignored never un-releases a version). Names each spec and part that only the allowance holds,
+      and each one that fails; carries releaseKey(inputs) and ratified().
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -205,4 +257,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/core/lockfile.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-11T18:37:27.714Z'
+updatedAt: '2026-12-18T11:02:50.820Z'

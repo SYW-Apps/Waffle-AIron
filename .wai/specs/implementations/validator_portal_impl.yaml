@@ -239,6 +239,27 @@ methods:
         type: call
         targetComponent: spec_validator
         targetMethod: resolvedPacks
+  - name: stageCheck
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate
+        type: call
+        targetComponent: stage_gate
+        targetMethod: check
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate
+        type: call
+        targetComponent: stage_gate
+        targetMethod: versions
+  - name: stageImpact
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage gate
+        type: call
+        targetComponent: stage_gate
+        targetMethod: impact
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-13T13:42:04.460Z'
+updatedAt: '2026-12-18T10:45:07.141Z'

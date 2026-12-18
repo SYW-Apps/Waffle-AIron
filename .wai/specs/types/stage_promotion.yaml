@@ -1,0 +1,35 @@
+kind: value-object
+id: stage_promotion
+name: StagePromotion
+description: >-
+  What a git-less promotion did or, as a dry run, would do: the stage, the version it puts there
+  (new from dev, moved from the stage below, or put back by a revert), the version it replaces,
+  whether it wrote, and the refusal when it was refused. The consumer impact is judged by the
+  validator, not the store, so it is not carried here: `wairon promote` (and its dry run) prints the
+  StageImpact beside it.
+subsystem: sdd_core
+fields:
+  - name: stage
+    type: string
+    description: The target stage
+    optional: false
+  - name: version
+    type: StageVersion
+    description: The version the stage holds after it (or would)
+    optional: true
+  - name: replaces
+    type: int
+    description: The number of the version the stage held before, when it held one
+    optional: true
+  - name: wrote
+    type: bool
+    description: Whether the store was written
+    optional: false
+  - name: refusal
+    type: string
+    description: Why it was refused, with the fix
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-18T10:32:47.513Z'
+updatedAt: '2026-12-18T11:02:50.273Z'

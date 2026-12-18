@@ -823,6 +823,30 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: promoteStage
+    description: >-
+      Forward to stage_portal.promote: record a git-less promotion or revert (or answer it as a dry
+      run).
+    signatureFrom: stage_portal.promote
+    effect: write
+  - name: pruneStage
+    description: 'Forward to stage_portal.prune: remove versions a git-less stage does not hold now.'
+    signatureFrom: stage_portal.prune
+    effect: lifecycle
+  - name: exportStageVersion
+    description: 'Forward to stage_portal.exportVersion: write one git-less version to a file.'
+    signatureFrom: stage_portal.exportVersion
+    effect: io
+  - name: importStageVersion
+    description: 'Forward to stage_portal.importVersion: put an exported version back into its stage''s folder.'
+    signatureFrom: stage_portal.importVersion
+    effect: lifecycle
+  - name: localApprover
+    description: >-
+      Forward to approval_portal.localApprover: who a promotion on this machine is recorded as made
+      by.
+    signatureFrom: approval_portal.localApprover
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T07:02:45.715Z'
+updatedAt: '2026-12-18T10:46:54.720Z'

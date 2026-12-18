@@ -940,6 +940,43 @@ methods:
         description: Answer the packs by name
         type: return
         outcome: map<string, LockedPack>
+  - name: policyPartsOf
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Parse project.yaml with the ProjectConfig schema and its defaults; a file that fails it
+          leaves the gate config empty, as computeApprovalId's does
+        type: local
+      - stepNumber: 2
+        description: >-
+          Parse each catalogue entry file, and each own implementation spec for the catalogue
+          entries it reaches (implementation_spec.externalReaches)
+        type: local
+      - stepNumber: 3
+        description: >-
+          Take the gate config from them exactly as computeApprovalId's step 5 takes it:
+          projectType, rules, composition, network, pack selections, and the catalogue (the folder
+          project.yaml names when it names one, else the reached entries in id order)
+        type: local
+      - stepNumber: 4
+        description: Seed the built-in SDD rule set
+        type: call
+        targetComponent: rule_repository
+        targetMethod: registerBuiltinRules
+      - stepNumber: 5
+        description: Read the built-in rule sequence, which tells the code-judging overrides apart
+        type: call
+        targetComponent: rule_repository
+        targetMethod: ruleSequence
+      - stepNumber: 6
+        description: Digest each half on its own
+        type: call
+        targetComponent: approval_identity
+        targetMethod: parts
+      - stepNumber: 7
+        description: Answer every part but design (the design is judged spec by spec)
+        type: return
+        outcome: policy parts
 lint:
   allow:
     - code: EXCESSIVE_NARRATIVE_STEPS
@@ -969,4 +1006,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T03:09:42.173Z'
+updatedAt: '2026-12-18T10:38:19.102Z'

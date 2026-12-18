@@ -141,6 +141,18 @@ methods:
       the rules that judge code.
     signatureFrom: validator_portal.listRules
     effect: read
+  - name: stageCheck
+    description: 'Forward to validator_portal.stageCheck: the stage check on the checked commit.'
+    signatureFrom: validator_portal.stageCheck
+    effect: io
+  - name: stageVersions
+    description: 'Forward to validator_portal.stageVersions: every stage with what it holds and its versions.'
+    signatureFrom: validator_portal.stageVersions
+    effect: io
+  - name: stageImpact
+    description: 'Forward to validator_portal.stageImpact: the consumer impact of a promotion.'
+    signatureFrom: validator_portal.stageImpact
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-12T13:04:31.436Z'
+updatedAt: '2026-12-18T10:45:15.657Z'

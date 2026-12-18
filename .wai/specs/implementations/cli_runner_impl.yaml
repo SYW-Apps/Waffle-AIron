@@ -1157,6 +1157,13 @@ methods:
         targetComponent: cli_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 6
+        description: >-
+          Refuse before anything is written (inputs included) on a branch that a stage above dev is:
+          locking happens only in dev, and sdd_lock, which runs this lock, is refused alike
+        type: call
+        targetComponent: cli_lock_adapter
+        targetMethod: assertDevBranch
+      - stepNumber: 7
         label: empty-design
         description: >-
           Ask whether there is anything approvable: a tree that holds the L0 and nothing below it
@@ -1165,13 +1172,13 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: holdsNoDesign
-      - stepNumber: 7
+      - stepNumber: 8
         description: Nothing to approve?
         type: branch
         condition: the tree holds no design and no approval is on record
-        onTrueStep: 8
-        onFalseStep: 9
-      - stepNumber: 8
+        onTrueStep: 9
+        onFalseStep: 10
+      - stepNumber: 9
         label: nothing-to-approve
         description: >-
           Say there is nothing approvable yet — the tree holds the L0 and nothing below it, which
@@ -1180,7 +1187,7 @@ methods:
           design approves nothing) and exit 0: it is not a failure
         type: return
         outcome: nothing to approve
-      - stepNumber: 9
+      - stepNumber: 10
         label: refresh-inputs
         description: >-
           Refresh the owed build inputs BEFORE anything is judged, so the gate validates against the
@@ -1191,7 +1198,7 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: refreshInputs
-      - stepNumber: 10
+      - stepNumber: 11
         label: capture
         description: >-
           CAPTURE the approval identity (own design and policy) before anything is judged: the
@@ -1201,31 +1208,31 @@ methods:
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Run the as-complete dry-run gate over the tree; the result carries its code half
           summarized with the analyzer identity
         type: call
         targetComponent: cli_validator_adapter
         targetMethod: validateAsComplete
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Take the design half (ValidationResult.designOnly): what the approval certifies and the
           only findings that may refuse it. Code-conformance findings are recorded beside the
           approval and never refuse it, so a design can be approved before its code exists — CI
           enforces code conformance (`wairon validate --ci`), not the lock
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: The design half found errors (an invalid design is never frozen)
         type: branch
         condition: the design half reported errors
-        onTrueStep: 14
-        onFalseStep: 15
-      - stepNumber: 14
+        onTrueStep: 15
+        onFalseStep: 16
+      - stepNumber: 15
         description: Refuse the lock, printing the blocking findings; nothing was changed
         type: return
         outcome: refused
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Summarize, apply requireApprovedMembers and, when an agent runs the lock, the approval its
           settings require; confirm with the human (skipped under --yes and when an agent runs it),
@@ -1233,24 +1240,24 @@ methods:
         type: call
         targetComponent: cli_lock_adapter
         targetMethod: lockTree
-      - stepNumber: 16
+      - stepNumber: 17
         description: Did the human decline?
         type: branch
         condition: the lock adapter answered no record
-        onTrueStep: 17
-        onFalseStep: 18
-      - stepNumber: 17
+        onTrueStep: 18
+        onFalseStep: 19
+      - stepNumber: 18
         description: 'Cancelled: nothing was changed'
         type: return
         outcome: cancelled
-      - stepNumber: 18
+      - stepNumber: 19
         description: >-
           Refresh THIS project's generated outputs only — never --family: a parent lock writes
           nothing below itself, generated outputs included
         type: call
         targetComponent: cli_runner
         targetMethod: runGenerate
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Print the lock record (written, or, when this run re-recorded nothing, that it left
           .wai/lock.json untouched, as the summary promised: a difference from the committed record,
@@ -2793,6 +2800,17 @@ methods:
           current, and the exit code is unchanged
         type: local
       - stepNumber: 12
+        description: Read every stage with the version it holds, offline (nothing is fetched)
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 13
+        description: >-
+          When the project declares a ladder, print a Stages section: each stage with its branch and
+          the version it holds (a commit or a number, with its release key), a version failing its
+          recomputed tests marked with its problems; a project with only dev prints none
+        type: local
+      - stepNumber: 14
         description: Done
         type: return
         outcome: printed
@@ -4924,6 +4942,273 @@ methods:
         description: Done; nothing was written
         type: return
         outcome: diffed
+  - name: runStageCheck
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Ask the validator for the stage check of the checkout's HEAD, with --by (human when
+          omitted) and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageCheck
+      - stepNumber: 2
+        description: >-
+          Print the report: the stage and commit, the release key, what held it below, each problem
+          with its fix, the .wai files a hotfix merge left over (to remove in the pull request), and
+          the impact note
+        type: local
+      - stepNumber: 3
+        description: Passed?
+        type: branch
+        condition: the check passed
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Exit zero
+        type: return
+        outcome: passed
+      - stepNumber: 5
+        description: >-
+          Exit non-zero so the job fails; branch protection (the check required, admin bypass off)
+          is what makes a failing check block the merge
+        type: return
+        outcome: failed
+  - name: runPromote
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: With git?
+        type: branch
+        condition: it is a git checkout
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Refuse, writing nothing: with git, promotion is a merge into the stage's branch through a
+          pull request, gated in CI with `wairon stage check <stage> --by human|agent`; wairon
+          writes nothing, it gates
+        type: throw
+        error: with git a stage is a branch
+      - stepNumber: 4
+        description: Read the ladder and the externals
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
+        description: No such stage to promote to?
+        type: branch
+        condition: the project is a part, the ladder does not hold the stage, or the stage is dev
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse naming why: a part shares its parent's stages; an unknown stage with the ladder's
+          names; dev is where specs are locked
+        type: throw
+        error: the stage cannot be promoted to
+      - stepNumber: 7
+        description: >-
+          Read the approval settings in force on this machine: who promotes follows them, so an
+          agent (--via) promoting under approver human answers its dry run and refuses the write
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: approvalSettings
+      - stepNumber: 8
+        description: From dev?
+        type: branch
+        condition: the stage below is dev and no --version is given (a new version from dev)
+        onFalseStep: 14
+      - stepNumber: 9
+        description: >-
+          Judge the dev lock as lock-check does, strict, and requiring a human behind it under
+          approver human: approved and unchanged since, final, and no input debt (an unpinned
+          external, an unrecorded use, a pack not recorded)
+        type: call
+        targetComponent: cli_lock_adapter
+        targetMethod: checkApproval
+      - stepNumber: 10
+        description: Not releasable?
+        type: branch
+        condition: the verdict does not approve
+        onFalseStep: 12
+      - stepNumber: 11
+        description: Refuse, writing nothing, with the verdict and its fix
+        type: throw
+        error: dev's design is not releasable
+      - stepNumber: 12
+        description: Consuming a live producer?
+        type: branch
+        condition: a path external reads dev live (ProjectConfig.liveExternals)
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Refuse naming each alias: a release pins everything it consumes, so a reset to it later is
+          judged against the contracts it was released with
+        type: throw
+        error: a path external reads dev live
+      - stepNumber: 14
+        description: >-
+          Take dev's surface snapshot at project audience (native), which a new version releases; a
+          version moved up or put back keeps its own
+        type: call
+        targetComponent: cli_surfaces_client_adapter
+        targetMethod: exportSurface
+      - stepNumber: 15
+        description: 'Resolve who promotes: the git author identity, else user@host'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: localApprover
+      - stepNumber: 16
+        description: >-
+          Ask the store for the promotion as a dry run: the version the stage would hold (its
+          release key) and the one it replaces, or why it is refused
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: promoteStage
+      - stepNumber: 17
+        description: Nothing to write?
+        type: branch
+        condition: the dry run was refused or the stage already holds the key
+        onFalseStep: 19
+      - stepNumber: 18
+        description: Print the refusal (exit non-zero) or that the stage already holds this key
+        type: return
+        outcome: refused or nothing to do
+      - stepNumber: 19
+        description: >-
+          Judge the consumer impact of the version's key at the stage, with --reason as the override
+          and --search
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageImpact
+      - stepNumber: 20
+        description: Impact not covered?
+        type: branch
+        condition: a consumer breaks and no --reason covers it
+        onFalseStep: 22
+      - stepNumber: 21
+        description: Refuse naming them; --reason <text> promotes past them, the reason kept with the promotion
+        type: throw
+        error: the promotion breaks consumers
+      - stepNumber: 22
+        description: Answer only?
+        type: branch
+        condition: '--dry-run was asked, or an agent promotes under approver human'
+        onFalseStep: 24
+      - stepNumber: 23
+        description: >-
+          Print the promotion that would be made and the impact note; for an agent under approver
+          human, also that the write is refused: a human runs `wairon promote <stage>`
+        type: return
+        outcome: dry run
+      - stepNumber: 24
+        description: 'Write the promotion: the version into the stage''s folder and the stage record moved'
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: promoteStage
+      - stepNumber: 25
+        description: >-
+          Print the stage, the version it holds now and the one it replaced, who promoted it, and
+          the impact note
+        type: return
+        outcome: promoted
+  - name: runStageVersions
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Ask the validator for every stage with what it holds and its versions
+        type: call
+        targetComponent: cli_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 2
+        description: >-
+          Print each stage with its branch, the version it holds and its versions newest first (key,
+          when, by), marking a version that fails its recomputed tests with its problems
+        type: return
+        outcome: printed
+  - name: runStagePrune
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse: a version is a stage branch commit, and its history is git''s to keep or rewrite'
+        type: throw
+        error: git projects prune with git
+      - stepNumber: 4
+        description: Remove the versions
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: pruneStage
+      - stepNumber: 5
+        description: Print the numbers removed and each skipped
+        type: return
+        outcome: pruned
+  - name: runStageExport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 4
+        description: Write the version to the file
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: exportStageVersion
+      - stepNumber: 5
+        description: Print where it was written
+        type: return
+        outcome: exported
+  - name: runStageImport
+    sourcePath: src/commands/stages.ts
+    narrative:
+      - stepNumber: 1
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: With git?
+        type: branch
+        condition: it is
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Refuse: a git version is its stage branch commit'
+        type: throw
+        error: with git a version is a commit
+      - stepNumber: 4
+        description: Put the version back into its stage's folder
+        type: call
+        targetComponent: cli_core_adapter
+        targetMethod: importStageVersion
+      - stepNumber: 5
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --version <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported
 lint:
   allow:
     - code: PARAM_TYPE_MISMATCH
@@ -5024,4 +5309,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-15T02:04:20.611Z'
+updatedAt: '2026-12-18T10:50:56.178Z'

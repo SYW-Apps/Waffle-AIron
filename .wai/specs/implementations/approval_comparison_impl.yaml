@@ -422,6 +422,22 @@ methods:
         description: The views by approval key
         type: return
         outcome: views
+  - name: digestsOf
+    narrative:
+      - stepNumber: 1
+        description: For each spec text
+        type: loop
+        over: each text handed in
+        endStep: 2
+      - stepNumber: 2
+        description: >-
+          Parse it, project it to its design view by its kind and digest it exactly as
+          captureApprovedSpecs does; leave out a text that does not parse
+        type: local
+      - stepNumber: 3
+        description: The digests by approval key
+        type: return
+        outcome: digests
 lint:
   allow:
     - code: HIDDEN_STATE
@@ -438,4 +454,4 @@ lint:
           bounds it.
 status: complete
 createdAt: '2026-09-20T15:19:32.451Z'
-updatedAt: '2026-12-13T22:17:59.845Z'
+updatedAt: '2026-12-18T10:37:55.183Z'

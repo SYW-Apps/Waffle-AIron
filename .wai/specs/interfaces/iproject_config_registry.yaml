@@ -419,11 +419,13 @@ methods:
   - name: reviseProject
     description: >-
       Apply one change to the bound project's own settings: name, description, projectType,
-      execution tier, pack selections, useGlobalPacks, targets and composition, each only when the
-      change states it, and answer the configuration before and after with the parts of the approval
-      it moves (packs, composition, and rules for a projectType). Refused for a project without a
-      configuration and for a value the schema rejects, naming it. With dryRun, or when nothing
-      changes, writes nothing.
+      execution tier, pack selections, useGlobalPacks, targets, composition and the stage ladder,
+      each only when the change states it, and answer the configuration before and after with the
+      parts of the approval it moves (packs, composition, and rules for a projectType; the ladder
+      moves none, being configuration outside the approval). Refused for a project without a
+      configuration and for a value the schema rejects, naming it. The ladder's rules are judged by
+      its caller first (ProjectConfig.ladderProblems). With dryRun, or when nothing changes, writes
+      nothing.
     signature: 'reviseProject(change: ProjectChange, dryRun: bool): ProjectRevision'
     returns: ProjectRevision
     params:
@@ -460,4 +462,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-09-13T11:09:34.948Z'
-updatedAt: '2026-12-12T02:50:30.185Z'
+updatedAt: '2026-12-18T10:49:21.137Z'

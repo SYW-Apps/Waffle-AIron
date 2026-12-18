@@ -105,6 +105,10 @@ methods:
       policy) a review names and a lock certifies.
     signatureFrom: validator_portal.computeApprovalId
     effect: read
+  - name: stageVersions
+    description: 'Forward to validator_portal.stageVersions: every stage with what it holds and its versions.'
+    signatureFrom: validator_portal.stageVersions
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-03T16:59:35.169Z'
+updatedAt: '2026-12-18T10:48:10.534Z'

@@ -761,11 +761,20 @@ methods:
         targetComponent: mcp_core_adapter
         targetMethod: readCatalogue
       - stepNumber: 8
+        description: >-
+          Read every stage with the version it holds, offline, for a Stages section when the project
+          declares a ladder: each stage with its branch and the version it holds (a commit or a
+          number, with its release key), a version failing its recomputed tests marked; none for a
+          project with only dev
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 9
         description: Compute the approval identity of the design as it stands, for the Review section
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: computeApprovalId
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Read what changed since a human last approved or locked the design: the baseline, the
           specs added, changed and removed since it, and the fields that changed in each changed
@@ -773,7 +782,7 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: changedSinceReview
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Read the lock readiness of that identity, for a Review section: the project id and the
           identity under review, the approval settings, the baseline with the changed specs (the
@@ -792,7 +801,7 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: lockReadiness
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Count the bound project's lint.allow entries with evidence and without, for one Allows
           line in the Review section (a count beside the reviewer's work list, never a finding:
@@ -801,26 +810,26 @@ methods:
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: allowCensus
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Load the governing packs through the core adapter, for the practices they declare; a load
           that fails leaves the answer without a Practices section rather than failing it
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: loadProjectExtensions
-      - stepNumber: 13
+      - stepNumber: 14
         description: Read the practice entries this session picked (sdd_use_practices)
         type: call
         targetComponent: session_practice_store
         targetMethod: entries
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Read the practice selection with the entries the project's family passes down
           (practices.family)
         type: call
         targetComponent: mcp_core_adapter
         targetMethod: practiceSelection
-      - stepNumber: 15
+      - stepNumber: 16
         description: >-
           Compose the Practices in force section: the slot texts an agent of this session must
           follow that the skill text it reads does not carry. Resolve the slots for the project and
@@ -836,7 +845,7 @@ methods:
           loads declares, saying it contributes nothing here (the owner's gate reads nothing above
           the project, so this section is where that shows). Nothing to list: no section
         type: local
-      - stepNumber: 16
+      - stepNumber: 17
         description: >-
           Unless detail full was asked for, cut the composed report to its summary: the leading
           staleness and transaction lines, the approval verdict, one count line per level and
@@ -848,7 +857,7 @@ methods:
           findings are validate's to list). A report that failed to load is the explanation and is
           never cut. The whole report stays the CLI's: only this answer is cut
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: >-
           Answer it behind the tool-family context line, so a client reading one tool's output knows
           which family of tools it belongs to — with an Externals section when any external moved
@@ -1409,6 +1418,36 @@ methods:
         type: return
         outcome: diffed
     symbol: sdd_origin_diff
+  - name: promoteStage
+    sourcePath: src/mcp/agent-promote.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Run the CLI's own `wairon promote <stage>` at the bound root, unattended, with --version,
+          --dry-run and --reason as asked and this client's name as --via and this session's id as
+          --session, as the invocation this server was started with spells it (no shell); the CLI
+          refuses with git (naming the pull request and stage check flow), gates the promotion and,
+          under approver human, answers an agent's promotion as its dry run
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 2
+        description: >-
+          Answer whether it promoted or only answered its dry run, and what it printed with colour
+          codes removed (a refusal answers not promoted with its output)
+        type: return
+        outcome: the promotion's result
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Read every stage with the version it holds and its versions
+        type: call
+        targetComponent: mcp_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 2
+        description: Answer them, as text and structured content
+        type: return
+        outcome: holdings
 conformance: anchored
 lint:
   allow:
@@ -1429,4 +1468,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-14T00:03:41.785Z'
+updatedAt: '2026-12-18T10:48:19.603Z'

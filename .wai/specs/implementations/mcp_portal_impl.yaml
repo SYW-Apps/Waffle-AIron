@@ -547,6 +547,22 @@ methods:
         targetComponent: mcp_orchestrator
         targetMethod: diffOrigin
     symbol: sdd_origin_diff
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the agent promotion workflow
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: promoteStage
+    symbol: sdd_promote_stage
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Dispatch the tool call to the stage versions read
+        type: call
+        targetComponent: mcp_orchestrator
+        targetMethod: stageVersions
+    symbol: sdd_stage_versions
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-14T18:41:33.002Z'
+updatedAt: '2026-12-18T10:48:33.718Z'

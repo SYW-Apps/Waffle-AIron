@@ -60,7 +60,9 @@ methods:
       - stepNumber: 2
         description: >-
           Answer the configuration before and after and the approval parts the change moves, which
-          the human re-locks; as text and structured content
+          the human re-locks (a ladder change moves none), with the stage notes of a ladder change
+          (a removed stage's versions stay, no consumer was looked for); as text and structured
+          content
         type: return
         outcome: ProjectRevision
   - name: reviseMember
@@ -78,4 +80,4 @@ methods:
         outcome: MemberDescriptionChange
 status: complete
 createdAt: '2026-11-14T16:10:50.103Z'
-updatedAt: '2026-11-29T23:14:23.510Z'
+updatedAt: '2026-12-18T10:49:30.697Z'

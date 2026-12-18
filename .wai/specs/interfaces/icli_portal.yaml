@@ -518,6 +518,46 @@ methods:
     endpoint:
       transport: CLI
       command: wairon origin diff
+  - name: stageCheck
+    description: >-
+      `wairon stage check <stage>`: the CI gate on a stage branch — may this commit be (or was it
+      rightly) merged into the stage.
+    signatureFrom: cli_runner.runStageCheck
+    endpoint:
+      transport: CLI
+      command: wairon stage check
+  - name: promote
+    description: >-
+      `wairon promote <stage>`: promote (or with --version revert) a git-less project's stage; with
+      git it names the pull request and stage check flow instead.
+    signatureFrom: cli_runner.runPromote
+    endpoint:
+      transport: CLI
+      command: wairon promote
+  - name: stageVersions
+    description: '`wairon stage versions`: every stage with the version it holds and its versions.'
+    signatureFrom: cli_runner.runStageVersions
+    endpoint:
+      transport: CLI
+      command: wairon stage versions
+  - name: stagePrune
+    description: '`wairon stage prune <stage> <version...>`: remove git-less versions a stage does not hold.'
+    signatureFrom: cli_runner.runStagePrune
+    endpoint:
+      transport: CLI
+      command: wairon stage prune
+  - name: stageExport
+    description: '`wairon stage export <stage> <version> <file>`: write one git-less version to a file.'
+    signatureFrom: cli_runner.runStageExport
+    endpoint:
+      transport: CLI
+      command: wairon stage export
+  - name: stageImport
+    description: '`wairon stage import <file>`: put an exported version back into its stage''s folder.'
+    signatureFrom: cli_runner.runStageImport
+    endpoint:
+      transport: CLI
+      command: wairon stage import
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-13T22:19:42.710Z'
+updatedAt: '2026-12-18T10:47:42.884Z'

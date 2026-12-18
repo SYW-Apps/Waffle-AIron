@@ -43,7 +43,15 @@ publicInterfaces:
       one reference resolver: every other subsystem reads and writes inputs, and decides a
       cross-project reference, through it.
     component: inputs_portal
+  - details: >-
+      A git-less project's released versions: what each stage holds and its versions, and the
+      promotion, revert, prune, export and import that change them.
+    component: stage_portal
+    interface: istage_portal
+    consumers:
+      - sdd_cli
+      - sdd_validator
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-17T21:34:53.627Z'
+updatedAt: '2026-12-18T10:37:17.718Z'

@@ -684,6 +684,43 @@ methods:
         description: Answer the pin outcomes and whether the packs section moved
         type: return
         outcome: InputsRefresh
+  - name: assertDevBranch
+    narrative:
+      - stepNumber: 1
+        description: Read the branch the checkout has checked out
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 2
+        description: No branch to judge?
+        type: branch
+        condition: no git checkout, or a detached HEAD
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Allowed: nothing maps it to a stage'
+        type: return
+        outcome: allowed
+      - stepNumber: 4
+        description: Read the ladder
+        type: call
+        targetComponent: project_config_portal
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
+        description: A branch above dev?
+        type: branch
+        condition: ProjectConfig.stageOfBranch names a stage other than dev
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, writing nothing: name the branch and its stage, and the flow: lock on dev (or on a
+          hotfix branch cut from the released version), then promote by a pull request gated with
+          `wairon stage check`
+        type: throw
+        error: locking happens only in dev
+      - stepNumber: 7
+        description: Allowed
+        type: return
+        outcome: allowed
 lint:
   allow:
     - code: UNDECLARED_EXPORT
@@ -709,4 +746,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-17T22:06:05.544Z'
+updatedAt: '2026-12-18T10:45:43.954Z'

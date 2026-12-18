@@ -50,7 +50,15 @@ fields:
       after the entries already there; an entry already present is kept where it is. A `!<id>` entry
       drops an inherited practice as everywhere in the selection
     optional: true
+  - name: stages
+    type: list<StageDeclaration>
+    description: >-
+      The stage ladder, replacing the stored one (an empty list removes it, leaving dev alone).
+      Judged before it is written (ProjectConfig.ladderProblems): a reorder, a missing or moved dev,
+      a duplicate, or a stage without a branch in a git repository is refused. Outside the approval:
+      no re-lock.
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-11-14T16:08:59.781Z'
-updatedAt: '2026-12-06T13:15:49.822Z'
+updatedAt: '2026-12-18T10:34:11.540Z'

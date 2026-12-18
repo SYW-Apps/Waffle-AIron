@@ -1684,10 +1684,13 @@ methods:
     description: >-
       Tool (scope: tree, a write): change the bound project's own settings in .wai/project.yaml —
       name, description, projectType, execution tier, packs to select and deselect, useGlobalPacks,
-      targets and composition; each only when stated. Members, externals, network, practices and
-      rules have their own tools. Answers the configuration before and after and the parts of the
-      approval the change moves (packs, composition, projectType), which the human re-locks. Use it
-      instead of editing .wai/project.yaml by hand. dryRun writes nothing.
+      targets, composition and the stage ladder (`stages`, lowest first, the lowest dev; in a git
+      repository each stage names its branch; a reorder, a missing dev or a duplicate is refused,
+      and a removed stage's versions stay in the store); each only when stated. Members, externals,
+      network, practices and rules have their own tools. Answers the configuration before and after
+      and the parts of the approval the change moves (packs, composition, projectType), which the
+      human re-locks; the ladder moves none. Use it instead of editing .wai/project.yaml by hand.
+      dryRun writes nothing.
     signature: 'configureProject(change: ProjectChange, dryRun?: bool): ProjectRevision'
     returns: ProjectRevision
     params:
@@ -1864,6 +1867,32 @@ methods:
       transport: JSONRPC
       method: tools/call sdd_origin_diff
     effect: read
+  - name: promoteStage
+    description: >-
+      Tool: promote a git-less project's stage — put dev's approved design into the next stage as a
+      new version, move the version a stage holds up one stage, or with version put back a version
+      the stage held before. It runs `wairon promote` with this agent as the one running it: refused
+      with git (a stage is a branch: promote by a pull request gated with `wairon stage check`),
+      refused unless dev's lock holds, is final under the approval setting and owes no input, and no
+      path external reads dev live; under approver human it answers its dry run and refuses the
+      write (a human runs `wairon promote`). dryRun writes nothing. Never locks or changes dev.
+      Local only: it stays off the hosted tool list until hosted stages arrive.
+    signatureFrom: mcp_orchestrator.promoteStage
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_promote_stage
+    effect: write
+  - name: stageVersions
+    description: >-
+      Tool: every stage of the ladder with the version it holds and its versions newest first (git:
+      the stage branch commits where the release key changed, their tests recomputed, the last
+      passing one held; git-less: the stage store). A read: writes nothing, fetches nothing. Local
+      only: it stays off the hosted tool list until hosted stages arrive.
+    signatureFrom: mcp_orchestrator.stageVersions
+    endpoint:
+      transport: JSONRPC
+      method: tools/call sdd_stage_versions
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T03:09:21.838Z'
+updatedAt: '2026-12-18T11:02:54.074Z'

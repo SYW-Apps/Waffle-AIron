@@ -1,0 +1,24 @@
+kind: value-object
+id: stage_declaration
+name: StageDeclaration
+description: >-
+  One rung of a project's stage ladder (.wai/project.yaml `stages`, lowest first; the first is dev):
+  the stage's name and, in a git repository, the branch the stage is. Hosted and git-less projects
+  ignore the branch. Project configuration outside the approval.
+subsystem: sdd_core
+fields:
+  - name: name
+    type: string
+    description: The stage's name (dev, staging, prod), unique in the ladder; the lowest stage is named dev
+    optional: false
+  - name: branch
+    type: string
+    description: >-
+      The git branch this stage is: dev's is the one feature work merges into, a higher stage's
+      receives promotions only. Required for every stage, dev included, in a git repository; ignored
+      elsewhere
+    optional: true
+methods: []
+sourcePath: src/models/project.ts
+createdAt: '2026-12-18T10:31:51.388Z'
+updatedAt: '2026-12-18T10:31:51.831Z'

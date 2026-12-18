@@ -1082,6 +1082,93 @@ methods:
     params:
       - name: options
         type: origin_command_options
+  - name: runStageCheck
+    description: >-
+      `wairon stage check <stage> [--by human|agent] [--search <folder>...]`: the CI gate on a stage
+      branch, run on the pull request and on the merge. Print the report (the key, what held it
+      below, each problem with its fix, the .wai files a hotfix merge left over, the impact note)
+      and exit non-zero when it fails. --by is explicit because a CI runner has no
+      ~/.wairon/approval.json; it defaults to human.
+    signature: 'runStageCheck(stage: string, by?: ApprovalApprover, search?: list<string>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch is checked
+      - name: by
+        type: ApprovalApprover
+        description: '--by, default human'
+        optional: true
+      - name: search
+        type: list<string>
+        description: '--search folders for the impact step'
+        optional: true
+  - name: runPromote
+    description: >-
+      `wairon promote <stage> [--version <n>] [--dry-run] [--reason <text>] [--search <folder>...]`:
+      the git-less promotion. With git it refuses and names the flow: a stage is a branch, so
+      promote by a pull request into the stage's branch, gated in CI with `wairon stage check
+      <stage>`. Otherwise it gates the promotion (from dev: the dev lock holds and is final under
+      the approval setting, no input debt, no path external reading dev live), takes dev's surface
+      snapshot at project audience, asks the store for the promotion as a dry run, judges its
+      impact, and writes it unless a dry run was asked or the approval setting makes an agent's
+      promotion a dry run. sdd_promote_stage runs it with --via and --session.
+    signature: 'runPromote(stage: string, options: PromoteOptions): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: options
+        type: PromoteOptions
+        description: '--version, --dry-run, --reason, --search, --via, --session'
+  - name: runStageVersions
+    description: >-
+      `wairon stage versions`: every stage with the version it holds and its versions newest first
+      (git: commits with their tests recomputed; git-less: the store). Reads only; fetches nothing.
+    signature: 'runStageVersions(): async void'
+    returns: async void
+    params: []
+  - name: runStagePrune
+    description: >-
+      `wairon stage prune <stage> <version...>`: remove git-less versions a stage does not hold now.
+      With git it refuses: git projects prune with git.
+    signature: 'runStagePrune(stage: string, numbers: list<int>): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: numbers
+        type: list<int>
+        description: The version numbers
+  - name: runStageExport
+    description: >-
+      `wairon stage export <stage> <version> <file>`: write one git-less version to a file. With git
+      it refuses: a version is a commit.
+    signature: 'runStageExport(stage: string, number: int, file: string): async void'
+    returns: async void
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+  - name: runStageImport
+    description: >-
+      `wairon stage import <file>`: put an exported version back into its stage's folder, held by no
+      stage (`wairon promote <stage> --version <n>` then reverts to it). With git it refuses: a
+      version is a commit.
+    signature: 'runStageImport(file: string): async void'
+    returns: async void
+    params:
+      - name: file
+        type: string
+        description: The exported file
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-13T22:19:33.401Z'
+updatedAt: '2026-12-18T10:46:33.193Z'

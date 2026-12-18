@@ -1,0 +1,38 @@
+kind: value-object
+id: stage_impact
+name: StageImpact
+description: >-
+  What a promotion to a stage does to the consumers that pin this project at that stage, as the
+  check and the promotion report it: whether consumers were looked for and where, which break, and
+  whether an override covers them. Until consumers can pin a stage, no consumer is looked for, and
+  the answer says so in its note.
+subsystem: sdd_validator
+fields:
+  - name: lookedFor
+    type: bool
+    description: Whether any consumer was looked for; false while consumers cannot pin a stage
+    optional: false
+  - name: searched
+    type: list<string>
+    description: The folders read for consumers (the --search folders that were read); empty when none was
+    optional: false
+  - name: broken
+    type: list<string>
+    description: The consumers found broken by the promoted snapshot
+    optional: false
+  - name: overridden
+    type: bool
+    description: Whether an override names every broken consumer (true when none is broken)
+    optional: false
+  - name: overrideReason
+    type: string
+    description: The reason of the override that covers it, when one does
+    optional: true
+  - name: note
+    type: string
+    description: One sentence saying what was and was not looked at, printed with the report
+    optional: false
+methods: []
+sourcePath: src/validator/stages.ts
+createdAt: '2026-12-18T10:32:17.077Z'
+updatedAt: '2026-12-18T10:32:17.611Z'

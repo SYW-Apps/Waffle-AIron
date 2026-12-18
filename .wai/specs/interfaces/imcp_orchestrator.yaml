@@ -803,6 +803,42 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: promoteStage
+    description: >-
+      The sdd_promote_stage tool workflow: run the CLI's own `wairon promote <stage>` at the bound
+      root, unattended, with this agent as the one running it (--via, --session), so the gates, the
+      dry run, the approval setting and the refusal with git are the CLI's one path; answer what it
+      recorded and printed. Under approver human the CLI answers an agent's promotion as its dry run
+      and refuses the write.
+    signature: >-
+      promoteStage(stage: string, version?: int, dryRun?: bool, reason?: string): async
+      AgentPromotionResult
+    returns: async AgentPromotionResult
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: 'A revert: the number of a version the stage held before'
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and write nothing
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason, kept with the promotion
+        optional: true
+    effect: write
+  - name: stageVersions
+    description: >-
+      The sdd_stage_versions tool workflow: every stage with the version it holds and its versions,
+      read through the validator client adapter (offline; nothing is fetched).
+    signature: 'stageVersions(): list<StageHolding>'
+    returns: list<StageHolding>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-15T03:09:16.247Z'
+updatedAt: '2026-12-18T10:48:08.378Z'

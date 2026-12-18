@@ -365,6 +365,55 @@ methods:
       now, what `wairon lock` and `wairon pack sync` record in the inputs lock. Pure 1:1 forward.
     signatureFrom: spec_validator.resolvedPacks
     effect: read
+  - name: stageCheck
+    description: >-
+      Forward to stage_gate.check: `wairon stage check <stage>`, the CI gate on a stage branch. Its
+      params are stated here, the boundary contract.
+    signature: 'stageCheck(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
+    returns: StageCheck
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch the checked commit is (or is merged into)
+      - name: by
+        type: ApprovalApprover
+        description: '--by human|agent, default human'
+      - name: search
+        type: list<string>
+        description: '--search: folders holding consumer checkouts'
+        optional: true
+    effect: io
+  - name: stageVersions
+    description: >-
+      Forward to stage_gate.versions: every stage with what it holds now and its versions, for
+      `wairon stage versions`, status and sdd_stage_versions.
+    signature: 'stageVersions(): list<StageHolding>'
+    returns: list<StageHolding>
+    params: []
+    effect: io
+  - name: stageImpact
+    description: >-
+      Forward to stage_gate.impact: the consumer impact of promoting a key to a stage, which the
+      git-less promotion asks before it writes.
+    signature: >-
+      stageImpact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>):
+      StageImpact
+    returns: StageImpact
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: key
+        type: ReleaseKey
+        description: The release key promoted
+      - name: override
+        type: StageOverride?
+        description: The override given, when one was
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts
+        optional: true
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T22:01:19.389Z'
+updatedAt: '2026-12-18T10:45:05.691Z'

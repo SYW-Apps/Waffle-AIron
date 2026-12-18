@@ -1,0 +1,38 @@
+kind: value-object
+id: promote_options
+name: PromoteOptions
+description: >-
+  The flags of `wairon promote <stage>`: a revert, a dry run, an override reason and, when an agent
+  runs it (sdd_promote_stage passes them), the agent and its session.
+subsystem: sdd_cli
+fields:
+  - name: version
+    type: int
+    description: >-
+      --version <n>: put back a version the stage held before (a revert) instead of promoting the
+      stage below's
+    optional: true
+  - name: dryRun
+    type: bool
+    description: '--dry-run: judge and answer the promotion, write nothing'
+    optional: false
+  - name: reason
+    type: string
+    description: '--reason: the override reason, recorded with the promotion, to promote past broken consumers'
+    optional: true
+  - name: search
+    type: list<string>
+    description: '--search folders for the impact step'
+    optional: false
+  - name: via
+    type: string
+    description: '--via: the agent running the promotion (sdd_promote_stage)'
+    optional: true
+  - name: session
+    type: string
+    description: '--session: the agent''s MCP session'
+    optional: true
+methods: []
+sourcePath: src/commands/stages.ts
+createdAt: '2026-12-18T10:32:44.267Z'
+updatedAt: '2026-12-18T10:32:44.819Z'

@@ -813,6 +813,68 @@ methods:
         targetComponent: cli_runner
         targetMethod: runOriginDiff
     symbol: diff
+  - name: stageCheck
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage check` with its stage and its --by and --search flags to
+          cli_runner.runStageCheck.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageCheck
+    symbol: stage check
+  - name: promote
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon promote` with its stage and its --version, --dry-run, --reason, --search,
+          --via and --session flags to cli_runner.runPromote.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runPromote
+    symbol: promote
+  - name: stageVersions
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon stage versions` to cli_runner.runStageVersions.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageVersions
+    symbol: stage versions
+  - name: stagePrune
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage prune` with its stage and version numbers to
+          cli_runner.runStagePrune.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStagePrune
+    symbol: stage prune
+  - name: stageExport
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch `wairon stage export` with its stage, version and file to
+          cli_runner.runStageExport.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageExport
+    symbol: stage export
+  - name: stageImport
+    sourcePath: src/cli/program.ts
+    narrative:
+      - stepNumber: 1
+        description: Dispatch `wairon stage import` with its file to cli_runner.runStageImport.
+        type: call
+        targetComponent: cli_runner
+        targetMethod: runStageImport
+    symbol: stage import
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-14T00:03:43.402Z'
+updatedAt: '2026-12-18T10:47:47.674Z'

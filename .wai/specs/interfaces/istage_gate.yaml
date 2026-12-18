@@ -1,0 +1,167 @@
+id: istage_gate
+name: Stage Gate Interface
+description: >-
+  The stage check, the versions every stage holds, the held tests behind both, and the consumer
+  impact step the check and the git-less promotion share. Paths read at a commit are the project's
+  own, prefixed with its folder's path in the repository. A gate is built per run (one check, one
+  listing) and remembers, for that run only, each commit's key and held verdict, so no commit is
+  judged twice in a run; nothing outlives the run.
+component: stage_gate
+methods:
+  - name: check
+    description: >-
+      `wairon stage check <stage>`, run in CI on the stage branch (on the pull request and on the
+      merge), judging the checkout's HEAD. Fetches origin/<branch> of the stage below and of the
+      target stage and every stage above it (full first-parent history, so a shallow checkout is
+      enough), reading the commit's parents rather than any pull request context. Fails, each reason
+      named in the report: an unknown stage, dev, a part, a stage without a branch, a folder that is
+      no git checkout (a git-less project promotes with `wairon promote`); the lock not holding at
+      the checked commit (heldAt); under --by human an unratified agent lock; input debts as
+      lock-check counts them; a path external reading dev live; a release key nothing held below
+      (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
+      not covered. Lists the .wai files a hotfix merge left over. The same commit gets the same
+      verdict on the pull request and after the merge: every test reads first-parent histories,
+      which a merge only extends. Writes nothing but remote-tracking refs.
+    signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
+    returns: StageCheck
+    params:
+      - name: stage
+        type: string
+        description: The stage whose branch the commit is (or is merged into)
+      - name: by
+        type: ApprovalApprover
+        description: >-
+          --by human|agent from the CI configuration, default human: with human, an agent's
+          unratified lock fails
+      - name: search
+        type: list<string>
+        description: '--search: folders holding consumer checkouts, for the impact step'
+        optional: true
+    effect: io
+  - name: versions
+    description: >-
+      Every stage of the ladder with what it holds now and its versions, newest first, for `wairon
+      stage versions`, status and sdd_stage_versions. Git: per stage above dev, the commits of its
+      branch (origin/<branch> when the checkout has it, else the local branch; nothing is fetched,
+      so status stays offline) where the recorded release key changed, each with its tests
+      recomputed (heldAt and heldBelow). The stage holds the last PASSING version commit at or
+      before the tip: a version commit that fails (an admin merge past the check) is listed with its
+      problems and never held; a code-only merge moves the tip, not the version. Git-less: each
+      stage's record and folder from the stage store. Dev is listed with its branch and no version;
+      a project with no ladder answers dev alone. Cost: one key batch per stage branch, then heldAt
+      and heldBelow per version commit only.
+    signature: 'versions(): list<StageHolding>'
+    returns: list<StageHolding>
+    params: []
+    effect: io
+  - name: impact
+    description: >-
+      The one impact step of a promotion to a stage: which consumers pinning this project at the
+      stage break under the promoted key, and whether an override covers them. In this release no
+      consumer can pin a stage yet, so nothing is looked for: without search the note says no
+      consumer was looked for; with search the note says the folders were not read because no
+      project can pin a stage yet. Either way broken is empty, lookedFor false, overridden true, and
+      a given override's reason is carried so it is recorded with the promotion. Consumer stage pins
+      fill this step in.
+    signature: >-
+      impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>):
+      StageImpact
+    returns: StageImpact
+    params:
+      - name: stage
+        type: string
+        description: The target stage
+      - name: key
+        type: ReleaseKey
+        description: The release key promoted
+      - name: override
+        type: StageOverride?
+        description: >-
+          The committed override for this stage and key (git), or the --reason given (git-less),
+          when there is one
+      - name: search
+        type: list<string>
+        description: Folders holding consumer checkouts
+        optional: true
+    effect: read
+  - name: heldAt
+    description: >-
+      Whether the lock recorded at a commit holds at that commit, judged from git objects and
+      remembered for the run: the commit's blob ids under each own .wai are compared with those at
+      the commit that last wrote .wai/lock.json (the writer); a spec or policy file whose blob id is
+      equal holds by the digest-drift allowance without being read; only the differing files are
+      read, in one batch, and digested (approval_portal.designDigestsOf), and the policy parts are
+      computed (spec_validator.policyPartsOf) only when a policy file differs; LockRecord.heldBy
+      decides. Cost bound per commit: the writer lookup, one batched read of lock, inputs and
+      project.yaml, two tree listings per own root (the project and each contained part), and at
+      most one more batched read; digests only for the files changed since the writer. Own specs are
+      the project's .wai/specs and each part contained in the repository. Known limit until families
+      arrive: a part stored outside the repository (a `../` or git part) makes the lock not held at
+      any commit, naming the part, so a git project with such a part cannot pass the stage check
+      yet.
+    signature: 'heldAt(commit: string): HeldVerdict'
+    returns: HeldVerdict
+    params:
+      - name: commit
+        type: string
+        description: The commit
+    effect: io
+  - name: holder
+    description: >-
+      The newest commit in a ref's first-parent history that records the key and whose lock holds
+      there, or none. The keys of the whole history are read in one batch; the commits recording the
+      key are judged newest first and the walk stops at the first that holds, so on dev, where every
+      commit between two locks records the same key, usually one heldAt runs.
+    signature: 'holder(ref: string, key: ReleaseKey): string?'
+    returns: string?
+    params:
+      - name: ref
+        type: string
+        description: The branch ref (origin/<branch>) or commit to walk
+      - name: key
+        type: ReleaseKey
+        description: The release key
+    effect: io
+  - name: heldBelow
+    description: >-
+      What held a key below for a commit of (or merging into) a stage's branch, as one line, or
+      none. Judged against the branches as they were before this commit, never against a moving tip:
+      (1) the stage below's branch (holder of origin/<below>, else the local branch); (2) for the
+      stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
+      point (the newest commit of H's first-parent history that lies on the first-parent history of
+      the commit's first parent, or of a stage branch above the target) is a version commit there
+      (its recorded key differs from its own first parent's), so a feature branch cut from dev
+      cannot skip dev; (3) when revert is asked, an earlier version commit of the commit's own
+      first-parent history recording the key that was itself held below by (1) or (2). First-parent
+      histories only grow, so a commit judged before its merge is judged the same after it.
+    signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
+    returns: string?
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: commit
+        type: string
+        description: The commit on (or merging into) the stage's branch
+      - name: key
+        type: ReleaseKey
+        description: The key it records
+      - name: revert
+        type: bool
+        description: Whether a revert to an earlier version counts
+    effect: io
+  - name: keysAt
+    description: >-
+      The release key each commit records (its lock record's stateId with its inputs lock's
+      releaseDigest), read in one batch for all the commits and remembered for the run; a commit
+      without a readable lock record is absent. Judges nothing.
+    signature: 'keysAt(commits: list<string>): map<string, ReleaseKey>'
+    returns: map<string, ReleaseKey>
+    params:
+      - name: commits
+        type: list<string>
+        description: The commits
+    effect: io
+status: complete
+createdAt: '2026-12-18T10:40:21.600Z'
+updatedAt: '2026-12-18T11:02:46.366Z'

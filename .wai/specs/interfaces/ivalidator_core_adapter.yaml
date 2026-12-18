@@ -303,6 +303,20 @@ methods:
         type: ExportKind
         optional: true
     effect: none
+  - name: designDigestsOf
+    description: >-
+      Forward to approval_portal.designDigestsOf: the design digests of spec texts read from a
+      commit.
+    signatureFrom: approval_portal.designDigestsOf
+    effect: none
+  - name: stageHolding
+    description: 'Forward to stage_portal.holding: what a git-less stage holds now.'
+    signatureFrom: stage_portal.holding
+    effect: read
+  - name: stageVersions
+    description: 'Forward to stage_portal.versions: a git-less stage folder''s versions.'
+    signatureFrom: stage_portal.versions
+    effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-17T21:53:37.617Z'
+updatedAt: '2026-12-18T10:38:01.944Z'

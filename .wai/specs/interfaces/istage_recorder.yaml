@@ -1,0 +1,114 @@
+id: istage_recorder
+name: Stage Recorder Interface
+description: >-
+  Promote, revert, prune, export and import the versions of a git-less project's stages, and read
+  what each stage holds.
+component: stage_recorder
+methods:
+  - name: promote
+    description: >-
+      Put a version into a stage: the candidate the request names (candidate), unless the target
+      already holds its release key (nothing written, said so). Refused, naming the fix, wherever
+      candidate refuses. With dryRun, the same judgement and answer, nothing written; otherwise the
+      version is added to the target's folder (unless a revert finds it there) and the stage record
+      moved, the version it held before appended to the ones it held.
+    signature: 'promote(request: PromotionRequest, dryRun: bool): StagePromotion'
+    returns: StagePromotion
+    params:
+      - name: request
+        type: PromotionRequest
+        description: The target stage, a revert's version, dev's surface snapshot and who promotes
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and write nothing
+    effect: write
+  - name: candidate
+    description: >-
+      The version a promotion would put into the target stage, with its archive, written nowhere:
+      from dev, dev's approved design as a new version (release key from the lock record and inputs
+      on disk, the next number, the tree export as its archive, the request's surface snapshot);
+      from a higher stage, the version that stage holds, its number, key and surface unchanged; with
+      request.version, a version the target held before. Each carries the target stage, its source
+      stage, now, and the request's promoter, agent and override reason. Refused, naming the fix: a
+      stage the ladder does not hold, dev (dev is where specs are locked), a part (it shares its
+      parent's stages), a stage below with no version, dev without a lock record or a request
+      without a surface snapshot, a revert to a number the stage never held or whose archive was
+      pruned (import it first).
+    signature: 'candidate(request: PromotionRequest): StageVersionBundle'
+    returns: StageVersionBundle
+    params:
+      - name: request
+        type: PromotionRequest
+        description: The promotion
+    effect: read
+  - name: prune
+    description: >-
+      Remove versions from a stage's folder. A version the stage holds now cannot be removed
+      (refused, naming it, nothing removed); a number the folder does not hold is named and skipped.
+      Answers the numbers removed. A stage the ladder no longer names may be pruned: its versions
+      are held by no stage.
+    signature: 'prune(stage: string, numbers: list<int>): list<int>'
+    returns: list<int>
+    params:
+      - name: stage
+        type: string
+        description: The stage whose folder to prune
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: lifecycle
+  - name: exportVersion
+    description: >-
+      Write one version of a stage, its record and its archive together (a StageVersionBundle,
+      serialized as YAML with the archive base64-encoded), to a file, and answer it. Refused when
+      the stage's folder does not hold it.
+    signature: 'exportVersion(stage: string, number: int, file: string): StageVersionBundle'
+    returns: StageVersionBundle
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+    effect: io
+  - name: importVersion
+    description: >-
+      Read a version exported to a file and put it back into the folder of the stage its record
+      names, held by no stage (a revert then puts it back into the stage). Refused when the file is
+      no StageVersionBundle, when the bundle is another project's (its surface's projectId differs
+      from this project's effective id), and when the folder holds that number with another release
+      key; a folder holding it with the same key is left as it is and its record answered.
+    signature: 'importVersion(file: string): StageVersion'
+    returns: StageVersion
+    params:
+      - name: file
+        type: string
+        description: The exported file
+    effect: lifecycle
+  - name: holding
+    description: >-
+      The stage's record: the version it holds now and the ones it held before; none while it has
+      held none.
+    signature: 'holding(stage: string): StageRecord?'
+    returns: StageRecord?
+    params:
+      - name: stage
+        type: string
+        description: The stage
+    effect: read
+  - name: versions
+    description: Every version the stage's folder holds, by number ascending.
+    signature: 'versions(stage: string): list<StageVersion>'
+    returns: list<StageVersion>
+    params:
+      - name: stage
+        type: string
+        description: The stage
+    effect: read
+status: complete
+createdAt: '2026-12-18T10:36:05.414Z'
+updatedAt: '2026-12-18T10:52:30.683Z'

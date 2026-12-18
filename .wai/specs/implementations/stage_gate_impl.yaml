@@ -1,0 +1,599 @@
+id: stage_gate_impl
+name: Stage Gate Implementation
+description: >-
+  src/validator/stages.ts: the stage check, the versions listing, the held tests and the impact
+  step, reading git objects through the git history adapter (tree listings with blob ids and batched
+  object reads, never one process per file) and the bound project's configuration, approvals and
+  stage store through the core adapter. A gate is built per run and keeps a run-scoped memo of each
+  commit's key and held verdict, dropped with the run.
+contract: istage_gate
+sourcePath: src/validator/stages.ts
+methods:
+  - name: check
+    narrative:
+      - stepNumber: 1
+        description: 'Read the configuration: the ladder (ProjectConfig.stageLadder) and the externals'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: A stage this check cannot judge?
+        type: branch
+        condition: >-
+          the project is a part, the ladder does not hold the stage, the stage is dev, or the stage
+          or the one below names no branch
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Fail naming why: a part shares its parent's stages; an unknown stage with the ladder's
+          names; dev receives no promotion; the stage without a branch (a git ladder names one for
+          every stage)
+        type: return
+        outcome: 'failed: stage'
+      - stepNumber: 4
+        label: head
+        description: >-
+          Read the checked commit: the checkout's HEAD (the merge result on a pull request, the
+          merge on the stage branch)
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 5
+        description: No git?
+        type: branch
+        condition: the folder is no git checkout or HEAD has no commit
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Fail: a project without git promotes with `wairon promote <stage>`'
+        type: return
+        outcome: 'failed: no git'
+      - stepNumber: 7
+        label: fetch
+        description: Fetch what the check compares, so a shallow CI checkout is enough
+        type: loop
+        over: the branch of the stage below, of the target stage and of every stage above it
+        endStep: 8
+      - stepNumber: 8
+        label: fetch-one
+        description: >-
+          Fetch origin/<branch> with its whole first-parent history; a branch origin does not have
+          fails the check naming it
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 9
+        description: Judge the lock at the checked commit from git objects, with the digest-drift allowance
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldAt
+      - stepNumber: 10
+        description: No holding lock?
+        type: branch
+        condition: the lock does not hold there (no key to judge)
+        onFalseStep: 12
+      - stepNumber: 11
+        description: >-
+          Fail with the held test's problems: lock dev and merge the locked design (a spec edit and
+          lock made directly on a stage branch is never held below, and `wairon lock` refuses there)
+        type: return
+        outcome: 'failed: lock'
+      - stepNumber: 12
+        label: debts
+        description: >-
+          Read the bound project's own approval entry (depth 0) for its input debts, as lock-check
+          counts them
+        type: call
+        targetComponent: family_validator
+        targetMethod: approvals
+      - stepNumber: 13
+        description: >-
+          Record the problems: under --by human, a lock that is not ratified (an agent's unratified
+          lock fails, as `lock-check --require-human` does); each input debt with its fix (`wairon
+          externals pin`, `wairon pack sync`); each path external that reads dev live
+          (ProjectConfig.liveExternals), since a release pins everything it consumes
+        type: local
+      - stepNumber: 14
+        description: Ask what held the checked key below, reverts counted
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldBelow
+      - stepNumber: 15
+        description: Held below?
+        type: branch
+        condition: nothing held it
+        onFalseStep: 19
+      - stepNumber: 16
+        description: Read the checked commit's parents, to word the problem
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: parents
+      - stepNumber: 17
+        description: >-
+          Record the problem: no lower branch holds the key; on a single-parent commit, that a
+          hotfix needs a true merge commit into the stage above dev, since only the merged branch
+          holds its key
+        type: local
+      - stepNumber: 18
+        description: Go on to the impact
+        type: jump
+        toStep: 23
+      - stepNumber: 19
+        label: hotfix-leftovers
+        description: A hotfix?
+        type: branch
+        condition: a hotfix parent held it
+        onFalseStep: 23
+      - stepNumber: 20
+        description: List the .wai files of the checked commit
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: filesAt
+      - stepNumber: 21
+        description: List the .wai files of the hotfix parent
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: filesAt
+      - stepNumber: 22
+        description: >-
+          List as leftovers the files the checked commit has under .wai that the hotfix does not:
+          the merge takes the hotfix's .wai whole, so they are removed in the pull request
+        type: local
+      - stepNumber: 23
+        label: impact
+        description: >-
+          Read the override file for this promotion at the checked commit,
+          .wai/overrides/<stage>-<ReleaseKey.id>.yaml, when the pull request committed one
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fileAt
+      - stepNumber: 24
+        description: >-
+          Judge the consumer impact of the key at the stage, with the override and the search
+          folders
+        type: call
+        targetComponent: stage_gate
+        targetMethod: impact
+      - stepNumber: 25
+        description: >-
+          Answer the report: passed when no problem was recorded and the impact is covered, with the
+          key, what held it, the problems, the leftovers and the impact
+        type: return
+        outcome: report
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: Read the ladder in force (dev alone when none is declared)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: Is the project a git checkout?
+        type: call
+        targetComponent: git_head_adapter
+        targetMethod: head
+      - stepNumber: 3
+        description: Git-less?
+        type: branch
+        condition: it is no git checkout
+        onFalseStep: 8
+      - stepNumber: 4
+        description: For each stage
+        type: loop
+        over: each stage above dev
+        endStep: 6
+      - stepNumber: 5
+        description: Read what the stage holds now
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: stageHolding
+      - stepNumber: 6
+        label: storeversions
+        description: Read its folder's versions; each passes (the store is trusted as the lock is)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: stageVersions
+      - stepNumber: 7
+        description: Answer dev with no version, then each stage with its version and versions newest first
+        type: return
+        outcome: git-less holdings
+      - stepNumber: 8
+        label: git
+        description: For each stage branch
+        type: loop
+        over: each stage above dev
+        endStep: 17
+      - stepNumber: 9
+        description: Resolve origin/<branch>, else the local branch; neither names a problem for the stage
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: resolveRef
+      - stepNumber: 10
+        description: Walk its first-parent history
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 11
+        description: Read the keys of the whole history in one batch
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 12
+        label: commits
+        description: Find the commits where the recorded key changed
+        type: loop
+        over: each commit, oldest first
+        endStep: 17
+      - stepNumber: 13
+        description: Not a version commit?
+        type: branch
+        condition: its key is the older neighbour's
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Continue with the next commit
+        type: jump
+        toStep: 12
+      - stepNumber: 15
+        label: version
+        description: Read its author and time
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: describe
+      - stepNumber: 16
+        description: Recompute the lock test at it
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldAt
+      - stepNumber: 17
+        label: judge
+        description: >-
+          Recompute the held test (reverts counted); a version failing either is listed with passes
+          false and its problems (an admin merge past the check shows here) and is never held
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldBelow
+      - stepNumber: 18
+        description: >-
+          Answer dev with its branch, then each stage with the version it holds (the last PASSING
+          version commit at or before the tip) and its versions newest first
+        type: return
+        outcome: git holdings
+  - name: impact
+    narrative:
+      - stepNumber: 1
+        description: Folders to search?
+        type: branch
+        condition: search folders were given
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Answer lookedFor false, searched empty, broken empty, overridden true, the override's
+          reason when one was given, and the note that the folders were not read because no project
+          can pin a stage yet
+        type: return
+        outcome: not read
+      - stepNumber: 3
+        label: none
+        description: >-
+          Answer lookedFor false, searched empty, broken empty, overridden true, the override's
+          reason when one was given, and the note that no consumer was looked for (locally, impact
+          covers only the folders passed as --search)
+        type: return
+        outcome: none looked for
+  - name: heldAt
+    narrative:
+      - stepNumber: 1
+        description: Answer the verdict this run already judged for the commit, when there is one
+        type: local
+      - stepNumber: 2
+        description: Read the project's folder in the repository, to prefix every path (once per run)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: pathInRepository
+      - stepNumber: 3
+        description: 'Find the writer: the last commit at or before this one that changed .wai/lock.json'
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: lastChange
+      - stepNumber: 4
+        description: Read lock.json, inputs.lock.yaml and project.yaml at the commit in one batch
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: readObjects
+      - stepNumber: 5
+        description: No readable lock?
+        type: branch
+        condition: there is no writer, or no readable format-4 lock record
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Answer not held, naming the missing or unreadable record
+        type: return
+        outcome: 'not held: no lock'
+      - stepNumber: 7
+        label: parts
+        description: A part the commit cannot show?
+        type: branch
+        condition: a part is stored outside the repository
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Answer not held naming the part: its specs are not in this commit's objects (a known limit
+          until families arrive)
+        type: return
+        outcome: 'not held: outside part'
+      - stepNumber: 9
+        label: roots
+        description: For each root of own specs
+        type: loop
+        over: the project's .wai and each contained part's
+        endStep: 11
+      - stepNumber: 10
+        description: List its files with blob ids at the commit
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: blobsAt
+      - stepNumber: 11
+        label: writer-blobs
+        description: List them at the writer
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: blobsAt
+      - stepNumber: 12
+        description: >-
+          Compare blob ids: every spec key with an equal blob holds by the allowance unread (the
+          unchanged set); the others, added ones included, are the changed specs; every policy part
+          is unchanged when project.yaml's and each catalogue file's blob is equal
+        type: local
+      - stepNumber: 13
+        description: Nothing to read?
+        type: branch
+        condition: no spec and no policy file changed since the writer
+        onFalseStep: 15
+      - stepNumber: 14
+        description: Judge on the blob comparison alone
+        type: jump
+        toStep: 19
+      - stepNumber: 15
+        label: read
+        description: >-
+          Read in one batch the changed spec blobs and, when a policy file changed, the writer's
+          project.yaml, the catalogue files and the implementation specs
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: readObjects
+      - stepNumber: 16
+        description: Digest the changed spec texts as a lock records them
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: designDigestsOf
+      - stepNumber: 17
+        description: Policy to compute?
+        type: branch
+        condition: a policy file changed
+        onFalseStep: 19
+      - stepNumber: 18
+        description: >-
+          Compute the policy parts at the commit; a part whose parsed fields (rules: projectType and
+          rules; composition; network; selections: extensions; catalogue: its files) equal the
+          writer's joins policyUnchanged; other fields (stages, history, externals) may move
+        type: call
+        targetComponent: spec_validator
+        targetMethod: policyPartsOf
+      - stepNumber: 19
+        label: judge
+        description: >-
+          Judge with LockRecord.heldBy(commit, digests, unchanged, parts, policyUnchanged, inputs)
+          and remember the verdict for the run
+        type: local
+      - stepNumber: 20
+        description: Answer the verdict
+        type: return
+        outcome: verdict
+  - name: keysAt
+    narrative:
+      - stepNumber: 1
+        description: Take the keys this run already read; the other commits are read
+        type: local
+      - stepNumber: 2
+        description: Read the project's folder in the repository (once per run)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: pathInRepository
+      - stepNumber: 3
+        description: >-
+          Read `<commit>:.wai/lock.json` and `<commit>:.wai/inputs.lock.yaml` of every commit in one
+          batch
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: readObjects
+      - stepNumber: 4
+        description: >-
+          Parse each lock record (an unreadable one leaves the commit out) and take
+          LockRecord.releaseKey(inputs); remember each for the run
+        type: local
+      - stepNumber: 5
+        description: Answer the keys by commit
+        type: return
+        outcome: keys
+  - name: holder
+    narrative:
+      - stepNumber: 1
+        description: Walk the ref's first-parent history, newest first
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 2
+        description: Read the keys of the whole history in one batch
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 3
+        label: walk
+        description: Judge the candidates newest first
+        type: loop
+        over: each commit recording the key, newest first
+        endStep: 7
+      - stepNumber: 4
+        description: Judge the lock there
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldAt
+      - stepNumber: 5
+        description: Not held?
+        type: branch
+        condition: the lock does not hold there
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Continue with the next candidate
+        type: jump
+        toStep: 3
+      - stepNumber: 7
+        label: found
+        description: 'Answer this commit: the first that holds ends the walk'
+        type: return
+        outcome: commit
+      - stepNumber: 8
+        description: 'Answer none: no commit of the ref records the key with its lock holding'
+        type: return
+        outcome: none
+  - name: heldBelow
+    narrative:
+      - stepNumber: 1
+        description: 'Read the ladder: the stage below, and the stages above this one'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: >-
+          Resolve origin/<branch of the stage below>, else the local branch (dev's branch for the
+          stage above dev)
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: resolveRef
+      - stepNumber: 3
+        description: Does that branch's first-parent history hold the key?
+        type: call
+        targetComponent: stage_gate
+        targetMethod: holder
+      - stepNumber: 4
+        description: Held by the branch below?
+        type: branch
+        condition: it does
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Answer `<branch below> at <commit>`
+        type: return
+        outcome: branch below
+      - stepNumber: 6
+        label: hotfix
+        description: Can a hotfix hold it?
+        type: branch
+        condition: the stage is the one above dev
+        onFalseStep: 17
+      - stepNumber: 7
+        description: 'Read the commit''s parents: the first is the stage branch as it was before this commit'
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: parents
+      - stepNumber: 8
+        description: >-
+          Walk the first parent's first-parent history: the target branch before the merge, which no
+          later merge changes
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 9
+        description: >-
+          Walk the first-parent history of each stage branch above the target (origin/<branch>, else
+          the local branch); first-parent histories only grow, so membership in them never moves
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 10
+        label: merged
+        description: For each merged branch
+        type: loop
+        over: each parent H other than the first
+        endStep: 16
+      - stepNumber: 11
+        description: Walk H's first-parent history
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 12
+        description: >-
+          Take H's fork point (the newest commit of H's history on one of those first-parent
+          histories) and read its key and its first parent's there: it is a version commit when they
+          differ
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 13
+        description: Does H's history hold the key?
+        type: call
+        targetComponent: stage_gate
+        targetMethod: holder
+      - stepNumber: 14
+        description: Not a hotfix?
+        type: branch
+        condition: H has no fork point, it is no version commit, or H does not hold the key
+        onFalseStep: 16
+      - stepNumber: 15
+        description: Continue with the next parent
+        type: jump
+        toStep: 10
+      - stepNumber: 16
+        label: hotfix-found
+        description: Answer `hotfix <H>, forked at <fork point> on <branch>`
+        type: return
+        outcome: hotfix
+      - stepNumber: 17
+        label: revert
+        description: May a revert hold it?
+        type: branch
+        condition: revert is asked
+        onFalseStep: 25
+      - stepNumber: 18
+        description: Walk the commit's own first-parent history, the commit itself left out
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 19
+        description: Read its keys in one batch
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 20
+        label: earlier
+        description: Find an earlier version with the same key
+        type: loop
+        over: >-
+          each earlier version commit recording the key (its key differs from its first parent's),
+          newest first
+        endStep: 24
+      - stepNumber: 21
+        description: Was it itself held below, by the branch below or a hotfix (revert not asked)?
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldBelow
+      - stepNumber: 22
+        description: Never held below?
+        type: branch
+        condition: it was not
+        onFalseStep: 24
+      - stepNumber: 23
+        description: Continue with the next earlier version
+        type: jump
+        toStep: 20
+      - stepNumber: 24
+        label: revert-found
+        description: Answer `revert of <version commit>`
+        type: return
+        outcome: revert
+      - stepNumber: 25
+        label: nothing
+        description: Answer none
+        type: return
+        outcome: none
+status: complete
+createdAt: '2026-12-18T10:41:10.386Z'
+updatedAt: '2026-12-18T11:02:27.953Z'

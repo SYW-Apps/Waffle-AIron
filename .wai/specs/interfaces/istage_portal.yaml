@@ -1,0 +1,77 @@
+id: istage_portal
+name: Stage Portal Interface
+description: >-
+  The git-less stage store's published verbs, each forwarded to the Stage Recorder. Their params are
+  stated here, the boundary contract, so a client adapter takes its signature from a verb in one
+  hop.
+component: stage_portal
+methods:
+  - name: promote
+    description: Promote to a stage, or revert it (stage_recorder.promote).
+    signature: 'promote(request: PromotionRequest, dryRun: bool): StagePromotion'
+    returns: StagePromotion
+    params:
+      - name: request
+        type: PromotionRequest
+        description: The target stage, a revert's version, dev's surface snapshot and who promotes
+      - name: dryRun
+        type: bool
+        description: Answer the promotion and write nothing
+    effect: write
+  - name: prune
+    description: Remove versions a stage does not hold now (stage_recorder.prune).
+    signature: 'prune(stage: string, numbers: list<int>): list<int>'
+    returns: list<int>
+    params:
+      - name: stage
+        type: string
+        description: The stage whose folder to prune
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: lifecycle
+  - name: exportVersion
+    description: Write one version to a file and answer it (stage_recorder.exportVersion).
+    signature: 'exportVersion(stage: string, number: int, file: string): StageVersionBundle'
+    returns: StageVersionBundle
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+      - name: file
+        type: string
+        description: The file to write
+    effect: io
+  - name: importVersion
+    description: Put an exported version back into its stage's folder (stage_recorder.importVersion).
+    signature: 'importVersion(file: string): StageVersion'
+    returns: StageVersion
+    params:
+      - name: file
+        type: string
+        description: The exported file
+    effect: lifecycle
+  - name: holding
+    description: What a stage holds now and held before (stage_recorder.holding).
+    signature: 'holding(stage: string): StageRecord?'
+    returns: StageRecord?
+    params:
+      - name: stage
+        type: string
+        description: The stage
+    effect: read
+  - name: versions
+    description: A stage folder's versions (stage_recorder.versions).
+    signature: 'versions(stage: string): list<StageVersion>'
+    returns: list<StageVersion>
+    params:
+      - name: stage
+        type: string
+        description: The stage
+    effect: read
+status: complete
+createdAt: '2026-12-18T10:37:09.678Z'
+updatedAt: '2026-12-18T10:52:33.913Z'
