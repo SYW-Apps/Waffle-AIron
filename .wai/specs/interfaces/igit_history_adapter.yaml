@@ -6,10 +6,12 @@ methods:
   - name: fetchBranch
     description: >-
       Fetch one branch from origin into its remote-tracking ref (origin/<branch>) with its whole
-      first-parent history: a shallow clone is deepened until the history is complete. Fails naming
-      the branch when origin has none, or when there is no origin.
-    signature: 'fetchBranch(root: string, branch: string): void'
-    returns: void
+      first-parent history: a shallow clone is deepened until the history is complete. Answers
+      whether origin has the branch: false, fetching nothing, when origin has no such branch (a
+      stage branch not cut yet); fails, naming the branch, only when there is no origin or the fetch
+      itself fails.
+    signature: 'fetchBranch(root: string, branch: string): bool'
+    returns: bool
     params:
       - name: root
         type: string
@@ -170,4 +172,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:34:42.284Z'
-updatedAt: '2026-12-18T11:22:50.341Z'
+updatedAt: '2026-12-18T11:28:31.898Z'

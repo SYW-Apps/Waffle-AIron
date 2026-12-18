@@ -17,9 +17,9 @@ fields:
   - name: holds
     type: string
     description: >-
-      The version it holds now: with git, the last first-parent commit at or before the branch tip
-      where the recorded key changed and that passes; without, the stage record's version; absent
-      when none
+      The version it holds now: with git, the newest passing version commit of its own history at or
+      before the branch tip; without, the stage record's version; absent when none, a stage whose
+      branch is not cut yet included
     optional: true
   - name: versions
     type: list<ReleasedVersion>
@@ -28,10 +28,10 @@ fields:
   - name: problems
     type: list<string>
     description: >-
-      What could not be read (a branch missing locally and at origin, a ladder stage with no branch
-      in a git repository), each named
+      What could not be read (a ladder stage with no branch in a git repository), each named; a
+      stage whose branch is not cut yet is no problem, it holds nothing
     optional: false
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:34.077Z'
-updatedAt: '2026-12-18T10:32:34.625Z'
+updatedAt: '2026-12-18T11:31:03.465Z'

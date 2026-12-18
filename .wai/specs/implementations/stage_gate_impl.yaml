@@ -41,15 +41,18 @@ methods:
         label: fetch
         description: >-
           Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
-          a shallow CI checkout is enough; a branch origin does not have fails the check naming it
+          a shallow CI checkout is enough. A branch origin does not have (fetchBranch answers false)
+          fails the check, naming it, only when it is the checked stage's own branch or a lower
+          branch the held tests need; a higher stage branch not cut yet (neither origin nor local
+          has it) has no own history and is skipped by the guard
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
       - stepNumber: 6
         description: >-
-          Walk the first-parent history of every stage branch: those below this stage (dev's
-          included) and those above it, whose OWN histories (their first-parent commits on no lower
-          stage branch's) are their releases
+          Walk the first-parent history of every stage branch that exists: those below this stage
+          (dev's included) and those above it, whose OWN histories (their first-parent commits on no
+          lower stage branch's) are their releases
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
@@ -65,7 +68,9 @@ methods:
           Fail. Onto a lower branch: a fast-forward promotes nothing; merge with --no-ff or squash
           (if this push created the stage branch, nothing is released until its first promotion).
           Into a higher stage's release: <branch> fast-forwarded onto <stage>'s release <commit>:
-          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge
+          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge (if
+          <branch> was just cut from <stage>'s release as a new stage, nothing is released until its
+          first promotion)
         type: return
         outcome: 'failed: fast-forward'
       - stepNumber: 9
@@ -214,7 +219,8 @@ methods:
       - stepNumber: 9
         description: >-
           Resolve origin/<branch>, else the local branch, for it and each lower stage branch (dev's
-          included); a branch neither names is a problem for the stage
+          included); a stage whose branch neither has is not cut yet and is listed holding nothing,
+          with no problem
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
@@ -603,4 +609,4 @@ methods:
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T11:22:46.762Z'
+updatedAt: '2026-12-18T11:29:58.916Z'

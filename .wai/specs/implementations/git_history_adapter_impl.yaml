@@ -18,17 +18,33 @@ methods:
         targetMethod: run
       - stepNumber: 2
         description: >-
-          Fetch refs/heads/<branch> from origin into refs/remotes/origin/<branch> (git fetch origin
-          +refs/heads/<branch>:refs/remotes/origin/<branch>), with --unshallow when the clone is
-          shallow so the whole first-parent history is present; git's failure (no origin, no such
-          branch) is raised naming the branch
+          Ask origin whether it has the branch (git ls-remote --heads origin <branch>); no origin,
+          or a failing call, is raised naming the branch
         type: call
         targetComponent: process_adapter
         targetMethod: run
       - stepNumber: 3
-        description: Done
+        description: Not cut yet?
+        type: branch
+        condition: origin has no such branch
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Answer false, fetching nothing
         type: return
-        outcome: fetched
+        outcome: absent
+      - stepNumber: 5
+        description: >-
+          Fetch refs/heads/<branch> from origin into refs/remotes/origin/<branch> (git fetch origin
+          +refs/heads/<branch>:refs/remotes/origin/<branch>), with --unshallow when the clone is
+          shallow so the whole first-parent history is present; a failing fetch is raised naming the
+          branch
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 6
+        description: Answer true
+        type: return
+        outcome: 'true'
   - name: resolveRef
     narrative:
       - stepNumber: 1
@@ -155,4 +171,4 @@ methods:
         outcome: objects
 status: complete
 createdAt: '2026-12-18T10:34:56.817Z'
-updatedAt: '2026-12-18T11:22:50.545Z'
+updatedAt: '2026-12-18T11:29:15.731Z'
