@@ -18,6 +18,8 @@ export interface RunOptions {
   timeout?: number;
   stdio?: StdioOptions;
   windowsHide?: boolean;
+  /** Text written to the child's standard input, as UTF-8. */
+  input?: string;
 }
 
 /** Run a program with arguments and answer its standard output as UTF-8 text. Throws as execFileSync does (a non-zero exit, a timeout, a missing program). */

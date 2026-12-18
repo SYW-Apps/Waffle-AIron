@@ -8,6 +8,7 @@ description: >-
   commit's key and held verdict, dropped with the run.
 contract: istage_gate
 sourcePath: src/validator/stages.ts
+simPath: tests/validator/stages.sim.test.ts
 methods:
   - name: check
     narrative:
@@ -690,4 +691,4 @@ methods:
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T16:48:23.614Z'
+updatedAt: '2026-12-18T17:16:43.390Z'

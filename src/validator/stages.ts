@@ -3,9 +3,8 @@ import { gitHead, gitHistory } from '../io/index.js';
 import * as core from '../core/adapters/validator-core.js';
 import { policyPartsOf } from '../core/spec-validator.js';
 import { projectApprovals } from '../core/family-validation.js';
-import { heldBy, releaseKey, type LockRecord } from '../core/lockfile.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
-import { lockRatified } from '../models/lock.js';
+import { heldBy, lockRatified, parseLockRecord, releaseKey, type LockRecord } from '../models/lock.js';
 import {
   ProjectConfigSchema,
   declaredMembers,
@@ -65,8 +64,8 @@ export interface StageCheck {
   problems: string[];
   /** After a hotfix merge, the .wai files the checked tree has that the hotfix branch does not. */
   leftovers: string[];
-  /** The consumer impact of promoting the key to the stage. */
-  impact: StageImpact;
+  /** The consumer impact of promoting the key to the stage; absent when the check ended before the impact was judged. */
+  impact?: StageImpact;
 }
 
 /** released_version — one version of a stage as the listings show it. */
@@ -99,32 +98,29 @@ export interface StageHolding {
   problems: string[];
 }
 
-/** The lock record format this release reads. */
-const LOCK_FORMAT = 4;
-
 function textOf(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('utf8');
 }
 
-function isStringMap(value: unknown): value is Record<string, string> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((v) => typeof v === 'string');
-}
-
-/** A lock record's bytes read as a format-4 lock record, or null when they are none. */
-function lockRecordOf(bytes: Uint8Array | undefined): LockRecord | null {
+/** A lock record's bytes read as a format-4 lock record (lock_record's own parse), or null when they are none. */
+function lockRecordOf(bytes: Uint8Array | undefined, file: string): LockRecord | null {
   if (bytes === undefined) return null;
-  let raw: unknown;
   try {
-    raw = JSON.parse(textOf(bytes).replace(/^﻿/, ''));
+    return parseLockRecord(textOf(bytes), file);
   } catch {
     return null;
   }
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  const stateId = record.stateId as { algorithm?: unknown; digest?: unknown } | undefined;
-  if (record.format !== LOCK_FORMAT || !stateId || typeof stateId.algorithm !== 'string' || typeof stateId.digest !== 'string') return null;
-  if (!isStringMap(record.specs) || !isStringMap(record.parts)) return null;
-  return record as unknown as LockRecord;
+}
+
+/** Whether a member's project.yaml bytes declare a project id. */
+function declaresId(bytes: Uint8Array | undefined): boolean {
+  if (bytes === undefined) return false;
+  try {
+    const raw = parseYaml(textOf(bytes)) as { id?: unknown } | null;
+    return typeof raw?.id === 'string' && raw.id.trim() !== '';
+  } catch {
+    return false;
+  }
 }
 
 /** An inputs lock's bytes read, or undefined when absent or unreadable (read as no inputs). */
@@ -164,11 +160,6 @@ function ownOf(history: readonly string[], lower: ReadonlyArray<readonly string[
 function firstParentIn(history: readonly string[], commit: string): string | undefined {
   const at = history.indexOf(commit);
   return at >= 0 ? history[at + 1] : undefined;
-}
-
-/** An impact for a check that judged none. */
-function noImpact(note: string): StageImpact {
-  return { lookedFor: false, searched: [], broken: [], overridden: true, note };
 }
 
 /** One own root of specs read at a commit: its folder in the repository and the approval-key prefix of its files. */
@@ -211,7 +202,7 @@ export class StageGate {
     if (head === undefined || commit === '') {
       cannot.push('this folder is no git checkout with a commit: a project without git promotes with `wairon promote <stage>`');
     }
-    if (cannot.length > 0) return this.failed(stage, commit, cannot, 'the check could not run, so no impact was judged');
+    if (cannot.length > 0) return this.failed(stage, commit, cannot);
     const branches = ladder as Array<StageDeclaration & { branch: string }>;
 
     // Step 5: fetch every stage branch with its whole first-parent history.
@@ -222,13 +213,13 @@ export class StageGate {
       try {
         fetched = gitHistory.fetchBranch(this.root, branch);
       } catch (e) {
-        return this.failed(stage, commit, [`${e instanceof Error ? e.message : String(e)}: the stage check needs an origin remote holding the stage branches`], 'the check could not run, so no impact was judged');
+        return this.failed(stage, commit, [`${e instanceof Error ? e.message : String(e)}: the stage check needs an origin remote holding the stage branches`]);
       }
       if (fetched) {
         refs.push(`origin/${branch}`);
       } else if (j <= at) {
         const whose = j === at ? 'the checked stage\'s own branch' : `the branch of the lower stage "${branches[j].name}", which the held tests read`;
-        return this.failed(stage, commit, [`origin has no branch "${branch}" (${whose}): push it first`], 'the check could not run, so no impact was judged');
+        return this.failed(stage, commit, [`origin has no branch "${branch}" (${whose}): push it first`]);
       } else {
         // A higher stage branch origin does not have is not cut yet: it has no own history and is skipped.
         refs.push(null);
@@ -242,7 +233,7 @@ export class StageGate {
       if (fps[j]?.includes(commit)) {
         return this.failed(stage, commit, [
           `${commit} lies on the first-parent history of ${branches[j].branch} (stage "${branches[j].name}"): a fast-forward promotes nothing; merge with --no-ff or squash (if this push created the stage branch, nothing is released until its first promotion)`,
-        ], 'a fast-forward promotes nothing, so no impact was judged');
+        ]);
       }
     }
     for (let j = at + 1; j < branches.length; j++) {
@@ -253,12 +244,12 @@ export class StageGate {
         const branch = branches[at].branch;
         return this.failed(stage, commit, [
           `${branch} fast-forwarded onto ${branches[j].name}'s release ${commit}: back-merge with --no-ff; reset ${branch} to before the fast-forward and re-merge (a new stage's branch is cut from the stage below it, never from a higher release)`,
-        ], 'a fast-forward promotes nothing, so no impact was judged');
+        ]);
       }
     }
     // Steps 9-10: dev's check is the guard alone.
     if (at === 0) {
-      return { stage, commit, passed: true, problems: [], leftovers: [], impact: noImpact('dev promotes nothing: its check is the fast-forward guard alone') };
+      return { stage, commit, passed: true, problems: [], leftovers: [] };
     }
 
     // Step 11: the lock at the checked commit, from git objects.
@@ -269,7 +260,7 @@ export class StageGate {
         ...this.failed(stage, commit, [
           ...verdict.problems.map((p) => `the lock does not hold at ${commit}: ${p}`),
           'lock dev and merge the locked design (a spec edit and lock made directly on a stage branch is never held below, and `wairon lock` refuses there)',
-        ], 'the lock does not hold, so no impact was judged'),
+        ]),
         ...(verdict.key !== undefined ? { key: verdict.key } : {}),
       };
     }
@@ -374,14 +365,7 @@ export class StageGate {
       const history = this.firstParents(ref);
       const own = ownOf(history, lowerRefs.map((r) => this.firstParents(r)));
       // Step 11: the keys of its own commits and their first parents, in one batch.
-      const firsts = own.map((c) => firstParentIn(history, c)).filter((c): c is string => c !== undefined);
-      const keys = this.keysAt([...new Set([...own, ...firsts])]);
-      const versionCommits = own.filter((c) => {
-        const k = keys[c];
-        if (k === undefined) return false;
-        const parent = firstParentIn(history, c);
-        return parent === undefined || !sameKey(k, keys[parent]);
-      });
+      const { versionCommits, keys } = this.versionsIn(history, own);
       // Step 12: judge the version commits newest first.
       const versions: ReleasedVersion[] = [];
       let holds: string | undefined;
@@ -449,7 +433,7 @@ export class StageGate {
     // Step 4: lock, inputs and project.yaml in one batch.
     const names = [`${commit}:${wai}/lock.json`, `${commit}:${wai}/inputs.lock.yaml`, `${commit}:${wai}/project.yaml`];
     const read = gitHistory.readObjects(this.root, names);
-    const record = lockRecordOf(read[names[0]]);
+    const record = lockRecordOf(read[names[0]], `${wai}/lock.json`);
     // Steps 5-6: no readable lock.
     if (writer === null || record === null) {
       const why = read[names[0]] === undefined || writer === null
@@ -482,8 +466,7 @@ export class StageGate {
       const dir = path.posix.normalize((member.path ?? '').replace(/\\/g, '/')).replace(/^\.\/?/, '').replace(/\/+$/, '');
       const git = `${prefix}${dir}/.wai`;
       const listing = gitHistory.blobsAt(this.root, commit, git);
-      const isProject = member.as !== 'part' && (listing[`${git}/lock.json`] !== undefined || listing[`${git}/specs/.index.yaml`] !== undefined);
-      if (isProject) continue;
+      if (member.as !== 'part' && this.isContainedProject(git, listing)) continue;
       listings.set(git, listing);
       roots.push({ git, key: `members/${member.alias}/.wai` });
     }
@@ -571,7 +554,7 @@ export class StageGate {
       const objects = gitHistory.readObjects(this.root, names);
       // Step 4: each key, remembered for the run.
       for (const c of unread) {
-        const record = lockRecordOf(objects[`${c}:${wai}/lock.json`]);
+        const record = lockRecordOf(objects[`${c}:${wai}/lock.json`], `${wai}/lock.json`);
         this.keys.set(c, record === null ? null : releaseKey(record, inputsOf(objects[`${c}:${wai}/inputs.lock.yaml`])));
       }
     }
@@ -610,12 +593,10 @@ export class StageGate {
     const lowerRefs = ladder.slice(0, at).map(refOf);
     const aboveRefs = ladder.slice(at + 1).map(refOf);
     const below = ladder[at - 1];
-    const belowRef = lowerRefs[at - 1];
-    // Steps 3-5: held by the branch below.
-    if (belowRef !== null) {
-      const held = this.holder(belowRef, key);
-      if (held !== null) return `${below.branch ?? below.name} at ${held}`;
-    }
+    // Step 3: which commit of the branch below released the key.
+    const released = this.releasedAt(below.name, key);
+    // Steps 4-5: held by the branch below.
+    if (released !== null) return `${below.branch ?? below.name} at ${released}`;
     // Step 6: the commit's parents; the first is the branch as it was before it.
     const parents = gitHistory.parents(this.root, commit);
     const first = parents[0];
@@ -640,8 +621,6 @@ export class StageGate {
     });
     // Step 8: only the stage above dev takes a hotfix.
     if (at === 1) {
-      const devRef = lowerRefs[0];
-      const devHistory = new Set(devRef !== null ? this.firstParents(devRef) : []);
       const targetOwnSet = new Set(targetOwn);
       const aboveSets = aboveOwn.map((a) => ({ ...a, set: new Set(a.own) }));
       // Step 9: each merged branch.
@@ -649,13 +628,13 @@ export class StageGate {
         // Step 10: H's first-parent history.
         const hHistory = this.firstParents(h);
         // Step 11: H's fork point and whether it is a version commit.
-        let fork: { commit: string; parent: string | undefined; branch: string; index: number } | undefined;
+        let fork: { commit: string; parent: string | undefined; branch: string } | undefined;
         for (let n = 0; n < hHistory.length && fork === undefined; n++) {
           const c = hHistory[n];
-          if (targetOwnSet.has(c)) fork = { commit: c, parent: firstParentIn(targetHistory, c), branch: ladder[at].branch ?? stage, index: n };
+          if (targetOwnSet.has(c)) fork = { commit: c, parent: firstParentIn(targetHistory, c), branch: ladder[at].branch ?? stage };
           else {
             const above = aboveSets.find((a) => a.set.has(c));
-            if (above) fork = { commit: c, parent: firstParentIn(above.history, c), branch: above.branch, index: n };
+            if (above) fork = { commit: c, parent: firstParentIn(above.history, c), branch: above.branch };
           }
         }
         let version = false;
@@ -664,9 +643,8 @@ export class StageGate {
           const forkKey = keys[fork.commit];
           version = forkKey !== undefined && (fork.parent === undefined || !sameKey(forkKey, keys[fork.parent]));
         }
-        // Steps 12-13: H's history holds the key, and H carries no dev work.
-        const carriesDev = fork !== undefined && hHistory.slice(0, fork.index).some((c) => devHistory.has(c));
-        const isHotfix = fork !== undefined && version && !carriesDev && this.holder(h, key) !== null;
+        // Steps 12-13: a version-commit fork point, and H's history holds the key.
+        const isHotfix = fork !== undefined && version && this.holder(h, key) !== null;
         // Step 14: not a hotfix — the next parent.
         if (!isHotfix || fork === undefined) continue;
         // Step 15.
@@ -693,9 +671,63 @@ export class StageGate {
     return null;
   }
 
-  /** A failed report naming its problems, with an impact that was not judged. */
-  private failed(stage: string, commit: string, problems: string[], note: string): StageCheck {
-    return { stage, commit, passed: false, problems, leftovers: [], impact: noImpact(note) };
+  /** The commit of a stage's branch that released the key into the stage, or null. */
+  releasedAt(stage: string, key: ReleaseKey): string | null {
+    // Step 1: the ladder: the stage's branch and every lower stage's branch.
+    const ladder = stageLadder(core.loadProjectConfig() ?? {});
+    const at = ladder.findIndex((s) => s.name === stage);
+    if (at < 0 || ladder[at].branch === undefined) return null;
+    // Step 2: origin/<branch>, else the local branch, of the stage and of every lower stage.
+    const ref = this.resolve(ladder[at].branch);
+    const lowerRefs = ladder.slice(0, at).map((s) => (s.branch !== undefined ? this.resolve(s.branch) : null));
+    if (ref === null) return null;
+    // Steps 3-5: dev releases the newest commit of its first-parent history recording the key with its lock holding.
+    if (at === 0) return this.holder(ref, key);
+    // Step 6: the stage's own history: its first-parent commits on no lower stage branch's.
+    const history = this.firstParents(ref);
+    const own = ownOf(history, lowerRefs.filter((r): r is string => r !== null).map((r) => this.firstParents(r)));
+    // Step 7: the keys of the own commits and of each one's first parent, in one batch.
+    const { versionCommits, keys } = this.versionsIn(history, own);
+    // Steps 8-11: the version commits recording the key, newest first; the first whose lock holds released it.
+    for (const c of versionCommits) {
+      if (!sameKey(keys[c], key)) continue;
+      // Step 12.
+      if (this.heldAt(c).holds) return c;
+    }
+    // Step 13: no own version commit records the key with its lock holding.
+    return null;
+  }
+
+  /**
+   * The version commits of an own history, newest first (each records a key
+   * its first parent in `history` does not), with the keys read in one batch.
+   */
+  private versionsIn(history: string[], own: string[]): { versionCommits: string[]; keys: Record<string, ReleaseKey> } {
+    const firsts = own.map((c) => firstParentIn(history, c)).filter((c): c is string => c !== undefined);
+    const keys = this.keysAt([...new Set([...own, ...firsts])]);
+    const versionCommits = own.filter((c) => {
+      const k = keys[c];
+      if (k === undefined) return false;
+      const parent = firstParentIn(history, c);
+      return parent === undefined || !sameKey(k, keys[parent]);
+    });
+    return { versionCommits, keys };
+  }
+
+  /**
+   * Whether a member stored in the repository is a project by its content: its
+   * .wai at the commit holds lock.json, specs/.index.yaml or a project.yaml with an id.
+   */
+  private isContainedProject(git: string, listing: Record<string, string>): boolean {
+    if (listing[`${git}/lock.json`] !== undefined || listing[`${git}/specs/.index.yaml`] !== undefined) return true;
+    const blob = listing[`${git}/project.yaml`];
+    if (blob === undefined) return false;
+    return declaresId(gitHistory.readObjects(this.root, [blob])[blob]);
+  }
+
+  /** A failed report naming its problems; the check ended before the impact, so it carries none. */
+  private failed(stage: string, commit: string, problems: string[]): StageCheck {
+    return { stage, commit, passed: false, problems, leftovers: [] };
   }
 
   /** The project's folder in the repository, read once per run. */

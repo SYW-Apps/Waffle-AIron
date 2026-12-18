@@ -209,6 +209,8 @@ methods:
       The release key this record and these inputs carry: stateId (algorithm and digest as one
       string) and the inputs' releaseDigest (the digest of an empty inputs lock when none). Members
       are left out until families record them.
+    sourcePath: src/models/lock.ts
+    symbol: releaseKey
   - name: heldBy
     signature: >-
       heldBy(commit: string, digests: map<string, string>, unchanged: set<string>, policy:
@@ -248,6 +250,8 @@ methods:
       `policyUnchanged` (the digest-drift allowance: a newer build reading a key an older one
       ignored never un-releases a version). Names each spec and part that only the allowance holds,
       and each one that fails; carries releaseKey(inputs) and ratified().
+    sourcePath: src/models/lock.ts
+    symbol: heldBy
 componentClass: lock_store
 invariants:
   - id: single-record-per-project
@@ -255,6 +259,6 @@ invariants:
       At most one lock record exists per project: .wai/lock.json is the only lock location and every
       write replaces the prior record wholesale — there is no append path, so a stale lock can never
       coexist with a fresh one.
-sourcePath: src/core/lockfile.ts
+sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-18T11:02:50.820Z'
+updatedAt: '2026-12-18T17:17:21.266Z'

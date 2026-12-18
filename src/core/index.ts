@@ -19,9 +19,10 @@ import { resolveTree, type SignatureResolution } from './signature-sources.js';
 // ---------------------------------------------------------------------------
 // What these Portals publish — and nothing else.
 //
-// This one file realizes seven capability portals (N:1): spec_tree_portal,
+// This one file realizes eight capability portals (N:1): spec_tree_portal,
 // spec_store_portal, spec_maintenance_portal, approval_portal,
-// project_config_portal, extension_portal and agent_context_portal. Every
+// project_config_portal, extension_portal, agent_context_portal and
+// stage_portal. Every
 // runtime name below is declared on one of their contracts, or is the shared
 // rule vocabulary, or is one of the reported exceptions named where it is
 // exported.

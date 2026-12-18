@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -57,11 +57,15 @@ vi.mock('../../src/core/family-validation.js', () => ({
 import { StageGate } from '../../src/validator/stages.js';
 
 const dirs: string[] = [];
-const tmp = (label: string): string => {
+const kept: string[] = [];
+const tmp = (label: string, keep = false): string => {
   const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `wairon-stagegate-${label}-`)));
-  dirs.push(d);
+  (keep ? kept : dirs).push(d);
   return d;
 };
+// Every test spawns git processes over real repositories: under the full
+// suite's load they need more than the default per-test timeout.
+const GIT_TIMEOUT = { timeout: 120_000 };
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=t@x.io', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
     cwd,
@@ -73,14 +77,20 @@ const LADDER = ['dev', 'staging', 'prod'];
 const projectYaml = (extra = ''): string =>
   `name: shop\ncreatedAt: "2026-01-01T00:00:00Z"\nupdatedAt: "2026-01-01T00:00:00Z"\nstages:\n${LADDER.map((s) => `  - name: ${s}\n    branch: ${s}\n`).join('')}${extra}`;
 
-/** A project in a working clone of a bare origin. */
+/** A project in a working clone of a bare origin; a copy of `from` (origin and clone) when given. */
 class Repo {
   readonly root: string;
   readonly origin: string;
-  constructor() {
-    this.origin = tmp('origin');
+  constructor(from?: Repo, keep = false) {
+    this.origin = tmp('origin', keep);
+    this.root = tmp('work', keep);
+    if (from !== undefined) {
+      fs.cpSync(from.origin, this.origin, { recursive: true });
+      fs.cpSync(from.root, this.root, { recursive: true });
+      git(this.root, 'remote', 'set-url', 'origin', this.origin);
+      return;
+    }
     git(this.origin, 'init', '-q', '--bare', '-b', 'dev');
-    this.root = tmp('work');
     git(this.root, 'clone', '-q', this.origin, '.');
     git(this.root, 'config', 'core.autocrlf', 'false');
     git(this.root, 'checkout', '-q', '-b', 'dev');
@@ -154,18 +164,30 @@ class Repo {
 let repo: Repo;
 const gate = (): StageGate => new StageGate(repo.root);
 
+/** The base repositories, built once and copied per test (fewer git processes). */
+let template: { repo: Repo; d1: string };
+beforeAll(() => {
+  const r = new Repo(undefined, true);
+  r.write('.wai/project.yaml', projectYaml());
+  const d1 = r.design('a', 'one');
+  r.push('dev');
+  r.checkout('staging', true);
+  r.push('staging');
+  r.checkout('dev');
+  template = { repo: r, d1 };
+}, 120_000);
+afterAll(() => {
+  for (const d of kept.splice(0)) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* windows */ }
+  }
+});
+
 /** dev with one locked design, pushed; staging cut from it and pushed. */
 function base(): { d1: string } {
-  repo = new Repo();
+  repo = new Repo(template.repo);
   fixture.root = repo.root;
   setProjectRoot(repo.root);
-  repo.write('.wai/project.yaml', projectYaml());
-  const d1 = repo.design('a', 'one');
-  repo.push('dev');
-  repo.checkout('staging', true);
-  repo.push('staging');
-  repo.checkout('dev');
-  return { d1 };
+  return { d1: template.d1 };
 }
 
 /** Lock a second design on dev, push it, and promote it to staging with --no-ff. */
@@ -191,7 +213,7 @@ afterEach(() => {
   }
 });
 
-describe('stage_gate.check: the fast-forward guard', () => {
+describe('stage_gate.check: the fast-forward guard', GIT_TIMEOUT, () => {
   it('passes a new commit on dev: dev\'s check is the guard alone', () => {
     base();
     repo.design('b', 'x');
@@ -249,7 +271,7 @@ describe('stage_gate.check: the fast-forward guard', () => {
   });
 });
 
-describe('stage_gate.check: a stage above dev', () => {
+describe('stage_gate.check: a stage above dev', GIT_TIMEOUT, () => {
   it('passes a --no-ff promotion of a locked design, held by dev', () => {
     base();
     const { d, s } = promoteToStaging();
@@ -257,7 +279,7 @@ describe('stage_gate.check: a stage above dev', () => {
     expect(check).toMatchObject({ stage: 'staging', commit: s, passed: true, heldBy: `dev at ${d}`, problems: [], leftovers: [] });
     expect(check.key?.stateId).toMatch(/^sha256\+design\+policy:/);
     expect(check.impact).toMatchObject({ lookedFor: false, broken: [], overridden: true });
-    expect(check.impact.note).toMatch(/no consumer was looked for/);
+    expect(check.impact?.note).toMatch(/no consumer was looked for/);
   });
 
   it('passes a squash promotion whose key dev holds', () => {
@@ -429,8 +451,8 @@ describe('stage_gate.check: a stage above dev', () => {
     repo.push('staging');
     const check = gate().check('staging', 'human', ['../consumers']);
     expect(check.passed).toBe(true);
-    expect(check.impact.overrideReason).toBe('ship it');
-    expect(check.impact.note).toMatch(/--search folders were not read/);
+    expect(check.impact?.overrideReason).toBe('ship it');
+    expect(check.impact?.note).toMatch(/--search folders were not read/);
   });
 
   it('holds prod by the staging branch below it, and guards staging against prod\'s own history', () => {
@@ -476,7 +498,112 @@ describe('stage_gate.check: a stage above dev', () => {
   });
 });
 
-describe('stage_gate.heldAt: the lock judged from git objects', () => {
+describe('stage_gate.check: no impact when the check ends before it', GIT_TIMEOUT, () => {
+  it('answers no impact for dev\'s guard, a fast-forward, a check that cannot run and a lock that does not hold', () => {
+    base();
+    expect(gate().check('dev', 'human').impact).toBeUndefined();
+    expect(gate().check('qa', 'human').impact).toBeUndefined();
+    repo.checkout('staging');
+    const ff = gate().check('staging', 'human');
+    expect(ff.problems[0]).toMatch(/fast-forward promotes nothing/);
+    expect(ff.impact).toBeUndefined();
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: unlocked\n');
+    repo.commit('unlocked on staging');
+    repo.push('staging');
+    const unlocked = gate().check('staging', 'human');
+    expect(unlocked.problems.at(-1)).toMatch(/lock dev and merge the locked design/);
+    expect(unlocked.impact).toBeUndefined();
+  });
+});
+
+describe('stage_gate.releasedAt: what the branch below released', GIT_TIMEOUT, () => {
+  /** prod cut from staging at the base design (staging holding its key, cut from dev). */
+  function withProd(): { d1: string } {
+    const b = base();
+    repo.checkout('staging');
+    repo.checkout('prod', true);
+    repo.push('prod');
+    return b;
+  }
+
+  it('dev releases the newest commit of its first-parent history recording the key', () => {
+    const { d1 } = withProd();
+    const g = gate();
+    const key = g.keysAt([d1])[d1];
+    expect(g.releasedAt('dev', key)).toBe(d1);
+    // The key was locked on dev before staging was cut: staging never released it.
+    expect(g.releasedAt('staging', key)).toBeNull();
+  });
+
+  it('does not hold a prod promotion of a key staging only carried on in a plain CI commit', () => {
+    const { d1 } = withProd();
+    repo.checkout('staging');
+    repo.write('ci.txt', 'ci');
+    repo.commit('ci: bump');
+    repo.push('staging');
+    repo.checkout('prod');
+    repo.merge('staging', 'promote to prod');
+    repo.push('prod');
+    const g = gate();
+    expect(g.releasedAt('staging', g.keysAt([d1])[d1])).toBeNull();
+    const check = g.check('prod', 'human');
+    expect(check.heldBy).toBeUndefined();
+    expect(check.passed).toBe(false);
+    expect(check.problems.join('\n')).toMatch(/no lower branch holds the release key/);
+  });
+
+  it('does not hold a prod promotion of a key staging only carried on in a code-only --no-ff merge', () => {
+    withProd();
+    repo.checkout('staging');
+    repo.checkout('feature', true);
+    repo.write('code.txt', 'code');
+    repo.commit('code only');
+    repo.checkout('staging');
+    repo.merge('feature');
+    repo.push('staging');
+    repo.checkout('prod');
+    repo.merge('staging', 'promote to prod');
+    repo.push('prod');
+    const check = gate().check('prod', 'human');
+    expect(check.heldBy).toBeUndefined();
+    expect(check.passed).toBe(false);
+  });
+
+  it('holds a prod promotion of a key a real staging version released', () => {
+    withProd();
+    const { s } = promoteToStaging();
+    repo.checkout('staging');
+    repo.write('ci.txt', 'ci after the version');
+    repo.commit('ci: bump');
+    repo.push('staging');
+    repo.checkout('prod');
+    repo.merge('staging', 'promote to prod');
+    repo.push('prod');
+    const g = gate();
+    expect(g.releasedAt('staging', g.keysAt([s])[s])).toBe(s);
+    const check = g.check('prod', 'human');
+    expect(check.heldBy).toBe(`staging at ${s}`);
+    expect(check.passed).toBe(true);
+  });
+
+  it('skips a staging version whose lock does not hold, and answers none for an unknown stage', () => {
+    withProd();
+    repo.checkout('staging');
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: made on staging\n');
+    repo.lock();
+    // A spec the record does not name, committed with it: the version's lock does not hold.
+    repo.write('.wai/specs/components/b.yaml', 'id: b\n');
+    const c = repo.commit('a version whose lock does not hold');
+    repo.push('staging');
+    const g = gate();
+    const key = g.keysAt([c])[c];
+    expect(g.heldAt(c).holds).toBe(false);
+    expect(g.releasedAt('staging', key)).toBeNull();
+    expect(g.releasedAt('qa', key)).toBeNull();
+  });
+});
+
+describe('stage_gate.heldAt: the lock judged from git objects', GIT_TIMEOUT, () => {
   it('holds by blob equality without reading, and remembers the verdict for the run', () => {
     base();
     repo.write('code.txt', 'code');
@@ -532,6 +659,38 @@ describe('stage_gate.heldAt: the lock judged from git objects', () => {
     expect(gate().heldAt(c).problems).toEqual(['the spec members/sched/.wai/specs/components/s.yaml was added since the lock']);
   });
 
+  it('skips a contained member whose project.yaml declares an id (a project), and judges one without an id as a part', () => {
+    base();
+    repo.write('.wai/project.yaml', `${projectYaml()}members:\n  sched: services/sched\n`);
+    repo.write('services/sched/.wai/project.yaml', 'id: sched\nname: sched\n');
+    repo.write('services/sched/.wai/specs/components/s.yaml', 'id: s\n');
+    repo.lock();
+    const project = repo.commit('contained project');
+    expect(gate().heldAt(project)).toMatchObject({ holds: true, problems: [] });
+    repo.write('services/sched/.wai/project.yaml', 'name: sched\n');
+    const part = repo.commit('contained part');
+    expect(gate().heldAt(part).problems).toEqual(['the spec members/sched/.wai/specs/components/s.yaml was added since the lock']);
+  });
+
+  it('judges a contained member that says `as: part` as a part, whatever its content', () => {
+    base();
+    repo.write('.wai/project.yaml', `${projectYaml()}members:\n  sched:\n    source: services/sched\n    as: part\n`);
+    repo.write('services/sched/.wai/project.yaml', 'id: sched\nname: sched\n');
+    repo.write('services/sched/.wai/lock.json', '{}\n');
+    repo.write('services/sched/.wai/specs/components/s.yaml', 'id: s\n');
+    repo.lock();
+    const c = repo.commit('forced part');
+    expect(gate().heldAt(c).problems).toEqual(['the spec members/sched/.wai/specs/components/s.yaml was added since the lock']);
+  });
+
+  it('reads a lock record with a key named twice as no readable lock', () => {
+    base();
+    const text = repo.read('.wai/lock.json').replace('"format": 4,', '"format": 4,\n  "format": 4,');
+    repo.write('.wai/lock.json', text);
+    const c = repo.commit('duplicate key');
+    expect(gate().heldAt(c)).toMatchObject({ holds: false, problems: ['its .wai/lock.json is no readable format-4 lock record'] });
+  });
+
   it('reads a project in a subfolder of its repository with the folder prefixed', () => {
     repo = new Repo();
     const sub = path.join(repo.root, 'app');
@@ -550,7 +709,7 @@ describe('stage_gate.heldAt: the lock judged from git objects', () => {
   });
 });
 
-describe('stage_gate.versions', () => {
+describe('stage_gate.versions', GIT_TIMEOUT, () => {
   it('lists each stage\'s version commits newest first, never the creation point, with a failing admin merge never held', () => {
     base();
     const first = promoteToStaging('two');
@@ -604,7 +763,7 @@ describe('stage_gate.versions', () => {
   });
 });
 
-describe('stage_gate.impact', () => {
+describe('stage_gate.impact', GIT_TIMEOUT, () => {
   it('looks for no consumer yet, with or without search folders, carrying an override\'s reason', () => {
     const g = new StageGate(os.tmpdir());
     const key = { stateId: 's', inputs: 'i' };

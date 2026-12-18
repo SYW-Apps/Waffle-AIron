@@ -264,10 +264,24 @@ const KIND_OF_FOLDER: Readonly<Record<string, LinkedKind>> = {
   types: 'type',
 };
 
-/** The kind an approval key's path names; undefined for the L0, a group and any other file. */
-function kindOfKey(key: string): LinkedKind | undefined {
+/**
+ * The kind of a spec text by its approval key: the flat layout names it by its
+ * folder (specs/interfaces/...); the nested layout (a component's .index.yaml,
+ * .interface.yaml and .implementation.yaml) by its file name, an .index.yaml
+ * by the field the loader tells its level by. Undefined for the L0, a group
+ * and any other file.
+ */
+function kindOfKey(key: string, parsed: Record<string, unknown>): LinkedKind | undefined {
   const folder = /(?:^|\/)specs\/([^/]+)\//.exec(key)?.[1];
-  return folder === undefined ? undefined : KIND_OF_FOLDER[folder];
+  const named = folder === undefined ? undefined : KIND_OF_FOLDER[folder];
+  if (named) return named;
+  const base = key.slice(key.lastIndexOf('/') + 1);
+  if (base === '.interface.yaml') return 'interface';
+  if (base === '.implementation.yaml') return 'implementation';
+  if (base !== '.index.yaml') return undefined;
+  if ('componentType' in parsed) return 'component';
+  if ('parentSystem' in parsed) return 'subsystem';
+  return 'kind' in parsed ? 'type' : undefined;
 }
 
 /**
@@ -282,8 +296,9 @@ function kindOfKey(key: string): LinkedKind | undefined {
 export function digestsOf(files: Readonly<Record<string, string>>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, content] of Object.entries(files)) {
-    if (parsedSpec(content) === null) continue;
-    out[key] = designDigest(kindOfKey(key), content);
+    const parsed = parsedSpec(content);
+    if (parsed === null) continue;
+    out[key] = designDigest(kindOfKey(key, parsed), content);
   }
   return out;
 }

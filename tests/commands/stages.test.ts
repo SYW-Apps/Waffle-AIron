@@ -167,7 +167,7 @@ describe('wairon promote', () => {
   });
 
   it('says so when the stage already holds the key', async () => {
-    mocks.promoteStage.mockReturnValue({ stage: 'prod', version: versionOf(1, '2020-01-01T00:00:00.000Z'), wrote: false });
+    mocks.promoteStage.mockReturnValue({ stage: 'prod', version: versionOf(1, '2020-01-01T00:00:00.000Z'), held: true, wrote: false });
     await runPromote('prod', options());
     expect(lines()).toMatch(/already holds this release: version 1/);
     expect(mocks.promoteStage).toHaveBeenCalledTimes(1);

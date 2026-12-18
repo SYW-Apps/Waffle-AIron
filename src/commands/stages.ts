@@ -75,9 +75,12 @@ export async function runStageCheck(stage: string, by?: ApprovalApprover, search
     logger.warn('Files of .wai a hotfix merge left over (remove them in the pull request):');
     for (const file of check.leftovers) console.log(`  ${file}`);
   }
-  logger.info(check.impact.note);
-  if (check.impact.broken.length > 0) {
-    logger.error(`The promotion breaks: ${check.impact.broken.join(', ')}${check.impact.overridden ? ' (overridden)' : ''}`);
+  const impact = check.impact;
+  if (impact) {
+    logger.info(impact.note);
+    if (impact.broken.length > 0) {
+      logger.error(`The promotion breaks: ${impact.broken.join(', ')}${impact.overridden ? ' (overridden)' : ''}`);
+    }
   }
   // Steps 3-5: exit zero when it passed, non-zero so the job fails when it did not.
   if (check.passed) {
@@ -187,12 +190,11 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
     ...(options.reason !== undefined ? { reason: options.reason } : {}),
   };
   // Step 16: the promotion as a dry run.
-  const started = Date.now();
   const planned = promoteStage(request, true);
-  // Steps 17-18: refused, or the stage already holds the key (its version predates this run: a version the dry run just built is stamped now).
+  // Steps 17-18: refused, or the stage already holds the key.
   if (planned.refusal !== undefined) throw new WaironError(planned.refusal);
   if (planned.version === undefined) throw new WaironError(`nothing to promote into ${stage}`);
-  if (!planned.wrote && Date.parse(planned.version.promotedAt) < started) {
+  if (planned.held === true) {
     logger.info(`Stage ${stage} already holds this release: ${describeVersion(planned.version)}. Nothing to do.`);
     return;
   }

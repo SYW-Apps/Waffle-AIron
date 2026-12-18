@@ -77,7 +77,7 @@ export const stageRecorder: StageRecorder = {
     // Steps 3-4: already released there?
     const key = releaseKeyId(candidate.version.key);
     if (record && releaseKeyId(record.holds.key) === key) {
-      return { stage: request.stage, version: record.holds, wrote: false };
+      return { stage: request.stage, version: record.holds, held: true, wrote: false };
     }
     // Steps 5-6: a dry run answers what would be held, and writes nothing.
     if (dryRun) {

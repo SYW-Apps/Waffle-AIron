@@ -1021,6 +1021,31 @@ making a failing job stop a merge is a branch-protection / ruleset setting on
 your repository ("Require status checks to pass" → add this job). No workflow
 can declare that for itself.
 
+### `wairon promote <stage> [--revert <n>] [--dry-run] [--reason <text>] [--search <folder...>]`
+Promote a stage of a **git-less** project. Stages are the ladder in `.wai/project.yaml` (dev, then the
+stages above it). Dev is where specs are locked; promoting `<stage>` puts dev's approved design (when
+`<stage>` is the first above dev) or the version of the stage below into `<stage>` as a version of its
+own, kept in the project's stage store. Refused unless dev's lock holds, is final under the approval
+setting and owes no input, and no path external reads dev live. A promotion that would break a consumer
+pinning this project is refused; `--reason <text>` promotes past it and keeps the reason with the
+version. `--revert <n>` puts back a version the stage held before; `--dry-run` judges and answers
+without writing; `--search` names folders to read for consumers. When the stage already holds the
+release it says so and writes nothing. With git a stage is a branch: promote by a pull request gated
+with `wairon stage check`.
+
+### `wairon stage check|versions|prune|export|import`
+- `wairon stage check <stage> [--by human|agent] [--search <folder...>]` — the CI gate on a stage
+  branch: may this commit be (or was it rightly) merged into the stage. Prints the report (release key,
+  what holds the stage below, problems, files a hotfix merge left over, the consumer impact when one was
+  judged) and exits non-zero when it fails. `stage check dev` is the fast-forward guard alone.
+- `wairon stage versions` — every stage with the version it holds and its versions, newest first. A
+  read: it fetches nothing.
+- `wairon stage prune <stage> <version...>` — remove git-less versions the stage does not hold now.
+- `wairon stage export <stage> <version> <file>` — write one git-less version, with its design archive,
+  to a file.
+- `wairon stage import <file>` — put an exported version back into its stage's folder; `wairon promote
+  <stage> --revert <n>` then puts it back into the stage.
+
 ### `wairon doctor [--fix] [-y, --yes] [--global]`
 Health check: flags stale generated guides/skills, an unregistered MCP server,
 unfinished family-migration transactions, spec-tree issues and a tree written by
@@ -1696,7 +1721,7 @@ its `sdd_validate_tree` answer, with an `OLDER SERVER` banner (`olderServer` in 
 content, where the tool has one). Fix it by updating or removing the old install (`where wairon` on Windows,
 `which -a wairon` elsewhere), then reconnect the assistant.
 
-The local server offers 64 tools:
+The local server offers 66 tools:
 
 | Group | Tools |
 |-------|-------|
@@ -1715,6 +1740,7 @@ The local server offers 64 tools:
 | Packs | `sdd_pack_impact` |
 | Delegation | `sdd_get_agent_brief` (the live brief for one agent; also served as the `wairon-agent://` resource) |
 | Review and lock | `sdd_review` (an agent reviewer records its verdict and findings on the design as it stands; a subagent or fresh session running the `sdd-review` skill; the review records its session), `sdd_await_review` (wait until the lock may run: the human approved, and an agent review did when the settings ask), `sdd_lock` (lock the approved design: validate as complete, write the lock record, refresh the generated outputs; refuses and says what is missing when it is not approved) |
+| Stages | `sdd_stage_versions` (every stage with the version it holds and its versions, newest first; a read), `sdd_promote_stage` (promote a git-less project's stage, or put back one it held before; with a dry run and an override reason; refused with git and unless dev's lock holds; under approver human it answers its dry run only) |
 | Practices | `sdd_use_practices` (list the practices the loaded packs declare; add or drop practices for this session, which later briefs carry) |
 
 Every tool description ends with its argument names (`Arguments: id, newId, dryRun?.`). Every write

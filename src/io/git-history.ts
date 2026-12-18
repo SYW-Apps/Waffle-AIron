@@ -16,9 +16,7 @@ export interface GitCommit {
 }
 
 function git(root: string, args: string[], input?: string): string {
-  // `input` is execFileSync's stdin option, passed through by the process adapter.
-  const options = input === undefined ? { cwd: root } : { cwd: root, input };
-  return processes.run('git', args, options as processes.RunOptions);
+  return processes.run('git', args, input === undefined ? { cwd: root } : { cwd: root, input });
 }
 
 function lines(text: string): string[] {

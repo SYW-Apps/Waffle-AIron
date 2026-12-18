@@ -117,6 +117,8 @@ export interface StagePromotion {
   replaces?: number;
   /** Whether the store was written. */
   wrote: boolean;
+  /** Whether the stage already held this release, so the promotion changes nothing. */
+  held?: boolean;
   /** Why it was refused, with the fix. */
   refusal?: string;
 }
