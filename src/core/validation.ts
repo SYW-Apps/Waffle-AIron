@@ -27,7 +27,7 @@ import type { ExtensionPack } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
 import type { StateId } from './statehash.js';
 import type { CodeAnalysis, ProjectApproval } from '../models/lock.js';
-import type { LockedPack, ProjectRelations } from '../models/specs.js';
+import type { LockedPack, PinnedExternal, ProjectRelations } from '../models/specs.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import type { MethodImplementation, ReferenceResolution } from '../models/index.js';
 import type { TestsToRevisit } from './source-analysis.js';
@@ -387,11 +387,13 @@ export function familyRelations(): ProjectRelations[] {
 }
 
 /**
- * ivalidator_portal.unpinnedExternals — the bound project's declared externals
- * never pinned (family_validator.unpinned): what `wairon lock` refuses to
- * approve over. Writes nothing.
+ * ivalidator_portal.unpinnedExternals — the bound project's declared hosted
+ * and git externals (and referenced git or hosted members) holding no pin,
+ * each with its problem: never pinned, or a lock entry whose snapshot file is
+ * missing or unreadable (family_validator.unpinned). An input debt: `wairon
+ * lock` pins these before it approves. Writes nothing.
  */
-export function unpinnedExternals(): string[] {
+export function unpinnedExternals(): PinnedExternal[] {
   return familyValidator.unpinned();
 }
 

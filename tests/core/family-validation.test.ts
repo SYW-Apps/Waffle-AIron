@@ -215,15 +215,22 @@ describe('family codes — fire and control', () => {
     expect(family(run, 'EXTERNAL_INCOMPATIBLE')).toEqual([]);
   });
 
-  it('a git external never pinned is never a pass: its references are unavailable, `unpinned` names it, and both clear once pinned', () => {
+  it('a git external never pinned is never a pass: EXTERNAL_UNPINNED names it once, `unpinned` names it, and both clear once pinned', () => {
     const f = contractFamily(true);
     const unavailable = (run: ValidationResult): string[] =>
       run.issues.filter((i) => i.code === 'EXTERNAL_CHECK_UNAVAILABLE' && i.project === 'billing').map((i) => i.severity);
-    expect(unavailable(familyAt(f.top))).toEqual(['warning', 'warning']);
+    const unpinnedOnce = (run: ValidationResult): string[] =>
+      run.issues.filter((i) => i.code === 'EXTERNAL_UNPINNED' && i.project === 'billing').map((i) => i.severity);
+    const first = familyAt(f.top);
+    // Its references are not reported one by one: the owner's gate says the alias once.
+    expect(unavailable(first)).toEqual([]);
+    expect(unpinnedOnce(first)).toEqual(['error']);
     bind(f.billing);
-    expect(unpinnedExternals()).toEqual(['ledger']);
+    expect(unpinnedExternals().map((p) => p.alias)).toEqual(['ledger']);
     pin(f.billing);
-    expect(unavailable(familyAt(f.top))).toEqual([]);
+    const pinned = familyAt(f.top);
+    expect(unavailable(pinned)).toEqual([]);
+    expect(unpinnedOnce(pinned)).toEqual([]);
     bind(f.billing);
     expect(unpinnedExternals()).toEqual([]);
   });

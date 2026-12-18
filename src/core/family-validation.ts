@@ -29,7 +29,10 @@ import {
   loadTypeSpecs,
   resolveChainingParent,
   resolveProjectExports,
+  resolveReference,
 } from './adapters/validator-core.js';
+import type { ReferenceAnswer } from '../models/references.js';
+import type { PinnedExternal } from '../models/specs.js';
 import { getExternalsStatus, listPinnedExternals, lockedPacks, memberStatuses, unrecordedUses } from './adapters/validator-surfaces.js';
 import { packContents } from './rules/approval-identity.js';
 import { dependencyCycles, declaredExternals, declaredMembers, familyNode, keyIn, relationHealth, type AuthoredReference, type ExternalStatus, type ProjectFamily, type ProjectNode, type ProjectRelations } from '../models/index.js';
@@ -472,6 +475,11 @@ function staleTail(status: ExternalStatus): string {
     : '';
 }
 
+/** A hosted or git producer holding no pin: never pinned, or its lock entry's snapshot file missing or unreadable. */
+function holdsNoPin(status: ExternalStatus): boolean {
+  return !status.pinned && (status.sourceKind === 'git' || status.sourceKind === 'hosted');
+}
+
 /** Step 7 of compose: one external's status as findings on the consumer. */
 function judgeExternal(status: ExternalStatus, project: string, config: ProjectConfig | null): ValidationIssue[] {
   const out: (ValidationIssue | null)[] = [];
@@ -488,15 +496,12 @@ function judgeExternal(status: ExternalStatus, project: string, config: ProjectC
       `The producer of ${who} changed since ${named(project)} pinned it, but nothing ${named(project)} uses changed.${staleTail(status)} Re-pin when convenient (\`wairon externals pin ${status.alias}\`).`,
       project));
   }
-  // Never pinned at all: one finding for the external, never a warning per use —
-  // a composed gate that cannot tell what the design was judged against fails.
-  const neverPinned = status.pinnedDigest === undefined ? status.uses.filter((u) => u.state === 'unlocked') : [];
-  if (neverPinned.length > 0) {
-    out.push(finding(config, 'EXTERNAL_UNPINNED',
-      `${named(project)} uses ${neverPinned.map(useName).join(', ')} of ${who}, which was never pinned: nothing records what its design is judged against, so a producer change that breaks it cannot be told. Pin it (\`wairon externals pin ${status.alias}\`, or the next \`wairon lock\`, which pins what the build owes).`,
-      project));
-  }
-  for (const use of status.uses.filter((u) => u.state === 'unavailable' || (u.state === 'unlocked' && !neverPinned.includes(u)))) {
+  // An external holding no pin (never pinned, or its snapshot file missing or
+  // unreadable) gets no finding here: the owner's gate (project-boundaries)
+  // reports it once as EXTERNAL_UNPINNED, so the composition reports neither a
+  // second one nor its uses as unavailable.
+  if (holdsNoPin(status)) return out.filter((f): f is ValidationIssue => f !== null);
+  for (const use of status.uses.filter((u) => u.state === 'unavailable' || u.state === 'unlocked')) {
     const why = use.detail ?? (use.state === 'unlocked' ? 'used now, but not in the lock' : 'nothing to compare');
     out.push(finding(config, 'EXTERNAL_CHECK_UNAVAILABLE',
       `${named(project)}'s use of ${useName(use)} of ${who} could not be compared with the producer: ${why}. This is never a pass.`,
@@ -537,23 +542,20 @@ export function compose(project: string): ExternalComposition {
 
 /**
  * ifamily_validator.unpinned — the bound project's declared externals and
- * referenced project members with a hosted or git source that the inputs lock
- * holds no entry for: nothing records what its design is judged against. A
- * path external (`../x`) is read live and never pinned, and a part is no
- * producer: both are left out. Reads the bound root's own files; writes nothing.
+ * referenced project members with a hosted or git source that hold no pin,
+ * each with its problem: never pinned (no lock entry), or a lock entry whose
+ * snapshot file is missing or unreadable. A path external (`../x`) is read
+ * live and never pinned, and a part is no producer: both are left out. Reads
+ * the bound root's pinned inputs as the one reference resolver decides them;
+ * writes nothing.
  */
-export function unpinned(): string[] {
+export function unpinned(): PinnedExternal[] {
   // Step 1: the parts — no producer, nothing to pin.
   const parts = new Set(projectFamily().nodes.find((n) => n.namespace === '')?.parts.map((p) => p.alias) ?? []);
-  // The producers that are pinned at all: a hosted or git source, an external or a referenced member.
-  const config = configOrNull();
-  const pinnable = new Set<string>();
-  if (config) {
-    for (const e of declaredExternals(config)) if (e.sourceHosted !== undefined || e.sourceGit !== undefined) pinnable.add(e.alias);
-    for (const m of declaredMembers(config)) if (m.storage === 'hosted' || m.storage === 'git') pinnable.add(m.alias);
-  }
-  // Steps 2-3: every pinnable alias without a lock entry.
-  return listPinnedExternals().filter((p) => !parts.has(p.alias) && pinnable.has(p.alias) && p.entry === undefined).map((p) => p.alias);
+  // Step 2: the pinned inputs, lock-gated: only hosted and git producers are listed.
+  const pinned = listPinnedExternals();
+  // Step 3: every one holding no pin, with its problem.
+  return pinned.filter((p) => !parts.has(p.alias) && (p.entry === undefined || p.snapshot === undefined));
 }
 
 /**
@@ -568,43 +570,49 @@ export function unrecorded(): Record<string, string[]> {
 
 /**
  * ifamily_validator.implementsProblem — what `validate` would say of a
- * contract declaring `implements: <ref>`, read without writing it: an
- * undeclared alias, a name the producer's table (a member's live one, or the
- * external's pin) does not export, or one exported for calling rather than
- * with role implement — one sentence prefixed with its code; null when it
- * names an extension point or cannot be judged here (no pin yet).
+ * contract declaring `implements: <ref>`, read without writing it, from the
+ * one reference resolver's answer: an undeclared alias, a name the producer
+ * (a member's live table, a pin, a foreign snapshot) does not export, or one
+ * exported for calling rather than with role implement — one sentence
+ * prefixed with its code; null when it names an extension point or cannot be
+ * judged here (a part's alias, or an alias outside or holding no pin).
  */
 export function implementsProblem(ref: string): string | null {
-  // Step 1: alias and public name.
-  const [alias, name] = ref.split('::');
-  if (name === undefined || ref.split('::').length !== 2) return null;
-  // Step 2: the member aliases.
-  const root = projectFamily().nodes.find((n) => n.namespace === '');
-  const memberKey = root?.aliases.get(alias);
-  // Step 3: the pinned externals.
-  const pinned = listPinnedExternals().find((p) => p.alias === alias);
-  let role: string | undefined;
-  let found = false;
-  if (pinned?.snapshot) {
-    const entry = pinned.snapshot.interfaces.find((e) => e.id === name);
-    found = entry !== undefined || (pinned.snapshot.exportedTypes ?? []).some((t) => t.id === name);
-    role = entry ? (entry.role ?? 'call') : undefined;
-  } else if (memberKey !== undefined) {
-    // Step 4: a member's live table.
-    const entry = resolveProjectExports(memberKey || undefined).entries.find((e) => e.publicName === name);
-    found = entry !== undefined;
-    role = entry?.kind === 'component' ? (entry.role ?? 'call') : undefined;
-  } else if (pinned) {
-    // Declared, never pinned: nothing to judge against yet.
-    return null;
-  } else {
-    // Step 5: no member, no external.
-    return `EXTERNAL_UNDECLARED: "${alias}" is none of this project's members or externals — declare the project it means, then write \`${alias}::${name}\`.`;
+  // Step 1: alias and public name; a reference without `::` names no other project.
+  const at = ref.indexOf('::');
+  if (at <= 0) return null;
+  const alias = ref.slice(0, at);
+  const name = ref.slice(at + 2);
+  // Step 2: the one resolver's answer, as a contract.
+  const answer = resolveReference(ref, 'component');
+  // Steps 3-4: decide from the answer.
+  return implementsVerdict(answer, ref, alias, name);
+}
+
+/** implementsProblem step 3: the problem the resolver's answer says, or null. */
+function implementsVerdict(answer: ReferenceAnswer, ref: string, alias: string, name: string): string | null {
+  switch (answer.binding) {
+    case 'unresolved':
+      // A part's alias is the scan's unresolved-reference finding's, with its hint.
+      if (answer.alias !== undefined) return null;
+      return `EXTERNAL_UNDECLARED: "${alias}" is none of this project's members or externals — declare the project it means, then write \`${alias}::${name}\`.`;
+    case 'unexported':
+      return `EXTERNAL_NOT_EXPORTED: "${alias}" exports no public name "${name}" this project may see — implement a name it exports with role implement.`;
+    case 'exported': {
+      const role = exportedRole(answer);
+      if (role === 'implement') return null;
+      return `EXTERNAL_NOT_EXPORTED: "${ref}" is exported for consumers to call (role ${role ?? 'type'}), not as an extension point — \`implements\` names an entry exported with role implement.`;
+    }
+    default:
+      // Outside, unpinned or ambiguous: not judged here (EXTERNAL_UNPINNED is the owner's gate's).
+      return null;
   }
-  if (!found) return `EXTERNAL_NOT_EXPORTED: "${alias}" exports no public name "${name}" this project may see — implement a name it exports with role implement.`;
-  if (role !== 'implement') return `EXTERNAL_NOT_EXPORTED: "${ref}" is exported for consumers to call (role ${role ?? 'type'}), not as an extension point — \`implements\` names an entry exported with role implement.`;
-  // Step 6.
-  return null;
+}
+
+/** The role an exported answer's entry carries: the live export's, else the pinned or foreign contract entry's; undefined for a type. */
+function exportedRole(answer: ReferenceAnswer): string | undefined {
+  if (answer.source === 'live' || answer.source === 'own') return answer.export?.kind === 'component' ? (answer.export.role ?? 'call') : undefined;
+  return answer.entry ? (answer.entry.role ?? 'call') : undefined;
 }
 
 // ---- the advisory live comparison ------------------------------------------
@@ -1050,9 +1058,11 @@ function selectedPackNames(config: ProjectConfig | null): string[] {
  */
 export function projectInputs(members: ProjectApproval[]): InputDebt[] {
   const debts: InputDebt[] = [];
-  // Step 1: the declared hosted and git producers the inputs lock holds no entry for.
-  for (const alias of unpinned()) {
-    debts.push({ kind: 'unpinned', subject: alias, sentence: `external "${alias}" is not pinned — run \`wairon externals pin ${alias}\`` });
+  // Step 1: the declared hosted and git producers holding no pin, each with its problem.
+  for (const pin of unpinned()) {
+    // A never-pinned alias says so; a lock entry whose snapshot file is gone names the file.
+    const state = pin.entry === undefined ? 'is not pinned' : `holds no pin: ${pin.problem ?? 'its pinned snapshot is missing or unreadable'}`;
+    debts.push({ kind: 'unpinned', subject: pin.alias, sentence: `external "${pin.alias}" ${state} — run \`wairon externals pin ${pin.alias}\`` });
   }
   // Step 2: the uses of the pinned producers their pins do not record.
   for (const [alias, uses] of Object.entries(unrecorded())) {

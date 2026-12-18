@@ -840,8 +840,9 @@ export interface InputsRefresh {
  * report, never a stop. Writes .wai/inputs.lock.yaml and its snapshots only.
  */
 export function refreshInputs(): InputsRefresh {
-  // Step 1: the declared externals the inputs lock holds no entry for.
-  const unpinned = unpinnedExternals();
+  // Step 1: the declared hosted and git externals holding no pin: never pinned,
+  // or a lock entry whose snapshot file is missing or unreadable.
+  const unpinned = unpinnedExternals().map((p) => p.alias);
   // Step 2: the uses of pinned externals their pins do not record.
   const beyond = Object.keys(unrecordedExternalUses());
   // Steps 3-4: pin exactly the owed aliases; every other pin stays as it is.

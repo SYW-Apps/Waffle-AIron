@@ -289,11 +289,13 @@ describe('platform — the design export lists every name a member is referenced
 describe('platform — an unpinned consumer of a producer that broke a used name', () => {
   const ledgerL0 = (dir: string): string => path.join(dir, '.wai', 'specs', '.index.yaml');
 
-  it('the composed gate fails: EXTERNAL_UNPINNED for a never-pinned use of a git external, at the family root too', () => {
+  it('the gate fails: EXTERNAL_UNPINNED for a never-pinned use of a git external, said once by the owner gate, at the family root too', () => {
     const f = buildContractFamily({ git: true });
     cleanups.push(() => f.cleanup());
     bind(f.billing);
-    expect(compose('billing').findings.map((i) => [i.code, i.severity])).toEqual([['EXTERNAL_UNPINNED', 'error']]);
+    // The composition reports no second one: the owner's gate (project-boundaries) says it once per alias.
+    expect(compose('billing').findings.map((i) => [i.code, i.severity])).toEqual([]);
+    expect(validateProject().issues.filter((i) => i.code === 'EXTERNAL_UNPINNED').map((i) => i.severity)).toEqual(['error']);
     bind(f.top);
     const family = validateFamily({});
     expect(family.issues.filter((i) => i.code === 'EXTERNAL_UNPINNED').map((i) => i.severity)).toEqual(['error']);
@@ -316,7 +318,7 @@ describe('platform — an unpinned consumer of a producer that broke a used name
   it('`wairon lock` in a consumer of a never-pinned git external pins it first; a sibling declared by id is read live and owes no pin', () => {
     const served = pair({}, true);
     bind(served.studio);
-    expect(unpinnedExternals()).toEqual(['geo']);
+    expect(unpinnedExternals().map((p) => p.alias)).toEqual(['geo']);
     expect(refreshInputs().pins).toEqual([expect.objectContaining({ alias: 'geo' })]);
     // The same use of a sibling family project (an external found by its id) is read live: nothing to pin.
     const f = buildContractFamily();
