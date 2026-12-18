@@ -333,6 +333,10 @@ externals:
   billing: { source: hosted:billing, stage: prod }
 ```
 
+Built in two steps: local stage pins (git, path and git-less sources) first,
+hosted stage pins with the hosted stage store (§3.4). Until then a `stage` on
+a hosted source is refused, naming why.
+
 ### 4.1 Pinning
 
 The pin mechanism stays; with `stage` its source is the stage:

@@ -62,15 +62,17 @@ methods:
       this project at the stage, each judged against the snapshot the promotion releases at the
       audience it reads at (surface_portal.stageConsumers), and whether an override covers the
       broken ones. The released snapshot is the design at the checked commit (with git: the
-      project's own .wai folder at that commit written from git objects into a temporary folder,
-      removed afterwards) or the git-less version's own snapshot. A broken consumer is one with an
-      incompatible use; the override covers them when it is a committed override (git) whose
-      consumers name every broken one, or a reason given to the git-less promotion; its reason is
-      carried so it is recorded with the promotion and shown in those consumers'
-      EXTERNAL_LIVE_INCOMPATIBLE. Without search nothing is looked for (locally, impact covers only
-      the folders passed as --search), lookedFor false, nothing broken, overridden true, and the
-      note says so; a released commit that cannot be read leaves the impact not covered, naming why.
-      The note says which folders were read and how many consumers were found.
+      project's own .wai and each contained part's .wai at that commit, written from git objects
+      into a temporary folder removed afterwards; a part stored outside the repository cannot be
+      read at a commit, so the impact is then not covered, naming why) or the git-less version's own
+      snapshot. A broken consumer is one with an incompatible use; the override covers them when it
+      is a committed override (git) whose consumers name every broken one, or a reason given to the
+      git-less promotion; its reason is carried so it is recorded with the promotion and shown in
+      those consumers' EXTERNAL_LIVE_INCOMPATIBLE. Without search nothing is looked for (locally,
+      impact covers only the folders passed as --search), lookedFor false, nothing broken,
+      overridden true, and the note says so; a released commit that cannot be read leaves the impact
+      not covered, naming why. The note says which folders were read and how many consumers were
+      found.
     signature: >-
       impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
       commit?: string, surface?: SurfaceSnapshot): StageImpact
@@ -104,4 +106,4 @@ methods:
       - istage_gate.impact
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-18T22:42:31.123Z'
+updatedAt: '2026-12-18T22:48:12.227Z'

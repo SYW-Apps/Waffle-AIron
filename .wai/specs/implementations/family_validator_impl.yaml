@@ -192,13 +192,17 @@ methods:
           Turn the status into findings on the consumer's external: each used member changed,
           renamed or removed is EXTERNAL_INCOMPATIBLE (naming the member, what the lock recorded and
           what the live table now holds; for a rename, the new name the producer's trace carries it
-          to, so the fix reads as "follow the rename" rather than "it is gone"); a drifted producer
-          with every used member unchanged is one EXTERNAL_DRIFTED; an external holding no pin
-          (never pinned, or its snapshot file missing or unreadable) gets no finding here: the
-          owner's gate (project-boundaries) reports it once as EXTERNAL_UNPINNED, and the
-          composition reports neither a second one nor its uses as unavailable; each other
-          unavailable use is EXTERNAL_CHECK_UNAVAILABLE with its reason, never a pass. Each severity
-          is the project's own sddRuleSeverity override, else the code default
+          to, so the fix reads as "follow the rename" rather than "it is gone"; for a staged
+          external, its stage, the pinned and the live version, and the override reason its producer
+          recorded); a drifted producer with every used member unchanged is one EXTERNAL_DRIFTED (a
+          staged one: its stage holds another version than the pin); a staged external whose
+          producer's ladder lacks its stage is one EXTERNAL_STAGE_UNKNOWN naming the stages it has,
+          never EXTERNAL_CHECK_UNAVAILABLE; an external holding no pin (never pinned, or its
+          snapshot file missing or unreadable) gets no finding here: the owner's gate
+          (project-boundaries) reports it once as EXTERNAL_UNPINNED, and the composition reports
+          neither a second one nor its uses as unavailable; each other unavailable use is
+          EXTERNAL_CHECK_UNAVAILABLE with its reason, never a pass. Each severity is the project's
+          own sddRuleSeverity override, else the code default
         type: local
       - stepNumber: 9
         label: next
@@ -1162,4 +1166,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-18T22:41:15.070Z'
+updatedAt: '2026-12-18T22:47:07.727Z'

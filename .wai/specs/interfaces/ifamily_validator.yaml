@@ -38,20 +38,27 @@ methods:
       (signature-level superset, canonical digests). The uses compared are every public name the
       project's references land on or spell — `alias::name` references and bare names bound through
       its `use` imports alike, each method of an implemented extension point too — so a type used
-      only bare is covered. A PATH external (`../x`) carries no pin: it is a sibling checkout read
-      live, like a workspace path dependency, so every run compares its uses with the live producer,
-      and a used method or type that changed, was renamed (the producer's rename trace names the new
-      name, and the message names it) or vanished is EXTERNAL_INCOMPATIBLE (error); it is never
-      drifted or unpinned. A HOSTED or GIT producer is compared as its inputs-lock pin records it: a
-      used member changed, renamed or gone is EXTERNAL_INCOMPATIBLE (error) — pinned or not, a use
-      the pin does not hold included; one holding no pin (never pinned, or its snapshot file missing
-      or unreadable) is the owner's gate's EXTERNAL_UNPINNED (project-boundaries reports it once per
-      alias, so the composition reports no second one), and the build owes a pin (inputs); a
-      producer whose canonical contract changed while nothing used changed, or whose pinned snapshot
-      no longer carries what the producer says (a stale abi, transport or role), is EXTERNAL_DRIFTED
-      (notice; prose never drifts); a use that cannot be compared — an unreachable, unfetchable or
-      unreadable producer — is EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the
-      family run's gate over producers inside its reach; everything else is advise's to report.
+      only bare is covered. An unstaged PATH external (`../x`) carries no pin: it is a sibling
+      checkout read live, like a workspace path dependency, so every run compares its uses with the
+      live producer, and a used method or type that changed, was renamed (the producer's rename
+      trace names the new name, and the message names it) or vanished is EXTERNAL_INCOMPATIBLE
+      (error); it is never drifted or unpinned. A HOSTED or GIT producer, and a STAGED external
+      whatever its source, is compared as its inputs-lock pin records it — a staged one against the
+      version its stage holds now (stage_gate.producerVersions, offline): a used member changed,
+      renamed or gone is EXTERNAL_INCOMPATIBLE (error) — pinned or not, a use the pin does not hold
+      included, and for a staged external naming the stage, the version and the reason its producer
+      recorded for promoting that version past incompatible consumers; one holding no pin (never
+      pinned, or its snapshot file missing or unreadable) is the owner's gate's EXTERNAL_UNPINNED
+      (project-boundaries reports it once per alias, so the composition reports no second one), and
+      the build owes a pin (inputs); a producer whose canonical contract changed while nothing used
+      changed, or whose pinned snapshot no longer carries what the producer says (a stale abi,
+      transport or role), is EXTERNAL_DRIFTED (notice; prose never drifts), and a staged external
+      drifts when its stage holds another version than its pin; a staged external whose producer's
+      ladder lacks its stage is EXTERNAL_STAGE_UNKNOWN (warning), as advise reports it; a use that
+      cannot be compared — an unreachable, unfetchable or unreadable producer, a staged version with
+      another problem — is EXTERNAL_CHECK_UNAVAILABLE (warning), never a pass. This is the family
+      run's gate over producers inside its reach; everything else is advise's to report, in the same
+      words.
     signature: 'compose(project: string): ExternalComposition'
     returns: ExternalComposition
     params:
@@ -74,6 +81,9 @@ methods:
         summary: >-
           A use of an external could not be compared with its producer: unpinned, not in the lock,
           or the producer unreachable
+      - code: EXTERNAL_STAGE_UNKNOWN
+        severity: warning
+        summary: A staged external names a stage its producer's ladder does not have
   - name: checkMembers
     description: >-
       The family checks over the root's graph. A declared member with no project on disk is
@@ -478,4 +488,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-09-28T06:06:08.804Z'
-updatedAt: '2026-12-18T22:29:36.699Z'
+updatedAt: '2026-12-18T22:47:11.553Z'

@@ -190,18 +190,47 @@ methods:
         description: Is the release a commit (with git)?
         type: branch
         condition: a commit was given
-        onFalseStep: 5
+        onFalseStep: 10
       - stepNumber: 4
         description: >-
-          List the project's own .wai folder at the checked commit (blob ids), read its files in one
-          batch (readObjects) and write them into a temporary folder through the files adapter: the
-          released design, never touching the checkout; the folder is removed once the impact is
-          judged. A commit that cannot be read answers the impact not covered, every searched folder
-          named and the reason in the note
+          List, at the checked commit, the blob ids under the project's own .wai and under each
+          contained part's .wai (the own roots the held test reads, each prefixed with its folder's
+          path in the repository); a commit that cannot be read answers the impact not covered,
+          every searched folder named and the reason in the note
         type: call
         targetComponent: git_history_adapter
         targetMethod: blobsAt
       - stepNumber: 5
+        description: Can the released design be read whole from this repository?
+        type: branch
+        condition: the project declares a part stored outside the repository (a `../` or git part)
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Answer the impact not covered, every searched folder named: a part outside the repository
+          cannot be read at a commit (the held test's known limit), so the release cannot be
+          projected
+        type: return
+        outcome: not covered
+      - stepNumber: 7
+        label: readBlobs
+        description: Read those files in one batch
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: readObjects
+      - stepNumber: 8
+        description: Make a temporary folder outside the checkout
+        type: call
+        targetComponent: files_adapter
+        targetMethod: makeTempDir
+      - stepNumber: 9
+        description: >-
+          Write each file into it at its path relative to the project's root (a part's under its
+          folder), so the folder holds the released design as the commit has it
+        type: call
+        targetComponent: files_adapter
+        targetMethod: writeBytes
+      - stepNumber: 10
         label: consumers
         description: >-
           Judge the consumers in the searched folders that pin this project at the stage against the
@@ -209,13 +238,18 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: stageConsumers
-      - stepNumber: 6
+      - stepNumber: 11
+        description: Remove the temporary folder when one was made, whatever the judgement answered
+        type: call
+        targetComponent: files_adapter
+        targetMethod: remove
+      - stepNumber: 12
         description: >-
           Broken are the consumers with an incompatible use. They are overridden when none is
           broken, when the override is a committed one whose consumers name every broken consumer's
           project id, or when it is a reason given to a git-less promotion (which names none)
         type: local
-      - stepNumber: 7
+      - stepNumber: 13
         description: >-
           Answer lookedFor true, the folders searched, every consumer found with its incompatible
           uses, the broken ids, whether they are overridden, the override's reason, and the note
@@ -224,4 +258,4 @@ methods:
         outcome: StageImpact
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-18T22:42:17.466Z'
+updatedAt: '2026-12-18T22:48:03.861Z'
