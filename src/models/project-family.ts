@@ -24,8 +24,12 @@ import type { ScannedPart, WritableSpecKind } from '../core/specs.js';
  */
 export type ReferenceForm = 'alias' | 'import' | 'leading' | 'super' | 'path';
 
-/** What a reference bound to. `ambiguous`: two imports supply one bare name. */
-export type ReferenceBinding = 'exported' | 'unexported' | 'undeclared' | 'outside' | 'unresolved' | 'local' | 'ambiguous';
+/**
+ * What a reference bound to. `ambiguous`: two imports supply one bare name.
+ * `unpinned`: at the owner's gate, an alias of a pinned kind that holds no pin
+ * (EXTERNAL_UNPINNED names the alias once; never a foreign snapshot).
+ */
+export type ReferenceBinding = 'exported' | 'unexported' | 'undeclared' | 'outside' | 'unresolved' | 'local' | 'ambiguous' | 'unpinned';
 
 /**
  * authored_reference — a reference as its author wrote it, recorded by the scan
@@ -62,8 +66,11 @@ export interface AuthoredReference {
   hint?: string;
 }
 
-/** How the owner's gate resolved one cross-project reference. */
-export type ResolutionOutcome = 'resolved' | 'missing' | 'ambiguous' | 'unavailable' | 'forbidden';
+/**
+ * How the owner's gate resolved one cross-project reference. `unpinned`: a git
+ * or hosted alias holding no pin — never a pass, never reported per reference.
+ */
+export type ResolutionOutcome = 'resolved' | 'missing' | 'ambiguous' | 'unavailable' | 'forbidden' | 'unpinned';
 
 /**
  * reference_resolution — how one cross-project reference was resolved by the
