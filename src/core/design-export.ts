@@ -43,7 +43,7 @@ import {
   type DesignTypeGroup,
   type DesignTypeRef,
   type ExternalBinding,
-  type InputsLock,
+  type PinnedExternal,
   type GroupSpec,
   type ImplementationSpec,
   type ProjectFamily,
@@ -73,10 +73,9 @@ import {
   resolveExternals,
   computeStateId,
   projectFamily,
+  // The pinned inputs, as the one reference resolver decides them: each dependency's pinned digest.
+  pinnedInputs,
 } from './adapters/surfaces-core.js';
-// externals_repository: the pinned digest of each dependency (the inputs lock).
-import { externalsRepository } from './externals.js';
-import { ownGet } from '../utils/own.js';
 
 /** Refusal raised when the tree has no L0 to export (`no-system`). */
 export class NoSystemSpecError extends Error {
@@ -272,10 +271,10 @@ function projectSection(system: SystemSpec, table: ResolvedExport[], keys: KeyTa
   };
 }
 
-/** Step 23: one externals binding as a DesignDependency, with the digest its lock entry pins. */
-function dependency(binding: ExternalBinding, lock: InputsLock | null, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
+/** Step 23: one externals binding as a DesignDependency, with the digest its pin holds. */
+function dependency(binding: ExternalBinding, digests: ReadonlyMap<string, string>, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
   const alias = binding.external.alias;
-  const digest = ownGet(lock?.externals, alias)?.digest;
+  const digest = digests.get(alias);
   return {
     alias,
     projectId: binding.external.project,
@@ -286,8 +285,8 @@ function dependency(binding: ExternalBinding, lock: InputsLock | null, used: Rea
 }
 
 /** Step 23: one direct project member not among the externals, as a DesignDependency (role member). */
-function memberDependency(member: MemberPublicNames, lock: InputsLock | null, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
-  const digest = ownGet(lock?.externals, member.alias)?.digest;
+function memberDependency(member: MemberPublicNames, digests: ReadonlyMap<string, string>, used: ReadonlyMap<string, ReadonlySet<string>>): DesignDependency {
+  const digest = digests.get(member.alias);
   return {
     alias: member.alias,
     projectId: member.projectId,
@@ -570,26 +569,28 @@ function projectIdOf(system: SystemSpec): string {
   }
 }
 
-/** The inputs lock, for each dependency's pinned digest; one that is absent or cannot be read pins nothing. */
-function readLockOrNull(): InputsLock | null {
-  try {
-    return externalsRepository.readLock();
-  } catch {
-    return null;
-  }
+/**
+ * Each pinned dependency's digest, from the pinned inputs: an alias holding no
+ * pin (never pinned, or its snapshot file missing or unreadable) has none, as
+ * the gate calls it unpinned.
+ */
+function pinnedDigests(pinned: PinnedExternal[]): Map<string, string> {
+  const digests = new Map<string, string>();
+  for (const p of pinned) if (p.entry && p.snapshot && !p.problem) digests.set(p.alias, p.entry.digest);
+  return digests;
 }
 
 /** The dependency list: each externals binding, then each direct member not among them, sorted by alias. */
 function composeDependencies(
   bindings: ExternalBinding[],
   members: MemberPublicNames[],
-  lock: InputsLock | null,
+  digests: ReadonlyMap<string, string>,
   used: ReadonlyMap<string, ReadonlySet<string>>,
 ): DesignDependency[] {
   const externalAliases = new Set(bindings.map((b) => b.external.alias));
   return [
-    ...bindings.map((b) => dependency(b, lock, used)),
-    ...members.filter((m) => !externalAliases.has(m.alias)).map((m) => memberDependency(m, lock, used)),
+    ...bindings.map((b) => dependency(b, digests, used)),
+    ...members.filter((m) => !externalAliases.has(m.alias)).map((m) => memberDependency(m, digests, used)),
   ].sort((a, b) => compareOrdinal(a.alias, b.alias));
 }
 
@@ -603,14 +604,21 @@ function foldUsedNames(listed: DesignDependency[], used: ReadonlyMap<string, Rea
 
 /**
  * idesign_exporter.dependencies — the project's dependencies as the export lists
- * them, sorted by alias: each externals binding bound to the digest the externals
- * lock pins for it, then each direct project member with the public names it
+ * them, sorted by alias: each externals binding bound to the digest its pin
+ * holds (the pinned inputs, lock-gated), then each direct project member with the public names it
  * publishes. Read-only; no other section of the export depends on it. The names
  * are the ones the project graph and the externals usage report; exportDesign
  * additionally folds in the names its own projection wrote.
  */
 export function dependencies(): DesignDependency[] {
-  return composeDependencies(resolveExternals(), directMembers(projectFamily()), readLockOrNull(), new Map());
+  // Step 1: the externals, each bound to its producer.
+  const bindings = resolveExternals();
+  // Steps 2-4: the direct project members, with the names each publishes.
+  const members = directMembers(projectFamily());
+  // Step 5: the pinned inputs, for each dependency's pinned digest.
+  const digests = pinnedDigests(pinnedInputs());
+  // Steps 6-7: the dependency list.
+  return composeDependencies(bindings, members, digests, new Map());
 }
 
 /**
