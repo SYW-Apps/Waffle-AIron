@@ -56,13 +56,13 @@ import {
   type WritableSpecKind,
   assertSpecsInReach,
   assertContractsWritable,
-  extensionPointMethods,
   PartReadOnly,
   signatureFacts,
   crossProjectWriteRefusal,
   foreignSpecRefusal,
   missingSpecSentence,
 } from './specs.js';
+import { extensionPointMethods } from './reference-reader.js';
 import { aiPathsAt } from '../config/paths.js';
 // Which of a contract's implements entries name a component of this project.
 import { isLocalEntry } from './rules/read-model.js';

@@ -122,13 +122,9 @@ export {
   // recorded — a passthrough read of the spec repository (spec_loader).
   typeSpellingFacts,
   // spec_tree_portal lockTree / unlockTree: the bound tree's
-  // cross-process write lock, taken around every spec-write tool; and
-  // readPinnedSpec: an external's spec read from its pinned snapshot.
+  // cross-process write lock, taken around every spec-write tool.
   lockTree,
   unlockTree,
-  readPinnedSpec,
-  // extensionPointMethods: the method names an `alias::name` extension point declares (spec_loader).
-  extensionPointMethods,
   // readProjectSystem: the L0 an `alias::name` id names, or why none answers.
   readProjectSystem,
   // spec_tree_portal inspectLock: the bound tree's write lock as its file
@@ -136,6 +132,10 @@ export {
   inspectLock,
 } from './specs.js';
 export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpecRead, ProjectSystemRead } from './specs.js';
+// reference_reader: readPinnedSpec (an external's spec read from its pin) and
+// extensionPointMethods (the method names an `alias::name` extension point
+// declares), both resolved through the one reference resolver.
+export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
 import { practiceSelection as corePracticeSelection } from './practice-selection.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';

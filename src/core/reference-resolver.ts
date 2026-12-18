@@ -113,7 +113,8 @@ function pinnedAnswer(ref: string, name: string, alias: AliasSource, kind?: Expo
   const pin = alias.pin!;
   const found = snapshotMatch(pin.snapshot!, name, kind);
   const base = { ref, source: 'pinned' as const, alias: alias.alias, producer: pin.project };
-  if (!found) return { ...base, binding: 'unexported' };
+  // The snapshot answered either way: a reader may still look for a type its shapes carry.
+  if (!found) return { ...base, binding: 'unexported', snapshot: pin.snapshot };
   return { ...base, binding: 'exported', ...matchFields(found) };
 }
 

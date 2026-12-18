@@ -4867,25 +4867,6 @@ export class SpecWorkspace {
   }
 
   /**
-   * spec_loader.readPinnedSpec — an EXTERNAL's spec read by `alias::name` from
-   * the pinned snapshot the bound project holds of it: the contract entry (a
-   * component or an interface asked for, or no kind) or the exported type (a
-   * type). Null when the alias is no declared external (a member's alias is
-   * read under its key instead), its pin is absent or unreadable, or the pin
-   * holds no such public name. Read-only, never cached.
-   */
-  readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-    const at = id.indexOf('::');
-    const pin = at > 0 ? this.pinnedSnapshotOf(id.slice(0, at)) : null;
-    if (!pin) return null;
-    const name = id.slice(at + 2);
-    const entry = kind === 'type' ? undefined : pin.snapshot.interfaces.find((e) => e.id === name);
-    if (entry) return { ...pin.base, kind: 'interface', id: name, spec: entry };
-    const definition = kind === undefined || kind === 'type' ? pinnedTypeDefinition(pin.snapshot, name) : undefined;
-    return definition ? { ...pin.base, kind: 'type', id: name, ...definition } : null;
-  }
-
-  /**
    * spec_loader.readProjectSystem — the L0 a system id names, and the one
    * place that decides it. A bare id names this project's own L0 when it is
    * `system`, the L0's name or the project id. An `alias::name` (or
@@ -4893,9 +4874,10 @@ export class SpecWorkspace {
    * as stored (its export table included), when the name is `system`, the
    * member's L0 name or its project id. Otherwise it answers the reason no L0
    * answers — a name the L0 does not go by, a part (whose subsystems are this
-   * project's own, under this project's L0), an external (its pin records the
-   * names it exports, never its L0), or a prefix that is no alias — and never
-   * one project's L0 under another's id. Read-only, never cached.
+   * project's own, under this project's L0), an external (its L0 is not held
+   * here; its exports are read by `alias::name`, a pinned spec read, so no pin
+   * is read here), or a prefix that is no alias — and never one project's L0
+   * under another's id. Read-only, never cached.
    */
   readProjectSystem(id: string): ProjectSystemRead {
     this.scanAll();
@@ -4948,37 +4930,12 @@ export class SpecWorkspace {
     if (bound?.record.parts.some((p) => p.alias === head)) {
       return { alias: head, project: idOf(bound) ?? '', root: '.', source: 'part', problem: `"${head}" is a part of this project: its subsystems are this project's own and it has no L0 of its own — read this project's L0 as "system"` };
     }
-    const pin = this.pinnedSnapshotOf(head);
-    if (pin) {
-      const exports = [...pin.snapshot.interfaces.map((e) => e.id), ...(pin.snapshot.exportedTypes ?? []).map((x) => x.id)];
-      return {
-        alias: head, project: pin.base.project, root: pin.base.file, source: 'external', exports,
-        problem: `"${head}" is an external of this project: its L0 is not held here — the pin (${pin.base.file}) records only the names it exports${exports.length ? ` (${exports.join(', ')})` : ''}; read each as "${head}::<name>"`,
-      };
-    }
+    // A declared external: its L0 is not held here, and deciding its names is a pinned spec read's, so no pin is read.
     const declared = bound?.record.config ? declaredExternals(bound.record.config).find((d) => d.alias === head) : undefined;
     if (declared) {
-      return { alias: head, project: declared.project, root: '.', source: 'external', problem: `"${head}" is an external of this project with no readable pin: its L0 is not held here, and its exported names are read once it is pinned (wairon externals pin ${head})` };
+      return { alias: head, project: declared.project, root: '.', source: 'external', problem: `"${head}" is an external of this project: its L0 is not held here; its exports are read by "${head}::<name>" (a pinned spec read)` };
     }
     return { alias: head, project: '', root: '.', source: 'unknown', problem: `"${head}" is no member, part or external of this project, so "${id}" names no L0 — this project's own L0 is read as "system"` };
-  }
-
-  /** The pinned snapshot of the bound project's external `alias` — none for a member's alias, an undeclared one, or an absent or unreadable pin. */
-  private pinnedSnapshotOf(alias: string): { snapshot: SurfaceSnapshot; base: Omit<PinnedSpecRead, 'kind' | 'id' | 'spec'> } | null {
-    this.scanAll();
-    const root = this.cachedRawRoots[0];
-    const config = root?.record.config;
-    if (!root || !config || root.record.aliases.has(alias)) return null;
-    const declared = declaredExternals(config).find((d) => d.alias === alias && !d.problem);
-    const file = path.join(aiPathsAt(root.dir).root(), 'externals', `${alias}.yaml`);
-    if (!declared || !pathExists(file)) return null;
-    try {
-      const snapshot = SurfaceSnapshotSchema.parse(readSpecFile(file));
-      const rel = path.relative(root.dir, file).split(path.sep).join('/');
-      return { snapshot, base: { alias, project: declared.project, file: rel, ...(snapshot.stateId !== undefined ? { stateId: snapshot.stateId } : {}) } };
-    } catch {
-      return null;
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -9678,84 +9635,9 @@ export function lockTree(): void {
   registryLockSpecTree();
 }
 
-/** The definition a pinned snapshot holds for the type it exports under `name`, from its type closure. */
-function pinnedTypeDefinition(snapshot: SurfaceSnapshot, name: string): { spec: unknown; carriedBy?: string[] } | undefined {
-  // An exported type by its public name.
-  const exported = (snapshot.exportedTypes ?? []).find((t) => t.id === name);
-  if (exported) {
-    const def = snapshot.types.find((t) => t.id === exported.type);
-    return def ? { spec: def } : undefined;
-  }
-  // Else a type the pinned shapes carry (a record a contract answers with): by
-  // its closure id, or by the local segment of exactly one closure id — the
-  // pin holds it, so a reader is given it, with the names that carry it.
-  const segment = (id: string): string => (id.includes('::') ? id.slice(id.lastIndexOf('::') + 2) : id);
-  const bySegment = snapshot.types.filter((t) => segment(t.id) === name);
-  const def = snapshot.types.find((t) => t.id === name) ?? (bySegment.length === 1 ? bySegment[0] : undefined);
-  if (!def) return undefined;
-  const byId = new Map(snapshot.types.map((d) => [d.id, d] as const));
-  const tokens = (text: string | undefined): string[] => (text ?? '').match(/[A-Za-z0-9_][A-Za-z0-9_-]*(?:::[A-Za-z0-9_-]+)*/g) ?? [];
-  const reaches = (start: string[]): boolean => {
-    const seen = new Set<string>();
-    const queue = [...start];
-    while (queue.length > 0) {
-      const next = byId.get(queue.shift()!);
-      if (!next || seen.has(next.id)) continue;
-      if (next.id === def.id) return true;
-      seen.add(next.id);
-      for (const f of next.fields) queue.push(...tokens(f.type));
-      for (const p of next.params ?? []) queue.push(...tokens(p.type));
-      queue.push(...tokens(next.returns));
-    }
-    return false;
-  };
-  const carriedBy = [
-    ...snapshot.interfaces.filter((e) => reaches(e.methods.flatMap((m) => [...(m.params ?? []).map((p) => p.type), m.returns ?? ''].flatMap(tokens)))).map((e) => e.id),
-    ...(snapshot.exportedTypes ?? []).filter((t) => reaches([t.type])).map((t) => t.id),
-  ];
-  return { spec: def, carriedBy };
-}
-
-/** spec_loader.readPinnedSpec — an external's spec read by `alias::name` from its pinned snapshot; null when none holds it. */
 /** spec_loader.readProjectSystem — the L0 a system id names (this project's, or a member's read from its root), or why none answers. */
 export function readProjectSystem(id: string): ProjectSystemRead {
   return current().readProjectSystem(id);
-}
-
-export function readPinnedSpec(kind: string | undefined, id: string): PinnedSpecRead | null {
-  return current().readPinnedSpec(kind, id);
-}
-
-/**
- * spec_loader.extensionPointMethods — the method names an `alias::name`
- * extension point declares, or null when the reference resolves to none. A
- * member alias: its live L0 export table's entry under the public name, which
- * must be exported with role implement, then that entry's contract — the
- * narrowed interface it names, else every contract of its component. A
- * declared external: the contract entry under that public name in its pinned
- * snapshot, exported with role implement. Null for anything else: an alias
- * that is neither, an absent or unreadable pin, no such entry, or one not
- * exported with role implement. The bound root's foreign surface snapshots are
- * not read (a disclosed limit: such a point answers null). Never cached.
- */
-export function extensionPointMethods(ref: string): string[] | null {
-  const at = ref.indexOf('::');
-  if (at <= 0) return null;
-  const alias = ref.slice(0, at);
-  const name = ref.slice(at + 2);
-  const key = graph().nodes.find((n) => n.namespace === '')?.aliases.get(alias);
-  if (key !== undefined && key !== '') {
-    const entry = resolveProjectExports(key).entries.find((e) => e.kind === 'component' && e.publicName === name);
-    if (!entry || entry.role !== 'implement' || !entry.component) return null;
-    return loadInterfaceSpecs()
-      .filter((i) => i.component === entry.component && (entry.interface === undefined || i.id === entry.interface))
-      .flatMap((i) => i.methods.map((m) => m.name));
-  }
-  const pinned = current().readPinnedSpec('interface', ref);
-  if (!pinned || pinned.kind !== 'interface') return null;
-  const contract = pinned.spec as { role?: string; methods?: { name?: unknown }[] };
-  if (contract.role !== 'implement') return null;
-  return (contract.methods ?? []).map((m) => m.name).filter((n): n is string => typeof n === 'string');
 }
 
 /** spec_loader.unlockTree — release the bound project's tree write lock. */
