@@ -601,8 +601,17 @@ export const ExternalDeclarationSchema = z.object({
    * followed by adopt loses nothing.
    */
   description: z.string().optional(),
+  /**
+   * The producer's stage this project pins (staging, prod): the pin then reads
+   * the version that stage holds, never the producer's dev design. `dev`, the
+   * lowest stage of every ladder, reads as no stage. Refused beside a git ref
+   * (the stage names the branch) and on a hosted source (a hosted producer's
+   * stages are not read yet). Plain string: a misplaced stage is REPORTED
+   * (the declaration's problem), never unreadable.
+   */
+  stage: z.string().optional(),
 });
-export type ExternalDeclaration = z.infer<typeof ExternalDeclarationSchema>;
+export type ExternalDeclaration =z.infer<typeof ExternalDeclarationSchema>;
 
 /**
  * member_declaration — one `members` entry of project.yaml in its long form:
@@ -1060,6 +1069,13 @@ export interface ProjectRevision {
    * was looked for.
    */
   stageNotes?: string[];
+  /**
+   * With search folders and a ladder change that removes or renames a stage:
+   * each consumer found there that pins this project at a stage the new ladder
+   * no longer has (its declaration then reads EXTERNAL_STAGE_UNKNOWN and its
+   * next pin is refused). Absent when no folder was searched.
+   */
+  strandedConsumers?: import('./project-family.js').ExternalConsumer[];
 }
 
 /**
@@ -1166,11 +1182,10 @@ export function ladderProblems(config: Pick<ProjectConfig, 'stages' | 'partOf'>,
 
 /**
  * project_config.liveExternals — the aliases of the declared externals that read
- * dev live: every path external (a `../` source). Until externals can name a
- * stage, every path external is one.
+ * dev live: every path external (a `../` source) that names no stage above dev.
  */
 export function liveExternals(config: Pick<ProjectConfig, 'externals'> & Partial<Pick<ProjectConfig, 'members'>>): string[] {
-  return declaredExternals(config).filter((e) => e.sourcePath !== undefined).map((e) => e.alias);
+  return declaredExternals(config).filter((e) => e.sourcePath !== undefined && e.stage === undefined).map((e) => e.alias);
 }
 
 // ── project_config type behaviour ───────────────────────────────────────────
@@ -1542,6 +1557,12 @@ export interface DeclaredExternal {
   problem?: string;
   /** The declaration's `use` as written, deduplicated in first-seen order; empty when it imports nothing. */
   use: string[];
+  /**
+   * The declaration's `stage`, absent when it names none or names dev (the
+   * lowest stage, which reads as none). A staged external is pinned whatever
+   * its source: a path producer with a stage is no longer read live.
+   */
+  stage?: string;
 }
 
 /** The forms an external's `source` is accepted in, as a refusal names them. */
@@ -1633,6 +1654,8 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
     // Either form of the source, normalized; a malformed one is the declaration's problem.
     const read = readExternalSource(declaration?.source);
     const source = read.source;
+    // `dev`, the lowest stage of every ladder, reads as no stage.
+    const stage = declaration?.stage !== undefined && declaration.stage.trim() !== '' && declaration.stage.trim() !== 'dev' ? declaration.stage.trim() : undefined;
     const problem = !EXTERNAL_ALIAS_RE.test(alias)
       ? (PROJECT_ID_RE.test(alias) && alias.includes('.')
         ? `the alias "${alias}" is not a reference name ([a-z0-9-_]+) — a dotted producer id needs an explicit alias, e.g. \`${alias.replace(/\./g, '-')}: { project: ${alias} }\``
@@ -1641,7 +1664,7 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
         ? `the alias "${alias}" is also declared under \`members\` — one alias names one project`
         : !PROJECT_ID_RE.test(project)
           ? `the producer id "${project}" breaks the project-id grammar`
-          : read.problem ?? imports.problem;
+          : read.problem ?? imports.problem ?? externalStageProblem(stage, source);
     return {
       alias,
       project,
@@ -1652,8 +1675,25 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
       ...(source?.dir !== undefined ? { sourceDir: source.dir } : {}),
       ...(problem ? { problem } : {}),
       use: imports.use,
+      ...(stage !== undefined ? { stage } : {}),
     };
   });
+}
+
+/**
+ * Why a declaration's stage cannot stand beside its source: a git ref (the
+ * stage names the branch) or a hosted source (a hosted producer's stages are
+ * not read yet). Undefined when it can, or when no stage is named.
+ */
+function externalStageProblem(stage: string | undefined, source: ExternalSource | undefined): string | undefined {
+  if (stage === undefined || source === undefined) return undefined;
+  if (source.git !== undefined && source.ref !== undefined) {
+    return `it names the stage "${stage}" beside the git ref "${source.ref}" — the stage names the branch: drop the ref (or \`#<ref>\`) or the stage`;
+  }
+  if (source.hosted !== undefined) {
+    return `it names the stage "${stage}" on the hosted source "${source.hosted}" — a hosted producer's stages are not read yet: drop the stage`;
+  }
+  return undefined;
 }
 
 // ── project_config members ──────────────────────────────────────────────────

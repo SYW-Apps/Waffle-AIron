@@ -164,8 +164,13 @@ export function resolveSignatures(
 }
 
 // spec_tree_portal resolveExternals: the bound project's declared externals,
-// each bound to its producer — a dispatch to the external-producers workflow.
+// each bound to its producer (a staged one at the version `versions` hands
+// in) — a dispatch to the external-producers workflow, `offline` and
+// `versions` passed through.
 export { resolveDeclared as resolveExternals } from './external-producers.js';
+// spec_tree_portal stagedSources: where each staged external's producer keeps
+// its stages, for the stage gate — a dispatch to the external-producers workflow.
+export { stagedSources } from './external-producers.js';
 
 // spec_tree_portal resolveExternalCandidate / listExternalConsumers: one
 // declaration not yet written bound as the written one will be, and the family

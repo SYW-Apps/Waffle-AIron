@@ -2,7 +2,11 @@ import { files } from '../io/index.js';
 import * as path from 'path';
 import { parseYaml } from '../utils/yaml.js';
 import { getHostedLookup, getProjectRoot, getRequestParentReach, runWithProjectRoot } from '../utils/fs.js';
-import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, FULL_COMMIT_RE, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
+import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, FULL_COMMIT_RE, stageLadder, type DeclaredExternal, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
+import type { ProducerStageVersion, StagedSource } from '../models/stages.js';
+import { projectConfigRepository } from '../config/project-config.js';
+// stage_store: a git-less path producer's record for a stage, read with its root bound.
+import { stageStore } from './stage-store.js';
 // core_orchestrator.resolveChainingParent (the reach-gated detection) and the
 // spec repository's graph, export usage and pinned usage, all on the one core module.
 import { exportUsage, graph, listProjectRoots, pinnedUsage, resolveChainingParent } from './specs.js';
@@ -141,11 +145,12 @@ function consumerConfig(bound: string): ProjectConfig | null {
 /**
  * iexternal_producers.resolveDeclared — every declared external of the bound
  * project, and every referenced project member it declares (stage 8), bound to
- * its producer, each with the project's usage of it by public name. Offline,
- * nothing touches the network: a git external is bound unreachable with the
- * reason that `wairon externals status` fetches it.
+ * its producer, each with the project's usage of it by public name. A staged
+ * external is bound at the version its stage holds, as `versions` hands it in,
+ * and is never read live. Offline, nothing touches the network: a git external
+ * is bound unreachable with the reason that `wairon externals status` fetches it.
  */
-export function resolveDeclared(offline?: boolean): ExternalBinding[] {
+export function resolveDeclared(offline?: boolean, versions?: ProducerStageVersion[]): ExternalBinding[] {
   // Step 1: the consumer is the bound root.
   const bound = path.resolve(getProjectRoot());
   // Steps 2-4: climb to the highest root in reach.
@@ -160,25 +165,64 @@ export function resolveDeclared(offline?: boolean): ExternalBinding[] {
     if (!node) return null;
     const config = consumerConfig(bound);
     // Step 7: each external, then each referenced project member.
-    return node.externals.map((declared) => bindProducer(node, declared, config, whole, offline === true));
+    return node.externals.map((declared) => bindProducer(node, declared, config, whole, offline === true, versions ?? []));
   });
-  // Steps 19-20: the caller's binding is restored; the bindings in declaration order.
+  // Step 25: the caller's binding is restored; the bindings in declaration order.
   return answer(top) ?? answer(bound) ?? [];
 }
 
-/** Steps 8-18 for one producer: the usage, and — outside the family — where its live table is. */
-function bindProducer(node: ProjectNode, declared: ResolvedExternal, config: ProjectConfig | null, whole: boolean, offline: boolean): ExternalBinding {
-  // Steps 8-10: a family producer, its usage mapped onto its live table.
-  if (declared.sourceKind === 'family' && declared.producer !== undefined) {
+/** Steps 8-24 for one producer: the usage, and — outside the family or staged — where its table is. */
+function bindProducer(node: ProjectNode, declared: ResolvedExternal, config: ProjectConfig | null, whole: boolean, offline: boolean, versions: ProducerStageVersion[]): ExternalBinding {
+  // Steps 8-10: a family producer read live (one naming no stage), its usage mapped onto its live table.
+  if (declared.sourceKind === 'family' && declared.producer !== undefined && declared.stage === undefined) {
     return { external: declared, usage: exportUsage(node.namespace, declared.producer), reachable: whole };
   }
   if (declared.sourceKind === 'unresolved') return { external: declared, reachable: whole };
-  // Step 11: any other producer, its usage counted by the public name it spells.
-  const usage = pinnedUsage(node.namespace, declared.alias);
-  // Steps 12-16: git through the fetch cache; hosted through the record lookup.
+  // Step 11: any other producer, its usage counted by the public name it spells. A
+  // staged family producer is a node of the scan, so its references bound there:
+  // they are mapped onto its public names (its table is never read for a verdict).
+  const usage = declared.sourceKind === 'family' && declared.producer !== undefined
+    ? exportUsage(node.namespace, declared.producer)
+    : pinnedUsage(node.namespace, declared.alias);
+  // Steps 12-14: a staged producer, bound at the version its stage holds — never read live.
+  if (declared.stage !== undefined) return { external: bindStaged(declared, versions), usage, reachable: whole };
+  // Steps 15-23: git through the fetch cache; hosted through the record lookup.
   const external = declared.sourceKind === 'git' ? resolveGit(declared, config, offline) : headAcross(node.directory, resolveHosted(declared));
-  // Step 21.
+  // Step 24.
   return { external, usage, reachable: whole };
+}
+
+/** The reason a staged external is bound with no version: nothing resolved its stage here. */
+function stageNotResolved(alias: string): string {
+  return `its stage version is not resolved here: \`wairon externals pin ${alias}\` resolves it`;
+}
+
+/**
+ * iexternal_producers.bindStaged — one staged external bound at the version
+ * its stage holds, as `versions` hands it in: with git, its version commit
+ * materialized from the repository the version names, under its dir, as the
+ * producer's root; without git, no directory and the version carried (the pin
+ * and the live comparison read its snapshot from `versions`). With no version
+ * for its alias, or one answering a problem, no directory and that problem —
+ * unavailable, never a pass, and never read live in its place.
+ */
+export function bindStaged(external: ResolvedExternal, versions: ProducerStageVersion[]): ResolvedExternal {
+  const version = versions.find((v) => v.alias === external.alias);
+  const { directory: _live, commit: _head, ...rest } = external;
+  // Step 1: a version commit to materialize?
+  if (version && version.problem === undefined && version.commit !== undefined && version.repository !== undefined) {
+    try {
+      // Step 2: the version commit from the repository the version names, under its dir.
+      const directory = gitSource.fetch(version.repository, version.commit, version.dir ? version.dir : undefined);
+      // Step 3.
+      return { ...rest, directory: path.resolve(directory), commit: version.commit, stage: version.stage, problem: undefined };
+    } catch (e) {
+      return { ...rest, stage: version.stage, problem: `its stage version ${version.commit.slice(0, 12)} cannot be read: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+  // Step 4: without git, the version carried; else its problem, or that nothing resolved it.
+  if (version && version.problem === undefined && version.surface !== undefined) return { ...rest, stage: version.stage, problem: undefined };
+  return { ...rest, problem: version?.problem ?? stageNotResolved(external.alias) };
 }
 
 /** A directory as git roots compare: resolved, and case-folded where the filesystem folds case. */
@@ -341,6 +385,9 @@ function familyConsumers(bound: string, top: string): ExternalConsumer[] {
         names: usage.used.map((u) => u.publicName).sort(),
         ...usesOf(usage),
         ...brokenNames(usage),
+        // An external carries the stage it pins and the audience it reads at; a member neither.
+        ...(external?.stage !== undefined ? { stage: external.stage } : {}),
+        ...(external ? { audience: external.audience } : {}),
       });
     }
     return consumers.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
@@ -428,11 +475,94 @@ function searchedConsumers(bound: string, search: string[], seen: ReadonlySet<st
         names: (usage?.used ?? []).map((u) => u.publicName).sort(),
         ...(usage ? usesOf(usage) : {}),
         found: 'search',
+        ...(declared.stage !== undefined ? { stage: declared.stage } : {}),
+        audience: producerBinding?.audience ?? 'instance',
       };
     });
     if (answer) out.push(answer);
   }
   return out.sort((a, b) => (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
+}
+
+/**
+ * iexternal_producers.stagedSources — where each staged external of the bound
+ * project keeps its stages, for the stage gate to judge which version the stage
+ * holds: a git source's full-history mirror in the cache (fetched unless
+ * offline), a path producer's own repository when it is in one, else its ladder
+ * and its stage store's record for the stage. A declaration with a problem
+ * answers that problem; externals with no stage are left out. The caller's
+ * binding is restored before it answers.
+ */
+export function stagedSources(offline?: boolean): StagedSource[] {
+  // Step 1: the consumer is the bound root.
+  const bound = path.resolve(getProjectRoot());
+  // Step 2: the graph at the bound root — the consumer's node and its configuration.
+  const read = runWithProjectRoot(bound, () => {
+    const node = consumerNode(graph(), bound);
+    return { node, config: consumerConfig(bound) };
+  });
+  if (!read.config) return [];
+  const out: StagedSource[] = [];
+  // Steps 3-14: each staged external, in declaration order.
+  for (const declared of declaredExternals(read.config)) {
+    if (declared.stage === undefined) continue;
+    out.push(stagedSourceOf(declared, read.node?.externals.find((e) => e.alias === declared.alias), offline === true));
+  }
+  // Steps 15-16: the caller's binding is restored (runWithProjectRoot); the sources in declaration order.
+  return out;
+}
+
+/** Steps 4-13 for one staged external: where its producer keeps its stages. */
+function stagedSourceOf(declared: DeclaredExternal, bound: ResolvedExternal | undefined, offline: boolean): StagedSource {
+  const head = { alias: declared.alias, stage: declared.stage! };
+  if (declared.problem !== undefined) return { ...head, problem: declared.problem };
+  // Step 4: where is its producer?
+  if (declared.sourceGit !== undefined) return gitStagedSource(head, declared.sourceGit, declared.sourceDir, offline);
+  if (bound?.directory !== undefined && (bound.sourceKind === 'path' || bound.sourceKind === 'family')) return pathStagedSource(head, bound.directory);
+  // Step 13: a source that does not resolve carries its problem.
+  return { ...head, problem: bound?.problem ?? 'its producer does not resolve' };
+}
+
+/** Steps 5-6: a git source's full-history mirror in the cache; offline, the one it holds. */
+function gitStagedSource(head: { alias: string; stage: string }, url: string, dir: string | undefined, offline: boolean): StagedSource {
+  try {
+    const repository = gitSource.mirror(url, !offline);
+    if (repository === null) return { ...head, problem: NOT_COMPARED_OFFLINE };
+    return { ...head, repository, mirror: true, dir: dir ?? '' };
+  } catch (e) {
+    return { ...head, problem: `git producer unavailable: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Steps 7-12: a path producer — its own repository when it is in one, else its stage store's record; with its ladder either way. */
+function pathStagedSource(head: { alias: string; stage: string }, directory: string): StagedSource {
+  const config = producerConfig(directory);
+  if (!config) return { ...head, problem: `the producer at ${directory} holds no readable .wai/project.yaml` };
+  const ladder = stageLadder(config);
+  // Step 7: the git repository holding the producer's root, if any (no git process).
+  const repository = gitSource.repositoryRoot(directory);
+  // Steps 8-10: with git, the sibling's repository and the producer's folder in it.
+  if (repository !== null) {
+    return { ...head, repository, mirror: false, dir: path.relative(repository, directory).split(path.sep).join('/'), ladder };
+  }
+  // Step 11: without git, its stage store's record for the stage, with its root bound read-only.
+  try {
+    const record = runWithProjectRoot(directory, () => stageStore.record(head.stage));
+    return { ...head, ladder, ...(record ? { record } : {}) };
+  } catch (e) {
+    return { ...head, ladder, problem: `the producer's stage store cannot be read: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** A producer's configuration: as the scan read it, else read from its root. */
+function producerConfig(directory: string): ProjectConfig | null {
+  const scanned = listProjectRoots().find((r) => dirKey(r.directory) === dirKey(directory))?.config;
+  if (scanned) return scanned;
+  try {
+    return runWithProjectRoot(directory, () => projectConfigRepository.load()) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -1,7 +1,8 @@
 import { createHash } from 'crypto';
 import { z } from 'zod';
 import { canonicalize } from '../utils/canonical-json.js';
-import { SurfaceSnapshotSchema } from './specs.js';
+import { SurfaceSnapshotSchema, type SurfaceSnapshot } from './specs.js';
+import type { StageDeclaration } from './project.js';
 
 // ---------------------------------------------------------------------------
 // stages — a git-less project's released versions (sdd_core)
@@ -144,3 +145,85 @@ export const StageOverrideSchema = z.object({
   consumers: z.array(z.string()),
 });
 export type StageOverride = z.infer<typeof StageOverrideSchema>;
+
+// ---------------------------------------------------------------------------
+// Consumers pin a producer's stage (wave 2b)
+// ---------------------------------------------------------------------------
+
+/**
+ * producer_stage_version — the version a staged external's producer holds at
+ * that stage now, as the stage gate resolved it, handed down to the pin and
+ * the live comparison. With git: the stage's branch, its version commit and the
+ * local repository that commit is read from. Without git: the version number
+ * and its snapshot. A problem in place of a version when none can be taken.
+ */
+export interface ProducerStageVersion {
+  /** The external's alias in the consumer. */
+  alias: string;
+  /** The stage named by the declaration. */
+  stage: string;
+  /** With git: the producer's branch for the stage, as its ladder maps it. */
+  branch?: string;
+  /** With git: the version commit the stage branch holds now. */
+  commit?: string;
+  /** Without git: the number of the version the stage holds now. */
+  number?: number;
+  /** With git: the local repository the version commit is read from (a mirror in the cache, or the sibling's own repository). */
+  repository?: string;
+  /** With git: the producer's root inside that repository, relative; empty at its root. */
+  dir?: string;
+  /** Without git: the version's snapshot at project audience; the pin narrows it to the consumer's audience. */
+  surface?: SurfaceSnapshot;
+  /** The reason the producer recorded for promoting this version past incompatible consumers. */
+  overrideReason?: string;
+  /** True when the producer's ladder has no stage of that name (EXTERNAL_STAGE_UNKNOWN). */
+  unknownStage?: boolean;
+  /** Why no version is answered, naming the fix; absent when one is. */
+  problem?: string;
+}
+
+/**
+ * stage_consumer_impact — one consumer that pins the bound project at a stage,
+ * judged against the snapshot a promotion to that stage would release, at the
+ * audience the consumer reads it at.
+ */
+export interface StageConsumerImpact {
+  /** The consumer's project id. */
+  project: string;
+  /** The consumer's root, as found in the searched folders. */
+  directory: string;
+  /** The alias it declares the bound project under. */
+  alias: string;
+  /** The audience it reads the bound project at. */
+  audience: string;
+  /** Each use the released snapshot no longer fits, with how it moved (`stats-api.getStats removed`); empty when it fits. */
+  broken: string[];
+  /** A lower stage at which this consumer already pins the released surface, when one does. */
+  alsoPinsAt?: string;
+}
+
+/**
+ * staged_source — where a staged external's producer keeps its stages, as the
+ * core finds it for the stage gate to judge: with git, the local repository
+ * holding the stage branches with their history and the producer's folder in
+ * it; without git, the producer's ladder and the record its stage store holds
+ * for the stage. A problem in place of both when the producer cannot be read.
+ */
+export interface StagedSource {
+  /** The external's alias in the consumer. */
+  alias: string;
+  /** The stage the declaration names (never dev). */
+  stage: string;
+  /** With git: the local repository holding the producer's stage branches with their history. */
+  repository?: string;
+  /** With git: true for the cache's mirror of a git source; false for a sibling's repository. */
+  mirror?: boolean;
+  /** With git: the producer's folder inside the repository, relative; empty at its root. */
+  dir?: string;
+  /** The producer's ladder as its default configuration declares it; absent for a git source. */
+  ladder?: StageDeclaration[];
+  /** Without git: what the producer's stage store holds for the stage, absent when nothing yet. */
+  record?: StageRecord;
+  /** Why the producer's stages cannot be read. */
+  problem?: string;
+}

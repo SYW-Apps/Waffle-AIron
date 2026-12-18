@@ -15,7 +15,7 @@ import {
   type StageDeclaration,
 } from '../models/project.js';
 import { InputsLockSchema, type InputsLock } from '../models/specs.js';
-import { StageOverrideSchema, releaseKeyId, type HeldVerdict, type ReleaseKey, type StageOverride, type StageVersion } from '../models/stages.js';
+import { StageOverrideSchema, releaseKeyId, type HeldVerdict, type ReleaseKey, type StageConsumerImpact, type StageOverride, type StageVersion } from '../models/stages.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
@@ -46,6 +46,8 @@ export interface StageImpact {
   overrideReason?: string;
   /** One sentence saying what was and was not looked at. */
   note: string;
+  /** Every consumer found pinning this project at the stage, each with its incompatible uses; empty when none was looked for or found. */
+  consumers: StageConsumerImpact[];
 }
 
 /** stage_check — the verdict of `wairon stage check <stage>` on the checked commit. */
@@ -400,6 +402,7 @@ export class StageGate {
         lookedFor: false,
         searched: [],
         broken: [],
+        consumers: [],
         overridden: true,
         ...reason,
         note: 'the --search folders were not read: no project can pin a stage yet, so no consumer can break',
@@ -410,6 +413,7 @@ export class StageGate {
       lookedFor: false,
       searched: [],
       broken: [],
+      consumers: [],
       overridden: true,
       ...reason,
       note: 'no consumer was looked for (locally, impact covers only the folders passed as --search)',

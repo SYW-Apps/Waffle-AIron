@@ -62,6 +62,8 @@ export {
   // A git-less stage's record and its folder's versions, through the stage portal.
   holding as stageHolding,
   versions as stageVersions,
+  // Where each staged external's producer keeps its stages, for the stage gate.
+  stagedSources,
 } from '../index.js';
 // The one reference resolver, through sdd_core's published inputs portal: the
 // bound project's reference sources gathered once, one reference answered over

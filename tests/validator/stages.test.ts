@@ -767,7 +767,7 @@ describe('stage_gate.impact', GIT_TIMEOUT, () => {
   it('looks for no consumer yet, with or without search folders, carrying an override\'s reason', () => {
     const g = new StageGate(os.tmpdir());
     const key = { stateId: 's', inputs: 'i' };
-    expect(g.impact('prod', key, null)).toEqual({ lookedFor: false, searched: [], broken: [], overridden: true, note: expect.stringMatching(/no consumer was looked for/) });
+    expect(g.impact('prod', key, null)).toEqual({ lookedFor: false, searched: [], broken: [], consumers: [], overridden: true, note: expect.stringMatching(/no consumer was looked for/) });
     expect(g.impact('prod', key, { reason: 'why', consumers: [] }, ['../x'])).toMatchObject({ overrideReason: 'why', note: expect.stringMatching(/not read/) });
   });
 });

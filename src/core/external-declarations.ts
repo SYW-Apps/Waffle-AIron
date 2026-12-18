@@ -100,10 +100,23 @@ function requestProblem(request: ExternalRequest, config: ProjectConfig | null, 
   if (git && request.ref !== undefined && source?.ref !== undefined && request.ref !== source.ref) {
     return `the source fixes the ref at "${source.ref}" (its \`#<commit>\`), but \`ref\` says "${request.ref}" — give one of them`;
   }
+  const stage = stageOf(request.stage);
+  if (stage !== undefined && (source?.ref !== undefined || request.ref !== undefined)) {
+    return `the stage "${stage}" cannot stand beside the git ref "${source?.ref ?? request.ref}" — the stage names the branch: drop the ref (or \`#<ref>\`) or the stage`;
+  }
+  if (stage !== undefined && source?.hosted !== undefined) {
+    return `the stage "${stage}" cannot be pinned from the hosted source "${source.hosted}" — a hosted producer's stages are not read yet: drop the stage`;
+  }
   if (request.project !== undefined && !PROJECT_ID_RE.test(request.project)) return `the producer id "${request.project}" breaks the project-id grammar — ${identifierProblem(request.project, 'project-id')}`;
   const bad = (request.use ?? []).find((u) => !USE_ENTRY_RE.test(u));
   if (bad !== undefined) return `the \`use\` entry "${bad}" is neither \`*\` nor a public name ([a-z0-9-_]+)`;
   return null;
+}
+
+/** A requested stage as declared: trimmed, and `dev` (the lowest stage of every ladder) or an empty one read as none. */
+function stageOf(stage: string | undefined): string | undefined {
+  const trimmed = stage?.trim();
+  return trimmed === undefined || trimmed === '' || trimmed === 'dev' ? undefined : trimmed;
 }
 
 /** The normalized declaration in object form: only what the request says, the producer id only when it is not the alias. */
@@ -115,11 +128,13 @@ function declarationOf(request: ExternalRequest, source: ExternalSource | undefi
       ? { git: source.git, ...(ref !== undefined ? { ref } : {}), ...(request.dir !== undefined ? { dir: request.dir } : {}) }
       : source.hosted !== undefined ? { hosted: source.hosted } : { path: source.path! };
   const use = [...new Set(request.use ?? [])];
+  const stage = stageOf(request.stage);
   return {
     ...(request.project !== undefined && request.project !== request.alias ? { project: request.project } : {}),
     ...(normalized ? { source: normalized } : {}),
     ...(use.length ? { use } : {}),
     ...(request.description !== undefined ? { description: request.description } : {}),
+    ...(stage !== undefined ? { stage } : {}),
   };
 }
 
@@ -299,9 +314,11 @@ export function declare(request: ExternalRequest): ExternalAddition {
   } catch (e) {
     return refused(alias, (e instanceof Error ? e.message : String(e)).replace(/\.$/, ''));
   }
-  // Steps 20-21: pin it when asked and the producer was read.
+  // Steps 20-21: pin it when asked, the producer was read and it names no stage. A staged
+  // one is left for the caller to pin at the version its stage holds, which only the
+  // stage gate resolves: the declaration's stage says it is declared and not pinned yet.
   let pin: ExternalPin | undefined;
-  if (request.pin !== false && producer) pin = pinExternals([alias])[0];
+  if (request.pin !== false && producer && declaration.stage === undefined) pin = pinExternals([alias])[0];
   // Step 22: the addition.
   const unreachable = producer
     ? undefined
@@ -356,10 +373,12 @@ function currentUse(declaration: unknown): string[] {
   return Array.isArray(use) ? use.filter((u): u is string => typeof u === 'string') : [];
 }
 
-/** What an update asked to change, named as its refusal names it: the `use`, the source, or both. */
+/** What an update asked to change, named as its refusal names it: the `use`, the source, the stage, or several. */
 function askedFor(request: ExternalUseRequest): string {
   const names = (request.add?.length ?? 0) > 0 || (request.remove?.length ?? 0) > 0;
-  if (request.source === undefined) return 'The `use`';
+  if (request.stage !== undefined && request.source === undefined && !names) return 'The stage';
+  if (request.source === undefined) return request.stage !== undefined ? 'The `use` and stage' : 'The `use`';
+  if (request.stage !== undefined) return names ? 'The `use`, source and stage' : 'The source and stage';
   return names ? 'The `use` and source' : 'The source';
 }
 
@@ -417,9 +436,23 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     }
   }
   const locationChanged = newSource !== undefined && locationKey(newSource) !== locationKey(sourceObject(original.source));
-  if (add.length === 0 && drop.length === 0 && !locationChanged) {
-    if (request.source !== undefined) return { alias, written: false, use: current, added: [], removed: [], source: request.source };
-    return useRefused(subject, alias, current, 'name at least one public name to add or to remove, or a new location');
+  // The resulting stage: the one asked for (`dev` removing it), else the current one.
+  const currentStage = stageOf(original.stage);
+  const nextStage = request.stage !== undefined ? stageOf(request.stage) : currentStage;
+  const stageChanged = nextStage !== currentStage;
+  const resulting = locationChanged ? newSource : sourceObject(original.source);
+  if (stageChanged && nextStage !== undefined && resulting?.ref !== undefined) {
+    return useRefused(subject, alias, current, `the stage "${nextStage}" cannot stand beside the git ref "${resulting.ref}" — the stage names the branch: drop the ref (a new source without \`#<ref>\`) or the stage`);
+  }
+  if (stageChanged && nextStage !== undefined && resulting?.hosted !== undefined) {
+    return useRefused(subject, alias, current, `the stage "${nextStage}" cannot be pinned from the hosted source "${resulting.hosted}" — a hosted producer's stages are not read yet`);
+  }
+  if (locationChanged && nextStage !== undefined && (resulting?.ref !== undefined || resulting?.hosted !== undefined)) {
+    return useRefused(subject, alias, current, `the external pins the stage "${nextStage}", which cannot stand beside ${resulting?.ref !== undefined ? `the git ref "${resulting.ref}" (the stage names the branch)` : 'a hosted source (its stages are not read yet)'} — move it to dev (\`stage: dev\`) first`);
+  }
+  if (add.length === 0 && drop.length === 0 && !locationChanged && !stageChanged) {
+    if (request.source !== undefined || request.stage !== undefined) return { alias, written: false, use: current, added: [], removed: [], ...(request.source !== undefined ? { source: request.source } : {}) };
+    return useRefused(subject, alias, current, 'name at least one public name to add or to remove, a new location or a new stage');
   }
   const kept = current.filter((u) => !drop.includes(u));
   const appended = kept.includes('*') ? [] : add.filter((u) => !kept.includes(u));
@@ -436,8 +469,8 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     }
   }
   // The resulting declaration: the new location in place of the old, every other field kept.
-  const { use: _old, ...rest } = original;
-  const restated: ExternalDeclaration = { ...rest, ...(locationChanged ? { source: newSource } : {}), ...(next.length ? { use: next } : {}) };
+  const { use: _old, stage: _stage, ...rest } = original;
+  const restated: ExternalDeclaration = { ...rest, ...(locationChanged ? { source: newSource } : {}), ...(next.length ? { use: next } : {}), ...(nextStage !== undefined ? { stage: nextStage } : {}) };
   // Steps 9-13: a new location is checked against the producer it reaches before anything is written.
   if (locationChanged) {
     const declared = original.project ?? alias;
@@ -461,11 +494,11 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     }
   }
   // Steps 14-15: a dry run, or nothing to change.
-  const same = !locationChanged && next.length === current.length && next.every((u, i) => u === current[i]);
+  const same = !locationChanged && !stageChanged && next.length === current.length && next.every((u, i) => u === current[i]);
   const sourceAnswer = locationChanged ? { source: request.source } : {};
   if (request.dryRun || same) return { alias, written: false, use: next, added: appended, removed: removedNames, ...sourceAnswer };
-  // Steps 16-18: a removal or a new location restates the declaration (the portal only appends imports).
-  if (removedNames.length > 0 || locationChanged) {
+  // Steps 16-18: a removal, a new location or a new stage restates the declaration (the portal only appends imports).
+  if (removedNames.length > 0 || locationChanged || stageChanged) {
     removeExternal(alias);
     try {
       writeDeclaration(alias, restated);
@@ -478,9 +511,11 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
     // Step 19: the added names, append-only.
     importNames(alias, appended);
   }
-  // Steps 20-21: the pin follows the location.
+  // Steps 20-21: the pin follows the location and the stage. A staged external is not
+  // pinned here: its previous pin stays until the caller pins it at the version its
+  // stage holds; one whose stage was removed is pinned as an unstaged one is.
   let pin: string | undefined;
-  if (locationChanged) {
+  if ((locationChanged || stageChanged) && nextStage === undefined) {
     const taken = pinExternals([alias])[0];
     pin = taken && (taken.outcome === 'pinned') ? 're-taken' : taken && taken.outcome === 'unchanged' ? 'dropped' : taken ? `not re-taken (${taken.outcome})` : 'dropped';
   }

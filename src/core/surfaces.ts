@@ -37,8 +37,11 @@ import {
   type PinnedParent,
   type ResolvedExternal,
   isPart,
+  narrowTo,
   type DesignApproval,
   type DesignExport,
+  type ProducerStageVersion,
+  type StageConsumerImpact,
 } from '../models/index.js';
 // surfaces_core_adapter: every name this subsystem takes from sdd_core lands on
 // the adapter's own module, which re-exports it from the core portals.
@@ -569,7 +572,8 @@ function producerUnreadable(external: ResolvedExternal): string | null {
   // referenced member is a root the declaring project names explicitly (stage
   // 8) — neither is the family's to read within a ceiling, and neither ever
   // has a directory on a hosted instance.
-  if (reach && external.sourceKind !== 'hosted' && external.sourceKind !== 'git' && external.role !== 'member') {
+  // A staged producer's root is its version commit, fetched into the cache: never a root above the family either.
+  if (reach && external.sourceKind !== 'hosted' && external.sourceKind !== 'git' && external.role !== 'member' && external.stage === undefined) {
     const bound = getProjectRoot();
     const ceiling = reach.parentReach ? reach.topRoot ?? bound : bound;
     if (!isWithinDir(ceiling, directory)) return OUT_OF_REACH;
@@ -745,29 +749,44 @@ function unapprovedReason(binding: ExternalBinding): string | null {
  * stands, project its surface, write the snapshot when anything it carries
  * moved, and compute the lock entry. A used member the producer renamed or
  * removed refuses the pin. Writes the snapshot only; the caller writes the lock.
+ * A staged producer is pinned from the version its stage holds: with git, its
+ * version commit's tree (already approved when it was promoted).
  */
 export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEntry): ProducerPin {
+  return pinFrom(binding, previous);
+}
+
+/**
+ * pinProducer's steps, with a git-less staged producer's version beside the
+ * binding: no root is bound for it, and its snapshot, recorded at project
+ * audience, is narrowed to the audience this project reads it at.
+ */
+function pinFrom(binding: ExternalBinding, previous?: ExternalLockEntry, gitless?: ProducerStageVersion): ProducerPin {
   const { external } = binding;
   const unexported = binding.usage?.unexported ?? [];
   const unreachable = (reason: string): ProducerPin => ({ pin: { alias: external.alias, outcome: 'unreachable', project: external.project, usedNames: 0, unexported, detail: `${reason}; its previous pin stays` } });
-  // Step 1: bind the producer's root, when it can be read.
-  const unreadable = producerUnreadable(external);
+  // Step 1: bind the producer's root, when it can be read (a git-less staged version binds none).
+  const unreadable = gitless ? null : producerUnreadable(external);
   if (unreadable) return unreachable(readFailure(new Error(unreadable)));
-  // Steps 2-3: a pin is taken from the producer's approved state only.
-  let problem: string | null;
-  try {
-    problem = unapprovedReason(binding);
-  } catch (e) {
-    return unreachable(readFailure(e));
+  // Steps 2-3: a pin is taken from the producer's approved state only; a staged
+  // version was approved when it was promoted (the stage gate's held test), so it passes.
+  let problem: string | null = null;
+  if (external.stage === undefined) {
+    try {
+      problem = unapprovedReason(binding);
+    } catch (e) {
+      return unreachable(readFailure(e));
+    }
   }
   // Step 12: refused, the previous pin staying.
   if (problem !== null) {
     return { pin: { alias: external.alias, outcome: 'unresolved', project: external.project, usedNames: 0, unexported, detail: `${problem}; its previous pin stays` } };
   }
-  // Steps 4-5: project it at the audience ceiling, stamped with that audience.
+  // Steps 4-5: project it at the audience ceiling, stamped with that audience; a
+  // git-less staged version's snapshot narrowed to that ceiling instead.
   let snapshot: SurfaceSnapshot;
   try {
-    snapshot = projectProducer(external);
+    snapshot = gitless?.surface ? { ...narrowTo(gitless.surface, external.audience), audience: external.audience } : projectProducer(external);
   } catch (e) {
     return unreachable(readFailure(e));
   }
@@ -804,8 +823,11 @@ export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEnt
   const narrower = missing.length > 0 && external.audience !== 'project' ? narrowerExports(external, missing, snapshot) : [];
   const entry: ExternalLockEntry = {
     project: external.project, snapshot: `.wai/externals/${external.alias}.yaml`, digest, used,
-    ...(external.sourceKind === 'git' && external.commit !== undefined ? { commit: external.commit } : {}),
+    ...((external.sourceKind === 'git' || external.stage !== undefined) && external.commit !== undefined ? { commit: external.commit } : {}),
     ...(external.role === 'member' ? { role: 'member' } : {}),
+    // A staged producer records its stage, and a git-less one its version number (a git one's version is its commit).
+    ...(external.stage !== undefined ? { stage: external.stage } : {}),
+    ...(gitless?.number !== undefined ? { version: gitless.number } : {}),
   };
   const entryChanged = canonicalize(previous ?? null) !== canonicalize(entry);
   // Step 11.
@@ -833,12 +855,15 @@ export function pinProducer(binding: ExternalBinding, previous?: ExternalLockEnt
  * unresolved, unapproved or unreachable producer is reported and leaves its
  * previous pin in place. With no aliases named, pins for aliases no longer
  * declared are removed. The lock's packs section is carried through unchanged.
+ * A staged external is pinned from the version its stage holds, as `versions`
+ * hands it in, whatever its source; one with no usable version is refused with
+ * the version's problem, its previous pin staying.
  */
-export function pinExternals(aliases?: string[]): ExternalPin[] {
+export function pinExternals(aliases?: string[], versions?: ProducerStageVersion[]): ExternalPin[] {
   // Steps 1-4 (stage 8): a part declares no externals — what it pins is its parent.
   if (isPart(loadProjectConfig())) return pinParent(aliases);
-  // Step 5: the declared externals, each bound to its producer.
-  const bindings = resolveExternals();
+  // Step 5: the declared externals, each bound to its producer — a staged one at its stage's version.
+  const bindings = resolveExternals(undefined, versions);
   // Steps 6-7: the aliases asked for — an undeclared one refused before any write.
   const declared = bindings.map((b) => b.external.alias);
   const named = aliases && aliases.length > 0 ? aliases : undefined;
@@ -857,12 +882,15 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
   // Steps 9-18: each external to pin.
   for (const binding of kept) {
     const { external } = binding;
-    if (external.sourceKind === 'unresolved') {
+    // Step 10: a staged external is resolved only with a usable version — a
+    // directory at its version commit, or a git-less version's snapshot.
+    const gitless = stagedGitless(external, versions);
+    if (external.sourceKind === 'unresolved' || (external.stage !== undefined && external.directory === undefined && gitless === undefined)) {
       // Step 17: its previous pin stays.
-      pins.push({ alias: external.alias, outcome: 'unresolved', project: external.project, usedNames: 0, unexported: [], detail: external.problem });
+      pins.push({ alias: external.alias, outcome: 'unresolved', project: external.project, usedNames: 0, unexported: [], detail: stagedProblem(external, versions) ?? external.problem });
       continue;
     }
-    if (external.sourceKind === 'family' || external.sourceKind === 'path') {
+    if ((external.sourceKind === 'family' || external.sourceKind === 'path') && external.stage === undefined) {
       // Steps 11-13: read live, never pinned; an earlier pin of it goes.
       const earlier = ownGet(lock.externals, external.alias) !== undefined;
       if (earlier) {
@@ -873,9 +901,9 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
       pins.push({ alias: external.alias, outcome: 'unchanged', project: external.project, usedNames: 0, unexported: [], detail: earlier || removed ? 'read live, never pinned; the pin an earlier wairon recorded for it was removed' : 'read live, never pinned' });
       continue;
     }
-    // Steps 14-16: the hosted or git producer, from its approved state.
+    // Steps 14-16: the hosted, git or staged producer, from its approved state (a staged one from its stage's version).
     const previous = ownGet(lock.externals, external.alias);
-    const { pin, entry } = pinProducer(binding, previous);
+    const { pin, entry } = gitless ? pinFrom(binding, previous, gitless) : pinProducer(binding, previous);
     pins.push(pin);
     if (entry !== undefined) {
       lockChanged ||= canonicalize(previous ?? null) !== canonicalize(entry);
@@ -888,6 +916,35 @@ export function pinExternals(aliases?: string[]): ExternalPin[] {
   if (lockChanged) saveLock(lock);
   // Step 22: one outcome per external handled, in declaration order.
   return pins;
+}
+
+/** A staged external's git-less version, when `versions` holds a usable one for it (a snapshot, no commit, no problem). */
+function stagedGitless(external: ResolvedExternal, versions: ProducerStageVersion[] | undefined): ProducerStageVersion | undefined {
+  if (external.stage === undefined) return undefined;
+  const version = versions?.find((v) => v.alias === external.alias);
+  return version && version.problem === undefined && version.commit === undefined && version.surface !== undefined ? version : undefined;
+}
+
+/**
+ * Why a staged external has no usable version, as its outcome says it: the
+ * version's problem (EXTERNAL_STAGE_UNKNOWN naming it for a stage the
+ * producer's ladder lacks), else the binding's own problem. Undefined for an
+ * unstaged external.
+ */
+function stagedProblem(external: ResolvedExternal, versions: ProducerStageVersion[] | undefined): string | undefined {
+  if (external.stage === undefined) return undefined;
+  const version = versions?.find((v) => v.alias === external.alias);
+  const problem = version?.problem ?? external.problem;
+  if (version?.unknownStage && problem !== undefined && !problem.startsWith('EXTERNAL_STAGE_UNKNOWN')) return `EXTERNAL_STAGE_UNKNOWN: ${problem}`;
+  return problem;
+}
+
+/** A staged version as a status spells it: its commit, or `v<number>` for a git-less one. */
+function versionLabel(version: { commit?: string; number?: number; version?: number } | undefined): string | undefined {
+  if (!version) return undefined;
+  const number = version.number ?? version.version;
+  if (number !== undefined) return `v${number}`;
+  return version.commit;
 }
 
 /**
@@ -1338,28 +1395,39 @@ function unavailableUses(entry: ExternalLockEntry | undefined, reason: string): 
   return uses.length ? uses : [{ state: 'unavailable', code: CHECK_UNAVAILABLE, detail: reason }];
 }
 
-/** The status of one declared external against its live producer. */
-function externalStatus(binding: ExternalBinding, lock: InputsLock | null): ExternalStatus {
+/** The status of one declared external against its live producer — a staged one against the version its stage holds. */
+function externalStatus(binding: ExternalBinding, lock: InputsLock | null, versions?: ProducerStageVersion[]): ExternalStatus {
   const { external } = binding;
   const entry = ownGet(lock?.externals, external.alias);
   // Step 4: its pinned snapshot, if any — and the lock entry's digest and
   // commit carried as provenance for a reader; neither is compared here.
   const pinned = entry !== undefined && readPin(external.alias) !== null;
+  const version = external.stage !== undefined ? versions?.find((v) => v.alias === external.alias) : undefined;
+  const gitless = stagedGitless(external, versions);
+  // Step 12 (a staged one): its stage, the version its pin records, the one its stage holds now and the override reason.
+  const pinnedVersion = external.stage !== undefined && entry !== undefined && entry.stage !== undefined ? versionLabel(entry) : undefined;
+  const liveVersion = external.stage !== undefined && version?.problem === undefined ? versionLabel(version) : undefined;
   const base = {
     alias: external.alias, project: external.project, sourceKind: external.sourceKind, pinned,
     ...(entry !== undefined ? { pinnedDigest: entry.digest } : {}),
     ...(entry?.commit !== undefined ? { pinnedCommit: entry.commit } : {}),
+    ...(external.stage !== undefined ? { stage: external.stage } : {}),
+    ...(pinnedVersion !== undefined ? { pinnedVersion } : {}),
+    ...(liveVersion !== undefined ? { liveVersion } : {}),
+    ...(version?.overrideReason !== undefined ? { overrideReason: version.overrideReason } : {}),
   };
-  // Step 5: can the live producer be read?
+  // Step 5: can the live producer be read? A staged one at its stage's version only.
   const unreadable = external.sourceKind === 'unresolved'
     ? (hostedOnly(external) ? external.problem! : `the external does not resolve: ${external.problem}`)
-    : producerUnreadable(external);
+    : external.stage !== undefined && external.directory === undefined
+      ? (gitless ? null : stagedProblem(external, versions) ?? 'its stage version is not resolved')
+      : producerUnreadable(external);
   let live: SurfaceSnapshot | null = null;
   let reason = unreadable;
   if (!reason) {
     try {
-      // Steps 6-7: the producer's live table at the audience ceiling.
-      live = projectProducer(external);
+      // Steps 6-7: the producer's live table at the audience ceiling; a git-less staged version's snapshot narrowed to it.
+      live = gitless?.surface ? { ...narrowTo(gitless.surface, external.audience), audience: external.audience } : projectProducer(external);
     } catch (e) {
       reason = readFailure(e);
     }
@@ -1377,13 +1445,20 @@ function externalStatus(binding: ExternalBinding, lock: InputsLock | null): Exte
   // Step 8: every used member compared at signature level, for every producer
   // alike — family, path, git, hosted, a referenced project (stage 8).
   const snapshot = entry !== undefined ? readPin(external.alias) : null;
-  const uses = compareUses(entry, binding.usage, live, snapshot, external.sourceKind === 'family' || external.sourceKind === 'path');
+  const readLive = (external.sourceKind === 'family' || external.sourceKind === 'path') && external.stage === undefined;
+  const uses = compareUses(entry, binding.usage, live, snapshot, readLive);
   // A pinned snapshot that no longer carries what the producer says (an abi,
   // a transport, a role) is stale even when its digest is not: never ok.
   const staleFacts = snapshot ? carriedFactChanges(snapshot, live) : [];
   // Drifted is "the producer moved since the pin": its contract digest, or a
-  // fact the pin carries beside it — one answer with the health it reports.
-  const drifted = entry !== undefined ? contentDigest(live) !== (snapshot ? contentDigest(snapshot) : entry.digest) || staleFacts.length > 0 : undefined;
+  // fact the pin carries beside it — one answer with the health it reports. A
+  // staged one is drifted whenever its pinned version differs from the one its
+  // stage holds, whatever the digests say: a code-only merge moves no version.
+  const drifted = entry === undefined
+    ? undefined
+    : external.stage !== undefined
+      ? pinnedVersion !== liveVersion
+      : contentDigest(live) !== (snapshot ? contentDigest(snapshot) : entry.digest) || staleFacts.length > 0;
   return {
     ...base,
     reachable: true,
@@ -1476,17 +1551,18 @@ function hostedOutOfReach(external: ResolvedExternal): boolean {
 /**
  * surface_orchestrator.getExternalsStatus — each declared external's pin
  * compared with its live producer at signature level (decision 19). What
- * cannot be compared is EXTERNAL_CHECK_UNAVAILABLE, never a pass. It only
- * reports: it writes nothing and fails nothing.
+ * cannot be compared is EXTERNAL_CHECK_UNAVAILABLE, never a pass. A staged
+ * external is compared with the version its stage holds, as `versions` hands
+ * it in. It only reports: it writes nothing and fails nothing.
  */
-export function getExternalsStatus(offline?: boolean): ExternalStatus[] {
+export function getExternalsStatus(offline?: boolean, versions?: ProducerStageVersion[]): ExternalStatus[] {
   // Step 1: the declared externals, with the references as they are now —
-  // offline, no producer is read over the network.
-  const bindings = resolveExternals(offline);
+  // offline, no producer is read over the network; a staged one at its stage's version.
+  const bindings = resolveExternals(offline, versions);
   // Step 2: the lock.
   const lock = readLock();
   // Steps 3-12: one status per declared external, in declaration order.
-  return bindings.map((binding) => externalStatus(binding, lock));
+  return bindings.map((binding) => externalStatus(binding, lock, versions));
 }
 
 /**
@@ -1552,6 +1628,83 @@ export function listConsumers(search?: string[]): ExternalConsumer[] {
     if (gone.length === 0) return c;
     return { ...c, broken: [...new Set([...(c.broken ?? []), ...gone])].sort() };
   });
+}
+
+/** One judged use as a promotion's impact names it: `stats-api.getStats removed`. */
+function brokenUse(use: ExternalUseStatus): string {
+  const name = use.member !== undefined && use.member !== 'type' ? `${use.publicName ?? '?'}.${use.member}` : use.publicName ?? '?';
+  if (use.state === 'renamed') return `${name} renamed to ${use.renamedTo ?? '?'}`;
+  return use.detail !== undefined && use.state === 'changed' ? `${name} changed (${use.detail})` : `${name} ${use.state}`;
+}
+
+/** Step 6: the bound project's design in a folder projected at audience project, bound read-only; or why it cannot be. */
+function releasedAt(root: string): { snapshot: SurfaceSnapshot } | { why: string } {
+  try {
+    return runWithProjectRoot(root, () => {
+      const projected = projectOwnSurface('project');
+      const broken = getLoaderIssues().find((i) => i.code === 'SCHEMA_VALIDATION_ERROR');
+      if (broken) return { why: unreadableReason(broken.message) };
+      return { snapshot: projected };
+    });
+  } catch (e) {
+    return { why: readFailure(e) };
+  }
+}
+
+/** Steps 10-12 for one consumer: its uses judged against the released snapshot narrowed to its audience. */
+function judgeConsumer(consumer: ExternalConsumer, released: SurfaceSnapshot, stage: string): StageConsumerImpact {
+  const audience = consumer.audience ?? 'instance';
+  const head = { project: consumer.project, directory: consumer.directory, alias: consumer.alias, audience };
+  // Steps 10-11: its inputs lock and the snapshot it pinned for the alias, its root bound read-only.
+  const read = runWithProjectRoot(consumer.directory, () => {
+    try {
+      return { lock: readLock(), pinned: readPin(consumer.alias) };
+    } catch {
+      return { lock: null, pinned: null };
+    }
+  });
+  // Step 12: narrowed to its audience, each use judged as EXTERNAL_LIVE_INCOMPATIBLE judges a live producer.
+  const narrowed = { ...narrowTo(released, audience), audience };
+  const entry = ownGet(read.lock?.externals, consumer.alias);
+  const usage: ExportUsage = { consumer: consumer.key, producer: '', used: consumer.uses ?? [], unexported: [] };
+  const broken = compareUses(entry, usage, narrowed, read.pinned, true)
+    .filter((u) => u.state === 'changed' || u.state === 'removed' || u.state === 'renamed')
+    .map(brokenUse);
+  // Another of its entries for the bound project, pinned at another stage, recording the released digest: a
+  // version not promoted to `stage` yet can only be held below it, so no ladder is read.
+  const digest = contentDigest(narrowed);
+  const project = entry?.project;
+  const also = Object.entries(read.lock?.externals ?? {})
+    .find(([alias, e]) => alias !== consumer.alias && e.stage !== undefined && e.stage !== stage && (project === undefined || e.project === project) && e.digest === digest)?.[1].stage;
+  return { ...head, broken: [...new Set(broken)], ...(also !== undefined ? { alsoPinsAt: also } : {}) };
+}
+
+/**
+ * isurface_orchestrator.stageConsumers — the consumers in the searched folders
+ * that pin the bound project at a stage, each judged against the snapshot a
+ * promotion to that stage would release, at the audience it reads the bound
+ * project at: each use that snapshot no longer fits, and a lower stage at
+ * which it already pins the same version. The released snapshot is projected
+ * from `root` (with git) or is `surface` (a git-less version's, at project
+ * audience). Read-only.
+ */
+export function stageConsumers(stage: string, search: string[], root?: string, surface?: SurfaceSnapshot): StageConsumerImpact[] {
+  // Step 1: the projects in the searched folders that declare the bound project.
+  const found = listExternalConsumers(search);
+  // Step 2: those whose declaration names the stage.
+  const kept = found.filter((c) => c.section === 'externals' && c.stage === stage);
+  // Steps 3-4: none pins it there — nothing is projected.
+  if (kept.length === 0) return [];
+  // Steps 5-8: the released snapshot — projected from the folder (with git), else the version's own.
+  const released: { snapshot: SurfaceSnapshot } | { why: string } = root !== undefined
+    ? releasedAt(root)
+    : surface !== undefined ? { snapshot: surface } : { why: 'no released snapshot was handed in' };
+  // Steps 9-13: each consumer judged; a released design that cannot be read leaves each unjudged, never a pass.
+  const out = kept.map((c) => ('why' in released
+    ? { project: c.project, directory: c.directory, alias: c.alias, audience: c.audience ?? 'instance', broken: [`not judged: ${released.why}`] }
+    : judgeConsumer(c, released.snapshot, stage)));
+  // Step 14: every consumer pinning the stage, in the order found.
+  return out;
 }
 
 /** What `wairon surface diff` and sdd_surface_diff answer: the baseline compared against, and every change since. */

@@ -558,6 +558,8 @@ const externalConsumersOutput = {
     names: z.array(z.string()),
     broken: z.array(z.string()).optional(),
     found: z.enum(['search']).optional(),
+    stage: z.string().optional().describe('The stage of this project the consumer pins, when its declaration names one other than dev.'),
+    audience: z.string().optional().describe('The audience the consumer reads this project at (absent for a member).'),
     uses: z.array(z.object({
       publicName: z.string(),
       kind: z.string(),
@@ -1019,6 +1021,8 @@ const breakingConsumerOutput = z.object({
   names: z.array(z.string()),
   broken: z.array(z.string()).optional(),
   found: z.enum(['search']).optional(),
+  stage: z.string().optional(),
+  audience: z.string().optional(),
   uses: z.array(exportUseOutput).optional(),
 });
 

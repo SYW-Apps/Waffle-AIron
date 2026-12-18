@@ -158,6 +158,12 @@ export interface ResolvedExternal {
   role: ExternalRole;
   /** git: the commit the directory holds — a member's pinned commit, an external's ref head when resolved. */
   commit?: string;
+  /**
+   * The producer's stage a staged external pins (DeclaredExternal.stage). A
+   * staged path producer is bound like a pinned one: composed from its pin,
+   * never read live.
+   */
+  stage?: string;
 }
 
 /** Where a family node's id came from. */
@@ -286,6 +292,10 @@ export interface ExternalConsumer {
   found?: 'search';
   /** What its specs use, method-granular: each public name with the members its references reach; absent when it uses nothing. */
   uses?: ExportUse[];
+  /** The bound project's stage the consumer pins it at, when its declaration names one other than dev. */
+  stage?: string;
+  /** The audience it reads the bound project at (an external's ceiling: instance for a git source; absent for a member). */
+  audience?: string;
 }
 
 /**
@@ -406,9 +416,17 @@ function familyExternal(alias: string, project: string, consumer: ProjectNode, p
  * landing on a family project (which must answer to the declared id) or on a
  * directory outside the family (audience instance), else the one family
  * project answering to the declared id (audience project). Pure, so a
- * declaration not yet written binds exactly as the written one will.
+ * declaration not yet written binds exactly as the written one will. A staged
+ * declaration carries its stage (dev already read as none), so the producers
+ * workflow binds it at its stage's version, never live.
  */
 export function bindDeclaredExternal(declared: DeclaredExternal, consumer: ProjectNode, nodes: readonly ProjectNode[]): ResolvedExternal {
+  const bound = bindDeclaredSource(declared, consumer, nodes);
+  return declared.stage !== undefined && !declared.problem ? { ...bound, stage: declared.stage } : bound;
+}
+
+/** bindExternal without the stage: where the declaration's source lands. */
+function bindDeclaredSource(declared: DeclaredExternal, consumer: ProjectNode, nodes: readonly ProjectNode[]): ResolvedExternal {
   const unresolved = (problem: string): ResolvedExternal => ({ alias: declared.alias, project: declared.project, sourceKind: 'unresolved', audience: 'instance', problem, role: 'external' });
   if (declared.problem) return unresolved(declared.problem);
   // A hosted record id is resolved by external_producers through the hosting server's record lookup.
