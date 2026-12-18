@@ -188,12 +188,14 @@ methods:
         targetMethod: stageHolding
       - stepNumber: 6
         label: storeversions
-        description: Read its folder's versions; each passes (the store is trusted as the lock is)
+        description: With full, read its folder's versions; each passes (the store is trusted as the lock is)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: stageVersions
       - stepNumber: 7
-        description: Answer dev with no version, then each stage with its version and versions newest first
+        description: >-
+          Answer dev with no version, then each stage with its version (and, with full, its versions
+          newest first)
         type: return
         outcome: git-less holdings
       - stepNumber: 8
@@ -201,60 +203,65 @@ methods:
         description: For each stage branch
         type: loop
         over: each stage above dev
-        endStep: 17
+        endStep: 16
       - stepNumber: 9
-        description: Resolve origin/<branch>, else the local branch; neither names a problem for the stage
+        description: >-
+          Resolve origin/<branch>, else the local branch, for it and each lower stage branch (dev's
+          included); a branch neither names is a problem for the stage
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
       - stepNumber: 10
-        description: Walk its first-parent history
+        description: >-
+          Walk its first-parent history and each lower stage branch's; its OWN history is its
+          first-parent commits on none of the lower ones (the creation point, a lower branch's
+          commit, is never a version)
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
       - stepNumber: 11
-        description: Read the keys of the whole history in one batch
+        description: >-
+          Read the keys of its own history and of each own commit's first parent in one batch; a
+          version commit is an own commit whose key differs from its first parent's
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
       - stepNumber: 12
         label: commits
-        description: Find the commits where the recorded key changed
+        description: Judge the version commits newest first
         type: loop
-        over: each commit, oldest first
-        endStep: 17
+        over: each version commit, newest first
+        endStep: 16
       - stepNumber: 13
-        description: Not a version commit?
-        type: branch
-        condition: its key is the older neighbour's
-        onFalseStep: 15
-      - stepNumber: 14
-        description: Continue with the next commit
-        type: jump
-        toStep: 12
-      - stepNumber: 15
-        label: version
         description: Read its author and time
         type: call
         targetComponent: git_history_adapter
         targetMethod: describe
-      - stepNumber: 16
+      - stepNumber: 14
         description: Recompute the lock test at it
         type: call
         targetComponent: stage_gate
         targetMethod: heldAt
-      - stepNumber: 17
-        label: judge
+      - stepNumber: 15
         description: >-
           Recompute the held test (reverts counted); a version failing either is listed with passes
           false and its problems (an admin merge past the check shows here) and is never held
         type: call
         targetComponent: stage_gate
         targetMethod: heldBelow
-      - stepNumber: 18
+      - stepNumber: 16
+        label: stop
         description: >-
-          Answer dev with its branch, then each stage with the version it holds (the last PASSING
-          version commit at or before the tip) and its versions newest first
+          Go on to the next older version? Without full, the first passing version is the one the
+          stage holds, and the walk of this stage stops (status: usually one heldAt and one
+          heldBelow per stage)
+        type: branch
+        condition: full, or this version does not pass
+        onFalseStep: 8
+      - stepNumber: 17
+        description: >-
+          Answer dev with its branch, then each stage with the version it holds (the newest PASSING
+          version commit at or before the tip) and, with full, its versions newest first
         type: return
         outcome: git holdings
   - name: impact
@@ -458,19 +465,19 @@ methods:
   - name: heldBelow
     narrative:
       - stepNumber: 1
-        description: 'Read the ladder: the stage below, and the stages above this one'
+        description: 'Read the ladder: the stage below, the lower stages and the stages above this one'
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
         description: >-
-          Resolve origin/<branch of the stage below>, else the local branch (dev's branch for the
-          stage above dev)
+          Resolve origin/<branch>, else the local branch, of the stage below (dev's for the stage
+          above dev), of every lower stage and of every stage above this one
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
       - stepNumber: 3
-        description: Does that branch's first-parent history hold the key?
+        description: Does the branch below's first-parent history hold the key?
         type: call
         targetComponent: stage_gate
         targetMethod: holder
@@ -484,116 +491,109 @@ methods:
         type: return
         outcome: branch below
       - stepNumber: 6
-        label: hotfix
-        description: Can a hotfix hold it?
-        type: branch
-        condition: the stage is the one above dev
-        onFalseStep: 17
-      - stepNumber: 7
+        label: histories
         description: 'Read the commit''s parents: the first is the stage branch as it was before this commit'
         type: call
         targetComponent: git_history_adapter
         targetMethod: parents
+      - stepNumber: 7
+        description: >-
+          Walk the first-parent histories of the first parent (the target before the merge), of each
+          stage branch above the target and of each lower stage branch, dev's included. A branch's
+          OWN history is its first-parent commits on no lower stage branch's; first-parent histories
+          only grow, so a commit's membership never changes
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
       - stepNumber: 8
-        description: >-
-          Walk the first parent's first-parent history: the target branch before the merge, which no
-          later merge changes
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: firstParents
+        description: Can a hotfix hold it?
+        type: branch
+        condition: the stage is the one above dev
+        onFalseStep: 16
       - stepNumber: 9
-        description: >-
-          Walk the first-parent history of each stage branch above the target (origin/<branch>, else
-          the local branch); first-parent histories only grow, so membership in them never moves
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: firstParents
-      - stepNumber: 10
         label: merged
         description: For each merged branch
         type: loop
         over: each parent H other than the first
-        endStep: 16
-      - stepNumber: 11
+        endStep: 15
+      - stepNumber: 10
         description: Walk H's first-parent history
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 12
+      - stepNumber: 11
         description: >-
-          Take H's fork point (the newest commit of H's history on one of those first-parent
-          histories) and read its key and its first parent's there: it is a version commit when they
-          differ
+          Take H's fork point (the newest commit of H's first-parent history in the own history of
+          the target before the merge, or of a stage branch above it) and read its key and its first
+          parent's: a version commit when they differ
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 13
+      - stepNumber: 12
         description: Does H's history hold the key?
         type: call
         targetComponent: stage_gate
         targetMethod: holder
-      - stepNumber: 14
+      - stepNumber: 13
         description: Not a hotfix?
         type: branch
-        condition: H has no fork point, it is no version commit, or H does not hold the key
-        onFalseStep: 16
-      - stepNumber: 15
+        condition: >-
+          H has no fork point, it is no version commit, a commit of H's first-parent history newer
+          than the fork point lies on dev's first-parent history (H carries dev work), or H does not
+          hold the key
+        onFalseStep: 15
+      - stepNumber: 14
         description: Continue with the next parent
         type: jump
-        toStep: 10
-      - stepNumber: 16
+        toStep: 9
+      - stepNumber: 15
         label: hotfix-found
         description: Answer `hotfix <H>, forked at <fork point> on <branch>`
         type: return
         outcome: hotfix
-      - stepNumber: 17
+      - stepNumber: 16
         label: revert
         description: May a revert hold it?
         type: branch
         condition: revert is asked
-        onFalseStep: 25
-      - stepNumber: 18
-        description: Walk the commit's own first-parent history, the commit itself left out
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: firstParents
-      - stepNumber: 19
-        description: Read its keys in one batch
+        onFalseStep: 23
+      - stepNumber: 17
+        description: >-
+          Read the keys of the target's own history before this commit (the first parent's own
+          commits) and of their first parents, in one batch
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 20
+      - stepNumber: 18
         label: earlier
         description: Find an earlier version with the same key
         type: loop
-        over: >-
-          each earlier version commit recording the key (its key differs from its first parent's),
-          newest first
-        endStep: 24
-      - stepNumber: 21
+        over: each own version commit recording the key, newest first
+        endStep: 22
+      - stepNumber: 19
         description: Was it itself held below, by the branch below or a hotfix (revert not asked)?
         type: call
         targetComponent: stage_gate
         targetMethod: heldBelow
-      - stepNumber: 22
+      - stepNumber: 20
         description: Never held below?
         type: branch
         condition: it was not
-        onFalseStep: 24
-      - stepNumber: 23
+        onFalseStep: 22
+      - stepNumber: 21
         description: Continue with the next earlier version
         type: jump
-        toStep: 20
-      - stepNumber: 24
+        toStep: 18
+      - stepNumber: 22
         label: revert-found
         description: Answer `revert of <version commit>`
         type: return
         outcome: revert
-      - stepNumber: 25
+      - stepNumber: 23
         label: nothing
         description: Answer none
         type: return
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T11:02:27.953Z'
+updatedAt: '2026-12-18T11:09:27.107Z'

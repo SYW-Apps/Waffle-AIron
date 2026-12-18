@@ -762,10 +762,10 @@ methods:
         targetMethod: readCatalogue
       - stepNumber: 8
         description: >-
-          Read every stage with the version it holds, offline, for a Stages section when the project
-          declares a ladder: each stage with its branch and the version it holds (a commit or a
-          number, with its release key), a version failing its recomputed tests marked; none for a
-          project with only dev
+          Read every stage with the version it holds, offline, with full false (each stage's version
+          commits judged newest first until the first that passes), for a Stages section when the
+          project declares a ladder: each stage with its branch and the version it holds (a commit
+          or a number, with its release key); none for a project with only dev
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: stageVersions
@@ -1440,7 +1440,9 @@ methods:
   - name: stageVersions
     narrative:
       - stepNumber: 1
-        description: Read every stage with the version it holds and its versions
+        description: >-
+          Read every stage with the version it holds and all its versions, full true (every
+          version's tests recomputed)
         type: call
         targetComponent: mcp_validator_adapter
         targetMethod: stageVersions
@@ -1468,4 +1470,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-18T10:48:19.603Z'
+updatedAt: '2026-12-18T11:09:36.082Z'

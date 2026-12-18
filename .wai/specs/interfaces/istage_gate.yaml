@@ -40,19 +40,30 @@ methods:
     effect: io
   - name: versions
     description: >-
-      Every stage of the ladder with what it holds now and its versions, newest first, for `wairon
-      stage versions`, status and sdd_stage_versions. Git: per stage above dev, the commits of its
-      branch (origin/<branch> when the checkout has it, else the local branch; nothing is fetched,
-      so status stays offline) where the recorded release key changed, each with its tests
-      recomputed (heldAt and heldBelow). The stage holds the last PASSING version commit at or
+      Every stage of the ladder with what it holds now and its versions, newest first. Git: per
+      stage above dev, the version commits of its OWN history (origin/<branch> when the checkout has
+      it, else the local branch; nothing is fetched, so status stays offline): its first-parent
+      commits that are on no lower stage branch's first-parent history (dev's included), whose
+      recorded release key differs from their first parent's. The creation point of a stage branch
+      cut from a lower one is that lower branch's commit, so it is never a version: creating a
+      branch promotes nothing, and no check ever gated that commit. Each version commit has its
+      tests recomputed (heldAt and heldBelow); the stage holds the last PASSING version commit at or
       before the tip: a version commit that fails (an admin merge past the check) is listed with its
-      problems and never held; a code-only merge moves the tip, not the version. Git-less: each
-      stage's record and folder from the stage store. Dev is listed with its branch and no version;
-      a project with no ladder answers dev alone. Cost: one key batch per stage branch, then heldAt
-      and heldBelow per version commit only.
-    signature: 'versions(): list<StageHolding>'
+      problems and never held; a code-only merge moves the tip, not the version. With full false
+      (status) each stage's version commits are judged newest first and the walk stops at the first
+      that passes, so status costs one key batch and the first-parent walks per stage plus, usually,
+      one heldAt and one heldBelow; the full recompute is `wairon stage versions` and
+      sdd_stage_versions. Git-less: each stage's record and folder from the stage store. Dev is
+      listed with its branch and no version; a project with no ladder answers dev alone.
+    signature: 'versions(full: bool): list<StageHolding>'
     returns: list<StageHolding>
-    params: []
+    params:
+      - name: full
+        type: bool
+        description: >-
+          true: every version of every stage with its tests recomputed (`wairon stage versions`,
+          sdd_stage_versions); false: per stage only the version it holds, judged newest first until
+          the first that passes (status)
     effect: io
   - name: impact
     description: >-
@@ -125,15 +136,20 @@ methods:
   - name: heldBelow
     description: >-
       What held a key below for a commit of (or merging into) a stage's branch, as one line, or
-      none. Judged against the branches as they were before this commit, never against a moving tip:
-      (1) the stage below's branch (holder of origin/<below>, else the local branch); (2) for the
-      stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
-      point (the newest commit of H's first-parent history that lies on the first-parent history of
-      the commit's first parent, or of a stage branch above the target) is a version commit there
-      (its recorded key differs from its own first parent's), so a feature branch cut from dev
-      cannot skip dev; (3) when revert is asked, an earlier version commit of the commit's own
-      first-parent history recording the key that was itself held below by (1) or (2). First-parent
-      histories only grow, so a commit judged before its merge is judged the same after it.
+      none. A stage branch's OWN history is its first-parent commits on no lower stage branch's
+      first-parent history (dev's included). Judged against the branches as they were before this
+      commit, never against a moving tip: (1) the stage below's branch (holder of origin/<below>,
+      else the local branch); (2) for the stage above dev, a hotfix: a parent H other than the first
+      that holds the key, whose fork point (the newest commit of H's first-parent history in the own
+      history of the commit's first parent, or of a stage branch above the target) is a version
+      commit there (its recorded key differs from its own first parent's), and none of whose
+      first-parent commits newer than the fork point lies on dev's first-parent history (a branch
+      carrying dev work is no hotfix), so a feature branch cut from dev cannot skip dev; (3) when
+      revert is asked, an earlier version commit of the target's own history before this commit
+      recording the key that was itself held below by (1) or (2). Same verdict before and after the
+      merge: first-parent histories only grow, and an own history only gains commits newer than
+      every commit judged here, so no test of a commit changes when it is merged or when the
+      branches move on.
     signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
     returns: string?
     params:
@@ -164,4 +180,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T11:02:46.366Z'
+updatedAt: '2026-12-18T11:08:07.786Z'

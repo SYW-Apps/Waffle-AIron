@@ -385,11 +385,15 @@ methods:
     effect: io
   - name: stageVersions
     description: >-
-      Forward to stage_gate.versions: every stage with what it holds now and its versions, for
-      `wairon stage versions`, status and sdd_stage_versions.
-    signature: 'stageVersions(): list<StageHolding>'
+      Forward to stage_gate.versions: every stage with what it holds now and, with full, all its
+      versions recomputed (`wairon stage versions`, sdd_stage_versions); without, only the held
+      version per stage (status).
+    signature: 'stageVersions(full: bool): list<StageHolding>'
     returns: list<StageHolding>
-    params: []
+    params:
+      - name: full
+        type: bool
+        description: Every version recomputed (true), or only the version each stage holds (false, status)
     effect: io
   - name: stageImpact
     description: >-
@@ -416,4 +420,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T10:45:05.691Z'
+updatedAt: '2026-12-18T11:08:19.923Z'
