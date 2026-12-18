@@ -48,9 +48,11 @@ fields:
     optional: false
   - name: impact
     type: StageImpact
-    description: The consumer impact of promoting the key to the stage
-    optional: false
+    description: >-
+      The consumer impact of promoting the key to the stage; absent when the check ended before the
+      impact was judged (it cannot run, a fast-forward, dev's guard alone, no holding lock)
+    optional: true
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:40.458Z'
-updatedAt: '2026-12-18T10:32:41.011Z'
+updatedAt: '2026-12-18T16:17:27.762Z'

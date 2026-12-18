@@ -43,8 +43,8 @@ methods:
           Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
           a shallow CI checkout is enough. A branch origin does not have (fetchBranch answers false)
           fails the check, naming it, only when it is the checked stage's own branch or a lower
-          branch the held tests need; a higher stage branch not cut yet (neither origin nor local
-          has it) has no own history and is skipped by the guard
+          branch the held tests need; a higher stage branch origin does not have is not cut yet: it
+          has no own history and is skipped by the guard
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
@@ -332,7 +332,11 @@ methods:
         outcome: 'not held: no lock'
       - stepNumber: 7
         label: parts
-        description: A part the commit cannot show?
+        description: >-
+          A part the commit cannot show? A member of project.yaml is a project, and skipped, when it
+          is hosted, says `as: project`, or (stored in the repository) its .wai at the commit holds
+          lock.json, specs/.index.yaml or a project.yaml with an id; any other member is a part. A
+          part stored outside the repository is one the commit cannot show
         type: branch
         condition: a part is stored outside the repository
         onFalseStep: 9
@@ -492,26 +496,41 @@ methods:
         targetComponent: git_history_adapter
         targetMethod: resolveRef
       - stepNumber: 3
-        description: Does the branch below's first-parent history hold the key?
+        description: >-
+          Does the branch below hold the key? The holder answers the newest commit of its
+          first-parent history that holds it
         type: call
         targetComponent: stage_gate
         targetMethod: holder
       - stepNumber: 4
+        description: >-
+          When the branch below is above dev, walk each lower stage branch's first-parent history:
+          the branch below holds the key only at a commit of its OWN history (on no lower stage
+          branch's first-parent history). Its own commits are the newest of its first-parent
+          history, since promotions into it are merge commits or squashes, so a holding commit off
+          its own history means no own commit holds it: a key locked on dev before that branch was
+          cut is never held by it
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 5
         description: Held by the branch below?
         type: branch
-        condition: it does
-        onFalseStep: 6
-      - stepNumber: 5
+        condition: >-
+          it does, for the stage above dev anywhere in dev's first-parent history, above that at a
+          commit of the branch below's own history
+        onFalseStep: 7
+      - stepNumber: 6
         description: Answer `<branch below> at <commit>`
         type: return
         outcome: branch below
-      - stepNumber: 6
+      - stepNumber: 7
         label: histories
         description: 'Read the commit''s parents: the first is the stage branch as it was before this commit'
         type: call
         targetComponent: git_history_adapter
         targetMethod: parents
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Walk the first-parent histories of the first parent (the target before the merge), of each
           stage branch above the target and of each lower stage branch, dev's included. A branch's
@@ -520,23 +539,23 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 8
+      - stepNumber: 9
         description: Can a hotfix hold it?
         type: branch
         condition: the stage is the one above dev
-        onFalseStep: 16
-      - stepNumber: 9
+        onFalseStep: 17
+      - stepNumber: 10
         label: merged
         description: For each merged branch
         type: loop
         over: each parent H other than the first
-        endStep: 15
-      - stepNumber: 10
+        endStep: 16
+      - stepNumber: 11
         description: Walk H's first-parent history
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Take H's fork point (the newest commit of H's first-parent history in the own history of
           the target before the merge, or of a stage branch above it) and read its key and its first
@@ -544,71 +563,68 @@ methods:
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 12
+      - stepNumber: 13
         description: Does H's history hold the key?
         type: call
         targetComponent: stage_gate
         targetMethod: holder
-      - stepNumber: 13
+      - stepNumber: 14
         description: Not a hotfix?
         type: branch
-        condition: >-
-          H has no fork point, it is no version commit, a commit of H's first-parent history newer
-          than the fork point lies on dev's first-parent history (H carries dev work), or H does not
-          hold the key
-        onFalseStep: 15
-      - stepNumber: 14
+        condition: H has no fork point, it is no version commit, or H does not hold the key
+        onFalseStep: 16
+      - stepNumber: 15
         description: Continue with the next parent
         type: jump
-        toStep: 9
-      - stepNumber: 15
+        toStep: 10
+      - stepNumber: 16
         label: hotfix-found
         description: Answer `hotfix <H>, forked at <fork point> on <branch>`
         type: return
         outcome: hotfix
-      - stepNumber: 16
+      - stepNumber: 17
         label: revert
         description: May a revert hold it?
         type: branch
         condition: revert is asked
-        onFalseStep: 23
-      - stepNumber: 17
+        onFalseStep: 24
+      - stepNumber: 18
         description: >-
           Read the keys of the target's own history before this commit (the first parent's own
           commits) and of their first parents, in one batch
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 18
+      - stepNumber: 19
         label: earlier
         description: Find an earlier version with the same key
         type: loop
         over: each own version commit recording the key, newest first
-        endStep: 22
-      - stepNumber: 19
+        endStep: 23
+      - stepNumber: 20
         description: Was it itself held below, by the branch below or a hotfix (revert not asked)?
         type: call
         targetComponent: stage_gate
         targetMethod: heldBelow
-      - stepNumber: 20
+      - stepNumber: 21
         description: Never held below?
         type: branch
         condition: it was not
-        onFalseStep: 22
-      - stepNumber: 21
+        onFalseStep: 23
+      - stepNumber: 22
         description: Continue with the next earlier version
         type: jump
-        toStep: 18
-      - stepNumber: 22
+        toStep: 19
+      - stepNumber: 23
         label: revert-found
         description: Answer `revert of <version commit>`
         type: return
         outcome: revert
-      - stepNumber: 23
+      - stepNumber: 24
         label: nothing
         description: Answer none
         type: return
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T11:35:52.566Z'
+updatedAt: '2026-12-18T16:17:25.105Z'

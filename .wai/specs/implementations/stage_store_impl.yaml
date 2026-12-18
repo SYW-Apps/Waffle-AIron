@@ -131,7 +131,9 @@ methods:
       - stepNumber: 7
         description: A new highest number?
         type: branch
-        condition: the version's number is higher
+        condition: >-
+          the version's number is at least the highest given (step 6 already sees the version's own
+          folder)
         onFalseStep: 9
       - stepNumber: 8
         description: Record it in .wai/stages/numbers.yaml
@@ -186,4 +188,4 @@ methods:
         outcome: number
 status: complete
 createdAt: '2026-12-18T10:35:41.188Z'
-updatedAt: '2026-12-18T10:35:41.382Z'
+updatedAt: '2026-12-18T16:17:32.140Z'

@@ -528,8 +528,8 @@ methods:
       command: wairon stage check
   - name: promote
     description: >-
-      `wairon promote <stage>`: promote (or with --version revert) a git-less project's stage; with
-      git it names the pull request and stage check flow instead.
+      `wairon promote <stage>`: promote (or with --revert <n> revert) a git-less project's stage;
+      with git it names the pull request and stage check flow instead.
     signatureFrom: cli_runner.runPromote
     endpoint:
       transport: CLI
@@ -560,4 +560,4 @@ methods:
       command: wairon stage import
 status: complete
 createdAt: '2026-10-04T18:13:03.017Z'
-updatedAt: '2026-12-18T10:47:42.884Z'
+updatedAt: '2026-12-18T16:32:35.146Z'

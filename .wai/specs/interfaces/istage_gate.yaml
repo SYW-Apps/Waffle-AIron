@@ -33,13 +33,13 @@ methods:
       origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
       is enough), reading the commit's parents rather than any pull request context. A branch origin
       does not have fails the check, naming it, only when it is the checked stage's own branch or a
-      lower branch the held tests need; a higher stage branch not cut yet (neither origin nor local
-      has it) has no own history and is skipped, so a ladder may be declared before its higher
-      branches exist. First the fast-forward guard, for every stage: the checked commit fails when
-      it lies on a lower stage branch's first-parent history (a fast-forward promotes nothing: merge
-      with --no-ff or squash; if this push created the stage branch, nothing is released until its
-      first promotion) or in the own history of a higher stage branch, computed against every lower
-      branch except the checked stage's own, whose fetched tip is the commit under test (<branch>
+      lower branch the held tests need; a higher stage branch origin does not have is not cut yet:
+      it has no own history and is skipped, so a ladder may be declared before its higher branches
+      exist. First the fast-forward guard, for every stage: the checked commit fails when it lies on
+      a lower stage branch's first-parent history (a fast-forward promotes nothing: merge with
+      --no-ff or squash; if this push created the stage branch, nothing is released until its first
+      promotion) or in the own history of a higher stage branch, computed against every lower branch
+      except the checked stage's own, whose fetched tip is the commit under test (<branch>
       fast-forwarded onto <stage>'s release <commit>: back-merge with --no-ff; reset <branch> to
       before the fast-forward and re-merge; a new stage's branch is cut from the stage below it,
       never from a higher release). On a pull request run the checked commit is the test merge
@@ -51,9 +51,10 @@ methods:
       at the checked commit (heldAt); under --by human an unratified agent lock; input debts as
       lock-check counts them; a path external reading dev live; a release key nothing held below
       (heldBelow), a single-parent commit saying a hotfix needs a true merge commit; and an impact
-      not covered. Lists the .wai files a hotfix merge left over. Under the branch rule, the same
-      commit gets the same verdict on the pull request's merge result and after a --no-ff merge.
-      Writes nothing but remote-tracking refs.
+      not covered. A check that ends before the impact is judged answers no impact. Lists the .wai
+      files a hotfix merge left over. Under the branch rule, the same commit gets the same verdict
+      on the pull request's merge result and after a --no-ff merge. Writes nothing but
+      remote-tracking refs.
     signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
     returns: StageCheck
     params:
@@ -171,20 +172,22 @@ methods:
     description: >-
       What held a key below for a commit of (or merging into) a stage's branch, as one line, or
       none. Judged against the branches as they were before this commit, never against a moving tip:
-      (1) the stage below's branch (holder of origin/<below>, else the local branch); (2) for the
-      stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
+      (1) the stage below's branch (holder of origin/<below>, else the local branch): for the stage
+      above dev anywhere in dev's first-parent history, above that only in the own history of the
+      branch below, so a key locked on dev before that branch was cut is never held by it; (2) for
+      the stage above dev, a hotfix: a parent H other than the first that holds the key, whose fork
       point (the newest commit of H's first-parent history in the own history of the commit's first
       parent, or of a stage branch above the target) is a version commit there (its recorded key
-      differs from its own first parent's), and none of whose first-parent commits newer than the
-      fork point lies on dev's first-parent history (a branch carrying dev work is no hotfix), so a
-      feature branch cut from dev cannot skip dev; (3) when revert is asked, an earlier version
-      commit of the target's own history before this commit recording the key that was itself held
-      below by (1) or (2). Same verdict before and after the merge, on the condition of the branch
-      rule (no branch fast-forwards onto a stage branch): first-parent histories only grow, and
-      under that rule a lower branch's first-parent history never takes in a stage branch's own
-      commits, so own histories only gain newer commits and no test of a commit changes when it is
-      merged or when the branches move on. A fast-forward that breaks the rule is refused by the
-      check on its push.
+      differs from its own first parent's); since first-parent histories are chains, no commit of H
+      newer than an own-history fork point lies on dev's first-parent history, so a feature branch
+      cut from dev has no fork point and cannot skip dev; (3) when revert is asked, an earlier
+      version commit of the target's own history before this commit recording the key that was
+      itself held below by (1) or (2). Same verdict before and after the merge, on the condition of
+      the branch rule (no branch fast-forwards onto a stage branch): first-parent histories only
+      grow, and under that rule a lower branch's first-parent history never takes in a stage
+      branch's own commits, so own histories only gain newer commits and no test of a commit changes
+      when it is merged or when the branches move on. A fast-forward that breaks the rule is refused
+      by the check on its push.
     signature: 'heldBelow(stage: string, commit: string, key: ReleaseKey, revert: bool): string?'
     returns: string?
     params:
@@ -215,4 +218,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T11:36:40.542Z'
+updatedAt: '2026-12-18T16:17:18.956Z'

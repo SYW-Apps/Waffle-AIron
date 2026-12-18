@@ -9,7 +9,7 @@ fields:
   - name: version
     type: int
     description: >-
-      --version <n>: put back a version the stage held before (a revert) instead of promoting the
+      --revert <n>: put back a version the stage held before (a revert) instead of promoting the
       stage below's
     optional: true
   - name: dryRun
@@ -35,4 +35,4 @@ fields:
 methods: []
 sourcePath: src/commands/stages.ts
 createdAt: '2026-12-18T10:32:44.267Z'
-updatedAt: '2026-12-18T10:32:44.819Z'
+updatedAt: '2026-12-18T16:32:41.227Z'

@@ -829,8 +829,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Dispatch `wairon promote` with its stage and its --version, --dry-run, --reason, --search,
-          --via and --session flags to cli_runner.runPromote.
+          Dispatch `wairon promote` with its stage and its --revert, --dry-run, --reason, --search,
+          --via and --session flags to cli_runner.runPromote (--revert, not --version: the root
+          program's --version flag is read after a subcommand too).
         type: call
         targetComponent: cli_runner
         targetMethod: runPromote
@@ -877,4 +878,4 @@ methods:
     symbol: import <file>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-18T16:22:57.673Z'
+updatedAt: '2026-12-18T16:32:29.240Z'

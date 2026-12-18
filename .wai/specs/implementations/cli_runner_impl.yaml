@@ -5021,7 +5021,7 @@ methods:
       - stepNumber: 8
         description: From dev?
         type: branch
-        condition: the stage below is dev and no --version is given (a new version from dev)
+        condition: the stage below is dev and no --revert is given (a new version from dev)
         onFalseStep: 14
       - stepNumber: 9
         description: >-
@@ -5073,7 +5073,7 @@ methods:
       - stepNumber: 17
         description: Nothing to write?
         type: branch
-        condition: the dry run was refused or the stage already holds the key
+        condition: the dry run was refused or the stage already holds the key (StagePromotion.held)
         onFalseStep: 19
       - stepNumber: 18
         description: Print the refusal (exit non-zero) or that the stage already holds this key
@@ -5209,7 +5209,7 @@ methods:
         targetMethod: importStageVersion
       - stepNumber: 5
         description: >-
-          Print the stage and number, and that `wairon promote <stage> --version <n>` puts it back
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
           into the stage
         type: return
         outcome: imported
@@ -5313,4 +5313,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T11:09:33.330Z'
+updatedAt: '2026-12-18T16:32:25.567Z'

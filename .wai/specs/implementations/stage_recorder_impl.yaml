@@ -27,7 +27,7 @@ methods:
         condition: the target already holds a version with the candidate's release key (ReleaseKey.id)
         onFalseStep: 5
       - stepNumber: 4
-        description: Answer that the stage already holds this key, naming its version; wrote false
+        description: 'Answer that the stage already holds this key, naming its version: held true, wrote false'
         type: return
         outcome: nothing to do
       - stepNumber: 5
@@ -356,4 +356,4 @@ methods:
         outcome: versions
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-18T10:53:57.797Z'
+updatedAt: '2026-12-18T16:32:22.509Z'

@@ -1427,11 +1427,11 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Run the CLI's own `wairon promote <stage>` at the bound root, unattended, with --version,
-          --dry-run and --reason as asked and this client's name as --via and this session's id as
-          --session, as the invocation this server was started with spells it (no shell); the CLI
-          refuses with git (naming the pull request and stage check flow), gates the promotion and,
-          under approver human, answers an agent's promotion as its dry run
+          Run the CLI's own `wairon promote <stage>` at the bound root, unattended, with --revert
+          (the version asked), --dry-run and --reason as asked and this client's name as --via and
+          this session's id as --session, as the invocation this server was started with spells it
+          (no shell); the CLI refuses with git (naming the pull request and stage check flow), gates
+          the promotion and, under approver human, answers an agent's promotion as its dry run
         type: call
         targetComponent: process_adapter
         targetMethod: run
@@ -1474,4 +1474,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-18T16:22:56.714Z'
+updatedAt: '2026-12-18T16:32:31.945Z'

@@ -61,7 +61,8 @@ methods:
     description: >-
       Add one version to its stage's folder: the archive first, then its record, each through a
       temporary sibling renamed into place, so a version whose record is readable always has its
-      archive; then raise .wai/stages/numbers.yaml to its number when it is higher.
+      archive; then raise .wai/stages/numbers.yaml to its number when it is at least the highest
+      number given (the version's own folder already counts it).
     signature: 'writeVersion(version: StageVersion, archive: bytes): void'
     returns: void
     params:
@@ -101,4 +102,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-18T10:35:15.051Z'
-updatedAt: '2026-12-18T10:35:22.893Z'
+updatedAt: '2026-12-18T16:17:30.090Z'

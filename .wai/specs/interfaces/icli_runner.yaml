@@ -1107,7 +1107,7 @@ methods:
         optional: true
   - name: runPromote
     description: >-
-      `wairon promote <stage> [--version <n>] [--dry-run] [--reason <text>] [--search <folder>...]`:
+      `wairon promote <stage> [--revert <n>] [--dry-run] [--reason <text>] [--search <folder>...]`:
       the git-less promotion. With git it refuses and names the flow: a stage is a branch, so
       promote by a pull request into the stage's branch, gated in CI with `wairon stage check
       <stage>`. Otherwise it gates the promotion (from dev: the dev lock holds and is final under
@@ -1123,7 +1123,7 @@ methods:
         description: The target stage
       - name: options
         type: PromoteOptions
-        description: '--version, --dry-run, --reason, --search, --via, --session'
+        description: '--revert, --dry-run, --reason, --search, --via, --session'
   - name: runStageVersions
     description: >-
       `wairon stage versions`: every stage with the version it holds and its versions newest first
@@ -1163,7 +1163,7 @@ methods:
   - name: runStageImport
     description: >-
       `wairon stage import <file>`: put an exported version back into its stage's folder, held by no
-      stage (`wairon promote <stage> --version <n>` then reverts to it). With git it refuses: a
+      stage (`wairon promote <stage> --revert <n>` then reverts to it). With git it refuses: a
       version is a commit.
     signature: 'runStageImport(file: string): async void'
     returns: async void
@@ -1173,4 +1173,4 @@ methods:
         description: The exported file
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T11:24:02.541Z'
+updatedAt: '2026-12-18T16:32:38.101Z'

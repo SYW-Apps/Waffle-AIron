@@ -29,7 +29,13 @@ fields:
     type: string
     description: Why it was refused, with the fix
     optional: true
+  - name: held
+    type: bool
+    description: >-
+      True when the stage already holds the candidate's release key: nothing was or would be
+      written, and version is the one it holds
+    optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:47.513Z'
-updatedAt: '2026-12-18T11:02:50.273Z'
+updatedAt: '2026-12-18T16:31:41.743Z'

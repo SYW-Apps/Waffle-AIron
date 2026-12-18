@@ -301,6 +301,8 @@ lint:
         - mcp_configuration_orchestrator.reviseDebt
         - mcp_configuration_orchestrator.reviseProject
         - mcp_configuration_orchestrator.reviseMember
+        - mcp_validator_adapter.stageVersions
+        - mcp_orchestrator.promoteStage
       reason: >-
         create is the tool registry: these calls are made by the tool handlers it registers, each
         the tool's own behaviour run when an assistant calls that tool, not calls create makes. Its
@@ -319,6 +321,7 @@ lint:
         - external_catalogue.setExternalSystem
         - external_catalogue.removeExternalSystem
         - review_orchestrator.recordAgentReview
+        - mcp_orchestrator.promoteStage
       reason: >-
         create is the tool registry: the sdd_use_practices handler it registers keeps the session's
         practice entries (mcp_orchestrator.usePractices narrates that write), the sdd_review handler
@@ -336,4 +339,4 @@ lint:
           sdd_use_practices keeps sessionPractices, a SessionPracticeStore, in its handler.
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-11T12:03:52.464Z'
+updatedAt: '2026-12-18T16:31:15.462Z'
