@@ -113,7 +113,10 @@ import { reviseRules as reviseProjectRules, reviseDebt as reviseProjectDebt, rev
 import { PackSelectionSchema, TargetConfigSchema, CompositionConfigSchema, StageDeclarationSchema, type PackSelection, type TargetConfig, type CompositionConfig, type StageDeclaration } from '../models/project.js';
 import type { NetworkFlow } from './adapters/network.js';
 import { relationHealth, type ExternalAddition, type ExternalRequest, type ExternalStatus } from '../models/specs.js';
-import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork } from './adapters/validator.js';
+import { validateProject, validateRegistry, validateFamily, measurePackImpact, familyApprovals, adviseExternals, adviseNetwork, stageVersions } from './adapters/validator.js';
+import { promoteStage } from './agent-promote.js';
+import { releaseKeyId } from '../models/stages.js';
+import type { StageHolding } from '../validator/stages.js';
 import { advertiseHostedTools } from './hosting-portal.js';
 import { awaitReview, reviewDesign, lockDesign, listPublishedResources, readPublishedResource } from './orchestrator.js';
 import { of as validationPageOf, checkRequest as validationPageCheck, ValidationPageRefusal } from './validation-page.js';
@@ -1237,6 +1240,43 @@ function externalsSection(advised: ValidationIssue[]): string {
   if (advised.length === 0) return '';
   const lines = advised.map((i) => `- [${i.code}] ${i.message}`);
   return `\nExternals (compared live, advisory — the pin still gates):\n${lines.join('\n')}\n`;
+}
+
+/** One line per stage of the ladder, its versions beneath it newest first: what sdd_stage_versions and the status Stages section print. */
+function stageLines(holdings: StageHolding[]): string[] {
+  const lines: string[] = [];
+  for (const [index, stage] of holdings.entries()) {
+    const branch = stage.branch !== undefined ? ` (branch ${stage.branch})` : '';
+    if (index === 0) {
+      lines.push(`- ${stage.stage}${branch}: where specs are locked`);
+      continue;
+    }
+    const held = stage.holds !== undefined ? stage.versions.find((v) => v.version === stage.holds) : undefined;
+    const holds = stage.holds !== undefined ? `holds ${stage.holds}${held ? ` (key ${releaseKeyId(held.key).slice(0, 12)})` : ''}` : 'holds nothing';
+    lines.push(`- ${stage.stage}${branch}: ${holds}`);
+    for (const version of stage.versions) {
+      const when = version.at !== undefined ? ` ${version.at}` : '';
+      const by = version.by !== undefined ? ` by ${version.by}` : '';
+      lines.push(`    ${version.version}${version.version === stage.holds ? ' (held)' : ''} key ${releaseKeyId(version.key).slice(0, 12)}${when}${by}${version.passes ? '' : ` — FAILS: ${version.problems.join('; ')}`}`);
+    }
+    for (const problem of stage.problems) lines.push(`    ! ${problem}`);
+  }
+  return lines;
+}
+
+/**
+ * sdd_get_status' Stages section (mcp_orchestrator getStatus step 8): each stage
+ * of a declared ladder with its branch and the version it holds, read offline
+ * (full false). Nothing for a project with only dev, or when the stages cannot be read.
+ */
+function stagesSection(): string {
+  try {
+    const holdings = stageVersions(false);
+    if (holdings.length <= 1) return '';
+    return `\nStages:\n${stageLines(holdings).join('\n')}\n`;
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -4294,7 +4334,7 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
         // and advisory — an Externals section only when one moved, drifted or
         // could not be compared; the pin still gates.
         // Step 7: the cut, unless the whole report was asked for.
-        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
+        const text = statusAnswer(asked, { banner, family, network, report: report.text, verdict: verdict.text, externals: externalsSection(adviseExternals()), stages: stagesSection(), catalogue: catalogueSection(), practices: practicesSection(sessionPractices.entries()), review: reviewSection(asked === 'full'), version: report.validatorVersion, failed: report.failed === true });
         return structured(text, { validatorVersion: report.validatorVersion, report: text, detail: asked });
       } catch (e) {
         return errText(`${banner}${String(e)}`);
@@ -4857,6 +4897,49 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     },
     ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? 3600, SERVER_SESSION_ID, extra),
   );
+
+  // ── Stages: local only — they stay off the hosted tool list until hosted stages arrive ──
+  if (!options.hostedTools) {
+    reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server,
+      'sdd_promote_stage',
+      {
+        description: 'Promote a git-less project\'s stage — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. It runs `wairon promote` with this agent as the one running it: refused with git (a stage is a branch: promote by a pull request gated with `wairon stage check`), refused unless dev\'s lock holds, is final under the approval setting and owes no input, and no path external reads dev live; under approver human it answers its dry run and refuses the write (a human runs `wairon promote`). dryRun writes nothing. Never locks or changes dev. Local only: it stays off the hosted tool list until hosted stages arrive.',
+        inputSchema: {
+          stage: z.string().describe('The target stage'),
+          version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+          dryRun: z.boolean().optional().describe('Answer the promotion and write nothing'),
+          reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past consumers it breaks'),
+        },
+      },
+      async ({ stage, version, dryRun, reason }) => {
+        try {
+          const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+          const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
+          return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+        } catch (e) {
+          return errMessage(e);
+        }
+      },
+    );
+
+    reg<Record<string, never>>(server,
+      'sdd_stage_versions',
+      {
+        description: 'Every stage of the ladder with the version it holds and its versions newest first (git: the stage branch commits where the release key changed, their tests recomputed, the last passing one held; git-less: the stage store). A read: writes nothing, fetches nothing. Local only: it stays off the hosted tool list until hosted stages arrive.',
+        inputSchema: {},
+      },
+      () => {
+        try {
+          // Step 1: every stage with all its versions, each recomputed.
+          const holdings = stageVersions(true);
+          // Step 2.
+          return structured(stageLines(holdings).join('\n'), { stages: holdings });
+        } catch (e) {
+          return errMessage(e);
+        }
+      },
+    );
+  }
 
   // ── Chained-subproject bind-time announcement ─────────────────────────────
   // When the bound root is a chained subproject, announce it on the startup

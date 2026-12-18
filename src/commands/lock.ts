@@ -29,7 +29,8 @@ import {
   type LockRecord,
   type StateId,
 } from '../core/index.js';
-import { effectiveProjectId, projectIdentity } from '../models/project.js';
+import { effectiveProjectId, projectIdentity, stageOfBranch } from '../models/project.js';
+import { gitHead } from '../io/index.js';
 
 import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
@@ -355,6 +356,29 @@ function unratifiedVerdict(record: LockRecord): ApprovalCheck {
  */
 export const NOTHING_TO_APPROVE =
   'Nothing approvable yet: the spec tree holds the L0 and nothing below it (no subsystem, no type, no export entry, no member project).';
+
+/**
+ * cli_lock_adapter.assertDevBranch — refuse, writing nothing, a lock on a branch
+ * a stage above dev is: locking happens only in dev, and higher stages only
+ * receive promotions. A detached HEAD, a branch no stage names, dev's branch
+ * and a folder that is no git checkout pass.
+ */
+export function assertDevBranch(): void {
+  // Step 1.
+  const head = gitHead.head(getProjectRoot());
+  // Steps 2-3: no branch to judge.
+  if (head?.branch === undefined) return;
+  // Step 4.
+  const config = loadProjectConfig();
+  if (!config) return;
+  // Steps 5-7.
+  const stage = stageOfBranch(config, head.branch);
+  if (stage === undefined || stage === 'dev') return;
+  throw new WaironError(
+    `Locking happens only in dev: branch "${head.branch}" is the ${stage} stage, and a higher stage only receives promotions. `
+      + `Lock on dev (or on a hotfix branch cut from the released version), then promote by a pull request gated with \`${waironCommand()} stage check ${stage}\`.`,
+  );
+}
 
 /**
  * cli_lock_adapter.holdsNoDesign — whether there is nothing to approve: no

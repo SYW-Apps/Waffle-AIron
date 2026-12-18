@@ -31,6 +31,13 @@ export {
   cloneProject,
   // `wairon origin diff` (approval_portal diffOrigin).
   diffOrigin,
+  // `wairon promote` and `wairon stage prune|export|import` (stage_portal): a git-less project's released versions.
+  promote as promoteStage,
+  prune as pruneStage,
+  exportVersion as exportStageVersion,
+  importVersion as importStageVersion,
+  // Who a promotion on this machine is recorded as made by (approval_portal localApprover).
+  localApprover,
   // `wairon host demo` (spec_maintenance_portal seedDemoTree).
   seedDemoTree,
   // `wairon host demo` counts what it seeded (spec_tree_portal buildCanvasDataModel).

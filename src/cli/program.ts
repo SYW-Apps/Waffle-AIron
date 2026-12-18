@@ -32,6 +32,8 @@ import { runAliasesList, runAliasesEnable, runAliasesDisable } from '../commands
 import { runInit } from '../commands/init.js';
 import { runClone } from '../commands/clone-run.js';
 import { runOriginDiff } from '../commands/origin-run.js';
+import { runStageCheck, runPromote, runStageVersions, runStagePrune, runStageExport, runStageImport } from '../commands/stages.js';
+import { WaironError } from '../utils/errors.js';
 import { runGenerate } from '../commands/generate.js';
 import { runList } from '../commands/list.js';
 import { runShow } from '../commands/show.js';
@@ -1316,6 +1318,81 @@ export function buildProgram(): Command {
     .option('--fields', "add each moved spec's field changes from the source to the clone")
     .action(async (opts) => {
       await runOriginDiff(opts);
+    });
+
+  // ---------------------------------------------------------------------------
+  // stages: with git a stage is a branch and wairon gates (stage check); without
+  // git the stages are the project's own store (promote, stage prune|export|import)
+  // ---------------------------------------------------------------------------
+
+  const wholeNumber = (text: string): number => {
+    if (!/^\d+$/.test(text)) throw new WaironError(`"${text}" is not a version number`);
+    return Number(text);
+  };
+
+  program
+    .command('promote <stage>')
+    .description("Promote a git-less project's stage: dev's approved design becomes a new version of the stage, a stage below's version moves up, or with --revert a version the stage held before is put back. With git a stage is a branch: promote by a pull request gated with `wairon stage check <stage>`")
+    // Not --version: the program's own -v, --version is recognised after a subcommand too, and would swallow it.
+    .option('--revert <n>', 'put back a version the stage held before (a revert)', wholeNumber)
+    .option('--dry-run', 'judge and answer the promotion, write nothing')
+    .option('--reason <text>', 'promote past consumers the promotion breaks; the reason is kept with the promotion')
+    .option('--search <folder...>', 'folders to read for consumers that pin this project')
+    .addOption(new Option('--via <agent>', 'the agent running this promotion (sdd_promote_stage passes it)').hideHelp())
+    .addOption(new Option('--session <id>', 'with --via: the MCP session running the promotion').hideHelp())
+    .action(async (stage: string, opts) => {
+      await runPromote(stage, {
+        ...(opts.revert !== undefined ? { version: opts.revert as number } : {}),
+        dryRun: opts.dryRun === true,
+        ...(opts.reason !== undefined ? { reason: opts.reason as string } : {}),
+        search: (opts.search as string[] | undefined) ?? [],
+        ...(opts.via !== undefined ? { via: opts.via as string } : {}),
+        ...(opts.session !== undefined ? { session: opts.session as string } : {}),
+      });
+    });
+
+  const stageCmd = program
+    .command('stage')
+    .description('The stages of the project: the CI gate on a stage branch, and the versions of a git-less project');
+
+  stageCmd
+    .command('check <stage>')
+    .description("The CI gate on a stage branch: may this commit be (or was it rightly) merged into the stage. Run on the pull request and on the push; `stage check dev` is the fast-forward guard alone. Prints the report and exits non-zero when it fails")
+    .option('--by <who>', 'who approves, as CI has no ~/.wairon/approval.json: human (default) or agent')
+    .option('--search <folder...>', 'folders to read for consumers that pin this project')
+    .action(async (stage: string, opts) => {
+      if (opts.by !== undefined && opts.by !== 'human' && opts.by !== 'agent') {
+        throw new WaironError(`--by takes human or agent, not "${String(opts.by)}"`);
+      }
+      await runStageCheck(stage, opts.by as 'human' | 'agent' | undefined, opts.search as string[] | undefined);
+    });
+
+  stageCmd
+    .command('versions')
+    .description('Every stage with the version it holds and its versions, newest first (git: commits with their tests recomputed; git-less: the store). A read: fetches nothing')
+    .action(async () => {
+      await runStageVersions();
+    });
+
+  stageCmd
+    .command('prune <stage> <version...>')
+    .description('Remove git-less versions a stage does not hold now (git projects prune with git)')
+    .action(async (stage: string, versions: string[]) => {
+      await runStagePrune(stage, versions.map(wholeNumber));
+    });
+
+  stageCmd
+    .command('export <stage> <version> <file>')
+    .description('Write one git-less version to a file')
+    .action(async (stage: string, version: string, file: string) => {
+      await runStageExport(stage, wholeNumber(version), file);
+    });
+
+  stageCmd
+    .command('import <file>')
+    .description("Put an exported version back into its stage's folder; `wairon promote <stage> --revert <n>` then puts it back into the stage")
+    .action(async (file: string) => {
+      await runStageImport(file);
     });
 
   return program;

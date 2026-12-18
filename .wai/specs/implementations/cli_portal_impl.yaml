@@ -823,7 +823,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStageCheck
-    symbol: stage check
+    symbol: check <stage>
   - name: promote
     sourcePath: src/cli/program.ts
     narrative:
@@ -834,7 +834,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runPromote
-    symbol: promote
+    symbol: promote <stage>
   - name: stageVersions
     sourcePath: src/cli/program.ts
     narrative:
@@ -843,7 +843,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStageVersions
-    symbol: stage versions
+    symbol: versions
   - name: stagePrune
     sourcePath: src/cli/program.ts
     narrative:
@@ -854,7 +854,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStagePrune
-    symbol: stage prune
+    symbol: prune <stage> <version...>
   - name: stageExport
     sourcePath: src/cli/program.ts
     narrative:
@@ -865,7 +865,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStageExport
-    symbol: stage export
+    symbol: export <stage> <version> <file>
   - name: stageImport
     sourcePath: src/cli/program.ts
     narrative:
@@ -874,7 +874,7 @@ methods:
         type: call
         targetComponent: cli_runner
         targetMethod: runStageImport
-    symbol: stage import
+    symbol: import <file>
 status: complete
 createdAt: '2026-10-04T18:14:22.930Z'
-updatedAt: '2026-12-18T10:47:47.674Z'
+updatedAt: '2026-12-18T16:22:57.673Z'

@@ -16,7 +16,8 @@ import { getStatusReport, approvalVerdict } from './adapters/core.js';
 import { familyApprovals } from './validate.js';
 // The advisory live comparison of the externals, printed in its own section
 // beside the verdict: what moved, who uses it, the fix — the pin still gates.
-import { adviseExternals } from './validate.js';
+import { adviseExternals, stageVersions } from './validate.js';
+import { releaseKeyId } from '../models/stages.js';
 import type { ValidationIssue } from '../core/validation.js';
 import type { StatusDecor, StatusOptions } from '../core/status.js';
 // The pending-transaction banner: unfinished family migrations, asked of the
@@ -165,6 +166,8 @@ export async function runStatus(options: StatusOptions = {}, listAll = false): P
   // only when one moved, drifted or could not be compared; the exit code is
   // unchanged.
   printExternals(adviseExternals());
+  // Steps 12-13: every stage with the version it holds, offline.
+  printStages();
   // The percentages above and the approval answer different questions, and an
   // approved tree at "80% Complete" read like a contradiction — so say what the
   // percentage counts, always.
@@ -194,6 +197,39 @@ function printExternals(advised: ValidationIssue[]): void {
     else logger.warn(line);
   }
   logger.info(chalk.gray('Compared live and advisory: the pin still gates, so none of this changes an exit code. `wairon externals status` is the live gate.'));
+}
+
+/**
+ * The Stages section: each stage of the ladder with its branch and the version
+ * it holds (a commit or a number, with its release key), a version failing its
+ * recomputed tests marked with its problems. Nothing for a project with only
+ * dev. Offline: nothing is fetched.
+ */
+function printStages(): void {
+  let holdings;
+  try {
+    holdings = stageVersions(false);
+  } catch (e) {
+    logger.warn(`The stages could not be read: ${(e as Error).message}`);
+    return;
+  }
+  if (holdings.length <= 1) return;
+  logger.header('Stages');
+  for (const stage of holdings) {
+    const branch = stage.branch !== undefined ? ` (branch ${stage.branch})` : '';
+    if (stage.stage === holdings[0].stage) {
+      console.log(`${chalk.bold(stage.stage)}${branch}`);
+      continue;
+    }
+    const held = stage.holds !== undefined ? stage.versions.find((v) => v.version === stage.holds) : undefined;
+    const holds = stage.holds !== undefined ? `holds ${stage.holds}${held ? ` (key ${releaseKeyId(held.key).slice(0, 12)})` : ''}` : 'holds nothing';
+    console.log(`${chalk.bold(stage.stage)}${branch} ${holds}`);
+    for (const version of stage.versions) {
+      if (version.passes) continue;
+      console.log(`  ${chalk.red('✖')} ${version.version}: ${version.problems.join('; ')}`);
+    }
+    for (const problem of stage.problems) console.log(`  ${chalk.yellow('⚠')} ${problem}`);
+  }
 }
 
 /**

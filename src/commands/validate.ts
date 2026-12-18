@@ -8,12 +8,16 @@ import { ProjectNotInitializedError } from '../utils/errors.js';
 import { loadProjectConfig, loadRegistry, findLegacySpecFiles, findOrphanedSpecFiles, resolveChainingParent, holdsDesign, readLockRecord } from '../core/index.js';
 import { declaredExternals, declaredMembers, isPart, type CarriedDebt, type ProjectConfig, type RulesConfig } from '../models/project.js';
 import type { Registry } from '../models/registry.js';
+import type { ApprovalApprover } from '../core/approval-settings.js';
+import type { StageCheck, StageHolding, StageImpact } from '../validator/stages.js';
+import type { ReleaseKey, StageOverride } from '../models/stages.js';
 import { selectsFamily } from '../models/validation-options.js';
 import { isCiDraftWaivable as waivable, missingTreeSentence } from '../models/lock.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
 import {
   validateRegistry as registryRules, validateProjectConfig as configRules, validateAsComplete, validateProject as ownersGate, validateFamily as familyRun, computeApprovalId, familyApprovals, familyRelations,
   adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive, listRules as activeRules,
+  stageCheck as stageCheckGate, stageVersions as stageVersionsGate, stageImpact as stageImpactGate,
   type ValidationIssue, type ValidationResult, type ValidationOptions,
 } from '../core/validation.js';
 
@@ -89,6 +93,31 @@ export function adviseExternals(composed?: string[]): ValidationIssue[] {
  */
 export function adviseNetwork(options: ValidationOptions, already?: ValidationIssue[]): ValidationIssue[] {
   return adviseNetworkLive(options, already);
+}
+
+/**
+ * cli_validator_adapter.stageCheck — the verdict of `wairon stage check <stage>`
+ * on the checkout's HEAD, forwarded to the validator portal.
+ */
+export function stageCheck(stage: string, by: ApprovalApprover, search?: string[]): StageCheck {
+  return stageCheckGate(stage, by, search);
+}
+
+/**
+ * cli_validator_adapter.stageVersions — every stage with what it holds and, with
+ * full, all its versions (each recomputed), forwarded to the validator portal.
+ * Offline: nothing is fetched.
+ */
+export function stageVersions(full: boolean): StageHolding[] {
+  return stageVersionsGate(full);
+}
+
+/**
+ * cli_validator_adapter.stageImpact — the consumer impact of promoting a release
+ * key to a stage, forwarded to the validator portal.
+ */
+export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[]): StageImpact {
+  return stageImpactGate(stage, key, override, search);
 }
 
 /** The heading the advisory live comparison is printed under, by `validate` and `status` alike. */

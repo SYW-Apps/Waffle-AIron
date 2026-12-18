@@ -9,6 +9,10 @@ description: >-
   src/mcp/server.ts tool handlers (pending the code-side split).
 contract: imcp_orchestrator
 sourcePath: src/mcp/server.ts
+injectedParams:
+  - client
+  - session
+  - options
 methods:
   - name: initializeSystem
     narrative:
@@ -1470,4 +1474,4 @@ lint:
           group arm falls through); shared tail is steps 19-27
 status: complete
 createdAt: '2026-07-02T00:00:00Z'
-updatedAt: '2026-12-18T11:09:36.082Z'
+updatedAt: '2026-12-18T16:22:56.714Z'
