@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // validator_surfaces_adapter — sdd_validator's client hop into sdd_surfaces.
 //
-// Identity re-exports of the surface portal: the bound root's own foreign
-// surface snapshots and its pinned externals for the owner's gate, and the
-// externals status a family run composes from.
+// Identity re-exports of the surface portal: the bound root's pinned externals
+// and the externals status a family run composes from. The owner's gate reads
+// its foreign surface snapshots with the reference sources (validator_core_adapter).
 // ---------------------------------------------------------------------------
-export { listSnapshots, listPinnedExternals, getExternalsStatus, pinnedParent, unrecordedUses, memberApprovedSurfaces, memberStatuses, lockedPacks } from '../surface-portal.js';
+export { listPinnedExternals, getExternalsStatus, pinnedParent, unrecordedUses, memberApprovedSurfaces, memberStatuses, lockedPacks } from '../surface-portal.js';

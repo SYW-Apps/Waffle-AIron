@@ -57,3 +57,8 @@ export {
   loadExtensionsFor,
   packManifest,
 } from '../index.js';
+// The one reference resolver, through sdd_core's published inputs portal: the
+// bound project's reference sources gathered once, one reference answered over
+// every source, and the pure resolver over sources already gathered (the rule
+// context's registered resolver, which reads nothing).
+export { referenceSources, resolveReference, resolveWith } from '../inputs-portal.js';
