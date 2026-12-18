@@ -1,0 +1,614 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { setProjectRoot } from '../../src/utils/fs.js';
+import { releaseKeyId } from '../../src/models/stages.js';
+
+// The stage gate over REAL git repositories (a bare origin and a working
+// clone in the temp folder). What it reads from sdd_core and its validator
+// siblings is stood in for: the configuration is the checkout's project.yaml,
+// a spec's design digest is the sha256 of its text, the policy part is the
+// digest of the whole project.yaml (a build reading every key), and the approvals answer the fixture's debts.
+const fixture = vi.hoisted(() => ({
+  root: '',
+  debts: [] as Array<{ kind: string; subject: string; sentence: string }>,
+  holding: null as unknown,
+  versions: [] as unknown[],
+}));
+
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+// The policy part as a build that reads every key of project.yaml would digest it.
+const rulesPart = (projectYaml: string): string => sha(projectYaml);
+
+vi.mock('../../src/core/adapters/validator-core.js', async () => {
+  const { ProjectConfigSchema } = await import('../../src/models/project.js');
+  const { parseYaml: parse } = await import('../../src/utils/yaml.js');
+  const nodeFs = await import('node:fs');
+  const nodePath = await import('node:path');
+  const { createHash: hash } = await import('node:crypto');
+  return {
+    loadProjectConfig: () => {
+      const file = nodePath.join(fixture.root, '.wai', 'project.yaml');
+      if (!nodeFs.existsSync(file)) return null;
+      return ProjectConfigSchema.parse(parse(nodeFs.readFileSync(file, 'utf8')));
+    },
+    designDigestsOf: (files: Record<string, string>) =>
+      Object.fromEntries(Object.entries(files).map(([k, t]) => [k, hash('sha256').update(t).digest('hex')])),
+    stageHolding: () => fixture.holding,
+    stageVersions: () => fixture.versions,
+  };
+});
+vi.mock('../../src/core/spec-validator.js', async () => {
+  const { createHash: hash } = await import('node:crypto');
+  return {
+    policyPartsOf: (files: Record<string, string>) => {
+      const text = files['.wai/project.yaml'];
+      return text === undefined ? {} : { rules: hash('sha256').update(text).digest('hex') };
+    },
+  };
+});
+vi.mock('../../src/core/family-validation.js', () => ({
+  projectApprovals: () => [{ key: '', state: 'approved', inputs: fixture.debts }],
+}));
+
+import { StageGate } from '../../src/validator/stages.js';
+
+const dirs: string[] = [];
+const tmp = (label: string): string => {
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `wairon-stagegate-${label}-`)));
+  dirs.push(d);
+  return d;
+};
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=t@x.io', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+
+const LADDER = ['dev', 'staging', 'prod'];
+const projectYaml = (extra = ''): string =>
+  `name: shop\ncreatedAt: "2026-01-01T00:00:00Z"\nupdatedAt: "2026-01-01T00:00:00Z"\nstages:\n${LADDER.map((s) => `  - name: ${s}\n    branch: ${s}\n`).join('')}${extra}`;
+
+/** A project in a working clone of a bare origin. */
+class Repo {
+  readonly root: string;
+  readonly origin: string;
+  constructor() {
+    this.origin = tmp('origin');
+    git(this.origin, 'init', '-q', '--bare', '-b', 'dev');
+    this.root = tmp('work');
+    git(this.root, 'clone', '-q', this.origin, '.');
+    git(this.root, 'config', 'core.autocrlf', 'false');
+    git(this.root, 'checkout', '-q', '-b', 'dev');
+  }
+  write(rel: string, text: string): void {
+    fs.mkdirSync(path.dirname(path.join(this.root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(this.root, rel), text);
+  }
+  remove(rel: string): void {
+    fs.rmSync(path.join(this.root, rel));
+  }
+  read(rel: string): string {
+    return fs.readFileSync(path.join(this.root, rel), 'utf8');
+  }
+  git(...args: string[]): string {
+    return git(this.root, ...args);
+  }
+  commit(msg: string): string {
+    this.git('add', '-A');
+    this.git('commit', '-q', '--allow-empty', '-m', msg);
+    return this.head();
+  }
+  head(): string {
+    return this.git('rev-parse', 'HEAD');
+  }
+  /** Write a lock record over the working tree's specs and project.yaml, as `wairon lock` would. */
+  lock(source: 'git' | 'agent' = 'git'): void {
+    const specs: Record<string, string> = {};
+    const walk = (dir: string): void => {
+      for (const e of fs.readdirSync(path.join(this.root, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(rel);
+        else if (rel.endsWith('.yaml')) specs[rel] = sha(this.read(rel));
+      }
+    };
+    walk('.wai/specs');
+    const rules = rulesPart(this.read('.wai/project.yaml'));
+    const sorted = Object.fromEntries(Object.entries(specs).sort(([a], [b]) => a.localeCompare(b)));
+    const record = {
+      stateId: { algorithm: 'sha256+design+policy', digest: sha(JSON.stringify(sorted) + rules) },
+      lockedAt: '2026-12-18T00:00:00.000Z',
+      lockedBy: { id: source === 'agent' ? 'claude' : 'robbe', source },
+      validatorVersion: 'test',
+      validationResult: { valid: true, errors: 0, warnings: 0 },
+      status: 'ready',
+      specs: sorted,
+      format: 4,
+      parts: { design: 'd', rules },
+    };
+    this.write('.wai/lock.json', JSON.stringify(record, null, 2) + '\n');
+  }
+  /** A design change on the checked-out branch, locked and committed. */
+  design(name: string, body: string, msg = `design ${name}`): string {
+    this.write(`.wai/specs/components/${name}.yaml`, `id: ${name}\nbody: ${body}\n`);
+    this.lock();
+    return this.commit(msg);
+  }
+  push(branch: string): void {
+    this.git('push', '-q', 'origin', `${branch}:${branch}`);
+  }
+  checkout(branch: string, create = false): void {
+    this.git('checkout', '-q', ...(create ? ['-b'] : []), branch);
+  }
+  /** Merge with --no-ff into the checked-out branch. */
+  merge(from: string, msg = `merge ${from}`): string {
+    this.git('merge', '-q', '--no-ff', '-m', msg, from);
+    return this.head();
+  }
+}
+
+let repo: Repo;
+const gate = (): StageGate => new StageGate(repo.root);
+
+/** dev with one locked design, pushed; staging cut from it and pushed. */
+function base(): { d1: string } {
+  repo = new Repo();
+  fixture.root = repo.root;
+  setProjectRoot(repo.root);
+  repo.write('.wai/project.yaml', projectYaml());
+  const d1 = repo.design('a', 'one');
+  repo.push('dev');
+  repo.checkout('staging', true);
+  repo.push('staging');
+  repo.checkout('dev');
+  return { d1 };
+}
+
+/** Lock a second design on dev, push it, and promote it to staging with --no-ff. */
+function promoteToStaging(body = 'two'): { d: string; s: string } {
+  repo.checkout('dev');
+  const d = repo.design('a', body);
+  repo.push('dev');
+  repo.checkout('staging');
+  const s = repo.merge('dev');
+  repo.push('staging');
+  return { d, s };
+}
+
+beforeEach(() => {
+  fixture.debts = [];
+  fixture.holding = null;
+  fixture.versions = [];
+});
+afterEach(() => {
+  setProjectRoot(null);
+  for (const d of dirs.splice(0)) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* windows */ }
+  }
+});
+
+describe('stage_gate.check: the fast-forward guard', () => {
+  it('passes a new commit on dev: dev\'s check is the guard alone', () => {
+    base();
+    repo.design('b', 'x');
+    repo.push('dev');
+    const check = gate().check('dev', 'human');
+    expect(check.passed).toBe(true);
+    expect(check.problems).toEqual([]);
+  });
+
+  it('fails a stage branch fast-forwarded onto dev (a fast-forward promotes nothing)', () => {
+    base();
+    repo.design('b', 'x');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.git('merge', '-q', '--ff-only', 'dev');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(false);
+    expect(check.problems[0]).toMatch(/fast-forward promotes nothing; merge with --no-ff or squash/);
+  });
+
+  it('fails the push that creates a stage branch from the stage below', () => {
+    base();
+    repo.checkout('staging');
+    expect(gate().check('staging', 'human').problems[0]).toMatch(/if this push created the stage branch/);
+  });
+
+  it('fails dev fast-forwarded onto a higher stage\'s release, the checked branch left out of the lower histories', () => {
+    base();
+    const { s } = promoteToStaging();
+    repo.checkout('dev');
+    repo.git('merge', '-q', '--ff-only', 'staging');
+    repo.push('dev');
+    expect(repo.head()).toBe(s);
+    const check = gate().check('dev', 'human');
+    expect(check.passed).toBe(false);
+    expect(check.problems[0]).toMatch(new RegExp(`dev fast-forwarded onto staging's release ${s}: back-merge with --no-ff`));
+  });
+
+  it('passes a --no-ff back-merge of staging into dev', () => {
+    base();
+    promoteToStaging();
+    repo.checkout('dev');
+    repo.merge('staging', 'back-merge');
+    repo.push('dev');
+    expect(gate().check('dev', 'human').passed).toBe(true);
+  });
+
+  it('skips a higher stage branch that is not cut yet', () => {
+    base();
+    const { s } = promoteToStaging();
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(true);
+    expect(check.commit).toBe(s);
+  });
+});
+
+describe('stage_gate.check: a stage above dev', () => {
+  it('passes a --no-ff promotion of a locked design, held by dev', () => {
+    base();
+    const { d, s } = promoteToStaging();
+    const check = gate().check('staging', 'human');
+    expect(check).toMatchObject({ stage: 'staging', commit: s, passed: true, heldBy: `dev at ${d}`, problems: [], leftovers: [] });
+    expect(check.key?.stateId).toMatch(/^sha256\+design\+policy:/);
+    expect(check.impact).toMatchObject({ lookedFor: false, broken: [], overridden: true });
+    expect(check.impact.note).toMatch(/no consumer was looked for/);
+  });
+
+  it('passes a squash promotion whose key dev holds', () => {
+    base();
+    repo.checkout('dev');
+    repo.design('a', 'two');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.git('merge', '-q', '--squash', 'dev');
+    repo.commit('squash dev');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(true);
+    expect(check.heldBy).toMatch(/^dev at /);
+  });
+
+  it('fails a merge whose lock does not hold at the commit', () => {
+    base();
+    repo.checkout('dev');
+    repo.design('a', 'two');
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: edited after the lock\n');
+    repo.commit('edit after lock');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.merge('dev');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(false);
+    expect(check.problems[0]).toMatch(/the lock does not hold at .*: the spec \.wai\/specs\/components\/a\.yaml changed since the lock/);
+    expect(check.problems.at(-1)).toMatch(/lock dev and merge the locked design/);
+  });
+
+  it('fails a commit with no lock record', () => {
+    repo = new Repo();
+    fixture.root = repo.root;
+    repo.write('.wai/project.yaml', projectYaml());
+    repo.commit('no lock');
+    repo.push('dev');
+    repo.checkout('staging', true);
+    repo.push('staging');
+    repo.commit('empty');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.problems[0]).toMatch(/records no lock/);
+  });
+
+  it('fails a key nothing held below, naming the single-parent hotfix rule', () => {
+    base();
+    repo.checkout('staging');
+    repo.design('a', 'made on staging');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(false);
+    expect(check.heldBy).toBeUndefined();
+    expect(check.problems.join('\n')).toMatch(/no lower branch holds the release key/);
+    expect(check.problems.join('\n')).toMatch(/a hotfix needs a true merge commit/);
+  });
+
+  it('fails a feature branch cut from dev and merged straight into staging (it cannot skip dev)', () => {
+    base();
+    repo.checkout('feature', true);
+    repo.design('a', 'feature');
+    repo.checkout('staging');
+    repo.merge('feature');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.passed).toBe(false);
+    expect(check.problems.join('\n')).toMatch(/no lower branch holds the release key/);
+    expect(check.problems.join('\n')).not.toMatch(/single parent/);
+  });
+
+  it('holds a hotfix branched from a staging version and merged back, and lists its leftovers', () => {
+    base();
+    const { s } = promoteToStaging();
+    repo.checkout('hotfix', true);
+    const h = repo.design('a', 'hotfix');
+    repo.checkout('staging');
+    repo.git('merge', '-q', '--no-ff', '--no-commit', 'hotfix');
+    repo.write('.wai/leftover.txt', 'left behind');
+    const m = repo.commit('merge hotfix');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(check.heldBy).toBe(`hotfix ${h}, forked at ${s} on staging`);
+    expect(check.leftovers).toEqual(['.wai/leftover.txt']);
+    expect(check.commit).toBe(m);
+    expect(check.passed).toBe(true);
+  });
+
+  it('does not hold a hotfix forked from a staging commit that is no version', () => {
+    base();
+    promoteToStaging();
+    repo.checkout('staging');
+    repo.write('code.txt', 'code only');
+    const code = repo.commit('code-only commit on staging');
+    repo.push('staging');
+    repo.checkout('hotfix', true);
+    repo.design('a', 'hotfix');
+    repo.checkout('staging');
+    repo.merge('hotfix');
+    repo.push('staging');
+    const check = gate().check('staging', 'human');
+    expect(code).toBeTruthy();
+    expect(check.heldBy).toBeUndefined();
+    expect(check.passed).toBe(false);
+  });
+
+  it('holds a revert to an earlier version that a hotfix held', () => {
+    base();
+    promoteToStaging();
+    repo.checkout('dev');
+    repo.design('c', 'dev work');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.checkout('hotfix', true);
+    repo.design('b', 'hotfix');
+    repo.checkout('staging');
+    const v1 = repo.merge('hotfix');
+    repo.push('staging');
+    // The hotfix back-merged into dev (its lock re-taken there), then a later
+    // dev promotion, reverted back to the hotfix's design.
+    repo.checkout('dev');
+    try { repo.git('merge', '-q', '--no-ff', '-m', 'back-merge', 'staging'); } catch { /* lock.json conflicts */ }
+    repo.lock();
+    repo.commit('back-merge staging');
+    repo.push('dev');
+    repo.checkout('staging');
+    const v2 = repo.merge('dev');
+    repo.git('revert', '--no-edit', '-m', '1', v2);
+    repo.push('staging');
+    const g = gate();
+    const check = g.check('staging', 'human');
+    expect(check.heldBy).toBe(`revert of ${v1}`);
+    expect(check.passed).toBe(true);
+  });
+
+  it('records an unratified agent lock under --by human, input debts and live externals', () => {
+    base();
+    repo.checkout('dev');
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: agent\n');
+    repo.write('.wai/project.yaml', projectYaml('externals:\n  geo:\n    source: ../geo\n'));
+    repo.lock('agent');
+    repo.commit('agent lock');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.merge('dev');
+    repo.push('staging');
+    fixture.debts = [{ kind: 'unpinned', subject: 'pay', sentence: 'the external "pay" is not pinned: run `wairon externals pin pay`' }];
+    const human = gate().check('staging', 'human');
+    expect(human.passed).toBe(false);
+    const text = human.problems.join('\n');
+    expect(text).toMatch(/not ratified/);
+    expect(text).toMatch(/wairon externals pin pay/);
+    expect(text).toMatch(/the external "geo" is a path external that reads dev live/);
+    const agent = gate().check('staging', 'agent');
+    expect(agent.problems.join('\n')).not.toMatch(/not ratified/);
+  });
+
+  it('carries a committed override\'s reason into the impact', () => {
+    base();
+    repo.checkout('dev');
+    repo.design('a', 'two');
+    repo.push('dev');
+    repo.checkout('staging');
+    repo.git('merge', '-q', '--no-ff', '--no-commit', 'dev');
+    const key = new StageGate(repo.root).keysAt([repo.git('rev-parse', 'dev')]);
+    const id = releaseKeyId(Object.values(key)[0]);
+    repo.write(`.wai/overrides/staging-${id}.yaml`, 'reason: ship it\nconsumers: [shop-web]\n');
+    repo.commit('merge with override');
+    repo.push('staging');
+    const check = gate().check('staging', 'human', ['../consumers']);
+    expect(check.passed).toBe(true);
+    expect(check.impact.overrideReason).toBe('ship it');
+    expect(check.impact.note).toMatch(/--search folders were not read/);
+  });
+
+  it('holds prod by the staging branch below it, and guards staging against prod\'s own history', () => {
+    base();
+    repo.checkout('staging');
+    repo.checkout('prod', true);
+    repo.push('prod');
+    const { s } = promoteToStaging();
+    repo.checkout('prod');
+    const p = repo.merge('staging', 'promote to prod');
+    repo.push('prod');
+    const prod = gate().check('prod', 'human');
+    expect(prod.heldBy).toBe(`staging at ${s}`);
+    expect(prod.passed).toBe(true);
+    // staging fast-forwarded onto prod's release: the guard refuses it.
+    repo.checkout('staging');
+    repo.git('reset', '-q', '--hard', p);
+    repo.git('push', '-q', '-f', 'origin', 'staging:staging');
+    const staging = gate().check('staging', 'human');
+    expect(staging.problems[0]).toMatch(new RegExp(`staging fast-forwarded onto prod's release ${p}`));
+  });
+
+  it('cannot run for an unknown stage, a part, a stage with no branch or a folder without git', () => {
+    base();
+    expect(gate().check('qa', 'human').problems[0]).toMatch(/the ladder has no stage "qa"/);
+    repo.write('.wai/project.yaml', 'name: shop\ncreatedAt: "2026-01-01T00:00:00Z"\nupdatedAt: "2026-01-01T00:00:00Z"\nstages:\n  - name: dev\n  - name: staging\n    branch: staging\n');
+    expect(gate().check('staging', 'human').problems[0]).toMatch(/the stage "dev" names no branch/);
+    repo.write('.wai/project.yaml', `${projectYaml()}partOf:\n  project: parent\n`);
+    expect(gate().check('staging', 'human').problems[0]).toMatch(/is a part/);
+    const bare = tmp('nogit');
+    fs.mkdirSync(path.join(bare, '.wai'));
+    fs.writeFileSync(path.join(bare, '.wai', 'project.yaml'), projectYaml());
+    fixture.root = bare;
+    const none = new StageGate(bare).check('staging', 'human');
+    expect(none.problems.at(-1)).toMatch(/no git checkout/);
+  });
+
+  it('fails when origin lacks the checked stage\'s branch', () => {
+    base();
+    repo.git('push', '-q', 'origin', '--delete', 'staging');
+    repo.checkout('staging');
+    expect(gate().check('staging', 'human').problems[0]).toMatch(/origin has no branch "staging"/);
+  });
+});
+
+describe('stage_gate.heldAt: the lock judged from git objects', () => {
+  it('holds by blob equality without reading, and remembers the verdict for the run', () => {
+    base();
+    repo.write('code.txt', 'code');
+    const c = repo.commit('code only');
+    const g = gate();
+    const v = g.heldAt(c);
+    expect(v).toMatchObject({ holds: true, commit: c, ratified: true, problems: [] });
+    expect(g.heldAt(c)).toBe(v);
+  });
+
+  it('holds when only stage-ladder fields of project.yaml moved (the policy parts are unchanged)', () => {
+    base();
+    repo.write('.wai/project.yaml', projectYaml().replace('  - name: prod\n', '  - name: qa\n    branch: qa\n  - name: prod\n'));
+    const c = repo.commit('a stage inserted');
+    const v = gate().heldAt(c);
+    // The policy digest moved (it reads the whole file), but the parsed rules fields did not: the allowance holds it.
+    expect(v).toMatchObject({ holds: true, allowed: ['rules'], problems: [] });
+  });
+
+  it('does not hold when a policy part moved', () => {
+    base();
+    repo.write('.wai/project.yaml', `${projectYaml()}rules:\n  naming:\n    methods: camelCase\n`);
+    const c = repo.commit('rules moved');
+    const v = gate().heldAt(c);
+    expect(v.holds).toBe(false);
+    expect(v.problems).toEqual(['the policy part rules moved since the lock']);
+  });
+
+  it('names a spec added since the lock', () => {
+    base();
+    repo.write('.wai/specs/components/new.yaml', 'id: new\n');
+    const c = repo.commit('added');
+    expect(gate().heldAt(c).problems).toEqual(['the spec .wai/specs/components/new.yaml was added since the lock']);
+  });
+
+  it('does not hold with a part stored outside the repository', () => {
+    base();
+    repo.write('.wai/project.yaml', `${projectYaml()}members:\n  admin:\n    source: ../admin\n    as: part\n`);
+    repo.lock();
+    const c = repo.commit('outside part');
+    const v = gate().heldAt(c);
+    expect(v.holds).toBe(false);
+    expect(v.problems[0]).toMatch(/the part "admin" is stored outside the repository/);
+  });
+
+  it('judges a contained part\'s specs as own specs, keyed under members/<alias>/', () => {
+    base();
+    repo.write('.wai/project.yaml', `${projectYaml()}members:\n  sched: services/sched\n`);
+    repo.write('services/sched/.wai/specs/components/s.yaml', 'id: s\n');
+    repo.lock();
+    // The test lock helper keys only the root's specs: the part's spec reads as added.
+    const c = repo.commit('contained part');
+    expect(gate().heldAt(c).problems).toEqual(['the spec members/sched/.wai/specs/components/s.yaml was added since the lock']);
+  });
+
+  it('reads a project in a subfolder of its repository with the folder prefixed', () => {
+    repo = new Repo();
+    const sub = path.join(repo.root, 'app');
+    fs.mkdirSync(sub);
+    repo.write('app/.wai/project.yaml', projectYaml());
+    repo.write('app/.wai/specs/components/a.yaml', 'id: a\n');
+    // lock written over the subfolder's files
+    const specs = { '.wai/specs/components/a.yaml': sha('id: a\n') };
+    const rules = rulesPart(projectYaml());
+    repo.write('app/.wai/lock.json', JSON.stringify({ stateId: { algorithm: 'a', digest: 'b' }, lockedBy: { id: 'x', source: 'git' }, specs, parts: { design: 'd', rules }, format: 4 }));
+    const c = repo.commit('sub');
+    fixture.root = sub;
+    const g = new StageGate(sub);
+    expect(g.heldAt(c)).toMatchObject({ holds: true, problems: [] });
+    expect(g.keysAt([c])[c]).toMatchObject({ stateId: 'a:b' });
+  });
+});
+
+describe('stage_gate.versions', () => {
+  it('lists each stage\'s version commits newest first, never the creation point, with a failing admin merge never held', () => {
+    base();
+    const first = promoteToStaging('two');
+    const second = promoteToStaging('three');
+    // An admin merge past the check: an unlocked edit merged into staging.
+    repo.checkout('dev');
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: unlocked\n');
+    repo.lock();
+    repo.write('.wai/specs/components/a.yaml', 'id: a\nbody: unlocked edit\n');
+    repo.commit('unlocked');
+    repo.checkout('staging');
+    const admin = repo.merge('dev');
+    repo.push('staging');
+    // A code-only merge moves the tip, not the version.
+    repo.write('code.txt', 'x');
+    repo.commit('code');
+    repo.push('staging');
+
+    const full = gate().versions(true);
+    expect(full.map((h) => h.stage)).toEqual(['dev', 'staging', 'prod']);
+    expect(full[0]).toEqual({ stage: 'dev', branch: 'dev', versions: [], problems: [] });
+    const staging = full[1];
+    expect(staging.versions.map((v) => v.version)).toEqual([admin, second.s, first.s]);
+    expect(staging.versions[0].passes).toBe(false);
+    expect(staging.versions[0].problems.length).toBeGreaterThan(0);
+    expect(staging.versions[1]).toMatchObject({ passes: true, by: 'Tester <t@x.io>' });
+    expect(staging.holds).toBe(second.s);
+    expect(full[2]).toEqual({ stage: 'prod', branch: 'prod', versions: [], problems: [] });
+
+    const status = gate().versions(false);
+    expect(status[1].holds).toBe(second.s);
+    expect(status[1].versions.map((v) => v.version)).toEqual([admin, second.s]);
+  });
+
+  it('answers dev alone without a ladder, and a git-less project\'s stage store', () => {
+    const bare = tmp('gitless');
+    fs.mkdirSync(path.join(bare, '.wai'));
+    fs.writeFileSync(path.join(bare, '.wai', 'project.yaml'), 'name: shop\ncreatedAt: "2026-01-01T00:00:00Z"\nupdatedAt: "2026-01-01T00:00:00Z"\n');
+    fixture.root = bare;
+    expect(new StageGate(bare).versions(true)).toEqual([{ stage: 'dev', versions: [], problems: [] }]);
+    fs.writeFileSync(path.join(bare, '.wai', 'project.yaml'), 'name: shop\ncreatedAt: "2026-01-01T00:00:00Z"\nupdatedAt: "2026-01-01T00:00:00Z"\nstages:\n  - name: dev\n  - name: prod\n');
+    const key = { stateId: 's', inputs: 'i' };
+    const v = (number: number) => ({ number, stage: 'prod', key, from: 'dev', promotedAt: `2026-12-1${number}T00:00:00Z`, promotedBy: 'robbe' });
+    fixture.holding = { stage: 'prod', holds: v(2), held: [1] };
+    fixture.versions = [v(1), v(2)];
+    const listed = new StageGate(bare).versions(true);
+    expect(listed[1]).toMatchObject({ stage: 'prod', holds: '2', problems: [] });
+    expect(listed[1].versions.map((x) => x.version)).toEqual(['2', '1']);
+    expect(listed[1].versions.every((x) => x.passes)).toBe(true);
+    expect(new StageGate(bare).versions(false)[1].versions.map((x) => x.version)).toEqual(['2']);
+  });
+});
+
+describe('stage_gate.impact', () => {
+  it('looks for no consumer yet, with or without search folders, carrying an override\'s reason', () => {
+    const g = new StageGate(os.tmpdir());
+    const key = { stateId: 's', inputs: 'i' };
+    expect(g.impact('prod', key, null)).toEqual({ lookedFor: false, searched: [], broken: [], overridden: true, note: expect.stringMatching(/no consumer was looked for/) });
+    expect(g.impact('prod', key, { reason: 'why', consumers: [] }, ['../x'])).toMatchObject({ overrideReason: 'why', note: expect.stringMatching(/not read/) });
+  });
+});

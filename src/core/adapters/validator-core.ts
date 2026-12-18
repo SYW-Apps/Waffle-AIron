@@ -56,6 +56,12 @@ export {
   // what the pack impact's dry run and the family's adoption checks read.
   loadExtensionsFor,
   packManifest,
+  // The design digests of spec texts read from a commit: what the stage gate
+  // compares a commit's lock record with.
+  designDigestsOf,
+  // A git-less stage's record and its folder's versions, through the stage portal.
+  holding as stageHolding,
+  versions as stageVersions,
 } from '../index.js';
 // The one reference resolver, through sdd_core's published inputs portal: the
 // bound project's reference sources gathered once, one reference answered over

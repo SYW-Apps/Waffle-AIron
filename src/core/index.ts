@@ -138,6 +138,8 @@ export type { LockStatus, SpecIndex, SpecScanOptions, LegacySpecFile, PinnedSpec
 export { readPinnedSpec, extensionPointMethods } from './reference-reader.js';
 import { practiceSelection as corePracticeSelection } from './practice-selection.js';
 import { digestsOf } from './approval.js';
+import { stageRecorder } from './stage-recorder.js';
+import type { PromotionRequest, StagePromotion, StageRecord, StageVersion, StageVersionBundle } from '../models/stages.js';
 export type { TreeLockState } from './spec-files.js';
 export type { SignatureFacts, SignatureResolution, SignatureSourceFact, StaleSignatureText } from './signature-sources.js';
 
@@ -482,6 +484,45 @@ export type { ApprovalDiff, ApprovalVerdict } from './approval.js';
  */
 export function designDigestsOf(files: Record<string, string>): Record<string, string> {
   return digestsOf(files);
+}
+
+// Stage portal (stage_portal): a git-less project's released versions. Each
+// verb forwards 1:1 to the Stage Recorder, which routes every write through
+// the stage store.
+
+/** stage_portal.promote — promote to a stage, or revert it. */
+export function promote(request: PromotionRequest, dryRun: boolean): StagePromotion {
+  const promotion = stageRecorder.promote(request, dryRun);
+  return promotion;
+}
+
+/** stage_portal.prune — remove versions a stage does not hold now. */
+export function prune(stage: string, numbers: number[]): number[] {
+  const removed = stageRecorder.prune(stage, numbers);
+  return removed;
+}
+
+/** stage_portal.exportVersion — write one version to a file and answer it. */
+export function exportVersion(stage: string, number: number, file: string): StageVersionBundle {
+  return stageRecorder.exportVersion(stage, number, file);
+}
+
+/** stage_portal.importVersion — put an exported version back into its stage's folder. */
+export function importVersion(file: string): StageVersion {
+  const version = stageRecorder.importVersion(file);
+  return version;
+}
+
+/** stage_portal.holding — what a stage holds now and held before. */
+export function holding(stage: string): StageRecord | null {
+  const record = stageRecorder.holding(stage);
+  return record;
+}
+
+/** stage_portal.versions — a stage folder's versions. */
+export function versions(stage: string): StageVersion[] {
+  const listed = stageRecorder.versions(stage);
+  return listed;
 }
 // approval_portal diffOrigin: the bound clone's origin diff. Republished by
 // IDENTITY: the Portal method and origin_comparison.diff are the same function.
