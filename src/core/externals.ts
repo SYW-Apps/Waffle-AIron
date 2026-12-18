@@ -14,7 +14,7 @@ import {
 import { ownGet } from '../utils/own.js';
 
 // ---------------------------------------------------------------------------
-// The project's build inputs (sdd_surfaces): the inputs lock at
+// The project's build inputs (sdd_core): the inputs lock at
 // .wai/inputs.lock.yaml and the snapshots it names under
 // .wai/externals/<alias>.yaml — one aggregate, as a lockfile and the contracts
 // it digests are one, apart from the legacy .wai/surfaces snapshots the
