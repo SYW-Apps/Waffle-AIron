@@ -181,13 +181,14 @@ methods:
   - name: heldBelow
     description: >-
       What held a key below for a commit of (or merging into) a stage's branch, as one line, or
-      none. Judged against the branches as they were before this commit, never against a moving tip:
-      (1) the stage below, as releasedAt answers it: for the stage above dev, the newest commit of
-      dev's first-parent history recording the key with its lock holding (origin/<dev>, else the
-      local branch); for a stage higher up, an own version commit of the branch below that records
-      the key, so an own commit that only carries a key on holds nothing and a key locked on dev
-      before that branch was cut is never held by it; (2) for the stage above dev, a hotfix: a
-      parent H other than the first that holds the key, whose fork point (the newest commit of H's
+      none. Tests (2) and (3) read the commit's first parent, the branch as it was before this
+      commit; test (1) reads the branch below's current tip, whose own history only grows: (1) the
+      stage below, as releasedAt answers it: for the stage above dev, the newest commit of dev's
+      first-parent history recording the key with its lock holding (origin/<dev>, else the local
+      branch); for a stage higher up, an own version commit of the branch below that records the
+      key, so an own commit that only carries a key on holds nothing and a key locked on dev before
+      that branch was cut is never held by it; (2) for the stage above dev, a hotfix: a parent H
+      other than the first that holds the key, whose fork point (the newest commit of H's
       first-parent history in the own history of the commit's first parent, or of a stage branch
       above the target) is a version commit there (its recorded key differs from its own first
       parent's); since first-parent histories are chains, no commit of H newer than an own-history
@@ -236,8 +237,9 @@ methods:
       commit: one of the branch's own history (its first-parent commits on no lower stage branch's)
       whose recorded key differs from its own first parent's, with its lock holding, newest first;
       an own commit that only carries a key on (a CI commit, a code-only merge) released nothing,
-      and a commit from before the branch was cut is no own commit. Agrees with versions on which
-      commits are versions; it does not re-judge whether that version was itself held below.
+      and a commit from before the branch was cut is no own commit. Above dev it agrees with
+      versions on which commits are versions; it does not re-judge whether that version was itself
+      held below.
     signature: 'releasedAt(stage: string, key: ReleaseKey): string?'
     returns: string?
     params:
@@ -250,4 +252,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T16:48:58.306Z'
+updatedAt: '2026-12-18T16:52:01.002Z'
