@@ -9,29 +9,40 @@ description: >-
   commits on no lower stage branch's first-parent history (dev's included). The branch rule this
   rests on: no branch ever fast-forwards onto another stage's branch — a promotion into a stage is a
   merge commit (--no-ff) or a squash, and a back-merge into a lower branch (a hotfix merged back
-  into dev) is a merge commit (--no-ff), never a fast-forward. Known limits: a squash-made
-  (single-parent) promotion taken into a lower branch by a fast-forward cannot be told from that
-  branch's own work and is not detected; a hotfix branch that merged dev in as a second parent still
-  counts as a hotfix (only its first-parent history is read).
+  into dev) is a merge commit (--no-ff), never a fast-forward. The check guards the rule at the one
+  moment git shows a break, the push: a commit on a lower branch's first-parent history, or in a
+  higher stage's own history, fails it. Known limits: a lower branch fast-forwarded onto a stage
+  branch (a back-merge without --no-ff) cannot be detected afterwards, and that stage's versions
+  stop counting as own; a squash-made (single-parent) promotion taken into a lower branch by a
+  fast-forward likewise cannot be told from that branch's own work; the push that creates a stage
+  branch from a lower one fails the check as a fast-forward (nothing is released until its first
+  promotion); a hotfix branch that merged dev in as a second parent still counts as a hotfix (only
+  its first-parent history is read).
 component: stage_gate
 methods:
   - name: check
     description: >-
-      `wairon stage check <stage>`, run in CI on the stage branch (on the pull request and on the
-      merge), judging the checkout's HEAD. Fetches origin/<branch> of every stage of the ladder
-      (full first-parent history, so a shallow checkout is enough), reading the commit's parents
-      rather than any pull request context. Fails, each reason named in the report: an unknown
-      stage, dev, a part, a stage without a branch, a folder that is no git checkout (a git-less
-      project promotes with `wairon promote`); a checked commit that is on a lower stage branch's
-      first-parent history (a fast-forward promotes nothing: merge with a merge commit, --no-ff, or
-      squash) — on a pull request run the checked commit is the test merge commit, so this fires
-      only on the push run of a real fast-forward; the lock not holding at the checked commit
-      (heldAt); under --by human an unratified agent lock; input debts as lock-check counts them; a
-      path external reading dev live; a release key nothing held below (heldBelow), a single-parent
-      commit saying a hotfix needs a true merge commit; and an impact not covered. Lists the .wai
-      files a hotfix merge left over. Under the branch rule (no fast-forward onto a stage branch),
-      the same commit gets the same verdict on the pull request's merge result and after a --no-ff
-      merge. Writes nothing but remote-tracking refs.
+      `wairon stage check <stage>`, run in CI judging the checkout's HEAD. CI must check out the
+      merge result on a pull request (GitHub's default pull_request ref); a CI that checks out the
+      pull request's source head fails every promotion pull request as a fast-forward. Fetches
+      origin/<branch> of every stage of the ladder (full first-parent history, so a shallow checkout
+      is enough), reading the commit's parents rather than any pull request context. First the
+      fast-forward guard, for every stage: the checked commit fails when it lies on a lower stage
+      branch's first-parent history (a fast-forward promotes nothing: merge with --no-ff or squash;
+      if this push created the stage branch, nothing is released until its first promotion) or in
+      the own history of a higher stage branch (<branch> fast-forwarded onto <stage>'s release
+      <commit>: back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge). On
+      a pull request run the checked commit is the test merge commit, so the guard fires only on the
+      push run of a real fast-forward. `wairon stage check dev` is the guard alone (dev has nothing
+      below it): teams run it on pushes to dev, and every stage's check runs it against the stages
+      above. For a stage above dev it then fails, each reason named in the report: an unknown stage,
+      a part, a stage without a branch, a folder that is no git checkout (a git-less project
+      promotes with `wairon promote`); the lock not holding at the checked commit (heldAt); under
+      --by human an unratified agent lock; input debts as lock-check counts them; a path external
+      reading dev live; a release key nothing held below (heldBelow), a single-parent commit saying
+      a hotfix needs a true merge commit; and an impact not covered. Lists the .wai files a hotfix
+      merge left over. Under the branch rule, the same commit gets the same verdict on the pull
+      request's merge result and after a --no-ff merge. Writes nothing but remote-tracking refs.
     signature: 'check(stage: string, by: ApprovalApprover, search?: list<string>): StageCheck'
     returns: StageCheck
     params:
@@ -55,21 +66,17 @@ methods:
       it, else the local branch; nothing is fetched, so status stays offline): own first-parent
       commits whose recorded release key differs from their first parent's. The creation point of a
       stage branch cut from a lower one is that lower branch's commit, so it is never a version:
-      creating a branch promotes nothing, and no check ever gated that commit. Where git shows the
-      branch rule broken it reports it rather than silently holding nothing: a merge commit on a
-      lower branch's first-parent history whose second parent is itself on a lower stage's
-      first-parent history is a promotion merge, a stage commit taken into the lower branch by a
-      fast-forward; the stage's problems name the branch and the commit and say: back-merge with
-      --no-ff; to repair, reset <lower branch> to before the fast-forward, or re-merge. Each version
-      commit has its tests recomputed (heldAt and heldBelow); the stage holds the last PASSING
-      version commit at or before the tip: a version commit that fails (an admin merge past the
-      check) is listed with its problems and never held; a code-only merge moves the tip, not the
-      version. With full false (status) each stage's version commits are judged newest first and the
-      walk stops at the first that passes, so status costs one key batch and the first-parent and
-      merge walks per stage plus, usually, one heldAt and one heldBelow; the full recompute is
-      `wairon stage versions` and sdd_stage_versions. Git-less: each stage's record and folder from
-      the stage store. Dev is listed with its branch and no version; a project with no ladder
-      answers dev alone.
+      creating a branch promotes nothing, and no check ever gated that commit. A lower branch
+      fast-forwarded onto a stage branch cannot be detected here (see the known limits); the check
+      refuses that fast-forward on its push. Each version commit has its tests recomputed (heldAt
+      and heldBelow); the stage holds the last PASSING version commit at or before the tip: a
+      version commit that fails (an admin merge past the check) is listed with its problems and
+      never held; a code-only merge moves the tip, not the version. With full false (status) each
+      stage's version commits are judged newest first and the walk stops at the first that passes,
+      so status costs one key batch and the first-parent walks per stage plus, usually, one heldAt
+      and one heldBelow; the full recompute is `wairon stage versions` and sdd_stage_versions.
+      Git-less: each stage's record and folder from the stage store. Dev is listed with its branch
+      and no version; a project with no ladder answers dev alone.
     signature: 'versions(full: bool): list<StageHolding>'
     returns: list<StageHolding>
     params:
@@ -196,4 +203,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T11:14:55.168Z'
+updatedAt: '2026-12-18T11:23:57.509Z'

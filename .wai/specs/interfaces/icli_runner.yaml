@@ -1085,10 +1085,12 @@ methods:
   - name: runStageCheck
     description: >-
       `wairon stage check <stage> [--by human|agent] [--search <folder>...]`: the CI gate on a stage
-      branch, run on the pull request and on the merge. Print the report (the key, what held it
-      below, each problem with its fix, the .wai files a hotfix merge left over, the impact note)
-      and exit non-zero when it fails. --by is explicit because a CI runner has no
-      ~/.wairon/approval.json; it defaults to human.
+      branch, run on the pull request (CI checking out the merge result, GitHub's default
+      pull_request ref) and on the push. `wairon stage check dev` is the fast-forward guard alone,
+      run on pushes to dev. Print the report (the key, what held it below, each problem with its
+      fix, the .wai files a hotfix merge left over, the impact note) and exit non-zero when it
+      fails. --by is explicit because a CI runner has no ~/.wairon/approval.json; it defaults to
+      human.
     signature: 'runStageCheck(stage: string, by?: ApprovalApprover, search?: list<string>): async void'
     returns: async void
     params:
@@ -1171,4 +1173,4 @@ methods:
         description: The exported file
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T10:46:33.193Z'
+updatedAt: '2026-12-18T11:24:02.541Z'

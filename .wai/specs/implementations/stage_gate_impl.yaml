@@ -17,37 +17,27 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
-        description: A stage this check cannot judge?
-        type: branch
-        condition: >-
-          the project is a part, the ladder does not hold the stage, the stage is dev, or the stage
-          or the one below names no branch
-        onFalseStep: 4
-      - stepNumber: 3
         description: >-
-          Fail naming why: a part shares its parent's stages; an unknown stage with the ladder's
-          names; dev receives no promotion; the stage without a branch (a git ladder names one for
-          every stage)
-        type: return
-        outcome: 'failed: stage'
-      - stepNumber: 4
-        label: head
-        description: >-
-          Read the checked commit: the checkout's HEAD (the merge result on a pull request, the
-          merge on the stage branch)
+          Read the checked commit: the checkout's HEAD (on a pull request the merge result CI checks
+          out, after the merge the merge itself)
         type: call
         targetComponent: git_head_adapter
         targetMethod: head
-      - stepNumber: 5
-        description: No git?
+      - stepNumber: 3
+        description: A check that cannot run?
         type: branch
-        condition: the folder is no git checkout or HEAD has no commit
-        onFalseStep: 7
-      - stepNumber: 6
-        description: 'Fail: a project without git promotes with `wairon promote <stage>`'
+        condition: >-
+          the project is a part, the ladder does not hold the stage, a stage of the ladder names no
+          branch, or the folder is no git checkout (or HEAD has no commit)
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Fail naming why: a part shares its parent's stages; an unknown stage with the ladder's
+          names; the stage without a branch (a git ladder names one for every stage); no git (a
+          project without git promotes with `wairon promote <stage>`)
         type: return
-        outcome: 'failed: no git'
-      - stepNumber: 7
+        outcome: 'failed: cannot check'
+      - stepNumber: 5
         label: fetch
         description: >-
           Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
@@ -55,26 +45,39 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
-      - stepNumber: 8
-        label: lower
-        description: Walk the first-parent history of each lower stage branch, dev's included
+      - stepNumber: 6
+        description: >-
+          Walk the first-parent history of every stage branch: those below this stage (dev's
+          included) and those above it, whose OWN histories (their first-parent commits on no lower
+          stage branch's) are their releases
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
-      - stepNumber: 9
+      - stepNumber: 7
         description: A fast-forward?
         type: branch
         condition: >-
-          the checked commit is on a lower stage branch's first-parent history (a fast-forward; on a
-          pull request run the checked commit is the test merge commit, so only the push run of a
-          real fast-forward lands here)
-        onFalseStep: 11
-      - stepNumber: 10
+          the checked commit is on a lower stage branch's first-parent history, or in the own
+          history of a higher stage branch
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
-          Fail: a fast-forward promotes nothing; merge with a merge commit (--no-ff) or squash, and
-          never fast-forward a branch onto another stage's branch
+          Fail. Onto a lower branch: a fast-forward promotes nothing; merge with --no-ff or squash
+          (if this push created the stage branch, nothing is released until its first promotion).
+          Into a higher stage's release: <branch> fast-forwarded onto <stage>'s release <commit>:
+          back-merge with --no-ff; reset <branch> to before the fast-forward and re-merge
         type: return
         outcome: 'failed: fast-forward'
+      - stepNumber: 9
+        label: dev
+        description: Dev?
+        type: branch
+        condition: the stage is dev
+        onFalseStep: 11
+      - stepNumber: 10
+        description: 'Pass: dev has nothing below it, so its check is the fast-forward guard alone'
+        type: return
+        outcome: 'passed: dev'
       - stepNumber: 11
         label: held
         description: Judge the lock at the checked commit from git objects, with the digest-drift allowance
@@ -113,32 +116,11 @@ methods:
         targetComponent: stage_gate
         targetMethod: heldBelow
       - stepNumber: 17
-        description: Held below?
-        type: branch
-        condition: nothing held it
-        onFalseStep: 21
-      - stepNumber: 18
-        description: Read the checked commit's parents, to word the problem
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: parents
-      - stepNumber: 19
-        description: >-
-          Record the problem: no lower branch holds the key; on a single-parent commit, that a
-          hotfix needs a true merge commit into the stage above dev, since only the merged branch
-          holds its key
-        type: local
-      - stepNumber: 20
-        description: Go on to the impact
-        type: jump
-        toStep: 23
-      - stepNumber: 21
-        label: hotfix-leftovers
         description: A hotfix?
         type: branch
         condition: a hotfix parent held it
-        onFalseStep: 23
-      - stepNumber: 22
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           List the .wai files of the checked commit and of the hotfix parent; the leftovers are the
           files the checked commit has under .wai that the hotfix does not (the merge takes the
@@ -146,7 +128,24 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: filesAt
-      - stepNumber: 23
+      - stepNumber: 19
+        label: unheld
+        description: Not held below?
+        type: branch
+        condition: nothing held it
+        onFalseStep: 22
+      - stepNumber: 20
+        description: Read the checked commit's parents, to word the problem
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: parents
+      - stepNumber: 21
+        description: >-
+          Record the problem: no lower branch holds the key; on a single-parent commit, that a
+          hotfix needs a true merge commit into the stage above dev, since only the merged branch
+          holds its key
+        type: local
+      - stepNumber: 22
         label: impact
         description: >-
           Read the override file for this promotion at the checked commit,
@@ -154,14 +153,14 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: fileAt
-      - stepNumber: 24
+      - stepNumber: 23
         description: >-
           Judge the consumer impact of the key at the stage, with the override and the search
           folders
         type: call
         targetComponent: stage_gate
         targetMethod: impact
-      - stepNumber: 25
+      - stepNumber: 24
         description: >-
           Answer the report: passed when no problem was recorded and the impact is covered, with the
           key, what held it, the problems, the leftovers and the impact
@@ -211,7 +210,7 @@ methods:
         description: For each stage branch
         type: loop
         over: each stage above dev
-        endStep: 18
+        endStep: 16
       - stepNumber: 9
         description: >-
           Resolve origin/<branch>, else the local branch, for it and each lower stage branch (dev's
@@ -229,50 +228,35 @@ methods:
         targetMethod: firstParents
       - stepNumber: 11
         description: >-
-          Read the first-parent merges of each lower stage branch with their parents, in one process
-          per branch
-        type: call
-        targetComponent: git_history_adapter
-        targetMethod: mergesOn
-      - stepNumber: 12
-        description: >-
-          Report the branch rule broken where git shows it: a merge on a lower branch's first-parent
-          history whose second parent is itself on a lower stage's first-parent history is a
-          promotion merge, a stage commit taken into that lower branch by a fast-forward; the
-          stage's problems name the branch and the commit and say: back-merge with --no-ff; to
-          repair, reset <lower branch> to before the fast-forward, or re-merge
-        type: local
-      - stepNumber: 13
-        description: >-
           Read the keys of its own history and of each own commit's first parent in one batch; a
           version commit is an own commit whose key differs from its first parent's
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 14
+      - stepNumber: 12
         label: commits
         description: Judge the version commits newest first
         type: loop
         over: each version commit, newest first
-        endStep: 18
-      - stepNumber: 15
+        endStep: 16
+      - stepNumber: 13
         description: Read its author and time
         type: call
         targetComponent: git_history_adapter
         targetMethod: describe
-      - stepNumber: 16
+      - stepNumber: 14
         description: Recompute the lock test at it
         type: call
         targetComponent: stage_gate
         targetMethod: heldAt
-      - stepNumber: 17
+      - stepNumber: 15
         description: >-
           Recompute the held test (reverts counted); a version failing either is listed with passes
           false and its problems (an admin merge past the check shows here) and is never held
         type: call
         targetComponent: stage_gate
         targetMethod: heldBelow
-      - stepNumber: 18
+      - stepNumber: 16
         label: stop
         description: >-
           Go on to the next older version? Without full, the first passing version is the one the
@@ -281,7 +265,7 @@ methods:
         type: branch
         condition: full, or this version does not pass
         onFalseStep: 8
-      - stepNumber: 19
+      - stepNumber: 17
         description: >-
           Answer dev with its branch, then each stage with the version it holds (the newest PASSING
           version commit at or before the tip) and, with full, its versions newest first
@@ -619,4 +603,4 @@ methods:
         outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T11:16:32.574Z'
+updatedAt: '2026-12-18T11:22:46.762Z'

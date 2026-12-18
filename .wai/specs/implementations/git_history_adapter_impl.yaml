@@ -153,19 +153,6 @@ methods:
         description: Answer name to bytes
         type: return
         outcome: objects
-  - name: mergesOn
-    narrative:
-      - stepNumber: 1
-        description: >-
-          List the first-parent merges with their parents (git rev-list --first-parent --merges
-          --parents <ref>)
-        type: call
-        targetComponent: process_adapter
-        targetMethod: run
-      - stepNumber: 2
-        description: Answer each merge commit with its parents in order
-        type: return
-        outcome: merges
 status: complete
 createdAt: '2026-12-18T10:34:56.817Z'
-updatedAt: '2026-12-18T11:13:58.223Z'
+updatedAt: '2026-12-18T11:22:50.545Z'
