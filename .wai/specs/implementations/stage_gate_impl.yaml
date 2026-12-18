@@ -497,28 +497,23 @@ methods:
         targetMethod: resolveRef
       - stepNumber: 3
         description: >-
-          Does the branch below hold the key? The holder answers the newest commit of its
-          first-parent history that holds it
+          For the stage above dev: does dev's first-parent history hold the key (the newest commit
+          recording it with its lock holding)?
         type: call
         targetComponent: stage_gate
         targetMethod: holder
       - stepNumber: 4
         description: >-
-          When the branch below is above dev, walk each lower stage branch's first-parent history:
-          the branch below holds the key only at a commit of its OWN history (on no lower stage
-          branch's first-parent history). Its own commits are the newest of its first-parent
-          history, since promotions into it are merge commits or squashes, so a holding commit off
-          its own history means no own commit holds it: a key locked on dev before that branch was
-          cut is never held by it
+          For a stage higher up: which own version commit of the branch below released the key? An
+          own commit that only carries the key on holds nothing, and a key locked on dev before that
+          branch was cut is never held by it
         type: call
-        targetComponent: git_history_adapter
-        targetMethod: firstParents
+        targetComponent: stage_gate
+        targetMethod: releasedAt
       - stepNumber: 5
         description: Held by the branch below?
         type: branch
-        condition: >-
-          it does, for the stage above dev anywhere in dev's first-parent history, above that at a
-          commit of the branch below's own history
+        condition: 'it does: dev''s history holds it, or the branch below released it'
         onFalseStep: 7
       - stepNumber: 6
         description: Answer `<branch below> at <commit>`
@@ -625,6 +620,61 @@ methods:
         description: Answer none
         type: return
         outcome: none
+  - name: releasedAt
+    narrative:
+      - stepNumber: 1
+        description: 'Read the ladder: the stage''s branch and every lower stage''s branch'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 2
+        description: Resolve origin/<branch>, else the local branch, of the stage and of every lower stage
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: resolveRef
+      - stepNumber: 3
+        description: >-
+          Walk the first-parent histories of the stage's branch and of every lower stage branch: the
+          stage's own history is its first-parent commits on none of theirs
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: firstParents
+      - stepNumber: 4
+        description: Read in one batch the keys of the own commits and of each one's first parent
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 5
+        label: versions
+        description: Judge the version commits that record the key, newest first
+        type: loop
+        over: >-
+          each own version commit recording the key (its key differs from its first parent's),
+          newest first
+        endStep: 9
+      - stepNumber: 6
+        description: Judge the lock there
+        type: call
+        targetComponent: stage_gate
+        targetMethod: heldAt
+      - stepNumber: 7
+        description: Not held?
+        type: branch
+        condition: the lock does not hold there
+        onFalseStep: 9
+      - stepNumber: 8
+        description: Continue with the next version commit
+        type: jump
+        toStep: 5
+      - stepNumber: 9
+        label: released
+        description: Answer this version commit
+        type: return
+        outcome: commit
+      - stepNumber: 10
+        description: 'Answer none: no own version commit of the stage records the key with its lock holding'
+        type: return
+        outcome: none
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-18T16:17:25.105Z'
+updatedAt: '2026-12-18T16:41:17.907Z'
