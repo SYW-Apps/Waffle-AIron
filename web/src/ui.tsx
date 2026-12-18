@@ -28,7 +28,8 @@ export interface Async<T> {
   data: T | undefined;
   loading: boolean;
   error: string | undefined;
-  reload: () => void;
+  /** Load again; the promise settles once a load started at or after this call has settled. */
+  reload: () => Promise<void>;
 }
 
 /** Run an async loader on mount and whenever `deps` change; expose data/loading/
@@ -41,7 +42,17 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], channels?
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>(undefined);
   const [nonce, setNonce] = useState(0);
-  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  // Callers waiting on a reload: settled when the next load that started after their call settles, so an
+  // action can show its outcome only once the data shows it too.
+  const waiters = useRef<(() => void)[]>([]);
+  const reload = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waiters.current.push(resolve);
+        setNonce((n) => n + 1);
+      }),
+    [],
+  );
   const realtime = useRealtime();
   // A realtime nudge that lands while a load is in flight does not start a second one beside it:
   // it is remembered, and one reload follows when the load in flight settles.
@@ -67,8 +78,12 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], channels?
         setLoading(false);
         if (reloadAfter.current) {
           reloadAfter.current = false;
-          reload();
+          void reload();
         }
+        // The waiters registered before this load began are answered by it; one added while it ran
+        // started a newer load (this effect then is no longer live) and waits for that one.
+        const answered = waiters.current.splice(0);
+        for (const resolve of answered) resolve();
       });
     return () => {
       live = false;
@@ -86,7 +101,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], channels?
       if (debounce) clearTimeout(debounce);
       debounce = setTimeout(() => {
         if (inFlight.current) reloadAfter.current = true;
-        else reload();
+        else void reload();
       }, 150);
     };
     const unsub = realtime.subscribe(channelKey.split('|'), onChange);
@@ -95,6 +110,11 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[], channels?
       unsub();
     };
   }, [channelKey, realtime, reload]);
+
+  // Unmounted, no load will answer: release the waiters so no caller hangs.
+  useEffect(() => () => {
+    for (const resolve of waiters.current.splice(0)) resolve();
+  }, []);
 
   return { data, loading, error, reload };
 }

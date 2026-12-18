@@ -89,8 +89,8 @@ interface Cockpit {
   settingsFocusApproval: boolean;
   /** Open (or close) the header settings panel; `focusApproval` scrolls it to the approval settings. */
   setSettingsOpen: (open: boolean, focusApproval?: boolean) => void;
-  /** Read the approval, review and settings again. */
-  reload: () => void;
+  /** Read the approval, review and settings again; settles once all three show the new state. */
+  reload: () => Promise<void>;
 }
 
 const CockpitContext = createContext<Cockpit | null>(null);
@@ -145,10 +145,8 @@ export function CockpitProvider(props: { children: ReactNode }) {
   const [lock, setLock] = useState<{ member?: string } | null>(null);
   const [reviewOpen, setReviewOpen] = useState<{ member?: string } | null>(null);
   const [settingsPanel, setSettingsPanel] = useState({ open: false, focusApproval: false });
-  const reload = () => {
-    approvalState.reload();
-    reviewState.reload();
-    settingsState.reload();
+  const reload = async () => {
+    await Promise.all([approvalState.reload(), reviewState.reload(), settingsState.reload()]);
   };
 
   const ctx: Cockpit = {
@@ -1036,9 +1034,10 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
 
   async function approve() {
     await post<DesignReview>('/web/dev/review/approve', approveBody(member));
+    // The button stays busy until the screen reads the approved state back, then the toast confirms it:
+    // toasting first left Approve on screen until the slower review read landed.
+    await Promise.all([reload(), memberReview.reload()]);
     toast.ok(member ? `Approved ${member}` : 'Approved');
-    reload();
-    memberReview.reload();
   }
 
   return (
@@ -1139,8 +1138,7 @@ function ReviewScreen(props: { onClose: () => void; initialMember?: string }) {
           initialMember={member}
           run={async (m) => {
             const res = await post<DevCommandResult>('/web/dev/commands', lockBody(m));
-            reload();
-            memberReview.reload();
+            await Promise.all([reload(), memberReview.reload()]);
             return res;
           }}
           onLocked={() => {
