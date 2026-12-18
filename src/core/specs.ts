@@ -146,11 +146,14 @@ import { projectConfigRepositoryAt } from '../config/project-config.js';
 // The project family index is an owned face of this Repository: the facade
 // forwards its graph 1:1 (spec_loader graph).
 import { projectFamilyGraph } from './project-family.js';
-import type { ExternalConsumer, ImportSection } from '../models/project-family.js';
+import type { ExternalConsumer } from '../models/project-family.js';
 import type { WebGraphModel } from '../server/types.js';
 // The pure signature resolver the scan runs last, once every reference of the
 // family is bound: sourced methods filled, every params-bearing method's text derived.
 import { resolveTree, type SignatureFacts } from './signature-sources.js';
+import * as referenceResolver from './reference-resolver.js';
+import type { AliasSource, ReferenceAnswer, ReferenceSources } from '../models/references.js';
+import { InputsLockSchema, type InputsLock, type PinnedExternal } from '../models/specs.js';
 import { dict, ownGet } from '../utils/own.js';
 
 // ---------------------------------------------------------------------------
@@ -1556,16 +1559,70 @@ function spelledForReferrer(method: MethodSignature, rename: (name: string) => s
   };
 }
 
+/** The git and hosted members and externals a root declares, each with the producer id its declaration names (parts are no producers). */
+function pinnedKindDeclarations(raw: RawRoot): Record<string, string> {
+  const config = raw.record.config;
+  const declared: Record<string, string> = {};
+  if (!config) return declared;
+  for (const e of declaredExternals(config)) {
+    if (!e.problem && (e.sourceGit !== undefined || e.sourceHosted !== undefined)) declared[e.alias] = e.project;
+  }
+  for (const m of declaredMembers(config)) {
+    if (m.problem || raw.members.some((d) => d.kind === 'part' && d.alias === m.alias)) continue;
+    if (m.storage === 'git' || m.storage === 'hosted') declared[m.alias] = m.alias;
+  }
+  return declared;
+}
+
+/** A root's inputs lock read through the file store; null when absent or unreadable (a scan never fails on it). */
+function readRootInputsLock(raw: RawRoot): InputsLock | null {
+  const file = path.join(aiPathsAt(raw.dir).root(), 'inputs.lock.yaml');
+  try {
+    if (!ioFiles.exists(file)) return null;
+    const parsed = InputsLockSchema.safeParse(readYamlFile(file) ?? {});
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A root's pinned snapshot file of one alias read through the file store; absent when missing or unreadable. */
+function readRootSnapshot(raw: RawRoot, alias: string): SurfaceSnapshot | undefined {
+  const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${alias}.yaml`);
+  try {
+    return ioFiles.exists(file) ? SurfaceSnapshotSchema.parse(readYamlFile(file)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Step 22: per root, its inputs lock and its .wai/externals snapshot files,
+ * and which of its git and hosted members and externals hold a pin, as
+ * reference_resolver.pins decides it (a snapshot counts only with its lock
+ * entry).
+ */
+function rootPins(raw: RawRoot): PinnedExternal[] {
+  const declared = pinnedKindDeclarations(raw);
+  const snapshots: Record<string, SurfaceSnapshot> = {};
+  for (const alias of Object.keys(declared)) {
+    const snapshot = readRootSnapshot(raw, alias);
+    if (snapshot) snapshots[alias] = snapshot;
+  }
+  return referenceResolver.pins(declared, readRootInputsLock(raw), snapshots);
+}
+
 /**
  * The methods of other projects' export entries a signatureFrom may name, per
  * referring root: `<namespace>|<alias>::<public name>.<method>` → the method,
  * its named types written as the referrer spells them (`<alias>::<public
- * name>`). A declared external's entries come from the root's own pinned
- * snapshot (.wai/externals/<alias>.yaml); a contained member's from its live
- * L0 table. A method that names a source of its own is left out: sources do
- * not chain.
+ * name>`). A pinned input's entries come from the root's own pinned snapshot
+ * (.wai/externals/<alias>.yaml), counted only as reference_resolver.pins
+ * decided (a snapshot with its lock entry); a contained member's from its
+ * live L0 table. A method that names a source of its own is left out: sources
+ * do not chain.
  */
-function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
+function exportMethodsOf(raws: RawRoot[], pinsOf: ReadonlyMap<string, PinnedExternal[]>): Map<string, MethodSignature> {
   const out = new Map<string, MethodSignature>();
   const byKey = new Map(raws.map((r) => [r.record.namespace, r] as const));
   const last = (id: string): string => id.split('::').pop()!.split('.').pop()!;
@@ -1588,25 +1645,16 @@ function exportMethodsOf(raws: RawRoot[]): Map<string, MethodSignature> {
         }
       }
     }
-    // A declared external's pinned entries.
-    const config = raw.record.config;
-    if (!config) continue;
-    for (const declared of declaredExternals(config)) {
-      if (declared.problem || raw.record.aliases.has(declared.alias)) continue;
-      let snapshot: SurfaceSnapshot;
-      try {
-        const file = path.join(aiPathsAt(raw.dir).root(), 'externals', `${declared.alias}.yaml`);
-        if (!ioFiles.exists(file)) continue;
-        snapshot = SurfaceSnapshotSchema.parse(readYamlFile(file));
-      } catch {
-        continue;
-      }
+    // A pinned input's entries: only a snapshot with its lock entry counts (step 22).
+    for (const pin of pinsOf.get(ns) ?? []) {
+      const snapshot = pin.snapshot;
+      if (!pin.entry || !snapshot || raw.record.aliases.has(pin.alias)) continue;
       const publicOf = new Map((snapshot.exportedTypes ?? []).map((t) => [t.type, t.id] as const));
       const closure = new Set(snapshot.types.map((t) => t.id));
-      const rename = (name: string): string => (closure.has(name) ? `${declared.alias}::${publicOf.get(name) ?? last(name)}` : name);
+      const rename = (name: string): string => (closure.has(name) ? `${pin.alias}::${publicOf.get(name) ?? last(name)}` : name);
       for (const entry of snapshot.interfaces) {
         for (const method of entry.methods) {
-          out.set(`${ns}|${declared.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
+          out.set(`${ns}|${pin.alias}::${entry.id}.${method.name}`, spelledForReferrer(method as MethodSignature, rename));
         }
       }
     }
@@ -1666,30 +1714,51 @@ function resolveFamilyTables(raws: RawRoot[]): void {
 }
 
 /**
+ * Steps 20-21: the scan sources of one root, as the reference resolver reads
+ * them: its id and own L0 table, and each alias it declares (a part; a member
+ * or external with the live table the scan resolved, or a pinned kind) with
+ * its `use` imports. No pins, no excerpt, no foreign snapshots, not complete:
+ * a pinned kind or a producer out of reach stays outside, for the owner's
+ * gate to resolve against its pin.
+ */
+function scanSources(raw: RawRoot, raws: RawRoot[]): ReferenceSources {
+  const config = raw.record.config;
+  const source = (alias: string, pinnedKind: boolean, uses: string[]): AliasSource => {
+    const part = raw.members.some((m) => m.kind === 'part' && m.alias === alias);
+    const key = part || pinnedKind ? undefined : raw.record.aliases.get(alias);
+    const table = key === undefined ? undefined : raws.find((r) => r.record.namespace === key)?.record.exports;
+    return { alias, part, pinnedKind: !part && pinnedKind, ...(table ? { table } : {}), uses: part ? [] : uses };
+  };
+  const aliases = config ? [
+    ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use)),
+    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined, e.use)),
+  ] : [];
+  return { ownId: idOf(raw) ?? '', ownTable: raw.record.exports, aliases, foreign: [], complete: false };
+}
+
+/** What binding one authored reference answers: the value kept in memory, and the reference recorded. */
+interface BoundAuthored {
+  value: string;
+  reference?: Omit<AuthoredReference, 'specId' | 'position'>;
+}
+
+/**
  * Step 13: bind one reference with `::` written in `raw` — local first, then
  * by form — and say what it bound to, the value the loader keeps in memory,
- * and the text the writer would emit for it.
+ * and the text the writer would emit for it. Every alias form goes to the
+ * reference resolver with the root's scan sources (step 20).
  */
 function bindAuthored(
   raw: RawRoot,
   raws: RawRoot[],
   readables: ReadableProject[],
   authored: string,
-): { value: string; reference?: Omit<AuthoredReference, 'specId' | 'position'> } {
+  sources: ReferenceSources = scanSources(raw, raws),
+): BoundAuthored {
   const key = raw.record.namespace;
-  // A PART's alias names no namespace (stage 8): its specs are this root's own.
-  const first = authored.split('::')[0];
-  if (raw.members.some((m) => m.kind === 'part' && m.alias === first)) {
-    const local = authored.slice(first.length + 2);
-    return {
-      value: authored,
-      reference: {
-        authored, form: 'alias', binding: 'unresolved', resolved: authored,
-        hint: `"${first}" is a part of this project, so its specs are this project's own: write the local id "${local}"`,
-      },
-    };
-  }
   const landing = landReference(readables, authored, key);
+  // Step 20: the alias form, answered by the reference resolver over the scan sources.
+  if (landing.form === 'alias') return aliasBinding(raw, authored, referenceResolver.resolve(authored, sources));
   if (landing.kind === 'outside' || landing.kind === 'unresolved') {
     return { value: authored, reference: { authored, form: landing.form, binding: landing.kind, resolved: authored } };
   }
@@ -1698,17 +1767,6 @@ function bindAuthored(
   const producer = raws.find((r) => r.record.namespace === landing.project)!;
   const target = keyIn(landing.project, landing.name);
   const entries = producer.record.exports.entries;
-  if (landing.form === 'alias') {
-    const entry = entries.find((e) => e.publicName === landing.name);
-    const resolved = (entry && exportedKey(entry)) ?? target;
-    return {
-      value: resolved,
-      reference: {
-        authored, form: 'alias', binding: entry ? 'exported' : 'unexported', resolved, producer: landing.project,
-        ...(entry ? { publicName: entry.publicName } : {}), rewrite: authored,
-      },
-    };
-  }
   if (landing.project === key) {
     return { value: target, reference: { authored, form: landing.form, binding: 'local', resolved: target, producer: key, rewrite: landing.name } };
   }
@@ -1727,88 +1785,62 @@ function bindAuthored(
   };
 }
 
-/** One `use` import of a root: the alias, the producer the scan read (absent for one it did not), and what it imports. */
-interface ImportSupplier {
-  alias: string;
-  /** Where the alias is declared, for the `use` line a hint names. */
-  section: ImportSection;
-  producer?: RawRoot;
-  /** Whether it imports every public name (`*`). */
-  star: boolean;
-  /** The nameKeys it imports by name. */
-  names: Set<string>;
-}
-
-/** Every alias the root declares with its `use` imports — members and externals alike. */
-function importSuppliers(raw: RawRoot, raws: RawRoot[]): ImportSupplier[] {
-  const config = raw.record.config;
-  if (!config) return [];
-  const producerOf = (alias: string): RawRoot | undefined => {
-    const key = raw.record.aliases.get(alias);
-    return key === undefined ? undefined : raws.find((r) => r.record.namespace === key);
-  };
-  const supplier = (alias: string, section: ImportSupplier['section'], use: string[]): ImportSupplier => ({
-    alias, section, producer: producerOf(alias), star: use.includes('*'), names: new Set(use.filter((u) => u !== '*').map(nameKey)),
-  });
-  return [
-    // A part supplies nothing: its names are the root's own (stage 8).
-    ...declaredMembers(config).filter((m) => !m.problem && !raw.members.some((d) => d.kind === 'part' && d.alias === m.alias))
-      .map((m) => supplier(m.alias, 'members', m.use)),
-    ...declaredExternals(config).filter((e) => !e.problem).map((e) => supplier(e.alias, 'externals', e.use)),
-  ];
-}
-
-/** The public name of a kind a producer's L0 table exports under a nameKey, if any. */
-function exportedUnder(producer: RawRoot, key: string, kind: 'component' | 'type'): ResolvedExport | undefined {
-  return producer.record.exports.entries.find((e) => e.kind === kind && nameKey(e.publicName) === key);
+/** The producer key an answer landed in: the referring root itself for the own step, else the key its alias names. */
+function answerProducerKey(raw: RawRoot, answer: ReferenceAnswer): string | undefined {
+  if (answer.source === 'own') return raw.record.namespace;
+  return answer.alias !== undefined ? raw.record.aliases.get(answer.alias) : undefined;
 }
 
 /**
- * Step 14 for one bare name: bind it through the root's imports. An explicit
- * name beats a `*`; exactly one supplier binds it (exported), two are
- * ambiguous; none the scan read, while an import names an external it did not
- * read, keeps it as written (outside: the owner's gate resolves it against the
- * pin); otherwise it is unresolved, with a hint naming a declared alias whose
- * table exports the key without importing it. Nothing outside the root's own
- * alias table is ever consulted.
+ * Step 20 for one alias form: a producer the scan read binds exported (to its
+ * entry's canonical target) or unexported (to its spec of that local id); a
+ * part's alias, a pinned kind or a producer out of reach keeps the text as
+ * written (unresolved with the hint, or outside).
  */
-function bindImport(raw: RawRoot, suppliers: ImportSupplier[], p: PendingReference): { value: string; reference: AuthoredReference } {
-  const key = nameKey(p.authored);
-  const kind = p.position === 'type' ? 'type' : 'component';
-  const local = keyIn(raw.record.namespace, p.authored);
-  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
-  const supplies = (s: ImportSupplier): boolean => s.star || s.names.has(key);
-  const found = (s: ImportSupplier): ResolvedExport | undefined => (s.producer ? exportedUnder(s.producer, key, kind) : undefined);
-  const explicit = suppliers.filter((s) => s.names.has(key) && (!s.producer || found(s)));
-  const pool = explicit.length > 0 ? explicit : suppliers.filter((s) => s.star && (!s.producer || found(s)));
-  const read = pool.filter((s) => s.producer);
-  const unread = pool.filter((s) => !s.producer);
-  if (read.length + unread.length > 1 && (explicit.length > 0 || read.length > 1)) {
-    return { value: local, reference: { ...base, binding: 'ambiguous', resolved: local, importedVia: pool.map((s) => s.alias).join(', ') } };
-  }
-  if (read.length === 1 && unread.length === 0) {
-    const s = read[0];
-    const entry = found(s)!;
-    const target = exportedKey(entry) ?? local;
+function aliasBinding(raw: RawRoot, authored: string, answer: ReferenceAnswer): BoundAuthored {
+  const producer = answerProducerKey(raw, answer);
+  if ((answer.binding === 'exported' || answer.binding === 'unexported') && producer !== undefined) {
+    const name = authored.slice(authored.indexOf('::') + 2);
+    const resolved = (answer.export && exportedKey(answer.export)) ?? keyIn(producer, name);
     return {
-      value: target,
+      value: resolved,
       reference: {
-        ...base, binding: 'exported', resolved: target, producer: s.producer!.record.namespace, publicName: entry.publicName,
-        rewrite: p.authored, importedVia: `${s.alias} (${s.names.has(key) ? 'by name' : 'by *'})`,
+        authored, form: 'alias', binding: answer.binding, resolved, producer,
+        ...(answer.binding === 'exported' && answer.publicName ? { publicName: answer.publicName } : {}), rewrite: authored,
       },
     };
   }
-  if (unread.length > 0) {
-    return { value: local, reference: { ...base, binding: 'outside', resolved: local, importedVia: unread.map((s) => s.alias).join(', ') } };
+  return { value: authored, reference: { authored, form: 'alias', binding: answer.binding, resolved: authored, ...(answer.hint ? { hint: answer.hint } : {}) } };
+}
+
+/**
+ * Step 21 for one bare name: bound through the reference resolver with the
+ * root's scan sources, the suppliers taken from its imports only (an explicit
+ * name beating a `*`): one supplier binds exported, two are ambiguous, an
+ * import of a producer the scan did not read keeps it as written (outside),
+ * otherwise it is unresolved with the hint the resolver gives.
+ */
+function bindImport(raw: RawRoot, sources: ReferenceSources, p: PendingReference): { value: string; reference: AuthoredReference } {
+  const local = keyIn(raw.record.namespace, p.authored);
+  const base = { specId: p.specKey, position: p.position, authored: p.authored, form: 'import' as const };
+  const answer = referenceResolver.resolve(p.authored, sources, p.position === 'type' ? 'type' : 'component');
+  const producer = answerProducerKey(raw, answer);
+  if (answer.binding === 'exported' && answer.source === 'live' && producer !== undefined) {
+    const target = (answer.export && exportedKey(answer.export)) ?? local;
+    const key = nameKey(p.authored);
+    const byName = sources.aliases.some((a) => a.alias === answer.alias && a.uses.some((u) => u !== '*' && nameKey(u) === key));
+    return {
+      value: target,
+      reference: {
+        ...base, binding: 'exported', resolved: target, producer, ...(answer.publicName ? { publicName: answer.publicName } : {}),
+        rewrite: p.authored, importedVia: `${answer.alias} (${byName ? 'by name' : 'by *'})`,
+      },
+    };
   }
-  const hinted = suppliers.find((s) => !supplies(s) && found(s));
-  const entry = hinted ? found(hinted) : undefined;
+  const via = answer.providers?.join(', ') ?? answer.alias;
   return {
     value: local,
-    reference: {
-      ...base, binding: 'unresolved', resolved: local,
-      ...(hinted && entry ? { hint: `${hinted.section}.${hinted.alias}.use: [${entry.publicName}]` } : {}),
-    },
+    reference: { ...base, binding: answer.binding, resolved: local, ...(via ? { importedVia: via } : {}), ...(answer.hint ? { hint: answer.hint } : {}) },
   };
 }
 
@@ -1891,18 +1923,19 @@ function canonicalizeRootTypes(raws: RawRoot[]): TypeSpellingFacts {
 
 function bindRootReferences(raw: RawRoot, raws: RawRoot[], readables: ReadableProject[]): void {
   const bound = new Map<string, Map<string, string>>();
+  // Steps 20-21: the root's scan sources, gathered once for every reference it writes.
+  const sources = scanSources(raw, raws);
   for (const p of raw.pending) {
-    const { value, reference } = bindAuthored(raw, raws, readables, p.authored);
+    const { value, reference } = bindAuthored(raw, raws, readables, p.authored, sources);
     if (reference) raw.record.authoredReferences.push({ specId: p.specKey, position: p.position, ...reference });
     if (p.raw) continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
     perSpec.set(`${p.position}|${p.authored}`, value);
     bound.set(p.specKey, perSpec);
   }
-  // Step 14: every bare name set aside, bound through the root's imports.
-  const suppliers = importSuppliers(raw, raws);
+  // Step 21: every bare name set aside, bound through the resolver over the root's imports.
   for (const p of raw.pendingImports) {
-    const { value, reference } = bindImport(raw, suppliers, p);
+    const { value, reference } = bindImport(raw, sources, p);
     raw.record.authoredReferences.push(reference);
     if (p.raw || reference.binding !== 'exported') continue;
     const perSpec = bound.get(p.specKey) ?? new Map<string, string>();
@@ -3657,12 +3690,12 @@ export class SpecWorkspace {
     // Steps 9-11: phase two, every root's tables, producers before consumers.
     resolveFamilyTables(raws);
     // The text each params-bearing method's params derive as the file spells
-    // them, read before step 18 respells them (step 23 compares against it).
+    // them, read before step 18 respells them (step 24 compares against it).
     const writtenTexts = writtenSignatureTexts(raws);
     // Step 18: before any reference is bound, every root's type positions read
     // under the grammar — respelled in memory, the stored spellings kept as facts.
     const typeSpellings = canonicalizeRootTypes(raws);
-    // Steps 12-13: phase three, every reference with `::` bound.
+    // Steps 19-21: phase three, every reference bound through the reference resolver.
     raws.forEach((raw) => bindRootReferences(raw, raws, readables));
     // Steps 14-15: the index, every root's specs under their keys.
     const index = emptyIndex();
@@ -3676,17 +3709,19 @@ export class SpecWorkspace {
       for (const kind of Object.keys(index.paths) as (keyof SpecIndex['paths'])[]) Object.assign(index.paths[kind], raw.index.paths[kind]);
       Object.assign(index.duplicates, raw.index.duplicates);
     }
-    // Step 22: once every reference of the family is bound, its signatures —
+    // Step 22: per root, the pins a signatureFrom may name, as the resolver decides them.
+    const pinsOf = new Map(raws.map((raw) => [raw.record.namespace, rootPins(raw)] as const));
+    // Step 23: once every reference of the family is bound, its signatures —
     // sourced methods filled, every params-bearing method's text derived; the
     // facts kept on the index, the one place the stored form stays visible.
     // Every root's authored references go with them, so an `alias::` signature
     // type lands where the scan bound it, as every other type reference does.
     // Other projects' export entries a signatureFrom may name (`alias::name.method`):
-    // each root's pinned externals and its contained members' live L0 entries.
-    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws));
+    // each root's pinned inputs and its contained members' live L0 entries.
+    const signatures = resolveTree(index.interfaces, index.components, index.types, raws.flatMap((r) => r.record.authoredReferences), exportMethodsOf(raws, pinsOf));
     index.interfaces = signatures.interfaces;
     index.types = signatures.types;
-    // Step 23: a stored text stale only because its params are stored in alias
+    // Step 24: a stored text stale only because its params are stored in alias
     // spellings is the type-spelling facts' to report, not a second finding.
     index.signatures = {
       ...signatures.facts,
@@ -3719,6 +3754,9 @@ export class SpecWorkspace {
     if (config) {
       for (const declared of declaredExternals(config)) {
         if (!declared.problem) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
+      }
+      for (const declared of declaredMembers(config)) {
+        if (!declared.problem && (declared.storage === 'git' || declared.storage === 'hosted')) this.scanVisitedInputFiles.push(path.join(aiPathsAt(dir).root(), 'externals', `${declared.alias}.yaml`));
       }
     }
     // The bound root's configuration keys its schema does not know: the parse
