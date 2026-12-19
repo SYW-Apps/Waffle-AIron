@@ -17,7 +17,7 @@ export type RegisterTool = <Args extends Record<string, unknown>>(
 ) => void;
 
 // ---------------------------------------------------------------------------
-// mcp_hosting_portal.advertiseHostedTools — ONE method for the seventeen sdd_host_* and
+// mcp_hosting_portal.advertiseHostedTools — ONE method for the twenty-one sdd_host_* and
 // sdd_landscape_* entries, because publishing a discovery list is one job.
 // Execution is intercepted upstream by the hosting request orchestrator, which
 // owns their contracts; these registrations exist so an MCP client can FIND the
@@ -135,6 +135,22 @@ export function advertiseHostedTools(server: McpServer, options: McpServerOption
       inputSchema: {
         archiveBase64: z.string().optional().describe('The .waitree archive bytes, base64-encoded. Omit it for large archives: the tool then answers an upload link (PUT, raw body, single-use, 15 minutes) that imports it'),
         replaceExisting: z.boolean().optional().describe('Replace a tree already present (backed up first); without it an occupied destination is refused'),
+      },
+    }, hostedStub);
+    reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server, 'sdd_host_promote_stage', {
+      description: 'Hosted stages (the human\'s promotion: an attached `wairon promote`, a CI job): promote the BOUND project\'s stage in its hosted stage store — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. Requires stage:promote over the project, resolved yes. A credential holding approval:decide promotes as the human approver; any other counts as an agent under its token\'s label, so under a human approver it answers its dry run only. Refused unless dev\'s lock holds (ratified under a human approver) and owes no input. Each consumer a promotion breaks is named by its hosted record when you may read it, counted otherwise; a reason promotes past them. dryRun writes nothing. Agents use sdd_promote_stage.',
+      inputSchema: {
+        stage: z.string().describe('The target stage'),
+        version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+        dryRun: z.boolean().optional().describe('Answer the promotion and its impact, writing nothing'),
+        reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past the consumers it breaks'),
+      },
+    }, hostedStub);
+    reg<{ stage: string; numbers: number[] }>(server, 'sdd_host_stage_prune', {
+      description: 'Hosted stages: remove versions the BOUND project\'s stage does not hold now from its hosted stage store. Requires stage:promote over the project, resolved yes. A version the stage holds refuses the prune, removing nothing; a number the stage\'s folder does not hold is skipped. Answers the numbers removed.',
+      inputSchema: {
+        stage: z.string().describe('The stage whose folder is pruned'),
+        numbers: z.array(z.number().int()).describe('The version numbers to remove'),
       },
     }, hostedStub);
   }

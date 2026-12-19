@@ -11,6 +11,9 @@ import {
 import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
+import * as hostedPromotion from './hosted-promotion.js';
+import type { PromotionOutcome, PromotionRun } from '../models/stages.js';
+import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
 import * as hostCore from './adapters/core.js';
 import { runWithProjectRoot } from '../utils/fs.js';
@@ -1106,4 +1109,152 @@ function cloneAuditEvent(principal: Principal, outcome: ProjectActionOutcome): A
     target: outcome.approval?.id,
     metadata: JSON.stringify({ kind: 'project:clone' }),
   });
+}
+
+// ── stages: a hosted project's promotion, its stage listing and the prune ──
+
+/** The capability that lets a caller promote a project's stages, revert them and prune their versions. */
+const STAGE_PROMOTE_CAPABILITY = 'stage:promote';
+
+/** The caller, once authenticated and holding stage:promote over the project, resolved yes (`approval` refuses as `no` does). */
+function requirePromoter(cfg: HostConfig, credential: string | null, projectId: string, what: string): Principal {
+  // Step 1.
+  const principal = requirePrincipal(cfg, credential);
+  // Step 2.
+  const promote = authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', projectId);
+  // Steps 3-4: a promotion is an action that runs no approval request.
+  if (promote.value !== 'yes') {
+    throw new ForbiddenError(`caller may not ${what} this project's stages: it needs stage:promote over it (decided at ${describeDecision(promote)})`);
+  }
+  return principal;
+}
+
+/**
+ * Promote a hosted project's stage, revert it, or answer its dry run. The
+ * caller needs stage:promote over the project's own record, resolved yes. A
+ * call naming an agent label always counts as that agent's; a call with none
+ * counts as the human approver only when the caller also holds approval:decide
+ * over the project, otherwise as an agent under its token's label. Under a
+ * human approver dev's lock must be ratified and an agent's promotion answers
+ * its dry run only. Each broken consumer the caller may not read is counted,
+ * never named. A written promotion appends a security-level audit event, best effort.
+ */
+export function promoteStage(
+  cfg: HostConfig,
+  credential: string | null,
+  projectId: string,
+  stage: string,
+  version?: number,
+  dryRun?: boolean,
+  reason?: string,
+  agent?: string,
+): PromotionOutcome {
+  // Steps 1-4.
+  const principal = requirePromoter(cfg, credential, projectId, 'promote');
+  // Step 5: without an agent label, a decider promotes as the human approver.
+  const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
+  // Step 6.
+  const settings = approvalPolicy.settings(cfg, projectId);
+  // Step 7: the run.
+  const via = agent !== undefined ? agentLabelOf(principal, agent) : decide.value !== 'yes' ? agentLabelOf(principal, '') : undefined;
+  const run: PromotionRun = {
+    request: {
+      stage,
+      ...(version !== undefined ? { version } : {}),
+      promotedBy: approverOf(principal.subject).id,
+      ...(via !== undefined ? { via } : {}),
+      ...(reason !== undefined && reason !== '' ? { reason } : {}),
+    },
+    dryRun: dryRun === true,
+    requireHuman: settings.approver === 'human',
+  };
+  // Step 8.
+  const promoted = hostedPromotion.promote(cfg, projectId, run);
+  // Steps 9-11: a consumer the caller may not read is counted, never named.
+  const outcome = readableConsumers(cfg, principal, promoted);
+  // Steps 12-16: a written promotion is audited, best effort.
+  if (outcome.promotion?.wrote === true) {
+    tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.promoted', 'security', {
+      category: 'project',
+      target: projectId,
+      projectId,
+      metadata: JSON.stringify({
+        kind: 'stage:promote',
+        promoter: run.request.promotedBy,
+        ...(via !== undefined ? { via } : {}),
+        stage,
+        version: outcome.promotion.version?.number,
+        ...(outcome.promotion.replaces !== undefined ? { replaces: outcome.promotion.replaces } : {}),
+        ...(run.request.reason !== undefined ? { overrideReason: run.request.reason } : {}),
+      }),
+    }));
+  }
+  // Step 17.
+  return outcome;
+}
+
+/**
+ * promoteStage steps 9-11: the impact as the caller may see it — each consumer
+ * whose hosted record the caller may not read (project:read) is taken out of
+ * the consumers, the broken list and the searched records, and counted in the
+ * note ("and N projects you cannot read"); a broken-consumer refusal names
+ * only the readable ones.
+ */
+function readableConsumers(cfg: HostConfig, principal: Principal, outcome: PromotionOutcome): PromotionOutcome {
+  const impact = outcome.impact;
+  if (impact === undefined || !impact.lookedFor) return outcome;
+  const readable = (name: string): boolean => {
+    const id = name.startsWith('hosted:') ? name.slice('hosted:'.length) : name;
+    return authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', id).value === 'yes';
+  };
+  const consumers = impact.consumers.filter((c) => readable(c.project));
+  const hidden = new Set(impact.consumers.filter((c) => !readable(c.project)).map((c) => c.project)).size;
+  const broken = impact.broken.filter(readable);
+  const hiddenBroken = impact.broken.length - broken.length;
+  const searched = impact.searched.filter(readable);
+  const unread = (n: number): string => (n > 0 ? `, and ${n} project(s) you cannot read` : '');
+  const found = consumers.length === 0 && hidden === 0
+    ? 'no consumer there pins this project at the stage'
+    : `${consumers.length} readable consumer(s) pin this project at "${outcome.stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')})${unread(hidden)}`;
+  const breaks = broken.length + hiddenBroken === 0
+    ? 'none breaks'
+    : `${broken.length + hiddenBroken} break (${broken.map((b) => `"${b}"`).join(', ')}${unread(hiddenBroken)})`;
+  const note = `read the ${impact.searched.length} hosted record(s): ${found}${consumers.length + hidden > 0 ? `; ${breaks}` : ''}`;
+  const refusal = outcome.refusal !== undefined && impact.broken.length > 0 && outcome.refusal.startsWith('the promotion breaks consumers:')
+    ? `the promotion breaks consumers: ${[...broken, ...(hiddenBroken > 0 ? [`${hiddenBroken} project(s) you cannot read`] : [])].join(', ')}. A reason promotes past them, kept with the promotion`
+    : outcome.refusal;
+  return { ...outcome, impact: { ...impact, consumers, broken, searched, note }, ...(refusal !== undefined ? { refusal } : {}) };
+}
+
+/**
+ * Every stage of a hosted project's ladder with the version its stage store
+ * holds and all its versions: the caller needs project:read over it.
+ */
+export function stageVersions(cfg: HostConfig, credential: string | null, projectId: string): StageHolding[] {
+  // Steps 1-4.
+  requireReader(cfg, credential, projectId, 'reading the stages');
+  // Steps 5-6.
+  return hostedPromotion.versions(cfg, projectId);
+}
+
+/**
+ * Remove versions a stage of a hosted project does not hold now: the caller
+ * needs stage:promote over the project's own record, resolved yes; a held
+ * version refuses. A security-level audit event names the caller, the stage
+ * and the numbers removed, best effort.
+ */
+export function pruneStage(cfg: HostConfig, credential: string | null, projectId: string, stage: string, numbers: number[]): number[] {
+  // Steps 1-4.
+  const principal = requirePromoter(cfg, credential, projectId, 'prune');
+  // Step 5.
+  const removed = hostedPromotion.prune(cfg, projectId, stage, numbers);
+  // Steps 6-9.
+  tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.pruned', 'security', {
+    category: 'project',
+    target: projectId,
+    projectId,
+    metadata: JSON.stringify({ kind: 'stage:prune', stage, removed }),
+  }));
+  // Step 10.
+  return removed;
 }

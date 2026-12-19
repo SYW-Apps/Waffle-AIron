@@ -112,11 +112,11 @@ describe('sdd_stage_versions and the status Stages section', () => {
     expect(tools).toContain('sdd_stage_versions');
   });
 
-  it('stays off the hosted tool list', async () => {
+  it('is on the hosted tool list too: an agent uses the same tools locally and hosted', async () => {
     project(undefined);
     const client = await connect(createMcpServer({ hostedTools: true }));
     const tools = (await client.listTools()).tools.map((t) => t.name);
-    expect(tools).not.toContain('sdd_promote_stage');
-    expect(tools).not.toContain('sdd_stage_versions');
+    expect(tools).toContain('sdd_promote_stage');
+    expect(tools).toContain('sdd_stage_versions');
   });
 });

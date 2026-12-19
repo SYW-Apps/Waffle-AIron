@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { DiagramFormat } from '../core/diagram.js';
 import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
+import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type HostedStageBinding, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
 import { commitFailureContent } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
@@ -29,6 +29,9 @@ import {
   withdrawRequest,
   recordAgentReview,
   readiness,
+  promoteStage,
+  stageVersions,
+  pruneStage,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
 import * as projectops from './projectops.js';
@@ -213,6 +216,17 @@ const TREE_TRANSFER_TOOLS = new Set<string>([
   'sdd_host_import_tree',
 ]);
 
+/** The four stage tools the hosting data plane serves on the BOUND record's stage store: the
+ *  agent's sdd_promote_stage and the human's sdd_host_promote_stage (one arm), the listing and the
+ *  prune. On the local development server they fall through to the scoped server, which runs them
+ *  as the local CLI does. */
+const STAGE_TOOLS = new Set<string>([
+  'sdd_promote_stage',
+  'sdd_host_promote_stage',
+  'sdd_stage_versions',
+  'sdd_host_stage_prune',
+]);
+
 /** The RECORD-level hosted tools: they act on the hosted project RECORD (or its
  *  repository), or answer for that project's relations to other projects. Since
  *  stage 7 a credential bound to a member reaches the member's OWN record-level
@@ -224,6 +238,8 @@ const PROJECT_RECORD_TOOLS = new Set<string>([
   'sdd_host_await_approval',
   'sdd_host_withdraw_request',
   'sdd_await_review',
+  // The stage store is the record's, outside its tree.
+  ...STAGE_TOOLS,
   ...PROJECT_OPS_TOOLS,
   ...LANDSCAPE_DISCOVERY_TOOLS,
 ]);
@@ -386,6 +402,8 @@ const READ_TOOL_NAMES = new Set<string>([
   // The origin diff: a read of the bound clone; its source is reached only through the
   // request's hosted record lookup, which gates that record's own project:read.
   'sdd_origin_diff',
+  // Every stage with the version it holds: a read of the bound record's stage store.
+  'sdd_stage_versions',
 ]);
 
 /**
@@ -460,6 +478,8 @@ const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_withdraw_request', // a withdrawn request leaves the pending lists
   'sdd_host_policy_reconcile',
   'sdd_host_import_tree', // replaces the whole spec tree — every open view is stale
+  'sdd_host_promote_stage', // a stage holds a new version
+  'sdd_host_stage_prune',
 ]);
 
 /**
@@ -568,7 +588,9 @@ export async function dispatchProjectLifecycleTool(
       REVIEW_TOOLS.has(name) ||
       LANDSCAPE_DISCOVERY_TOOLS.has(name) ||
       PROJECT_OPS_TOOLS.has(name) ||
-      TREE_TRANSFER_TOOLS.has(name)
+      TREE_TRANSFER_TOOLS.has(name) ||
+      // On the local development server the stage tools fall through to the scoped server.
+      (STAGE_TOOLS.has(name) && cfg.devMode !== true)
     )
   ) {
     return undefined;
@@ -742,6 +764,31 @@ export async function dispatchProjectLifecycleTool(
           value = projectops.openTreeUpload(cfg, credential, projectId, args.replaceExisting === true);
         }
         break;
+      case 'sdd_promote_stage':
+      case 'sdd_host_promote_stage':
+        // Step 48: the BOUND record's stage. sdd_promote_stage is the agent's tool: its label is the
+        // one the call names, else the caller's token, and it always counts as an agent's.
+        // sdd_host_promote_stage is the human CLI's attached `wairon promote` (and a CI job's) and
+        // passes no agent, so a credential holding approval:decide promotes as the human approver.
+        value = promoteStage(
+          cfg,
+          credential,
+          projectId,
+          String(args.stage ?? ''),
+          typeof args.version === 'number' ? args.version : undefined,
+          args.dryRun === true,
+          typeof args.reason === 'string' && args.reason ? args.reason : undefined,
+          name === 'sdd_promote_stage' ? (typeof args.agent === 'string' ? args.agent : '') : undefined,
+        );
+        break;
+      case 'sdd_stage_versions':
+        // Step 50: every stage of the BOUND record with what its stage store holds.
+        value = { stages: stageVersions(cfg, credential, projectId) };
+        break;
+      case 'sdd_host_stage_prune':
+        // Step 52: the BOUND record's stage folder, the stage and the numbers from arguments.
+        value = { removed: pruneStage(cfg, credential, projectId, String(args.stage ?? ''), numbersOf(args.numbers)) };
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;
@@ -751,6 +798,19 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/** The version numbers a prune names: whole numbers only (anything else is a malformed call). */
+function numbersOf(value: unknown): number[] {
+  if (!Array.isArray(value) || value.some((n) => typeof n !== 'number' || !Number.isInteger(n))) {
+    throw new Error('numbers must be a list of whole version numbers');
+  }
+  return value as number[];
+}
+
+/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
+function projectStageFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'stages', id);
 }
 
 /** Authenticate → resolve+bind project scope → dispatch the sdd_* call.
@@ -1092,7 +1152,7 @@ function familyReachOf(
   cfg: HostConfig,
   principal: Principal,
   binding: ProjectBinding,
-): { topRoot: string; parentReach: boolean; unwritableRoots: string[]; hostedLookup: HostedRecordLookup; writeReach: WriteReach; family: FamilyReach } {
+): { topRoot: string; parentReach: boolean; unwritableRoots: string[]; hostedLookup: HostedRecordLookup; writeReach: WriteReach; family: FamilyReach; stageFolder?: string; hostedStages?: HostedStageBinding } {
   // Step 9: the bound project's hosted family, family root first.
   const family = listFamilyRecords(cfg.dataDir, binding.projectId);
   // Step 10: which family records the principal may read and write.
@@ -1118,7 +1178,23 @@ function familyReachOf(
     return [{ root, subsystemId: s.subsystemId, writable: s.permission.value === 'yes' && covered(s.projectId), decidedBy: describeDecision(s.permission) }];
   });
   const writeReach: WriteReach = { unwritableRoots, subsystems };
-  return { topRoot, parentReach, unwritableRoots, hostedLookup: hostedRecordLookup(cfg, principal), writeReach, family: reach };
+  const hostedLookup = hostedRecordLookup(cfg, principal);
+  // Step 16: on a hosting server, the bound record's own stage folder (outside its tree) and the
+  // lookup answering each readable record's root with its stage folder. The local development
+  // server binds neither: its record is the developer's working directory, whose stages are its
+  // own .wai/stages/ or its stage branches, read as the local CLI reads them.
+  const stages = cfg.devMode === true
+    ? {}
+    : { stageFolder: projectStageFolder(cfg.dataDir, binding.projectId), hostedStages: { lookup: hostedStageLookup(cfg, hostedLookup) } };
+  return { topRoot, parentReach, unwritableRoots, hostedLookup, writeReach, family: reach, ...stages };
+}
+
+/** The hosted stage lookup: a readable record's root (hostedRecordLookup) with its own stage folder; null for any other id. */
+function hostedStageLookup(cfg: HostConfig, roots: HostedRecordLookup): HostedStageBinding['lookup'] {
+  return (recordId: string) => {
+    const root = roots(recordId);
+    return root === null ? null : { root, stageFolder: projectStageFolder(cfg.dataDir, recordId) };
+  };
 }
 
 /**

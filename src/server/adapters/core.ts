@@ -80,6 +80,12 @@ export {
   // The bound clone's origin diff (approval_portal diffOrigin): the hosted sdd_origin_diff and the
   // dev page's Origin tab.
   diffOrigin,
+  // The bound project's tree write lock (spec_tree_portal): the hosted lock, promotion and prune
+  // hold it so they run one at a time with each other and with spec writes.
+  lockTree,
+  unlockTree,
+  // stage_portal.prune: remove versions a stage of the bound project does not hold now.
+  prune as pruneStage,
 } from '../../core/index.js';
 
 /** ihost_core_adapter.familyMembers — the bound project's declared members; no validation runs. */

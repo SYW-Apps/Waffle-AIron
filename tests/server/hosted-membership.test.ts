@@ -428,6 +428,35 @@ describe('reconcile: the records follow the family on disk', () => {
     expect(keyed).toMatch(/^wk_/);
   });
 
+  it('a member rename moves its stage folder to the new id: its released versions follow the project', async () => {
+    const { dev } = seedPeople();
+    const before = path.join(dataDir, 'stages', 'billing');
+    fs.mkdirSync(path.join(before, 'staging'), { recursive: true });
+    fs.writeFileSync(path.join(before, 'numbers.yaml'), 'last: 1\n');
+    const renamed = await call(dev, 'sdd_rename_project', { newId: 'ledger', project: 'billing' }, 'platform');
+    expect(renamed.isError, renamed.text).toBe(false);
+    expect(recordOf('ledger')).toBeDefined();
+    expect(fs.existsSync(before)).toBe(false);
+    expect(fs.readFileSync(path.join(dataDir, 'stages', 'ledger', 'numbers.yaml'), 'utf8')).toBe('last: 1\n');
+  });
+
+  it('a member rename whose new id already holds a stage folder is not re-keyed: the old record keeps its versions, the new id\'s stay', async () => {
+    const { dev } = seedPeople();
+    const old = path.join(dataDir, 'stages', 'billing');
+    const held = path.join(dataDir, 'stages', 'ledger');
+    fs.mkdirSync(old, { recursive: true });
+    fs.writeFileSync(path.join(old, 'numbers.yaml'), 'last: 1\n');
+    fs.mkdirSync(held, { recursive: true });
+    fs.writeFileSync(path.join(held, 'numbers.yaml'), 'last: 9\n');
+    const renamed = await call(dev, 'sdd_rename_project', { newId: 'ledger', project: 'billing' }, 'platform');
+    expect(renamed.isError, renamed.text).toBe(false);
+    // Refused re-key: the new id is registered with only its inheritance, the old record stays.
+    expect(recordOf('ledger')).toBeDefined();
+    expect(recordOf('billing')).toBeDefined();
+    expect(fs.readFileSync(path.join(old, 'numbers.yaml'), 'utf8')).toBe('last: 1\n');
+    expect(fs.readFileSync(path.join(held, 'numbers.yaml'), 'utf8')).toBe('last: 9\n');
+  });
+
   it('a member that left the family and is declared again returns: active, listed with exactly who regains reach, audited', async () => {
     seedPeople();
     const principal = principalOf('u-dev');

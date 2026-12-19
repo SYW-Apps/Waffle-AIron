@@ -77,6 +77,12 @@ export function projectRoot(dataDir: string, id: string): string {
   return path.join(dataDir, 'projects', id);
 }
 
+/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
+function projectStageFolder(dataDir: string, id: string): string {
+  return path.join(dataDir, 'stages', id);
+}
+
+
 // ── Derived roots ───────────────────────────────────────────────────────────
 
 /**
@@ -188,6 +194,10 @@ export function createProjectRecord(dataDir: string, id: string): HostedProjectR
     files.ensureDir(root);
     return [...records, record];
   });
+  // Only once the id is known free: a stage folder an earlier removal left
+  // behind is cleared, so the new project starts with no versions.
+  const stages = projectStageFolder(dataDir, id);
+  if (files.exists(stages)) files.remove(stages);
   return record;
 }
 
@@ -322,31 +332,62 @@ export function listProjectRecords(dataDir: string): HostedProjectRecord[] {
  * Deregister a project. A family root's isolated tree is removed with it, and
  * it is refused while a member record still names it as parent; a member
  * record's directory lies inside its parent's tree and is NEVER removed.
- * Idempotent for a missing id.
+ * The record's own stage folder is removed with it (best effort), or, with
+ * `stagesTo` (a member's re-key), renamed to that id's first: refused,
+ * deleting nothing, when that id already holds one, and renamed back when the
+ * record's deletion fails. Idempotent for a missing id.
  */
-export function removeProjectRecord(dataDir: string, id: string): void {
+export function removeProjectRecord(dataDir: string, id: string, stagesTo?: string): void {
   if (!load(dataDir).some((r) => r.id === id)) return;
+  const stages = projectStageFolder(dataDir, id);
+  const moved = stagesTo !== undefined ? moveStageFolder(dataDir, id, stagesTo) : null;
   let tree: string | undefined;
-  update(dataDir, (records) => {
-    const rec = records.find((r) => r.id === id);
-    if (!rec) return records;
-    if (!rec.parentProjectId) {
-      const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
-      if (members.length > 0) {
-        throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
+  try {
+    update(dataDir, (records) => {
+      const rec = records.find((r) => r.id === id);
+      if (!rec) return records;
+      if (!rec.parentProjectId) {
+        const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
+        if (members.length > 0) {
+          throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
+        }
+        tree = rec.rootPath;
       }
-      tree = rec.rootPath;
-    }
-    return records.filter((r) => r.id !== id);
-  });
+      return records.filter((r) => r.id !== id);
+    });
+  } catch (e) {
+    // A failed or refused update never splits a record from its versions.
+    if (moved !== null) files.rename(moved, stages);
+    throw e;
+  }
   // The tree goes once the record is gone, outside the lock: a large tree takes
   // longer than any lock is held, and a failed write keeps both.
-  if (tree) {
-    try {
-      files.remove(tree);
-    } catch {
-      /* best-effort tree removal */
-    }
+  if (tree) bestEffortRemove(tree);
+  if (stagesTo === undefined) bestEffortRemove(stages);
+}
+
+/**
+ * A re-key's stage folder move: refused when `stagesTo` already holds a stage
+ * folder; answers the folder it now lives at, or null when the record had none.
+ */
+function moveStageFolder(dataDir: string, id: string, stagesTo: string): string | null {
+  const target = projectStageFolder(dataDir, stagesTo);
+  if (files.exists(target)) {
+    throw new Error(`Project "${id}" cannot move its stage folder to "${stagesTo}": a stage folder is already held under that id. Nothing was removed.`);
+  }
+  const stages = projectStageFolder(dataDir, id);
+  if (!files.exists(stages)) return null;
+  files.ensureDir(path.dirname(target));
+  files.rename(stages, target);
+  return target;
+}
+
+/** Remove a folder outside any lock; a failure leaves it (a stage folder left behind is cleared by the next create of its id). */
+function bestEffortRemove(dir: string): void {
+  try {
+    files.remove(dir);
+  } catch {
+    /* best effort */
   }
 }
 

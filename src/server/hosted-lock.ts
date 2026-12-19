@@ -107,7 +107,44 @@ function repositoryScopeOf(cfg: HostConfig, projectId: string): RepositoryScope 
 }
 
 /**
- * hosted_lock.execute — lock the project's OWN record. The same flow as the
+ * hosted_lock.execute — lock the project's OWN record holding its tree write
+ * lock throughout, so the project's lock, promotion, prune and spec writes run
+ * one at a time: a promotion never reads a lock record and an inputs lock half
+ * written. Everything below runs without yielding to the event loop (the tree
+ * write lock is reentrant within the process). The lock itself is certify's.
+ */
+export function execute(
+  cfg: HostConfig,
+  projectId: string,
+  approver: ApproverIdentity,
+  expected?: string,
+  via?: string,
+): HostedLockOutcome {
+  // Step 1: the family repository scope, and the project's own root to bind.
+  repositoryScopeOf(cfg, projectId);
+  const root = boundLifecycleRoot(cfg, projectId);
+  return runWithProjectRoot(root, () => {
+    // Step 2: the bound project's tree write lock.
+    hostCore.lockTree();
+    let outcome: HostedLockOutcome;
+    try {
+      // Steps 3-4: the lock runs holding it.
+      outcome = certify(cfg, projectId, approver, expected, via);
+    } catch (e) {
+      // Steps 7-8: a failure releases it too, and is re-raised as it was.
+      hostCore.unlockTree();
+      throw e;
+    }
+    // Step 5.
+    hostCore.unlockTree();
+    // Step 6.
+    return outcome;
+  });
+}
+
+/**
+ * hosted_lock.certify — the lock itself, called only by execute, which holds
+ * the bound project's tree write lock around it. The same flow as the
  * local `wairon lock`: the owed build inputs are refreshed first; the approval
  * identity is CAPTURED before validation; an `expected` identity (an approval
  * request's approvalId) must equal it; only the DESIGN half of the as-complete
@@ -119,7 +156,7 @@ function repositoryScopeOf(cfg: HostConfig, projectId: string): RepositoryScope 
  * publish ONLY the project's own .wai/ pathspec there. Nothing is written below
  * the bound project.
  */
-export function execute(
+export function certify(
   cfg: HostConfig,
   projectId: string,
   approver: ApproverIdentity,

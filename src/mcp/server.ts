@@ -4979,48 +4979,48 @@ function createBareMcpServer(options: McpServerOptions = {}): McpServer {
     ({ timeoutSeconds }, extra) => awaitReview(timeoutSeconds ?? 3600, SERVER_SESSION_ID, extra),
   );
 
-  // ── Stages: local only — they stay off the hosted tool list until hosted stages arrive ──
-  if (!options.hostedTools) {
-    reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server,
-      'sdd_promote_stage',
-      {
-        description: 'Promote a git-less project\'s stage — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. It runs `wairon promote` with this agent as the one running it: refused with git (a stage is a branch: promote by a pull request gated with `wairon stage check`), refused unless dev\'s lock holds, is final under the approval setting and owes no input, and no path external reads dev live; under approver human it answers its dry run and refuses the write (a human runs `wairon promote`). dryRun writes nothing. Never locks or changes dev. Local only: it stays off the hosted tool list until hosted stages arrive.',
-        inputSchema: {
-          stage: z.string().describe('The target stage'),
-          version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
-          dryRun: z.boolean().optional().describe('Answer the promotion and write nothing'),
-          reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past consumers it breaks'),
-        },
+  // ── Stages: an agent uses the same tools locally and hosted. On the hosted data plane the
+  // hosting request orchestrator serves them before a call reaches this server; on the local
+  // development server they run here, as the local CLI does. ──
+  reg<{ stage: string; version?: number; dryRun?: boolean; reason?: string }>(server,
+    'sdd_promote_stage',
+    {
+      description: 'Promote a stage — put dev\'s approved design into the next stage as a new version, move the version a stage holds up one stage, or with version put back a version the stage held before. Locally it runs `wairon promote` with this agent as the one running it: in a checkout with git it is refused (a stage is a branch: promote by a pull request gated with `wairon stage check`); without git it is refused unless dev\'s lock holds, is final under the approval setting and owes no input, and no path external reads dev live, and under approver human it answers its dry run and refuses the write (a human runs `wairon promote`); in a checkout attached to a hosted project it promotes on the instance as this agent. On a hosted project it promotes into the project\'s hosted stage store (stage:promote, the hosted approval settings, always as an agent), so an agent uses the same tool locally and hosted. dryRun writes nothing. Never locks or changes dev.',
+      inputSchema: {
+        stage: z.string().describe('The target stage'),
+        version: z.number().int().optional().describe('A revert: the number of a version the stage held before'),
+        dryRun: z.boolean().optional().describe('Answer the promotion and write nothing'),
+        reason: z.string().optional().describe('The override reason, kept with the promotion, to promote past consumers it breaks'),
       },
-      async ({ stage, version, dryRun, reason }) => {
-        try {
-          const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
-          const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
-          return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
-        } catch (e) {
-          return errMessage(e);
-        }
-      },
-    );
+    },
+    async ({ stage, version, dryRun, reason }) => {
+      try {
+        const answer = await promoteStage(server.server.getClientVersion()?.name ?? 'unknown agent', SERVER_SESSION_ID, stage, version, dryRun, reason);
+        const head = answer.promoted ? 'Promoted.' : answer.dryRun ? 'Dry run only: nothing was written.' : 'Not promoted.';
+        return structured(answer.output ? `${head}\n${answer.output}` : head, answer);
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
 
-    reg<Record<string, never>>(server,
-      'sdd_stage_versions',
-      {
-        description: 'Every stage of the ladder with the version it holds and its versions newest first (git: the stage branch commits where the release key changed, their tests recomputed, the last passing one held; git-less: the stage store). A read: writes nothing, fetches nothing. Local only: it stays off the hosted tool list until hosted stages arrive.',
-        inputSchema: {},
-      },
-      () => {
-        try {
-          // Step 1: every stage with all its versions, each recomputed.
-          const holdings = stageVersions(true);
-          // Step 2.
-          return structured(stageLines(holdings).join('\n'), { stages: holdings });
-        } catch (e) {
-          return errMessage(e);
-        }
-      },
-    );
-  }
+  reg<Record<string, never>>(server,
+    'sdd_stage_versions',
+    {
+      description: 'Every stage of the ladder with the version it holds and its versions newest first (git: the stage branch commits where the release key changed, their tests recomputed, the last passing one held; git-less, and every hosted project: the stage store). A read: writes nothing, fetches nothing. On a hosted project it needs project:read.',
+      inputSchema: {},
+    },
+    () => {
+      try {
+        // Step 1: every stage with all its versions, each recomputed.
+        const holdings = stageVersions(true);
+        // Step 2.
+        return structured(stageLines(holdings).join('\n'), { stages: holdings });
+      } catch (e) {
+        return errMessage(e);
+      }
+    },
+  );
 
   // ── Chained-subproject bind-time announcement ─────────────────────────────
   // When the bound root is a chained subproject, announce it on the startup

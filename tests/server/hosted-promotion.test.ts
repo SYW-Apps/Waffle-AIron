@@ -1,0 +1,223 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as yaml from 'js-yaml';
+import { handleMcpRequest, dispatchProjectLifecycleTool } from '../../src/server/request.js';
+import { queryAuditEvents } from '../../src/server/audit.js';
+import { createProjectRecord } from '../../src/server/projects.js';
+import * as hostCore from '../../src/server/adapters/core.js';
+import * as hostValidator from '../../src/server/adapters/validator.js';
+import { runWithProjectRoot } from '../../src/utils/fs.js';
+import { invalidateSpecCache } from '../../src/core/specs.js';
+import { mintUserToken, allow } from './helpers.js';
+import type { HostConfig } from '../../src/server/types.js';
+import type { PromotionOutcome } from '../../src/models/stages.js';
+import type { StageHolding } from '../../src/validator/stages.js';
+
+// ---------------------------------------------------------------------------
+// Hosted promotion over the hosting request dispatch (wave 2c.1), end to end:
+// a real HTTP listener with auth on, real minted credentials and the real
+// project lifecycle, hosted promotion, promotion gate and stage store. A
+// hosted project's stages live in <data directory>/stages/<record id>/,
+// never in its tree; the consumers are the hosting server's records, each
+// named by its hosted record id, an unreadable one counted, never named.
+// ---------------------------------------------------------------------------
+
+const call = (name: string, args: Record<string, unknown> = {}) => ({
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: { name, arguments: args },
+});
+
+interface RpcResponse {
+  result?: { content?: { text?: string }[]; isError?: boolean };
+}
+const toolText = (r: RpcResponse): string => r.result?.content?.[0]?.text ?? '';
+
+/** Rewrite a record's provisioned project.yaml with `extra` merged in. */
+function amendConfig(root: string, extra: Record<string, unknown>): void {
+  const file = path.join(root, '.wai', 'project.yaml');
+  const config = yaml.load(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  fs.writeFileSync(file, yaml.dump({ ...config, ...extra }, { noRefs: true, lineWidth: 200 }));
+  invalidateSpecCache();
+}
+
+describe('hosted promotion over the request dispatch', () => {
+  let base: string;
+  let dataDir: string;
+  let cfg: HostConfig;
+  let server: http.Server;
+  let port: number;
+  let demoRoot: string;
+
+  beforeEach(async () => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-hosted-promote-'));
+    dataDir = path.join(base, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    cfg = { host: '127.0.0.1', port: 0, adminHost: '127.0.0.1', adminPort: 0, dataDir, authEnabled: true };
+    // The producer, with a ladder; two consumers pinning its staging stage by their hosted source.
+    demoRoot = createProjectRecord(dataDir, 'demo').rootPath;
+    runWithProjectRoot(demoRoot, () => hostCore.provisionProject('demo'));
+    amendConfig(demoRoot, { stages: [{ name: 'dev' }, { name: 'staging' }, { name: 'prod' }] });
+    for (const id of ['web', 'secret']) {
+      const root = createProjectRecord(dataDir, id).rootPath;
+      runWithProjectRoot(root, () => hostCore.provisionProject(id));
+      amendConfig(root, { externals: { demo: { source: 'hosted:demo', stage: 'staging' } } });
+    }
+    server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c as Buffer));
+      req.on('end', () => {
+        let body: unknown;
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch {
+          body = undefined;
+        }
+        void handleMcpRequest(cfg, req, res, body).catch(() => {
+          if (!res.headersSent) {
+            res.writeHead(500);
+            res.end();
+          }
+        });
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterEach(async () => {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    invalidateSpecCache();
+    try {
+      fs.rmSync(base, { recursive: true, force: true });
+    } catch {
+      /* windows file locks */
+    }
+  });
+
+  const post = async (bodyObj: unknown, token: string): Promise<RpcResponse> => {
+    const res = await fetch(`http://127.0.0.1:${port}/mcp?project=demo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+      body: JSON.stringify(bodyObj),
+    });
+    return (await res.json()) as RpcResponse;
+  };
+
+  /** A token for `userId` reading and writing demo, with the stage and decide permissions given. */
+  function token(userId: string, promote: 'yes' | 'approval' | 'no', decide: 'yes' | 'no' = 'no'): string {
+    allow(dataDir, userId, 'project:read', 'project', 'demo');
+    allow(dataDir, userId, 'project:write', 'project', 'demo');
+    allow(dataDir, userId, 'stage:promote', 'project', 'demo', promote);
+    allow(dataDir, userId, 'approval:decide', 'project', 'demo', decide);
+    return mintUserToken(dataDir, { id: `tok-${userId}`, userId, projects: ['*'] });
+  }
+
+  /** Lock demo as a human approver through the hosted lock. */
+  async function lockDemo(): Promise<void> {
+    const locker = token('u-locker', 'no', 'yes');
+    const locked = await post(call('sdd_host_lock_project'), locker);
+    expect(locked.result?.isError, toolText(locked)).toBeFalsy();
+  }
+
+  const stageFolder = (): string => path.join(dataDir, 'stages', 'demo');
+
+  it('a human approver promotes into the record\'s own stage folder, naming each readable consumer by its hosted record and counting the rest', async () => {
+    await lockDemo();
+    const human = token('u-human', 'yes', 'yes');
+    allow(dataDir, 'u-human', 'project:read', 'project', 'web');
+    allow(dataDir, 'u-human', 'project:read', 'project', 'secret', 'no');
+
+    const answer = await post(call('sdd_host_promote_stage', { stage: 'staging', reason: 'first release' }), human);
+    expect(answer.result?.isError, toolText(answer)).toBeFalsy();
+    const outcome = JSON.parse(toolText(answer)) as PromotionOutcome;
+    expect(outcome.refusal).toBeUndefined();
+    expect(outcome.answeredOnly).toBeUndefined();
+    expect(outcome.promotion).toMatchObject({ wrote: true, version: { number: 1, from: 'dev' } });
+    // Written only to <data>/stages/demo/, never the project's tree.
+    expect(fs.existsSync(path.join(stageFolder(), 'staging', '1.yaml'))).toBe(true);
+    expect(fs.existsSync(path.join(demoRoot, '.wai', 'stages'))).toBe(false);
+    // The consumers: the hosting server's records, named by hosted id, the unreadable one counted.
+    expect(outcome.impact!.consumers.map((c) => [c.project, c.directory])).toEqual([['hosted:web', '']]);
+    expect(outcome.impact!.searched).not.toContain('secret');
+    expect(outcome.impact!.note).toMatch(/1 project\(s\) you cannot read/);
+    expect(JSON.stringify(outcome)).not.toContain(dataDir);
+    // The written promotion is audited: the promoter, the stage, the version and the reason.
+    const [event] = queryAuditEvents(dataDir, { action: 'stage.promoted' });
+    expect(event).toMatchObject({ level: 'security', projectId: 'demo' });
+    expect(JSON.parse(event.metadata!)).toMatchObject({ stage: 'staging', version: 1, overrideReason: 'first release' });
+    expect(JSON.parse(event.metadata!).via).toBeUndefined();
+
+    // The stage listing reads the hosted stage store.
+    const listed = await post(call('sdd_stage_versions'), human);
+    expect(listed.result?.isError, toolText(listed)).toBeFalsy();
+    const stages = (JSON.parse(toolText(listed)) as { stages: StageHolding[] }).stages;
+    expect(stages.find((s) => s.stage === 'staging')).toMatchObject({ holds: '1' });
+  }, 60_000);
+
+  it('refuses stage:promote resolved approval as it refuses no, writing nothing', async () => {
+    await lockDemo();
+    for (const [user, value] of [['u-appr', 'approval'], ['u-no', 'no']] as const) {
+      const answer = await post(call('sdd_host_promote_stage', { stage: 'staging' }), token(user, value, 'yes'));
+      expect(answer.result?.isError).toBe(true);
+      expect(toolText(answer)).toMatch(/needs stage:promote/);
+    }
+    expect(fs.existsSync(stageFolder())).toBe(false);
+  }, 60_000);
+
+  it('an agent\'s promotion (sdd_promote_stage, even holding approval:decide) and a non-decider\'s answer their dry run only under a human approver', async () => {
+    await lockDemo();
+    const agent = await post(call('sdd_promote_stage', { stage: 'staging', agent: 'claude' }), token('u-agent', 'yes', 'yes'));
+    expect(agent.result?.isError, toolText(agent)).toBeFalsy();
+    expect((JSON.parse(toolText(agent)) as PromotionOutcome).answeredOnly).toMatch(/approver human/);
+    const ci = await post(call('sdd_host_promote_stage', { stage: 'staging' }), token('u-ci', 'yes', 'no'));
+    expect((JSON.parse(toolText(ci)) as PromotionOutcome).answeredOnly).toMatch(/approver human/);
+    expect(fs.existsSync(path.join(stageFolder(), 'staging.yaml'))).toBe(false);
+    expect(queryAuditEvents(dataDir, { action: 'stage.promoted' })).toEqual([]);
+  }, 60_000);
+
+  it('prunes only with stage:promote, refusing a held version and auditing the prune', async () => {
+    await lockDemo();
+    const human = token('u-pruner', 'yes', 'yes');
+    expect((await post(call('sdd_host_promote_stage', { stage: 'staging' }), human)).result?.isError).toBeFalsy();
+    const held = await post(call('sdd_host_stage_prune', { stage: 'staging', numbers: [1] }), human);
+    expect(held.result?.isError).toBe(true);
+    expect(fs.existsSync(path.join(stageFolder(), 'staging', '1.yaml'))).toBe(true);
+    const reader = await post(call('sdd_host_stage_prune', { stage: 'staging', numbers: [7] }), token('u-reader', 'no'));
+    expect(reader.result?.isError).toBe(true);
+    expect(toolText(reader)).toMatch(/needs stage:promote/);
+    const none = await post(call('sdd_host_stage_prune', { stage: 'staging', numbers: [7] }), human);
+    expect(JSON.parse(toolText(none))).toEqual({ removed: [] });
+    expect(queryAuditEvents(dataDir, { action: 'stage.pruned' })).toHaveLength(1);
+  }, 60_000);
+
+  it('on the local development server the stage tools are not dispatched here: they fall through to the scoped server', async () => {
+    const dev: HostConfig = { ...cfg, devMode: true };
+    for (const name of ['sdd_promote_stage', 'sdd_host_promote_stage', 'sdd_stage_versions', 'sdd_host_stage_prune']) {
+      expect(await dispatchProjectLifecycleTool(dev, null, 'demo', call(name, { stage: 'staging' })), name).toBeUndefined();
+    }
+  });
+
+  it('the local development server binds no stage folder: the scoped server reads the project\'s own .wai/stages/', async () => {
+    await lockDemo();
+    // A local promotion, as the CLI makes it: into <root>/.wai/stages/.
+    const local = runWithProjectRoot(demoRoot, () => hostValidator.stagePromote({
+      request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: false, requireHuman: false,
+    }));
+    expect(local.promotion?.wrote, local.refusal).toBe(true);
+    expect(fs.existsSync(path.join(demoRoot, '.wai', 'stages', 'staging.yaml'))).toBe(true);
+    cfg = { ...cfg, devMode: true, authEnabled: false };
+    const listed = await post(call('sdd_stage_versions'), 'unused');
+    expect(listed.result?.isError, toolText(listed)).toBeFalsy();
+    expect(toolText(listed)).toMatch(/staging/);
+    const structured = (listed.result as { structuredContent?: { stages: StageHolding[] } }).structuredContent;
+    expect(structured?.stages.find((s) => s.stage === 'staging')).toMatchObject({ holds: '1' });
+    expect(fs.existsSync(stageFolder())).toBe(false);
+  }, 60_000);
+});

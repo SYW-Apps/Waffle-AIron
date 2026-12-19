@@ -5,6 +5,8 @@ description: >-
   project's own root bound; pre-authorized throughout.
 contract: ihosted_promotion
 sourcePath: src/server/hosted-promotion.ts
+injectedParams:
+  - cfg
 methods:
   - name: promote
     narrative:
@@ -138,4 +140,4 @@ methods:
         error: the failure the prune raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T03:22:46.861Z'
+updatedAt: '2026-12-19T09:46:38.956Z'

@@ -32,6 +32,9 @@ export { familyApprovals } from '../../core/validation.js';
 // is entitled to reach and granted the request's reach (the caller's listed
 // projects), so a producer or member outside it is answered unavailable.
 export { familyRelations } from '../../core/validation.js';
+// host_validator_adapter.stagePromote / stageVersions — the one gated promotion into the bound
+// project's stage store, and every stage with what it holds (with full, all its versions).
+export { stagePromote, stageVersions } from '../../core/validation.js';
 
 /**
  * host_validator_adapter.validateAsComplete — the as-complete gate for the
