@@ -105,6 +105,16 @@ export const StageEntrySchema = z.object({
   via: z.string().optional(),
   /** The reason given to promote past the consumers it breaks, when one was given. */
   overrideReason: z.string().optional(),
+  /** The version's release key, as the stage came to hold it. */
+  key: ReleaseKeySchema,
+  /** The SHA-256 digest (hex) of the version's design archive bytes, as the stage came to hold it. */
+  archiveDigest: z.string(),
+  /**
+   * The SHA-256 digest (hex) of the version's record as the stage's folder keeps
+   * it, taken over the record as StageVersionSchema parses it (defaults filled,
+   * unknown keys dropped) rendered as canonical JSON (keys sorted).
+   */
+  recordDigest: z.string(),
 });
 export type StageEntry = z.infer<typeof StageEntrySchema>;
 
@@ -131,6 +141,19 @@ export function heldBefore(record: StageRecord): number[] {
     if (entry.number !== record.holds.number && !out.includes(entry.number)) out.push(entry.number);
   }
   return out;
+}
+
+/**
+ * stage_record.released — whether the history records this stage coming to hold
+ * the version of this number with this release key (compared by its id), this
+ * archive digest and this record digest: what proves a version put back by an
+ * import or a revert is the one this stage released, archive and record alike.
+ */
+export function released(record: StageRecord, number: number, key: ReleaseKey, archiveDigest: string, recordDigest: string): boolean {
+  const id = releaseKeyId(key);
+  return record.entries.some(
+    (entry) => entry.number === number && releaseKeyId(entry.key) === id && entry.archiveDigest === archiveDigest && entry.recordDigest === recordDigest,
+  );
 }
 
 /** promotion_request — one git-less promotion as the caller hands it to the stage recorder. */

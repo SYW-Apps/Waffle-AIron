@@ -283,6 +283,52 @@ transfer links of
 [paging-and-hosted-transfer.md](paging-and-hosted-transfer.md)). A version a
 stage holds now cannot be removed. Git projects prune with git.
 
+An exported version is one file: the version's record and its design archive
+(base64) as YAML. Hosted, `sdd_host_stage_export` delivers it inline or by a
+download link and needs `project:read`; `sdd_host_stage_import` takes it
+inline (`bundleBase64`) or hands out an upload link, and needs
+`stage:promote`. An attached checkout's `wairon stage export` and `wairon
+stage import` go to the instance. An import puts the version back into the
+folder of the stage its record names, held by no stage; a revert (`wairon
+promote <stage> --revert <n>`) then puts it back into the stage.
+
+Only a version that stage released is put back. Each history entry records
+what the stage came to hold: the version's number, its release key, the
+SHA-256 digest of its archive bytes and the SHA-256 digest of its record. The
+record digest is taken over the record as the stage's folder keeps it, every
+field (the surface snapshot whole: effects, audiences, endpoints, target
+language; and the stamps), in one form wherever it is taken: parsed as a stage
+version record is read (defaults filled, unknown keys dropped) and written as
+canonical JSON with sorted keys. So the promotion that writes the entry, a
+revert reading the folder's copy and an import reading a file get the same
+digest from the same record.
+
+An import is refused, writing nothing, when the file is no stage version
+file, when it is another project's (its surface names another project id),
+when the history of the stage it names records no entry with its number,
+release key, archive digest and record digest (an edited archive, an edited
+record or surface snapshot, a borrowed key, a number the stage never held),
+and when the folder holds that number with another release key. A version
+already in the folder is answered as it is. A revert is refused the same way
+when the folder's copy is not the version the history recorded. So an import
+moves no design and no export table into a stage that never released it,
+whoever may import, and a version goes back only into the store whose history
+released it: carried to another instance or another project, it finds no
+entry there. Archives are compared byte for byte; records in the parsed form
+above, so a record that differs only in key order, an added unknown key or a
+default written out is the same record.
+
+A stage record written by an earlier v7 prerelease has no key and digests in
+its entries; it does not parse, and the store refuses it naming the file. v7
+is unreleased, so no migration carries such records.
+
+Hosted, a project's stage folder lives outside its tree, under its record id.
+Removing the record sets the folder aside first, out of every id's reach
+(refusing the removal when that fails), renames it back when the record's
+deletion fails, and deletes it once the record is gone; a set-aside folder a
+removal could not delete is retried by the next. An id used again, by a new
+project or a member, never finds versions it did not release.
+
 ### 3.6 Families
 
 A root's lock record gains `members`: each direct project member's alias and

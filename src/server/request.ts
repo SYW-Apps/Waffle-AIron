@@ -32,6 +32,7 @@ import {
   promoteStage,
   stageVersions,
   pruneStage,
+  importStageVersion,
 } from './projectlifecycle.js';
 import type { ReviewVerdict } from '../core/index.js';
 import * as projectops from './projectops.js';
@@ -216,15 +217,17 @@ const TREE_TRANSFER_TOOLS = new Set<string>([
   'sdd_host_import_tree',
 ]);
 
-/** The four stage tools the hosting data plane serves on the BOUND record's stage store: the
- *  agent's sdd_promote_stage and the human's sdd_host_promote_stage (one arm), the listing and the
- *  prune. On the local development server they fall through to the scoped server, which runs them
- *  as the local CLI does. */
+/** The six stage tools the hosting data plane serves on the BOUND record's stage store: the
+ *  agent's sdd_promote_stage and the human's sdd_host_promote_stage (one arm), the listing, the
+ *  prune, and the export and import of one version's bundle file. On the local development server
+ *  they fall through to the scoped server, which runs them as the local CLI does. */
 const STAGE_TOOLS = new Set<string>([
   'sdd_promote_stage',
   'sdd_host_promote_stage',
   'sdd_stage_versions',
   'sdd_host_stage_prune',
+  'sdd_host_stage_export',
+  'sdd_host_stage_import',
 ]);
 
 /** The RECORD-level hosted tools: they act on the hosted project RECORD (or its
@@ -480,6 +483,7 @@ const MUTATING_HOST_TOOLS = new Set([
   'sdd_host_import_tree', // replaces the whole spec tree — every open view is stale
   'sdd_host_promote_stage', // a stage holds a new version
   'sdd_host_stage_prune',
+  'sdd_host_stage_import', // a version is back in the stage store
 ]);
 
 /**
@@ -789,6 +793,32 @@ export async function dispatchProjectLifecycleTool(
         // Step 52: the BOUND record's stage folder, the stage and the numbers from arguments.
         value = { removed: pruneStage(cfg, credential, projectId, String(args.stage ?? ''), numbersOf(args.numbers)) };
         break;
+      case 'sdd_host_stage_export':
+        // Step 54: one version of the BOUND record's stage as its bundle file, delivered as the
+        // `delivery` argument and its size decide (project:read resolved there).
+        value = projectops.deliverStageVersion(
+          cfg,
+          credential,
+          projectId,
+          String(args.stage ?? ''),
+          numberOf(args.number),
+          args.delivery === 'inline' || args.delivery === 'link' ? args.delivery : undefined,
+        );
+        break;
+      case 'sdd_host_stage_import':
+        // Step 56: does the call carry the bundle inline? A bundleBase64 that is present but no
+        // string is a malformed call, never a request for a link.
+        if (args.bundleBase64 !== undefined && typeof args.bundleBase64 !== 'string') {
+          throw new Error('bundleBase64 must be a base64 string — omit it to be handed an upload link instead');
+        }
+        if (typeof args.bundleBase64 === 'string') {
+          // Step 57: the decoded bundle into the BOUND record's stage store (stage:promote resolved there).
+          value = importStageVersion(cfg, credential, projectId, new Uint8Array(Buffer.from(args.bundleBase64, 'base64')));
+        } else {
+          // Step 59: no bundle in the call — a single-use stage upload link for the BOUND record instead.
+          value = projectops.openStageUpload(cfg, credential, projectId);
+        }
+        break;
       default: // 'sdd_host_get_approval_status'
         value = getApprovalStatus(cfg, credential, String(args.requestId ?? ''));
         break;
@@ -798,6 +828,12 @@ export async function dispatchProjectLifecycleTool(
     result = toolErrorResult(err);
   }
   return { jsonrpc: '2.0', id, result };
+}
+
+/** The version number an export names: a whole number (anything else is a malformed call). */
+function numberOf(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) throw new Error('number must be a whole version number');
+  return value;
 }
 
 /** The version numbers a prune names: whole numbers only (anything else is a malformed call). */

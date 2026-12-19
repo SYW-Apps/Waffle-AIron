@@ -67,10 +67,10 @@ describe('stage store', () => {
 
   it('writes and replaces a stage record', () => {
     const holds = version('staging', 2);
-    const record: StageRecord = { stage: 'staging', holds, entries: [{ kind: 'promoted', number: 1, at: '2026-12-18T10:00:00.000Z', by: 'robbe' }, { kind: 'promoted', number: 2, at: '2026-12-18T10:00:00.000Z', by: 'robbe' }] };
+    const record: StageRecord = { stage: 'staging', holds, entries: [{ kind: 'promoted', number: 1, at: '2026-12-18T10:00:00.000Z', by: 'robbe', key: { stateId: 's', inputs: 'i' }, archiveDigest: 'a', recordDigest: 'r' }, { kind: 'promoted', number: 2, at: '2026-12-18T10:00:00.000Z', by: 'robbe', key: { stateId: 's', inputs: 'i' }, archiveDigest: 'a', recordDigest: 'r' }] };
     stageStore.writeRecord(record);
     expect(stageStore.record('staging')).toEqual(record);
-    stageStore.writeRecord({ stage: 'staging', holds: version('staging', 3), entries: [...record.entries, { kind: 'reverted', number: 3, at: '2026-12-19T10:00:00.000Z', by: 'ci', via: 'claude', overrideReason: 'known' }] });
+    stageStore.writeRecord({ stage: 'staging', holds: version('staging', 3), entries: [...record.entries, { kind: 'reverted', number: 3, at: '2026-12-19T10:00:00.000Z', by: 'ci', via: 'claude', overrideReason: 'known', key: { stateId: 's', inputs: 'i' }, archiveDigest: 'a', recordDigest: 'r' }] });
     expect(stageStore.record('staging')!.entries.map((e) => e.kind)).toEqual(['promoted', 'promoted', 'reverted']);
   });
 

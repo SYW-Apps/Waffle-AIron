@@ -1,13 +1,17 @@
+import { createHash } from 'crypto';
 import { files } from '../io/index.js';
 import { serializeYaml, parseYaml } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import { effectiveProjectId, isPart, stageBelow, stageLadder } from '../models/project.js';
 import { contentDigest } from '../models/surface-references.js';
+import { canonicalize } from '../utils/canonical-json.js';
 import {
   StageVersionBundleFileSchema,
+  StageVersionSchema,
   heldBefore,
   releaseKeyId,
+  released,
   type PromotionRequest,
   type StageEntry,
   type StagePromotion,
@@ -48,13 +52,35 @@ export interface StageRecorder {
   importVersion(file: string): StageVersion;
   holding(stage: string): StageRecord | null;
   versions(stage: string): StageVersion[];
+  packVersion(stage: string, number: number): Uint8Array;
+  unpackVersion(bundle: Uint8Array): StageVersion;
+}
+
+/** The SHA-256 digest (hex) of a version's design archive bytes (StageEntry.archiveDigest). */
+function archiveDigestOf(archive: Uint8Array): string {
+  return createHash('sha256').update(archive).digest('hex');
+}
+
+/**
+ * The record digest (StageEntry.recordDigest): SHA-256 (hex) over the version
+ * as StageVersionSchema parses it (defaults filled, unknown keys dropped),
+ * rendered as canonical JSON (keys sorted). The one form every site digests —
+ * promote over the target folder's copy, a revert over the folder's record,
+ * an import over a bundle's — so equal records always give equal digests.
+ */
+function recordDigestOf(version: StageVersion): string {
+  const parsed = JSON.parse(JSON.stringify(StageVersionSchema.parse(version))) as unknown;
+  return createHash('sha256').update(canonicalize(parsed)).digest('hex');
 }
 
 /** promote step 11: the history entry a promotion or revert appends — never rewritten or removed. */
-function entryOf(request: PromotionRequest, holds: StageVersion): StageEntry {
+function entryOf(request: PromotionRequest, holds: StageVersion, archive: Uint8Array): StageEntry {
   return {
     kind: request.version !== undefined ? 'reverted' : 'promoted',
     number: holds.number,
+    key: holds.key,
+    archiveDigest: archiveDigestOf(archive),
+    recordDigest: recordDigestOf(holds),
     at: new Date().toISOString(),
     by: request.promotedBy,
     ...(request.via !== undefined ? { via: request.via } : {}),
@@ -76,6 +102,28 @@ function stamped(request: PromotionRequest, stage: string, from: string): Pick<S
 
 function numbersOf(versions: StageVersion[]): string {
   return versions.length > 0 ? versions.map((v) => v.number).join(', ') : 'none';
+}
+
+/** A byte string that is no StageVersionBundle: importVersion names the file. */
+class BundleUnreadable extends StageRefusal {
+  constructor(readonly detail: string) {
+    super("the bytes are not a stage version bundle: " + detail);
+  }
+}
+
+/** unpackVersion step 1 (and exportVersion's answer): the bundle the bytes hold, refused when they are none. */
+function bundleOf(bytes: Uint8Array): StageVersionBundle {
+  const text = Buffer.from(bytes).toString('utf8');
+  let parsed;
+  try {
+    parsed = StageVersionBundleFileSchema.safeParse(parseYaml(text, 'bundle'));
+  } catch (err) {
+    throw new BundleUnreadable((err as Error).message);
+  }
+  if (!parsed.success) {
+    throw new BundleUnreadable(parsed.error.issues[0]?.message ?? 'unreadable');
+  }
+  return { version: parsed.data.version, archive: new Uint8Array(Buffer.from(parsed.data.archive, 'base64')) };
 }
 
 export const stageRecorder: StageRecorder = {
@@ -109,8 +157,9 @@ export const stageRecorder: StageRecorder = {
     // Steps 9-10: a revert keeps the folder's copy; a new arrival is added, archive first.
     if (!inFolder) stageStore.writeVersion(candidate.version, candidate.archive);
     const holds = inFolder ?? candidate.version;
-    // Step 11: move the stage record; one entry is appended to its history.
-    stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds)] });
+    // Step 11: move the stage record; one entry is appended to its history, with the
+    // key, the archive's digest and the record digest of the folder's copy.
+    stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds, candidate.archive)] });
     // Step 12: what the stage holds and what it replaced.
     return {
       stage: request.stage,
@@ -145,10 +194,14 @@ export const stageRecorder: StageRecorder = {
       const stored = stageStore.versions(stage).find((v) => v.number === request.version);
       // Step 7: its archive.
       const archive = stageStore.archive(stage, request.version);
-      // Steps 8-9: only a version this stage held before can be put back.
-      if (!before.includes(request.version) || !stored || !archive) {
+      // Steps 8-9: only a version this stage held before, exactly as it held it, can be put back.
+      const present = record !== null && before.includes(request.version) && stored !== undefined && archive !== null;
+      if (!present || !released(record, request.version, stored.key, archiveDigestOf(archive), recordDigestOf(stored))) {
+        const why = present
+          ? `its folder copy of version ${request.version} is not the version its history recorded (release key, archive or record differs)`
+          : `it never held version ${request.version} (or its record or archive is gone)`;
         throw new StageRefusal(
-          `stage ${stage} never held version ${request.version} (or its record or archive is gone): it held ${before.length > 0 ? before.join(', ') : 'none'}; a pruned version is put back first with \`wairon stage import\``,
+          `stage ${stage}: ${why}; a revert puts back only a version this stage held before, exactly as it held it (it held ${before.length > 0 ? before.join(', ') : 'none'}); a pruned or altered version is put back first with \`wairon stage import\``,
         );
       }
       return { version: { ...stored, ...stamped(request, stage, stored.from) }, archive };
@@ -217,61 +270,24 @@ export const stageRecorder: StageRecorder = {
   },
 
   exportVersion(stage, number, file) {
-    // Step 1: the folder's records.
-    const versions = stageStore.versions(stage);
-    const version = versions.find((v) => v.number === number);
-    // Step 2: the archive.
-    const archive = stageStore.archive(stage, number);
-    // Steps 3-4: not in the folder.
-    if (!version || !archive) {
-      throw new StageRefusal(`stage ${stage} has no version ${number} (its folder holds: ${numbersOf(versions)})`);
-    }
-    // Step 5: the bundle as YAML, the archive base64-encoded.
-    const bundle: StageVersionBundle = { version, archive };
-    files.writeText(file, serializeYaml(JSON.parse(JSON.stringify({ version, archive: Buffer.from(archive).toString('base64') }))));
-    // Step 6: the bundle written.
-    return bundle;
+    // Step 1: pack the version (its refusal stands).
+    const bytes = stageRecorder.packVersion(stage, number);
+    // Step 2: write the bundle bytes to the file.
+    files.writeText(file, Buffer.from(bytes).toString('utf8'));
+    // Step 3: the bundle written.
+    return bundleOf(bytes);
   },
 
   importVersion(file) {
     // Step 1: the file.
     const text = files.readText(file);
-    // Step 2: it must be a StageVersionBundle.
-    let parsed;
+    // Step 2: put the version back from its bytes; one that does not parse is refused naming the file.
     try {
-      parsed = StageVersionBundleFileSchema.safeParse(parseYaml(text, file));
+      return stageRecorder.unpackVersion(new Uint8Array(Buffer.from(text, 'utf8')));
     } catch (err) {
-      throw new StageRefusal(`${file} is not a stage version bundle: ${(err as Error).message}`);
+      if (err instanceof BundleUnreadable) throw new StageRefusal(`${file} is not a stage version bundle: ${err.detail}`);
+      throw err;
     }
-    if (!parsed.success) {
-      throw new StageRefusal(`${file} is not a stage version bundle: ${parsed.error.issues[0]?.message ?? 'unreadable'}`);
-    }
-    const version = parsed.data.version;
-    const archive = new Uint8Array(Buffer.from(parsed.data.archive, 'base64'));
-    // Step 3: this project's effective id.
-    const config = projectConfigRepository.load();
-    const own = config ? effectiveProjectId(config) : null;
-    // Steps 4-5: another project's version.
-    const theirs = version.surface.projectId;
-    if (theirs !== undefined && own !== null && theirs !== own) {
-      throw new StageRefusal(`${file} holds a version of project "${theirs}", not of this project ("${own}")`);
-    }
-    // Step 6: the versions the bundle's stage folder holds.
-    const existing = stageStore.versions(version.stage).find((v) => v.number === version.number);
-    if (existing) {
-      // Steps 8-9: a number names one design.
-      if (releaseKeyId(existing.key) !== releaseKeyId(version.key)) {
-        throw new StageRefusal(
-          `stage ${version.stage} holds version ${version.number} with release key ${releaseKeyId(existing.key)}, the file's is ${releaseKeyId(version.key)}: a number names one design`,
-        );
-      }
-      // Step 10: already there.
-      return existing;
-    }
-    // Step 11: add it to the folder, held by no stage.
-    stageStore.writeVersion(version, archive);
-    // Step 12: its record.
-    return version;
   },
 
   holding(stage) {
@@ -282,5 +298,57 @@ export const stageRecorder: StageRecorder = {
   versions(stage) {
     // Steps 1-2: the folder's versions.
     return stageStore.versions(stage);
+  },
+  packVersion(stage, number) {
+    // Step 1: the folder's version records, for the number's record.
+    const versions = stageStore.versions(stage);
+    const version = versions.find((v) => v.number === number);
+    // Step 2: its archive.
+    const archive = stageStore.archive(stage, number);
+    // Steps 3-4: not in the folder.
+    if (!version || !archive) {
+      throw new StageRefusal(`stage ${stage} has no version ${number} (its folder holds: ${numbersOf(versions)})`);
+    }
+    // Step 5: the bundle serialized as YAML, the archive base64-encoded, as bytes.
+    const text = serializeYaml(JSON.parse(JSON.stringify({ version, archive: Buffer.from(archive).toString('base64') })));
+    return new Uint8Array(Buffer.from(text, 'utf8'));
+  },
+
+  unpackVersion(bundle) {
+    // Step 1: the bytes must be a StageVersionBundle.
+    const { version, archive } = bundleOf(bundle);
+    // Step 2: this project's effective id.
+    const config = projectConfigRepository.load();
+    const own = config ? effectiveProjectId(config) : null;
+    // Steps 3-4: another project's version.
+    const theirs = version.surface.projectId;
+    if (theirs !== undefined && own !== null && theirs !== own) {
+      throw new StageRefusal(`the bundle holds a version of project "${theirs}", not of this project ("${own}")`);
+    }
+    // Step 5: the history of the stage the bundle names.
+    const record = stageStore.record(version.stage);
+    // Steps 6-7: only a version this stage released, archive and record alike, is put back.
+    if (!record || !released(record, version.number, version.key, archiveDigestOf(archive), recordDigestOf(version))) {
+      throw new StageRefusal(
+        `not a version this stage released: stage ${version.stage}'s history records no version ${version.number} with this release key, archive and record (an edited archive or record, a borrowed key or a number it never held is refused)`,
+      );
+    }
+    // Step 8: the versions the bundle's stage folder holds.
+    const existing = stageStore.versions(version.stage).find((v) => v.number === version.number);
+    // Step 9: already there?
+    if (existing) {
+      // Steps 10-11: a number names one design.
+      if (releaseKeyId(existing.key) !== releaseKeyId(version.key)) {
+        throw new StageRefusal(
+          `stage ${version.stage} holds version ${version.number} with release key ${releaseKeyId(existing.key)}, the bundle's is ${releaseKeyId(version.key)}: a number names one design`,
+        );
+      }
+      // Step 12: already present.
+      return existing;
+    }
+    // Step 13: add it to the folder, held by no stage.
+    stageStore.writeVersion(version, archive);
+    // Step 14: its record.
+    return version;
   },
 };

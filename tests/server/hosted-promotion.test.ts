@@ -206,7 +206,7 @@ describe('hosted promotion over the request dispatch', () => {
 
   it('on the local development server the stage tools are not dispatched here: they fall through to the scoped server', async () => {
     const dev: HostConfig = { ...cfg, devMode: true };
-    for (const name of ['sdd_promote_stage', 'sdd_host_promote_stage', 'sdd_stage_versions', 'sdd_host_stage_prune']) {
+    for (const name of ['sdd_promote_stage', 'sdd_host_promote_stage', 'sdd_stage_versions', 'sdd_host_stage_prune', 'sdd_host_stage_export', 'sdd_host_stage_import']) {
       expect(await dispatchProjectLifecycleTool(dev, null, 'demo', call(name, { stage: 'staging' })), name).toBeUndefined();
     }
   });

@@ -219,10 +219,13 @@ export function isReady(config: HostConfig): boolean {
   }
 }
 
-// ── Transfer links (ihost_http_portal.downloadTransfer / uploadTransfer) ─────
+// ── Transfer links (ihost_http_portal.downloadTransfer / uploadTransfer / uploadStageVersion) ─────
 
 /** The transfer-link route as the portal contract names it (never the token, which is the capability). */
 const TRANSFER_PATH = '/transfer/{token}';
+
+/** The stage upload route as the portal contract names it (uploadStageVersion). */
+const STAGE_TRANSFER_PATH = '/transfer/stage/{token}';
 
 /** /transfer/<token>: exactly one segment after the prefix, the token. */
 const TRANSFER_ROUTE = /^\/transfer\/([^/]+)$/;
@@ -230,6 +233,14 @@ const TRANSFER_ROUTE = /^\/transfer\/([^/]+)$/;
 /** The token named by /transfer/<token>, or '' when the path names none. */
 function transferToken(req: IncomingMessage): string {
   return TRANSFER_ROUTE.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1] ?? '';
+}
+
+/** /transfer/stage/<token>: a stage upload link, exactly one segment after the prefix. */
+const STAGE_TRANSFER_ROUTE = /^\/transfer\/stage\/([^/]+)$/;
+
+/** The token named by /transfer/stage/<token>, or '' when the path names none. */
+function stageTransferToken(req: IncomingMessage): string {
+  return STAGE_TRANSFER_ROUTE.exec(new URL(req.url ?? '/', 'http://localhost').pathname)?.[1] ?? '';
 }
 
 /**
@@ -251,20 +262,20 @@ function transferFailureStatus(err: unknown): number {
   return isDomainRefusal(err) ? 400 : 500;
 }
 
-function sendTransferFailure(res: ServerResponse, err: unknown): void {
+function sendTransferFailure(res: ServerResponse, err: unknown, route: string = TRANSFER_PATH): void {
   if (res.headersSent) return;
   const status = transferFailureStatus(err);
   // A refused redemption uses the link up without an audit event; the operator log keeps a line of it.
-  console.warn(`[sdd_host] ${TRANSFER_PATH} refused with ${status}: ${errorText(err)}`);
+  console.warn(`[sdd_host] ${route} refused with ${status}: ${errorText(err)}`);
   // The caller presents no credential: a fault's detail stays in the operator log.
   const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : errorText(err) };
   sendJson(res, status, content);
 }
 
-/** Answer a redeemed download: the kept archive as an application/zip attachment. */
+/** Answer a redeemed download: the kept file as an attachment in the media type it answers. */
 function sendArchive(res: ServerResponse, download: TransferDownload): void {
   res.writeHead(200, {
-    'content-type': 'application/zip',
+    'content-type': download.contentType,
     'content-disposition': `attachment; filename="${download.suggestedFileName.replace(/["\\\r\n]/g, '_')}"`,
     'content-length': String(download.archive.byteLength),
     'cache-control': 'no-store',
@@ -273,12 +284,12 @@ function sendArchive(res: ServerResponse, download: TransferDownload): void {
 }
 
 /** A failed upload: 413 for a body above the cap (before any redemption), else the refusal status. */
-function sendUploadFailure(res: ServerResponse, err: unknown): void {
+function sendUploadFailure(res: ServerResponse, err: unknown, route: string = TRANSFER_PATH): void {
   if (err instanceof PayloadTooLargeError) {
     if (!res.headersSent) sendJson(res, 413, { error: err.message });
     return;
   }
-  sendTransferFailure(res, err);
+  sendTransferFailure(res, err, route);
 }
 
 export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResponse): void {
@@ -328,6 +339,14 @@ export function routeData(cfg: HostConfig, req: IncomingMessage, res: ServerResp
       // uploadTransfer step 2: redeem the token from the path with the body; the import result, or 404 / 403 / 409 / 400.
       .then((body) => sendJson(res, 200, transferLinks.redeemUpload(cfg, transferToken(req), body)))
       .catch((err) => sendUploadFailure(res, err));
+    return;
+  }
+  if (req.method === 'PUT' && STAGE_TRANSFER_ROUTE.test(url.pathname)) {
+    // uploadStageVersion step 1: the raw body under the data plane's cap (413 above it, before any redemption).
+    readRawBody(req)
+      // uploadStageVersion step 2: redeem the token with the body; the version's record, or 404 / 403 / 400.
+      .then((body) => sendJson(res, 200, transferLinks.redeemStageUpload(cfg, stageTransferToken(req), body)))
+      .catch((err) => sendUploadFailure(res, err, STAGE_TRANSFER_PATH));
     return;
   }
 

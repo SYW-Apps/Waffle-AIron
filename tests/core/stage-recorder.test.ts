@@ -35,7 +35,10 @@ vi.mock('../../src/core/tree-transfer-orchestrator.js', () => ({
 
 import { stageRecorder } from '../../src/core/stage-recorder.js';
 import { stageStore } from '../../src/core/stage-store.js';
-import { heldBefore } from '../../src/models/stages.js';
+import { heldBefore, StageVersionSchema, StageVersionBundleFileSchema } from '../../src/models/stages.js';
+import { createHash } from 'crypto';
+import { canonicalize } from '../../src/utils/canonical-json.js';
+import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 
 let root: string;
 beforeEach(() => {
@@ -179,12 +182,142 @@ describe('stage recorder', () => {
     fixture.id = 'other';
     expect(() => stageRecorder.importVersion(file)).toThrow(/"shop".*"other"/);
     fixture.id = 'shop';
-    const text = fs.readFileSync(file, 'utf8').replace('stateId: ', 'stateId: x');
-    const forged = path.join(root, 'forged.yaml');
-    fs.writeFileSync(forged, text);
-    expect(() => stageRecorder.importVersion(forged)).toThrow(/names one design/);
+    // A folder copy whose key was swapped after the release: the bundle is the released one,
+    // but the folder holds another design under its number.
+    const copy = stageStore.versions('staging')[0];
+    stageStore.writeVersion({ ...copy, key: { stateId: 'swapped', inputs: 'inp' } }, new Uint8Array([7, 7, 7]));
+    expect(() => stageRecorder.importVersion(file)).toThrow(/names one design/);
     const junk = path.join(root, 'junk.yaml');
     fs.writeFileSync(junk, 'hello: world\n');
-    expect(() => stageRecorder.importVersion(junk)).toThrow(/not a stage version bundle/);
+    expect(() => stageRecorder.importVersion(junk)).toThrow(new RegExp(`${junk.replace(/\\/g, '\\\\')} is not a stage version bundle`));
+    expect(() => stageRecorder.unpackVersion(new Uint8Array(Buffer.from('hello: world\n')))).toThrow(/bytes are not a stage version bundle/);
+  });
+});
+
+// The record digest as StageEntry.recordDigest defines it, computed independently of the recorder.
+function recordDigest(version: unknown): string {
+  const parsed = JSON.parse(JSON.stringify(StageVersionSchema.parse(version)));
+  return createHash('sha256').update(canonicalize(parsed)).digest('hex');
+}
+const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const withMethod = () =>
+  ({
+    projectName: 'Shop',
+    projectId: 'shop',
+    origin: 'generated',
+    generatedAt: '2026-12-18T10:00:00.000Z',
+    interfaces: [{ id: 'orders', name: 'orders', component: 'orders_portal', methods: [{ name: 'list', description: 'List orders', signature: 'list(): string', returns: 'string', effect: 'read' }] }],
+    types: [],
+  }) as never;
+
+describe('stage recorder: the released-history proof', () => {
+  const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, 'utf8'));
+  const textOf = (bytes: Uint8Array) => Buffer.from(bytes).toString('utf8');
+
+  function released(): string {
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'a1' } };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: withMethod() }, false);
+    return textOf(stageRecorder.packVersion('staging', 1));
+  }
+
+  it('records key, archive digest and record digest, and round-trips promote → export → prune → import → revert', () => {
+    released();
+    const entry = stageRecorder.holding('staging')!.entries[0];
+    const copy = stageStore.versions('staging')[0];
+    // Written at promote over the folder's copy.
+    expect(entry.key).toEqual(copy.key);
+    expect(entry.archiveDigest).toBe(sha(new Uint8Array([7, 7, 7])));
+    expect(entry.recordDigest).toBe(recordDigest(copy));
+    const file = path.join(root, 'v1.yaml');
+    stageRecorder.exportVersion('staging', 1, file);
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'b2' } };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: withMethod() }, false);
+    stageRecorder.prune('staging', [1]);
+    // Computed at import: the bundle's record digests to what promote wrote.
+    const bundled = StageVersionBundleFileSchema.parse(parseYaml(fs.readFileSync(file, 'utf8'), file));
+    expect(recordDigest(bundled.version)).toBe(entry.recordDigest);
+    expect(stageRecorder.importVersion(file).number).toBe(1);
+    // Computed at revert: the folder's copy read back digests the same.
+    expect(recordDigest(stageStore.versions('staging').find((v) => v.number === 1))).toBe(entry.recordDigest);
+    const back = stageRecorder.promote({ stage: 'staging', version: 1, promotedBy: 'robbe' }, false);
+    expect(back.wrote).toBe(true);
+    const last = stageRecorder.holding('staging')!.entries.at(-1)!;
+    expect(last).toMatchObject({ kind: 'reverted', number: 1, recordDigest: entry.recordDigest, archiveDigest: entry.archiveDigest });
+  });
+
+  it('a version moved up carries its own record digest per stage', () => {
+    released();
+    stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, false);
+    const prodEntry = stageRecorder.holding('prod')!.entries[0];
+    expect(prodEntry.recordDigest).toBe(recordDigest(stageStore.versions('prod')[0]));
+    // A staging bundle is no proof for prod: the record names its stage, and prod's copy differs.
+    expect(prodEntry.recordDigest).not.toBe(stageRecorder.holding('staging')!.entries[0].recordDigest);
+  });
+
+  it('refuses a forged archive, an edited record or surface field, a borrowed key and an unknown number', () => {
+    const text = released();
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'b2' } };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: withMethod() }, false);
+    const keyOf2 = stageStore.versions('staging').find((v) => v.number === 2)!.key;
+    stageRecorder.prune('staging', [1]);
+    const refused = /not a version this stage released/;
+    // Forged archive.
+    const archiveLine = /archive: (\S+)/.exec(text)![1];
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace(`archive: ${archiveLine}`, `archive: ${Buffer.from([7, 7, 8]).toString('base64')}`)))).toThrow(refused);
+    // An edited method effect in the surface snapshot.
+    expect(text).toContain('effect: read');
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace('effect: read', 'effect: write')))).toThrow(refused);
+    // An edited stamp.
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace('promotedBy: robbe', 'promotedBy: mallory')))).toThrow(refused);
+    // A borrowed key: version 2's key on version 1's record.
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace(/stateId: \S+/, `stateId: ${keyOf2.stateId}`)))).toThrow(refused);
+    // A number the stage never held.
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace('number: 1', 'number: 9')))).toThrow(refused);
+    // Nothing was written by any refusal.
+    expect(stageRecorder.versions('staging').map((v) => v.number)).toEqual([2]);
+    // The released bytes themselves go back.
+    expect(stageRecorder.unpackVersion(bytesOf(text)).number).toBe(1);
+  });
+
+  it('refuses a version into a stage whose history never released it, and another project\'s', () => {
+    const text = released();
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace('stage: staging', 'stage: prod')))).toThrow(/not a version this stage released/);
+    fixture.id = 'other';
+    expect(() => stageRecorder.unpackVersion(bytesOf(text))).toThrow(/"shop".*"other"/);
+  });
+
+  it('refuses a revert to a folder copy that is not the version the history recorded', () => {
+    released();
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'b2' } };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: withMethod() }, false);
+    const folderFile = path.join(root, '.wai', 'stages', 'staging', '1.yaml');
+    const original = fs.readFileSync(folderFile, 'utf8');
+    fs.writeFileSync(folderFile, original.replace('effect: read', 'effect: write'));
+    expect(stageRecorder.promote({ stage: 'staging', version: 1, promotedBy: 'x' }, false).refusal).toMatch(/not the version its history recorded/);
+    fs.writeFileSync(folderFile, original);
+    fs.writeFileSync(path.join(root, '.wai', 'stages', 'staging', '1.waitree'), new Uint8Array([1]));
+    expect(stageRecorder.promote({ stage: 'staging', version: 1, promotedBy: 'x' }, false).refusal).toMatch(/not the version its history recorded/);
+    expect(stageRecorder.holding('staging')!.holds.number).toBe(2);
+  });
+
+  it('digests the record as StageVersionSchema parses it: key order and unknown keys do not move it', () => {
+    const text = released();
+    stageRecorder.prune('staging', []);
+    const parsed = parseYaml(text, 'b') as { version: Record<string, unknown>; archive: string };
+    const reordered = { archive: parsed.archive, version: { extra: 1, ...Object.fromEntries(Object.entries(parsed.version).reverse()) } };
+    expect(stageRecorder.unpackVersion(bytesOf(serializeYaml(reordered))).number).toBe(1);
+  });
+
+  it('a stage record written without key and digests (a prerelease build) does not parse', () => {
+    released();
+    const recordFile = path.join(root, '.wai', 'stages', 'staging.yaml');
+    const raw = parseYaml(fs.readFileSync(recordFile, 'utf8'), recordFile) as { entries: Record<string, unknown>[] };
+    for (const e of raw.entries) {
+      delete e.key;
+      delete e.archiveDigest;
+      delete e.recordDigest;
+    }
+    fs.writeFileSync(recordFile, serializeYaml(raw));
+    expect(() => stageRecorder.holding('staging')).toThrow(/staging\.yaml is not a valid stage file/);
   });
 });

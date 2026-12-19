@@ -242,6 +242,22 @@ export async function pruneRemoteStage(target: RemoteTarget, stage: string, numb
   return asText(await callTool(target, 'sdd_host_stage_prune', { stage, numbers }));
 }
 
+/** cli_remote_adapter.exportRemoteStage — sdd_host_stage_export inline, the bundle file's text decoded; a refusal is raised verbatim. */
+export async function exportRemoteStage(target: RemoteTarget, stage: string, number: number): Promise<string> {
+  // Step 1: call the hosted stage export, inline (the CLI is bounded by the body cap, not a tool result), and decode it.
+  const payload = (await callTool(target, 'sdd_host_stage_export', { stage, number, delivery: 'inline' })) as { bundleBase64?: string } | string;
+  if (typeof payload !== 'object' || payload === null || typeof payload.bundleBase64 !== 'string' || !payload.bundleBase64) {
+    throw new WaironError(`The hosted stage export returned no bundle for version ${number} of stage ${stage} of project "${target.projectId}".`);
+  }
+  return Buffer.from(payload.bundleBase64, 'base64').toString('utf8');
+}
+
+/** cli_remote_adapter.importRemoteStage — sdd_host_stage_import with the bundle inline; the instance's record of it; a refusal is raised verbatim. */
+export async function importRemoteStage(target: RemoteTarget, bundle: string): Promise<string> {
+  // Step 1: call the hosted stage import with the bundle as bundleBase64.
+  return asText(await callTool(target, 'sdd_host_stage_import', { bundleBase64: Buffer.from(bundle, 'utf8').toString('base64') }));
+}
+
 /**
  * cli_remote_adapter.initializeRemoteProject — create the destination project.
  *

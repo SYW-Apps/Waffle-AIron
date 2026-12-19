@@ -1,7 +1,27 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+// Failures injected into the files adapter: a failed rename (the set-aside) and a failed delete (best effort).
+const injected = vi.hoisted(() => ({
+  failRename: null as null | ((from: string, to: string) => boolean),
+  failRemove: null as null | ((target: string) => boolean),
+}));
+vi.mock('../../src/io/files.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/io/files.js')>();
+  return {
+    ...real,
+    rename: (from: string, to: string): void => {
+      if (injected.failRename?.(from, to)) throw new Error('injected rename failure');
+      real.rename(from, to);
+    },
+    remove: (target: string): void => {
+      if (injected.failRemove?.(target)) throw new Error('injected remove failure');
+      real.remove(target);
+    },
+  };
+});
+
 import { createProjectRecord, listProjectRecords, registerMemberRecord, removeProjectRecord } from '../../src/server/projects.js';
 
 // ---------------------------------------------------------------------------
@@ -25,8 +45,13 @@ describe('a hosted record\'s stage folder', () => {
   });
 
   afterEach(() => {
+    injected.failRename = null;
+    injected.failRemove = null;
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* windows */ }
   });
+
+  const removed = (): string => path.join(dataDir, 'stages', '.removed');
+  const asideNames = (): string[] => (fs.existsSync(removed()) ? fs.readdirSync(removed()) : []);
 
   it('is removed with its record, a member record\'s too (whose directory is never touched)', () => {
     const root = createProjectRecord(dataDir, 'shop').rootPath;
@@ -72,5 +97,66 @@ describe('a hosted record\'s stage folder', () => {
     seedStages('shop', 'last: 5\n');
     expect(() => createProjectRecord(dataDir, 'shop')).toThrow(/already exists/);
     expect(fs.readFileSync(path.join(stages('shop'), 'numbers.yaml'), 'utf8')).toBe('last: 5\n');
+  });
+
+  it('is set aside out of every id\'s reach before the record goes, then deleted, leaving nothing under .removed/', () => {
+    createProjectRecord(dataDir, 'shop');
+    seedStages('shop', 'last: 1\n');
+    let aside: string | undefined;
+    injected.failRemove = (target) => {
+      // The record is already gone and the folder is no longer under its id when the delete runs.
+      if (target.includes('.removed')) {
+        aside = target;
+        expect(listProjectRecords(dataDir)).toEqual([]);
+        expect(fs.existsSync(stages('shop'))).toBe(false);
+        expect(fs.readFileSync(path.join(target, 'numbers.yaml'), 'utf8')).toBe('last: 1\n');
+      }
+      return false;
+    };
+    removeProjectRecord(dataDir, 'shop');
+    expect(aside).toMatch(/[\\/]\.removed[\\/]shop-\d+$/);
+    expect(asideNames()).toEqual([]);
+  });
+
+  it('refuses the removal, deleting nothing, when the set-aside rename fails', () => {
+    createProjectRecord(dataDir, 'shop');
+    seedStages('shop', 'last: 2\n');
+    injected.failRename = (from) => from === stages('shop');
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/cannot set its stage folder aside.*Nothing was removed/);
+    expect(listProjectRecords(dataDir).map((r) => r.id)).toEqual(['shop']);
+    expect(fs.readFileSync(path.join(stages('shop'), 'numbers.yaml'), 'utf8')).toBe('last: 2\n');
+  });
+
+  it('is renamed back from aside when the record\'s deletion is refused', () => {
+    createProjectRecord(dataDir, 'shop');
+    registerMemberRecord(dataDir, { id: 'web', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'shop', memberPath: 'web' });
+    seedStages('shop', 'last: 3\n');
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/still has member record/);
+    expect(fs.readFileSync(path.join(stages('shop'), 'numbers.yaml'), 'utf8')).toBe('last: 3\n');
+    expect(asideNames()).toEqual([]);
+  });
+
+  it('a set-aside folder whose delete failed is never found by a reused id, and the next removal retries it', () => {
+    const root = createProjectRecord(dataDir, 'shop').rootPath;
+    fs.mkdirSync(path.join(root, 'web'), { recursive: true });
+    registerMemberRecord(dataDir, { id: 'web', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'shop', memberPath: 'web' });
+    seedStages('web', 'last: 7\n');
+    injected.failRemove = (target) => target.includes('.removed');
+    removeProjectRecord(dataDir, 'web');
+    injected.failRemove = null;
+    // Left aside, out of the id's reach: a member registered again under "web" inherits nothing.
+    expect(asideNames()).toHaveLength(1);
+    registerMemberRecord(dataDir, { id: 'web', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'shop', memberPath: 'web' });
+    expect(fs.existsSync(stages('web'))).toBe(false);
+    // A young leftover may be an in-progress removal's: the next removal leaves it alone.
+    createProjectRecord(dataDir, 'other');
+    removeProjectRecord(dataDir, 'other');
+    expect(asideNames()).toHaveLength(1);
+    // Past the grace period the next removal deletes it.
+    const [left] = asideNames();
+    fs.renameSync(path.join(removed(), left!), path.join(removed(), 'web-1000'));
+    createProjectRecord(dataDir, 'third');
+    removeProjectRecord(dataDir, 'third');
+    expect(asideNames()).toEqual([]);
   });
 });

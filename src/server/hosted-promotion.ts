@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { runWithHostedRecordListing, runWithProjectRoot, stagesPlaced, type HostedRecordRoot } from '../utils/fs.js';
-import type { PromotionOutcome, PromotionRun, StageConsumerImpact } from '../models/stages.js';
+import type { PromotionOutcome, PromotionRun, StageConsumerImpact, StageVersion } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { existingProjectRoot, listProjectRecords, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
@@ -14,7 +14,7 @@ import type { HostConfig } from './types.js';
 // project's stages live in its record's own stage folder (<data
 // directory>/stages/<record id>/), outside the project's tree and its git
 // repository, where the hosting server's stage placement puts it. Each method
-// binds the project's own root; the promotion and the prune hold the project's tree write lock (the lock,
+// binds the project's own root; the promotion, the prune and the import hold the project's tree write lock (the lock,
 // promotion, prune and spec writes of one project run one at a time) and run
 // without yielding to the event loop while they hold it, since the tree write
 // lock is reentrant within the process. The promotion lists the hosting
@@ -104,6 +104,46 @@ export function prune(cfg: HostConfig, projectId: string, stage: string, numbers
     hostCore.unlockTree();
     // Step 6.
     return removed;
+  });
+}
+
+/**
+ * hosted_promotion.packVersion — one version of a stage of the project as the
+ * bytes of a StageVersionBundle file, read from its stage store for a hosted
+ * export. Read-only: no lock. A version its folder does not hold refuses.
+ */
+export function packVersion(cfg: HostConfig, projectId: string, stage: string, number: number): Uint8Array {
+  // Step 1: the project's own root; the stage placement places its stage store.
+  const root = ownRoot(cfg, projectId);
+  // Steps 2-3: the bundle bytes.
+  return runWithProjectRoot(root, () => hostCore.packVersion(stage, number));
+}
+
+/**
+ * hosted_promotion.unpackVersion — put a version back into the project's
+ * stage store from a bundle's bytes, held by no stage, holding the project's
+ * tree write lock (nothing awaited while it is held). Every refusal of the
+ * stage recorder stands: only a version this stage released is put back.
+ */
+export function unpackVersion(cfg: HostConfig, projectId: string, bundle: Uint8Array): StageVersion {
+  // Step 1.
+  const root = ownRoot(cfg, projectId);
+  return runWithProjectRoot(root, () => {
+    // Step 2.
+    hostCore.lockTree();
+    let version: StageVersion;
+    try {
+      // Steps 3-4.
+      version = hostCore.unpackVersion(bundle);
+    } catch (e) {
+      // Steps 7-8.
+      hostCore.unlockTree();
+      throw e;
+    }
+    // Step 5.
+    hostCore.unlockTree();
+    // Step 6.
+    return version;
   });
 }
 

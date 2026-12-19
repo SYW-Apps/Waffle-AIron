@@ -3,7 +3,7 @@ import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
-import { resolveTarget, promoteAttached, stageVersionsAttached, pruneAttached } from './remote.js';
+import { resolveTarget, promoteAttached, stageVersionsAttached, pruneAttached, exportAttached, importAttached } from './remote.js';
 import { gitHead } from '../io/index.js';
 import {
   approvalSettings,
@@ -252,22 +252,47 @@ export async function runStagePrune(stage: string, numbers: number[]): Promise<v
 
 /** cli_runner.runStageExport — write one git-less version to a file. */
 export async function runStageExport(stage: string, number: number, file: string): Promise<void> {
+  // Steps 1-4: an ATTACHED checkout exports its hosted project's version from the instance.
+  const target = resolveTarget(getProjectRoot(), {});
+  if (target) {
+    await exportAttached(target, stage, number, file);
+    logger.success(`Exported ${stage} version ${number} of the hosted project "${target.projectId}" to ${file}.`);
+    return;
+  }
   assertProjectInitialized();
-  // Steps 1-3.
+  // Steps 5-7.
   if (inGit()) refuseWithGit('with git a version is a commit: its stage branch commit, not a file');
-  // Step 4.
+  // Step 8.
   const bundle = exportStageVersion(stage, number, file);
-  // Step 5.
+  // Step 9.
   logger.success(`Exported ${stage} version ${bundle.version.number} to ${file}.`);
 }
 
 /** cli_runner.runStageImport — put an exported version back into its stage's folder. */
 export async function runStageImport(file: string): Promise<void> {
+  // Steps 1-4: an ATTACHED checkout puts the version back into its hosted project's stage store on the instance.
+  const target = resolveTarget(getProjectRoot(), {});
+  if (target) {
+    const imported = importedVersion(await importAttached(target, file));
+    logger.success(`Imported ${imported.stage} version ${imported.number} from ${file} into the hosted project "${target.projectId}". \`wairon promote ${imported.stage} --revert ${imported.number}\` puts it back into the stage.`);
+    return;
+  }
   assertProjectInitialized();
-  // Steps 1-3.
+  // Steps 5-7.
   if (inGit()) refuseWithGit('with git a version is a commit: its stage branch commit, not a file');
-  // Step 4.
+  // Step 8.
   const version = importStageVersion(file);
-  // Step 5.
+  // Step 9.
   logger.success(`Imported ${version.stage} version ${version.number} from ${file}. \`wairon promote ${version.stage} --revert ${version.number}\` puts it back into the stage.`);
+}
+
+/** The stage and number of the version record the instance answered for an import (its JSON text). */
+function importedVersion(answer: string): { stage: string; number: number | string } {
+  try {
+    const record = JSON.parse(answer) as { stage?: unknown; number?: unknown };
+    if (typeof record.stage === 'string' && typeof record.number === 'number') return { stage: record.stage, number: record.number };
+  } catch {
+    /* not JSON: named by placeholders below */
+  }
+  return { stage: '<stage>', number: '<n>' };
 }

@@ -86,6 +86,10 @@ export {
   unlockTree,
   // stage_portal.prune: remove versions a stage of the bound project does not hold now.
   prune as pruneStage,
+  // stage_portal.packVersion / unpackVersion: one version of a stage of the bound project as a
+  // bundle's bytes, and put back from them (the hosted stage export and import).
+  packVersion,
+  unpackVersion,
 } from '../../core/index.js';
 
 /** ihost_core_adapter.familyMembers — the bound project's declared members; no validation runs. */

@@ -530,6 +530,17 @@ export function versions(stage: string): StageVersion[] {
   const listed = stageRecorder.versions(stage);
   return listed;
 }
+
+/** stage_portal.packVersion — one version as the bytes of a StageVersionBundle file. */
+export function packVersion(stage: string, number: number): Uint8Array {
+  return stageRecorder.packVersion(stage, number);
+}
+
+/** stage_portal.unpackVersion — put a version back from the bytes of a StageVersionBundle file. */
+export function unpackVersion(bundle: Uint8Array): StageVersion {
+  const version = stageRecorder.unpackVersion(bundle);
+  return version;
+}
 // approval_portal diffOrigin: the bound clone's origin diff. Republished by
 // IDENTITY: the Portal method and origin_comparison.diff are the same function.
 export { diff as diffOrigin } from './origin-diff.js';

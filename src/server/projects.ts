@@ -365,7 +365,8 @@ export function listProjectRecords(dataDir: string): HostedProjectRecord[] {
 export function removeProjectRecord(dataDir: string, id: string, stagesTo?: string): void {
   if (!load(dataDir).some((r) => r.id === id)) return;
   const stages = projectStageFolder(dataDir, id);
-  const moved = stagesTo !== undefined ? moveStageFolder(dataDir, id, stagesTo) : null;
+  // The stage folder moves first: to stagesTo's id (a re-key), else aside, out of every id's reach.
+  const moved = stagesTo !== undefined ? moveStageFolder(dataDir, id, stagesTo) : setStageFolderAside(dataDir, id);
   let tree: string | undefined;
   try {
     update(dataDir, (records) => {
@@ -388,7 +389,57 @@ export function removeProjectRecord(dataDir: string, id: string, stagesTo?: stri
   // The tree goes once the record is gone, outside the lock: a large tree takes
   // longer than any lock is held, and a failed write keeps both.
   if (tree) bestEffortRemove(tree);
-  if (stagesTo === undefined) bestEffortRemove(stages);
+  if (stagesTo === undefined) {
+    // The set-aside stage folder goes, and any an earlier removal could not delete.
+    if (moved !== null) bestEffortRemove(moved);
+    removeSetAsideLeftovers(dataDir);
+  }
+}
+
+/** Where a removal sets stage folders aside: <data directory>/stages/.removed/, a name no project id can take. */
+function setAsideRoot(dataDir: string): string {
+  return path.join(dataDir, 'stages', '.removed');
+}
+
+/**
+ * A removal's stage folder set aside to <data directory>/stages/.removed/<id>-<time>/
+ * before the record is deleted, so no later record under the id finds it; null
+ * when the record has none. A failed rename refuses the removal, deleting nothing.
+ */
+function setStageFolderAside(dataDir: string, id: string): string | null {
+  const stages = projectStageFolder(dataDir, id);
+  if (!files.exists(stages)) return null;
+  const aside = path.join(setAsideRoot(dataDir), `${id}-${Date.now()}`);
+  try {
+    files.ensureDir(setAsideRoot(dataDir));
+    files.rename(stages, aside);
+  } catch (e) {
+    throw new Error(`Project "${id}" cannot set its stage folder aside (${e instanceof Error ? e.message : String(e)}). Nothing was removed.`);
+  }
+  return aside;
+}
+
+/**
+ * How long another removal leaves a set-aside folder alone: one younger may
+ * belong to a removal still in progress, which renames it back if its record
+ * update fails. No removal takes this long.
+ */
+const SET_ASIDE_GRACE_MS = 15 * 60 * 1000;
+
+/** Retry deleting each set-aside stage folder an earlier removal left (best effort), past the grace period. */
+function removeSetAsideLeftovers(dataDir: string): void {
+  let names: string[];
+  try {
+    names = files.list(setAsideRoot(dataDir));
+  } catch {
+    return; // none set aside
+  }
+  const now = Date.now();
+  for (const name of names) {
+    const at = /-(\d+)$/.exec(name);
+    if (at && now - Number(at[1]) < SET_ASIDE_GRACE_MS) continue;
+    bestEffortRemove(path.join(setAsideRoot(dataDir), name));
+  }
 }
 
 /**
@@ -407,7 +458,7 @@ function moveStageFolder(dataDir: string, id: string, stagesTo: string): string 
   return target;
 }
 
-/** Remove a folder outside any lock; a failure leaves it (a stage folder left behind is cleared by the next create of its id). */
+/** Remove a folder outside any lock; a failure leaves it (a set-aside stage folder left behind is retried by the next removal). */
 function bestEffortRemove(dir: string): void {
   try {
     files.remove(dir);

@@ -12,7 +12,7 @@ import { appendAuditEvent, effectiveAuditPolicy } from './audit.js';
 import { UnauthenticatedError, ForbiddenError } from './errors.js';
 import * as hostedLock from './hosted-lock.js';
 import * as hostedPromotion from './hosted-promotion.js';
-import type { PromotionOutcome, PromotionRun } from '../models/stages.js';
+import type { PromotionOutcome, PromotionRun, StageVersion } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import * as approvalPolicy from './approval-policy.js';
 import * as hostCore from './adapters/core.js';
@@ -1257,4 +1257,28 @@ export function pruneStage(cfg: HostConfig, credential: string | null, projectId
   }));
   // Step 10.
   return removed;
+}
+
+/**
+ * Put a stage version bundle back into a hosted project's stage store, held
+ * by no stage: the caller needs stage:promote over the project's own record,
+ * resolved yes (an import runs no approval request). Only a version the
+ * stage's history records as released is put back (the stage recorder's
+ * refusals rise unchanged). A security-level stage.imported audit event names
+ * the caller, the stage and the number, best effort.
+ */
+export function importStageVersion(cfg: HostConfig, credential: string | null, projectId: string, bundle: Uint8Array): StageVersion {
+  // Steps 1-4.
+  const principal = requirePromoter(cfg, credential, projectId, 'import versions into');
+  // Step 5.
+  const version = hostedPromotion.unpackVersion(cfg, projectId, bundle);
+  // Steps 6-9.
+  tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.imported', 'security', {
+    category: 'project',
+    target: projectId,
+    projectId,
+    metadata: JSON.stringify({ kind: 'stage:import', stage: version.stage, number: version.number }),
+  }));
+  // Step 10.
+  return version;
 }

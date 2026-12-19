@@ -17,8 +17,11 @@ vi.mock('../../src/io/index.js', async (importActual) => ({
   },
 }));
 
-import { promoteRemoteStage, remoteStageVersions, pruneRemoteStage } from '../../src/commands/adapters/remote.js';
-import { promoteAttached, stageVersionsAttached, pruneAttached } from '../../src/commands/remote.js';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { promoteRemoteStage, remoteStageVersions, pruneRemoteStage, exportRemoteStage, importRemoteStage } from '../../src/commands/adapters/remote.js';
+import { promoteAttached, stageVersionsAttached, pruneAttached, exportAttached, importAttached } from '../../src/commands/remote.js';
 
 const target = { url: 'https://hub.example', projectId: 'shop', token: 't' };
 
@@ -62,5 +65,43 @@ describe('the orchestrator forwards unchanged', () => {
     await pruneAttached(target, 'prod', [2]);
     expect(calls.requests.map((r) => r.name)).toEqual(['sdd_promote_stage', 'sdd_stage_versions', 'sdd_host_stage_prune']);
     expect(calls.requests[0]!.args).toMatchObject({ stage: 'prod', agent: 'claude' });
+  });
+});
+
+describe('the stage export and import over the instance', () => {
+  const bundle = ['version:', '  number: 2', '  stage: prod', 'archive: AQID', ''].join('\n');
+
+  it('exportRemoteStage asks for inline delivery and decodes the bundle; exportAttached writes it to the file', async () => {
+    calls.answer = { content: [{ type: 'text', text: JSON.stringify({ stage: 'prod', number: 2, delivery: 'inline', bundleBase64: Buffer.from(bundle).toString('base64') }) }] };
+    expect(await exportRemoteStage(target, 'prod', 2)).toBe(bundle);
+    expect(calls.requests).toEqual([{ name: 'sdd_host_stage_export', args: { stage: 'prod', number: 2, delivery: 'inline' } }]);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-remote-stage-'));
+    try {
+      const file = path.join(dir, 'v2.yaml');
+      await exportAttached(target, 'prod', 2, file);
+      expect(fs.readFileSync(file, 'utf8')).toBe(bundle);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('importAttached reads the file and sends it as bundleBase64, answering the instance record', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-remote-stage-'));
+    try {
+      const file = path.join(dir, 'v2.yaml');
+      fs.writeFileSync(file, bundle);
+      calls.answer = { content: [{ type: 'text', text: JSON.stringify({ stage: 'prod', number: 2 }) }] };
+      expect(JSON.parse(await importAttached(target, file))).toEqual({ stage: 'prod', number: 2 });
+      expect(calls.requests).toEqual([{ name: 'sdd_host_stage_import', args: { bundleBase64: Buffer.from(bundle).toString('base64') } }]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('raises a hosted refusal of either verbatim', async () => {
+    calls.answer = { isError: true, content: [{ type: 'text', text: 'Forbidden: exporting a stage version requires project:read over the project' }] };
+    await expect(exportRemoteStage(target, 'prod', 2)).rejects.toThrow(/requires project:read/);
+    calls.answer = { isError: true, content: [{ type: 'text', text: 'not a version this stage released' }] };
+    await expect(importRemoteStage(target, bundle)).rejects.toThrow(/not a version this stage released/);
   });
 });

@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   promoteAttached: vi.fn(),
   stageVersionsAttached: vi.fn(),
   pruneAttached: vi.fn(),
+  exportAttached: vi.fn(),
+  importAttached: vi.fn(),
 }));
 
 vi.mock('../../src/io/index.js', async (importActual) => ({
@@ -46,6 +48,8 @@ vi.mock('../../src/commands/remote.js', () => ({
   promoteAttached: mocks.promoteAttached,
   stageVersionsAttached: mocks.stageVersionsAttached,
   pruneAttached: mocks.pruneAttached,
+  exportAttached: mocks.exportAttached,
+  importAttached: mocks.importAttached,
 }));
 vi.mock('../../src/commands/validate.js', () => ({
   stageCheck: mocks.stageCheck,
@@ -282,5 +286,28 @@ describe('an attached checkout forwards to the instance', () => {
     await runStagePrune('prod', [1, 2]);
     expect(mocks.pruneAttached).toHaveBeenCalledWith(target, 'prod', [1, 2]);
     expect(mocks.pruneStage).not.toHaveBeenCalled();
+  });
+
+  it('stage export and import forward to the instance before the git check, touching nothing local', async () => {
+    // A git checkout attached to a hosted project still exports and imports the instance's versions.
+    fx.git = { branch: 'main', commit: 'abc' };
+    mocks.exportAttached.mockResolvedValue(undefined);
+    await runStageExport('prod', 2, 'v2.yaml');
+    expect(mocks.exportAttached).toHaveBeenCalledWith(target, 'prod', 2, 'v2.yaml');
+    expect(lines()).toMatch(/Exported prod version 2 of the hosted project "shop" to v2.yaml/);
+    mocks.importAttached.mockResolvedValue(JSON.stringify(versionOf(2, '2026-01-01')));
+    await runStageImport('v2.yaml');
+    expect(mocks.importAttached).toHaveBeenCalledWith(target, 'v2.yaml');
+    expect(lines()).toMatch(/Imported prod version 2 from v2.yaml into the hosted project "shop".*wairon promote prod --revert 2/);
+    expect(mocks.exportStageVersion).not.toHaveBeenCalled();
+    expect(mocks.importStageVersion).not.toHaveBeenCalled();
+  });
+
+  it('a hosted export or import refusal propagates (a non-zero exit), never printed as done', async () => {
+    mocks.exportAttached.mockRejectedValue(new Error('stage prod has no version 9'));
+    await expect(runStageExport('prod', 9, 'v9.yaml')).rejects.toThrow(/no version 9/);
+    mocks.importAttached.mockRejectedValue(new Error('not a version this stage released'));
+    await expect(runStageImport('v9.yaml')).rejects.toThrow(/not a version this stage released/);
+    expect(lines()).not.toMatch(/Exported|Imported/);
   });
 });
