@@ -53,7 +53,7 @@ function release(number: number): void {
   const record: StageRecord = {
     stage: 'prod',
     holds: { number, stage: 'prod', key: { stateId: `s${number}`, inputs: 'i' }, from: 'staging', promotedAt: '2026-12-19T00:00:00.000Z', promotedBy: 'robbe', surface, surfaceDigest: contentDigest(surface) },
-    held: [],
+    entries: [],
   };
   runWithProjectRoot(pair.ledger, () => stageStore.writeRecord(record));
   invalidateSpecCache();

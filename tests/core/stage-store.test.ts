@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { setProjectRoot } from '../../src/utils/fs.js';
+import { runWithProjectBinding, runWithProjectRoot, runWithStageRoot, setProjectRoot } from '../../src/utils/fs.js';
 import { stageStore } from '../../src/core/stage-store.js';
 import { releaseKeyId, type StageVersion, type StageRecord } from '../../src/models/stages.js';
 
@@ -67,11 +67,11 @@ describe('stage store', () => {
 
   it('writes and replaces a stage record', () => {
     const holds = version('staging', 2);
-    const record: StageRecord = { stage: 'staging', holds, held: [1] };
+    const record: StageRecord = { stage: 'staging', holds, entries: [{ kind: 'promoted', number: 1, at: '2026-12-18T10:00:00.000Z', by: 'robbe' }, { kind: 'promoted', number: 2, at: '2026-12-18T10:00:00.000Z', by: 'robbe' }] };
     stageStore.writeRecord(record);
     expect(stageStore.record('staging')).toEqual(record);
-    stageStore.writeRecord({ stage: 'staging', holds: version('staging', 3), held: [1, 2] });
-    expect(stageStore.record('staging')!.held).toEqual([1, 2]);
+    stageStore.writeRecord({ stage: 'staging', holds: version('staging', 3), entries: [...record.entries, { kind: 'reverted', number: 3, at: '2026-12-19T10:00:00.000Z', by: 'ci', via: 'claude', overrideReason: 'known' }] });
+    expect(stageStore.record('staging')!.entries.map((e) => e.kind)).toEqual(['promoted', 'promoted', 'reverted']);
   });
 
   it('fails closed on a record or version that does not parse, naming the file', () => {
@@ -92,5 +92,56 @@ describe('stage store', () => {
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(releaseKeyId({ inputs: 'i', stateId: 's' })).toBe(a);
     expect(releaseKeyId({ stateId: 's', inputs: 'i', members: { m: 'x' } })).not.toBe(a);
+  });
+});
+
+describe('stage store: the request binding names the stage folder', () => {
+  const hosted = { lookup: () => null };
+  const reach = (extra: Record<string, unknown> = {}) => ({ topRoot: root, parentReach: true, ...extra });
+
+  it('reads and writes the folder the binding names, never <root>/.wai/stages/', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-folder-'));
+    try {
+      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
+        stageStore.writeVersion(version('prod', 1), new Uint8Array([1]));
+        expect(stageStore.versions('prod').map((v) => v.number)).toEqual([1]);
+      });
+      expect(fs.existsSync(path.join(folder, 'prod', '1.yaml'))).toBe(true);
+      expect(fs.existsSync(path.join(root, '.wai', 'stages'))).toBe(false);
+      // The same root rebound keeps its folder; runWithStageRoot binds one directly.
+      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
+        expect(runWithProjectRoot(root, () => stageStore.lastNumber())).toBe(1);
+      });
+      expect(runWithStageRoot(root, folder, () => stageStore.versions('prod')).length).toBe(1);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses on a hosting server\'s request with no folder bound, and never carries a folder to another root', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-folder-'));
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-other-'));
+    try {
+      runWithProjectBinding(root, reach({ hostedStages: hosted }), () => {
+        expect(() => stageStore.record('prod')).toThrow(/no stage folder is bound[\s\S]*never <root>\/\.wai\/stages\//);
+      });
+      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
+        // A rebinding to another root drops the outer folder and stays hosted: it refuses.
+        expect(() => runWithProjectRoot(other, () => stageStore.lastNumber())).toThrow(/no stage folder is bound/);
+        // A nested binding of another root without hostedStages inherits the hosted marker.
+        expect(() => runWithProjectBinding(other, { topRoot: other, parentReach: false }, () => stageStore.lastNumber())).toThrow(/no stage folder is bound/);
+      });
+      expect(fs.existsSync(path.join(root, '.wai', 'stages'))).toBe(false);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to <root>/.wai/stages/ locally and on the local development server (no hosted stages bound)', () => {
+    runWithProjectBinding(root, reach({ hostedLookup: () => null }), () => {
+      stageStore.writeVersion(version('prod', 2), new Uint8Array([2]));
+    });
+    expect(fs.existsSync(path.join(root, '.wai', 'stages', 'prod', '2.yaml'))).toBe(true);
   });
 });

@@ -206,16 +206,19 @@ export function commitStagedTree(stagingDir: string, destDir: string, roots: str
   try {
     // Steps 3-6: first set aside every existing tree, decided per root.
     for (const rootRel of taking) setAsideRoot(root, backupDir, rootRel, created, setAside);
-    // Steps 7-9: then move each staged root into place.
-    for (const rootRel of taking) moveStagedRoot(stagingDir, root, rootRel, created, committed);
-    // Step 10: every root is in place.
+    // Steps 7-10: then move each staged root into place, its set-aside stage store copied in.
+    for (const rootRel of taking) {
+      moveStagedRoot(stagingDir, root, rootRel, created, committed);
+      if (setAside.includes(rootRel)) keepStageStore(backupDir, root, rootRel);
+    }
+    // Step 11: every root is in place.
   } catch (cause) {
-    // Step 12 (rollback): undo what was done, best effort, never raising.
+    // Step 13 (rollback): undo what was done, best effort, never raising.
     const leftovers = undoMoves(root, backupDir, committed, setAside, created);
-    // Step 13: raise the CommitFailure — the original failure as its cause.
+    // Step 14: raise the CommitFailure — the original failure as its cause.
     throw new CommitFailure(cause, leftovers);
   }
-  // Step 11: the backup directory path, or '' when nothing was set aside.
+  // Step 12: the backup directory path, or '' when nothing was set aside.
   return setAside.length > 0 ? backupDir : '';
 }
 
@@ -249,6 +252,19 @@ function moveStagedRoot(stagingDir: string, root: string, rootRel: string, creat
   // Step 9: move the staged root into position and record it as committed.
   files.rename(staged, target);
   committed.push(rootRel);
+}
+
+/**
+ * Step 10 for one root that was set aside: when its backup holds a
+ * .wai/stages/ folder, copy it into the .wai now in place. A stage store is
+ * the project's own, never a design's, and no archive carries one. A copy, not
+ * a move: the backup keeps its own, so an undo that removes the committed
+ * root loses no version.
+ */
+function keepStageStore(backupDir: string, root: string, rootRel: string): void {
+  const kept = path.join(backupDir, relativeOf(rootRel), '.wai', 'stages');
+  if (!files.exists(kept)) return;
+  files.copy(kept, path.join(root, relativeOf(rootRel), '.wai', 'stages'), { recursive: true });
 }
 
 /**

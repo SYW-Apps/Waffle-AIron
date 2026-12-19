@@ -31,11 +31,10 @@ import type { LockedPack, PinnedExternal, ProjectRelations } from '../models/spe
 import { WAIRON_VERSION } from '../config/defaults.js';
 import type { MethodImplementation, ReferenceResolution } from '../models/index.js';
 import type { TestsToRevisit } from './source-analysis.js';
-import { StageGate, type StageCheck, type StageHolding, type StageImpact } from '../validator/stages.js';
+import { StageGate, type StageCheck, type StageHolding } from '../validator/stages.js';
 import { PromotionGate } from '../validator/promotion-gate.js';
 import type { ApprovalApprover } from './approval-settings.js';
-import type { ProducerStageVersion, ReleaseKey, StageOverride } from '../models/stages.js';
-import type { SurfaceSnapshot } from '../models/specs.js';
+import type { ProducerStageVersion, PromotionOutcome, PromotionRun } from '../models/stages.js';
 
 export type { TestsToRevisit };
 
@@ -491,19 +490,19 @@ export function stageVersions(full: boolean): StageHolding[] {
 }
 
 /**
- * ivalidator_portal.stageImpact — forwarded to the promotion gate: the consumer
- * impact of promoting a key to a stage, the release read at a commit (git) or
- * handed in as the version's snapshot (git-less).
- */
-export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
-  return new PromotionGate().impact(stage, key, override, search, commit, surface);
-}
-
-/**
  * ivalidator_portal.stageProducerVersions — forwarded to the stage gate: the
  * version each staged external's producer holds at its stage now, for the pin
  * and the live comparison to take.
  */
 export function stageProducerVersions(offline?: boolean): ProducerStageVersion[] {
   return new StageGate().producerVersions(offline);
+}
+
+/**
+ * ivalidator_portal.stagePromote — forwarded to the promotion gate: one gated
+ * promotion into a stage store, for the CLI's git-less `wairon promote` and the
+ * hosted promotion alike.
+ */
+export function stagePromote(run: PromotionRun): PromotionOutcome {
+  return new PromotionGate().promote(run);
 }

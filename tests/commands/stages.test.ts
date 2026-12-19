@@ -8,23 +8,17 @@ const fx = vi.hoisted(() => ({
   git: undefined as { branch?: string; commit?: string } | undefined,
   config: { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }] } as Record<string, unknown> | null,
   approver: 'human' as 'human' | 'agent',
-  approval: { state: 'locked', approved: true, message: 'ok' } as { state: string; approved: boolean; message: string },
-  promotion: undefined as unknown,
-  impact: { lookedFor: false, searched: [], broken: [] as string[], overridden: true, note: 'no consumer was looked for' } as Record<string, unknown>,
   check: undefined as unknown,
   holdings: [] as unknown[],
 }));
 
 const mocks = vi.hoisted(() => ({
-  promoteStage: vi.fn(),
+  stagePromote: vi.fn(),
   pruneStage: vi.fn(),
   exportStageVersion: vi.fn(),
   importStageVersion: vi.fn(),
   stageCheck: vi.fn(),
   stageVersions: vi.fn(),
-  stageImpact: vi.fn(),
-  checkApproval: vi.fn(),
-  exportSurface: vi.fn(),
 }));
 
 vi.mock('../../src/io/index.js', async (importActual) => ({
@@ -39,7 +33,6 @@ vi.mock('../../src/commands/adapters/core.js', () => ({
   loadProjectConfig: () => fx.config,
   approvalSettings: () => ({ approver: fx.approver, agentReview: false }),
   localApprover: () => ({ id: 'robbe <r@example.com>', source: 'git' }),
-  promoteStage: mocks.promoteStage,
   pruneStage: mocks.pruneStage,
   exportStageVersion: mocks.exportStageVersion,
   importStageVersion: mocks.importStageVersion,
@@ -47,10 +40,8 @@ vi.mock('../../src/commands/adapters/core.js', () => ({
 vi.mock('../../src/commands/validate.js', () => ({
   stageCheck: mocks.stageCheck,
   stageVersions: mocks.stageVersions,
-  stageImpact: mocks.stageImpact,
+  stagePromote: mocks.stagePromote,
 }));
-vi.mock('../../src/commands/lock.js', () => ({ checkApproval: mocks.checkApproval }));
-vi.mock('../../src/commands/adapters/surfaces.js', () => ({ exportSurface: mocks.exportSurface }));
 
 import { runPromote, runStageCheck, runStageVersions, runStagePrune, runStageExport, runStageImport } from '../../src/commands/stages.js';
 
@@ -70,16 +61,7 @@ beforeEach(() => {
   fx.git = undefined;
   fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }] };
   fx.approver = 'human';
-  fx.approval = { state: 'locked', approved: true, message: 'ok' };
-  fx.impact = { lookedFor: false, searched: [], broken: [], overridden: true, note: 'no consumer was looked for' };
   for (const m of Object.values(mocks)) m.mockReset();
-  mocks.checkApproval.mockImplementation(() => fx.approval);
-  mocks.exportSurface.mockReturnValue({ snapshot: { projectName: 'shop', interfaces: [], types: [] } });
-  mocks.stageImpact.mockImplementation(() => fx.impact);
-  // A dry run builds the version now: it is stamped after the run started.
-  mocks.promoteStage.mockImplementation((_request: unknown, dryRun: boolean) => ({
-    stage: 'prod', version: versionOf(1, new Date(Date.now() + 5).toISOString()), wrote: !dryRun,
-  }));
   for (const level of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { out.push(args.map(String).join(' ')); });
   }
@@ -93,119 +75,58 @@ afterEach(() => {
 const options = (extra: Record<string, unknown> = {}) => ({ dryRun: false, search: [] as string[], ...extra });
 
 describe('wairon promote', () => {
+  const promoted = (extra: Record<string, unknown> = {}) => ({
+    stage: 'prod',
+    promotion: { stage: 'prod', version: versionOf(1, '2026-12-19T00:00:00.000Z'), replaces: 0, wrote: true },
+    impact: { lookedFor: false, searched: [], broken: [], consumers: [], overridden: true, note: 'no consumer was looked for' },
+    ...extra,
+  });
+
   it('refuses with git, writing nothing, naming the pull request and stage check flow', async () => {
     fx.git = { branch: 'main', commit: 'abc' };
     await expect(runPromote('prod', options())).rejects.toThrow(/with git a stage is a branch[\s\S]*wairon stage check prod/);
-    expect(mocks.promoteStage).not.toHaveBeenCalled();
+    expect(mocks.stagePromote).not.toHaveBeenCalled();
   });
 
-  it('refuses a part, an unknown stage and dev, naming why', async () => {
-    fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }], partOf: { project: 'parent' } };
-    await expect(runPromote('prod', options())).rejects.toThrow(/the stage cannot be promoted to[\s\S]*part/);
-    fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }] };
-    await expect(runPromote('qa', options())).rejects.toThrow(/the stage cannot be promoted to[\s\S]*dev, prod/);
-    await expect(runPromote('dev', options())).rejects.toThrow(/the stage cannot be promoted to[\s\S]*dev is where specs are locked/);
-    expect(mocks.promoteStage).not.toHaveBeenCalled();
-  });
-
-  it('refuses a dev that is not releasable, with the verdict', async () => {
-    fx.approval = { state: 'stale', approved: false, message: 'The design moved past its approval.' };
-    await expect(runPromote('prod', options())).rejects.toThrow(/dev's design is not releasable: The design moved past its approval/);
-    expect(mocks.checkApproval).toHaveBeenCalledWith(true, true);
-    expect(mocks.promoteStage).not.toHaveBeenCalled();
-  });
-
-  it('asks for a human behind the lock only under approver human', async () => {
+  it('hands the gated promotion the request, the dry run, requireHuman from the settings and --search', async () => {
+    mocks.stagePromote.mockReturnValue(promoted());
+    await runPromote('prod', options({ version: 2, reason: 'known', via: 'claude', search: ['../apps'] }));
+    expect(mocks.stagePromote).toHaveBeenCalledWith({
+      request: { stage: 'prod', promotedBy: 'robbe <r@example.com>', version: 2, via: 'claude', reason: 'known' },
+      dryRun: false,
+      requireHuman: true,
+      search: ['../apps'],
+    });
     fx.approver = 'agent';
     await runPromote('prod', options({ dryRun: true }));
-    expect(mocks.checkApproval).toHaveBeenCalledWith(true, false);
+    expect(mocks.stagePromote.mock.calls.at(-1)![0]).toEqual({ request: { stage: 'prod', promotedBy: 'robbe <r@example.com>' }, dryRun: true, requireHuman: false });
   });
 
-  it('refuses a path external that reads dev live, naming it', async () => {
-    fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }], externals: { billing: { source: '../billing' } } };
-    await expect(runPromote('prod', options())).rejects.toThrow(/a path external reads dev live: billing/);
-    expect(mocks.promoteStage).not.toHaveBeenCalled();
-  });
-
-  it('writes the promotion and prints the stage, the version, who promoted and the impact note', async () => {
-    await runPromote('prod', options());
-    expect(mocks.exportSurface).toHaveBeenCalledWith('project', 'native');
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(2);
-    expect(mocks.promoteStage.mock.calls[0][1]).toBe(true);
-    expect(mocks.promoteStage.mock.calls[1][1]).toBe(false);
-    expect(mocks.promoteStage.mock.calls[1][0]).toMatchObject({ stage: 'prod', promotedBy: 'robbe <r@example.com>' });
-    expect(lines()).toMatch(/Promoted stage prod: it holds version 1/);
-    expect(lines()).toMatch(/promoted by robbe <r@example.com>/);
+  it('prints the stage, the version, the one replaced, who promoted it and the impact note', async () => {
+    mocks.stagePromote.mockReturnValue(promoted());
+    await runPromote('prod', options({ via: 'claude' }));
+    expect(lines()).toMatch(/Promoted stage prod: it holds version 1[\s\S]*replacing version 0[\s\S]*promoted by robbe <r@example.com> via claude/);
     expect(lines()).toMatch(/no consumer was looked for/);
   });
 
-  it('answers only the dry run under --dry-run, writing nothing', async () => {
-    await runPromote('prod', options({ dryRun: true }));
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
-    expect(lines()).toMatch(/Dry run: stage prod would hold version 1/);
+  it('refuses with the outcome\'s refusal (exit non-zero), never printing a promotion', async () => {
+    mocks.stagePromote.mockReturnValue({ stage: 'prod', refusal: 'dev\'s design is not releasable: lock dev first' });
+    await expect(runPromote('prod', options())).rejects.toThrow(/not releasable: lock dev first/);
     expect(lines()).not.toMatch(/Promoted stage/);
   });
 
-  it('answers an agent promoting under approver human as its dry run and says a human runs the command', async () => {
-    await runPromote('prod', options({ via: 'claude', session: 's1' }));
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
-    expect(mocks.promoteStage.mock.calls[0][0]).toMatchObject({ via: 'claude' });
-    expect(lines()).toMatch(/Dry run: stage prod would hold/);
-    expect(lines()).toMatch(/approver human[\s\S]*A human runs `wairon promote prod`/);
-  });
-
-  it('lets an agent write when the approver is the agent', async () => {
-    fx.approver = 'agent';
-    await runPromote('prod', options({ via: 'claude', session: 's1' }));
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(2);
-    expect(lines()).toMatch(/Promoted stage prod[\s\S]*via claude/);
-  });
-
-  it('prints a refusal of the store as the command\'s error', async () => {
-    mocks.promoteStage.mockReturnValue({ stage: 'prod', wrote: false, refusal: 'stage prod never held version 4' });
-    await expect(runPromote('prod', options({ version: 4 }))).rejects.toThrow(/never held version 4/);
-  });
-
   it('says so when the stage already holds the key', async () => {
-    mocks.promoteStage.mockReturnValue({ stage: 'prod', version: versionOf(1, '2020-01-01T00:00:00.000Z'), held: true, wrote: false });
+    mocks.stagePromote.mockReturnValue({ stage: 'prod', promotion: { stage: 'prod', version: versionOf(1, 'x'), held: true, wrote: false } });
     await runPromote('prod', options());
     expect(lines()).toMatch(/already holds this release: version 1/);
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses a promotion that breaks consumers, unless a reason covers it', async () => {
-    fx.impact = { lookedFor: true, searched: ['..'], broken: ['storefront'], overridden: false, note: 'storefront breaks' };
-    await expect(runPromote('prod', options())).rejects.toThrow(/the promotion breaks consumers: storefront[\s\S]*--reason/);
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
-    fx.impact = { ...fx.impact, overridden: true, overrideReason: 'known' };
-    await runPromote('prod', options({ reason: 'known' }));
-    expect(mocks.stageImpact.mock.calls.at(-1)![2]).toEqual({ reason: 'known', consumers: [] });
-    expect(lines()).toMatch(/Promoted stage prod/);
-  });
-
-  it('hands the snapshot of the version and the searched folders to the impact step, and refuses a broken consumer without --reason', async () => {
-    const surface = { projectName: 'shop', interfaces: [], types: [] };
-    mocks.promoteStage.mockImplementation((_request: unknown, dryRun: boolean) => ({
-      stage: 'prod', version: { ...versionOf(1, new Date(Date.now() + 5).toISOString()), surface }, wrote: !dryRun,
-    }));
-    fx.impact = { lookedFor: true, searched: ['../apps'], broken: ['storefront'], overridden: false, note: 'storefront breaks' };
-    await expect(runPromote('prod', options({ search: ['../apps'] }))).rejects.toThrow(/the promotion breaks consumers: storefront\.\s--reason/);
-    expect(mocks.stageImpact).toHaveBeenCalledWith('prod', KEY, null, ['../apps'], undefined, surface);
-    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
-  });
-
-  it('judges neither the dev lock nor takes a snapshot for a revert', async () => {
-    await runPromote('prod', options({ version: 1 }));
-    expect(mocks.checkApproval).not.toHaveBeenCalled();
-    expect(mocks.exportSurface).not.toHaveBeenCalled();
-    expect(mocks.promoteStage.mock.calls[0][0]).toMatchObject({ stage: 'prod', version: 1 });
-  });
-
-  it('judges the stage below, not dev, when it promotes a version up', async () => {
-    fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'staging' }, { name: 'prod' }] };
-    await runPromote('prod', options());
-    expect(mocks.checkApproval).not.toHaveBeenCalled();
-    expect(mocks.exportSurface).not.toHaveBeenCalled();
+  it('prints the dry run, its impact note and why it was not written', async () => {
+    mocks.stagePromote.mockReturnValue(promoted({ answeredOnly: 'the approval setting makes an agent\'s promotion a dry run (approver human): a human promotes prod (`wairon promote prod`)' }));
+    await runPromote('prod', options({ via: 'claude' }));
+    expect(lines()).toMatch(/Dry run: stage prod would hold version 1/);
+    expect(lines()).toMatch(/Not written: [\s\S]*approver human[\s\S]*wairon promote prod/);
+    expect(lines()).not.toMatch(/Promoted stage/);
   });
 });
 

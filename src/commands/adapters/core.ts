@@ -31,8 +31,8 @@ export {
   cloneProject,
   // `wairon origin diff` (approval_portal diffOrigin).
   diffOrigin,
-  // `wairon promote` and `wairon stage prune|export|import` (stage_portal): a git-less project's released versions.
-  promote as promoteStage,
+  // `wairon stage prune|export|import` (stage_portal): a git-less project's released versions.
+  // `wairon promote` writes through the promotion gate (cli_validator_adapter.stagePromote).
   prune as pruneStage,
   exportVersion as exportStageVersion,
   importVersion as importStageVersion,

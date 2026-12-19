@@ -5,19 +5,14 @@ import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { gitHead } from '../io/index.js';
 import {
-  loadProjectConfig,
   approvalSettings,
-  promoteStage,
   pruneStage,
   exportStageVersion,
   importStageVersion,
   localApprover,
 } from './adapters/core.js';
-import { stageCheck, stageVersions, stageImpact } from './validate.js';
-import { checkApproval } from './lock.js';
-import { exportSurface } from './adapters/surfaces.js';
-import { isPart, liveExternals, stageBelow, stageLadder } from '../models/project.js';
-import { releaseKeyId, type PromotionRequest, type ReleaseKey, type StageOverride, type StageVersion } from '../models/stages.js';
+import { stageCheck, stageVersions, stagePromote } from './validate.js';
+import { releaseKeyId, type PromotionOutcome, type PromotionRequest, type ReleaseKey, type StageVersion } from '../models/stages.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
 import type { StageHolding } from '../validator/stages.js';
 
@@ -129,99 +124,65 @@ function refuseWithGit(message: string): never {
 }
 
 /**
- * cli_runner.runPromote — the git-less promotion. Gates it (from dev: the dev
- * lock holds and is final under the approval setting, no input debt, no path
- * external reading dev live), takes dev's surface snapshot, asks the store for
- * the promotion as a dry run, judges its impact and writes it unless a dry run
- * was asked or an agent promotes under approver human.
+ * cli_runner.runPromote — the git-less promotion. Refused with git (a stage is
+ * a branch); otherwise carried out by the promotion gate (validator_portal
+ * stagePromote), the one gated path every writer of a stage store takes: it
+ * judges dev's design releasable, takes dev's snapshot, asks the store, judges
+ * the consumer impact and writes it unless a dry run was asked or an agent
+ * promotes under approver human. This prints its outcome.
  */
 export async function runPromote(stage: string, options: PromoteOptions): Promise<void> {
   assertProjectInitialized();
-  // Steps 1-3: with git a stage is a branch.
+  // Steps 5-7: with git a stage is a branch.
   if (inGit()) {
     refuseWithGit(
       `with git a stage is a branch: promote "${stage}" by a pull request into its branch, gated in CI with \`wairon stage check ${stage} --by human|agent\`. wairon writes nothing, it gates.`,
     );
   }
-  // Step 4.
-  const config = loadProjectConfig();
-  if (!config) throw new WaironError('this folder holds no project configuration (.wai/project.yaml): run `wairon init` first');
-  // Steps 5-6.
-  const ladder = stageLadder(config).map((s) => s.name);
-  if (isPart(config)) {
-    throw new WaironError('the stage cannot be promoted to: this project is a part, it shares its parent\'s stages: promote from the parent');
-  }
-  if (!ladder.includes(stage)) {
-    throw new WaironError(`the stage cannot be promoted to: "${stage}" is not a stage of this project's ladder (${ladder.join(', ')})`);
-  }
-  if (stage === 'dev') {
-    throw new WaironError('the stage cannot be promoted to: dev is where specs are locked, never promoted to: promote into a stage above it');
-  }
-  // Step 7: who promotes follows the approval settings in force on this machine.
+  // Step 8: who promotes follows the approval settings in force on this machine.
   const settings = approvalSettings();
-  const agentUnderHuman = options.via !== undefined && settings.approver === 'human';
-  // Step 8: a new version from dev?
-  const fromDev = stageBelow(config, stage)?.name === 'dev' && options.version === undefined;
-  let surface: PromotionRequest['surface'];
-  if (fromDev) {
-    // Steps 9-11: the dev lock, as lock-check judges it, strict, with a human behind it under approver human.
-    const verdict = checkApproval(true, settings.approver === 'human');
-    if (!verdict.approved) {
-      throw new WaironError(`dev's design is not releasable: ${verdict.message}`);
-    }
-    // Steps 12-13: a release pins everything it consumes.
-    const live = liveExternals(config);
-    if (live.length > 0) {
-      throw new WaironError(
-        `a path external reads dev live: ${live.join(', ')}. A release pins everything it consumes, so a reset to it later is judged against the contracts it was released with: pin ${live.length === 1 ? 'it' : 'them'} (\`wairon externals pin\`) or read a released version.`,
-      );
-    }
-    // Step 14: dev's surface snapshot at project audience, which a new version releases.
-    surface = exportSurface('project', 'native').snapshot as PromotionRequest['surface'];
-  }
-  // Step 15: who promotes.
+  // Step 9: who promotes.
   const promotedBy = localApprover().id;
   const request: PromotionRequest = {
     stage,
     promotedBy,
     ...(options.version !== undefined ? { version: options.version } : {}),
-    ...(surface !== undefined ? { surface } : {}),
     ...(options.via !== undefined ? { via: options.via } : {}),
     ...(options.reason !== undefined ? { reason: options.reason } : {}),
   };
-  // Step 16: the promotion as a dry run.
-  const planned = promoteStage(request, true);
-  // Steps 17-18: refused, or the stage already holds the key.
-  if (planned.refusal !== undefined) throw new WaironError(planned.refusal);
-  if (planned.version === undefined) throw new WaironError(`nothing to promote into ${stage}`);
-  if (planned.held === true) {
-    logger.info(`Stage ${stage} already holds this release: ${describeVersion(planned.version)}. Nothing to do.`);
+  // Step 10: the gated promotion.
+  const outcome = stagePromote({
+    request,
+    dryRun: options.dryRun,
+    requireHuman: settings.approver === 'human',
+    ...(options.search.length > 0 ? { search: options.search } : {}),
+  });
+  // Steps 11-17: print the outcome.
+  printPromotion(outcome, promotedBy, options.via);
+}
+
+/** runPromote steps 11-17: a refusal (exit non-zero), nothing to do, a dry run, or the promotion made. */
+function printPromotion(outcome: PromotionOutcome, promotedBy: string, via: string | undefined): void {
+  const { stage, promotion, impact } = outcome;
+  // Steps 11-12: refused.
+  if (outcome.refusal !== undefined) throw new WaironError(outcome.refusal);
+  if (promotion?.version === undefined) throw new WaironError(`nothing to promote into ${stage}`);
+  // Steps 13-14: the stage already holds the key.
+  if (promotion.held === true) {
+    logger.info(`Stage ${stage} already holds this release: ${describeVersion(promotion.version)}. Nothing to do.`);
     return;
   }
-  // Step 19: the consumer impact of the key at the stage; --reason is the override.
-  const override: StageOverride | null = options.reason !== undefined ? { reason: options.reason, consumers: [] } : null;
-  const impact = stageImpact(stage, planned.version.key, override, options.search.length > 0 ? options.search : undefined, undefined, planned.version.surface);
-  // Steps 20-21.
-  if (impact.broken.length > 0 && !impact.overridden) {
-    throw new WaironError(`the promotion breaks consumers: ${impact.broken.join(', ')}. --reason <text> promotes past them, the reason kept with the promotion.`);
-  }
-  // Steps 22-23: answer only.
-  const replaced = planned.replaces !== undefined ? `, replacing version ${planned.replaces}` : '';
-  if (options.dryRun || agentUnderHuman) {
-    logger.info(`Dry run: stage ${stage} would hold ${describeVersion(planned.version)}${replaced}.`);
-    logger.info(impact.note);
-    if (agentUnderHuman && !options.dryRun) {
-      logger.warn(`Not written: the approval setting makes an agent's promotion a dry run (approver human). A human runs \`wairon promote ${stage}\`.`);
-    }
+  const replaced = promotion.replaces !== undefined ? `, replacing version ${promotion.replaces}` : '';
+  // Steps 15-16: answered only.
+  if (outcome.answeredOnly !== undefined) {
+    logger.info(`Dry run: stage ${stage} would hold ${describeVersion(promotion.version)}${replaced}.`);
+    if (impact) logger.info(impact.note);
+    logger.info(`Not written: ${outcome.answeredOnly}.`);
     return;
   }
-  // Step 24: write it.
-  const done = promoteStage(request, false);
-  if (done.refusal !== undefined) throw new WaironError(done.refusal);
-  const held = done.version ?? planned.version;
-  // Step 25.
-  logger.success(`Promoted stage ${stage}: it holds ${describeVersion(held)}${done.replaces !== undefined ? `, replacing version ${done.replaces}` : ''}, promoted by ${promotedBy}${options.via !== undefined ? ` via ${options.via}` : ''}.`);
-  logger.info(impact.note);
+  // Step 17: the promotion made.
+  logger.success(`Promoted stage ${stage}: it holds ${describeVersion(promotion.version)}${replaced}, promoted by ${promotedBy}${via !== undefined ? ` via ${via}` : ''}.`);
+  if (impact) logger.info(impact.note);
 }
 
 /** cli_runner.runStagePrune — remove git-less versions a stage does not hold now. */

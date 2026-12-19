@@ -22,7 +22,7 @@ import {
   type StageVersion,
 } from '../models/stages.js';
 import { canonicalize } from '../utils/canonical-json.js';
-import { getProjectRoot } from '../utils/fs.js';
+import { getProjectRoot, getStageFolder } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
 
 // ---------------------------------------------------------------------------
@@ -217,10 +217,12 @@ export class StageGate {
     // Step 1: the ladder in force.
     const ladder = this.ladder();
     // Step 2: a git checkout? (a producer's repository always is one)
-    const git = this.view !== undefined || gitHead.head(this.root) !== undefined;
+    const checkout = this.view !== undefined || gitHead.head(this.root) !== undefined;
+    // Step 3: stages in a stage store? Without git, or when the binding names a stage
+    // folder (a hosting server's record, git-backed or not; `wairon dev` binds none).
+    const git = this.view !== undefined || (checkout && getStageFolder() === null);
     const dev = ladder[0];
     const out: StageHolding[] = [{ stage: dev.name, ...(git && dev.branch !== undefined ? { branch: dev.branch } : {}), versions: [], problems: [] }];
-    // Step 3: git-less.
     if (!git) {
       // Steps 4-6: each stage's record and, with full, its folder's versions.
       for (const s of ladder.slice(1)) {

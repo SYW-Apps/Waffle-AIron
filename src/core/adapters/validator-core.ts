@@ -64,6 +64,8 @@ export {
   versions as stageVersions,
   // Where each staged external's producer keeps its stages, for the stage gate.
   stagedSources,
+  // The promotion gate's one write into a stage store (stage_portal.promote), or its dry run.
+  promote as promoteStage,
 } from '../index.js';
 // The one reference resolver, through sdd_core's published inputs portal: the
 // bound project's reference sources gathered once, one reference answered over

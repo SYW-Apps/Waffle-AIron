@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { files } from '../io/index.js';
-import { getProjectRoot } from '../utils/fs.js';
+import { getProjectRoot, getStageFolder, stagesHosted } from '../utils/fs.js';
 import { parseYaml, serializeYaml } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { StageRecordSchema, StageVersionSchema, type StageRecord, type StageVersion } from '../models/stages.js';
@@ -8,11 +8,15 @@ import { StageRecordSchema, StageVersionSchema, type StageRecord, type StageVers
 // ---------------------------------------------------------------------------
 // Stage Store (stage_store_impl) — src/core/stage-store.ts
 //
-// A git-less project's released versions, held in .wai/stages/: per stage a
-// record (<stage>.yaml) and a folder of versions (<stage>/<number>.yaml beside
-// its design archive <number>.waitree), and numbers.yaml, the highest number
-// ever given. Read-through: every read is a read of the files. Every write goes
-// to a temporary sibling renamed into place.
+// A project's released versions where no git branch holds them, held in the
+// bound project's stage folder: <root>/.wai/stages/ locally and on the local
+// development server, or the folder a hosting server's request binding names
+// (outside the project's tree). Per stage a record (<stage>.yaml) and a folder
+// of versions (<stage>/<number>.yaml beside its design archive
+// <number>.waitree), and numbers.yaml, the highest number ever given.
+// Read-through: every read is a read of the files. Every write goes to a
+// temporary sibling renamed into place. A hosting server's request with no
+// stage folder bound refuses, never falling back to <root>/.wai/stages/.
 // ---------------------------------------------------------------------------
 
 /** istage_store — the facade the stage recorder calls. */
@@ -26,7 +30,13 @@ export interface StageStore {
   lastNumber(): number;
 }
 
+/** The bound project's stage folder: the one the binding names, else <root>/.wai/stages/ (never on a hosting server's request). */
 function stagesDir(): string {
+  const bound = getStageFolder();
+  if (bound !== null) return bound;
+  if (stagesHosted()) {
+    throw new WaironError(`no stage folder is bound for ${getProjectRoot()}: a hosting server's request reads only the stage folder its binding names, never <root>/.wai/stages/`);
+  }
   return path.join(getProjectRoot(), '.wai', 'stages');
 }
 

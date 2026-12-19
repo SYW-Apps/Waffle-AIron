@@ -605,8 +605,9 @@ export const ExternalDeclarationSchema = z.object({
    * The producer's stage this project pins (staging, prod): the pin then reads
    * the version that stage holds, never the producer's dev design. `dev`, the
    * lowest stage of every ladder, reads as no stage. Refused beside a git ref
-   * (the stage names the branch) and on a hosted source (a hosted producer's
-   * stages are not read yet). Plain string: a misplaced stage is REPORTED
+   * (the stage names the branch). On a hosted source the stage is read from
+   * the producer's hosted stage store, so a hosted stage pin is made on the
+   * hosting server. Plain string: a misplaced stage is REPORTED
    * (the declaration's problem), never unreadable.
    */
   stage: z.string().optional(),
@@ -1682,16 +1683,13 @@ export function declaredExternals(config: Pick<ProjectConfig, 'externals'> & Par
 
 /**
  * Why a declaration's stage cannot stand beside its source: a git ref (the
- * stage names the branch) or a hosted source (a hosted producer's stages are
- * not read yet). Undefined when it can, or when no stage is named.
+ * stage names the branch). Undefined when it can, or when no stage is named;
+ * a hosted source's stage is read from the producer's hosted stage store.
  */
 function externalStageProblem(stage: string | undefined, source: ExternalSource | undefined): string | undefined {
   if (stage === undefined || source === undefined) return undefined;
   if (source.git !== undefined && source.ref !== undefined) {
     return `it names the stage "${stage}" beside the git ref "${source.ref}" — the stage names the branch: drop the ref (or \`#<ref>\`) or the stage`;
-  }
-  if (source.hosted !== undefined) {
-    return `it names the stage "${stage}" on the hosted source "${source.hosted}" — a hosted producer's stages are not read yet: drop the stage`;
   }
   return undefined;
 }

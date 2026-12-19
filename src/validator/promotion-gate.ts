@@ -5,23 +5,26 @@ import * as core from '../core/adapters/validator-core.js';
 import * as surfaces from '../core/adapters/validator-surfaces.js';
 import { projectApprovals } from '../core/family-validation.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
-import { parseLockRecord, type LockRecord } from '../models/lock.js';
-import { ProjectConfigSchema, declaredMembers, isPart, liveExternals, stageLadder, type ProjectConfig, type StageDeclaration } from '../models/project.js';
+import { lockRatified, parseLockRecord, type LockRecord } from '../models/lock.js';
+import { ProjectConfigSchema, declaredMembers, isPart, liveExternals, stageBelow, stageLadder, type ProjectConfig, type StageDeclaration } from '../models/project.js';
 import type { SurfaceSnapshot } from '../models/specs.js';
-import { StageOverrideSchema, releaseKeyId, type ReleaseKey, type StageConsumerImpact, type StageOverride } from '../models/stages.js';
-import { getProjectRoot } from '../utils/fs.js';
+import { StageOverrideSchema, releaseKeyId, type PromotionOutcome, type PromotionRequest, type PromotionRun, type ReleaseKey, type StageConsumerImpact, type StageOverride } from '../models/stages.js';
+import { getHostedRecordListing, getProjectRoot } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
 import { StageGate, type StageCheck, type StageImpact } from './stages.js';
 
 // ---------------------------------------------------------------------------
 // Promotion Gate (promotion_gate_impl) — src/validator/promotion-gate.ts
 //
-// The CI gate on a promotion into a stage (`wairon stage check <stage>`) and
-// its consumer impact step, shared with the git-less promotion. It asks the
-// stage gate the release questions (held at a commit, held below), the family
-// validator for the project's own input debts, and the surfaces adapter for
-// the consumers in the searched folders a release would break. Kept apart
-// from the stage gate, which the family validator itself asks. A gate is
+// The gates on a promotion into a stage: the CI gate on a git stage branch
+// (`wairon stage check <stage>`), the one gated promotion into a stage store
+// every writer of one takes (the CLI's git-less `wairon promote`, the hosted
+// promotion), and the consumer impact step both share. It asks the stage gate
+// the release questions (held at a commit, held below), the family validator
+// for the project's own approval and input debts, and the surfaces adapter for
+// the consumers a release would break (in the searched folders, or on a hosted
+// request the records the hosting server bound). Kept apart from the stage
+// gate, which the family validator itself asks. A gate is
 // built per run and remembers each first-parent walk for that run only.
 // ---------------------------------------------------------------------------
 
@@ -110,13 +113,81 @@ export class PromotionGate {
     return { stage, commit, passed: problems.length === 0 && impact.overridden, key, ...(held !== null ? { heldBy: held } : {}), problems, leftovers, impact };
   }
 
+  /**
+   * The one gated promotion into a stage store, for every caller that writes
+   * one (the CLI's git-less `wairon promote`, the hosted promotion): from dev,
+   * dev's design must be releasable and no path external may read dev live,
+   * and dev's snapshot is taken; the store answers a dry run first; the
+   * consumer impact is judged with the request's reason as the override; a dry
+   * run asked for, or an agent's promotion under a human approver, answers
+   * there; otherwise the store writes it. Never locks, re-digests or changes dev.
+   */
+  promote(run: PromotionRun): PromotionOutcome {
+    const { surface: _caller, ...request } = run.request;
+    const stage = request.stage;
+    // Step 1: the ladder and the externals.
+    const config = core.loadProjectConfig() ?? {};
+    let asked: PromotionRequest = request;
+    // Step 2: a new version from dev?
+    if (stageBelow(config, stage)?.name === 'dev' && request.version === undefined) {
+      // Steps 3-5: dev's design must be releasable.
+      const notReleasable = this.notReleasable(run.requireHuman);
+      if (notReleasable !== null) return { stage, refusal: `dev's design is not releasable: ${notReleasable}` };
+      // Steps 6-7: a release pins everything it consumes.
+      const live = liveExternals(config);
+      if (live.length > 0) return { stage, refusal: liveRefusal(live) };
+      // Step 8: dev's surface snapshot at project audience, which the new version releases.
+      asked = { ...request, surface: surfaces.exportSurface('project', 'native').snapshot as PromotionRequest['surface'] };
+    }
+    // Step 9: the stage store's answer as a dry run.
+    const planned = core.promoteStage(asked, true);
+    // Steps 10-11: refused, or the stage already holds the key — nothing more to do.
+    if (planned.refusal !== undefined || planned.held === true || planned.version === undefined) {
+      return { stage, promotion: planned, ...(planned.refusal !== undefined ? { refusal: planned.refusal } : {}) };
+    }
+    // Step 12: the consumer impact of the version's key, the request's reason as the override.
+    const override: StageOverride | null = request.reason !== undefined ? { reason: request.reason, consumers: [] } : null;
+    const impact = this.impact(stage, planned.version.key, override, run.search, undefined, planned.version.surface);
+    // Steps 13-14: broken consumers no override covers refuse it.
+    if (!impact.overridden) return { stage, promotion: planned, impact, refusal: brokenRefusal(impact) };
+    // Steps 15-16: answer only — asked for, or an agent's promotion under a human approver.
+    const only = answeredOnly(run);
+    if (only !== null) return { stage, promotion: planned, impact, answeredOnly: only };
+    // Step 17: write it through the stage store.
+    const done = core.promoteStage(asked, false);
+    // Step 18: the store's promotion (its refusal when it refused at the write), with the impact.
+    return { stage, promotion: done, impact, ...(done.refusal !== undefined ? { refusal: done.refusal } : {}) };
+  }
+
+  /**
+   * promote steps 3-4: why dev's design is not releasable, or null — its own
+   * approval entry not approved or changed since, an agent's unratified lock
+   * when a human is required, or an input debt, as lock-check counts them.
+   */
+  private notReleasable(requireHuman: boolean): string | null {
+    // Step 3: the bound project's own approval entry.
+    const own = projectApprovals(0).find((a) => a.key === '');
+    if (own === undefined || own.state === 'never') return 'dev holds no approved design: lock dev first (`wairon lock`)';
+    if (own.state !== 'approved') return `dev's design changed since its approval${own.owed !== undefined ? ` (${own.owed})` : ''}: approve and lock it again`;
+    const record = core.readLockRecord();
+    if (requireHuman && record !== null && !lockRatified(record)) {
+      return 'the lock is an agent\'s and is not ratified: under a human approver a human runs `wairon lock` on the same design';
+    }
+    const debts = own.inputs.map((d) => d.sentence);
+    return debts.length > 0 ? `${debts.join('; ')} (\`wairon externals pin\`, \`wairon pack sync\`)` : null;
+  }
+
   /** The one impact step of a promotion to a stage: the consumers it would break, and whether an override covers them. */
   impact(stage: string, _key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
     const reason = override?.reason !== undefined ? { overrideReason: override.reason } : {};
-    // Steps 1-2: no folder to search — nothing is looked for.
-    if (search === undefined || search.length === 0) {
+    // Steps 1-2: no consumer to search (no folder, and no hosted record listing) — nothing is looked for.
+    const listing = getHostedRecordListing();
+    if ((search === undefined || search.length === 0) && listing === null) {
       return { lookedFor: false, searched: [], broken: [], consumers: [], overridden: true, ...reason, note: 'no consumer was looked for (locally, impact covers only the folders passed as --search)' };
     }
+    const where: Searched = search !== undefined && search.length > 0
+      ? { searched: [...search], scope: search.map((s) => `"${s}"`).join(', ') }
+      : { searched: (listing ?? []).map((r) => r.id), scope: `the ${(listing ?? []).length} hosted record(s)` };
     let folder: string | undefined;
     let consumers: StageConsumerImpact[];
     try {
@@ -124,7 +195,7 @@ export class PromotionGate {
       if (commit !== undefined) {
         // Steps 4-6: the released design's files at the commit, or why it cannot be read whole.
         const released = this.releasedFiles(commit);
-        if ('why' in released) return notCovered(search, reason, released.why);
+        if ('why' in released) return notCovered(where, reason, released.why);
         // Step 7: read them in one batch.
         const objects = gitHistory.readObjects(this.root, [...new Set(Object.values(released.blobs))]);
         // Step 8: a temporary folder outside the checkout.
@@ -133,7 +204,7 @@ export class PromotionGate {
         writeReleased(folder, released.blobs, objects);
       }
       // Step 10: the consumers pinning this project at the stage, judged against the release.
-      consumers = surfaces.stageConsumers(stage, search, folder, folder === undefined ? surface : undefined);
+      consumers = surfaces.stageConsumers(stage, search ?? [], folder, folder === undefined ? surface : undefined);
     } finally {
       // Step 11: the temporary folder goes, whatever the judgement answered.
       if (folder !== undefined) files.remove(folder);
@@ -143,7 +214,7 @@ export class PromotionGate {
     const overridden = broken.length === 0
       || (override !== null && (commit === undefined || broken.every((id) => override.consumers.includes(id))));
     // Step 13: the impact.
-    return { lookedFor: true, searched: [...search], broken, consumers, overridden, ...reason, note: impactNote(stage, search, consumers, broken) };
+    return { lookedFor: true, searched: where.searched, broken, consumers, overridden, ...reason, note: impactNote(stage, where, consumers, broken) };
   }
 
   /**
@@ -304,8 +375,34 @@ function writeReleased(folder: string, blobs: Record<string, string>, objects: R
   }
 }
 
+/** What an impact searched: the folders (or hosted record ids) it reports, and how its note names them. */
+interface Searched {
+  searched: string[];
+  scope: string;
+}
+
+/** promote steps 6-7: the refusal naming each path external that reads dev live. */
+function liveRefusal(live: string[]): string {
+  return `a path external reads dev live: ${live.join(', ')}. A release pins everything it consumes, so a reset to it later is judged against the contracts it was released with: pin ${live.length === 1 ? 'it' : 'them'} (\`wairon externals pin\`) or read a released version`;
+}
+
+/** promote step 14: the refusal naming the broken consumers (or why the impact is not covered). */
+function brokenRefusal(impact: StageImpact): string {
+  if (impact.broken.length === 0) return impact.note;
+  return `the promotion breaks consumers: ${impact.broken.join(', ')}. A reason (--reason <text>) promotes past them, kept with the promotion`;
+}
+
+/** promote step 15: why only the dry run is answered, or null when the promotion is written. */
+function answeredOnly(run: PromotionRun): string | null {
+  if (run.dryRun) return 'a dry run was asked for';
+  if (run.requireHuman && run.request.via !== undefined) {
+    return `the approval setting makes an agent's promotion a dry run (approver human): a human promotes ${run.request.stage} (\`wairon promote ${run.request.stage}\`)`;
+  }
+  return null;
+}
+
 /** An impact not covered: the released design could not be read, so no consumer was judged — never a pass. */
-function notCovered(search: string[], reason: { overrideReason?: string }, why: string): StageImpact {
+function notCovered(where: Searched, reason: { overrideReason?: string }, why: string): StageImpact {
   return {
     lookedFor: true,
     searched: [],
@@ -313,13 +410,13 @@ function notCovered(search: string[], reason: { overrideReason?: string }, why: 
     consumers: [],
     overridden: false,
     ...reason,
-    note: `the impact is not covered: ${why}; no consumer in ${search.map((s) => `"${s}"`).join(', ')} was judged`,
+    note: `the impact is not covered: ${why}; no consumer in ${where.scope} was judged`,
   };
 }
 
-/** impact step 13's note: the folders read, the consumers found and the broken ones. */
-function impactNote(stage: string, search: string[], consumers: StageConsumerImpact[], broken: string[]): string {
-  const read = `read ${search.map((s) => `"${s}"`).join(', ')}`;
+/** impact step 13's note: what was read (the folders, or the hosted records), the consumers found and the broken ones. */
+function impactNote(stage: string, where: Searched, consumers: StageConsumerImpact[], broken: string[]): string {
+  const read = `read ${where.scope}`;
   if (consumers.length === 0) return `${read}: no consumer there pins this project at "${stage}"`;
   const found = `${consumers.length} consumer(s) pin this project at "${stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')})`;
   return `${read}: ${found}; ${broken.length === 0 ? 'none breaks' : `${broken.length} break (${broken.map((b) => `"${b}"`).join(', ')})`}`;

@@ -345,6 +345,35 @@ describe('the commit is all or nothing within the process', () => {
     expect(commitStagedTree(staging, dest, ['.'])).toBe('');
     expect(fs.existsSync(path.join(dest, '.wai', 'project.yaml'))).toBe(true);
   });
+
+  it('copies the set-aside .wai/stages/ into the committed .wai: an import replaces the design, never the released versions', () => {
+    const staging = mkTmp('wai-stages-staging-');
+    const dest = mkTmp('wai-stages-dest-');
+    write(path.join(staging, '.wai', 'project.yaml'), 'name: incoming\n');
+    write(path.join(dest, '.wai', 'project.yaml'), 'name: existing\n');
+    write(path.join(dest, '.wai', 'stages', 'prod.yaml'), 'stage: prod\n');
+    write(path.join(dest, '.wai', 'stages', 'prod', '1.yaml'), 'number: 1\n');
+    const backup = commitStagedTree(staging, dest, ['.']);
+    expect(backup).not.toBe('');
+    expect(fs.readFileSync(path.join(dest, '.wai', 'project.yaml'), 'utf8')).toBe('name: incoming\n');
+    expect(fs.readFileSync(path.join(dest, '.wai', 'stages', 'prod', '1.yaml'), 'utf8')).toBe('number: 1\n');
+    expect(fs.existsSync(path.join(dest, '.wai', 'stages', 'prod.yaml'))).toBe(true);
+    // A copy, not a move: the backup keeps its own.
+    expect(fs.existsSync(path.join(backup, '.wai', 'stages', 'prod', '1.yaml'))).toBe(true);
+  });
+
+  it('a failed copy of the stage store undoes the commit: the destination keeps its tree and its versions', () => {
+    const staging = mkTmp('wai-stages-fail-staging-');
+    const dest = mkTmp('wai-stages-fail-dest-');
+    write(path.join(staging, '.wai', 'project.yaml'), 'name: incoming\n');
+    write(path.join(dest, '.wai', 'project.yaml'), 'name: existing\n');
+    write(path.join(dest, '.wai', 'stages', 'prod', '1.yaml'), 'number: 1\n');
+    // The stages folder cannot be copied in: a file already stands where the folder goes.
+    write(path.join(staging, '.wai', 'stages'), 'not a folder\n');
+    expect(() => commitStagedTree(staging, dest, ['.'])).toThrow(CommitFailure);
+    expect(fs.readFileSync(path.join(dest, '.wai', 'project.yaml'), 'utf8')).toBe('name: existing\n');
+    expect(fs.readFileSync(path.join(dest, '.wai', 'stages', 'prod', '1.yaml'), 'utf8')).toBe('number: 1\n');
+  });
 });
 
 describe('the undo helpers never raise', () => {

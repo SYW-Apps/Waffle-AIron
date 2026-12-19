@@ -9,6 +9,7 @@ import {
   declaredMembers,
   effectiveProjectId,
   ladderProblems,
+  type StageDeclaration,
   stageLadder,
   type MemberKind,
   type MemberStorage,
@@ -26,7 +27,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getStageFolder, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -10025,6 +10026,12 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
   return projectConfigRepository.reviseDebt(change, carryable, dryRun);
 }
 
+/** reviseProject step 4: a hosted stage is no branch — it lives in the stage store. */
+function branchedStages(stages: readonly StageDeclaration[]): string[] {
+  return stages.filter((s) => s.branch !== undefined).map((s) =>
+    `the stage "${s.name}" names the branch "${s.branch}": a hosted project's stages live in its stage store, never on a branch`);
+}
+
 /**
  * core_orchestrator.reviseProject — one change to the bound project's own
  * settings, through the project config Repository. A ladder change (`stages`)
@@ -10034,12 +10041,17 @@ export function reviseDebt(change: DebtChange, carryable: string[], dryRun: bool
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
   // Step 1: a change that states no ladder is the Repository's alone.
   if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
-  // Step 2: a git checkout names a branch for every stage.
-  const inGit = gitHead.head(getProjectRoot()) !== undefined;
+  // Step 2: a git checkout names a branch for every stage. A bound stage folder (a
+  // hosting server's record) counts as none: that project's stages live in its stage store.
+  const hostedStages = getStageFolder() !== null;
+  const inGit = !hostedStages && gitHead.head(getProjectRoot()) !== undefined;
   // Step 3: the configuration as stored, for the ladder in force.
   const stored = projectConfigRepository.load();
   // Steps 4-6: judge the ladder change; refuse it whole.
-  const problems = stored === null ? [] : ladderProblems(stored, change.stages, inGit);
+  const problems = [
+    ...(stored === null ? [] : ladderProblems(stored, change.stages, inGit)),
+    ...(hostedStages ? branchedStages(change.stages) : []),
+  ];
   if (problems.length > 0) {
     throw new WaironError(`Refusing the stage ladder change at ${getProjectRoot()}: ${problems.join('; ')}.`);
   }

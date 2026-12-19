@@ -6,8 +6,10 @@ import { effectiveProjectId, isPart, stageBelow, stageLadder } from '../models/p
 import { contentDigest } from '../models/surface-references.js';
 import {
   StageVersionBundleFileSchema,
+  heldBefore,
   releaseKeyId,
   type PromotionRequest,
+  type StageEntry,
   type StagePromotion,
   type StageRecord,
   type StageVersion,
@@ -21,10 +23,12 @@ import { exportSpecTree } from './tree-transfer-orchestrator.js';
 // ---------------------------------------------------------------------------
 // Stage Recorder (stage_recorder_impl) — src/core/stage-recorder.ts
 //
-// The write path of a git-less project's stage store: promotion, revert,
-// prune, export and import of versions, one stage at a time. It trusts its
-// caller's gates (lock holding and final, no input debt, consumer impact) as
-// the lock store trusts the lock, and never locks, re-digests or changes dev.
+// The write path of a stage store (a git-less project's, or a hosted
+// project's): promotion, revert, prune, export and import of versions, one
+// stage at a time; each promotion or revert appends one entry to the stage's
+// history. It trusts its caller's gates (the promotion gate's promote: lock
+// holding and final, no input debt, consumer impact) as the lock store trusts
+// the lock, and never locks, re-digests or changes dev.
 // ---------------------------------------------------------------------------
 
 /** A refusal that names its fix: what `promote` answers as StagePromotion.refusal. */
@@ -44,6 +48,18 @@ export interface StageRecorder {
   importVersion(file: string): StageVersion;
   holding(stage: string): StageRecord | null;
   versions(stage: string): StageVersion[];
+}
+
+/** promote step 11: the history entry a promotion or revert appends — never rewritten or removed. */
+function entryOf(request: PromotionRequest, holds: StageVersion): StageEntry {
+  return {
+    kind: request.version !== undefined ? 'reverted' : 'promoted',
+    number: holds.number,
+    at: new Date().toISOString(),
+    by: request.promotedBy,
+    ...(request.via !== undefined ? { via: request.via } : {}),
+    ...(request.reason !== undefined ? { overrideReason: request.reason } : {}),
+  };
 }
 
 /** The promotion's stamps: who, when, via which agent, with what override reason. */
@@ -72,7 +88,7 @@ export const stageRecorder: StageRecorder = {
       if (err instanceof StageRefusal) return { stage: request.stage, wrote: false, refusal: err.message };
       throw err;
     }
-    // Step 2: what the target holds now and held before.
+    // Step 2: what the target holds now and its history of entries.
     const record = stageStore.record(request.stage);
     // Steps 3-4: already released there?
     const key = releaseKeyId(candidate.version.key);
@@ -93,10 +109,8 @@ export const stageRecorder: StageRecorder = {
     // Steps 9-10: a revert keeps the folder's copy; a new arrival is added, archive first.
     if (!inFolder) stageStore.writeVersion(candidate.version, candidate.archive);
     const holds = inFolder ?? candidate.version;
-    // Step 11: move the stage record; the version it held before joins the ones it held.
-    const held = (record?.held ?? []).filter((n) => n !== holds.number);
-    if (record && record.holds.number !== holds.number) held.push(record.holds.number);
-    stageStore.writeRecord({ stage: request.stage, holds, held });
+    // Step 11: move the stage record; one entry is appended to its history.
+    stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds)] });
     // Step 12: what the stage holds and what it replaced.
     return {
       stage: request.stage,
@@ -124,17 +138,17 @@ export const stageRecorder: StageRecorder = {
     }
     // Step 4: where from.
     if (request.version !== undefined) {
-      // Step 5: the versions the target held before.
+      // Step 5: the versions the target held before (StageRecord.heldBefore).
       const record = stageStore.record(stage);
+      const before = record ? heldBefore(record) : [];
       // Step 6: the folder's record of that number.
       const stored = stageStore.versions(stage).find((v) => v.number === request.version);
       // Step 7: its archive.
       const archive = stageStore.archive(stage, request.version);
       // Steps 8-9: only a version this stage held before can be put back.
-      if (!record || !record.held.includes(request.version) || !stored || !archive) {
-        const before = record && record.held.length > 0 ? record.held.join(', ') : 'none';
+      if (!before.includes(request.version) || !stored || !archive) {
         throw new StageRefusal(
-          `stage ${stage} never held version ${request.version} (or its record or archive is gone): it held ${before}; a pruned version is put back first with \`wairon stage import\``,
+          `stage ${stage} never held version ${request.version} (or its record or archive is gone): it held ${before.length > 0 ? before.join(', ') : 'none'}; a pruned version is put back first with \`wairon stage import\``,
         );
       }
       return { version: { ...stored, ...stamped(request, stage, stored.from) }, archive };

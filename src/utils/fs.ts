@@ -426,6 +426,45 @@ interface RequestScope {
    * writers judge every spec against it; absent outside a hosted request.
    */
   writeReach?: WriteReach;
+  /**
+   * The bound root's stage folder: where its stage store lives when it is not
+   * <root>/.wai/stages/ (a hosting server's record: <data directory>/stages/<record id>/).
+   * Bound only together with its own root: a rebinding to another root never
+   * carries it.
+   */
+  stageFolder?: string;
+  /**
+   * A hosting server's request: its stage folders are bound by the host, so a
+   * stage store read or write with no stage folder bound refuses rather than
+   * reading <root>/.wai/stages/. Absent locally and on the local development
+   * server (`wairon dev`), which read <root>/.wai/stages/ as the CLI does.
+   */
+  hostedStages?: HostedStageBinding;
+}
+
+/** A hosted record's root and its stage folder, as the hosting server answers them for a record the request may read. */
+export interface HostedRecordStages {
+  root: string;
+  stageFolder: string;
+}
+
+/** A hosted record id to its root and stage folder, for a record the request may read; null for any other id. */
+export type HostedStageLookup = (recordId: string) => HostedRecordStages | null;
+
+/** One hosting-server record a hosted promotion's impact reads as a possible consumer. */
+export interface HostedRecordRoot {
+  /** The hosted record id. */
+  id: string;
+  /** Its root on the server's disk. */
+  root: string;
+}
+
+/** What a hosting server binds to a request about stage stores (see RequestScope.hostedStages). */
+export interface HostedStageBinding {
+  /** Each record's root plus its stage folder (a hosted staged producer, a rebinding to a record). */
+  lookup: HostedStageLookup;
+  /** The records a hosted promotion judges as consumers (external_producers.listConsumers); absent when none was bound. */
+  records?: HostedRecordRoot[];
 }
 
 /**
@@ -496,15 +535,35 @@ export function currentRootBinding(): object | undefined {
  *  mutable global. A nested rebinding keeps the reach of the request it runs
  *  inside, so rebinding can never lend a narrowed credential more than it had. */
 export function runWithProjectRoot<T>(dir: string, fn: () => T): T {
-  return requestRootStore.run({ ...requestRootStore.getStore(), root: path.resolve(dir) }, fn);
+  const outer = requestRootStore.getStore();
+  const root = path.resolve(dir);
+  // A stage folder is bound only with its own root: another root never carries the outer one.
+  const { stageFolder, ...rest } = outer ?? ({} as Partial<RequestScope>);
+  const keep = stageFolder !== undefined && outer !== undefined && sameRoot(outer.root, root) ? { stageFolder } : {};
+  return requestRootStore.run({ ...rest, root, ...keep }, fn);
 }
 
-/** Bind a hosted request's root together with its reach (see RequestScope). */
+/**
+ * Bind `dir` as the project root together with its own stage folder (a
+ * hosted staged producer read read-only, its folder from the request's hosted
+ * stage lookup). Keeps the request's reach, as runWithProjectRoot does.
+ */
+export function runWithStageRoot<T>(dir: string, stageFolder: string, fn: () => T): T {
+  return requestRootStore.run({ ...requestRootStore.getStore(), root: path.resolve(dir), stageFolder: path.resolve(stageFolder) }, fn);
+}
+
+/**
+ * Bind a hosted request's root together with its reach (see RequestScope).
+ * `stageFolder` is the bound root's own stage folder; `hostedStages` marks a
+ * hosting server's request (inherited from the request this binding runs in
+ * when not given, so a rebinding never turns a hosted request local).
+ */
 export function runWithProjectBinding<T>(
   dir: string,
-  reach: { topRoot: string; parentReach: boolean; narrowed?: boolean; unwritableRoots?: string[]; hostedLookup?: HostedRecordLookup; writeReach?: WriteReach },
+  reach: { topRoot: string; parentReach: boolean; narrowed?: boolean; unwritableRoots?: string[]; hostedLookup?: HostedRecordLookup; writeReach?: WriteReach; stageFolder?: string; hostedStages?: HostedStageBinding },
   fn: () => T,
 ): T {
+  const hostedStages = reach.hostedStages ?? requestRootStore.getStore()?.hostedStages;
   return requestRootStore.run(
     {
       root: path.resolve(dir), topRoot: path.resolve(reach.topRoot), parentReach: reach.parentReach,
@@ -512,9 +571,42 @@ export function runWithProjectBinding<T>(
       ...(reach.unwritableRoots ? { unwritableRoots: reach.unwritableRoots.map((r) => path.resolve(r)) } : {}),
       ...(reach.hostedLookup ? { hostedLookup: reach.hostedLookup } : {}),
       ...(reach.writeReach ? { writeReach: reach.writeReach } : {}),
+      ...(reach.stageFolder !== undefined ? { stageFolder: path.resolve(reach.stageFolder) } : {}),
+      ...(hostedStages ? { hostedStages } : {}),
     },
     fn,
   );
+}
+
+/** The stage folder the binding names for the bound root, or null (then <root>/.wai/stages/, unless stagesHosted()). */
+export function getStageFolder(): string | null {
+  return requestRootStore.getStore()?.stageFolder ?? null;
+}
+
+/** Whether the request is a hosting server's, whose stage folders the host binds (never the local development server). */
+export function stagesHosted(): boolean {
+  return requestRootStore.getStore()?.hostedStages !== undefined;
+}
+
+/** The hosting server's record-to-root-and-stage-folder lookup, or null outside a hosting server's request. */
+export function getHostedStageLookup(): HostedStageLookup | null {
+  return requestRootStore.getStore()?.hostedStages?.lookup ?? null;
+}
+
+/** The records the host bound for a hosted promotion's consumer impact, or null when none was bound. */
+export function getHostedRecordListing(): HostedRecordRoot[] | null {
+  return requestRootStore.getStore()?.hostedStages?.records ?? null;
+}
+
+/**
+ * Run `fn` with the hosting server's record listing bound (a hosted
+ * promotion judging its impact). Outside a hosting server's request `fn`
+ * runs unchanged: a listing is never lent to a local run.
+ */
+export function runWithHostedRecordListing<T>(records: HostedRecordRoot[], fn: () => T): T {
+  const scope = requestRootStore.getStore();
+  if (!scope?.hostedStages) return fn();
+  return requestRootStore.run({ ...scope, hostedStages: { ...scope.hostedStages, records } }, fn);
 }
 
 /** The hosted record lookup of the current request, or null outside a hosted request. */

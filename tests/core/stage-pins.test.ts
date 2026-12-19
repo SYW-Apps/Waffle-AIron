@@ -19,8 +19,8 @@ import { approveAt, bareFrom, component, contract, git, isolateGlobals, projectY
 // Consumers pin a producer's stage (stages-and-versioning §4): a staged
 // external is pinned from the version its stage holds, handed in by the stage
 // gate, whatever its source — a path producer with a stage is never read live;
-// drift compares versions; a stage beside a git ref, or on a hosted source, is
-// refused; a promotion's impact judges each consumer pinning the stage; and a
+// drift compares versions; a stage beside a git ref is refused (a hosted
+// source's stage is read from its hosted stage store); a promotion's impact judges each consumer pinning the stage; and a
 // git-less version's snapshot narrows to any audience exactly as a live
 // projection would. Real temp directories, nothing mocked.
 // ---------------------------------------------------------------------------
@@ -127,8 +127,8 @@ describe('surface_snapshot.narrowTo equals a live projection at every audience (
   });
 });
 
-describe('declared_external.stage — dev reads as none; a stage beside a git ref or on a hosted source is refused', () => {
-  it('reads the stage, dev as none, and refuses it beside a ref or on a hosted source', () => {
+describe('declared_external.stage — dev reads as none; a stage beside a git ref is refused', () => {
+  it('reads the stage, dev as none, refuses it beside a ref and keeps it on a hosted source', () => {
     const read = declaredExternals({ externals: {
       a: { source: '../a', stage: 'prod' },
       b: { source: '../b', stage: 'dev' },
@@ -143,14 +143,16 @@ describe('declared_external.stage — dev reads as none; a stage beside a git re
     expect(by.b.stage).toBeUndefined();
     expect(by.c.problem).toContain('the stage names the branch');
     expect(by.d.problem).toContain('the stage names the branch');
-    expect(by.e.problem).toContain("a hosted producer's stages are not read yet");
+    // A hosted source's stage is read from the producer's hosted stage store (2c.1): no problem.
+    expect(by.e).toMatchObject({ stage: 'prod' });
+    expect(by.e.problem).toBeUndefined();
     expect(by.f).toMatchObject({ stage: 'prod' });
     expect(by.f.problem).toBeUndefined();
     // A staged path external no longer reads dev live.
     expect(liveExternals({ externals: { a: { source: '../a', stage: 'prod' }, b: { source: '../b', stage: 'dev' } } })).toEqual(['b']);
   });
 
-  it('declare refuses a stage beside a ref and on a hosted source, writing nothing', () => {
+  it('declare refuses a stage beside a ref, writing nothing, and never refuses a hosted source for its stage', () => {
     const p = buildPathExternalPair();
     cleanups.push(() => p.cleanup());
     p.setBillingConfig(['id: billing', 'name: Billing']);
@@ -159,8 +161,7 @@ describe('declared_external.stage — dev reads as none; a stage beside a git re
     expect(ref.written).toBe(false);
     expect(ref.refusal).toContain('the stage names the branch');
     const hosted = declareExternal({ alias: 'ledger', source: 'hosted:ledger', stage: 'prod' });
-    expect(hosted.written).toBe(false);
-    expect(hosted.refusal).toContain("a hosted producer's stages are not read yet");
+    expect(hosted.refusal ?? '').not.toContain('stage');
   });
 
   it('declare writes a staged path external without pinning it; update moves it back to dev and pins nothing live', () => {
@@ -181,14 +182,13 @@ describe('declared_external.stage — dev reads as none; a stage beside a git re
     expect(after.externals.ledger.stage).toBeUndefined();
   });
 
-  it('update refuses a stage on a hosted external', () => {
+  it('update never refuses a stage on a hosted external for its source', () => {
     const p = buildPathExternalPair();
     cleanups.push(() => p.cleanup());
     p.setBillingConfig(['id: billing', 'name: Billing', 'externals:', '  ledger:', '    source: hosted:ledger']);
     bind(p.billing);
     const change = updateExternalUse({ alias: 'ledger', stage: 'prod' });
-    expect(change.written).toBe(false);
-    expect(change.refusal).toContain("a hosted producer's stages are not read yet");
+    expect(change.refusal ?? '').not.toContain('hosted source');
   });
 });
 
@@ -248,7 +248,7 @@ describe('a staged path producer without git: pinned from its stage version, nev
     const p = stagedPair();
     const surface = ledgerSurface(p);
     runWithProjectRoot(p.ledger, () => stageStore.writeRecord({
-      stage: 'prod', held: [],
+      stage: 'prod', entries: [],
       holds: { number: 2, stage: 'prod', key: { stateId: 'sha256:x', inputs: 'y' }, from: 'dev', promotedAt: '2026-12-19T00:00:00.000Z', promotedBy: 'tester', surface, surfaceDigest: contentDigest(surface) },
     }));
     bind(p.billing);

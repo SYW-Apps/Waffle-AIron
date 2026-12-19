@@ -33,7 +33,8 @@ export type Capability =
   | 'project:write'
   | 'project:admin'
   | 'approval:decide'
-  | 'share:create';
+  | 'share:create'
+  | 'stage:promote';
 
 /** A three-valued permission plus `inherit`. The values ARE the approval flow:
  *  `yes` = act directly, `approval` = create an approval request, `no` = deny

@@ -35,6 +35,7 @@ vi.mock('../../src/core/tree-transfer-orchestrator.js', () => ({
 
 import { stageRecorder } from '../../src/core/stage-recorder.js';
 import { stageStore } from '../../src/core/stage-store.js';
+import { heldBefore } from '../../src/models/stages.js';
 
 let root: string;
 beforeEach(() => {
@@ -97,7 +98,8 @@ describe('stage recorder', () => {
     const next = stageRecorder.promote(request('staging'), false);
     expect(next.version!.number).toBe(2);
     expect(next.replaces).toBe(1);
-    expect(stageRecorder.holding('staging')!.held).toEqual([1]);
+    expect(heldBefore(stageRecorder.holding('staging')!)).toEqual([1]);
+    expect(stageRecorder.holding('staging')!.entries.map((e) => [e.kind, e.number])).toEqual([['promoted', 1], ['promoted', 2]]);
   });
 
   it('reverts to a version held before, keeping its record', () => {
@@ -107,8 +109,31 @@ describe('stage recorder', () => {
     expect(back).toMatchObject({ wrote: true, replaces: 2 });
     const record = stageRecorder.holding('staging')!;
     expect(record.holds.number).toBe(1);
-    expect(record.held).toEqual([2]);
+    expect(heldBefore(record)).toEqual([2]);
+    // Every promotion and revert is one entry, appended, never rewritten.
+    expect(record.entries.map((e) => [e.kind, e.number, e.by])).toEqual([['promoted', 1, 'robbe'], ['promoted', 2, 'robbe'], ['reverted', 1, 'robbe']]);
     expect(stageRecorder.versions('staging').map((v) => v.number)).toEqual([1, 2]);
+  });
+
+  it('appends one entry per promotion with when, who, the agent and the override reason; a dry run appends none', () => {
+    const before = Date.now();
+    stageRecorder.promote(request('staging', { via: 'claude', reason: 'storefront moves next sprint', promotedBy: 'ci-bot' }), false);
+    stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, true);
+    const [entry, ...rest] = stageRecorder.holding('staging')!.entries;
+    expect(rest).toEqual([]);
+    expect(entry).toMatchObject({ kind: 'promoted', number: 1, by: 'ci-bot', via: 'claude', overrideReason: 'storefront moves next sprint' });
+    expect(Date.parse(entry.at)).toBeGreaterThanOrEqual(before - 1000);
+    expect(stageRecorder.holding('prod')).toBeNull();
+  });
+
+  it('puts back only a number its entries list before the one held now', () => {
+    releaseToStaging('a1');
+    // The version held now is no revert target, nor is a number never held.
+    expect(stageRecorder.promote({ stage: 'staging', version: 1, promotedBy: 'x' }, false).refusal).toMatch(/never held version 1[\s\S]*held none/);
+    releaseToStaging('b2');
+    releaseToStaging('a1');
+    // A key held before is a new version: 1, 2, 3 were held; 1 and 2 may be put back.
+    expect(heldBefore(stageRecorder.holding('staging')!)).toEqual([1, 2]);
   });
 
   it('refuses, naming the fix', () => {

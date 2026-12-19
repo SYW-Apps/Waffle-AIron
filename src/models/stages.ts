@@ -3,14 +3,17 @@ import { z } from 'zod';
 import { canonicalize } from '../utils/canonical-json.js';
 import { SurfaceSnapshotSchema, type SurfaceSnapshot } from './specs.js';
 import type { StageDeclaration } from './project.js';
+import type { StageImpact } from '../validator/stages.js';
 
 // ---------------------------------------------------------------------------
 // stages — a git-less project's released versions (sdd_core)
 //
-// The value objects of the stage store (.wai/stages/) and the stage recorder
-// that writes it: ReleaseKey (what a version releases), StageVersion (one
-// released version's record), StageRecord (what a stage holds now and held
-// before), PromotionRequest, StagePromotion and StageVersionBundle.
+// The value objects of the stage store (the bound project's stage folder) and
+// the stage recorder that writes it: ReleaseKey (what a version releases),
+// StageVersion (one released version's record), StageRecord (what a stage
+// holds now and its append-only history of StageEntry), PromotionRequest,
+// StagePromotion and StageVersionBundle; and the promotion gate's PromotionRun
+// and PromotionOutcome.
 // ---------------------------------------------------------------------------
 
 /**
@@ -84,13 +87,51 @@ export const StageVersionSchema = z.object({
 });
 export type StageVersion = z.infer<typeof StageVersionSchema>;
 
-/** stage_record — the version a stage holds now and the numbers of the ones it held before, oldest first. */
+/** stage_entry_kind — how a version came to be held by a stage: promoted from the stage below, or put back by a revert. */
+export const StageEntryKindSchema = z.enum(['promoted', 'reverted']);
+export type StageEntryKind = z.infer<typeof StageEntryKindSchema>;
+
+/** stage_entry — one entry of a stage's append-only history. */
+export const StageEntrySchema = z.object({
+  /** Promoted from the stage below, or put back by a revert. */
+  kind: StageEntryKindSchema,
+  /** The number of the version the stage came to hold. */
+  number: z.number().int(),
+  /** When (ISO 8601). */
+  at: z.string(),
+  /** Who promoted or reverted: the approver identity (a person, or a hosted service principal). */
+  by: z.string(),
+  /** The agent that ran it, when an agent did. */
+  via: z.string().optional(),
+  /** The reason given to promote past the consumers it breaks, when one was given. */
+  overrideReason: z.string().optional(),
+});
+export type StageEntry = z.infer<typeof StageEntrySchema>;
+
+/**
+ * stage_record — a stage's record in its project's stage store: the version
+ * it holds now and its append-only history of entries, oldest first (the last
+ * names the version it holds now).
+ */
 export const StageRecordSchema = z.object({
   stage: z.string(),
   holds: StageVersionSchema,
-  held: z.array(z.number().int()),
+  entries: z.array(StageEntrySchema),
 });
 export type StageRecord = z.infer<typeof StageRecordSchema>;
+
+/**
+ * stage_record.heldBefore — the numbers of the versions the stage held before
+ * the one it holds now, each once, in the order first held: what a revert may
+ * put back. Computed from the entries, excluding the number held now.
+ */
+export function heldBefore(record: StageRecord): number[] {
+  const out: number[] = [];
+  for (const entry of record.entries) {
+    if (entry.number !== record.holds.number && !out.includes(entry.number)) out.push(entry.number);
+  }
+  return out;
+}
 
 /** promotion_request — one git-less promotion as the caller hands it to the stage recorder. */
 export interface PromotionRequest {
@@ -108,7 +149,7 @@ export interface PromotionRequest {
   reason?: string;
 }
 
-/** stage_promotion — what a git-less promotion did or, as a dry run, would do. */
+/** stage_promotion — what a stage-store promotion did or, as a dry run, would do. */
 export interface StagePromotion {
   /** The target stage. */
   stage: string;
@@ -122,6 +163,41 @@ export interface StagePromotion {
   held?: boolean;
   /** Why it was refused, with the fix. */
   refusal?: string;
+}
+
+/**
+ * promotion_run — one promotion as a caller asks the promotion gate to carry
+ * it out (the CLI's `wairon promote`, the hosted promotion): the request,
+ * whether only the dry run is wanted, the approval setting in force where it
+ * runs, and the folders to search for consumers.
+ */
+export interface PromotionRun {
+  /** The target stage, a revert's version, who promotes, the agent (via) and the override reason; the gate takes dev's snapshot itself. */
+  request: PromotionRequest;
+  /** Answer the promotion and its impact, writing nothing. */
+  dryRun: boolean;
+  /** The approval setting names a human approver: dev's lock must be ratified, and an agent's promotion answers its dry run only. */
+  requireHuman: boolean;
+  /** Folders holding consumer checkouts (a local promotion's --search); on a hosted request the consumers are the hosting server's records. */
+  search?: string[];
+}
+
+/**
+ * promotion_outcome — what the promotion gate did with one PromotionRun: the
+ * promotion the stage store made or would make, the consumer impact of the
+ * released key, and why nothing was written when nothing was.
+ */
+export interface PromotionOutcome {
+  /** The target stage. */
+  stage: string;
+  /** The stage store's answer; absent when a gate refused before the store was asked. */
+  promotion?: StagePromotion;
+  /** The consumer impact of the released key; absent when refused before it, or the stage already held the key. */
+  impact?: StageImpact;
+  /** Why the promotion was refused, with the fix. */
+  refusal?: string;
+  /** Why only the dry run was answered although it was not refused. */
+  answeredOnly?: string;
 }
 
 /** stage_version_bundle — one version as `wairon stage export` writes it: its record and its design archive. */

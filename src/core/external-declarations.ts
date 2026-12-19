@@ -104,9 +104,6 @@ function requestProblem(request: ExternalRequest, config: ProjectConfig | null, 
   if (stage !== undefined && (source?.ref !== undefined || request.ref !== undefined)) {
     return `the stage "${stage}" cannot stand beside the git ref "${source?.ref ?? request.ref}" — the stage names the branch: drop the ref (or \`#<ref>\`) or the stage`;
   }
-  if (stage !== undefined && source?.hosted !== undefined) {
-    return `the stage "${stage}" cannot be pinned from the hosted source "${source.hosted}" — a hosted producer's stages are not read yet: drop the stage`;
-  }
   if (request.project !== undefined && !PROJECT_ID_RE.test(request.project)) return `the producer id "${request.project}" breaks the project-id grammar — ${identifierProblem(request.project, 'project-id')}`;
   const bad = (request.use ?? []).find((u) => !USE_ENTRY_RE.test(u));
   if (bad !== undefined) return `the \`use\` entry "${bad}" is neither \`*\` nor a public name ([a-z0-9-_]+)`;
@@ -444,11 +441,8 @@ export function update(request: ExternalUseRequest): ExternalUseChange {
   if (stageChanged && nextStage !== undefined && resulting?.ref !== undefined) {
     return useRefused(subject, alias, current, `the stage "${nextStage}" cannot stand beside the git ref "${resulting.ref}" — the stage names the branch: drop the ref (a new source without \`#<ref>\`) or the stage`);
   }
-  if (stageChanged && nextStage !== undefined && resulting?.hosted !== undefined) {
-    return useRefused(subject, alias, current, `the stage "${nextStage}" cannot be pinned from the hosted source "${resulting.hosted}" — a hosted producer's stages are not read yet`);
-  }
-  if (locationChanged && nextStage !== undefined && (resulting?.ref !== undefined || resulting?.hosted !== undefined)) {
-    return useRefused(subject, alias, current, `the external pins the stage "${nextStage}", which cannot stand beside ${resulting?.ref !== undefined ? `the git ref "${resulting.ref}" (the stage names the branch)` : 'a hosted source (its stages are not read yet)'} — move it to dev (\`stage: dev\`) first`);
+  if (locationChanged && nextStage !== undefined && resulting?.ref !== undefined) {
+    return useRefused(subject, alias, current, `the external pins the stage "${nextStage}", which cannot stand beside the git ref "${resulting.ref}" (the stage names the branch) — move it to dev (\`stage: dev\`) first`);
   }
   if (add.length === 0 && drop.length === 0 && !locationChanged && !stageChanged) {
     if (request.source !== undefined || request.stage !== undefined) return { alias, written: false, use: current, added: [], removed: [], ...(request.source !== undefined ? { source: request.source } : {}) };

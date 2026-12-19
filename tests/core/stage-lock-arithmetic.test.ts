@@ -11,7 +11,7 @@ import { policyPartsOf } from '../../src/core/spec-validator.js';
 import { heldBy, releaseKey, type LockRecord } from '../../src/core/lockfile.js';
 import { releaseKeyId } from '../../src/models/stages.js';
 import { releaseDigest } from '../../src/models/specs.js';
-import { runWithProjectRoot } from '../../src/utils/fs.js';
+import { runWithProjectBinding, runWithProjectRoot } from '../../src/utils/fs.js';
 
 // ---------------------------------------------------------------------------
 // approval_comparison.digestsOf (and approval_portal.designDigestsOf),
@@ -179,6 +179,16 @@ describe('core_orchestrator.reviseProject — the stage ladder', () => {
     fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/dev\n');
     expect(() => run(() => reviseProject({ stages: bare }, false))).toThrow(/"dev" names no branch/);
+  });
+
+  it('on a hosting server\'s record (a stage folder bound) refuses a stage naming a branch, and needs none even in git', () => {
+    project();
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/dev\n');
+    const hosted = <T>(f: () => T): T => runWithProjectBinding(dir, { topRoot: dir, parentReach: true, stageFolder: path.join(dir, '..', 'stages-x'), hostedStages: { lookup: () => null } }, f);
+    expect(hosted(() => reviseProject({ stages: [{ name: 'dev' }, { name: 'prod' }] }, true)).wrote).toBe(false);
+    expect(() => hosted(() => reviseProject({ stages: ladder }, false))).toThrow(/"staging" names the branch "staging": a hosted project's stages live in its stage store/);
+    expect(stored().stages).toBeUndefined();
   });
 
   it('notes each stage a change removes, and an empty ladder removes the key', () => {
