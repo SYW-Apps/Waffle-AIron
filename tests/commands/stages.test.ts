@@ -136,6 +136,20 @@ describe('wairon promote', () => {
     expect(lines()).toMatch(/already holds this release: version 1/);
   });
 
+  it('prints each project member the family root moved, left or verified, at every depth', async () => {
+    mocks.stagePromote.mockReturnValue(promoted({
+      members: [
+        { alias: 'ledger', projectId: 'ledger', key: 'k1', promotion: { stage: 'prod', version: versionOf(4, 'x'), replaces: 3, wrote: true } },
+        { alias: 'books', projectId: 'books', parent: 'ledger', key: 'k2', promotion: { stage: 'prod', version: versionOf(2, 'x'), held: true, wrote: false } },
+        { alias: 'billing', projectId: 'billing', key: 'k3', verified: true },
+      ],
+    }));
+    await runPromote('prod', options());
+    expect(lines()).toMatch(/member "ledger": holds version 4[\s\S]*replacing version 3/);
+    expect(lines()).toMatch(/member "books" \(of "ledger"\): its stage prod already holds the recorded release/);
+    expect(lines()).toMatch(/member "billing": verified/);
+  });
+
   it('prints the dry run, its impact note and why it was not written', async () => {
     mocks.stagePromote.mockReturnValue(promoted({ answeredOnly: 'the approval setting makes an agent\'s promotion a dry run (approver human): a human promotes prod (`wairon promote prod`)' }));
     await runPromote('prod', options({ via: 'claude' }));

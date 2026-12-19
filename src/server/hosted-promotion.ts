@@ -1,11 +1,14 @@
 import * as path from 'path';
-import { runWithHostedRecordListing, runWithProjectRoot, stagesPlaced, type HostedRecordRoot } from '../utils/fs.js';
-import type { PromotionOutcome, PromotionRun, StageConsumerImpact, StageVersion } from '../models/stages.js';
-import type { StageHolding } from '../validator/stages.js';
-import { existingProjectRoot, listProjectRecords, projectRepositoryScope } from './projects.js';
+import { getHostedLookup, runWithHostedRecordListing, runWithProjectBinding, runWithProjectRoot, stagesPlaced, type HostedRecordLookup, type HostedRecordRoot } from '../utils/fs.js';
+import type { MemberPromotion, PromotionOutcome, PromotionRun, StageConsumerImpact, StageVersion } from '../models/stages.js';
+import { declaredMembers, effectiveProjectId } from '../models/project.js';
+import type { StageHolding, StageImpact } from '../validator/stages.js';
+import { existingProjectRoot, isRetiredPart, listFamilyRecords, listProjectRecords, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
 import { stagePromote, stageVersions } from './adapters/validator.js';
-import type { HostConfig } from './types.js';
+// The module's own members verb, called by name inside promote, whose parameter of the same name it would shadow.
+import * as hostedPromotion from './hosted-promotion.js';
+import type { HostConfig, HostedStageMember } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Hosted Promotion (sdd_host) — src/server/hosted-promotion.ts
@@ -32,41 +35,137 @@ function ownRoot(cfg: HostConfig, projectId: string): string {
   return root;
 }
 
+/** A record's own root through its repository scope, or null for an unknown record. */
+function rootOrNull(cfg: HostConfig, projectId: string): string | null {
+  try {
+    return ownRoot(cfg, projectId);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * hosted_promotion.promote — promote into the project's OWN stage store,
  * holding its tree write lock throughout, with the hosting server's records
  * listed to the request for the consumer impact. Each consumer impact names
  * its consumer by `hosted:<record id>`, never by its folder.
  */
-export function promote(cfg: HostConfig, projectId: string, run: PromotionRun): PromotionOutcome {
+export function promote(cfg: HostConfig, projectId: string, run: PromotionRun, members: HostedStageMember[]): PromotionOutcome {
   // Step 1: the project's own root; with no stage placement the impact would read no hosted record.
   const root = ownRoot(cfg, projectId);
   if (!stagesPlaced()) throw new Error('a hosted promotion runs on a hosting server: no stage placement is in force, so its consumer impact would read no hosted record');
   // Step 2: every hosted record, for the consumers the impact reads.
   const records = listProjectRecords(cfg.dataDir);
-  // Step 3: every active record's root (this one's too, which the consumer
+  // Steps 3-4: a member record promotes only with its root, refused before anything is locked.
+  const record = records.find((r) => r.id === projectId);
+  if (record?.parentProjectId !== undefined) {
+    throw new Error(`"${projectId}" is a member record of "${record.parentProjectId}": a contained member promotes only with its root — promote "${record.parentProjectId}" (or the root of its family)`);
+  }
+  // Step 5: every active record's root (this one's too, which the consumer
   // listing never reads as a consumer of itself and reads as the producer's own record id).
   const listing: HostedRecordRoot[] = records
     .filter((r) => r.status === 'active' && r.rootPath)
     .map((r) => ({ id: r.id, root: r.rootPath }));
-  return runWithProjectRoot(root, () => runWithHostedRecordListing(listing, () => {
-    // Step 4: the bound project's tree write lock.
-    hostCore.lockTree();
+  // Step 6: the records to lock, in record-id order; the run carries the authorized members' project ids.
+  const order = [...new Set([projectId, ...members.map((m) => m.recordId)])].sort();
+  const { search: _search, ...hosted } = run;
+  const authorized: PromotionRun = { ...hosted, members: members.map((m) => m.projectId) };
+  // A `hosted:` member of the family is opened through the request's record lookup, or, with none bound, through one over the authorized records alone.
+  const allowed = new Set(order);
+  const fallback: HostedRecordLookup = (id) => (allowed.has(id) ? rootOrNull(cfg, id) : null);
+  const bound = <T>(fn: () => T): T => (getHostedLookup() !== null
+    ? runWithProjectRoot(root, fn)
+    : runWithProjectBinding(root, { topRoot: root, parentReach: true, hostedLookup: fallback }, fn));
+  return bound(() => runWithHostedRecordListing(listing, () => {
+    const taken: string[] = [];
     let outcome: PromotionOutcome;
+    // Step 7: everything from the first lock on runs guarded.
     try {
-      // Steps 5-6: the gated promotion with the run as given; its search is never used here.
-      const { search: _search, ...hosted } = run;
-      outcome = stagePromote(hosted);
+      // Steps 8-10: each record's tree write lock, in record-id order, with its own root bound.
+      for (const id of order) {
+        runWithProjectRoot(ownRoot(cfg, id), () => hostCore.lockTree());
+        taken.push(id);
+      }
+      // Steps 11-12: the family subtree read again, holding the locks.
+      const now = hostedPromotion.members(cfg, projectId);
+      // Steps 13-14: refused when it changed since it was authorized.
+      if (memberKeys(now) !== memberKeys(members)) {
+        throw new Error('the family changed since the promotion was authorized, so a member nobody authorized could move: ask again');
+      }
+      // Step 15: the gated promotion — the root with its members, every project written or none.
+      outcome = stagePromote(authorized);
     } catch (e) {
-      // Steps 10-11: a failure releases the lock and is re-raised as it was.
-      hostCore.unlockTree();
+      // Steps 19-20: a failure releases every lock taken and is re-raised as it was.
+      release(cfg, taken, projectId);
       throw e;
     }
-    // Step 7.
-    hostCore.unlockTree();
-    // Steps 8-9: each consumer named by its hosted record id.
+    // Step 16: every lock released, the last first.
+    release(cfg, taken, projectId);
+    // Steps 17-18: each consumer named by its hosted record id, the root's and each member's.
     return namedByRecord(outcome, listing);
   }));
+}
+
+/**
+ * hosted_promotion.members — the project members a promotion of the project
+ * may move with it, at every depth of its family subtree: the member records
+ * below it and the records its `hosted:` members name (their own subtrees
+ * followed alike), in record-id order. Parts have no record. A read.
+ */
+export function members(cfg: HostConfig, projectId: string): HostedStageMember[] {
+  const out: HostedStageMember[] = [];
+  const seen = new Set<string>([projectId]);
+  const visit = (recordId: string): void => {
+    // Step 1 (and 5 for a `hosted:` member): the record's hosted family, its member records below it.
+    const family = listFamilyRecords(cfg.dataDir, recordId);
+    // Steps 3-4: its root bound, its configuration's `members`.
+    const root = rootOrNull(cfg, recordId);
+    if (root === null) return;
+    const config = runWithProjectRoot(root, () => hostCore.loadProjectConfig());
+    for (const declared of declaredMembers(config ?? {})) {
+      if (declared.problem !== undefined) continue;
+      let childId: string | undefined;
+      if (declared.storage === 'contained') {
+        const memberRoot = rootKey(path.resolve(root, declared.path ?? ''));
+        childId = family.find((r) => r.parentProjectId === recordId && r.status === 'active' && !isRetiredPart(r)
+          && r.rootPath !== '' && rootKey(r.rootPath) === memberRoot)?.id;
+      } else if (declared.storage === 'hosted') {
+        const named = declared.source.hosted;
+        childId = named !== undefined && rootOrNull(cfg, named) !== null ? named : undefined;
+      }
+      if (childId === undefined || seen.has(childId)) continue;
+      seen.add(childId);
+      const childRoot = rootOrNull(cfg, childId);
+      const childConfig = childRoot !== null ? runWithProjectRoot(childRoot, () => hostCore.loadProjectConfig()) : null;
+      const memberId = (childConfig ? effectiveProjectId(childConfig) : null) ?? childId;
+      out.push({ alias: declared.alias, recordId: childId, projectId: memberId, ...(recordId !== projectId ? { parentRecordId: recordId } : {}) });
+      visit(childId);
+    }
+  };
+  visit(projectId);
+  // Step 7: every project member of the subtree, in record-id order.
+  return out.sort((a, b) => (a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0));
+}
+
+/** The members as one comparable key: each record with its alias, project id and parent. */
+function memberKeys(list: HostedStageMember[]): string {
+  return list.map((m) => `${m.recordId}|${m.alias}|${m.projectId}|${m.parentRecordId ?? ''}`).sort().join('\n');
+}
+
+/**
+ * hosted_promotion.release — release the tree write lock of each named
+ * record, the last taken first, each with its own root bound; a lock this
+ * process does not hold is skipped. The promoted project's root is bound
+ * again by the caller's binding, which every release here runs inside.
+ */
+export function release(cfg: HostConfig, ids: string[], _projectId: string): void {
+  // Steps 1-3: each record named, the last taken first.
+  for (const id of [...ids].reverse()) {
+    const root = rootOrNull(cfg, id);
+    if (root === null) continue;
+    runWithProjectRoot(root, () => hostCore.unlockTree());
+  }
+  // Step 4: the promoted project's root is bound again: each release ran in a binding of its own.
 }
 
 /**
@@ -153,21 +252,35 @@ export function unpackVersion(cfg: HostConfig, projectId: string, bundle: Uint8A
  * list, the note and a broken-consumer refusal follow the new names.
  */
 export function namedByRecord(outcome: PromotionOutcome, listing: HostedRecordRoot[]): PromotionOutcome {
-  const impact = outcome.impact;
-  if (impact === undefined || impact.consumers.length === 0) return outcome;
   const byRoot = new Map(listing.map((r) => [rootKey(r.root), r.id]));
-  // Each consumer is named from the record its own root belongs to, never through its (non-unique) project id.
-  const consumers: StageConsumerImpact[] = impact.consumers.map((c) => {
-    const id = byRoot.get(rootKey(c.directory));
-    return { ...c, project: id !== undefined ? `hosted:${id}` : c.project, directory: '' };
+  let refusal = outcome.refusal;
+  // One impact renamed, its broken-consumer list in the refusal following the new names.
+  const rename = (impact: StageImpact | undefined): StageImpact | undefined => {
+    if (impact === undefined || impact.consumers.length === 0) return impact;
+    // Each consumer is named from the record its own root belongs to, never through its (non-unique) project id.
+    const consumers: StageConsumerImpact[] = impact.consumers.map((c) => {
+      const id = byRoot.get(rootKey(c.directory));
+      return { ...c, project: id !== undefined ? `hosted:${id}` : c.project, directory: '' };
+    });
+    const broken = [...new Set(consumers.filter((c) => c.broken.length > 0).map((c) => c.project))];
+    // The note keeps its "read <scope>" lead and restates the consumers and the broken ones by the new names.
+    const lead = impact.note.slice(0, Math.max(0, impact.note.indexOf(': ')));
+    const note = `${lead}: ${consumers.length} consumer(s) pin this project at "${outcome.stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')}); ${broken.length === 0 ? 'none breaks' : `${broken.length} break (${broken.map((b) => `"${b}"`).join(', ')})`}`;
+    const brokenList = `consumers: ${impact.broken.join(', ')}.`;
+    if (refusal?.includes(brokenList)) refusal = refusal.replace(brokenList, `consumers: ${broken.join(', ')}.`);
+    return { ...impact, consumers, broken, note };
+  };
+  const impact = rename(outcome.impact);
+  const members: MemberPromotion[] | undefined = outcome.members?.map((m) => {
+    const named = rename(m.impact);
+    return named !== undefined ? { ...m, impact: named } : m;
   });
-  const broken = [...new Set(consumers.filter((c) => c.broken.length > 0).map((c) => c.project))];
-  // The note keeps its "read <scope>" lead and restates the consumers and the broken ones by the new names.
-  const lead = impact.note.slice(0, Math.max(0, impact.note.indexOf(': ')));
-  const note = `${lead}: ${consumers.length} consumer(s) pin this project at "${outcome.stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')}); ${broken.length === 0 ? 'none breaks' : `${broken.length} break (${broken.map((b) => `"${b}"`).join(', ')})`}`;
-  const brokenList = `consumers: ${impact.broken.join(', ')}.`;
-  const refusal = outcome.refusal?.includes(brokenList) ? outcome.refusal.replace(brokenList, `consumers: ${broken.join(', ')}.`) : outcome.refusal;
-  return { ...outcome, impact: { ...impact, consumers, broken, note }, ...(refusal !== undefined ? { refusal } : {}) };
+  return {
+    ...outcome,
+    ...(impact !== undefined ? { impact } : {}),
+    ...(members !== undefined ? { members } : {}),
+    ...(refusal !== undefined ? { refusal } : {}),
+  };
 }
 
 /** A folder as a comparison key: resolved, and case-folded on Windows. */

@@ -34,6 +34,7 @@ import type {
   GovernedProjectCreation,
   HostConfig,
   HostedCloneResult,
+  HostedStageMember,
   Principal,
   PrincipalSubject,
   ProjectActionOutcome,
@@ -1151,11 +1152,33 @@ export function promoteStage(
 ): PromotionOutcome {
   // Steps 1-4.
   const principal = requirePromoter(cfg, credential, projectId, 'promote');
-  // Step 5: without an agent label, a decider promotes as the human approver.
+  // Step 5: the project members the promotion may move with it, at every depth.
+  const members = hostedPromotion.members(cfg, projectId);
+  // Steps 6-8: stage:promote over every member record; for one below a direct member, whether its parent's record may be named.
+  const promotable = new Set<string>();
+  const nameable = new Set<string>();
+  for (const member of members) {
+    if (authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', member.recordId).value === 'yes') promotable.add(member.recordId);
+  }
+  for (const member of members) {
+    const parent = member.parentRecordId;
+    if (parent === undefined || promotable.has(parent) || authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parent).value === 'yes') {
+      nameable.add(member.recordId);
+    }
+  }
+  // Steps 9-10: a member the caller may not promote refuses, executing nothing, named or counted.
+  const refused = members.filter((m) => !promotable.has(m.recordId));
+  if (refused.length > 0) {
+    const named = refused.filter((m) => nameable.has(m.recordId)).map((m) => `"${m.alias}"`);
+    const counted = refused.length - named.length;
+    const listed = [...named, ...(counted > 0 ? [`and ${counted} member project(s) you cannot read`] : [])].join(', ');
+    throw new ForbiddenError(`caller may not promote the members this promotion moves: it needs stage:promote over each (${listed}); promoting the project promotes its whole family subtree with it`);
+  }
+  // Step 11: without an agent label, a decider promotes as the human approver.
   const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
-  // Step 6.
+  // Step 12.
   const settings = approvalPolicy.settings(cfg, projectId);
-  // Step 7: the run.
+  // Step 13: the run.
   const via = agent !== undefined ? agentLabelOf(principal, agent) : decide.value !== 'yes' ? agentLabelOf(principal, '') : undefined;
   const run: PromotionRun = {
     request: {
@@ -1168,12 +1191,15 @@ export function promoteStage(
     dryRun: dryRun === true,
     requireHuman: settings.approver === 'human',
   };
-  // Step 8.
-  const promoted = hostedPromotion.promote(cfg, projectId, run);
-  // Steps 9-11: a consumer the caller may not read is counted, never named.
-  const outcome = readableConsumers(cfg, principal, promoted);
-  // Steps 12-16: a written promotion is audited, best effort.
-  if (outcome.promotion?.wrote === true) {
+  // Step 14: the hosted promotion, handed the members just authorized.
+  const promoted = hostedPromotion.promote(cfg, projectId, run, members);
+  // Steps 15-17: a consumer the caller may not read is counted, never named (the root's and each member's
+  // impact); a member entry outside the authorized members is counted, never named.
+  const outcome = authorizedMembers(readableMembers(cfg, principal, readableConsumers(cfg, principal, promoted)), members);
+  const recordOf = new Map(members.map((m) => [m.projectId, m.recordId] as const));
+  const movedMembers = (outcome.members ?? []).filter((m) => m.promotion?.wrote === true);
+  // Steps 18-22: a written promotion is audited, best effort.
+  if (outcome.promotion?.wrote === true || movedMembers.length > 0) {
     tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.promoted', 'security', {
       category: 'project',
       target: projectId,
@@ -1183,14 +1209,57 @@ export function promoteStage(
         promoter: run.request.promotedBy,
         ...(via !== undefined ? { via } : {}),
         stage,
-        version: outcome.promotion.version?.number,
-        ...(outcome.promotion.replaces !== undefined ? { replaces: outcome.promotion.replaces } : {}),
+        version: outcome.promotion?.version?.number,
+        ...(outcome.promotion?.replaces !== undefined ? { replaces: outcome.promotion.replaces } : {}),
         ...(run.request.reason !== undefined ? { overrideReason: run.request.reason } : {}),
+        ...(movedMembers.length > 0 ? {
+          members: movedMembers.map((m) => ({
+            alias: m.alias,
+            ...(m.projectId !== undefined && recordOf.has(m.projectId) ? { record: recordOf.get(m.projectId) } : {}),
+            version: m.promotion?.version?.number,
+            ...(m.promotion?.replaces !== undefined ? { replaces: m.promotion.replaces } : {}),
+          })),
+        } : {}),
       }),
     }));
   }
-  // Step 17.
+  // Step 23.
   return outcome;
+}
+
+/** promoteStage step 17: each member's impact as the caller may see it, by the same rule as the root's. */
+function readableMembers(cfg: HostConfig, principal: Principal, outcome: PromotionOutcome): PromotionOutcome {
+  if (outcome.members === undefined) return outcome;
+  let refusal = outcome.refusal;
+  const members = outcome.members.map((m) => {
+    if (m.impact === undefined) return m;
+    // The member's broken list inside the family's refusal is redacted with its impact.
+    const seen = readableConsumers(cfg, principal, { stage: outcome.stage, impact: m.impact, ...(refusal !== undefined ? { refusal } : {}) });
+    refusal = seen.refusal;
+    return { ...m, impact: seen.impact! };
+  });
+  return { ...outcome, members, ...(refusal !== undefined ? { refusal } : {}) };
+}
+
+/**
+ * promoteStage step 17: every member entry of the outcome follows the naming
+ * rule — an entry for a project outside the authorized members (the gate's
+ * answer that the family differs from what was authorized) is taken out and
+ * counted, its alias, project id and refusal text never shown, and the
+ * refusal keeps only that count; an authorized member stays named.
+ */
+function authorizedMembers(outcome: PromotionOutcome, authorized: HostedStageMember[]): PromotionOutcome {
+  if (outcome.members === undefined) return outcome;
+  const ids = new Set(authorized.map((m) => m.projectId));
+  const shown = outcome.members.filter((m) => m.projectId !== undefined && ids.has(m.projectId));
+  const hidden = outcome.members.length - shown.length;
+  if (hidden === 0) return outcome;
+  const unread = `and ${hidden} member project(s) you cannot read`;
+  const refusing = shown.filter((m) => m.refusal !== undefined).map((m) => `"${m.alias}": ${m.refusal}`);
+  const refusal = outcome.refusal !== undefined
+    ? `a project member refuses, so nothing is promoted and no member moves: ${[...refusing, unread].join('; ')}`
+    : undefined;
+  return { ...outcome, members: shown, ...(refusal !== undefined ? { refusal } : {}) };
 }
 
 /**
@@ -1220,8 +1289,10 @@ function readableConsumers(cfg: HostConfig, principal: Principal, outcome: Promo
     ? 'none breaks'
     : `${broken.length + hiddenBroken} break (${broken.map((b) => `"${b}"`).join(', ')}${unread(hiddenBroken)})`;
   const note = `read the ${searched.length} hosted record(s): ${found}${consumers.length + hidden > 0 ? `; ${breaks}` : ''}`;
-  const refusal = outcome.refusal !== undefined && impact.broken.length > 0 && outcome.refusal.startsWith('the promotion breaks consumers:')
-    ? `the promotion breaks consumers: ${[...broken, ...(hiddenBroken > 0 ? [`${hiddenBroken} project(s) you cannot read`] : [])].join(', ')}. A reason promotes past them, kept with the promotion`
+  // The broken list in the refusal (the root's, or a member's within the family's refusal) follows the same rule.
+  const brokenList = `consumers: ${impact.broken.join(', ')}.`;
+  const refusal = outcome.refusal !== undefined && impact.broken.length > 0 && outcome.refusal.includes(brokenList)
+    ? outcome.refusal.replace(brokenList, `consumers: ${[...broken, ...(hiddenBroken > 0 ? [`${hiddenBroken} project(s) you cannot read`] : [])].join(', ')}.`)
     : outcome.refusal;
   return { ...outcome, impact: { ...impact, consumers, broken, searched, note }, ...(refusal !== undefined ? { refusal } : {}) };
 }

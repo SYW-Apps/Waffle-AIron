@@ -223,12 +223,33 @@ function printPromotion(outcome: PromotionOutcome, promotedBy: string, via: stri
   if (outcome.answeredOnly !== undefined) {
     logger.info(`Dry run: stage ${stage} would hold ${describeVersion(promotion.version)}${replaced}.`);
     if (impact) logger.info(impact.note);
+    printMembers(outcome, false);
     logger.info(`Not written: ${outcome.answeredOnly}.`);
     return;
   }
   // Step 17: the promotion made.
   logger.success(`Promoted stage ${stage}: it holds ${describeVersion(promotion.version)}${replaced}, promoted by ${promotedBy}${via !== undefined ? ` via ${via}` : ''}.`);
   if (impact) logger.info(impact.note);
+  printMembers(outcome, true);
+}
+
+/**
+ * The project members a family root's promotion moved (or would move) with it,
+ * at every depth in walk order: moved, left as it is, or verified on its own
+ * git branches, each with the consumer impact judged for it.
+ */
+function printMembers(outcome: PromotionOutcome, written: boolean): void {
+  for (const member of outcome.members ?? []) {
+    const name = `member "${member.alias}"${member.parent !== undefined ? ` (of "${member.parent}")` : ''}`;
+    const version = member.promotion?.version;
+    if (member.verified === true) logger.info(`  ${name}: verified, its stage ${outcome.stage} already holds the recorded release on its own git branches`);
+    else if (member.promotion?.held === true) logger.info(`  ${name}: its stage ${outcome.stage} already holds the recorded release${version ? ` (${describeVersion(version)})` : ''}, left as it is`);
+    else if (version !== undefined) {
+      const replaced = member.promotion?.replaces !== undefined ? `, replacing version ${member.promotion.replaces}` : '';
+      logger.info(`  ${name}: ${written ? 'holds' : 'would hold'} ${describeVersion(version)}${replaced}`);
+    }
+    if (member.impact !== undefined && member.impact.lookedFor) logger.info(`    ${member.impact.note}`);
+  }
 }
 
 /** cli_runner.runStagePrune — remove git-less versions a stage does not hold now. */

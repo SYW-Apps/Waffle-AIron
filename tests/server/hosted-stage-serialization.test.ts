@@ -81,16 +81,16 @@ describe('hosted lock and promotion serialize on the tree write lock', () => {
   };
 
   it('promote takes the lock, runs the gate and releases it; a failing gate releases it and is re-raised', () => {
-    const outcome = hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false, search: ['/elsewhere'] }));
+    const outcome = hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false, search: ['/elsewhere'] }, []));
     expect(outcome.refusal).toMatch(/dev holds no approved design/);
     expect(order).toEqual(['lock', 'promote', 'unlock']);
     order.length = 0;
-    expect(() => hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'boom', promotedBy: 'robbe' }, dryRun: true, requireHuman: false }))).toThrow('the gate failed');
+    expect(() => hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'boom', promotedBy: 'robbe' }, dryRun: true, requireHuman: false }, []))).toThrow('the gate failed');
     expect(order).toEqual(['lock', 'promote', 'unlock']);
   });
 
   it('promote with no stage placement (no hosting server) refuses before any lock is taken', () => {
-    expect(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false })).toThrow(/no stage placement is in force/);
+    expect(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false }, [])).toThrow(/no stage placement is in force/);
     expect(order).toEqual([]);
   });
 

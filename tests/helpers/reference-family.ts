@@ -545,3 +545,60 @@ export function buildApprovalFamily(): ApprovalFamily {
     cleanup: () => fs.rmSync(top, { recursive: true, force: true }),
   };
 }
+
+export interface StagedFamily {
+  /** The folder holding the family root and its `../` sibling. */
+  base: string;
+  /** The family root R: members `m` (contained) and `s` (`../s`). */
+  root: string;
+  /** M, contained in R, with its own contained member G. */
+  mid: string;
+  /** G, contained in M. */
+  leaf: string;
+  /** S, a `../` sibling member of R. */
+  sibling: string;
+  /** Change one of the project's own specs, as a design edit at that root. */
+  touch(dir: string, note: string): void;
+  /** Rewrite a project's configuration with these member lines (after `members:`) and its ladder. */
+  configure(dir: string, members: string[]): void;
+  cleanup(): void;
+}
+
+/**
+ * Build a staged family for families-for-stages (2c.3a) in a fresh temp
+ * directory: R ⊃ M ⊃ G (contained) and S (`../s`), every project laddered
+ * dev → staging → prod, none locked yet.
+ */
+export function buildStagedFamily(): StagedFamily {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stfam-')));
+  const root = path.join(base, 'r');
+  const mid = path.join(root, 'm');
+  const leaf = path.join(mid, 'g');
+  const sibling = path.join(base, 's');
+  const ladder = ['stages:', '  - name: dev', '  - name: staging', '  - name: prod'];
+  const names: Record<string, [string, string, string]> = {
+    [root]: ['r', 'R', 'front'], [mid]: ['m', 'M', 'middle'], [leaf]: ['g', 'G', 'bottom'], [sibling]: ['s', 'S', 'aside'],
+  };
+  const configure = (dir: string, members: string[]): void => {
+    const [id, name] = names[dir];
+    projectYaml(dir, [`id: ${id}`, `name: ${name}`, ...(members.length > 0 ? ['members:', ...members.map((m) => `  ${m}`)] : []), ...ladder]);
+  };
+  configure(root, ['m: m', 's: ../s']);
+  configure(mid, ['g: g']);
+  configure(leaf, []);
+  configure(sibling, []);
+  for (const dir of [root, mid, leaf, sibling]) {
+    const [, name, sub] = names[dir];
+    system(dir, name);
+    subsystem(dir, name, sub);
+  }
+  return {
+    base, root, mid, leaf, sibling,
+    touch: (dir, note) => {
+      const [, name, sub] = names[dir];
+      subsystem(dir, name, sub, { description: `The ${sub} subsystem — ${note}` });
+    },
+    configure,
+    cleanup: () => fs.rmSync(base, { recursive: true, force: true }),
+  };
+}

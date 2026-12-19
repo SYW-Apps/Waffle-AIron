@@ -24,6 +24,10 @@ vi.mock('../../src/core/adapters/validator-core.js', () => ({
   loadProjectConfig: () => fx.config,
   readLockRecord: () => ({ lockedBy: fx.lockedBy }),
   promoteStage: mocks.promoteStage,
+  resolveChainingParent: () => null,
+  stageHolding: () => null,
+  restoreStage: () => undefined,
+  projectFamily: () => ({ nodes: [{ namespace: '', parts: [], externals: [] }] }),
 }));
 vi.mock('../../src/core/adapters/validator-surfaces.js', () => ({
   exportSurface: mocks.exportSurface,
@@ -164,6 +168,6 @@ describe('promotion_gate.promote: the store, the impact and the write', () => {
     mocks.promoteStage.mockImplementation((_request: unknown, dryRun: boolean) => (dryRun
       ? { stage: 'staging', version, wrote: false }
       : { stage: 'staging', wrote: false, refusal: 'the stage folder cannot be written' }));
-    expect(gate().promote(run()).refusal).toBe('the stage folder cannot be written');
+    expect(gate().promote(run()).refusal).toMatch(/^the write of the root failed: the stage folder cannot be written. Every stage record the promotion had moved was put back/);
   });
 });

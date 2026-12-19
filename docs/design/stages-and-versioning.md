@@ -331,46 +331,101 @@ project or a member, never finds versions it did not release.
 
 ### 3.6 Families
 
-A root's lock record gains `members`: each direct project member's alias and
-the release key of its lock when the root locked (§3). It is outside the approval
-identity, as member approvals are today: it is evidence beside the approval,
-so a re-lock of an unchanged design rewrites it (as the lock's evidence
-refresh does today, and the hosted lock alike) and "re-lock the root" always
-brings it up to date. It is an optional field of lock
-format 4 (v7 is unreleased; no format change).
+A root's lock record keeps `members`: each DIRECT project member's effective
+project id with the id of that member's own release key when the root locked
+(the member's lock record with its inputs lock, its own `members` included).
+Parts, a member with no lock and a member with no usable id are left out. It is
+evidence beside the approval, never part of it: a re-lock of an unchanged
+design refreshes it without re-approving (locally and hosted), and "re-lock
+the root" always brings it up to date. It is an optional field of lock format
+4. Because the root's release key carries these `members`, a root's key
+changes whenever a member's key does, and a version records exactly the family
+it was released with.
 
-Promoting a root to stage S promotes each project member with it:
+Promoting a family root to stage S promotes its whole family below it, at
+every depth, in walk order (a parent before its members):
 
-* members are matched by release key: the version the member's stage below
-  S holds now must have the key the root's `members` records (at dev: the
-  member's current lock and inputs), and the member moves to S with it;
-* a member whose S already holds that key is left as it is; a member whose S
-  holds another key, or a member without stage S, refuses the promotion and is
-  named;
-* a root lock without a `members` entry for a project member refuses
-  (re-lock the root);
-* every promoted project needs `stage:promote` and is impact-checked; one
-  override reason covers all and is recorded on each.
+* each project member is matched by the release key its PARENT's version
+  records for its project id: the promoted version's `members` for a direct
+  member, its parent's judged version for a deeper one;
+* a member is moved with the root into S through its own stage store, or left
+  as it is when its S already holds that key (a `../`, git or hosted member
+  that promoted alone, ahead of its root);
+* a member whose stages are git branches of its own repository (a `../`
+  member in its own checkout) is never moved, only verified: its S branch must
+  already hold a passing version with the recorded key, else the promotion is
+  refused with "promote it in its own repository first". Its contained members
+  travel on its branches with it; its other members are judged on their own.
+  A git-source member is refused the same way: its branches are not read
+  offline by this promotion (see Known limits);
+* a member is refused, naming the fix, when its parent's version records no
+  key for it, when its ladder lacks S, when (from dev) it is not releasable —
+  not approved or changed since, its own key no longer the recorded one, an
+  unratified lock under a human approver, an input debt, a path external read
+  live — or when its stage below S holds another version than recorded
+  (promote it there first). From dev the fix names the lock chain: lock the
+  member at its own root, re-lock its parent and every project above it, then
+  promote from dev;
+* a version that records another family than the project now declares (a
+  member recorded that it no longer declares, or one it declares that is not
+  recorded) refuses: on a moved-up or put-back version "the family changed
+  since version n, promote from dev"; from dev "the lock records another
+  family: lock each member, re-lock the root, promote from dev". This holds for
+  the root and for every member against its own version;
+* any member refusing refuses the whole promotion, writing nothing, with every
+  refusing member named (members below a refusing parent are not judged);
+* every project that moves is impact-checked against its own consumers; one
+  override reason covers all and is recorded on each;
+* a revert of the root puts back, for each member, the newest version its
+  stage held before whose entry carries the recorded key;
+* when the root's S already holds the key, nothing is done and the family is
+  not judged again.
 
-Hosted, the promotion takes the per-project write mutexes of the root and its
-members in record-id order, and every entry is written or none. Locally with
-git, a contained member moves with the root's merge, so its ladder must map
-every stage to the root's branch (a ladder that differs is refused by the
-check and reported by the ladder change); a `../` or git member is promoted in
-its own repository first, and the root's `stage check` verifies it: a git
-member through its source, a `../` member only when its folder is present
-beside the root's checkout (CI checks it out as the family is built). A `../`
-member that is absent fails the check, naming it; the check never passes
-without reading a member.
+The write is all or none: everything is judged and dry-run first, then the
+members are written deepest first and the root last, each through its own
+stage store with its own root bound. A write that fails puts back every stage
+record already moved, the last first, each in its own project (the versions
+written stay in their folders, held by no stage), and the promotion is refused
+naming the project whose write failed.
 
-A `../`, git or hosted member may promote alone, ahead of its root. A
-contained member moves only with its root.
+A contained member promotes only with its root: promoting it alone is refused,
+naming the root (locally the walk up the folders finds the parent). A `../`,
+git or hosted member may promote alone, ahead of its root.
 
-Family migrations keep stages consistent: demote and internalize are refused
-while the member's stages above dev hold versions; detach leaves the member
-its own stages and drops it from the root's `members`; `rename_member_alias`
-re-keys `members`; attach's dry run reports a ladder that differs from the
-root's.
+Hosted, the family is the record's whole subtree: the member records below it
+at every depth and the records any `hosted:` member of the subtree names, with
+their own subtrees. A member record promoted directly is refused, naming its
+parent. The caller needs `stage:promote` over the record and over every member
+record of the subtree; a refusal or an outcome names a member (its alias, its
+project id, what happened to it) when it is a direct member or the caller may
+promote or read its parent's record, and only counts it otherwise ("and N
+member projects you cannot read"). The promotion takes the tree write locks of
+the root and of every authorized member in record-id order, reads the subtree
+again under the locks and refuses when it changed since it was authorized,
+and hands the authorized project ids to the gate, which refuses a family that
+differs from them; every lock is released on success and on failure. The
+audit event lists each moved member with its record and version.
+
+With git, a version is a merge commit and the root's lock at that commit
+carries the `members` evidence in its release key, so the stage branches
+record which member keys each release was built with; a contained member's
+`.wai` moves with the root's merge.
+
+Family migrations keep stages consistent:
+
+* demote and internalize are refused (`stages-held`) while the member's stages
+  above dev hold a version, naming each stage. The refusal is permanent, not a
+  transition rule: a released version stays with the project that released it,
+  which its consumers pin, so the member keeps its boundary while any stage of
+  it holds one;
+* detach drops the member's entry from the root's lock `members` (no re-lock
+  is owed for evidence) and leaves the member its own stages;
+* `members` is keyed by project id: renaming a member's ALIAS
+  (`rename_member_alias`) leaves it as it is, while renaming the member
+  PROJECT (`rename_project`) re-keys its entry, its release key kept;
+* attach's dry run notes a ladder that differs from the root's, naming both,
+  since the root's promotion refuses a member whose ladder lacks one of its
+  stages.
 
 ## 4. Consumers pin a stage
 
@@ -540,8 +595,12 @@ One branch, three steps, each specs → lock → code → review:
 
 * Locally, impact covers only the folders passed as `search`.
 * A git-less sibling is trusted for its stage records as for its lock.
-* A family promotion across local repositories is several merges; the root's
-  check verifies the members but cannot make them one step.
+* A family promotion across local repositories is several steps: a member on
+  its own git branches is promoted in its own repository first, and the
+  git-less root's promotion only verifies it; nothing makes them one step.
+* A git-source member's stage branches live in the fetch cache's mirror, which
+  a git-less root's promotion does not read: such a member is refused (promote
+  it in its own repository first) until the promotion can verify it there.
 * With git, an admin merge past the check is caught only when the version is
   next read (pins and status recompute the tests); branch protection is what
   prevents it.

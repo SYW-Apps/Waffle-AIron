@@ -1,0 +1,254 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import { getProjectRoot, runWithProjectRoot, setProjectRoot } from '../../src/utils/fs.js';
+import { invalidateSpecCache } from '../../src/core/specs.js';
+import { computeApprovalId, validateAsComplete, familyApprovals } from '../../src/core/validation.js';
+import { readLockRecordAt, type LockRecord } from '../../src/core/lockfile.js';
+import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
+import { runLock } from '../../src/commands/lock.js';
+import { designOnly } from '../../src/models/lock.js';
+import { releaseKeyId, type PromotionOutcome, type PromotionRun, type StageRecord } from '../../src/models/stages.js';
+import { stageStore } from '../../src/core/stage-store.js';
+import { PromotionGate } from '../../src/validator/promotion-gate.js';
+import { buildStagedFamily, type StagedFamily } from '../helpers/reference-family.js';
+
+// ---------------------------------------------------------------------------
+// Integration sim for promotion_gate.promote over a FAMILY (2c.3a): a local
+// git-less root R ⊃ M ⊃ G (contained) with a `../` sibling member S, each
+// locked bottom-up by the real lock workflow, promoted through the real
+// family validator, surfaces portal and stage portal over real folders. One
+// fault is injected: a write that fails at a chosen root, to prove the family
+// is put back project by project.
+// ---------------------------------------------------------------------------
+
+const fault = vi.hoisted(() => ({ failAt: null as string | null }));
+
+vi.mock('../../src/core/adapters/validator-core.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/core/adapters/validator-core.js')>();
+  const { getProjectRoot: rootNow } = await import('../../src/utils/fs.js');
+  const key = (d: string): string => path.resolve(d).toLowerCase();
+  return {
+    ...real,
+    promoteStage: (request: Parameters<typeof real.promoteStage>[0], dryRun: boolean) => {
+      if (!dryRun && fault.failAt !== null && key(rootNow()) === key(fault.failAt)) throw new Error('the stage folder cannot be written (injected)');
+      return real.promoteStage(request, dryRun);
+    },
+  };
+});
+
+let fam: StagedFamily | null = null;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fault.failAt = null;
+  setProjectRoot(null);
+  invalidateSpecCache();
+  try { fam?.cleanup(); } catch { /* windows file locks */ }
+  fam = null;
+});
+
+function bind(dir: string): void {
+  setProjectRoot(dir);
+  invalidateSpecCache();
+}
+
+async function lockAt(dir: string): Promise<LockRecord> {
+  bind(dir);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  const captured = computeApprovalId();
+  const config = projectConfigRepositoryAt(dir).load();
+  const gate = validateAsComplete({ rules: config?.rules, projectType: config?.projectType });
+  expect(designOnly(gate).issues.filter((i) => i.severity === 'error')).toEqual([]);
+  const record = await runLock({ yes: true }, gate, captured);
+  expect(record).not.toBeNull();
+  return record!;
+}
+
+async function lockAll(f: StagedFamily): Promise<void> {
+  await lockAt(f.leaf);
+  await lockAt(f.mid);
+  await lockAt(f.sibling);
+  await lockAt(f.root);
+}
+
+const run = (stage: string, extra: Partial<PromotionRun> = {}, request: Record<string, unknown> = {}): PromotionRun => ({
+  request: { stage, promotedBy: 'robbe', ...request },
+  dryRun: false,
+  requireHuman: false,
+  ...extra,
+});
+
+function promote(dir: string, r: PromotionRun): PromotionOutcome {
+  bind(dir);
+  return new PromotionGate(dir).promote(r);
+}
+
+const held = (dir: string, stage: string): StageRecord | null => runWithProjectRoot(dir, () => stageStore.record(stage));
+const ownKey = (dir: string): string => {
+  bind(dir);
+  return familyApprovals(0).find((a) => a.key === '')!.releaseKey!;
+};
+
+describe('promotion_gate.promote — a family root promotes its whole family', () => {
+  it('from dev moves every project member at every depth, each matched by the key its parent records by project id', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    const outcome = promote(fam.root, run('staging'));
+    expect(outcome.refusal).toBeUndefined();
+    expect(outcome.members!.map((m) => m.alias)).toEqual(['m', 'g', 's']);
+    expect(outcome.members!.map((m) => m.parent)).toEqual([undefined, 'm', undefined]);
+    for (const m of outcome.members!) expect(m.promotion?.wrote, m.alias).toBe(true);
+    const rootRecord = held(fam.root, 'staging')!;
+    expect(rootRecord.holds.key.members).toEqual({ m: ownKey(fam.mid), s: ownKey(fam.sibling) });
+    expect(releaseKeyId(held(fam.mid, 'staging')!.holds.key)).toBe(rootRecord.holds.key.members!.m);
+    expect(releaseKeyId(held(fam.leaf, 'staging')!.holds.key)).toBe(held(fam.mid, 'staging')!.holds.key.members!.g);
+    expect(releaseKeyId(held(fam.sibling, 'staging')!.holds.key)).toBe(rootRecord.holds.key.members!.s);
+    // Moving it up moves the family the same way.
+    const up = promote(fam.root, run('prod'));
+    expect(up.refusal).toBeUndefined();
+    expect(held(fam.leaf, 'prod')!.holds.number).toBe(held(fam.leaf, 'staging')!.holds.number);
+  });
+
+  it('a member whose stage already holds the recorded key is left as it is', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    // S is a `../` member: it may promote alone, ahead of its root.
+    expect(promote(fam.sibling, run('staging')).refusal).toBeUndefined();
+    const before = held(fam.sibling, 'staging')!;
+    const outcome = promote(fam.root, run('staging'));
+    expect(outcome.refusal).toBeUndefined();
+    const s = outcome.members!.find((m) => m.alias === 's')!;
+    expect(s.promotion).toMatchObject({ held: true, wrote: false });
+    expect(s.impact).toBeUndefined();
+    expect(held(fam.sibling, 'staging')).toEqual(before);
+  });
+
+  it('a family differing from the authorized members (a hosted request\'s) is refused, each differing project named', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    const refused = promote(fam.root, run('staging', { members: ['m', 'g', 'gone'] }));
+    expect(refused.refusal).toMatch(/^a project member refuses/);
+    expect(refused.members!.map((m) => [m.alias, /authorized/.test(m.refusal ?? '')])).toEqual([['s', true], ['gone', true]]);
+    for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'staging')).toBeNull();
+    expect(promote(fam.root, run('staging', { members: ['m', 'g', 's'] })).refusal).toBeUndefined();
+  });
+
+  it('a contained member alone is refused, naming its root; it promotes only with it', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    const refused = promote(fam.mid, run('staging'));
+    expect(refused.refusal).toMatch(/contained member "m"[\s\S]*promote the root/);
+    expect(held(fam.mid, 'staging')).toBeNull();
+  });
+
+  it('from dev, a member re-locked since its parent locked refuses naming the lock chain, and nothing is written', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    fam.touch(fam.leaf, 'edited');
+    await lockAt(fam.leaf);
+    const refused = promote(fam.root, run('staging'));
+    expect(refused.refusal).toMatch(/^a project member refuses, so nothing is promoted/);
+    const g = refused.members!.find((m) => m.alias === 'g')!;
+    expect(g.refusal).toMatch(/is not the [0-9a-f]{64} its parent's version records[\s\S]*lock "g" at its own root[\s\S]*re-lock its parent and every project above it, then promote from dev/);
+    for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'staging')).toBeNull();
+  });
+
+  it('a moved-up version whose family changed since is refused: promote from dev', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    fam.configure(fam.root, ['m: m']);
+    const refused = promote(fam.root, run('prod'));
+    expect(refused.refusal).toMatch(/the version records "s", which is no longer a project member of the root[\s\S]*the family changed since[\s\S]*promote from dev/);
+    expect(held(fam.root, 'prod')).toBeNull();
+    expect(held(fam.mid, 'prod')).toBeNull();
+  });
+
+  it('a write failing mid-way puts back every moved stage record, each in its own project', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    const before = [fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging'));
+    // A new design at every depth, locked bottom-up, then a promotion whose root write fails (written last).
+    fam.touch(fam.leaf, 'v2');
+    fam.touch(fam.sibling, 'v2');
+    await lockAll(fam);
+    fault.failAt = fam.root;
+    const refused = promote(fam.root, run('staging'));
+    expect(refused.refusal).toMatch(/^the write of the root failed: the stage folder cannot be written \(injected\)[\s\S]*put back/);
+    const after = [fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging'));
+    expect(after).toEqual(before);
+    // A member failing: the deeper one already written is put back too.
+    fault.failAt = fam.mid;
+    const midFailed = promote(fam.root, run('staging'));
+    expect(midFailed.refusal).toMatch(/^the write of "m" failed/);
+    expect([fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging'))).toEqual(before);
+    // With no fault it goes through.
+    fault.failAt = null;
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    expect(held(fam.leaf, 'staging')!.holds.number).not.toBe(before[2]!.holds.number);
+  });
+
+  it('a revert of the root puts back the version each member held with the key the root\'s version recorded', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    const first = [fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging')!.holds);
+    fam.touch(fam.leaf, 'v2');
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    expect(held(fam.leaf, 'staging')!.holds.number).not.toBe(first[2].number);
+    const reverted = promote(fam.root, run('staging', {}, { version: first[0].number }));
+    expect(reverted.refusal).toBeUndefined();
+    const now = [fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging')!.holds);
+    expect(now.map((v) => releaseKeyId(v.key))).toEqual(first.map((v) => releaseKeyId(v.key)));
+    // S never moved (its key was the same both times): left as it is.
+    expect(reverted.members!.find((m) => m.alias === 's')!.promotion?.held).toBe(true);
+  });
+});
+
+describe('promotion_gate.promote — a `../` member on its own git branches is verified only', () => {
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+
+  it('passes when its stage branch holds the recorded key; refused otherwise, naming "promote in its own repository first"', async () => {
+    fam = buildStagedFamily();
+    const s = fam.sibling;
+    // S becomes a git project whose stages are branches.
+    const yaml = path.join(s, '.wai', 'project.yaml');
+    fs.writeFileSync(yaml, fs.readFileSync(yaml, 'utf8')
+      .replace('  - name: dev', '  - name: dev\n    branch: dev')
+      .replace('  - name: staging', '  - name: staging\n    branch: staging')
+      .replace('  - name: prod', '  - name: prod\n    branch: prod'));
+    git(s, 'init', '-q', '-b', 'dev');
+    fs.writeFileSync(path.join(s, 'README.md'), 'S\n');
+    git(s, 'add', 'README.md');
+    git(s, 'commit', '-q', '-m', 'base');
+    git(s, 'branch', 'staging');
+    await lockAll(fam);
+    git(s, 'add', '-A');
+    git(s, 'commit', '-q', '-m', 'locked design');
+
+    // Staging holds nothing yet: refused, nothing written anywhere.
+    const refused = promote(fam.root, run('staging'));
+    const sAnswer = refused.members!.find((m) => m.alias === 's')!;
+    expect(sAnswer.refusal).toMatch(/promote "s" in its own repository first: its stage staging holds no version/);
+    expect(held(fam.root, 'staging')).toBeNull();
+    expect(held(fam.mid, 'staging')).toBeNull();
+
+    // Promoted in its own repository: a --no-ff merge of dev into staging.
+    git(s, 'checkout', '-q', 'staging');
+    git(s, 'merge', '-q', '--no-ff', '-m', 'promote', 'dev');
+    git(s, 'checkout', '-q', 'dev');
+    const outcome = promote(fam.root, run('staging'));
+    expect(outcome.refusal).toBeUndefined();
+    const verified = outcome.members!.find((m) => m.alias === 's')!;
+    expect(verified).toMatchObject({ verified: true });
+    expect(verified.promotion).toBeUndefined();
+    expect(held(s, 'staging')).toBeNull();
+    expect(held(fam.mid, 'staging')).not.toBeNull();
+    expect(getProjectRoot()).toBe(fam.root);
+  });
+});
