@@ -52,8 +52,10 @@ methods:
           for every root bound under it (a member, a path or family producer), and a root no active
           record holds refuses rather than reading <root>/.wai/stages/. Each running hosting server
           adds its own placement over its own data directory: with several in one process, a root is
-          placed by the server whose records hold it, and refused when none does. The development
-          server places nothing: its stages are the served project's own, read as the CLI reads them
+          placed by the server whose records hold it, and refused when none does. A start that fails
+          after this step removes the placement it added before it fails, so no placement outlives a
+          server that never ran. The development server places nothing: its stages are the served
+          project's own, read as the CLI reads them
         type: local
       - stepNumber: 7
         description: >-
@@ -206,7 +208,7 @@ lint:
         - transfer_link_orchestrator.redeemDownload
         - transfer_link_orchestrator.redeemUpload
       reason: >-
-        start hands every data-plane request to host_http_portal's router (step 7, routeData), and
+        start hands every data-plane request to host_http_portal's router (step 8, routeData), and
         the call analysis reads that router as part of start: it does not stop at a function another
         component names as its router. The two redemptions are the portal's own verbs:
         host_http_portal_impl.downloadTransfer and uploadTransfer narrate them, and host_http_portal
@@ -228,4 +230,4 @@ lint:
           data-plane.ts plus web/share mount findings
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-19T10:23:34.464Z'
+updatedAt: '2026-12-19T10:26:04.832Z'
