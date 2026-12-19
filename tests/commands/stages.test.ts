@@ -259,6 +259,13 @@ describe('an attached checkout forwards to the instance', () => {
     expect(lines()).toMatch(/Promoted stage prod: it holds version 3.*via claude/);
   });
 
+  it('a revert prints the instance, not the original promoter the reverted version records', async () => {
+    mocks.promoteAttached.mockResolvedValue(JSON.stringify({ stage: 'prod', promotion: { wrote: true, version: versionOf(2, '2026-01-01') } }));
+    await runPromote('prod', options({ version: 2 }));
+    expect(lines()).toMatch(/Promoted stage prod.*promoted by the instance/);
+    expect(lines()).not.toMatch(/promoted by robbe/);
+  });
+
   it('a hosted refusal propagates, never printed as a promotion', async () => {
     mocks.promoteAttached.mockRejectedValue(new Error('refused: dev not releasable'));
     await expect(runPromote('prod', options())).rejects.toThrow(/refused/);

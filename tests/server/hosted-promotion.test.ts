@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
+import { namedByRecord } from '../../src/server/hosted-promotion.js';
 import { handleMcpRequest, dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
 import { createProjectRecord, recordStageFolder } from '../../src/server/projects.js';
@@ -14,7 +15,7 @@ import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type Stage
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { mintUserToken, allow } from './helpers.js';
 import type { HostConfig } from '../../src/server/types.js';
-import type { PromotionOutcome } from '../../src/models/stages.js';
+import type { PromotionOutcome, StageConsumerImpact } from '../../src/models/stages.js';
 import type { StageHolding } from '../../src/validator/stages.js';
 
 // ---------------------------------------------------------------------------
@@ -228,4 +229,25 @@ describe('hosted promotion over the request dispatch', () => {
     expect(structured?.stages.find((s) => s.stage === 'staging')).toMatchObject({ holds: '1' });
     expect(fs.existsSync(stageFolder())).toBe(false);
   }, 60_000);
+});
+
+describe('hosted consumer naming', () => {
+  it('names each consumer by the record its own root belongs to, even when two records share a project id', () => {
+    const consumer = (directory: string, broken: string[]): StageConsumerImpact =>
+      ({ project: 'twin', directory, alias: 'demo', audience: 'project', broken }) as StageConsumerImpact;
+    const outcome = {
+      stage: 'staging',
+      refusal: 'the promotion breaks consumers: twin. A reason (--reason <text>) promotes past them, kept with the promotion',
+      impact: {
+        lookedFor: true, searched: ['one', 'two'], broken: ['twin'], overridden: false,
+        consumers: [consumer(path.resolve('/srv/one'), []), consumer(path.resolve('/srv/two'), ['demo.ping removed'])],
+        note: 'read the 2 hosted record(s): 2 consumer(s) pin this project at "staging" ("twin", "twin"); 1 break ("twin")',
+      },
+    } as unknown as PromotionOutcome;
+    const named = namedByRecord(outcome, [{ id: 'one', root: path.resolve('/srv/one') }, { id: 'two', root: path.resolve('/srv/two') }]);
+    expect(named.impact!.consumers.map((c) => c.project)).toEqual(['hosted:one', 'hosted:two']);
+    expect(named.impact!.broken).toEqual(['hosted:two']);
+    expect(named.impact!.note).toContain('("hosted:one", "hosted:two"); 1 break ("hosted:two")');
+    expect(named.refusal).toContain('consumers: hosted:two.');
+  });
 });

@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 import { startHostServer, type HostServerHandle } from '../../src/server/http.js';
-import { createProjectRecord, recordStageFolder } from '../../src/server/projects.js';
+import { createProjectRecord, recordStageFolder, registerMemberRecord, setProjectRecordStatus } from '../../src/server/projects.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import { placedStageFolder, runWithProjectRoot, stagesPlaced } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
@@ -125,6 +125,53 @@ describe('stage placement over the hosting server lifecycle', () => {
     const root = createProjectRecord(dir, 'demo').rootPath;
     expect(recordStageFolder(dir, root)).toBe(path.join(dir, 'stages', 'demo'));
     expect(recordStageFolder(dir, path.join(root, 'nested'))).toBeNull();
+    // A member record's root is derived down its parent chain; its stages are its own record's.
+    const member = registerMemberRecord(dir, { id: 'demo-part', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'demo', memberPath: 'parts/inner' });
+    expect(recordStageFolder(dir, member.rootPath)).toBe(path.join(dir, 'stages', 'demo-part'));
+    // A disabled record places nothing.
+    const other = createProjectRecord(dir, 'other').rootPath;
+    expect(recordStageFolder(dir, other)).toBe(path.join(dir, 'stages', 'other'));
+    setProjectRecordStatus(dir, 'other', 'disabled');
+    expect(recordStageFolder(dir, other)).toBeNull();
+  });
+
+  it('a start whose admin port is busy closes the data listener too, and removes the placement only then', async () => {
+    const dir = dataDir();
+    createProjectRecord(dir, 'demo');
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', () => resolve()));
+    // A free data port, known up front so it can be probed after the failed start.
+    const probe = net.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', () => resolve()));
+    const dataPort = (probe.address() as net.AddressInfo).port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    try {
+      const busy = (blocker.address() as net.AddressInfo).port;
+      const handle = start(config(dir, { port: dataPort, adminPort: busy }));
+      await expect(handle.listening).rejects.toThrow();
+      expect(stagesPlaced()).toBe(false);
+      // Nothing is left serving: the data port the start bound is closed again.
+      await expect(fetch(`http://127.0.0.1:${dataPort}/`)).rejects.toThrow();
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
+  });
+
+  it('a placed stage store refusal never names the server path of the root', () => {
+    const dir = dataDir();
+    createProjectRecord(dir, 'demo');
+    const a = start(config(dir));
+    const stranger = path.join(path.dirname(dir), 'stranger-secret');
+    fs.mkdirSync(stranger, { recursive: true });
+    try {
+      runWithProjectRoot(stranger, () => stageStore.lastNumber());
+      expect.unreachable();
+    } catch (e) {
+      expect(String((e as Error).message)).toMatch(/no stage folder is placed/);
+      expect(String((e as Error).message)).not.toContain('stranger-secret');
+    }
+    handles.splice(handles.indexOf(a), 1);
+    a.close();
   });
 
   it('the admin plane locks under the placement, and a staged path producer is read from its record\'s placed stage folder', async () => {

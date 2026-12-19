@@ -134,6 +134,16 @@ describe('promotion_gate.promote: the store, the impact and the write', () => {
     expect(mocks.promoteStage.mock.calls.at(-1)![1]).toBe(false);
   });
 
+  it('two broken consumers sharing a project id stay two broken consumers, told apart by folder', () => {
+    fx.consumers = [
+      { project: 'storefront', directory: '/a', alias: 'shop', audience: 'project', broken: ['shop.ping removed'] },
+      { project: 'storefront', directory: '/b', alias: 'shop', audience: 'project', broken: ['shop.ping removed'] },
+    ];
+    const refused = gate().promote(run({ search: ['../apps'] }));
+    expect(refused.impact!.broken).toEqual(['storefront (/a)', 'storefront (/b)']);
+    expect(refused.refusal).toContain('storefront (/a), storefront (/b)');
+  });
+
   it('answers only the dry run when one is asked for, writing nothing', () => {
     const outcome = gate().promote(run({ dryRun: true }));
     expect(outcome.answeredOnly).toBe('a dry run was asked for');

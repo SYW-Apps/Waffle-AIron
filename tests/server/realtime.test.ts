@@ -226,6 +226,14 @@ describe('realtime channel hub (sdd_host)', () => {
     ]);
   });
 
+  it('an agent or human stage promotion wake the project and the projects list', () => {
+    // The agent's tool is a write by prefix (sdd_promote_); the human's and the prune are lifecycle tools.
+    expect(mcpChangeChannels(toolCall('sdd_promote_stage'), 'demo', ok)).toEqual(['project:demo']);
+    for (const name of ['sdd_host_promote_stage', 'sdd_host_stage_prune']) {
+      expect(mcpChangeChannels(toolCall(name), 'demo', ok), name).toEqual(['project:demo', 'projects']);
+    }
+  });
+
   it('reads, unknown tools, failures, and non-tool messages publish nothing', () => {
     expect(mcpChangeChannels(toolCall('sdd_get_status'), 'demo', ok)).toEqual([]);
     expect(mcpChangeChannels(toolCall('sdd_validate_tree'), 'demo', ok)).toEqual([]);

@@ -621,7 +621,7 @@ function producerStagedSource(head: { alias: string; stage: string }, root: { di
   const { directory } = root;
   // Step 9: the producer's ladder.
   const config = producerConfig(directory);
-  if (!config) return { ...head, problem: `the producer at ${directory} holds no readable .wai/project.yaml` };
+  if (!config) return { ...head, problem: `the producer ${stagesPlaced() ? `"${head.alias}"` : `at ${directory}`} holds no readable .wai/project.yaml` };
   const ladder = stageLadder(config);
   // Step 10: the git repository holding the producer's root, if any (no git process).
   const repository = gitSource.repositoryRoot(directory);

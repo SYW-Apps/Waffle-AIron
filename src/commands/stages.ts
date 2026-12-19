@@ -143,7 +143,7 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
   // an agent's promotion stays an agent's there (--search is not used: the instance reads its own records).
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
-    printAttachedPromotion(await promoteAttached(target, stage, options.version, options.dryRun, options.reason, options.via), options.via);
+    printAttachedPromotion(await promoteAttached(target, stage, options.version, options.dryRun, options.reason, options.via), options.via, options.version !== undefined);
     return;
   }
   assertProjectInitialized();
@@ -181,7 +181,7 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
  * non-zero), an answered-only outcome says nothing was written, a written
  * promotion prints as the local one does. Anything else is printed as it came.
  */
-function printAttachedPromotion(answer: string, via: string | undefined): void {
+function printAttachedPromotion(answer: string, via: string | undefined, reverted = false): void {
   let outcome: PromotionOutcome | undefined;
   try {
     const parsed: unknown = JSON.parse(answer);
@@ -203,7 +203,8 @@ function printAttachedPromotion(answer: string, via: string | undefined): void {
     console.log(answer);
     return;
   }
-  printPromotion(outcome, outcome.promotion.version.promotedBy ?? 'the instance', via);
+  // A revert's version keeps its ORIGINAL promoter; the instance's own promoter is not in the outcome, so a revert names the instance.
+  printPromotion(outcome, reverted ? 'the instance' : outcome.promotion.version.promotedBy ?? 'the instance', via);
 }
 
 /** runPromote steps 11-17: a refusal (exit non-zero), nothing to do, a dry run, or the promotion made. */

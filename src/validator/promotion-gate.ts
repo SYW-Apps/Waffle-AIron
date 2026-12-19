@@ -196,9 +196,10 @@ export class PromotionGate {
       if (folder !== undefined) files.remove(folder);
     }
     // Step 12: the broken ones, and whether the override covers them.
-    const broken = [...new Set(consumers.filter((c) => c.broken.length > 0).map((c) => c.project))];
-    const overridden = broken.length === 0
-      || (override !== null && (commit === undefined || broken.every((id) => override.consumers.includes(id))));
+    const brokenConsumers = consumers.filter((c) => c.broken.length > 0);
+    const broken = brokenNames(brokenConsumers);
+    const overridden = brokenConsumers.length === 0
+      || (override !== null && (commit === undefined || brokenConsumers.every((c) => override.consumers.includes(c.project))));
     // Step 13: the impact.
     return { lookedFor: true, searched: where.searched, broken, consumers, overridden, ...reason, note: impactNote(stage, where, consumers, broken) };
   }
@@ -414,6 +415,17 @@ function notCovered(where: Searched, reason: { overrideReason?: string }, why: s
     ...reason,
     note: `the impact is not covered: ${why}; no consumer in ${where.scope} was judged`,
   };
+}
+
+/**
+ * The broken consumers' names, one per consumer: a project id two broken
+ * consumers share is told apart by their folder, never collapsed into one.
+ */
+function brokenNames(brokenConsumers: StageConsumerImpact[]): string[] {
+  const dirsById = new Map<string, Set<string>>();
+  for (const c of brokenConsumers) dirsById.set(c.project, (dirsById.get(c.project) ?? new Set()).add(c.directory));
+  const names = brokenConsumers.map((c) => ((dirsById.get(c.project)?.size ?? 0) > 1 ? `${c.project} (${c.directory})` : c.project));
+  return [...new Set(names)];
 }
 
 /** impact step 13's note: what was read (the folders, or the hosted records), the consumers found and the broken ones. */

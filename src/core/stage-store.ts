@@ -36,7 +36,7 @@ function stagesDir(): string {
   if (!stagesPlaced()) return path.join(root, '.wai', 'stages');
   const placed = placedStageFolder(root);
   if (placed === null) {
-    throw new WaironError(`no stage folder is placed for ${root}: on a hosting server a project's stages live in its record's stage folder, and no hosted record holds this root (never <root>/.wai/stages/)`);
+    throw new WaironError(`no stage folder is placed for this project's root: on a hosting server a project's stages live in its record's stage folder, and no hosted record holds this root (never <root>/.wai/stages/)`);
   }
   return placed;
 }

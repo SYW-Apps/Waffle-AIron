@@ -112,21 +112,19 @@ export function prune(cfg: HostConfig, projectId: string, stage: string, numbers
  * listed record whose root it was read from, its folder left out; the broken
  * list, the note and a broken-consumer refusal follow the new names.
  */
-function namedByRecord(outcome: PromotionOutcome, listing: HostedRecordRoot[]): PromotionOutcome {
+export function namedByRecord(outcome: PromotionOutcome, listing: HostedRecordRoot[]): PromotionOutcome {
   const impact = outcome.impact;
   if (impact === undefined || impact.consumers.length === 0) return outcome;
   const byRoot = new Map(listing.map((r) => [rootKey(r.root), r.id]));
-  const names = new Map<string, string>();
+  // Each consumer is named from the record its own root belongs to, never through its (non-unique) project id.
   const consumers: StageConsumerImpact[] = impact.consumers.map((c) => {
     const id = byRoot.get(rootKey(c.directory));
-    const name = id !== undefined ? `hosted:${id}` : c.project;
-    names.set(c.project, name);
-    return { ...c, project: name, directory: '' };
+    return { ...c, project: id !== undefined ? `hosted:${id}` : c.project, directory: '' };
   });
-  const rename = (project: string): string => names.get(project) ?? project;
-  const broken = impact.broken.map(rename);
-  let note = impact.note;
-  for (const [project, name] of names) note = note.split(`"${project}"`).join(`"${name}"`);
+  const broken = [...new Set(consumers.filter((c) => c.broken.length > 0).map((c) => c.project))];
+  // The note keeps its "read <scope>" lead and restates the consumers and the broken ones by the new names.
+  const lead = impact.note.slice(0, Math.max(0, impact.note.indexOf(': ')));
+  const note = `${lead}: ${consumers.length} consumer(s) pin this project at "${outcome.stage}" (${consumers.map((c) => `"${c.project}"`).join(', ')}); ${broken.length === 0 ? 'none breaks' : `${broken.length} break (${broken.map((b) => `"${b}"`).join(', ')})`}`;
   const brokenList = `consumers: ${impact.broken.join(', ')}.`;
   const refusal = outcome.refusal?.includes(brokenList) ? outcome.refusal.replace(brokenList, `consumers: ${broken.join(', ')}.`) : outcome.refusal;
   return { ...outcome, impact: { ...impact, consumers, broken, note }, ...(refusal !== undefined ? { refusal } : {}) };

@@ -902,13 +902,9 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
   // served: every binding in the process then places a root's stage store in its record's
   // own stage folder. The development server places nothing.
   const placement = placeStages(cfg);
-  try {
-    return serve(cfg, placement);
-  } catch (e) {
-    // A start that fails after the placement removes it: no placement outlives a server that never ran.
-    if (placement) removeStagePlacement(placement);
-    throw e;
-  }
+  // A start that fails closes whichever listeners it opened and only then removes the placement
+  // (serve does both): no placement outlives a server that never ran, and no listener serves without one.
+  return serve(cfg, placement);
 }
 
 /** host_server.start step 6: this server's stage placement over its own data directory, added to the process; none in devMode. */
@@ -919,13 +915,45 @@ function placeStages(cfg: HostConfig): StagePlacement | undefined {
 
 /** host_server.start steps 7-17: the listeners, the development server's watches and the background schedules. */
 function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServerHandle {
-  // Step 7: say whether the web UI is served and how a person signs in to it.
-  noteWebUiPosture(cfg);
-
   const dataServer = http.createServer((req, res) => routeData(cfg, req, res));
   const adminServer = http.createServer((req, res) => {
     void routeAdmin(cfg, req, res);
   });
+  // A failed start: every listener that is open closes, and the placement goes once both are closed.
+  const abandon = (then: () => void): void => {
+    let pending = 2;
+    const closed = (): void => {
+      if (--pending === 0) {
+        if (placement) removeStagePlacement(placement);
+        then();
+      }
+    };
+    for (const server of [dataServer, adminServer]) {
+      if (server.listening) {
+        server.close(() => closed());
+        server.closeAllConnections();
+      } else closed();
+    }
+  };
+  try {
+    return serveListeners(cfg, placement, dataServer, adminServer, abandon);
+  } catch (e) {
+    abandon(() => undefined);
+    throw e;
+  }
+}
+
+/** host_server.start steps 7-17 over the two listeners serve created. */
+function serveListeners(
+  cfg: HostConfig,
+  placement: StagePlacement | undefined,
+  dataServer: http.Server,
+  adminServer: http.Server,
+  abandon: (then: () => void) => void,
+): HostServerHandle {
+  // Step 7: say whether the web UI is served and how a person signs in to it.
+  noteWebUiPosture(cfg);
+
   // Realtime channel: the web app opens a session-authenticated WebSocket at
   // /web/ws on the public data plane; the hub authenticates + authorizes each
   // subscription and broadcasts bare change nudges.
@@ -946,11 +974,15 @@ function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServ
         });
       }
     };
+    let failed = false;
     const onError = (err: Error) => {
-      // A listener that cannot bind fails the start: its placement goes with it.
-      if (placement) removeStagePlacement(placement);
-      reject(err);
-      if (!listeningRead) process.nextTick(() => { throw err; });
+      if (failed) return;
+      failed = true;
+      // A listener that cannot bind fails the start: the other listener closes, and the placement goes once both are closed.
+      abandon(() => {
+        reject(err);
+        if (!listeningRead) process.nextTick(() => { throw err; });
+      });
     };
     dataServer.once('listening', onUp);
     adminServer.once('listening', onUp);
