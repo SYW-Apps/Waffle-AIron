@@ -474,10 +474,13 @@ methods:
           pinned commit, or a hosted record) and the project that declares it, in walk order (a
           parent before its members), leaving out parts (their project's own specs, released in its
           archive) and path externals (no members). A declaration the scan cannot open is read from
-          the fields the graph already carries: ProjectFamily.problems (member-absent, by alias), a
-          project node's parts with availability unavailable and their reason (an absent `../`
-          member reads as an unavailable part), and a node's referenced members (externals of role
-          member) carrying a problem
+          what this call answers: ProjectFamily.problems for that project of kind member-absent,
+          part-unavailable (an absent `../` member reads as an unavailable part) or member-refused
+          (a declaration the loader refuses or skips: PROJECTPATH_ESCAPE,
+          CIRCULAR_SUBPROJECT_REFERENCE, another declaration problem, a referenced member skipped
+          for its declaration problem), each with its alias and the loader's reason, a node's parts
+          with availability unavailable and their reason, and its referenced members (externals of
+          role member) carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -516,17 +519,19 @@ methods:
         description: A declaration of the root that cannot be opened?
         type: branch
         condition: >-
-          a member the root declares cannot be opened (absent from this checkout, its kind
-          undecided, unavailable or unreadable), as step 1's fields say
+          a member the root declares cannot be opened (absent from this checkout, unavailable,
+          refused or skipped by the loader, or unreadable), as step 1's fields say
         onFalseStep: 9
       - stepNumber: 8
         description: >-
           Answer the root's family refused, judging none of its members: one refusing entry per
-          declaration that cannot be opened, keyed by its alias (never by a guessed project id),
-          with its reason (not present in this checkout: check out the whole tree; or cannot be
-          read, naming why), and one for each project id the version records that the readable
-          members do not account for; the family-changed comparison is skipped for the root, since
-          an unread declaration cannot be matched to an id
+          declaration that cannot be opened, keyed by its alias (MemberPromotion entries exist only
+          for declarations), with its reason (not present in this checkout: check out the whole
+          tree; the loader's reason for a refused declaration; or cannot be read, naming why); each
+          project id the version records that the readable members do not account for gets no entry
+          of its own and is named in each of these refusals' text instead ("the version also records
+          <ids>, which no readable member accounts for"). The family-changed comparison is skipped
+          for the root, since an unread declaration cannot be matched to an id
         type: return
         outcome: 'refused: members unreadable'
       - stepNumber: 9
@@ -558,15 +563,16 @@ methods:
           Take what its parent's version records for its project id: the promoted version's key for
           a direct member, the members of its parent's judged entry for a deeper one (a verified
           parent's entry carries the members of the version its stage holds). A parent at any depth
-          with a declaration that cannot be opened has its family refused the same way as the root's
-          (each such declaration keyed by its alias with its reason, and each recorded id its
-          readable members do not account for), its family-changed comparison skipped and its
-          members not judged. Below a parent that refused it is not judged (named as skipped by its
-          parent's refusal); every other member goes to member: below a parent verified on its own
-          git branches, member asks the core where a contained or `../` member lies (in that
-          parent's repository it travels with it; a contained member in a nested repository of its
-          own, a submodule, is refused), and any other member (a `../` member in a repository of its
-          own, a git or `hosted:` member) is judged on its own like any member
+          with a declaration that cannot be opened has its family refused the same way as the
+          root's: an entry per such declaration keyed by its alias with its reason, and the recorded
+          ids its readable members do not account for folded into the parent's own refusal text (no
+          entry for them); its family-changed comparison is skipped and its members are not judged.
+          Below a parent that refused it is not judged (named as skipped by its parent's refusal);
+          every other member goes to member: below a parent verified on its own git branches, member
+          asks the core where a contained or `../` member lies (in that parent's repository it
+          travels with it; a contained member in a nested repository of its own, a submodule, is
+          refused), and any other member (a `../` member in a repository of its own, a git or
+          `hosted:` member) is judged on its own like any member
         type: local
       - stepNumber: 13
         description: >-
@@ -903,8 +909,11 @@ methods:
           how its parent stores it (contained, a `../` sibling, a git source or a hosted record) and
           the root it is opened at, leaving out parts (the root's own specs, which its held test
           judges) and path externals (no members). A declaration the scan cannot open is read from
-          ProjectFamily.problems (member-absent, by alias), a node's parts with availability
-          unavailable and their reason, and a node's referenced members carrying a problem
+          what this call answers: ProjectFamily.problems for that project of kind member-absent,
+          part-unavailable or member-refused (the loader's refusals: PROJECTPATH_ESCAPE,
+          CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems, a referenced member skipped for
+          its declaration problem), each with its alias and the loader's reason, a node's
+          unavailable parts with their reason, and its referenced members carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -921,16 +930,17 @@ methods:
         description: A declaration of the root that cannot be opened?
         type: branch
         condition: >-
-          a member the root declares cannot be opened (absent from this checkout, its kind
-          undecided, unavailable or unreadable), as step 1's fields say
+          a member the root declares cannot be opened (absent from this checkout, unavailable,
+          refused or skipped by the loader, or unreadable), as step 1's fields say
         onFalseStep: 6
       - stepNumber: 5
         description: >-
           Answer the root's family refused, verifying none of its members: one refusing entry per
           declaration that cannot be opened, keyed by its alias, with its reason (not present in
-          this checkout: check out the whole tree; or cannot be read, naming why), and one for each
-          project id the checked key records that the readable members do not account for; the
-          family-changed comparison is skipped for the root
+          this checkout: check out the whole tree; the loader's reason; or cannot be read, naming
+          why); each project id the checked key records that the readable members do not account for
+          gets no entry and is named in each of these refusals' text instead; the family-changed
+          comparison is skipped for the root
         type: return
         outcome: 'refused: members unreadable'
       - stepNumber: 6
@@ -959,14 +969,15 @@ methods:
           Take what its parent records for its project id: the checked key's members for a direct
           member, the members of its parent's verified key for a deeper one. A parent at any depth
           with a declaration that cannot be opened has its family refused the same way as the root's
-          (each such declaration keyed by its alias with its reason, each recorded id its readable
-          members do not account for), its family-changed comparison skipped and its members not
-          verified. Below a parent that refused it is not judged (named as skipped by its parent's
-          refusal); every other member goes to memberAt, which asks the core where it lies relative
-          to its parent's repository: in it (contained, or `../`) it is verified at the checked
-          commit under a parent verified there and travels under a parent verified on its own
-          branches; a contained member in a nested repository of its own (a submodule) is refused; a
-          `../` or git member of its own repository is verified on its own stages
+          (an entry per such declaration keyed by its alias with its reason; the recorded ids its
+          readable members do not account for folded into the parent's own refusal text), its
+          family-changed comparison skipped and its members not verified. Below a parent that
+          refused it is not judged (named as skipped by its parent's refusal); every other member
+          goes to memberAt, which asks the core where it lies relative to its parent's repository:
+          in it (contained, or `../`) it is verified at the checked commit under a parent verified
+          there and travels under a parent verified on its own branches; a contained member in a
+          nested repository of its own (a submodule) is refused; a `../` or git member of its own
+          repository is verified on its own stages
         type: local
       - stepNumber: 10
         description: >-
@@ -1147,8 +1158,9 @@ methods:
         description: >-
           Read the bound root's project graph: every PROJECT member below it, at every depth, in
           walk order, with how its parent stores it and the root it is opened at; a declaration it
-          cannot open is read from ProjectFamily.problems, a node's unavailable parts with their
-          reason and its referenced members carrying a problem
+          cannot open is read from what this call answers: ProjectFamily.problems of kind
+          member-absent, part-unavailable or member-refused (with the loader's reason), a node's
+          unavailable parts with their reason and its referenced members carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -1165,8 +1177,9 @@ methods:
           members for a direct member, the members of the key its parent's stage holds for a deeper
           one; below a parent that drifted or could not be read it is not compared (its parent's
           note covers it). A parent at any depth with a declaration that cannot be opened gets one
-          note naming each such declaration by its alias with its reason and each recorded id its
-          readable members do not account for, and its members are not compared
+          note naming each such declaration by its alias with its reason (the loader's, for a
+          refused declaration) and the recorded ids its readable members do not account for, and its
+          members are not compared
         type: local
       - stepNumber: 6
         description: A `../` or git member, or a contained member of a parent on its own git branches?
@@ -1227,4 +1240,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T18:03:28.255Z'
+updatedAt: '2026-12-19T18:07:32.066Z'

@@ -175,19 +175,22 @@ methods:
       hosting server never reaches it: promote refuses that family first. Where the root's version
       comes from (dev, a stage below, a revert) is read from the root's configuration as promote
       read it, never read again. When any member a project declares cannot be opened (absent from
-      this checkout, its kind undecided, unavailable or unreadable: read from
-      ProjectFamily.problems, a node's unavailable parts with their reason, and its referenced
-      members carrying a problem), that project's family is refused at every depth: one entry per
-      such declaration keyed by its alias (never by a guessed project id) with its reason, and one
-      for each recorded project id its readable members do not account for; its family-changed
-      comparison is skipped and its members are not judged. A member below a refusing parent is not
-      judged; below a parent verified on its own git branches, a contained member, or a `../` member
-      the core answers lies in that parent's repository, travels with it, and any other member (a
-      git or `hosted:` member it declares) is judged on its own. A member several projects of the
-      family declare is walked and judged once, under its first parent in walk order, and refused
-      unless every other parent's version records the same key for it (naming the parents and the
-      keys). Empty for a project with no project member. Writes nothing but the cache's mirrors and
-      a sibling's remote-tracking refs.
+      this checkout, unavailable, refused or skipped by the loader, or unreadable: read through
+      projectFamily from ProjectFamily.problems of kind member-absent, part-unavailable or
+      member-refused (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems,
+      with the loader's reason), a node's unavailable parts with their reason, and its referenced
+      members carrying a problem), that project's family is refused at every depth as members
+      unreadable: one entry per such declaration keyed by its alias (entries exist only for
+      declarations) with its reason, the recorded project ids its readable members do not account
+      for named in that refusal's text, never as entries of their own; its family-changed comparison
+      is skipped and its members are not judged. A member below a refusing parent is not judged;
+      below a parent verified on its own git branches, a contained member, or a `../` member the
+      core answers lies in that parent's repository, travels with it, and any other member (a git or
+      `hosted:` member it declares) is judged on its own. A member several projects of the family
+      declare is walked and judged once, under its first parent in walk order, and refused unless
+      every other parent's version records the same key for it (naming the parents and the keys).
+      Empty for a project with no project member. Writes nothing but the cache's mirrors and a
+      sibling's remote-tracking refs.
     signature: 'family(run: PromotionRun, key: ReleaseKey): list<MemberPromotion>'
     returns: list<MemberPromotion>
     params:
@@ -294,18 +297,21 @@ methods:
       instead, for every project that differs, when the root's key records another set of direct
       project members than the root declares at the commit (lock each member at its own root,
       re-lock the root on dev, merge again). When any member a project declares cannot be opened
-      (absent from this checkout, its kind undecided, unavailable or unreadable: read from
-      ProjectFamily.problems, a node's unavailable parts with their reason, and its referenced
-      members carrying a problem), that project's family is refused at every depth: one entry per
-      such declaration keyed by its alias (never by a guessed project id) with its reason, and one
-      for each recorded project id its readable members do not account for; its family-changed
-      comparison is skipped and its members are not judged. A member below a refusing parent is not
-      judged; below a `../` or git parent verified on its own branches, a contained member or a
-      `../` member in that parent's repository (memberSource tells which) travels with it (verified
-      with the key its parent's version records), and any other member is judged on its own. A
-      member several projects of the family declare is judged once, against every parent's recorded
-      key. Empty for a project with no project member. Writes nothing but the cache's mirrors and a
-      sibling's remote-tracking refs.
+      (absent from this checkout, unavailable, refused or skipped by the loader, or unreadable: read
+      through projectFamily from ProjectFamily.problems of kind member-absent, part-unavailable or
+      member-refused (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems,
+      with the loader's reason), a node's unavailable parts with their reason, and its referenced
+      members carrying a problem), that project's family is refused at every depth as members
+      unreadable: one entry per such declaration keyed by its alias (entries exist only for
+      declarations) with its reason, the recorded project ids its readable members do not account
+      for named in that refusal's text, never as entries of their own; its family-changed comparison
+      is skipped and its members are not judged. A member below a refusing parent is not judged;
+      below a `../` or git parent verified on its own branches, a contained member or a `../` member
+      in that parent's repository (memberSource tells which) travels with it (verified with the key
+      its parent's version records), and any other member is judged on its own. A member several
+      projects of the family declare is judged once, against every parent's recorded key. Empty for
+      a project with no project member. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
     signature: 'familyAt(stage: string, commit: string, key: ReleaseKey): list<MemberPromotion>'
     returns: list<MemberPromotion>
     params:
@@ -400,4 +406,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T18:03:51.352Z'
+updatedAt: '2026-12-19T18:07:58.517Z'

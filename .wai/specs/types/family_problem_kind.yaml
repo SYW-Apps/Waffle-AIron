@@ -29,5 +29,12 @@ values:
     description: A part whose files could not be read
   - name: kind-mismatch
     description: What a member's content makes it disagrees with what is declared or written about it
+  - name: member-refused
+    description: >-
+      A member declaration the loader refuses or skips: PROJECTPATH_ESCAPE,
+      CIRCULAR_SUBPROJECT_REFERENCE, or another declaration problem (MemberDeclaration's problem), a
+      referenced member skipped for its declaration problem included; carries the alias as its id
+      and the loader's reason as its detail. A declaration that cannot be opened, as member-absent
+      and part-unavailable are
 createdAt: '2026-10-04T23:33:27.910Z'
-updatedAt: '2026-11-21T16:14:54.787Z'
+updatedAt: '2026-12-19T18:07:11.681Z'

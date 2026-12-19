@@ -15,8 +15,11 @@ fields:
   - name: alias
     type: string
     description: >-
-      The member's alias in its parent's `members` (for a declaration that cannot be opened, the
-      declaration's alias alone, with no projectId: none is guessed)
+      The alias of the declaration this entry is for, in its parent's `members`; for a declaration
+      that cannot be opened, the alias alone, with no projectId (none is guessed). A recorded
+      project id no readable member accounts for while a declaration cannot be opened never gets an
+      entry: it is named in that refusal's text. (A family-changed or authorization entry for a
+      project id no longer declared carries that project id in place of an alias.)
     optional: false
   - name: projectId
     type: string
@@ -64,13 +67,14 @@ fields:
       in a repository of its own, whose stage does not hold the recorded key (promote it in its own
       repository first), is not checked out beside its parent, whose stage branch could not be read
       (could not read <alias>'s stage branch), or that could not be compared offline; a declaration
-      that cannot be opened (keyed by its alias: not present in this checkout, or cannot be read,
-      naming why), or a recorded project id the readable members of its parent do not account for,
-      which refuses that parent's family without a family-changed comparison; a project several
-      parents record different keys for; a project the caller was not authorized for; at a stage
-      check, a member in its parent's repository (contained or `../`) whose ladder differs from the
-      root's or whose lock does not hold at the checked commit, and a hosted member, which a local
-      check does not read; or its store's refusal
+      that cannot be opened (keyed by its alias: not present in this checkout, refused or skipped by
+      the loader with its reason, or cannot be read, naming why), which refuses its parent's family
+      as members unreadable without a family-changed comparison, its text also naming each recorded
+      project id the parent's readable members do not account for; a project several parents record
+      different keys for; a project the caller was not authorized for; at a stage check, a member in
+      its parent's repository (contained or `../`) whose ladder differs from the root's or whose
+      lock does not hold at the checked commit, and a hosted member, which a local check does not
+      read; or its store's refusal
     optional: true
   - name: parent
     type: string
@@ -87,4 +91,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T18:03:55.017Z'
+updatedAt: '2026-12-19T18:08:02.853Z'
