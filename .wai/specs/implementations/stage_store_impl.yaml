@@ -2,8 +2,9 @@ id: stage_store_impl
 name: Stage Store Implementation
 description: >-
   src/core/stage-store.ts: the files in the bound project's stage folder (.wai/stages/ of the bound
-  project, or the stage folder a hosted request's binding names; every `.wai/stages/` below names
-  that folder), read and written through the files adapter; YAML records, archives as bytes.
+  project, or, under a hosting server's stage placement, the folder it answers for the bound root;
+  every `.wai/stages/` below names that folder), read and written through the files adapter; YAML
+  records, archives as bytes.
 contract: istage_store
 sourcePath: src/core/stage-store.ts
 methods:
@@ -189,4 +190,4 @@ methods:
         outcome: number
 status: complete
 createdAt: '2026-12-18T10:35:41.188Z'
-updatedAt: '2026-12-19T03:23:00.878Z'
+updatedAt: '2026-12-19T10:15:18.002Z'

@@ -2,13 +2,12 @@ id: istage_store
 name: Stage Store Interface
 description: >-
   Read and write the stage records and versions in the bound project's stage folder: .wai/stages/ of
-  the bound project (locally, and on the local development server, which binds none), or, on a
-  hosting server's request, the stage folder the request binding names for the bound record (outside
-  its tree). A stage folder is bound only together with the root it belongs to: binding another root
-  binds that root's own folder (on a hosting server, the one the hosted record lookup answers for
-  it) or none, never the outer one; on a hosting server's request a read or write with no stage
-  folder bound refuses, naming the root, and never falls back to <root>/.wai/stages/. Every
-  `.wai/stages/` below names that folder.
+  the bound project (locally, and on the local development server, which places nothing), or, on a
+  hosting server, the stage folder the binding's stage placement answers for the bound root (its
+  record's, outside its tree). The placement is the hosting server's, carried by every binding in
+  its process, so a root bound under another is placed by its own record, never by the outer one;
+  where the placement answers no folder for the bound root, a read or write refuses, naming the
+  root, and never falls back to <root>/.wai/stages/. Every `.wai/stages/` below names that folder.
 component: stage_store
 methods:
   - name: record
@@ -110,4 +109,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-18T10:35:15.051Z'
-updatedAt: '2026-12-19T03:35:47.245Z'
+updatedAt: '2026-12-19T10:15:17.474Z'

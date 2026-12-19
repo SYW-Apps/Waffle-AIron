@@ -13,8 +13,10 @@ methods:
       - stepNumber: 1
         description: >-
           Resolve the project's repository scope and bind the project's own root (a member record's
-          derived from its parent's root and memberPath) with its own stage folder (<data
-          directory>/stages/<record id>/)
+          derived from its parent's root and memberPath); the hosting server's stage placement
+          places its stage store in its own stage folder (<data directory>/stages/<record id>/). A
+          binding that carries no stage placement (no hosting server set one) refuses before
+          anything is locked: the consumer impact would read no hosted record
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
@@ -25,8 +27,9 @@ methods:
         targetMethod: list
       - stepNumber: 3
         description: >-
-          Bind the record listing to the request: the root of each active record other than this
-          one, so the consumer listing reads each as a project root (never a folder a caller names)
+          Bind the record listing to the request: the root of each active record (this one's too;
+          the consumer listing never reads the bound root as a consumer of itself), so the consumer
+          listing reads each as a project root (never a folder a caller names)
         type: local
       - stepNumber: 4
         description: >-
@@ -77,8 +80,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Resolve the project's repository scope and bind the project's own root with its own stage
-          folder
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
@@ -95,8 +98,8 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Resolve the project's repository scope and bind the project's own root with its own stage
-          folder
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
@@ -140,4 +143,4 @@ methods:
         error: the failure the prune raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T09:46:38.956Z'
+updatedAt: '2026-12-19T10:17:41.066Z'

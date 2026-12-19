@@ -93,6 +93,17 @@ methods:
       id no record holds is refused with guidance, so a broken narrowing is never stored.
     signatureFrom: project_index.admitNarrowing
     effect: read
+  - name: stageFolder
+    description: >-
+      The stage folder of the active hosted record whose root this is, or null. Pure 1:1 forward to
+      the index; unscoped, the hosting server's stage placement.
+    signatureFrom: project_index.stageFolder
+    effect: read
+    invokedBy:
+      kind: runtime
+      caller: >-
+        the stage store, through the stage placement host_server.start sets for the process: called
+        for each root a binding places
 status: complete
 createdAt: '2026-07-04T12:49:59.044Z'
-updatedAt: '2026-12-19T03:30:06.988Z'
+updatedAt: '2026-12-19T10:19:55.407Z'

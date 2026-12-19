@@ -275,41 +275,48 @@ methods:
         condition: >-
           the stage below the target is dev (ProjectConfig.stageBelow) and the request names no
           version
-        onFalseStep: 9
+        onFalseStep: 10
       - stepNumber: 3
         description: >-
-          Read the bound project's own approval entry (depth 0): its state against its approval,
-          whether its lock is ratified, and its input debts, as lock-check counts them
+          Read the bound project's own approval entry (depth 0): its state against its approval and
+          its input debts, as lock-check counts them
         type: call
         targetComponent: family_validator
         targetMethod: approvals
       - stepNumber: 4
+        description: >-
+          Read the bound project's lock record: whether its lock is ratified (a human locked the
+          design it approves)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readLockRecord
+      - stepNumber: 5
         description: Not releasable?
         type: branch
         condition: >-
           the entry is not approved or changed since, the run requires a human and the lock is not
           ratified, or an input debt remains
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: >-
           Answer refused, writing nothing: dev's design is not releasable, naming why and the fix
           (lock dev; a human ratifies an agent's lock; `wairon externals pin`, `wairon pack sync`
           for a debt)
         type: return
         outcome: 'refused: not releasable'
-      - stepNumber: 6
+      - stepNumber: 7
         label: live
         description: Consuming a live producer?
         type: branch
         condition: a path external reads dev live (ProjectConfig.liveExternals)
-        onFalseStep: 8
-      - stepNumber: 7
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Answer refused naming each alias: a release pins everything it consumes, so a reset to it
           later is judged against the contracts it was released with
         type: return
         outcome: 'refused: live external'
-      - stepNumber: 8
+      - stepNumber: 9
         label: surface
         description: >-
           Take dev's surface snapshot at project audience (native), which the new version releases,
@@ -317,7 +324,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: exportSurface
-      - stepNumber: 9
+      - stepNumber: 10
         label: store
         description: >-
           Ask the stage store for the promotion as a dry run: the version the stage would hold (its
@@ -326,18 +333,18 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
-      - stepNumber: 10
+      - stepNumber: 11
         description: Nothing more to do?
         type: branch
         condition: the store refused, or the stage already holds the key (StagePromotion.held)
-        onFalseStep: 12
-      - stepNumber: 11
+        onFalseStep: 13
+      - stepNumber: 12
         description: >-
           Answer the store's promotion: its refusal, or that the stage already holds this release,
           with no impact judged
         type: return
         outcome: refused or nothing to do
-      - stepNumber: 12
+      - stepNumber: 13
         label: impact
         description: >-
           Judge the consumer impact of the version's key at the stage, handing in the version's own
@@ -347,31 +354,31 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: impact
-      - stepNumber: 13
+      - stepNumber: 14
         description: Impact not covered?
         type: branch
         condition: a consumer breaks and no override covers it (StageImpact.overridden false)
-        onFalseStep: 15
-      - stepNumber: 14
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Answer refused naming the broken consumers: a reason promotes past them, kept with the
           promotion
         type: return
         outcome: 'refused: breaks consumers'
-      - stepNumber: 15
+      - stepNumber: 16
         label: only
         description: Answer only?
         type: branch
         condition: the run asks for a dry run, or it requires a human and the request names an agent (via)
-        onFalseStep: 17
-      - stepNumber: 16
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Answer the promotion that would be made with its impact, writing nothing, and why only the
           dry run was answered: asked for, or an agent's promotion under a human approver, which a
           human makes
         type: return
         outcome: dry run
-      - stepNumber: 17
+      - stepNumber: 18
         label: write
         description: >-
           Write the promotion through the stage store: the version into the stage's folder and the
@@ -379,10 +386,10 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
-      - stepNumber: 18
+      - stepNumber: 19
         description: Answer the store's promotion (its refusal when it refused at the write) with the impact
         type: return
         outcome: promoted
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T03:09:43.104Z'
+updatedAt: '2026-12-19T10:18:32.997Z'

@@ -1224,7 +1224,9 @@ methods:
         targetComponent: hosted_promotion
         targetMethod: promote
       - stepNumber: 9
-        description: For each broken consumer
+        description: >-
+          For each hosted record the impact read: each consumer it names, broken or not, and each
+          record it searched
         type: loop
         loopKind: forEach
         over: the outcome impact's consumers that break
@@ -1237,8 +1239,10 @@ methods:
       - stepNumber: 11
         label: named
         description: >-
-          A consumer the caller may not read is taken out of the answer and counted ("and N projects
-          you cannot read"); a readable one stays named
+          A record the caller may not read is taken out of the answer (its consumer entry, its
+          searched id, and its share of the impact note's count) and counted ("and N projects you
+          cannot read"); a readable one stays named. The answer never tells how many projects the
+          server hosts
         type: local
       - stepNumber: 12
         description: Was the store written?
@@ -1361,4 +1365,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T02:57:24.809Z'
+updatedAt: '2026-12-19T10:17:58.085Z'

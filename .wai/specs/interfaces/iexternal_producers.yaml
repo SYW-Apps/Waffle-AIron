@@ -132,13 +132,14 @@ methods:
       keeps its stages, for the stage gate to judge which version the stage holds: a git source's
       full-history mirror in the cache (cloned or updated unless offline; offline the cached mirror
       as it is, or the problem that it is not fetched), a path producer's own repository when it is
-      in one and the request is local, else its ladder and its stage store's record for the stage. A
-      hosted source is read on a hosting server only: its producer's root and stage folder through
-      the request binding's hosted record lookup, and the stage store there (a hosted producer keeps
-      its stages in its stage store, git-backed or not). A declaration with a problem, a hosted
-      source outside a hosted server, or a hosted record unknown or outside the request's reach
-      answers that problem. Externals with no stage are left out. The caller's binding is restored
-      before it answers.
+      in one and the binding carries no stage placement, else its ladder and its stage store's
+      record for the stage. A hosted source is read on a hosting server only: its producer's root
+      through the request binding's hosted record lookup. On a hosting server every staged producer
+      (hosted, path or family) keeps its stages in its stage store, git-backed or not, in the folder
+      the hosting server's stage placement answers for its root. A declaration with a problem, a
+      hosted source outside a hosted server, or a hosted record unknown or outside the request's
+      reach answers that problem. Externals with no stage are left out. The caller's binding is
+      restored
     signature: 'stagedSources(offline?: bool): list<StagedSource>'
     returns: list<StagedSource>
     params:
@@ -173,4 +174,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T03:22:40.116Z'
+updatedAt: '2026-12-19T10:16:19.908Z'
