@@ -165,15 +165,19 @@ methods:
     effect: write
   - name: held
     description: >-
-      The stages above dev that hold a version now (a stage record holding one), in ladder order;
-      empty for a project whose stages above dev hold nothing, a part, or a project with no ladder.
-      What a family migration asks before it ends a member's boundary (demote, internalize), since
-      the versions those stages hold would be left with no project. A stage the ladder no longer
-      names is not listed. A read.
+      The stages above dev that hold a version now, in ladder order: without git branches, a stage
+      record holding one; for a project whose stages are git branches (its root in a git repository,
+      a branch named for every stage, no stage placement), a stage branch (origin/<branch>, else
+      local) whose tip carries the project's lock record, since a stage branch receives a locked
+      design only through a merge its check gates (conservative: a design merged past the check
+      counts too). Empty for a project whose stages above dev hold nothing, a part, or a project
+      with no ladder. What a family migration asks before it ends a member's boundary (demote,
+      internalize), since the versions those stages hold would be left with no project. A stage the
+      ladder no longer names is not listed. A read; no network.
     signature: 'held(): list<string>'
     returns: list<string>
     params: []
-    effect: read
+    effect: io
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T13:08:57.071Z'
+updatedAt: '2026-12-19T17:09:59.718Z'

@@ -85,7 +85,11 @@ methods:
           an external is to rewrite its own external (its next gate reports the id change)
         type: local
       - stepNumber: 10
-        description: Answer the plan, every written project to re-lock, the target first
+        description: >-
+          Answer the plan, every written project to re-lock, the target first: the family migration
+          lists each project whose files the plan changes, except a parent whose only change is its
+          lock record's `members` entry re-keyed (evidence beside the approval, which owes no
+          re-lock)
         type: return
         outcome: the rename plan
   - name: planAliasRename
@@ -206,4 +210,4 @@ methods:
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:43.534Z'
-updatedAt: '2026-12-19T13:33:38.500Z'
+updatedAt: '2026-12-19T17:13:07.374Z'

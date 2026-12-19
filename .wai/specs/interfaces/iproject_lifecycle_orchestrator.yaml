@@ -300,29 +300,35 @@ methods:
       caller; they need stage:promote, resolved yes, over the project's own record and over every
       member record of its family subtree, at every depth, since a family root's promotion moves its
       whole family with it (`approval` refuses as `no` does: a promotion is an action that runs no
-      approval request). Every name in the refusal and in the outcome follows one rule: a member is
-      named (its alias, which is its parent's configuration, its project id and what happened to it)
-      when it is a direct member or the caller may promote or read its parent's record
+      approval request). The family is authorized first (authorizeFamily), before anything of it is
+      read or locked: a member record promoted alone is refused (a contained member promotes only
+      with its root), naming its parent only when the caller may promote or read the parent's
+      record, and a family holding a git-source or `../` member is refused (a hosting server neither
+      reads nor moves one). Every name in the refusal and in the outcome follows one rule: a member
+      is named (its alias, which is its parent's configuration, its project id and what happened to
+      it) when it is a direct member or the caller may promote or read its parent's record
       (stage:promote or project:read over the record HostedStageMember.parentRecordId names,
       resolved yes), and is otherwise counted ("and N member projects you cannot read"). A member
       the caller may not promote refuses the promotion, executing nothing, named or counted by that
       rule. An outcome is produced only after stage:promote resolved yes over every authorized
-      record, so every authorized member's parent is promotable and the outcome names it; an outcome
-      entry for a project outside the authorized members (the gate's answer that the family differs
-      from what was authorized) is counted, never named, and its refusal text keeps only the count.
-      Who promotes is classified by the call, as the lock's is: `agent` is the label of the agent
-      whose MCP call runs it (the data plane's sdd_promote_stage passes it, an attached `wairon
-      promote --via` among them), and that call always counts as an agent; a call with no agent
-      label (sdd_host_promote_stage: the human CLI's attached `wairon promote`, a CI job) counts as
-      the human approver only when the caller also holds approval:decide over the project, and
-      otherwise as an agent under its token's label. Under the project's hosted approval settings
-      naming a human approver, dev's lock must be ratified and an agent's promotion answers its dry
-      run only. The promotion runs through hosted_promotion.promote with the caller's authenticated
-      subject as promoter and the members just authorized. Each consumer the impacts read, the
-      project's and every member's, that the caller may not read (project:read over its record) is
-      counted, never named. A written promotion appends a security-level audit event naming the
-      promoter, the agent label, the stage, the version and any override reason, and each member
-      that moved with its record and version, best-effort.
+      record, so every authorized member's parent is promotable and the outcome names it; the rule
+      then applies only by membership of the authorized set: an entry whose project is among the
+      authorized members stays named (a direct member's family-changed entry included), and an entry
+      for a project outside them (the gate's answer that the family differs from what was
+      authorized) is counted, never named, its refusal text keeping only the count. Who promotes is
+      classified by the call, as the lock's is: `agent` is the label of the agent whose MCP call
+      runs it (the data plane's sdd_promote_stage passes it, an attached `wairon promote --via`
+      among them), and that call always counts as an agent; a call with no agent label
+      (sdd_host_promote_stage: the human CLI's attached `wairon promote`, a CI job) counts as the
+      human approver only when the caller also holds approval:decide over the project, and otherwise
+      as an agent under its token's label. Under the project's hosted approval settings naming a
+      human approver, dev's lock must be ratified and an agent's promotion answers its dry run only.
+      The promotion runs through hosted_promotion.promote with the caller's authenticated subject as
+      promoter and the members just authorized. Each consumer the impacts read, the project's and
+      every member's, that the caller may not read (project:read over its record) is counted, never
+      named. A written promotion appends a security-level audit event naming the promoter, the agent
+      label, the stage, the version and any override reason, and each member that moved with its
+      record and version, best-effort.
     signature: >-
       promoteStage(credential: string, projectId: string, stage: string, version?: int, dryRun?:
       bool, reason?: string, agent?: string): PromotionOutcome
@@ -406,6 +412,30 @@ methods:
         type: bytes
         description: The bundle file's bytes, decoded from the call's bundleBase64
     effect: lifecycle
+  - name: authorizeFamily
+    description: >-
+      promoteStage's family authorization, run once stage:promote over the project resolved yes and
+      before anything of the family is read or locked. A member record promoted alone refuses: a
+      contained member promotes only with its root; the refusal names its parent record only when
+      the caller may promote or read it (stage:promote or project:read over the parent's record
+      resolves yes), and otherwise says only that it is a member record (promote the root of its
+      family). Then the project members the promotion may move with the project, at every depth of
+      its family subtree (hosted_promotion.members, which itself refuses a family holding a
+      git-source or `../` member), each needing stage:promote over its own record: a member the
+      caller may not promote refuses, executing nothing, named by its alias when it has no
+      parentRecordId or the caller may promote or read the record parentRecordId names, and
+      otherwise counted ("and N member projects you cannot read"); promoting the project promotes
+      its whole family subtree with it. Answers the members, every one authorized. Writes nothing.
+    signature: 'authorizeFamily(principal: Principal, projectId: string): list<HostedStageMember>'
+    returns: list<HostedStageMember>
+    params:
+      - name: principal
+        type: Principal
+        description: The authenticated caller
+      - name: projectId
+        type: string
+        description: The hosted record promoted
+    effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-19T13:52:45.025Z'
+updatedAt: '2026-12-19T17:13:03.251Z'

@@ -48,7 +48,15 @@ fields:
       and absent); absent for a project with no project member, or when the promotion was refused
       before its members were judged
     optional: true
+  - name: notes
+    type: list<string>
+    description: >-
+      What the promotion reports without refusing: when the stage already holds the root's key, each
+      project member whose stage does not hold the release key the held version records for it (it
+      promoted alone since, ahead of its root, or its stage could not be read), named with the fix
+      to release them together; absent when there is none
+    optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:43:16.409Z'
-updatedAt: '2026-12-19T13:29:41.836Z'
+updatedAt: '2026-12-19T17:01:36.582Z'

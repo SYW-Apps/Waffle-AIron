@@ -114,11 +114,16 @@ methods:
   - name: members
     description: >-
       The project members a promotion of the project may move with it, at every depth (its whole
-      family subtree), each as its alias in its parent's `members`, its project id and the hosted
-      record holding it: the member records below the project (project_repository.family) and the
+      family subtree), each as its alias in its parent's `members`, its project id, the hosted
+      record holding it and the record of the project that declares it (parentRecordId; absent for a
+      direct member of the promoted project), which the naming rule asks stage:promote or
+      project:read over: the member records below the project (project_repository.family) and the
       records the `hosted:` members of any project of the subtree name, with their own subtrees, in
-      record-id order; parts have no record and are never listed. What the project lifecycle
-      authorizes stage:promote over, and the promotion locks, before it promotes. A read.
+      record-id order; parts have no record and are never listed. A project of the subtree declaring
+      a git-source or `../` member refuses the whole listing, before anything is authorized or
+      locked: a hosting server neither reads nor moves one (named by its alias when the promoted
+      project declares it; deeper, only that a project of the family declares one). What the project
+      lifecycle authorizes stage:promote over, and the promotion locks, before it promotes. A read.
     signature: 'members(projectId: string): list<HostedStageMember>'
     returns: list<HostedStageMember>
     params:
@@ -147,4 +152,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-19T13:32:57.807Z'
+updatedAt: '2026-12-19T17:12:11.422Z'

@@ -9,12 +9,14 @@ description: >-
   stage's history; it never locks, re-digests or changes dev. Prune removes versions a stage does
   not hold now; export and import carry one version to a file and back. A family promotion whose
   later write failed puts a stage record it moved back as it was (restore), the one case a record
-  goes back; and a family migration asks which stages above dev hold a version (held). It trusts its
-  caller's gates as the lock store trusts the lock: the dev lock holding and final, no input debt,
-  no path external reading dev live and the consumer impact are judged before it is called (the
-  promotion gate's promote). Every method also answers on a dry run where it writes, so a caller
-  judges with the same path it writes with. A local git project never reaches it: its versions are
-  its stage branches.
+  goes back; and a family migration asks which stages above dev hold a version (held: a stage record
+  holding one, or, for a project whose stages are git branches, a stage branch carrying its lock
+  record, read through the git source adapter without a network). It trusts its caller's gates as
+  the lock store trusts the lock: the dev lock holding and final, no input debt, no path external
+  reading dev live and the consumer impact are judged before it is called (the promotion gate's
+  promote). Every method also answers on a dry run where it writes, so a caller judges with the same
+  path it writes with. A local git project never writes through it: its versions are its stage
+  branches, which held reads only.
 subsystem: sdd_core
 componentType: Orchestrator
 owns: []
@@ -25,6 +27,7 @@ dependsOn:
   - externals_repository
   - tree_transfer_orchestrator
   - files_adapter
+  - git_source_adapter
 status: complete
 createdAt: '2026-12-18T10:35:53.710Z'
-updatedAt: '2026-12-19T13:23:39.033Z'
+updatedAt: '2026-12-19T17:14:51.863Z'

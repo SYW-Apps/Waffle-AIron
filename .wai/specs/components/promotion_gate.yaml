@@ -10,10 +10,14 @@ description: >-
   the override that covers them. A family root's promotion is its whole family's: each project
   member at every depth is matched by the release key its parent's version records for its project
   id and moved with it through its own stage store (or, when its stages are git branches of its own
-  repository, verified only), a version recording another family than the project now declares
-  refuses, each promoted project is impact-checked, and every project is written or none. Kept apart
-  from the stage gate, which only judges releases (what a commit holds, what each stage holds, which
-  version a producer's stage holds), because the family validator needs those judgements while this
+  repository, a `../` sibling's or a git source's read through the cache's mirror, verified only), a
+  version recording another family than the project now declares refuses, each promoted project is
+  impact-checked, and every project is written or none; when the stage already holds the root's key,
+  members that drifted from it are reported, never refused. With git, the stage check verifies the
+  family at the checked commit: a contained member's ladder, lock and key in the same tree, a `../`
+  or git member's stage on its own branches, a hosted member refused as unread. Kept apart from the
+  stage gate, which only judges releases (what a commit holds, what each stage holds, which version
+  a stage holds wherever it is kept), because the family validator needs those judgements while this
   workflow needs the family validator's approvals and input debts.
 subsystem: sdd_validator
 componentType: Orchestrator
@@ -28,4 +32,4 @@ dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-12-18T22:21:35.309Z'
-updatedAt: '2026-12-19T13:33:57.269Z'
+updatedAt: '2026-12-19T17:14:19.634Z'

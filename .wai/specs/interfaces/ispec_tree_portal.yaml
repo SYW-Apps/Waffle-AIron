@@ -597,6 +597,26 @@ methods:
           holds
         optional: true
     effect: io
+  - name: memberSource
+    description: >-
+      Where a `../` or git project member of the bound project keeps its stages (see
+      external_producers.memberSource), for the promotion gate.
+    signature: 'memberSource(alias: string, stage: string, offline?: bool): StagedSource'
+    returns: StagedSource
+    params:
+      - name: alias
+        type: string
+        description: The member's alias in the bound project's `members`
+      - name: stage
+        type: string
+        description: The stage whose holding is asked
+      - name: offline
+        type: bool
+        description: >-
+          Read no member over the network: a git source is read from the mirror the cache already
+          holds
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:25:47.077Z'
+updatedAt: '2026-12-19T17:02:00.956Z'

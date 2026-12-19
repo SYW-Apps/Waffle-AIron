@@ -1723,7 +1723,14 @@ methods:
     guarantees:
       - idempotent
   - name: reviseProject
-    description: Apply one change to the bound project's own settings, through the project config Repository.
+    description: >-
+      Apply one change to the bound project's own settings, through the project config Repository. A
+      ladder change is refused for what ProjectConfig.ladderProblems names; written, it notes each
+      stage removed (its versions stay in the store, held by no stage) and, against the family, each
+      contained project member whose ladder differs from the new one and the parent when this
+      project is a contained member whose new ladder differs from its root's (a stage lacking, or
+      with git a stage on another branch), since a contained member moves with its root; a note,
+      never a refusal, as a family's ladder changes one project at a time.
     signature: 'reviseProject(change: ProjectChange, dryRun: bool): ProjectRevision'
     returns: ProjectRevision
     params:
@@ -1973,4 +1980,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-15T03:48:23.899Z'
+updatedAt: '2026-12-19T17:11:32.918Z'

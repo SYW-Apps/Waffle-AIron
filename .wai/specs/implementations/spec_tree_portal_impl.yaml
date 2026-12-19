@@ -404,6 +404,15 @@ methods:
         type: call
         targetComponent: external_producers
         targetMethod: stagedSources
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Dispatch to the external-producers workflow, passing the alias, the stage and `offline`
+          through
+        type: call
+        targetComponent: external_producers
+        targetMethod: memberSource
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:15:56.932Z'
+updatedAt: '2026-12-19T17:02:28.277Z'

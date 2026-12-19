@@ -268,9 +268,10 @@ methods:
   - name: heldStages
     description: >-
       Forward to stage_portal.held: the stages above dev of the bound project that hold a version
-      now, which a demote or an internalize refuses over.
+      now (its stage store's records, or its stage branches carrying its lock record when its stages
+      are git branches), which a demote or an internalize refuses over.
     signatureFrom: stage_portal.held
-    effect: read
+    effect: io
   - name: writeLockRecord
     description: >-
       Forward to approval_portal.writeLockRecord: write a lock record back with its `members`
@@ -280,4 +281,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-09-30T20:31:26.576Z'
-updatedAt: '2026-12-19T13:33:48.615Z'
+updatedAt: '2026-12-19T17:10:11.567Z'

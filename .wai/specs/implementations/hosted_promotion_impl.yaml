@@ -273,7 +273,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the projects of the subtree, the project first
-        endStep: 5
+        endStep: 7
       - stepNumber: 3
         description: Resolve the project's repository scope and bind its own root
         type: call
@@ -287,18 +287,33 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 5
+        description: A git-source or `../` member?
+        type: branch
+        condition: its configuration declares a member by a git source or a `../` path
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse before anything is authorized or locked: a hosting server neither reads nor moves a
+          git-source or `../` member (a hosted family reaches another root only by a `hosted:`
+          source), so the family cannot be promoted here: declare it as a hosted record
+          (`hosted:<record id>`) or promote it where it lives. A member the promoted project
+          declares is named by its alias; one deeper in the subtree is not (the caller may not read
+          its parent), the refusal saying only that a project of its family declares one
+        type: throw
+        error: the family holds a member a hosting server cannot read or move
+      - stepNumber: 7
         description: >-
           Read the hosted family of each record its `hosted:` members name, adding them and every
           member record below them to the subtree
         type: call
         targetComponent: project_repository
         targetMethod: family
-      - stepNumber: 6
+      - stepNumber: 8
         description: Bind the project's own root again
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
-      - stepNumber: 7
+      - stepNumber: 9
         description: >-
           Answer every project member of the subtree below the project, at every depth, each with
           its alias in its parent's `members`, its project id, its record and its parent's record
@@ -333,4 +348,4 @@ methods:
         targetMethod: repositoryScope
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T13:51:58.766Z'
+updatedAt: '2026-12-19T17:12:08.204Z'

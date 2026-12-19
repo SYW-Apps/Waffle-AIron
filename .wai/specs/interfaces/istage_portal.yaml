@@ -95,11 +95,13 @@ methods:
         description: The stage's record as it was before the promotion; none when the stage held nothing
     effect: write
   - name: held
-    description: The stages above dev that hold a version now (stage_recorder.held).
+    description: >-
+      The stages above dev that hold a version now (stage_recorder.held): a stage record holding
+      one, or, for a project whose stages are git branches, a stage branch carrying its lock record.
     signature: 'held(): list<string>'
     returns: list<string>
     params: []
-    effect: read
+    effect: io
 status: complete
 createdAt: '2026-12-18T10:37:09.678Z'
-updatedAt: '2026-12-19T13:16:14.605Z'
+updatedAt: '2026-12-19T17:10:08.917Z'

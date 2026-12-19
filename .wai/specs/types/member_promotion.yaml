@@ -8,7 +8,8 @@ description: >-
   key its parent's version records for it, verified only because its stages are git branches of its
   own repository (promoted there first), or why it refuses the whole promotion. Matched by release
   key: the version the member's stage below holds must carry the key its parent's version records
-  for its project id.
+  for its project id. `wairon stage check` answers the same shape for each member it verifies at the
+  checked commit (verified or refusing).
 subsystem: sdd_core
 fields:
   - name: alias
@@ -42,19 +43,26 @@ fields:
     type: bool
     description: >-
       True for a member whose stages are git branches of its own repository: the root never moves it
-      and only verified that its stage already holds the recorded key
+      and only verified that its stage already holds the recorded key; at a stage check, true for
+      every member verified at the stage (a contained member's lock holding at the checked commit
+      with the recorded key included)
     optional: true
   - name: refusal
     type: string
     description: >-
-      Why this member refuses the family's promotion, naming the fix for where its version comes
-      from: no key recorded, or from dev not releasable (lock it at its own root, re-lock its parent
-      and every project above it, then promote from dev); no such stage in its ladder; its stage
-      below holding another version than recorded (promote it there first); its version recording
-      other project members than it now declares (moved up or put back: the family changed since
-      that version, promote from dev; from dev: lock its members and it, re-lock its parent and
-      every project above, promote from dev); a git member not promoted in its own repository first;
-      a project the caller was not authorized for; or its store's refusal
+      Why this member refuses the family's promotion (or fails the stage check), naming the fix for
+      where its version comes from: no key recorded, or from dev not releasable (lock it at its own
+      root, re-lock its parent and every project above it, then promote from dev); no such stage in
+      its ladder; its stage below holding another version than recorded (promote it there first);
+      its version recording other project members than it now declares (moved up or put back: the
+      family changed since that version, promote from dev; from dev: lock its members and it,
+      re-lock its parent and every project above, promote from dev); a git or `../` member whose
+      stage does not hold the recorded key (promote it in its own repository first), is not checked
+      out beside the root, or could not be compared offline; a project several parents record
+      different keys for; a project the caller was not authorized for; a git or `../` member on a
+      hosting server; at a stage check, a contained member whose ladder differs from the root's or
+      whose lock does not hold at the checked commit, and a hosted member, which a local check does
+      not read; or its store's refusal
     optional: true
   - name: parent
     type: string
@@ -71,4 +79,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T13:48:31.392Z'
+updatedAt: '2026-12-19T17:14:08.286Z'

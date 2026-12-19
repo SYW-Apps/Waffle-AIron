@@ -291,6 +291,13 @@ methods:
         type: call
         targetComponent: stage_portal
         targetMethod: restore
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: Forward to the core portal, with the alias, the stage and `offline`
+        type: call
+        targetComponent: spec_tree_portal
+        targetMethod: memberSource
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T13:09:56.965Z'
+updatedAt: '2026-12-19T17:02:31.465Z'

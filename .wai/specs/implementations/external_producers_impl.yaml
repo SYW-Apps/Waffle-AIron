@@ -678,6 +678,107 @@ methods:
         description: Answer the sources in declaration order
         type: return
         outcome: StagedSource[]
+  - name: memberSource
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound project's configuration: the member declared under the alias, how it is
+          stored (contained, a `../` sibling, a git source or a hosted record) and its source
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: Not a `../` or git project member?
+        type: branch
+        condition: >-
+          no project member is declared under the alias (none, a part, or a declaration with a
+          problem), or it is contained or hosted
+        onFalseStep: 4
+      - stepNumber: 3
+        description: >-
+          Answer the problem naming why: no project member under that alias; a contained member's
+          stages are its root's (it moves with its root); a hosted member is read on its hosting
+          server only
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 4
+        label: git
+        description: A git source?
+        type: branch
+        condition: the member's source is a git url
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          Take its full-history mirror in the cache, fetched unless offline (offline, the mirror the
+          cache holds). An offline read with no mirror cached answers the problem "not compared
+          offline", and a remote that cannot be reached its reason
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: mirror
+      - stepNumber: 6
+        description: >-
+          Answer the source: the mirror as repository with `mirror: true`, the member's folder in it
+          as its declaration names it (empty at its root); its ladder is left for the gate to read
+          at the mirror's default branch
+        type: return
+        outcome: StagedSource
+      - stepNumber: 7
+        label: path
+        description: >-
+          A `../` member: read the project graph at the bound root for its node, with the root its
+          source resolves to (a folder that is not present beside the bound project's root is no
+          node)
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 8
+        description: Its folder not present?
+        type: branch
+        condition: the graph holds no node for the member
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Answer the problem naming the member and the folder it is declared at: its stages are read
+          from its own folder, which must be checked out beside the root (in CI, with its whole
+          history); nothing is assumed of a member that is not read
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 10
+        label: ladder
+        description: >-
+          Read the member's configuration with its root bound read-only, for its ladder; the
+          caller's binding restored
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 11
+        description: The git repository holding the member's root, if any (no git process)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 12
+        description: Are its stages branches?
+        type: branch
+        condition: the binding carries no stage placement and the member's root is in a git repository
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Answer the source: that repository with `mirror: false` (its branches read as
+          origin/<branch>, else local), the member's folder in it as dir, and its ladder
+        type: return
+        outcome: StagedSource
+      - stepNumber: 14
+        label: store
+        description: >-
+          Without git: with the member's root bound read-only, read what its stage store holds for
+          the stage (none when nothing yet); the caller's binding restored
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 15
+        description: 'Answer the source: its ladder and its stage store''s record for the stage'
+        type: return
+        outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T10:15:36.738Z'
+updatedAt: '2026-12-19T17:02:23.275Z'

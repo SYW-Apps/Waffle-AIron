@@ -8,11 +8,12 @@ description: >-
   and which version a stage releases. It reads git objects only, never a checkout. It lists what
   every stage holds and its versions (git: the stage branch commits where the recorded key changed,
   each with its tests recomputed rather than trusted; git-less: the stage store), which status and
-  the MCP tool print, and it resolves the version a staged external's producer holds at its stage (a
-  producer's repository, the cache's mirror of a git one, judged by the same tests), which the pin
-  and the live comparison take. The CI check on a promotion is the promotion gate's, which asks it
-  these questions. It lives in sdd_validator because what it decides is an approval question:
-  whether a recorded lock holds, judged with the approval identity's own parts.
+  the MCP tool print, and it resolves the version a stage holds wherever a project keeps its stages
+  (sourceVersion: a producer's or a `../` member's repository, the cache's mirror of a git one,
+  judged by the same tests), which the pin, the live comparison and the promotion gate's family
+  verification take. The CI check on a promotion is the promotion gate's, which asks it these
+  questions. It lives in sdd_validator because what it decides is an approval question: whether a
+  recorded lock holds, judged with the approval identity's own parts.
 subsystem: sdd_validator
 componentType: Orchestrator
 owns: []
@@ -23,4 +24,4 @@ dependsOn:
   - git_history_adapter
 status: complete
 createdAt: '2026-12-18T10:40:01.867Z'
-updatedAt: '2026-12-18T22:22:50.197Z'
+updatedAt: '2026-12-19T17:14:11.482Z'

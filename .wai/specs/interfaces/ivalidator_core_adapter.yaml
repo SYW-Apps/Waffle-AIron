@@ -341,6 +341,13 @@ methods:
       before a promotion moved it, a failed family promotion's undo.
     signatureFrom: stage_portal.restore
     effect: write
+  - name: memberSource
+    description: >-
+      Forward to spec_tree_portal.memberSource: where a `../` or git project member of the bound
+      project keeps its stages (the cache's full-history mirror of a git source, the same path a
+      staged external's producer is read through).
+    signatureFrom: spec_tree_portal.memberSource
+    effect: io
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T13:09:55.488Z'
+updatedAt: '2026-12-19T17:02:04.424Z'

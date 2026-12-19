@@ -1201,51 +1201,15 @@ methods:
       - stepNumber: 5
         label: members
         description: >-
-          Read the project members the promotion may move with the project, at every depth of its
-          family subtree, each as its alias, project id and the record holding it
+          Authorize the family before anything of it is read or locked: a member record promoted
+          alone refuses (naming its parent only when the caller may promote or read it), and every
+          project member the promotion may move, at every depth, needs stage:promote over its record
+          (named or counted by the naming rule); answers the members authorized, each with its
+          alias, project id, record and parentRecordId
         type: call
-        targetComponent: hosted_promotion
-        targetMethod: members
+        targetComponent: project_lifecycle_orchestrator
+        targetMethod: authorizeFamily
       - stepNumber: 6
-        description: For each member of the subtree
-        type: loop
-        loopKind: forEach
-        over: every project member of the project's family subtree
-        endStep: 8
-      - stepNumber: 7
-        description: >-
-          Resolve the caller's stage:promote permission over the member's own record: every promoted
-          project, at every depth, needs it
-        type: call
-        targetComponent: authorization
-        targetMethod: authorize
-      - stepNumber: 8
-        description: >-
-          For a member with a parentRecordId (one below a direct member, a `hosted:` member a deeper
-          project declares included) whose own stage:promote did not resolve yes, resolve the
-          caller's project:read over its parent's record (parentRecordId): its alias is its parent's
-          configuration, which the caller may name when it may promote that record (resolved at this
-          loop for the parent) or read it; a direct member (no parentRecordId) is the promoted
-          project's own configuration
-        type: call
-        targetComponent: authorization
-        targetMethod: authorize
-      - stepNumber: 9
-        description: May the caller promote every member?
-        type: branch
-        condition: stage:promote over a member's record does not resolve yes
-        onFalseStep: 11
-      - stepNumber: 10
-        description: >-
-          Refuse, executing nothing: name each such member by its alias when it has no
-          parentRecordId or the caller may promote or read the record it names (stage:promote or
-          project:read over it resolved yes), and count the others ("and N member projects you
-          cannot read"); promoting the project promotes its whole family subtree with it
-        type: throw
-        error: >-
-          Forbidden — caller may not promote the members this promotion moves: it needs
-          stage:promote over each (<aliases>, and N member projects you cannot read)
-      - stepNumber: 11
         label: decide
         description: >-
           Resolve the caller's approval:decide over the project: without an agent label, a decider
@@ -1253,26 +1217,26 @@ methods:
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 12
+      - stepNumber: 7
         description: 'Read the project''s hosted approval settings: the approver they name'
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: settings
-      - stepNumber: 13
+      - stepNumber: 8
         description: >-
           Build the PromotionRun: the stage, the version, the reason, dryRun, the caller's
           authenticated subject as promoter; as via the agent label when one was passed, else, when
           approval:decide does not resolve yes, the caller's token label (it counts as an agent);
           requireHuman when the settings name a human approver; no search
         type: local
-      - stepNumber: 14
+      - stepNumber: 9
         description: >-
           Promote through the pre-authorized hosted promotion, handing it the members just
           authorized
         type: call
         targetComponent: hosted_promotion
         targetMethod: promote
-      - stepNumber: 15
+      - stepNumber: 10
         description: >-
           For each hosted record the impacts read, the project's and each member's: each consumer
           they name, broken or not, and each record they searched
@@ -1281,37 +1245,40 @@ methods:
         over: >-
           every hosted record the outcome's impacts name (the project's and each member's): each
           consumer, broken or not, and each searched record id
-        endStep: 17
-      - stepNumber: 16
+        endStep: 12
+      - stepNumber: 11
         description: Resolve the caller's project:read over the consumer's record
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 17
+      - stepNumber: 12
         label: named
         description: >-
           A record the caller may not read is taken out of the answer (its consumer entry, its
           searched id, and its share of the impact note's count) and counted ("and N projects you
-          cannot read"); a readable one stays named. Every member entry of the outcome follows the
-          naming rule too: an entry for a project outside the authorized members (the gate's answer
-          that the family differs from what was authorized) is taken out and counted ("and N member
-          projects you cannot read"), its alias, project id and refusal text never shown, and the
-          refusal text keeps only that count; an authorized member stays named. The answer never
-          tells how many projects the server hosts
+          cannot read"); a readable one stays named, in the impacts and in the refusal's
+          broken-consumer lists alike. The member entries follow the naming rule too, and only by
+          membership of the authorized set: an entry whose project is among the authorized members
+          stays named, a direct member's family-changed entry included (its alias is the promoted
+          project's own configuration); an entry for a project outside them (the gate's answer that
+          the family differs from what was authorized, or a project id the root's version records
+          that is no longer a member) is taken out and counted ("and N member projects you cannot
+          read"), its alias, project id and refusal text never shown, and the refusal text keeps
+          only that count. The answer never tells how many projects the server hosts
         type: local
-      - stepNumber: 18
+      - stepNumber: 13
         description: Was any store written?
         type: branch
         condition: the outcome's promotion or a member's promotion wrote
-        onFalseStep: 23
-      - stepNumber: 19
+        onFalseStep: 18
+      - stepNumber: 14
         description: Append a redacted audit event without letting a failure fail the promotion
         type: try
-        endStep: 21
+        endStep: 16
         catches:
           - error: audit append failure
-            step: 22
-      - stepNumber: 20
+            step: 17
+      - stepNumber: 15
         description: >-
           Append the security-level stage-promotion audit event: the promoter, the agent label, the
           stage, the version it holds now and the one it replaced, and the override reason, and for
@@ -1319,15 +1286,15 @@ methods:
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 21
+      - stepNumber: 16
         description: On a successful append, continue to the answer
         type: jump
-        toStep: 23
-      - stepNumber: 22
+        toStep: 18
+      - stepNumber: 17
         label: auditFailed
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 23
+      - stepNumber: 18
         label: answer
         description: Answer the PromotionOutcome
         type: return
@@ -1473,8 +1440,89 @@ methods:
         description: Answer the version's record
         type: return
         outcome: StageVersion
+  - name: authorizeFamily
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read every hosted record, for the project's own: whether another record is its parent (a
+          member record)
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 2
+        description: A member record?
+        type: branch
+        condition: another record is the project's parent
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          Resolve the caller's project:read, then stage:promote, over the parent's record: whether
+          the refusal may name it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 4
+        description: >-
+          Refuse before anything is read or locked: a contained member promotes only with its root,
+          naming the parent record (promote it, or the root of its family) when either resolved yes,
+          and otherwise saying only that the project is a member record (promote the root of its
+          family)
+        type: throw
+        error: a contained member promotes only with its root
+      - stepNumber: 5
+        label: members
+        description: >-
+          Read the project members the promotion may move with the project, at every depth of its
+          family subtree, each as its alias, project id, the record holding it and its parent's
+          record (parentRecordId); a family holding a git-source or `../` member refuses there
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 6
+        description: For each member of the subtree
+        type: loop
+        loopKind: forEach
+        over: every project member of the project's family subtree
+        endStep: 8
+      - stepNumber: 7
+        description: >-
+          Resolve the caller's stage:promote permission over the member's own record: every promoted
+          project, at every depth, needs it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 8
+        description: >-
+          For a member with a parentRecordId (one below a direct member, a `hosted:` member a deeper
+          project declares included) whose own stage:promote did not resolve yes, resolve the
+          caller's project:read over its parent's record (parentRecordId): its alias is its parent's
+          configuration, which the caller may name when it may promote that record (resolved at this
+          loop for the parent) or read it; a direct member (no parentRecordId) is the promoted
+          project's own configuration
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 9
+        description: May the caller promote every member?
+        type: branch
+        condition: stage:promote over a member's record does not resolve yes
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Refuse, executing nothing: name each such member by its alias when it has no
+          parentRecordId or the caller may promote or read the record it names (stage:promote or
+          project:read over it resolved yes), and count the others ("and N member projects you
+          cannot read"); promoting the project promotes its whole family subtree with it
+        type: throw
+        error: >-
+          Forbidden — caller may not promote the members this promotion moves: it needs
+          stage:promote over each (<aliases>, and N member projects you cannot read)
+      - stepNumber: 11
+        description: Answer the members, every one authorized
+        type: return
+        outcome: list<HostedStageMember>
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T13:52:37.938Z'
+updatedAt: '2026-12-19T17:12:52.322Z'

@@ -5,7 +5,8 @@ description: >-
   The verdict of `wairon stage check <stage>` on the checked commit: whether it may be (or was
   rightly) merged into the stage's branch, the release key it carries, what held it below (dev's
   branch, a hotfix parent, the stage below's branch, or an earlier version for a revert), each
-  problem that fails it, the .wai files a hotfix merge left over, and the impact on consumers.
+  problem that fails it, the .wai files a hotfix merge left over, what the check found of each
+  project member of a family root at the stage, and the impact on consumers.
 subsystem: sdd_validator
 fields:
   - name: stage
@@ -38,7 +39,8 @@ fields:
       Every reason it fails, each with its fix: an unknown stage or dev, a stage with no branch, the
       lock not holding at the checked tree, an unratified lock under --by human, input debts, a path
       external reading dev live, a key no lower branch holds (a single-parent commit says a hotfix
-      needs a true merge commit)
+      needs a true merge commit), and each project member of a family root that is not verified at
+      the stage (named, with why)
     optional: false
   - name: leftovers
     type: list<string>
@@ -52,7 +54,16 @@ fields:
       The consumer impact of promoting the key to the stage; absent when the check ended before the
       impact was judged (it cannot run, a fast-forward, dev's guard alone, no holding lock)
     optional: true
+  - name: members
+    type: list<MemberPromotion>
+    description: >-
+      On a family root, every project member below it at every depth in walk order (a parent before
+      its members), each verified at the stage (a contained member's lock holding at the checked
+      commit with the recorded key; a `../` or git member's stage holding a passing version with the
+      recorded key) or refusing, with why; absent for a project with no project member, or when the
+      check ended before the family was judged
+    optional: true
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:40.458Z'
-updatedAt: '2026-12-18T16:17:27.762Z'
+updatedAt: '2026-12-19T17:01:35.113Z'

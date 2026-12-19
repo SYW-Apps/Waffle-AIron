@@ -172,6 +172,37 @@ methods:
         type: list<ProducerStageVersion>
         description: The versions handed in; empty when none was
     effect: io
+  - name: memberSource
+    description: >-
+      Where a `../` or git project member the bound project declares under the alias keeps its
+      stages, for the stage gate to judge which version its stage holds, read as a staged external's
+      producer is: a git source's full-history mirror in the cache (cloned or updated unless
+      offline; offline the cached mirror as it is, or the problem "not compared offline"; a remote
+      that cannot be reached answers its reason), with the member's folder in it as the declaration
+      names it; a `../` member's own repository when its folder is in one and the binding carries no
+      stage placement (its branches read as origin/<branch>, else local), else its ladder and its
+      stage store's record for the stage. A `../` member whose folder is not present beside the
+      bound project's root answers the problem naming it (it is read only when checked out there,
+      never assumed). A contained or hosted member, a part, or an alias that declares no project
+      member answers the problem naming why: a contained member's stages are its root's, and a
+      hosted member is read on its hosting server only. The caller's binding is restored. Writes
+      nothing but the cache's mirror.
+    signature: 'memberSource(alias: string, stage: string, offline?: bool): StagedSource'
+    returns: StagedSource
+    params:
+      - name: alias
+        type: string
+        description: The member's alias in the bound project's `members`
+      - name: stage
+        type: string
+        description: The stage whose holding is asked (never dev)
+      - name: offline
+        type: bool
+        description: >-
+          Read no member over the network (default false): a git source is then read from the mirror
+          the cache already holds
+        optional: true
+    effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T10:23:32.071Z'
+updatedAt: '2026-12-19T17:01:44.948Z'

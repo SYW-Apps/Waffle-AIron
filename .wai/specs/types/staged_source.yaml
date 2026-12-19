@@ -2,16 +2,16 @@ kind: value-object
 id: staged_source
 name: StagedSource
 description: >-
-  Where a staged external's producer keeps its stages, as the core finds it for the stage gate to
-  judge: with git, the local repository holding the stage branches with their history (the cache's
-  mirror of a git source, the sibling's own repository for a path one) and the producer's folder in
-  it; without git, the producer's ladder and the record its stage store holds for the stage. A
-  problem in place of both when the producer cannot be read.
+  Where a project keeps its stages, as the core finds it for the stage gate to judge: a staged
+  external's producer, or a `../` or git project member of a family. With git, the local repository
+  holding the stage branches with their history (the cache's mirror of a git source, the sibling's
+  own repository for a path one) and the project's folder in it; without git, its ladder and the
+  record its stage store holds for the stage. A problem in place of both when it cannot be read.
 subsystem: sdd_core
 fields:
   - name: alias
     type: string
-    description: The external's alias in the consumer.
+    description: The external's alias in the consumer, or the member's alias in its parent.
     optional: false
   - name: stage
     type: string
@@ -47,10 +47,11 @@ fields:
   - name: problem
     type: string
     description: >-
-      Why the producer's stages cannot be read: unresolved, a mirror not fetched while offline ("not
-      compared offline — `wairon externals status` fetches it"), a remote that cannot be reached.
+      Why the stages cannot be read: unresolved, a mirror not fetched while offline ("not compared
+      offline — `wairon externals status` fetches it"), a remote that cannot be reached, a `../`
+      member whose folder is not present beside its parent's checkout.
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T22:14:59.144Z'
-updatedAt: '2026-12-18T22:14:59.762Z'
+updatedAt: '2026-12-19T17:01:31.245Z'

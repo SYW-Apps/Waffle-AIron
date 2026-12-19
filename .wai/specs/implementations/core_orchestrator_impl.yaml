@@ -4209,7 +4209,44 @@ methods:
           (consumers pin stages with the stage pins to come)
         type: local
       - stepNumber: 9
-        description: Answer the revision with its stage notes
+        description: A ladder change, to compare with the family?
+        type: branch
+        condition: the change states a stage ladder
+        onFalseStep: 14
+      - stepNumber: 10
+        description: >-
+          Read the project graph at the bound root: its CONTAINED project members (stored inside its
+          root), each with its root
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 11
+        description: >-
+          Ask whether a parent declares this project as a member stored inside its own root (the
+          walk up the folders; none on a request that may not read above its root)
+        type: call
+        targetComponent: core_orchestrator
+        targetMethod: resolveChainingParent
+      - stepNumber: 12
+        description: >-
+          With each contained project member's root bound, and its parent's when it is one, read
+          that project's ladder; the binding restored
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 13
+        description: >-
+          Add a family note for each contained project member whose ladder differs from the new one,
+          and for the parent when this project is a contained member whose new ladder differs from
+          its root's: each stage one lacks that the other has, and in a git repository each stage
+          mapped to another branch. A contained member moves with its root (with git its stages are
+          the root's branches, and `wairon stage check` fails a member whose ladder differs; the
+          root's promotion refuses a member lacking a stage): change the other's ladder to match. A
+          note, never a refusal: a family's ladder is changed one project at a time, each at its own
+          root
+        type: local
+      - stepNumber: 14
+        description: Answer the revision with its stage and family notes
         type: return
         outcome: revision
   - name: planRenameCascade
@@ -4869,4 +4906,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T10:16:24.986Z'
+updatedAt: '2026-12-19T17:11:29.627Z'
