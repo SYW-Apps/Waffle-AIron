@@ -129,7 +129,8 @@ methods:
       tree upload link included), or a project that no longer binds; refused as forbidden when the
       recorded subject is no longer active or lacks the permission now; the import's own refusals
       (no bundle, another project's, a version the stage's history does not record with that number,
-      release key and archive digest, a number held with another release key) answered as they are.
+      release key, archive digest and surface digest, a number held with another release key)
+      answered as they are.
     signature: 'redeemStageUpload(token: string, bundle: bytes): StageVersion'
     returns: StageVersion
     params:
@@ -141,4 +142,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-14T18:36:18.393Z'
-updatedAt: '2026-12-19T11:34:42.277Z'
+updatedAt: '2026-12-19T11:38:45.680Z'

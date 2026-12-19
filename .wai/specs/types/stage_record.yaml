@@ -33,7 +33,7 @@ methods:
       order first held: what a revert may put back. Computed from the entries, excluding the number
       the stage holds now
   - name: released
-    signature: 'released(number: int, key: ReleaseKey, archiveDigest: string): bool'
+    signature: 'released(number: int, key: ReleaseKey, archiveDigest: string, surfaceDigest: string): bool'
     params:
       - name: number
         type: int
@@ -41,11 +41,14 @@ methods:
         type: ReleaseKey
       - name: archiveDigest
         type: string
+      - name: surfaceDigest
+        type: string
     returns: bool
     description: >-
       Whether the history records this stage coming to hold the version of this number with this
-      release key (compared by ReleaseKey.id) and this archive digest: what proves a version put
-      back by an import or a revert is the one this stage released
+      release key (compared by ReleaseKey.id), this archive digest and this surface digest: what
+      proves a version put back by an import or a revert is the one this stage released, its archive
+      and the surface its consumers read alike
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:07.462Z'
-updatedAt: '2026-12-19T11:29:42.676Z'
+updatedAt: '2026-12-19T11:38:30.525Z'
