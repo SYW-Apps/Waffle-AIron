@@ -4169,8 +4169,9 @@ methods:
         onFalseStep: 7
       - stepNumber: 2
         description: >-
-          Is the project a git checkout (every stage then names its branch)? On a hosted request it
-          counts as none, whatever its root: a hosted project's stages live in its stage store
+          Is the project a git checkout (every stage then names its branch)? When the request
+          binding names a stage folder (a hosting server's record) it counts as none, whatever its
+          root: that project's stages live in its stage store
         type: call
         targetComponent: git_head_adapter
         targetMethod: head
@@ -4183,8 +4184,9 @@ methods:
         description: >-
           Judge the change with ProjectConfig.ladderProblems(change.stages, inGit): a part, a first
           stage not dev or dev removed, a duplicate name or branch, a reorder of the stages that
-          stay, a stage without a branch in a git repository; on a hosted request also a stage that
-          names a branch (a hosted stage is no branch, it lives in the stage store)
+          stay, a stage without a branch in a git repository; when the request binding names a stage
+          folder also a stage that names a branch (a hosted stage is no branch, it lives in the
+          stage store)
         type: local
       - stepNumber: 5
         description: Refused?
@@ -4867,4 +4869,4 @@ lint:
         - 26 steps counted 2026-12-13 after the extension-point read joined the guard chain
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:49:50.885Z'
+updatedAt: '2026-12-19T03:35:37.497Z'

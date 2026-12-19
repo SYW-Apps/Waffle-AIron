@@ -2,12 +2,13 @@ id: stage_store
 name: Stage Store
 description: >-
   A project's released versions where no git branch holds them, held in the bound project's stage
-  folder: a git-less project's .wai/stages/, or, on a hosted request, the folder the request binding
-  names for the bound record, <data directory>/stages/<record id>/, outside the project's tree and
-  therefore outside its git repository (a git-backed hosted project's working tree never holds it,
-  so no commit, merge or import touches it, and the data directory's backups carry it). A stage
-  folder is bound only with its own root: a rebinding to another root never carries the outer
-  record's folder, and a hosted request with no folder bound refuses rather than reading
+  folder: a git-less project's .wai/stages/ (locally, and on the local development server, `wairon
+  dev`, which binds no stage folder), or, on a hosting server's request, the folder the request
+  binding names for the bound record, <data directory>/stages/<record id>/, outside the project's
+  tree and therefore outside its git repository (a git-backed hosted project's working tree never
+  holds it, so no commit, merge or import touches it, and the data directory's backups carry it). A
+  stage folder is bound only with its own root: a rebinding to another root never carries the outer
+  record's folder, and a hosting server's request with no folder bound refuses rather than reading
   <root>/.wai/stages/. In the folder: per stage a folder of versions, each its record
   (<stage>/<number>.yaml, a StageVersion) beside its design archive (<stage>/<number>.waitree), per
   stage its record (<stage>.yaml, a StageRecord: the version it holds now and its append-only
@@ -24,4 +25,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-12-18T10:35:07.115Z'
-updatedAt: '2026-12-19T03:30:51.840Z'
+updatedAt: '2026-12-19T03:35:50.238Z'

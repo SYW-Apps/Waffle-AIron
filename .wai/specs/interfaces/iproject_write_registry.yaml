@@ -5,9 +5,10 @@ component: project_write_registry
 methods:
   - name: create
     description: >-
-      Allocate an isolated project root, create its directory, and persist the record. A stage
-      folder still under the id (left by a removal that could not delete it) is cleared first: a new
-      project never inherits another's versions.
+      Validate the id against path traversal, allocate the isolated project root directory, and
+      persist an active HostedProjectRecord. Fails if the id already exists, touching nothing. Only
+      after that check, a stage folder still under the id (left by an earlier record's removal that
+      could not delete it) is cleared: a new project never inherits another's versions.
     signature: 'create(id: string): HostedProjectRecord'
     returns: HostedProjectRecord
   - name: remove
@@ -16,9 +17,13 @@ methods:
       member record's directory belongs to its parent's tree and is NEVER removed with the record.
       The record's own stage folder (<data directory>/stages/<id>/, outside every tree) is removed
       with it, for a member record too; with stagesTo (a member's re-key) it is moved to that id's
-      instead, and a stage folder already under stagesTo refuses the removal. Refuses a family root
-      while member records still name it as their parent (remove or detach the members first).
-      Idempotent for a missing id.
+      instead: refused, deleting nothing, when a stage folder is already under stagesTo; renamed
+      before the record is deleted, and renamed back when the record's deletion fails, so a refusal
+      or failure never splits a record from its versions. Removing a stage folder is best effort:
+      one left behind is cleared by the next create of that id, while a member registered under that
+      id (registerMember) inherits it, a stated limit. Refuses a family root while member records
+      still name it as their parent (remove or detach the members first). Idempotent for a missing
+      id.
     signature: 'remove(id: string, stagesTo?: string): void'
     returns: void
     params:
@@ -78,4 +83,4 @@ methods:
         optional: true
 status: complete
 createdAt: '2026-07-19T09:00:02.108Z'
-updatedAt: '2026-12-19T03:30:30.279Z'
+updatedAt: '2026-12-19T03:35:58.440Z'

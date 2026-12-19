@@ -26,8 +26,9 @@ methods:
         description: Stages in a stage store?
         type: branch
         condition: >-
-          it is no git checkout, or the request is a hosted one (a hosted project keeps its stages
-          in its stage store, git-backed or not)
+          it is no git checkout, or the request binding names a stage folder (a hosting server's
+          record keeps its stages in its stage store, git-backed or not; the local development
+          server binds none and reads as the CLI does)
         onFalseStep: 8
       - stepNumber: 4
         description: For each stage
@@ -620,4 +621,4 @@ methods:
         outcome: ProducerStageVersion[]
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-19T03:18:04.656Z'
+updatedAt: '2026-12-19T03:35:35.446Z'

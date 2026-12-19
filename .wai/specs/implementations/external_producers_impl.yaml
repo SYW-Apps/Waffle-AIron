@@ -644,8 +644,9 @@ methods:
         description: Are its stages branches?
         type: branch
         condition: >-
-          the request is local and the producer's root is in a git repository (on a hosted server
-          every staged producer keeps its stages in its stage store, git-backed or not)
+          the request binding names no stage folder (a local request, or the local development
+          server) and the producer's root is in a git repository (on a hosting server every staged
+          producer keeps its stages in its stage store, git-backed or not)
         onFalseStep: 13
       - stepNumber: 12
         description: >-
@@ -675,4 +676,4 @@ methods:
         outcome: StagedSource[]
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T03:22:36.698Z'
+updatedAt: '2026-12-19T03:35:39.505Z'

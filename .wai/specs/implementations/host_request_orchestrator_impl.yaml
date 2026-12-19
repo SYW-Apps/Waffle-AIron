@@ -71,7 +71,9 @@ methods:
           the message is not a tools/call, or the called tool is not one of the sdd_host_*
           project-lifecycle or project-ops tools, the hosted landscape tools, sdd_lock,
           sdd_await_review, sdd_review, or the stage tools (sdd_promote_stage,
-          sdd_host_promote_stage, sdd_stage_versions, sdd_host_stage_prune)
+          sdd_host_promote_stage, sdd_stage_versions, sdd_host_stage_prune); on the local
+          development server the stage tools are not served here either: they fall through to the
+          scoped server, which runs them as the local CLI does
         onTrueStep: 3
         onFalseStep: 4
       - stepNumber: 3
@@ -605,26 +607,30 @@ methods:
         targetMethod: isRetiredPart
       - stepNumber: 16
         description: >-
-          Bind the request-scoped project root together with the request's reach and the bound
-          record's stage folder (<data directory>/stages/<record id>/, outside the project's tree,
-          where its stage store lives): the family root's root, the readable family roots, and the
-          WRITE REACH — the family roots the request may not write at the project rung, and each
-          subsystem rung met in a family record as its root, subsystem, writable or not, and the
-          rung that decided it. The hosted record lookup the binding carries answers, for each
-          record the request may read, its root and its stage folder. The reach never changes any
-          project's own verdict — validation's owner gate reads only the bound project's own files
-          and pins (stage 4) — it bounds what a family run may compose, what a reach-gated read
-          (externals status, pinning) may open, which members a family migration may write (a
-          migration that would have to write a project outside the writable set refuses
-          family-partial, and one that would reshape a project holding a subsystem the request may
-          not change refuses subsystem-denied, each named), and which subsystems a spec write may
-          land in (the spec writers refuse a spec of a subsystem the request may not change, naming
-          every one the write would have touched, before anything is written; a spec of no subsystem
-          — the L0, a system-level type — follows the project rung). A member record retired as a
-          part (stage 8: disabled, its folder holding no project content) is no project of its own
-          any more: its folder is written under its parent's record's reach, and its subsystems are
-          its parent's, under the parent's subsystem rules. With no subsystem settings the write
-          reach is exactly the unwritable roots it always was. The caller must gate on reach itself.
+          Bind the request-scoped project root together with the request's reach and, on a hosting
+          server, the bound record's stage folder (<data directory>/stages/<record id>/, outside the
+          project's tree, where its stage store lives). The local development server (`wairon dev`,
+          devMode) binds no stage folder: its one record is the developer's own working directory,
+          whose stages are its own .wai/stages/ or its stage branches exactly as the local CLI reads
+          them, so every stage read and write there is local. Also bound: the family root's root,
+          the readable family roots, and the WRITE REACH — the family roots the request may not
+          write at the project rung, and each subsystem rung met in a family record as its root,
+          subsystem, writable or not, and the rung that decided it. The hosted record lookup the
+          binding carries answers, for each record the request may read, its root and (on a hosting
+          server) its stage folder. The reach never changes any project's own verdict — validation's
+          owner gate reads only the bound project's own files and pins (stage 4) — it bounds what a
+          family run may compose, what a reach-gated read (externals status, pinning) may open,
+          which members a family migration may write (a migration that would have to write a project
+          outside the writable set refuses family-partial, and one that would reshape a project
+          holding a subsystem the request may not change refuses subsystem-denied, each named), and
+          which subsystems a spec write may land in (the spec writers refuse a spec of a subsystem
+          the request may not change, naming every one the write would have touched, before anything
+          is written; a spec of no subsystem — the L0, a system-level type — follows the project
+          rung). A member record retired as a part (stage 8: disabled, its folder holding no project
+          content) is no project of its own any more: its folder is written under its parent's
+          record's reach, and its subsystems are its parent's, under the parent's subsystem rules.
+          With no subsystem settings the write reach is exactly the unwritable roots it always was.
+          The caller must gate on reach itself.
         type: local
       - stepNumber: 17
         label: recover-migrations
@@ -892,4 +898,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-19T03:22:34.458Z'
+updatedAt: '2026-12-19T03:35:32.748Z'
