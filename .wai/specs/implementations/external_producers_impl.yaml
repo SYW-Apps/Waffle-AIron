@@ -688,17 +688,16 @@ methods:
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 2
-        description: Not a `../` or git project member?
+        description: Not a `../`, git or contained project member?
         type: branch
         condition: >-
           no project member is declared under the alias (none, a part, or a declaration with a
-          problem), or it is contained or hosted
+          problem), or it is hosted
         onFalseStep: 4
       - stepNumber: 3
         description: >-
-          Answer the problem naming why: no project member under that alias; a contained member's
-          stages are its root's (it moves with its root); a hosted member is read on its hosting
-          server only
+          Answer the problem naming why: no project member under that alias; a hosted member is read
+          on its hosting server only
         type: return
         outcome: StagedSource with a problem
       - stepNumber: 4
@@ -725,9 +724,9 @@ methods:
       - stepNumber: 7
         label: path
         description: >-
-          A `../` member: read the project graph at the bound root for its node, with the root its
-          source resolves to (a folder that is not present beside the bound project's root is no
-          node)
+          A `../` or contained member: read the project graph at the bound root for its node, with
+          the root its source resolves to (a `../` folder that is not present beside the bound
+          project's root is no node; a contained member's folder is inside it)
         type: call
         targetComponent: spec_loader
         targetMethod: graph
@@ -775,13 +774,35 @@ methods:
         type: return
         outcome: StagedSource in its parent's repository
       - stepNumber: 14
+        description: A contained member in a repository of its own?
+        type: branch
+        condition: >-
+          the member is declared contained (inside its parent's root) but its root is in a git
+          repository other than its parent's: a nested repository of its own, a submodule
+        onFalseStep: 16
+      - stepNumber: 15
+        description: >-
+          Answer the problem refusing it: "<alias>" is declared inside its parent but is a nested
+          repository of its own (a submodule), so its design is not in its parent's commits and does
+          not move with its parent's merge, while its own branches are not what a contained member
+          releases with; declare it by its git source (verified on its own branches through the
+          mirror) or as a `../` member, or make it part of its parent's repository
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 16
         description: Are its stages branches of a repository of its own?
         type: branch
         condition: >-
           the binding carries no stage placement and the member's root is in a git repository other
           than the bound project's
-        onFalseStep: 19
-      - stepNumber: 15
+        onFalseStep: 22
+      - stepNumber: 17
+        description: Does its ladder name a branch for the stage?
+        type: branch
+        condition: the member's ladder lacks the stage, or names no branch for it
+        onTrueStep: 21
+        onFalseStep: 18
+      - stepNumber: 18
         description: >-
           Unless offline, fetch origin/<branch> of the member's stage branch (its ladder's branch
           for the stage) in its repository with its whole first-parent history, as the stage check
@@ -789,27 +810,29 @@ methods:
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
-      - stepNumber: 16
+      - stepNumber: 19
         description: Not read fresh?
         type: branch
         condition: >-
           offline was asked (nothing fetched), or the fetch failed (no origin, a remote out of
           reach)
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 21
+      - stepNumber: 20
         description: >-
           Answer the problem, failing closed: "could not read <alias>'s stage branch" with why
           (offline, no origin, the remote's reason); nothing is judged on a stale view
         type: return
         outcome: StagedSource with a problem
-      - stepNumber: 18
+      - stepNumber: 21
         description: >-
           Answer the source: that repository with `mirror: false` (its stage branch read as
           origin/<branch>, just fetched; a branch origin does not have is not cut), the member's
-          folder in it as dir, and its ladder
+          folder in it as dir, and its ladder; a ladder lacking the stage or naming no branch for it
+          is answered unfetched, so sourceVersion reports unknownStage naming the ladder's stages
+          (or that the stage names no branch)
         type: return
         outcome: StagedSource
-      - stepNumber: 19
+      - stepNumber: 22
         label: store
         description: >-
           Without git: with the member's root bound read-only, read what its stage store holds for
@@ -817,10 +840,10 @@ methods:
         type: call
         targetComponent: stage_store
         targetMethod: record
-      - stepNumber: 20
+      - stepNumber: 23
         description: 'Answer the source: its ladder and its stage store''s record for the stage'
         type: return
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T17:36:10.349Z'
+updatedAt: '2026-12-19T17:46:54.100Z'

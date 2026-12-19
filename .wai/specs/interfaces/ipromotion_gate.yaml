@@ -330,9 +330,12 @@ methods:
       version whose key is the recorded one, else refused naming why (promote it in its own
       repository first; not checked out; could not read its stage branch; not compared offline); a
       hosted member refused: its stages live on its hosting server, which a local check does not
-      read. Never passes a member it has not read. Each verified answer carries the members its key
-      records, which its own members are matched by. Writes nothing but the cache's mirrors and a
-      sibling's remote-tracking refs.
+      read. A contained member whose folder is a nested repository of its own (a submodule) is
+      refused: declare it by its git source or as a `../` member. Every contained, `../` and git
+      member is classified by the core (memberSource) relative to its parent's repository, never
+      from its storage alone. Never passes a member it has not read. Each verified answer carries
+      the members its key records, which its own members are matched by. Writes nothing but the
+      cache's mirrors and a sibling's remote-tracking refs.
     signature: 'memberAt(stage: string, commit: string, node: ProjectNode, recorded: string?): MemberPromotion'
     returns: MemberPromotion
     params:
@@ -380,4 +383,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T17:41:20.253Z'
+updatedAt: '2026-12-19T17:48:24.098Z'

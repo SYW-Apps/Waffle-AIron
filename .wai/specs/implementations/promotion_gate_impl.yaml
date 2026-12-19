@@ -537,12 +537,12 @@ methods:
           Take what its parent's version records for its project id: the promoted version's key for
           a direct member, the members of its parent's judged entry for a deeper one (a verified
           parent's entry carries the members of the version its stage holds). Below a parent that
-          refused it is not judged (named as skipped by its parent's refusal); below a parent
-          verified on its own git branches, a contained member travels on those branches and is
-          answered verified with it; a `../` member goes to member, which asks the core whether it
-          lies in that parent's own repository (then a contained member of it, answered travelling);
-          any other member (a `../` member in a repository of its own, a git or `hosted:` member it
-          declares) is judged on its own like any member
+          refused it is not judged (named as skipped by its parent's refusal); every other member
+          goes to member: below a parent verified on its own git branches, member asks the core
+          where a contained or `../` member lies (in that parent's repository it travels with it; a
+          contained member in a nested repository of its own, a submodule, is refused), and any
+          other member (a `../` member in a repository of its own, a git or `hosted:` member) is
+          judged on its own like any member
         type: local
       - stepNumber: 11
         description: >-
@@ -584,17 +584,19 @@ methods:
         description: A `../` or git member?
         type: branch
         condition: >-
-          a git source member, or a `../` member, while the binding carries no stage placement;
-          whether a `../` member has stage branches of its own is the core's answer below, never
-          assumed from its storage
+          a git source member, a `../` member, or a contained member of a parent verified on its own
+          git branches, while the binding carries no stage placement; whether it has stage branches
+          of its own, lies in its parent's repository or is a submodule is the core's answer below,
+          never assumed from its storage
         onFalseStep: 9
       - stepNumber: 4
         description: >-
           With its parent's root bound (its declaration is its parent's), ask the core where it
-          keeps its stages: whether a `../` member lies in its parent's own repository
-          (inParentRepository), else a `../` member's own repository with its stage branch just
-          fetched, or a git source's full-history mirror in the cache, brought up to date (as a
-          staged external's producer is read); the caller's binding restored
+          keeps its stages: whether it lies in its parent's own repository (inParentRepository), a
+          contained member in a nested repository of its own (a submodule) answering the problem
+          that refuses it, else a `../` member's own repository with its stage branch just fetched,
+          or a git source's full-history mirror in the cache, brought up to date (as a staged
+          external's producer is read); the caller's binding restored
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
@@ -908,13 +910,12 @@ methods:
         description: >-
           Take what its parent records for its project id: the checked key's members for a direct
           member, the members of its parent's verified key for a deeper one. Below a parent that
-          refused it is not judged (named as skipped by its parent's refusal); below a `../` or git
-          parent verified on branches of a repository of its own, a contained member travels on
-          those branches and is answered verified with the key its parent's version records for it
-          (refused when it records none); a `../` member goes to memberAt, which asks the core
-          whether it lies in its parent's repository (then a contained member of it: verified at the
-          checked commit under a parent verified there, travelling under a parent verified on its
-          own branches); any other member is judged on its own like any member
+          refused it is not judged (named as skipped by its parent's refusal); every other member
+          goes to memberAt, which asks the core where it lies relative to its parent's repository:
+          in it (contained, or `../`) it is verified at the checked commit under a parent verified
+          there and travels under a parent verified on its own branches; a contained member in a
+          nested repository of its own (a submodule) is refused; a `../` or git member of its own
+          repository is verified on its own stages
         type: local
       - stepNumber: 8
         description: >-
@@ -951,15 +952,13 @@ methods:
         outcome: 'refused: no key recorded'
       - stepNumber: 3
         label: storage
-        description: How does its parent store it?
+        description: A hosted member?
         type: switch
         'on': >-
-          the member's storage: contained (inside its parent's root), hosted, or a `../` sibling or
-          a git source (default: whether a `../` sibling lies in its parent's repository is the
-          core's answer at memberSource, never assumed)
+          the member's storage: hosted, or any other (default: contained, `../` or git, each
+          classified by the core at memberSource relative to its parent's repository, never assumed
+          from its storage)
         cases:
-          - value: contained
-            step: 10
           - value: hosted
             step: 18
         defaultStep: 4
@@ -967,13 +966,14 @@ methods:
         label: own
         description: >-
           With its parent's root bound (its declaration is its parent's), ask the core where it
-          keeps its stages: for a `../` member, whether it lies in its parent's own git repository
-          (inParentRepository), else its own repository with its stage branch just fetched (a fetch
-          that fails, or a folder not checked out beside its parent's, answers the problem, failing
-          closed); for a git source, its full-history mirror in the cache, fetched (offline with no
-          mirror: not compared offline); the caller's binding restored. A stage branch of a
-          repository of its own is never part of the root's merge, so its verdict is the same on the
-          pull request and after the merge
+          keeps its stages: for a contained or `../` member, whether it lies in its parent's own git
+          repository (inParentRepository), a contained member in a nested repository of its own (a
+          submodule) answering the problem that refuses it; else a `../` member's own repository
+          with its stage branch just fetched (a fetch that fails, or a folder not checked out beside
+          its parent's, answers the problem, failing closed); for a git source, its full-history
+          mirror in the cache, fetched (offline with no mirror: not compared offline); the caller's
+          binding restored. A stage branch of a repository of its own is never part of the root's
+          merge, so its verdict is the same on the pull request and after the merge
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
@@ -1010,8 +1010,10 @@ methods:
           Answer it verified when that version's key id is the recorded one, with the members its
           key records; otherwise refused naming why: its stage holds another version (named with its
           key) or none (promote <alias> in its own repository first), its ladder lacks the stage, it
-          is not checked out beside the root, could not read <alias>'s stage branch, or it was not
-          compared offline. Nothing is assumed of a member that was not read
+          is not checked out beside the root, could not read <alias>'s stage branch, it was not
+          compared offline, or it is a contained member in a nested repository of its own (a
+          submodule: declare it by its git source or as a `../` member). Nothing is assumed of a
+          member that was not read
         type: return
         outcome: verified or refused
       - stepNumber: 10
@@ -1101,40 +1103,49 @@ methods:
         type: loop
         loopKind: forEach
         over: the root's project members at every depth, in walk order
-        endStep: 11
+        endStep: 12
       - stepNumber: 5
         description: >-
           Take what its parent's held version records for its project id: the held version's key
           members for a direct member, the members of the key its parent's stage holds for a deeper
           one; below a parent that drifted or could not be read it is not compared (its parent's
-          note covers it); a contained member of a parent whose stages are branches of a repository
-          of its own is not read: it travels on its parent's branches (its parent's reading covers
-          it)
+          note covers it)
         type: local
       - stepNumber: 6
-        description: A `../` or git member?
+        description: A `../` or git member, or a contained member of a parent on its own git branches?
         type: branch
-        condition: a git source member, or a `../` member, while the binding carries no stage placement
-        onFalseStep: 10
+        condition: >-
+          a git source member, a `../` member, or a contained member of a parent whose stages are
+          branches of a repository of its own, while the binding carries no stage placement
+        onFalseStep: 11
       - stepNumber: 7
         description: >-
-          With its parent's root bound, ask the core where it keeps its stages: whether a `../`
-          member lies in its parent's own repository (inParentRepository), else its own repository
-          with its stage branch just fetched (a fetch that fails answers the problem), or a git
-          source's mirror, fetched
+          With its parent's root bound, ask the core where it keeps its stages: whether it lies in
+          its parent's own repository (inParentRepository), a contained member in a nested
+          repository of its own (a submodule) answering a problem, else a `../` member's own
+          repository with its stage branch just fetched (a fetch that fails answers the problem), or
+          a git source's mirror, fetched
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
       - stepNumber: 8
+        description: In its parent's own repository?
+        type: branch
+        condition: >-
+          the source answers inParentRepository: it travels with its parent and nothing of it is
+          read
+        onTrueStep: 12
+        onFalseStep: 9
+      - stepNumber: 9
         description: Judge what its stage holds now, read-only, with its release key
         type: call
         targetComponent: stage_gate
         targetMethod: sourceVersion
-      - stepNumber: 9
+      - stepNumber: 10
         description: On to the comparison
         type: jump
-        toStep: 11
-      - stepNumber: 10
+        toStep: 12
+      - stepNumber: 11
         label: store
         description: >-
           With the member's own root bound (a hosted member's through the request's record lookup),
@@ -1142,7 +1153,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: stageHolding
-      - stepNumber: 11
+      - stepNumber: 12
         label: compare
         description: >-
           A member the core answered inParentRepository travels with its parent and is no note. Any
@@ -1151,10 +1162,10 @@ methods:
           since, ahead of its root, or its stage could not be read (the reason named); to release
           them together, re-lock the root over the members as they are and promote from dev
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         description: Answer the notes in walk order
         type: return
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T17:39:39.160Z'
+updatedAt: '2026-12-19T17:47:45.494Z'
