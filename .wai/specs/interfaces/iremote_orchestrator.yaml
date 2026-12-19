@@ -176,10 +176,11 @@ methods:
   - name: promoteAttached
     description: >-
       Promote a stage of the ATTACHED hosted project (or revert it, or answer the dry run) on the
-      instance; a refusal is reported as such, never as a promotion.
+      instance, as the agent named when one runs it (`--via`), so an agent's promotion is never
+      counted as the human's; a refusal is reported as such, never as a promotion.
     signature: >-
       promoteAttached(target: remote_target, stage: string, version?: int, dryRun?: bool, reason?:
-      string): async string
+      string, agent?: string): async string
     returns: async string
     params:
       - name: target
@@ -198,6 +199,10 @@ methods:
       - name: reason
         type: string
         description: The override reason
+        optional: true
+      - name: agent
+        type: string
+        description: The agent running the promotion (`--via`); none for a human
         optional: true
   - name: stageVersionsAttached
     description: Read the ATTACHED hosted project's stages with their versions.
@@ -221,4 +226,4 @@ methods:
         description: The version numbers to remove
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-19T02:59:37.756Z'
+updatedAt: '2026-12-19T03:09:18.493Z'

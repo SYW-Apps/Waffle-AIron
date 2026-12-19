@@ -236,8 +236,9 @@ methods:
       - stepNumber: 10
         label: consumers
         description: >-
-          Judge the consumers in the searched folders that pin this project at the stage against the
-          release: the materialized tree, or the git-less version's snapshot
+          Judge the consumers that pin this project at the stage (in the searched folders, or on a
+          hosted request the hosting server's records the binding lists) against the release: the
+          materialized tree, or the stage store version's snapshot
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: stageConsumers
@@ -250,13 +251,15 @@ methods:
         description: >-
           Broken are the consumers with an incompatible use. They are overridden when none is
           broken, when the override is a committed one whose consumers name every broken consumer's
-          project id, or when it is a reason given to a git-less promotion (which names none)
+          project id, or when it is a reason given to a stage-store promotion, local or hosted
+          (which names none)
         type: local
       - stepNumber: 13
         description: >-
-          Answer lookedFor true, the folders searched, every consumer found with its incompatible
-          uses, the broken ids, whether they are overridden, the override's reason, and the note
-          naming the folders read and the consumers found (none found says so)
+          Answer lookedFor true, what was searched (the folders, or the hosted records read), every
+          consumer found with its incompatible uses, the broken ids, whether they are overridden,
+          the override's reason, and the note naming what was read and the consumers found (none
+          found says so)
         type: return
         outcome: StageImpact
   - name: promote
@@ -382,4 +385,4 @@ methods:
         outcome: promoted
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T03:03:14.065Z'
+updatedAt: '2026-12-19T03:09:43.104Z'

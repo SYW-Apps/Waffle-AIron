@@ -131,8 +131,10 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          POST a tools/call for sdd_host_promote_stage with the stage, version, dryRun and reason;
-          the outcome (a promotion, a dry run, or a refusal naming its fix) is returned verbatim
+          POST a tools/call with the stage, version, dryRun and reason: sdd_promote_stage naming the
+          agent when an agent label was given (the instance counts it as an agent's promotion, never
+          a human's), else sdd_host_promote_stage; the outcome (a promotion, a dry run, or a refusal
+          naming its fix) is returned verbatim
         type: call
         targetComponent: host_http_portal
         targetMethod: handleMcpRequest
@@ -165,4 +167,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-19T02:59:33.322Z'
+updatedAt: '2026-12-19T03:09:15.947Z'

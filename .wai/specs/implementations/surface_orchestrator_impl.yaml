@@ -1089,9 +1089,9 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the projects in the searched folders that declare the bound project, each with its
-          alias, the stage it names, the audience it reads at and the public names and methods its
-          specs use
+          Read the projects that declare the bound project — in the searched folders, or on a hosted
+          request the hosting server's records its binding lists — each with its alias, the stage it
+          names, the audience it reads at and the public names and methods its specs use
         type: call
         targetComponent: surfaces_core_adapter
         targetMethod: listExternalConsumers
@@ -1127,7 +1127,9 @@ methods:
         toStep: 9
       - stepNumber: 8
         label: stored
-        description: Without git, the released snapshot is the version's own, recorded at project audience
+        description: >-
+          Without git (a local git-less or a hosted stage store), the released snapshot is the
+          version's own, recorded at project audience
         type: local
       - stepNumber: 9
         label: judge
@@ -1176,4 +1178,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-19T00:29:17.952Z'
+updatedAt: '2026-12-19T03:09:45.527Z'

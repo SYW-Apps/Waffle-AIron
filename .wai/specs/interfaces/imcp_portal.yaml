@@ -1876,14 +1876,16 @@ methods:
     description: >-
       Tool: promote a stage — put dev's approved design into the next stage as a new version, move
       the version a stage holds up one stage, or with version put back a version the stage held
-      before. Locally (git-less) it runs `wairon promote` with this agent as the one running it:
-      refused with git (a stage is a branch: promote by a pull request gated with `wairon stage
-      check`), refused unless dev's lock holds, is final under the approval setting and owes no
-      input, and no path external reads dev live; under approver human it answers its dry run and
-      refuses the write (a human runs `wairon promote`). On the hosted data plane the hosting
-      request orchestrator serves it instead (the project's hosted stage store, stage:promote, the
-      hosted approval settings, always as an agent), so an agent uses the same tool locally and
-      hosted. dryRun writes nothing. Never locks or changes dev.
+      before. Locally it runs `wairon promote` with this agent as the one running it (--via,
+      --session): in a git-less checkout it is refused with git (a stage is a branch: promote by a
+      pull request gated with `wairon stage check`), refused unless dev's lock holds, is final under
+      the approval setting and owes no input, and no path external reads dev live, and under
+      approver human it answers its dry run and refuses the write (a human runs `wairon promote`);
+      in a checkout attached to a hosted project it promotes on the instance as this agent
+      (sdd_promote_stage), so the instance's approval settings judge it as an agent's. On the hosted
+      data plane the hosting request orchestrator serves it instead (the project's hosted stage
+      store, stage:promote, the hosted approval settings, always as an agent), so an agent uses the
+      same tool locally and hosted. dryRun writes nothing. Never locks or changes dev.
     signatureFrom: mcp_orchestrator.promoteStage
     endpoint:
       transport: JSONRPC
@@ -1903,4 +1905,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:59:06.542Z'
+updatedAt: '2026-12-19T03:09:32.226Z'
