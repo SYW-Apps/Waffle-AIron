@@ -13,6 +13,8 @@ import { releaseKeyId, type PromotionOutcome, type PromotionRun, type StageRecor
 import { stageStore } from '../../src/core/stage-store.js';
 import { PromotionGate } from '../../src/validator/promotion-gate.js';
 import { buildStagedFamily, type StagedFamily } from '../helpers/reference-family.js';
+import { bareFrom, isolateGlobals } from '../helpers/stage8-family.js';
+import { pinExternals } from '../../src/core/surface-portal.js';
 
 // ---------------------------------------------------------------------------
 // Integration sim for promotion_gate.promote over a FAMILY (2c.3a): a local
@@ -23,7 +25,7 @@ import { buildStagedFamily, type StagedFamily } from '../helpers/reference-famil
 // is put back project by project.
 // ---------------------------------------------------------------------------
 
-const fault = vi.hoisted(() => ({ failAt: null as string | null }));
+const fault = vi.hoisted(() => ({ failAt: null as string | null, failAfterWrite: false, restoreFailAt: null as string | null }));
 
 vi.mock('../../src/core/adapters/validator-core.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/core/adapters/validator-core.js')>();
@@ -32,8 +34,16 @@ vi.mock('../../src/core/adapters/validator-core.js', async (importOriginal) => {
   return {
     ...real,
     promoteStage: (request: Parameters<typeof real.promoteStage>[0], dryRun: boolean) => {
-      if (!dryRun && fault.failAt !== null && key(rootNow()) === key(fault.failAt)) throw new Error('the stage folder cannot be written (injected)');
+      if (!dryRun && fault.failAt !== null && key(rootNow()) === key(fault.failAt)) {
+        // With failAfterWrite, the write lands first and then fails: its own record moved before the throw.
+        if (fault.failAfterWrite) real.promoteStage(request, dryRun);
+        throw new Error('the stage folder cannot be written (injected)');
+      }
       return real.promoteStage(request, dryRun);
+    },
+    restoreStage: (...args: Parameters<typeof real.restoreStage>) => {
+      if (fault.restoreFailAt !== null && key(rootNow()) === key(fault.restoreFailAt)) throw new Error('the stage record cannot be put back (injected)');
+      return real.restoreStage(...args);
     },
   };
 });
@@ -43,6 +53,8 @@ let fam: StagedFamily | null = null;
 afterEach(() => {
   vi.restoreAllMocks();
   fault.failAt = null;
+  fault.failAfterWrite = false;
+  fault.restoreFailAt = null;
   setProjectRoot(null);
   invalidateSpecCache();
   try { fam?.cleanup(); } catch { /* windows file locks */ }
@@ -191,6 +203,30 @@ describe('promotion_gate.promote — a family root promotes its whole family', (
     expect(held(fam.leaf, 'staging')!.holds.number).not.toBe(before[2]!.holds.number);
   });
 
+  it('a write that lands and then fails mid-family puts back its own record and every earlier one; a failing put-back stops none of the others and is named', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    const all = [fam.root, fam.mid, fam.leaf, fam.sibling];
+    const before = all.map((d) => held(d, 'staging'));
+    fam.touch(fam.leaf, 'v2');
+    fam.touch(fam.sibling, 'v2');
+    await lockAll(fam);
+    // M's write lands, then fails: M's own record and G's (written before it) are put back.
+    fault.failAt = fam.mid;
+    fault.failAfterWrite = true;
+    const midFailed = promote(fam.root, run('staging'));
+    expect(midFailed.refusal).toMatch(/^the write of "m" failed[\s\S]*Every stage record the promotion had moved was put back/);
+    expect(all.map((d) => held(d, 'staging'))).toEqual(before);
+    // The root's write lands and fails, and M's record cannot be put back: every other one still is, M's is named.
+    fault.failAt = fam.root;
+    fault.restoreFailAt = fam.mid;
+    const rootFailed = promote(fam.root, run('staging'));
+    expect(rootFailed.refusal).toMatch(/^the write of the root failed[\s\S]*put back except "m" \(the stage record cannot be put back \(injected\)\)/);
+    expect([fam.root, fam.leaf, fam.sibling].map((d) => held(d, 'staging'))).toEqual([before[0], before[2], before[3]]);
+    expect(held(fam.mid, 'staging')!.holds.number).not.toBe(before[1]!.holds.number);
+  });
+
   it('a revert of the root puts back the version each member held with the key the root\'s version recorded', async () => {
     fam = buildStagedFamily();
     await lockAll(fam);
@@ -250,5 +286,68 @@ describe('promotion_gate.promote — a `../` member on its own git branches is v
     expect(held(s, 'staging')).toBeNull();
     expect(held(fam.mid, 'staging')).not.toBeNull();
     expect(getProjectRoot()).toBe(fam.root);
+  });
+
+  it('a contained member below the verified `../` member is refused when the held version records no key for it', async () => {
+    fam = buildStagedFamily();
+    const s = fam.sibling;
+    const yaml = path.join(s, '.wai', 'project.yaml');
+    fs.writeFileSync(yaml, fs.readFileSync(yaml, 'utf8')
+      .replace('  - name: dev', '  - name: dev\n    branch: dev')
+      .replace('  - name: staging', '  - name: staging\n    branch: staging')
+      .replace('  - name: prod', '  - name: prod\n    branch: prod'));
+    git(s, 'init', '-q', '-b', 'dev');
+    fs.writeFileSync(path.join(s, 'README.md'), 'S\n');
+    git(s, 'add', 'README.md');
+    git(s, 'commit', '-q', '-m', 'base');
+    git(s, 'branch', 'staging');
+    await lockAll(fam);
+    git(s, 'add', '-A');
+    git(s, 'commit', '-q', '-m', 'locked design');
+    git(s, 'checkout', '-q', 'staging');
+    git(s, 'merge', '-q', '--no-ff', '-m', 'promote', 'dev');
+    git(s, 'checkout', '-q', 'dev');
+    // S declares a contained project member C after its released version: that version records no key for C.
+    const c = path.join(s, 'c');
+    fs.mkdirSync(path.join(c, '.wai'), { recursive: true });
+    fs.writeFileSync(path.join(c, '.wai', 'project.yaml'), "schemaVersion: 1.0.0\nid: c\nname: C\ntargets: []\nstages:\n  - name: dev\n  - name: staging\n  - name: prod\ncreatedAt: '2026-12-19T00:00:00.000Z'\nupdatedAt: '2026-12-19T00:00:00.000Z'\n");
+    fs.writeFileSync(yaml, `${fs.readFileSync(yaml, 'utf8').replace(/\s*$/, '')}\nmembers:\n  c: c\n`);
+    invalidateSpecCache();
+    const refused = promote(fam.root, run('staging'));
+    expect(refused.members!.find((m) => m.alias === 's')).toMatchObject({ verified: true });
+    const cAnswer = refused.members!.find((m) => m.alias === 'c')!;
+    expect(cAnswer.verified).toBeUndefined();
+    expect(cAnswer.refusal).toMatch(/the version of its parent records no release key for "c"/);
+    expect(refused.refusal).toMatch(/^a project member refuses/);
+    for (const dir of [fam.root, fam.mid, fam.leaf]) expect(held(dir, 'staging')).toBeNull();
+  });
+});
+
+describe('promotion_gate.promote — a git-source member is refused, whatever its ladder', () => {
+  it('a git-source member with a git-less ladder is refused (never moved inside the fetch cache), and nothing is written', async () => {
+    const cleanups: (() => void)[] = [];
+    cleanups.push(isolateGlobals(cleanups));
+    try {
+      fam = buildStagedFamily();
+      await lockAt(fam.leaf);
+      await lockAt(fam.mid);
+      await lockAt(fam.sibling);
+      // S served from a git repository: R declares it by URL at a commit.
+      const repo = bareFrom(cleanups, fam.sibling, 'sibling');
+      fam.configure(fam.root, ['m: m', `s: ${repo.url}#${repo.commit}`]);
+      bind(fam.root);
+      pinExternals(['s']);
+      await lockAt(fam.root);
+      const refused = promote(fam.root, run('staging'));
+      expect(refused.refusal).toMatch(/^a project member refuses/);
+      const sAnswer = refused.members!.find((m) => m.alias === 's')!;
+      expect(sAnswer.refusal).toMatch(/"s" is a git-source member[\s\S]*promote "s" in its own repository first/);
+      for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'staging')).toBeNull();
+      const cache = process.env.WAIRON_CACHE_DIR!;
+      const written = (dir: string): string[] => fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => /[\\/]stages[\\/]/.test(f) || f.startsWith('stages'));
+      expect(written(cache)).toEqual([]);
+    } finally {
+      for (const c of cleanups.reverse()) c();
+    }
   });
 });

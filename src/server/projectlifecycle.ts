@@ -1152,6 +1152,16 @@ export function promoteStage(
 ): PromotionOutcome {
   // Steps 1-4.
   const principal = requirePromoter(cfg, credential, projectId, 'promote');
+  // A member record promotes only with its root: refused here, before anything is read or locked, naming its
+  // parent only to a caller who may read it (the hosted promotion below is pre-authorized and names it always).
+  const parentId = listProjectRecords(cfg.dataDir).find((r) => r.id === projectId)?.parentProjectId;
+  if (parentId !== undefined) {
+    const readable = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parentId).value === 'yes'
+      || authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', parentId).value === 'yes';
+    throw new Error(readable
+      ? `"${projectId}" is a member record of "${parentId}": a contained member promotes only with its root — promote "${parentId}" (or the root of its family)`
+      : `"${projectId}" is a member record: a contained member promotes only with its root — promote the root of its family`);
+  }
   // Step 5: the project members the promotion may move with it, at every depth.
   const members = hostedPromotion.members(cfg, projectId);
   // Steps 6-8: stage:promote over every member record; for one below a direct member, whether its parent's record may be named.

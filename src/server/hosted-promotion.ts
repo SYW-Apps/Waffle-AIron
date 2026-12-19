@@ -124,6 +124,13 @@ export function members(cfg: HostConfig, projectId: string): HostedStageMember[]
     const config = runWithProjectRoot(root, () => hostCore.loadProjectConfig());
     for (const declared of declaredMembers(config ?? {})) {
       if (declared.problem !== undefined) continue;
+      // A git-source or `../` member is never read nor moved by a hosting server (it reaches another root only by a
+      // `hosted:` source): a family holding one cannot be promoted here, refused for what it is before anything is
+      // authorized or locked. A member deeper in the subtree is not named (the caller may not read its parent).
+      if (declared.storage === 'git' || declared.storage === 'path') {
+        const which = recordId === projectId ? `"${declared.alias}" is a ${declared.storage === 'git' ? 'git-source' : '`../`'} member` : 'a project of its family declares a git-source or `../` member';
+        throw new Error(`${which}, which a hosting server can neither read nor move (a hosted family reaches another root only by a \`hosted:\` source): the family cannot be promoted here — declare it as a hosted record (\`hosted:<record id>\`) or promote it where it lives`);
+      }
       let childId: string | undefined;
       if (declared.storage === 'contained') {
         const memberRoot = rootKey(path.resolve(root, declared.path ?? ''));

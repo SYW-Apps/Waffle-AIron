@@ -62,12 +62,12 @@ describe('hosted promotion of a family', () => {
 
   const lookup = (id: string): string | null => existingProjectRoot(dataDir, id);
 
-  async function lockAt(id: string): Promise<void> {
+  async function lockAt(id: string, pins: string[] = id === 'demo' ? ['ext'] : []): Promise<void> {
     const root = roots[id];
     setProjectRoot(root);
     invalidateSpecCache();
     await runWithProjectBinding(root, { topRoot: root, parentReach: true, hostedLookup: lookup }, async () => {
-      if (id === 'demo') pinExternals(['ext']);
+      if (pins.length > 0) pinExternals(pins);
       const captured = computeApprovalId();
       const config = projectConfigRepositoryAt(root).load();
       const gate = validateAsComplete({ rules: config?.rules, projectType: config?.projectType });
@@ -162,6 +162,60 @@ describe('hosted promotion of a family', () => {
     expect(metadata.members.map((m) => [m.alias, m.record, m.version])).toEqual([['lib', 'lib', 1], ['core', 'core', 1], ['ext', 'ext', 1]]);
     expect(getProjectRoot()).not.toBe(roots.lib);
   }, 120_000);
+
+  it('a member record promoted alone names its parent only to a caller who may read it', () => {
+    place();
+    allow(dataDir, 'u-m', 'stage:promote', 'project', 'lib');
+    allow(dataDir, 'u-m', 'project:read', 'project', 'demo', 'no');
+    allow(dataDir, 'u-m', 'stage:promote', 'project', 'demo', 'no');
+    const token = mintUserToken(dataDir, { id: 'tok-m', userId: 'u-m', projects: ['*'] });
+    let message = '';
+    try { promoteStage(cfg, token, 'lib', 'staging', undefined, true); } catch (e) { message = (e as Error).message; }
+    expect(message).toMatch(/"lib" is a member record: a contained member promotes only with its root — promote the root of its family/);
+    expect(message).not.toContain('demo');
+    allow(dataDir, 'u-m', 'project:read', 'project', 'demo', 'yes');
+    expect(() => promoteStage(cfg, token, 'lib', 'staging', undefined, true)).toThrow(/"lib" is a member record of "demo"[\s\S]*promote "demo"/);
+    expect(trace.events).toEqual([]);
+  });
+
+  it('a diamond: a `hosted:` member two projects declare is authorized, judged and moved once', async () => {
+    // lib declares ext too: ext has two parents, demo and lib (the hosted members list keeps the first, lib).
+    amendConfig(roots.lib, { members: { core: 'core', ext: 'hosted:ext' } });
+    expect(hostedPromotion.members(cfg, 'demo').map((m) => [m.recordId, m.parentRecordId])).toEqual([['core', 'lib'], ['ext', 'lib'], ['lib', undefined]]);
+    await lockAt('core');
+    await lockAt('ext');
+    await lockAt('lib', ['ext']);
+    await lockAt('demo');
+    place();
+    allow(dataDir, 'u-human', 'project:read', 'project', 'demo');
+    for (const id of ['demo', 'lib', 'core', 'ext']) allow(dataDir, 'u-human', 'stage:promote', 'project', id);
+    allow(dataDir, 'u-human', 'approval:decide', 'project', 'demo');
+    const token = mintUserToken(dataDir, { id: 'tok-human', userId: 'u-human', projects: ['*'] });
+    const outcome = promoteStage(cfg, token, 'demo', 'staging');
+    expect(outcome.refusal).toBeUndefined();
+    expect(outcome.members!.map((m) => m.alias).sort()).toEqual(['core', 'ext', 'lib']);
+    for (const m of outcome.members!) expect(m.promotion?.wrote, m.alias).toBe(true);
+    const ext = yaml.load(fs.readFileSync(path.join(dataDir, 'stages', 'ext', 'staging.yaml'), 'utf8')) as { entries: unknown[] };
+    expect(ext.entries).toHaveLength(1);
+
+    // A `../` member added to the root afterwards: refused for what it is when the family moves up, nothing written.
+    const sibling = path.join(path.dirname(roots.demo), 'aside');
+    fs.mkdirSync(sibling, { recursive: true });
+    runWithProjectRoot(sibling, () => hostCore.provisionProject('aside'));
+    amendConfig(sibling, { stages: LADDER });
+    amendConfig(roots.demo, { members: { lib: 'lib', ext: 'hosted:ext', aside: '../aside' } });
+    trace.events = [];
+    let message = '';
+    try { promoteStage(cfg, token, 'demo', 'prod'); } catch (e) { message = (e as Error).message; }
+    expect(message).toMatch(/"aside" is a `\.\.\/` member, which a hosting server can neither read nor move/);
+    expect(message).not.toMatch(/ask again|cannot read/);
+    expect(trace.events).toEqual([]);
+    for (const id of ['demo', 'lib', 'core', 'ext']) expect(fs.existsSync(path.join(dataDir, 'stages', id, 'prod.yaml')), id).toBe(false);
+    // Declared deeper in the subtree (a git source of lib's), it is refused without naming it.
+    amendConfig(roots.demo, { members: { lib: 'lib', ext: 'hosted:ext' } });
+    amendConfig(roots.lib, { members: { core: 'core', ext: 'hosted:ext', tool: `file:///nowhere/tool.git#${'a'.repeat(40)}` } });
+    expect(() => hostedPromotion.members(cfg, 'demo')).toThrow(/^a project of its family declares a git-source or `\.\.\/` member, which a hosting server can neither read nor move/);
+  }, 180_000);
 
   it('refuses a caller who may not promote a member, naming a direct member and one whose parent it may read, counting the rest', () => {
     place();

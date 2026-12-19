@@ -112,6 +112,18 @@ describe('2c.3a — family migrations and stages', () => {
     expect(restAfter).toEqual(restBefore);
   });
 
+  it('detach finds the member\'s lock entry by its effective project id (one derived from its name, no `id` declared)', () => {
+    const f = family();
+    const file = path.join(f.ledger, '.wai', 'project.yaml');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^id: ledger\r?\n/m, '').replace(/^name: Ledger$/m, 'name: Books Ledger'));
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/^id:/m);
+    writeRootLock(f.top, { 'books-ledger': 'a'.repeat(64), billing: 'b'.repeat(64) });
+    const report = migrate(f.top, { verb: 'detach', alias: 'ledger' });
+    expect(report.applied).toBe(true);
+    expect(report.plan.edits.find((e) => e.write?.call === 'dropLockMember')?.write?.args).toEqual(['books-ledger']);
+    expect(readLockRecordAt(f.top)!.members).toEqual({ billing: 'b'.repeat(64) });
+  });
+
   it('detach of the only recorded member leaves no `members`; with no entry for it, nothing is planned', () => {
     const f = family();
     writeRootLock(f.top, { ledger: 'a'.repeat(64) });

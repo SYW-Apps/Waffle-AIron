@@ -369,10 +369,13 @@ function detachEdits(
   };
   edit(plan, bound, 'external', `externals: ${alias} → ${member.id ?? alias} at ${where(boundSource)}`, { root: boundDir, call: 'declareExternal', args: [alias, external] });
   // The member's entry dropped from the release keys the bound project's lock keeps beside its approval: evidence, no re-lock owed.
-  const recorded = member.id !== undefined ? core.approvalRecord(boundDir)?.members : undefined;
-  if (member.id !== undefined && recorded !== undefined && ownGet(recorded, member.id) !== undefined) {
-    edit(plan, bound, 'member', `lock members: ${member.id} dropped from the release keys ${label(bound)}'s lock keeps beside its approval (evidence: no re-lock is owed for it; the member keeps its own stages)`,
-      { root: boundDir, call: 'dropLockMember', args: [member.id] });
+  // The lock keys each member by its effective project id: its node's id, or the one its own configuration derives.
+  const memberConfig = member.id === undefined ? configAt(member.directory) : null;
+  const lockId = member.id ?? (memberConfig ? effectiveProjectId(memberConfig) ?? undefined : undefined);
+  const recorded = lockId !== undefined ? core.approvalRecord(boundDir)?.members : undefined;
+  if (lockId !== undefined && recorded !== undefined && ownGet(recorded, lockId) !== undefined) {
+    edit(plan, bound, 'member', `lock members: ${lockId} dropped from the release keys ${label(bound)}'s lock keeps beside its approval (evidence: no re-lock is owed for it; the member keeps its own stages)`,
+      { root: boundDir, call: 'dropLockMember', args: [lockId] });
   }
   for (const c of consumers) {
     const held = ownGet(configAt(c.node.directory)?.externals, c.alias);
