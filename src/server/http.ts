@@ -262,13 +262,24 @@ function transferFailureStatus(err: unknown): number {
   return isDomainRefusal(err) ? 400 : 500;
 }
 
+/**
+ * A refusal's text for a caller who presents no credential: an absolute server
+ * path in it (a stage store read failure names its file) becomes <path>; the
+ * operator log keeps the whole text.
+ */
+export function withoutServerPaths(text: string): string {
+  return text
+    .replace(/[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>')
+    .replace(/(^|[\s'"`(])\/(?:[^\s'"`/)]+\/)+[^\s'"`)]*/g, '$1<path>');
+}
+
 function sendTransferFailure(res: ServerResponse, err: unknown, route: string = TRANSFER_PATH): void {
   if (res.headersSent) return;
   const status = transferFailureStatus(err);
   // A refused redemption uses the link up without an audit event; the operator log keeps a line of it.
   console.warn(`[sdd_host] ${route} refused with ${status}: ${errorText(err)}`);
   // The caller presents no credential: a fault's detail stays in the operator log.
-  const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : errorText(err) };
+  const content = status === 409 ? commitFailureContent(err) : { error: status === 500 ? 'the transfer failed on the server' : withoutServerPaths(errorText(err)) };
   sendJson(res, status, content);
 }
 

@@ -363,7 +363,10 @@ export function listProjectRecords(dataDir: string): HostedProjectRecord[] {
  * record's deletion fails. Idempotent for a missing id.
  */
 export function removeProjectRecord(dataDir: string, id: string, stagesTo?: string): void {
-  if (!load(dataDir).some((r) => r.id === id)) return;
+  const loaded = load(dataDir);
+  if (!loaded.some((r) => r.id === id)) return;
+  // A refusal the update would make is made before the stage folder moves at all.
+  removalRefusal(loaded, id);
   const stages = projectStageFolder(dataDir, id);
   // The stage folder moves first: to stagesTo's id (a re-key), else aside, out of every id's reach.
   const moved = stagesTo !== undefined ? moveStageFolder(dataDir, id, stagesTo) : setStageFolderAside(dataDir, id);
@@ -372,18 +375,22 @@ export function removeProjectRecord(dataDir: string, id: string, stagesTo?: stri
     update(dataDir, (records) => {
       const rec = records.find((r) => r.id === id);
       if (!rec) return records;
-      if (!rec.parentProjectId) {
-        const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
-        if (members.length > 0) {
-          throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
-        }
-        tree = rec.rootPath;
-      }
+      removalRefusal(records, id);
+      if (!rec.parentProjectId) tree = rec.rootPath;
       return records.filter((r) => r.id !== id);
     });
   } catch (e) {
     // A failed or refused update never splits a record from its versions.
-    if (moved !== null) files.rename(moved, stages);
+    if (moved !== null) {
+      try {
+        files.rename(moved, stages);
+      } catch (back) {
+        // The folder cannot go back: it is parked under a name no cleanup deletes, and the original error stands.
+        const parked = parkStageFolder(dataDir, id, moved);
+        console.warn(`[sdd_host] project "${id}": its stage folder could not be renamed back (${back instanceof Error ? back.message : String(back)}); it is kept at ${parked}`);
+        if (e instanceof Error) e.message += ` (its stage folder could not be restored and is kept at ${parked})`;
+      }
+    }
     throw e;
   }
   // The tree goes once the record is gone, outside the lock: a large tree takes
@@ -393,6 +400,31 @@ export function removeProjectRecord(dataDir: string, id: string, stagesTo?: stri
     // The set-aside stage folder goes, and any an earlier removal could not delete.
     if (moved !== null) bestEffortRemove(moved);
     removeSetAsideLeftovers(dataDir);
+  }
+}
+
+/** The refusal removing a record meets: a family root still named as parent by member records. Throws it; null effect otherwise. */
+function removalRefusal(records: HostedProjectRecord[], id: string): void {
+  const rec = records.find((r) => r.id === id);
+  if (!rec || rec.parentProjectId) return;
+  const members = records.filter((r) => r.parentProjectId === id).map((r) => r.id);
+  if (members.length > 0) {
+    throw new Error(`Project "${id}" still has member record(s) ${members.join(', ')} — remove or detach them first.`);
+  }
+}
+
+/** The suffix of a folder a failed rename-back parked: the cleanup never deletes it. */
+const RESTORE_FAILED_SUFFIX = '.restore-failed';
+
+/** Rename a stage folder that cannot go back under its id to <.removed>/<id>-<time>.restore-failed; answers where it now is (or where it stays, when even that fails). */
+function parkStageFolder(dataDir: string, id: string, from: string): string {
+  const parked = path.join(setAsideRoot(dataDir), `${id}-${Date.now()}${RESTORE_FAILED_SUFFIX}`);
+  try {
+    files.ensureDir(setAsideRoot(dataDir));
+    files.rename(from, parked);
+    return parked;
+  } catch {
+    return from;
   }
 }
 
@@ -437,7 +469,8 @@ function removeSetAsideLeftovers(dataDir: string): void {
   const now = Date.now();
   for (const name of names) {
     const at = /-(\d+)$/.exec(name);
-    if (at && now - Number(at[1]) < SET_ASIDE_GRACE_MS) continue;
+    // Only <id>-<digits> names are set-aside folders; any other (a parked one) is left alone.
+    if (!at || now - Number(at[1]) < SET_ASIDE_GRACE_MS) continue;
     bestEffortRemove(path.join(setAsideRoot(dataDir), name));
   }
 }

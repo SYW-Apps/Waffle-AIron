@@ -6,18 +6,32 @@ import * as path from 'node:path';
 const injected = vi.hoisted(() => ({
   failRename: null as null | ((from: string, to: string) => boolean),
   failRemove: null as null | ((target: string) => boolean),
+  failUpdate: false,
+  renames: [] as string[],
 }));
 vi.mock('../../src/io/files.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/io/files.js')>();
   return {
     ...real,
     rename: (from: string, to: string): void => {
+      injected.renames.push(from);
       if (injected.failRename?.(from, to)) throw new Error('injected rename failure');
       real.rename(from, to);
     },
     remove: (target: string): void => {
       if (injected.failRemove?.(target)) throw new Error('injected remove failure');
       real.remove(target);
+    },
+  };
+});
+
+vi.mock('../../src/server/project-store.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/server/project-store.js')>();
+  return {
+    ...real,
+    update: (...args: Parameters<typeof real.update>): void => {
+      if (injected.failUpdate) throw new Error('injected update failure');
+      real.update(...args);
     },
   };
 });
@@ -47,6 +61,8 @@ describe('a hosted record\'s stage folder', () => {
   afterEach(() => {
     injected.failRename = null;
     injected.failRemove = null;
+    injected.failUpdate = false;
+    injected.renames = [];
     try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* windows */ }
   });
 
@@ -134,6 +150,35 @@ describe('a hosted record\'s stage folder', () => {
     expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/still has member record/);
     expect(fs.readFileSync(path.join(stages('shop'), 'numbers.yaml'), 'utf8')).toBe('last: 3\n');
     expect(asideNames()).toEqual([]);
+  });
+
+  it('a refusal for member records never moves the stage folder', () => {
+    createProjectRecord(dataDir, 'shop');
+    registerMemberRecord(dataDir, { id: 'web', rootPath: '', status: 'active', createdAt: '', parentProjectId: 'shop', memberPath: 'web' });
+    seedStages('shop', 'last: 3\n');
+    injected.renames = [];
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/still has member record/);
+    expect(injected.renames).toEqual([]);
+    expect(fs.readFileSync(path.join(stages('shop'), 'numbers.yaml'), 'utf8')).toBe('last: 3\n');
+  });
+
+  it('a failed rename-back parks the folder where no cleanup deletes it, and rethrows the original error', () => {
+    createProjectRecord(dataDir, 'shop');
+    seedStages('shop', 'last: 6\n');
+    injected.failUpdate = true;
+    injected.failRename = (_from, to) => to === stages('shop');
+    expect(() => removeProjectRecord(dataDir, 'shop')).toThrow(/injected update failure.*kept at .*restore-failed/);
+    injected.failRename = null;
+    injected.failUpdate = false;
+    expect(listProjectRecords(dataDir).map((r) => r.id)).toEqual(['shop']);
+    const [parked] = asideNames();
+    expect(parked).toMatch(/^shop-[0-9]+\.restore-failed$/);
+    // A later removal's cleanup leaves it, even long past any grace period.
+    fs.renameSync(path.join(removed(), parked!), path.join(removed(), 'shop-1000.restore-failed'));
+    createProjectRecord(dataDir, 'other');
+    removeProjectRecord(dataDir, 'other');
+    expect(asideNames()).toEqual(['shop-1000.restore-failed']);
+    expect(fs.readFileSync(path.join(removed(), 'shop-1000.restore-failed', 'numbers.yaml'), 'utf8')).toBe('last: 6\n');
   });
 
   it('a set-aside folder whose delete failed is never found by a reused id, and the next removal retries it', () => {

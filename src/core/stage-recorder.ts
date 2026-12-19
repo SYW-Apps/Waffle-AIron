@@ -5,7 +5,6 @@ import { WaironError } from '../utils/errors.js';
 import { projectConfigRepository } from '../config/project-config.js';
 import { effectiveProjectId, isPart, stageBelow, stageLadder } from '../models/project.js';
 import { contentDigest } from '../models/surface-references.js';
-import { canonicalize } from '../utils/canonical-json.js';
 import {
   StageVersionBundleFileSchema,
   StageVersionSchema,
@@ -70,7 +69,19 @@ function archiveDigestOf(archive: Uint8Array): string {
  */
 function recordDigestOf(version: StageVersion): string {
   const parsed = JSON.parse(JSON.stringify(StageVersionSchema.parse(version))) as unknown;
-  return createHash('sha256').update(canonicalize(parsed)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(sortedKeys(parsed))).digest('hex');
+}
+
+/** Every object's keys sorted, recursively, stripping nothing (the shared canonicalize drops createdAt/updatedAt keys, which a record's free-form data may hold). */
+function sortedKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedKeys);
+  if (v && typeof v === 'object') {
+    const src = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(src).sort()) out[k] = sortedKeys(src[k]);
+    return out;
+  }
+  return v;
 }
 
 /** promote step 11: the history entry a promotion or revert appends — never rewritten or removed. */
@@ -157,9 +168,14 @@ export const stageRecorder: StageRecorder = {
     // Steps 9-10: a revert keeps the folder's copy; a new arrival is added, archive first.
     if (!inFolder) stageStore.writeVersion(candidate.version, candidate.archive);
     const holds = inFolder ?? candidate.version;
+    // The archive the entry digests is the folder's copy when the folder holds the number.
+    const held = inFolder ? stageStore.archive(request.stage, holds.number) : candidate.archive;
+    if (!held) {
+      return { stage: request.stage, wrote: false, refusal: "stage " + request.stage + " holds version " + holds.number + " but its archive is gone: put it back with wairon stage import" };
+    }
     // Step 11: move the stage record; one entry is appended to its history, with the
     // key, the archive's digest and the record digest of the folder's copy.
-    stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds, candidate.archive)] });
+    stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds, held)] });
     // Step 12: what the stage holds and what it replaced.
     return {
       stage: request.stage,

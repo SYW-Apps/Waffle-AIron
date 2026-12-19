@@ -37,7 +37,6 @@ import { stageRecorder } from '../../src/core/stage-recorder.js';
 import { stageStore } from '../../src/core/stage-store.js';
 import { heldBefore, StageVersionSchema, StageVersionBundleFileSchema } from '../../src/models/stages.js';
 import { createHash } from 'crypto';
-import { canonicalize } from '../../src/utils/canonical-json.js';
 import { parseYaml, serializeYaml } from '../../src/utils/yaml.js';
 
 let root: string;
@@ -197,7 +196,12 @@ describe('stage recorder', () => {
 // The record digest as StageEntry.recordDigest defines it, computed independently of the recorder.
 function recordDigest(version: unknown): string {
   const parsed = JSON.parse(JSON.stringify(StageVersionSchema.parse(version)));
-  return createHash('sha256').update(canonicalize(parsed)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(sortedKeys(parsed))).digest('hex');
+}
+function sortedKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortedKeys);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
+  return v;
 }
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const withMethod = () =>
@@ -243,6 +247,32 @@ describe('stage recorder: the released-history proof', () => {
     expect(back.wrote).toBe(true);
     const last = stageRecorder.holding('staging')!.entries.at(-1)!;
     expect(last).toMatchObject({ kind: 'reverted', number: 1, recordDigest: entry.recordDigest, archiveDigest: entry.archiveDigest });
+  });
+
+  it('digests a createdAt/updatedAt-named key inside the record (a verbSecurity verb of that name is refused when edited)', () => {
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'a1' } };
+    const snap = JSON.parse(JSON.stringify(withMethod()));
+    snap.interfaces[0].verbSecurity = { updatedAt: [] };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: snap }, false);
+    const text = textOf(stageRecorder.packVersion('staging', 1));
+    expect(text).toContain('updatedAt: []');
+    expect(() => stageRecorder.unpackVersion(bytesOf(text.replace('updatedAt: []', 'updatedBy: []')))).toThrow(/not a version this stage released/);
+    expect(stageRecorder.unpackVersion(bytesOf(text)).number).toBe(1);
+  });
+
+  it('digests the target folder archive when it already holds the promoted number', () => {
+    released();
+    stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, false);
+    fixture.lock = { stateId: { algorithm: 'sha256+design+policy', digest: 'b2' } };
+    stageRecorder.promote({ stage: 'staging', promotedBy: 'robbe', surface: withMethod() }, false);
+    stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, false);
+    stageRecorder.promote({ stage: 'staging', version: 1, promotedBy: 'robbe' }, false);
+    // Prod's folder copy of 1 differs from staging's archive.
+    fs.writeFileSync(path.join(root, '.wai', 'stages', 'prod', '1.waitree'), new Uint8Array([1, 2]));
+    const moved = stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, false);
+    expect(moved).toMatchObject({ wrote: true, version: { number: 1 } });
+    const last = stageRecorder.holding('prod')!.entries.at(-1)!;
+    expect(last.archiveDigest).toBe(sha(new Uint8Array([1, 2])));
   });
 
   it('a version moved up carries its own record digest per stage', () => {
