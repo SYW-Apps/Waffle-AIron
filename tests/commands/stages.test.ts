@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   importStageVersion: vi.fn(),
   stageCheck: vi.fn(),
   stageVersions: vi.fn(),
+  resolveTarget: vi.fn(),
+  promoteAttached: vi.fn(),
+  stageVersionsAttached: vi.fn(),
+  pruneAttached: vi.fn(),
 }));
 
 vi.mock('../../src/io/index.js', async (importActual) => ({
@@ -36,6 +40,12 @@ vi.mock('../../src/commands/adapters/core.js', () => ({
   pruneStage: mocks.pruneStage,
   exportStageVersion: mocks.exportStageVersion,
   importStageVersion: mocks.importStageVersion,
+}));
+vi.mock('../../src/commands/remote.js', () => ({
+  resolveTarget: mocks.resolveTarget,
+  promoteAttached: mocks.promoteAttached,
+  stageVersionsAttached: mocks.stageVersionsAttached,
+  pruneAttached: mocks.pruneAttached,
 }));
 vi.mock('../../src/commands/validate.js', () => ({
   stageCheck: mocks.stageCheck,
@@ -62,6 +72,7 @@ beforeEach(() => {
   fx.config = { name: 'shop', stages: [{ name: 'dev' }, { name: 'prod' }] };
   fx.approver = 'human';
   for (const m of Object.values(mocks)) m.mockReset();
+  mocks.resolveTarget.mockReturnValue(null);
   for (const level of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { out.push(args.map(String).join(' ')); });
   }
@@ -206,5 +217,44 @@ describe('wairon stage check', () => {
     expect(lines()).toMatch(/\.wai\/specs\/a\.yaml/);
     expect(lines()).toMatch(/Stage check failed/);
     expect(exits).toEqual([1]);
+  });
+});
+
+describe('an attached checkout forwards to the instance', () => {
+  const target = { url: 'https://hub.example', projectId: 'shop', token: 't' };
+  beforeEach(() => {
+    mocks.resolveTarget.mockReturnValue(target);
+  });
+
+  it('promote forwards the stage, revert, dry run, reason and --via as the agent, and prints the answer verbatim', async () => {
+    mocks.promoteAttached.mockResolvedValue('Dry run only: nothing was written.');
+    await runPromote('prod', options({ version: 2, dryRun: true, reason: 'known', via: 'claude', search: ['../x'] }));
+    expect(mocks.promoteAttached).toHaveBeenCalledWith(target, 'prod', 2, true, 'known', 'claude');
+    expect(lines()).toMatch(/Dry run only/);
+    expect(mocks.stagePromote).not.toHaveBeenCalled();
+  });
+
+  it('promote without --via carries no agent (a human\'s promotion)', async () => {
+    mocks.promoteAttached.mockResolvedValue('Promoted.');
+    await runPromote('prod', options());
+    expect(mocks.promoteAttached).toHaveBeenCalledWith(target, 'prod', undefined, false, undefined, undefined);
+  });
+
+  it('a hosted refusal propagates, never printed as a promotion', async () => {
+    mocks.promoteAttached.mockRejectedValue(new Error('refused: dev not releasable'));
+    await expect(runPromote('prod', options())).rejects.toThrow(/refused/);
+    expect(lines()).not.toMatch(/Promoted/);
+  });
+
+  it('versions and prune forward and touch nothing local', async () => {
+    mocks.stageVersionsAttached.mockResolvedValue('dev\nprod holds 1');
+    await runStageVersions();
+    expect(mocks.stageVersionsAttached).toHaveBeenCalledWith(target);
+    expect(lines()).toMatch(/prod holds 1/);
+    expect(mocks.stageVersions).not.toHaveBeenCalled();
+    mocks.pruneAttached.mockResolvedValue('Pruned 1');
+    await runStagePrune('prod', [1, 2]);
+    expect(mocks.pruneAttached).toHaveBeenCalledWith(target, 'prod', [1, 2]);
+    expect(mocks.pruneStage).not.toHaveBeenCalled();
   });
 });

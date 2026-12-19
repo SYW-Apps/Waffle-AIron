@@ -201,6 +201,47 @@ export async function lockRemoteProject(target: RemoteTarget): Promise<string> {
   return `${outcome.status ?? 'completed'}: ${outcome.summary ?? 'locked'}`.trim();
 }
 
+/** A tool's payload as the text the CLI prints: a string as it is, anything else as indented JSON. */
+function asText(result: unknown): string {
+  return typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+}
+
+/**
+ * cli_remote_adapter.promoteRemoteStage — sdd_promote_stage naming the agent
+ * when one runs it (the instance counts it as an agent's promotion, never a
+ * human's), else sdd_host_promote_stage, the human's tool.
+ */
+export async function promoteRemoteStage(
+  target: RemoteTarget,
+  stage: string,
+  version?: number,
+  dryRun?: boolean,
+  reason?: string,
+  agent?: string,
+): Promise<string> {
+  // Step 1: call the hosted promotion; its outcome, a refusal included, comes back verbatim.
+  const args = {
+    stage,
+    ...(version !== undefined ? { version } : {}),
+    ...(dryRun === true ? { dryRun: true } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+  };
+  if (agent !== undefined) return asText(await callTool(target, 'sdd_promote_stage', { ...args, agent }));
+  return asText(await callTool(target, 'sdd_host_promote_stage', args));
+}
+
+/** cli_remote_adapter.remoteStageVersions — sdd_stage_versions on the bound project, rendered. */
+export async function remoteStageVersions(target: RemoteTarget): Promise<string> {
+  // Step 1: call the hosted stages read.
+  return asText(await callTool(target, 'sdd_stage_versions', {}));
+}
+
+/** cli_remote_adapter.pruneRemoteStage — sdd_host_stage_prune; a refusal is returned verbatim. */
+export async function pruneRemoteStage(target: RemoteTarget, stage: string, numbers: number[]): Promise<string> {
+  // Step 1: call the hosted prune with the stage and the numbers.
+  return asText(await callTool(target, 'sdd_host_stage_prune', { stage, numbers }));
+}
+
 /**
  * cli_remote_adapter.initializeRemoteProject — create the destination project.
  *

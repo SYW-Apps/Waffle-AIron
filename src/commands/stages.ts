@@ -3,6 +3,7 @@ import { logger } from '../utils/logger.js';
 import { WaironError } from '../utils/errors.js';
 import { assertProjectInitialized } from '../config/paths.js';
 import { getProjectRoot } from '../utils/fs.js';
+import { resolveTarget, promoteAttached, stageVersionsAttached, pruneAttached } from './remote.js';
 import { gitHead } from '../io/index.js';
 import {
   approvalSettings,
@@ -105,10 +106,16 @@ function printHolding(holding: StageHolding): void {
 
 /** cli_runner.runStageVersions — every stage with the version it holds and all its versions. */
 export async function runStageVersions(): Promise<void> {
+  // Steps 1-4: an ATTACHED checkout reads its hosted project's stages on the instance.
+  const target = resolveTarget(getProjectRoot(), {});
+  if (target) {
+    console.log(await stageVersionsAttached(target));
+    return;
+  }
   assertProjectInitialized();
-  // Step 1: every version's tests recomputed.
+  // Step 5: every version's tests recomputed.
   const holdings = stageVersions(true);
-  // Step 2.
+  // Step 6.
   logger.header('Stages');
   for (const holding of holdings) printHolding(holding);
 }
@@ -132,6 +139,13 @@ function refuseWithGit(message: string): never {
  * promotes under approver human. This prints its outcome.
  */
 export async function runPromote(stage: string, options: PromoteOptions): Promise<void> {
+  // Steps 1-4: an ATTACHED checkout promotes on the instance, --via as the agent so
+  // an agent's promotion stays an agent's there (--search is not used: the instance reads its own records).
+  const target = resolveTarget(getProjectRoot(), {});
+  if (target) {
+    console.log(await promoteAttached(target, stage, options.version, options.dryRun, options.reason, options.via));
+    return;
+  }
   assertProjectInitialized();
   // Steps 5-7: with git a stage is a branch.
   if (inGit()) {
@@ -187,6 +201,12 @@ function printPromotion(outcome: PromotionOutcome, promotedBy: string, via: stri
 
 /** cli_runner.runStagePrune — remove git-less versions a stage does not hold now. */
 export async function runStagePrune(stage: string, numbers: number[]): Promise<void> {
+  // Steps 1-4: an ATTACHED checkout prunes its hosted project's stage on the instance.
+  const target = resolveTarget(getProjectRoot(), {});
+  if (target) {
+    console.log(await pruneAttached(target, stage, numbers));
+    return;
+  }
   assertProjectInitialized();
   // Steps 1-3.
   if (inGit()) refuseWithGit('git projects prune with git: a version is a stage branch commit, and its history is git\'s to keep or rewrite');

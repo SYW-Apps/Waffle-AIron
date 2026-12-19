@@ -24,6 +24,9 @@ import {
   validateRemoteTree,
   getRemoteStatus,
   lockRemoteProject,
+  promoteRemoteStage,
+  remoteStageVersions,
+  pruneRemoteStage,
   initializeRemoteProject,
   type RemoteTarget,
 } from './adapters/remote.js';
@@ -331,6 +334,31 @@ export async function statusAttached(target: RemoteTarget, subsystem?: string): 
 export async function lockAttached(target: RemoteTarget): Promise<string> {
   // Step 1: forward to the remote adapter.
   return lockRemoteProject(target);
+}
+
+/** remote_orchestrator.promoteAttached — promote the ATTACHED project's stage on the instance, as the agent when one runs it. */
+export async function promoteAttached(
+  target: RemoteTarget,
+  stage: string,
+  version?: number,
+  dryRun?: boolean,
+  reason?: string,
+  agent?: string,
+): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return promoteRemoteStage(target, stage, version, dryRun, reason, agent);
+}
+
+/** remote_orchestrator.stageVersionsAttached — the ATTACHED project's stages with their versions. */
+export async function stageVersionsAttached(target: RemoteTarget): Promise<string> {
+  // Step 1: forward to the remote adapter.
+  return remoteStageVersions(target);
+}
+
+/** remote_orchestrator.pruneAttached — prune versions of a stage of the ATTACHED project. */
+export async function pruneAttached(target: RemoteTarget, stage: string, numbers: number[]): Promise<string> {
+  // Step 1: forward to the remote adapter; a refusal surfaces as the adapter's error.
+  return pruneRemoteStage(target, stage, numbers);
 }
 
 // ── `wairon remote <action>` ────────────────────────────────────────────────
