@@ -852,13 +852,16 @@ methods:
         description: Not read fresh?
         type: branch
         condition: >-
-          offline was asked (nothing fetched), or the fetch failed (no origin, a remote out of
-          reach)
+          offline was asked (nothing fetched), a fetch failed (no origin, a remote out of reach), or
+          fetchBranch answered false for the stage's own branch or a lower one (origin does not have
+          it); a higher branch origin does not have is not cut yet and is no problem
         onFalseStep: 23
       - stepNumber: 22
         description: >-
           Answer the problem, failing closed: "could not read <alias>'s stage branch" with why
-          (offline, no origin, the remote's reason); nothing is judged on a stale view
+          (offline, no origin, the remote's reason); or that origin has no stage branch <branch> for
+          <alias> (not released: push it first), or no branch <branch> of its lower stage, which the
+          held tests read (push it first); nothing is judged on a stale view
         type: return
         outcome: StagedSource with a problem
       - stepNumber: 23
@@ -885,4 +888,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T21:55:26.392Z'
+updatedAt: '2026-12-19T22:00:52.716Z'

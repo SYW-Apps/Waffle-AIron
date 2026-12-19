@@ -193,7 +193,9 @@ methods:
       - stepNumber: 25
         description: >-
           Answer the report: passed when no problem was recorded and the impact is covered, with the
-          key, what held it, the problems, the leftovers, the members and the impact
+          key, what held it, the problems, the leftovers, the members (every entry's walk-internal
+          fields taken out: root, repository, folder; no answer to a caller carries a disk path of
+          the walk) and the impact
         type: return
         outcome: report
   - name: impact
@@ -518,8 +520,8 @@ methods:
       - stepNumber: 25
         description: >-
           Answer the written outcome (its refusal when a write failed and the family was put back)
-          with the impacts and the members, each member's root and asked request taken out of the
-          answer
+          with the impacts and the members, every entry's walk-internal fields taken out (root,
+          repository, folder, asked): no answer to a caller carries a disk path of the walk
         type: return
         outcome: promoted
   - name: family
@@ -618,7 +620,10 @@ methods:
       - stepNumber: 11
         description: >-
           For each project member below the root, in walk order (a parent before its members): the
-          walk and the entries judged so far are locals of this call, never kept on the gate
+          walk and the entries judged so far are locals of this call, never kept on the gate. The
+          walk also gives each member its deepest occurrence in the family (its depth below the root
+          under every parent that declares it, the greatest taken), which only this walk, knowing
+          every parent, can compute
         type: loop
         loopKind: forEach
         over: the root's project members at every depth, in walk order
@@ -645,8 +650,8 @@ methods:
       - stepNumber: 13
         description: >-
           Judge it with its node, its entry, the key id taken for it (none when its parent's version
-          records none) and its first parent's judged entry (none for a direct member of the root),
-          and keep the answer in this call's list
+          records none), its first parent's judged entry (none for a direct member of the root) and
+          its deepest occurrence computed above, and keep the answer in this call's list
         type: call
         targetComponent: promotion_gate
         targetMethod: member
@@ -846,8 +851,8 @@ methods:
         description: >-
           Answer the member with its dry-run promotion, its impact and the members its version's key
           records, which its own project members are matched by: it moves with its parent. Its entry
-          carries what write needs, so the gate keeps nothing: its root, its depth (its deepest
-          occurrence in the family) and the request its dry run took (asked)
+          carries what write needs, so the gate keeps nothing: its root, its depth (as family handed
+          it in) and the request its dry run took (asked)
         type: return
         outcome: MemberPromotion
   - name: write
@@ -1139,13 +1144,13 @@ methods:
       - stepNumber: 10
         description: >-
           Answer it verified when that version's key id is the recorded one, with the members its
-          key records and where it was verified (verifiedBy branches; the version's repository,
-          commit and folder); otherwise refused naming why: its stage holds another version (named
-          with its key) or none (promote <alias> in its own repository first), its ladder lacks the
-          stage, it is not checked out beside the root, could not read <alias>'s stage branch, it
-          was not compared offline, or it is a contained member in a nested repository of its own (a
-          submodule: declare it by its git source or as a `../` member). Nothing is assumed of a
-          member that was not read
+          key records, its root (the node's directory) and where it was verified (verifiedBy
+          branches; the version's repository, commit and folder); otherwise refused naming why: its
+          stage holds another version (named with its key) or none (promote <alias> in its own
+          repository first), its ladder lacks the stage, it is not checked out beside the root,
+          could not read <alias>'s stage branch, it was not compared offline, or it is a contained
+          member in a nested repository of its own (a submodule: declare it by its git source or as
+          a `../` member). Nothing is assumed of a member that was not read
         type: return
         outcome: verified or refused
       - stepNumber: 11
@@ -1203,8 +1208,8 @@ methods:
       - stepNumber: 18
         description: >-
           Answer it verified, with the members its key records, which its own members are matched
-          by, and where (verifiedBy commit; the root's repository, the checked commit and its folder
-          there), which its members read
+          by, its root (the node's directory) and where (verifiedBy commit; the root's repository,
+          the checked commit and its folder there), which its members read
         type: return
         outcome: verified
       - stepNumber: 19
@@ -1375,14 +1380,14 @@ methods:
         description: >-
           Answer it verified, never moved, when that version's key id is the recorded one, carrying
           that key's members (its contained members travel on its branches with it; its other
-          members are judged on their own against them) and where it was verified (verifiedBy
-          branches; the version's repository, commit and folder), which its members read; otherwise
-          refused naming why: its stage holds another version, named with its key, or none (promote
-          <alias> in its own repository first); its ladder lacks the stage, naming the stages it
-          has; its stages could not be read, the problem named, a remote out of reach included; or
-          it is a contained member in a nested repository of its own (a submodule moves neither with
-          its parent's archive nor on its parent's branches: declare it by its git source or as a
-          `../` member)
+          members are judged on their own against them), its root (the node's directory) and where
+          it was verified (verifiedBy branches; the version's repository, commit and folder), which
+          its members read; otherwise refused naming why: its stage holds another version, named
+          with its key, or none (promote <alias> in its own repository first); its ladder lacks the
+          stage, naming the stages it has; its stages could not be read, the problem named, a remote
+          out of reach included; or it is a contained member in a nested repository of its own (a
+          submodule moves neither with its parent's archive nor on its parent's branches: declare it
+          by its git source or as a `../` member)
         type: return
         outcome: verified on its own branches, or refused
       - stepNumber: 8
@@ -1416,8 +1421,9 @@ methods:
         description: >-
           Answer it verified, travelling on its parent's branches with the recorded key and the
           members that key records, which its own members are matched by (its contained members
-          travel with it, its other members are judged on their own), and where (verifiedBy travel;
-          its parent's repository and commit, its own folder), which its members read
+          travel with it, its other members are judged on their own), its root (the node's
+          directory) and where (verifiedBy travel; its parent's repository and commit, its own
+          folder), which its members read
         type: return
         outcome: 'verified: travels with its parent'
       - stepNumber: 5
@@ -1430,4 +1436,4 @@ methods:
         outcome: 'refused: not the recorded key at its parent''s commit'
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T21:57:07.432Z'
+updatedAt: '2026-12-19T22:00:48.952Z'

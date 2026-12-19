@@ -254,7 +254,7 @@ methods:
       remote-tracking refs.
     signature: >-
       member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval?, recorded: string?,
-      parent: MemberPromotion?): MemberPromotion
+      parent: MemberPromotion?, depth: int): MemberPromotion
     returns: MemberPromotion
     params:
       - name: run
@@ -281,6 +281,11 @@ methods:
           Its first parent's judged entry as the walk hands it (none for a direct member of the
           root, whose parent is the bound root): the root its declaration is read in, and how and
           where that parent was verified
+      - name: depth
+        type: int
+        description: >-
+          Its deepest occurrence in the family as the walk computed it (a member several projects
+          declare counts at the deepest), which a moving member's entry carries for write's order
     effect: io
   - name: write
     description: >-
@@ -525,4 +530,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T21:55:19.968Z'
+updatedAt: '2026-12-19T22:00:29.329Z'

@@ -6,10 +6,13 @@ description: >-
   family below the promoted root moves with it): the member moved into the stage (its stage store's
   promotion and its own consumer impact), left as it is because its stage already holds the release
   key its parent's version records for it, verified only because its stages are git branches of its
-  own repository (promoted there first), or why it refuses the whole promotion. Matched by release
-  key: the version the member's stage below holds must carry the key its parent's version records
-  for its project id. `wairon stage check` answers the same shape for each member it verifies at the
-  checked commit (verified or refusing).
+  own repository (promoted there first), travelling with a parent so verified, or why it refuses the
+  whole promotion. Matched by release key: the version the member's stage below holds must carry the
+  key its parent's version records for its project id. `wairon stage check` answers the same shape
+  for each member it verifies at the checked commit (verified or refusing). The walk-internal fields
+  (root, repository, folder: disk paths of the gate's walk; asked) are handed from a parent's entry
+  to its members and to write only: promote and check take them out of every entry they answer, so
+  no answer to a caller (CLI, MCP, hosted) carries a disk path of the walk.
 subsystem: sdd_core
 fields:
   - name: alias
@@ -99,10 +102,10 @@ fields:
   - name: repository
     type: string
     description: >-
-      Local runs only (a hosted entry never carries it, so no server path reaches a caller): with
-      verified, the repository its verified version was read from (the root's checkout at the
-      checked commit, a `../` member's own repository, a git source's mirror, or, travelling, its
-      parent's)
+      Walk-internal, local runs only: with verified, the repository its verified version was read
+      from (the root's checkout at the checked commit, a `../` member's own repository, a git
+      source's mirror, or, travelling, its parent's); taken out of every answer promote and check
+      give
     optional: true
   - name: commit
     type: string
@@ -114,22 +117,24 @@ fields:
   - name: folder
     type: string
     description: >-
-      Local runs only: with verified, its root's folder in that repository (empty at its root),
-      which a member below it joins its declared path to
+      Walk-internal, local runs only: with verified, its root's folder in that repository (empty at
+      its root), which a member below it joins its declared path to; taken out of every answer
+      promote and check give
     optional: true
   - name: root
     type: string
     description: >-
-      The member's own root as the family walk opened it, which a member below it reads its
-      declaration in (its parent's root) and write binds to write its stage store; promote takes it
-      out of the outcome it answers (after write, with asked), so no folder of the server's or the
-      caller's disk reaches a caller
+      Walk-internal: the member's own root as the walk opened it (the node's directory), set on
+      every entry the walk judged (moved, left, verified or travelling), which a member below it
+      reads its declaration in (its parent's root) and write binds to write its stage store; taken
+      out of every answer promote and check give
     optional: true
   - name: depth
     type: int
     description: >-
-      For a member whose dry run would write: its deepest occurrence in the family (a member several
-      projects declare counts at the deepest), which write orders the moves by, deepest first
+      For a member whose dry run would write: its deepest occurrence in the family as family's walk
+      computed it and handed to member (a member several projects declare counts at the deepest),
+      which write orders the moves by, deepest first
     optional: true
   - name: asked
     type: PromotionRequest
@@ -142,4 +147,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T21:52:03.834Z'
+updatedAt: '2026-12-19T22:00:37.265Z'
