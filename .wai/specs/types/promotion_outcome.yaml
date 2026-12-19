@@ -30,9 +30,13 @@ fields:
     description: >-
       Why the promotion was refused, with the fix: dev's design not releasable (not approved,
       changed since, not ratified under a human approver, an input debt), a path external reading
-      dev live, a contained member promoted without its root, the store's refusal, a member refusing
-      (each named in members), broken consumers no override covers (the root's or a member's), or a
-      failed write whose moved stage records were restored
+      dev live, a contained member promoted without its root, a git-source or `../` member or part
+      on a hosting server, the store's refusal, the root's family refused as a whole
+      (FamilyJudgement.refusal: members unreadable, the family changed since the version, or,
+      hosted, not the family authorized), whose text names the project ids no declaration stands for
+      (on a hosted request counted, never named), which may refuse with no refusing member entry, a
+      member refusing (each named in members), broken consumers no override covers (the root's or a
+      member's), or a failed write whose moved stage records were restored
     optional: true
   - name: answeredOnly
     type: string
@@ -59,4 +63,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:43:16.409Z'
-updatedAt: '2026-12-19T17:01:36.582Z'
+updatedAt: '2026-12-19T18:15:27.021Z'

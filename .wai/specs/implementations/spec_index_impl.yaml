@@ -291,7 +291,8 @@ methods:
           Read the root's member declarations: project_config.declaredMembers() — each with its one
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
-          alias-conflict problem; a declaration with a problem is recorded and not followed
+          alias-conflict problem; a declaration with a problem is recorded as a member-refused
+          family problem (its alias as id, its problem as detail) and not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -427,12 +428,15 @@ methods:
           is PROJECTPATH_ESCAPE, each a loader issue carrying the member's key. A directory already
           on the walk is CIRCULAR_SUBPROJECT_REFERENCE, a loader issue carrying the member's key,
           only when the walk reached this root through member declarations alone: a containment
-          loop. When a path external led the walk to this root (a project, or a member of it, that
-          uses this root as a producer: a member using its own parent), the member is a project the
-          walk already holds, met again through this root's containment of it, and containment is no
-          dependency: it is skipped with no issue and the project is read once (whether the uses
-          loop is project-use-cycles' to judge); a missing one records a member-absent problem in
-          the graph and no loader issue — the family run reports it as MEMBER_NOT_FOUND (stage 4
+          loop. A member refused for PROJECTPATH_ESCAPE or CIRCULAR_SUBPROJECT_REFERENCE keeps its
+          loader issue and is also recorded as a member-refused family problem (its alias as id, the
+          loader's reason as detail), so the family walk sees a declaration it cannot open rather
+          than none. When a path external led the walk to this root (a project, or a member of it,
+          that uses this root as a producer: a member using its own parent), the member is a project
+          the walk already holds, met again through this root's containment of it, and containment
+          is no dependency: it is skipped with no issue and the project is read once (whether the
+          uses loop is project-use-cycles' to judge); a missing one records a member-absent problem
+          in the graph and no loader issue — the family run reports it as MEMBER_NOT_FOUND (stage 4
           retires SUBPROJECT_NOT_FOUND), and the declaring project's own gate reports its references
           into the member as unavailable. A project member whose configuration declares PartOf is a
           kind-mismatch problem. Each is skipped. Otherwise, below the depth bound, walk the member
@@ -564,8 +568,8 @@ methods:
         description: >-
           Record per root its key, parent, alias and form, the description its parent's declaration
           gives it, L0, configuration, alias table, tables, spec keys, its parts, and authored
-          references, and the family problems met (its members' part-unavailable and kind-mismatch
-          problems included); answer the recorded roots, bound root first
+          references, and the family problems met (its members' part-unavailable, member-refused and
+          kind-mismatch problems included); answer the recorded roots, bound root first
         type: return
         outcome: ScannedProjectRoot[]
   - name: subsystemPath
@@ -759,4 +763,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-17T21:46:05.957Z'
+updatedAt: '2026-12-19T18:15:07.418Z'

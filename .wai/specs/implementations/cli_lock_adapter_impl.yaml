@@ -609,7 +609,9 @@ methods:
       - stepNumber: 5
         description: >-
           Could the family not be composed: a member it declares with no project on disk, or two
-          members resolving to one id?
+          members resolving to one id? (A member-refused problem is ignored here: its loader issue
+          already refused the lock at step 3, or its declaration problem is reported where
+          declarations are judged.)
         type: branch
         condition: the graph holds a member-absent or id-collision problem
         onFalseStep: 7
@@ -759,4 +761,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-19T13:29:44.889Z'
+updatedAt: '2026-12-19T18:15:20.826Z'
