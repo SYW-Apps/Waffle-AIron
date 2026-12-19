@@ -433,28 +433,29 @@ methods:
       members are that member's gate's): what a member is follows from its content — an id, an L0 or
       a lock make it a project, anything else a part — and every contradiction is ONE finding,
       MEMBER_KIND_MISMATCH (error), naming the alias and the contradiction: an asserted `as` the
-      content contradicts; a part whose configuration declares project fields (members, externals,
-      rules, extensions, composition, targets) without the id that would make it a project (add the
-      id, or move them to the parent); a non-contained part with no PartOf, or one naming another
-      project (opened alone it could not say what it belongs to); a contained member declaring
-      PartOf; a `use` on a member whose content is a part (its names are already this project's
-      own). A part whose files could not be read — its directory absent, or its git commit not
-      cached and not fetchable (offline, refused, unknown) — is PART_UNAVAILABLE (error): the
-      project's own subsystems are missing, so its verdict cannot be a pass. Every other problem of
-      a member declaration itself, which no other ERROR finding covers (its member-refused problem's
-      cause is declaration), is MEMBER_DECLARATION_INVALID (error), naming the alias and the
-      declaration's own problem with its fix: a malformed `use`, an alias outside the alias grammar,
-      an `as` that is neither part nor project, a git source without its pinned commit, a source
-      missing, unparseable or naming both `path` and `source`, an absolute path, an alias also
-      declared under `externals` (whose external side is only the EXTERNAL_UNRESOLVED notice, while
-      the member goes missing). Each such declaration is also recorded as a member-refused family
-      problem, so validate fails, the lock (which refuses a tree with validation errors) refuses,
-      and the promotion gate refuses the family as members unreadable. A declaration the loader
-      refuses (cause loader: PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) is the loader
-      issue's and one routed to MEMBER_KIND_MISMATCH or PART_UNAVAILABLE (cause routed) is that
-      finding's, never reported twice. The member findings name no spec: members live in
-      configuration. It reads the project graph's nodes, the bound root's declared members and its
-      problems.
+      content contradicts (a hosted source asserted `as: part` included); a part whose configuration
+      declares project fields (members, externals, rules, extensions, composition, targets) without
+      the id that would make it a project (add the id, or move them to the parent); a non-contained
+      part with no PartOf, or one naming another project (opened alone it could not say what it
+      belongs to); a contained member declaring PartOf; a `use` on a member whose content is a part
+      (its names are already this project's own). A part whose files could not be read — its
+      directory absent, or its pinned git commit not cached and not fetchable (offline, refused,
+      unknown) — is PART_UNAVAILABLE (error): the project's own subsystems are missing, so its
+      verdict cannot be a pass; a declaration problem is never one. Every other problem of a member
+      declaration itself, which no other ERROR finding covers (its member-refused problem's cause is
+      declaration, recognised from the problem's structure, never its message text), is
+      MEMBER_DECLARATION_INVALID (error), naming the alias and the declaration's own problem with
+      its fix: a malformed `use`, an alias outside the alias grammar, an `as` that is neither part
+      nor project, a git source without its pinned commit, a source missing, unparseable or naming
+      both `path` and `source`, an absolute path, an alias also declared under `externals` (whose
+      external side is only the EXTERNAL_UNRESOLVED notice, while the member goes missing). Each
+      such declaration is also recorded as a member-refused family problem, so validate fails, the
+      lock (which refuses a tree with validation errors) refuses, and the promotion gate refuses the
+      family as members unreadable. A declaration the loader refuses (cause loader: an inner `..` as
+      PROJECTPATH_ESCAPE, a containment loop as CIRCULAR_SUBPROJECT_REFERENCE) is the loader
+      issue's, and one routed to kind-mismatch (cause routed) is MEMBER_KIND_MISMATCH's, never
+      reported twice. The member findings name no spec: members live in configuration. It reads the
+      project graph's nodes, the bound root's declared members and its problems.
     signature: 'memberDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -471,8 +472,9 @@ methods:
       - code: PART_UNAVAILABLE
         severity: error
         summary: >-
-          A part's files could not be read (absent directory, unpinned or unfetchable git commit):
-          the project's own subsystems are missing.
+          A part's files could not be read (absent directory, or its pinned git commit not cached
+          and not fetchable): the project's own subsystems are missing. A declaration problem (a git
+          source without its commit) is never this finding but MEMBER_DECLARATION_INVALID.
       - code: MEMBER_DECLARATION_INVALID
         severity: error
         summary: >-
@@ -1270,4 +1272,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-19T18:26:28.307Z'
+updatedAt: '2026-12-19T19:05:47.804Z'

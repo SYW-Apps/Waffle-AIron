@@ -66,11 +66,12 @@ fields:
     type: string
     description: >-
       Why it is unavailable: the contained or sibling directory is absent; the git commit is not
-      cached and could not be fetched (offline, refused, unknown commit); the git source has no
-      pinned commit. Reported PART_UNAVAILABLE by the declaring project's own gate — its own
-      subsystems are missing, so its verdict cannot be a pass.
+      cached and could not be fetched (offline, refused, unknown commit). (A git source with no
+      pinned commit is a declaration problem, MEMBER_DECLARATION_INVALID, never an unavailable
+      part.) Reported PART_UNAVAILABLE by the declaring project's own gate — its own subsystems are
+      missing, so its verdict cannot be a pass.
     optional: true
 methods: []
 sourcePath: src/core/specs.ts
 createdAt: '2026-10-02T20:17:18.690Z'
-updatedAt: '2026-10-04T23:39:06.299Z'
+updatedAt: '2026-12-19T19:05:37.743Z'

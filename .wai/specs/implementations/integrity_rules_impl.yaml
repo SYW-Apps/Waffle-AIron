@@ -1116,7 +1116,10 @@ methods:
         type: return
         outcome: no graph
       - stepNumber: 4
-        description: For each stage-8 member problem at the bound root
+        description: >-
+          For each stage-8 member problem at the bound root: a kind-mismatch (content contradicting
+          what is declared, a routed declaration problem included) or a part-unavailable (a part
+          whose files cannot be read, never a declaration problem)
         type: loop
         loopKind: forEach
         over: >-
@@ -1137,7 +1140,7 @@ methods:
         description: >-
           For each member-refused problem at the bound root whose cause is declaration (cause loader
           is the loader issue's, PROJECTPATH_ESCAPE never reported twice; cause routed is the
-          kind-mismatch or part-unavailable reported above)
+          kind-mismatch reported above; no declaration problem is a part-unavailable)
         type: loop
         loopKind: forEach
         over: the bound root's member-refused problems with cause declaration
@@ -2564,4 +2567,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-19T18:26:13.952Z'
+updatedAt: '2026-12-19T19:05:39.664Z'

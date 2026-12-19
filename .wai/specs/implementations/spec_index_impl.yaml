@@ -292,16 +292,19 @@ methods:
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
           alias-conflict problem, and its member declaration is refused too. A declaration with a
-          problem keeps its existing routing — an escaping path to PROJECTPATH_ESCAPE, a
-          contradiction to kind-mismatch, an unreadable part to part-unavailable, each reported as
-          before — and every refused declaration is additionally recorded as a member-refused family
-          problem (its alias as id, its problem as detail) with its cause: loader (with the loader
-          code) for an escaping path, routed for a kind-mismatch or part-unavailable, declaration
-          for every other problem (`use`, alias grammar, `as`, a git source without its commit, a
-          missing, unparseable or doubled source, an absolute path, an alias also declared under
-          `externals`), which the member-declarations rule reports as MEMBER_DECLARATION_INVALID.
-          The promotion gate refuses the family as members unreadable from any of them. The
-          declaration is not followed
+          problem is routed by one rule, read from the problem's structure (which part of the
+          declaration failed: the path, the source, the `as`, the `use`, the alias against the alias
+          grammar), never by matching its message text: an inner `..` in a contained path is the
+          loader's PROJECTPATH_ESCAPE (cause loader, with that code); a contradicted `as`, or a
+          hosted source asserted `as: part`, is kind-mismatch (cause routed, reported as
+          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
+          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
+          an absolute path, an alias also declared under `externals` — is cause declaration,
+          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. A declaration
+          problem is never routed to part-unavailable, which is only a part whose files cannot be
+          read (step 9, 10). Every refused declaration is also recorded as a member-refused family
+          problem (its alias as id, its problem as detail, its cause), so the promotion gate refuses
+          the family as members unreadable. The declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -365,9 +368,10 @@ methods:
         description: >-
           Materialize the part's pinned commit (its declaration's source.commit) in the fetch cache
           and take the answered directory — a cached commit needs no network, so an offline run
-          reads it exactly as an online one. No pinned commit, or a commit that cannot be fetched
-          (offline, refused, unknown), is a part-unavailable problem naming why, and the part is
-          skipped: never a ref resolved here, never a pass
+          reads it exactly as an online one. A part reaching here always names its commit (a git
+          source without one is refused at step 3 as a declaration problem); a commit that cannot be
+          fetched (offline, refused, unknown) is a part-unavailable problem naming why, and the part
+          is skipped: never a ref resolved here, never a pass
         type: call
         targetComponent: git_source_adapter
         targetMethod: fetch
@@ -773,4 +777,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T18:26:02.495Z'
+updatedAt: '2026-12-19T19:05:32.505Z'
