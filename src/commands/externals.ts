@@ -255,6 +255,15 @@ export function statusExitCode(statuses: ExternalStatus[]): number {
   return 0;
 }
 
+/** The pin outcomes that left an alias unpinned (its previous pin stays). */
+const PIN_FAILED: ReadonlySet<ExternalPin['outcome']> = new Set<ExternalPin['outcome']>(['unresolved', 'unreachable', 'refused']);
+
+/** A --stage as a declaration reads it: trimmed; empty or `dev` names no stage. */
+function stageNamed(stage: string | undefined): string | undefined {
+  const trimmed = stage?.trim();
+  return trimmed === undefined || trimmed === '' || trimmed === 'dev' ? undefined : trimmed;
+}
+
 /** cli_runner.runExternals — `wairon externals <action> [alias…]`. */
 /** The stage each declared external names, dev read as none. */
 function declaredStages(): Record<string, string> {
@@ -320,7 +329,7 @@ export async function runExternals(action: string, aliases: string[], options: E
         printPins(pins);
         printVersions(versions, aliases.length ? aliases : undefined);
       }
-      if (pins.some((p) => p.outcome === 'unresolved' || p.outcome === 'unreachable' || p.outcome === 'refused')) process.exitCode = 1;
+      if (pins.some((p) => PIN_FAILED.has(p.outcome))) process.exitCode = 1;
       return;
     }
     case 'status': {
@@ -361,15 +370,18 @@ export async function runExternals(action: string, aliases: string[], options: E
         ...(options.stage !== undefined ? { stage: options.stage } : {}),
         ...(options.dryRun ? { dryRun: true } : {}),
       });
-      // Step 18: moved to a stage other than dev and written — this caller pins it.
+      // Step 18: moved to a stage other than dev and written — this caller pins it (the stage read as the declaration reads it: trimmed, empty or dev = none).
+      const stage = stageNamed(options.stage);
       let staged: ProducerStageVersion | undefined;
-      if (change.written && options.stage !== undefined && options.stage !== 'dev') {
+      let unpinned = false;
+      if (change.written && stage !== undefined) {
         // Step 19: the version its producer holds at the new stage.
-        staged = stageProducerVersions().find((v) => v.alias === alias) ?? { alias, stage: options.stage, problem: `no version of stage ${options.stage} could be resolved` };
+        staged = stageProducerVersions().find((v) => v.alias === alias) ?? { alias, stage, problem: `no version of stage ${stage} could be resolved` };
         // Step 20: pinned from that version; a version problem keeps the previous pin.
         if (!staged.problem) {
           const pin = pinExternals([alias], [staged])[0];
-          change = { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${options.stage}${spellVersion(staged) ? ` ${spellVersion(staged)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
+          unpinned = pin === undefined || PIN_FAILED.has(pin.outcome);
+          change = { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${stage}${spellVersion(staged) ? ` ${spellVersion(staged)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
         } else {
           change = { ...change, pin: `not re-taken: ${staged.problem} (the previous pin stays)` };
         }
@@ -381,7 +393,7 @@ export async function runExternals(action: string, aliases: string[], options: E
         if (staged) printVersions([staged]);
       }
       if (change.refusal) process.exitCode = 1;
-      else if (staged?.problem) process.exitCode = 2;
+      else if (staged?.problem || unpinned) process.exitCode = 2;
       return;
     }
     case 'consumers': {

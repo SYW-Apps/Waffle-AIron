@@ -161,7 +161,7 @@ function branchHoldsLock(root: string, branch: string): boolean {
   // deleted it) can over-report a stage as held. That is fail-safe here: `held` only names the
   // stages whose versions a family migration (demote, internalize) would strand, so an
   // over-report refuses more, never less; it never verifies a release.
-  const tip = gitSource.commitOf(root, `origin/${branch}`) ?? gitSource.commitOf(root, branch);
+  const tip = gitSource.commitOf(root, `refs/remotes/origin/${branch}`) ?? gitSource.commitOf(root, `refs/heads/${branch}`);
   if (tip === null) return false;
   // Step 9: a stage branch carrying a lock record holds a released version.
   return gitSource.fileAt(root, tip, '.wai/lock.json') !== null;

@@ -15,12 +15,31 @@ export interface GitCommit {
   at: string;
 }
 
+/**
+ * The options every call runs with: git's stderr piped, never inherited — a
+ * probe answered as none (a file the commit lacks, a ref not there) must not
+ * print git's `fatal:` to the user, and a raised failure carries it in its message.
+ */
+function optionsOf(root: string, input?: string): processes.RunOptions {
+  return { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], ...(input === undefined ? {} : { input }) };
+}
+
 function git(root: string, args: string[], input?: string): string {
-  return processes.run('git', args, input === undefined ? { cwd: root } : { cwd: root, input });
+  return processes.run('git', args, optionsOf(root, input));
 }
 
 function gitBytes(root: string, args: string[], input?: string): Uint8Array {
-  return processes.runBytes('git', args, input === undefined ? { cwd: root } : { cwd: root, input });
+  return processes.runBytes('git', args, optionsOf(root, input));
+}
+
+/**
+ * Whether a failed call is git answering "no such object" — it ran and exited
+ * non-zero — rather than the read itself failing (git missing, output past the
+ * buffer, a timeout), which carries a system error code.
+ */
+function gitSaidNo(e: unknown): boolean {
+  const failure = e as { status?: unknown; code?: unknown };
+  return typeof failure?.status === 'number' && failure.status !== 0 && typeof failure.code !== 'string';
 }
 
 function lines(text: string): string[] {
@@ -36,8 +55,10 @@ function isShallow(root: string): boolean {
 }
 
 function originHas(root: string, branch: string): boolean {
+  // The full ref, compared exactly: a bare name matches every ref ending in it (feature/<branch>).
+  const ref = `refs/heads/${branch}`;
   try {
-    return git(root, ['ls-remote', '--heads', 'origin', branch]).trim().length > 0;
+    return lines(git(root, ['ls-remote', 'origin', ref])).some((l) => l.split(/\s+/)[1] === ref);
   } catch (e) {
     throw new Error(`cannot ask origin for branch '${branch}': ${reason(e)}`);
   }
@@ -109,15 +130,16 @@ export function describe(root: string, commit: string): GitCommit {
   return { commit: id, author, at };
 }
 
-/** A file's bytes at a commit, or null when the commit has no such file. */
+/** A file's bytes at a commit, or null when the commit has no such file; a read that failed (git missing, output past the buffer) is raised, never answered as absent. */
 export function fileAt(root: string, commit: string, path: string): Uint8Array | null {
   try {
     // Step 1
     const bytes = gitBytes(root, ['cat-file', 'blob', `${commit}:${path}`]);
     // Step 2
     return bytes;
-  } catch {
-    return null;
+  } catch (e) {
+    if (gitSaidNo(e)) return null;
+    throw new Error(`cannot read '${path}' at ${commit}: ${reason(e)}`);
   }
 }
 

@@ -288,4 +288,17 @@ describe('sim: stage_gate over real collaborators', { timeout: 180_000 }, () => 
     expect(listed.find((h) => h.stage === 'prod')?.holds).toBe(p);
     expect(listed.find((h) => h.stage === 'staging')?.holds).toBe(s);
   });
+
+  it('reads origin/<branch> by its full ref: a local branch named origin/<branch> never stands in for it', () => {
+    const before = new StageGate(root).versions(true).find((h) => h.stage === 'staging')?.holds;
+    expect(before).toBeDefined();
+    // git's DWIM resolves `origin/staging` to refs/heads/origin/staging before refs/remotes/origin/staging.
+    const first = git(root, 'rev-list', '--max-parents=0', 'HEAD');
+    git(root, 'branch', 'origin/staging', first);
+    try {
+      expect(new StageGate(root).versions(true).find((h) => h.stage === 'staging')?.holds).toBe(before);
+    } finally {
+      git(root, 'branch', '-D', 'origin/staging');
+    }
+  });
 });

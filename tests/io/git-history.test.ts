@@ -116,6 +116,25 @@ describe('io/git-history (git_history_adapter): history and objects through git'
     expect(Buffer.from(got[`${c}:after.txt`]).toString()).toBe('tail');
   });
 
+  it('reads blobs past Node\'s 1 MiB output default, alone and in a batch', () => {
+    const root = tmp();
+    init(root);
+    const big = Buffer.alloc(3 * 1024 * 1024, 0x61);
+    fs.writeFileSync(path.join(root, 'big.txt'), big);
+    fs.writeFileSync(path.join(root, 'big2.txt'), Buffer.alloc(2 * 1024 * 1024, 0x62));
+    const c = commit(root, 'big');
+    expect(gh.fileAt(root, c, 'big.txt')!.byteLength).toBe(big.length);
+    const got = gh.readObjects(root, [`${c}:big.txt`, `${c}:big2.txt`]);
+    expect(got[`${c}:big.txt`].byteLength).toBe(big.length);
+    expect(got[`${c}:big2.txt`].byteLength).toBe(2 * 1024 * 1024);
+  });
+
+  it('raises a read that failed rather than answering it as an absent file', () => {
+    const { c2 } = repo();
+    // No such folder: git never ran, which is no answer about the file.
+    expect(() => gh.fileAt(path.join(tmp(), 'gone'), c2, 'a.txt')).toThrow(/cannot read 'a.txt'/);
+  });
+
   describe('fetchBranch', () => {
     function withOrigin() {
       const base = tmp();
@@ -145,6 +164,13 @@ describe('io/git-history (git_history_adapter): history and objects through git'
       const { clone } = withOrigin();
       expect(gh.fetchBranch(clone, 'not-cut')).toBe(false);
       expect(gh.resolveRef(clone, 'origin/not-cut')).toBeNull();
+    });
+
+    it('answers false for a branch origin has only as the suffix of another (feature/<branch>)', () => {
+      const { origin, clone } = withOrigin();
+      git(origin, 'branch', 'feature/cut');
+      expect(gh.fetchBranch(clone, 'cut')).toBe(false);
+      expect(gh.resolveRef(clone, 'origin/cut')).toBeNull();
     });
 
     it('prunes a stale origin/<branch> once origin deleted the branch', () => {

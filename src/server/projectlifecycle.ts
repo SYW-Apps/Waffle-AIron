@@ -1275,12 +1275,17 @@ function readableMembers(cfg: HostConfig, principal: Principal, outcome: Promoti
  * against the authorized set, never by reading the refusal text: the gate
  * already left it out of the text and counted it, and counted every project id
  * no declaration stands for (the run named its authorized members). Every
- * other entry stays named.
+ * other entry stays named — an id-less one (a declaration that cannot be
+ * opened, an id-less member) is the caller's own declaration, named by its
+ * alias as the gate's text names it. The project ids an entry's key records
+ * (`members`) are kept to the authorized set: a held version may record a
+ * member no longer in the family, which no declaration stands for.
  */
 function authorizedMembers(outcome: PromotionOutcome, authorized: HostedStageMember[]): PromotionOutcome {
   if (outcome.members === undefined) return outcome;
   const ids = new Set(authorized.map((m) => m.projectId));
-  return { ...outcome, members: outcome.members.filter((m) => m.projectId !== undefined && ids.has(m.projectId)) };
+  const kept = outcome.members.filter((m) => m.projectId === undefined || ids.has(m.projectId));
+  return { ...outcome, members: kept.map((m) => (m.members === undefined ? m : { ...m, members: Object.fromEntries(Object.entries(m.members).filter(([id]) => ids.has(id))) })) };
 }
 
 /**

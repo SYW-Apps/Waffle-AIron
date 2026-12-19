@@ -580,7 +580,8 @@ export class StageGate {
     // Step 8: the stage branch's tip: a mirror's own branch; fetched, origin/<branch> only; read in place, else the local branch.
     const mirror = source.mirror === true;
     const fetched = mirror || source.fetched === true;
-    const refs = mirror ? [`refs/heads/${branch}`] : fetched ? [`origin/${branch}`] : [`origin/${branch}`, branch];
+    // Full ref names: a bare `origin/<branch>` or `<branch>` is resolved by git's DWIM, where a local branch named origin/<branch> or a tag can win.
+    const refs = mirror ? [`refs/heads/${branch}`] : fetched ? [`refs/remotes/origin/${branch}`] : [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
     const ref = refs.find((r) => gitHistory.resolveRef(repository, r) !== null);
     if (ref === undefined) return { ...head, branch, problem: `the stage branch "${branch}" of "${source.alias}" is not cut yet: nothing is released` };
     // Step 9: the branch's own configuration maps the stage to it.
@@ -635,12 +636,17 @@ export class StageGate {
     return this.view.ladder ?? stageLadder(core.loadProjectConfig() ?? {});
   }
 
-  /** In a mirror, its own branch; fetched, origin/<branch> only; else origin/<branch>, else the local branch; else null. */
+  /**
+   * In a mirror, its own branch; fetched, origin/<branch> only; else origin/<branch>, else the local branch; else null.
+   * Each by its full ref name: git's DWIM of a bare name lets a local branch named origin/<branch>, or a tag, win.
+   */
   private resolve(branch: string): string | null {
-    if (this.view.mirror) return gitHistory.resolveRef(this.root, `refs/heads/${branch}`) !== null ? `refs/heads/${branch}` : null;
-    if (gitHistory.resolveRef(this.root, `origin/${branch}`) !== null) return `origin/${branch}`;
+    const local = `refs/heads/${branch}`;
+    if (this.view.mirror) return gitHistory.resolveRef(this.root, local) !== null ? local : null;
+    const remote = `refs/remotes/origin/${branch}`;
+    if (gitHistory.resolveRef(this.root, remote) !== null) return remote;
     if (this.view.fetched) return null;
-    return gitHistory.resolveRef(this.root, branch) !== null ? branch : null;
+    return gitHistory.resolveRef(this.root, local) !== null ? local : null;
   }
 
   /** A ref's first-parent history, newest first, walked once per run. */

@@ -180,6 +180,23 @@ describe('hosted promotion of a family', () => {
     for (const id of ['demo', 'lib', 'core']) expect(fs.existsSync(path.join(dataDir, 'stages', id, 'prod.yaml')), id).toBe(false);
   }, 120_000);
 
+  it('a member whose version records a project member it no longer declares counts that id in its refusal, never names it (the hosted naming rule)', async () => {
+    for (const id of ['core', 'lib', 'ext', 'demo']) await lockAt(id);
+    place();
+    allow(dataDir, 'u-human', 'project:read', 'project', 'demo');
+    for (const id of ['demo', 'lib', 'core', 'ext']) allow(dataDir, 'u-human', 'stage:promote', 'project', id);
+    allow(dataDir, 'u-human', 'approval:decide', 'project', 'demo');
+    const token = mintUserToken(dataDir, { id: 'tok-human', userId: 'u-human', projects: ['*'] });
+    expect(promoteStage(cfg, token, 'demo', 'staging').refusal).toBeUndefined();
+    // lib no longer declares core: staging's version of lib still records it, so moving lib up is refused.
+    amendConfig(roots.lib, { members: {} });
+    const refused = promoteStage(cfg, token, 'demo', 'prod');
+    expect(refused.refusal).toMatch(/"lib"'s version records other project members \(1 member project\(s\) you cannot read\) than it now declares \(none\)/);
+    expect(refused.refusal).not.toContain('core');
+    for (const m of refused.members ?? []) expect(Object.keys(m.members ?? {}), m.alias).not.toContain('core');
+    for (const id of ['demo', 'lib', 'core']) expect(fs.existsSync(path.join(dataDir, 'stages', id, 'prod.yaml')), id).toBe(false);
+  }, 120_000);
+
   it('a member record promoted alone names its parent only to a caller who may read it', () => {
     place();
     allow(dataDir, 'u-m', 'stage:promote', 'project', 'lib');

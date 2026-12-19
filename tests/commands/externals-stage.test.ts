@@ -45,15 +45,15 @@ afterEach(() => {
 
 const text = (): string => out.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
 
-/** Ledger's stage store: the version `number` the stage `prod` holds. */
-function release(number: number): void {
+/** Ledger's stage store: the version `number` the stage (`prod` by default) holds, its surface optionally reshaped. */
+function release(number: number, stage = 'prod', reshape: (surface: ReturnType<typeof projectOwnSurface>) => ReturnType<typeof projectOwnSurface> = (x) => x): void {
   const surface = runWithProjectRoot(pair.ledger, () => {
     invalidateSpecCache();
-    return projectOwnSurface('project');
+    return reshape(projectOwnSurface('project'));
   });
   const record: StageRecord = {
-    stage: 'prod',
-    holds: { number, stage: 'prod', key: { stateId: `s${number}`, inputs: 'i' }, from: 'staging', promotedAt: '2026-12-19T00:00:00.000Z', promotedBy: 'robbe', surface, surfaceDigest: contentDigest(surface) },
+    stage,
+    holds: { number, stage, key: { stateId: `s${number}`, inputs: 'i' }, from: stage === 'prod' ? 'staging' : 'dev', promotedAt: '2026-12-19T00:00:00.000Z', promotedBy: 'robbe', surface, surfaceDigest: contentDigest(surface) },
     entries: [],
   };
   runWithProjectRoot(pair.ledger, () => stageStore.writeRecord(record));
@@ -125,6 +125,33 @@ describe('wairon externals use --stage', () => {
     expect(lock()).toBe(before);
     expect(text()).toMatch(/not re-taken: .*holds no version yet.*\(the previous pin stays\)/);
     expect(process.exitCode).toBe(2);
+  });
+
+  it('keeps the previous pin and exits 2 when the pin from the new stage is refused', async () => {
+    release(1);
+    await runExternals('add', ['ledger', '../ledger'], { stage: 'prod' });
+    expect(lock()).toMatch(/post/);
+    // Staging holds a version without the used verb: the pin refuses it, the previous pin stays.
+    release(2, 'staging', (surface) => ({ ...surface, interfaces: surface.interfaces.map((e) => ({ ...e, methods: e.methods.filter((m) => m.name !== 'post') })) }));
+    const before = lock();
+    out.length = 0;
+    process.exitCode = undefined;
+    await runExternals('use', ['ledger'], { stage: 'staging' });
+    expect(fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8')).toMatch(/stage: staging/);
+    expect(lock()).toBe(before);
+    expect(text()).toMatch(/ledger pin: refused at stage staging v2/);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('reads --stage dev (and a padded dev) as no stage: the stage dropped, nothing pinned from a stage', async () => {
+    release(1);
+    await runExternals('add', ['ledger', '../ledger'], { stage: 'prod' });
+    out.length = 0;
+    process.exitCode = undefined;
+    await runExternals('use', ['ledger'], { stage: ' dev ' });
+    expect(process.exitCode).toBeUndefined();
+    expect(fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8')).not.toMatch(/stage:/);
+    expect(text()).not.toMatch(/at stage/);
   });
 
   it('writes nothing and pins nothing on a dry run', async () => {

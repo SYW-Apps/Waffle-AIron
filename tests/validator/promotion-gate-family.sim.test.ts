@@ -155,6 +155,21 @@ describe('promotion_gate.promote — a family root promotes its whole family', (
     expect(promote(fam.root, run('staging', { members: ['m', 'g', 's'] })).refusal).toBeUndefined();
   });
 
+  it('on a hosted request a declaration that cannot be opened is the caller\'s own: named by its alias, never counted as not authorized', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    // M declares a member that is not in this checkout: an id-less entry under M when the family moves up.
+    fam.configure(fam.mid, ['g: g', 'x: x']);
+    const refused = promote(fam.root, run('prod', { members: ['m', 'g', 's'] }));
+    expect(refused.refusal).toMatch(/^a project member refuses/);
+    const x = refused.members!.find((m) => m.alias === 'x')!;
+    expect(x.projectId).toBeUndefined();
+    expect(refused.refusal).toMatch(/"x": "x" is not present in this checkout/);
+    expect(refused.refusal).not.toMatch(/not authorized/);
+    for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'prod')).toBeNull();
+  });
+
   it('a contained member alone is refused, naming its root; it promotes only with it', async () => {
     fam = buildStagedFamily();
     await lockAll(fam);

@@ -417,7 +417,7 @@ export class PromotionGate {
     // Step 19: the member's stage store's dry run of the move.
     const planned = core.promoteStage(asked, true);
     // Steps 20-21: nothing to move — refused, another key, or another family (its direct members read at its own root).
-    const refusal = moveRefusal(alias, planned, recorded, where, below?.name, directIds());
+    const refusal = moveRefusal(alias, planned, recorded, where, below?.name, directIds(), run.members);
     if (refusal !== null) return { ...keyed, refusal };
     const version = planned.version!;
     if (planned.held === true) return { ...keyed, promotion: planned, ...membersOf(version.key) };
@@ -887,7 +887,7 @@ export class PromotionGate {
         return `${e instanceof Error ? e.message : String(e)}: the stage check needs an origin remote holding the stage branches`;
       }
       if (fetched) {
-        refs.push(`origin/${branch}`);
+        refs.push(`refs/remotes/origin/${branch}`);
       } else if (j <= at) {
         const whose = j === at ? 'the checked stage\'s own branch' : `the branch of the lower stage "${branches[j].name}", which the held tests read`;
         return `origin has no branch "${branch}" (${whose}): push it first`;
@@ -1304,8 +1304,13 @@ function ownStageRefusal(alias: string, stage: string, recorded: string, version
   return `"${alias}" cannot be verified at its stage ${stage}: ${version.problem ?? 'its stage holds no version'} — promote "${alias}" in its own repository first; nothing is assumed of a member that was not read`;
 }
 
-/** member steps 20-21: why the member's dry run moves nothing it may, or null (direct: the project ids it declares now). */
-function moveRefusal(alias: string, planned: StagePromotion, recorded: string, where: 'revert' | 'dev' | 'below', below: string | undefined, direct: string[]): string | null {
+/**
+ * member steps 20-21: why the member's dry run moves nothing it may, or null
+ * (direct: the project ids it declares now). On a hosted request (authorized:
+ * the run's authorized members) a recorded id neither declared now nor
+ * authorized is counted, never named, by the hosted naming rule.
+ */
+function moveRefusal(alias: string, planned: StagePromotion, recorded: string, where: 'revert' | 'dev' | 'below', below: string | undefined, direct: string[], authorized?: string[]): string | null {
   if (planned.refusal !== undefined) return `"${alias}": ${planned.refusal}`;
   const version = planned.version;
   if (version === undefined || releaseKeyId(version.key) !== recorded) {
@@ -1319,7 +1324,11 @@ function moveRefusal(alias: string, planned: StagePromotion, recorded: string, w
   const fix = where === 'dev'
     ? `its lock records another family than it now declares: lock each of its members at its own root, lock "${alias}", re-lock its parent and every project above it, then promote from dev`
     : `the family changed since version ${version.number} (it keeps the family it was released with): promote from dev`;
-  return `"${alias}"'s version records other project members (${recordedMembers.join(', ') || 'none'}) than it now declares (${declared.join(', ') || 'none'}): ${fix}`;
+  const nameable = authorized === undefined ? null : new Set([...authorized, ...direct]);
+  const named = nameable === null ? recordedMembers : recordedMembers.filter((id) => nameable.has(id));
+  const counted = recordedMembers.filter((id) => !named.includes(id));
+  const recordedText = [...named, ...(counted.length > 0 ? [idsPhrase(counted, true)] : [])].join(', ') || 'none';
+  return `"${alias}"'s version records other project members (${recordedText}) than it now declares (${declared.join(', ') || 'none'}): ${fix}`;
 }
 
 /** write step 16: the refusal naming the project whose write failed, and every record that could not be put back. */
@@ -1354,12 +1363,14 @@ function driftNote(alias: string, stage: string, recorded: string | undefined, h
 /**
  * promote step 18: the refusal naming the root's family refusal and each
  * refusing member with its fix. On a hosted request (authorized: the run's
- * authorized members) an entry for a member outside them is left out of the
- * text and counted, never named.
+ * authorized members) an entry for a member outside them — a project id the
+ * set lacks — is left out of the text and counted, never named; an entry with
+ * no project id (a declaration that cannot be opened, an id-less member) is
+ * the caller's own declaration and stays named by its alias.
  */
 function memberRefusal(familyRefusal: string | undefined, refusing: MemberPromotion[], authorized: string[] | undefined): string {
   const allowed = authorized !== undefined ? new Set(authorized) : null;
-  const shown = allowed === null ? refusing : refusing.filter((m) => m.projectId !== undefined && allowed.has(m.projectId));
+  const shown = allowed === null ? refusing : refusing.filter((m) => m.projectId === undefined || allowed.has(m.projectId));
   const hidden = refusing.length - shown.length;
   const parts = [
     ...(familyRefusal !== undefined ? [familyRefusal] : []),
