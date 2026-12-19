@@ -335,15 +335,21 @@ methods:
       - stepNumber: 14
         label: search
         description: >-
-          Searched folders: the project roots outside the family that declare the producer are
-          looked for there
+          Searched roots: the project roots outside the family that declare the producer are looked
+          for there
         type: branch
-        condition: folders were given to search
+        condition: >-
+          folders were given to search, or the hosting server bound its record listing to the
+          request (a hosted promotion judging its impact)
         onFalseStep: 21
       - stepNumber: 15
-        description: A hosted request reads its own project's records, never a folder on the server's disk
+        description: >-
+          A hosted request reads its own project's records, never a folder a caller names on the
+          server's disk
         type: branch
-        condition: the request is a hosted one (a hosted record lookup is bound)
+        condition: >-
+          the request is a hosted one (a hosted record lookup is bound) and folders were given to
+          search
         onFalseStep: 17
       - stepNumber: 16
         description: Refuse the search for a hosted request
@@ -355,16 +361,20 @@ methods:
         type: loop
         loopKind: forEach
         over: >-
-          the project roots in, or directly under, each searched folder — other than the bound root
-          and the roots the family listed
+          locally, the project roots in, or directly under, each searched folder; on a hosted
+          request, the root of each record the hosting server listed, read as a project root and
+          never walked — other than the bound root and the roots the family listed
         endStep: 20
       - stepNumber: 18
-        description: Does it declare the producer as an external, by path or by git — or as a member by a path?
+        description: >-
+          Does it declare the producer as an external, by path, by git or by hosted record — or as a
+          member by a path?
         type: branch
         condition: >-
-          its configuration declares an external whose path source resolves to the bound root, or
-          whose git source names the producer's project id, or a member whose path source resolves
-          to the bound root
+          its configuration declares an external whose path source resolves to the bound root, whose
+          git source names the producer's project id, or (on a hosted request) whose hosted source
+          names the bound project's own record, or a member whose path source resolves to the bound
+          root
         onFalseStep: 17
       - stepNumber: 19
         description: Read that root's project graph, bound to it, to find its node
@@ -533,114 +543,6 @@ methods:
         description: Answer one entry per live member, in declaration order
         type: return
         outcome: list<member_revision>
-  - name: stagedSources
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Remember the bound root — the consumer — and the caller's binding, which every path
-          restores
-        type: local
-      - stepNumber: 2
-        description: >-
-          Read the project graph at the bound root: the consumer's node with its declared externals,
-          each with its stage and its source, and the node of each path producer the scan read, with
-          its configuration
-        type: call
-        targetComponent: spec_loader
-        targetMethod: graph
-      - stepNumber: 3
-        description: For each staged external
-        type: loop
-        loopKind: forEach
-        over: the consumer's declared externals that name a stage other than dev, in declaration order
-        endStep: 15
-      - stepNumber: 4
-        description: Where is its producer?
-        type: switch
-        'on': the external's source
-        cases:
-          - value: git
-            step: 5
-          - value: path
-            step: 7
-        defaultStep: 14
-      - stepNumber: 5
-        label: git
-        description: >-
-          A git source: its full-history mirror in the cache, fetched unless offline (offline, the
-          mirror the cache holds). The source keeps `mirror: true` and the declaration's dir; an
-          offline read with no mirror cached answers the problem "not compared offline — `wairon
-          externals status` fetches it", and a remote that cannot be reached its reason. Its ladder
-          is left for the gate to read at the mirror's default branch
-        type: call
-        targetComponent: git_source_adapter
-        targetMethod: mirror
-      - stepNumber: 6
-        description: A git source is found
-        type: jump
-        toStep: 15
-      - stepNumber: 7
-        label: path
-        description: >-
-          A path source (a `../` sibling, or a family producer named by path): the git repository
-          holding the producer's root, if any (no git process). The source carries the producer's
-          ladder as its configuration declares it (step 8 reads it); a producer root that cannot be
-          read answers its problem
-        type: call
-        targetComponent: git_source_adapter
-        targetMethod: repositoryRoot
-      - stepNumber: 8
-        description: >-
-          Read the producer's configuration for its ladder: as the scan read it when it did, else
-          loaded with the producer's root bound read-only (a staged producer is no node of the
-          graph, so the scan may not have read it); the consumer's binding restored
-        type: call
-        targetComponent: project_config_repository
-        targetMethod: load
-      - stepNumber: 9
-        description: Is it in a git repository?
-        type: branch
-        condition: the producer's root is in a git repository
-        onFalseStep: 12
-      - stepNumber: 10
-        description: >-
-          The source is that repository, `mirror: false` (its branches read as origin/<branch>, else
-          local), and the producer's folder in it as dir
-        type: local
-      - stepNumber: 11
-        description: A path source with git is found
-        type: jump
-        toStep: 15
-      - stepNumber: 12
-        label: store
-        description: >-
-          Without git: bind the producer's root read-only and read what its stage store holds for
-          the stage (none when nothing yet); restore the consumer's binding
-        type: call
-        targetComponent: stage_store
-        targetMethod: record
-      - stepNumber: 13
-        description: A git-less source is found
-        type: jump
-        toStep: 15
-      - stepNumber: 14
-        label: hosted
-        description: >-
-          A source that does not resolve (a hosted one among them: its declaration carries the
-          problem that a hosted producer's stages are not read yet): the source carries the
-          declaration's problem
-        type: local
-      - stepNumber: 15
-        label: sourced
-        description: The external's source is recorded
-        type: local
-      - stepNumber: 16
-        description: Restore the caller's binding
-        type: local
-      - stepNumber: 17
-        description: Answer the sources in declaration order
-        type: return
-        outcome: StagedSource[]
   - name: bindStaged
     narrative:
       - stepNumber: 1
@@ -664,12 +566,112 @@ methods:
       - stepNumber: 4
         label: noTree
         description: >-
-          Without git, answer it with no directory and its version (stageVersion: number, snapshot,
-          override reason); with no version for its alias, or one answering a problem, answer it
-          with no directory and that problem (or that its stage version is not resolved here, naming
-          `wairon externals pin <alias>`)
+          Without git, or from a hosted stage store, answer it with no directory and its version
+          (stageVersion: number, snapshot, override reason); with no version for its alias, or one
+          answering a problem, answer it with no directory and that problem (or that its stage
+          version is not resolved here, naming `wairon externals pin <alias>`)
         type: return
         outcome: ResolvedExternal
+  - name: stagedSources
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Remember the bound root — the consumer — and the caller's binding, which every path
+          restores
+        type: local
+      - stepNumber: 2
+        description: >-
+          Read the project graph at the bound root: the consumer's node with its declared externals,
+          each with its stage and its source, and the node of each path producer the scan read, with
+          its configuration
+        type: call
+        targetComponent: spec_loader
+        targetMethod: graph
+      - stepNumber: 3
+        description: For each staged external
+        type: loop
+        loopKind: forEach
+        over: the consumer's declared externals that name a stage other than dev, in declaration order
+        endStep: 14
+      - stepNumber: 4
+        description: A git source?
+        type: branch
+        condition: the external's source is a git url
+        onFalseStep: 7
+      - stepNumber: 5
+        description: >-
+          A git source: its full-history mirror in the cache, fetched unless offline (offline, the
+          mirror the cache holds). The source keeps `mirror: true` and the declaration's dir; an
+          offline read with no mirror cached answers the problem "not compared offline — `wairon
+          externals status` fetches it", and a remote that cannot be reached its reason. Its ladder
+          is left for the gate to read at the mirror's default branch
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: mirror
+      - stepNumber: 6
+        description: A git source is found
+        type: jump
+        toStep: 14
+      - stepNumber: 7
+        label: root
+        description: >-
+          The producer's root: a path source's (a `../` sibling, or a family producer named by path)
+          as the graph bound it; a hosted source's through the request binding's hosted record
+          lookup. A declaration with a problem, a hosted source outside a hosted server, or a record
+          unknown or outside the request's reach carries that problem
+        type: local
+      - stepNumber: 8
+        description: No root to read?
+        type: branch
+        condition: the source carries a problem
+        onTrueStep: 14
+        onFalseStep: 9
+      - stepNumber: 9
+        label: ladder
+        description: >-
+          Read the producer's configuration for its ladder: as the scan read it when it did, else
+          loaded with the producer's root bound read-only (a staged producer is no node of the
+          graph, so the scan may not have read it); the consumer's binding restored
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 10
+        description: The git repository holding the producer's root, if any (no git process)
+        type: call
+        targetComponent: git_source_adapter
+        targetMethod: repositoryRoot
+      - stepNumber: 11
+        description: Are its stages branches?
+        type: branch
+        condition: >-
+          the request is local and the producer's root is in a git repository (on a hosted server
+          every staged producer keeps its stages in its stage store, git-backed or not)
+        onFalseStep: 13
+      - stepNumber: 12
+        description: >-
+          The source is that repository, `mirror: false` (its branches read as origin/<branch>, else
+          local), and the producer's folder in it as dir; a path source with git is found
+        type: jump
+        toStep: 14
+      - stepNumber: 13
+        label: store
+        description: >-
+          Without git, or hosted: bind the producer's root read-only and read what its stage store
+          holds for the stage (none when nothing yet); restore the consumer's binding
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 14
+        label: sourced
+        description: The external's source is recorded
+        type: local
+      - stepNumber: 15
+        description: Restore the caller's binding
+        type: local
+      - stepNumber: 16
+        description: Answer the sources in declaration order
+        type: return
+        outcome: StagedSource[]
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T00:29:10.095Z'
+updatedAt: '2026-12-19T02:49:35.606Z'

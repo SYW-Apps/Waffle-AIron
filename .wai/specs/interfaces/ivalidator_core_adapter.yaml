@@ -323,6 +323,12 @@ methods:
       stages.
     signatureFrom: spec_tree_portal.stagedSources
     effect: io
+  - name: promoteStage
+    description: >-
+      Forward to stage_portal.promote: put a version into a stage through the stage store's
+      workflow, or answer it as a dry run.
+    signatureFrom: stage_portal.promote
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:42:20.871Z'
+updatedAt: '2026-12-19T02:43:24.651Z'

@@ -127,8 +127,42 @@ methods:
         auth:
           from: remote_target.token
           note: The resolved bearer credential; gated on project:write over the bound project.
+  - name: promoteRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_promote_stage with the stage, version, dryRun and reason;
+          the outcome (a promotion, a dry run, or a refusal naming its fix) is returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: remoteStageVersions
+    narrative:
+      - stepNumber: 1
+        description: POST a tools/call for sdd_stage_versions and render its stages
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read
+  - name: pruneRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_prune with the stage and numbers; a refusal is
+          returned verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-14T19:39:55.798Z'
+updatedAt: '2026-12-19T02:59:33.322Z'

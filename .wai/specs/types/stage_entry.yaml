@@ -1,0 +1,36 @@
+kind: value-object
+id: stage_entry
+name: StageEntry
+description: >-
+  One entry of a stage's append-only history: a version the stage came to hold, how, when, by whom,
+  and the override reason a promotion past broken consumers kept.
+subsystem: sdd_core
+fields:
+  - name: kind
+    type: StageEntryKind
+    description: Promoted from the stage below, or put back by a revert
+    optional: false
+  - name: number
+    type: int
+    description: The number of the version the stage came to hold
+    optional: false
+  - name: at
+    type: string
+    description: When, as an ISO 8601 timestamp
+    optional: false
+  - name: by
+    type: string
+    description: 'Who promoted or reverted: the approver identity (a person, or a hosted service principal)'
+    optional: false
+  - name: via
+    type: string
+    description: The agent that ran it, when an agent did
+    optional: true
+  - name: overrideReason
+    type: string
+    description: The reason given to promote past the consumers it breaks, when one was given
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T02:41:25.105Z'
+updatedAt: '2026-12-19T02:41:25.704Z'

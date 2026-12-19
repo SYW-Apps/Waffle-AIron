@@ -2,9 +2,11 @@ kind: value-object
 id: stage_record
 name: StageRecord
 description: >-
-  A git-less stage's record (.wai/stages/<stage>.yaml): the version the stage holds now, and the
-  numbers of the versions it held before, oldest first, which is what a revert may put back. Moved
-  by each promotion and revert; absent while the stage has never held a version.
+  A stage's record in its stage store (.wai/stages/<stage>.yaml, locally without git and on a hosted
+  server alike): the version the stage holds now, and its append-only history of entries, oldest
+  first, each a version it came to hold, how, when and by whom; which numbers a revert may put back
+  is read from it. Moved by each promotion and revert; absent while the stage has never held a
+  version.
 subsystem: sdd_core
 fields:
   - name: stage
@@ -15,13 +17,21 @@ fields:
     type: StageVersion
     description: The version the stage holds now (its record as the stage folder keeps it)
     optional: false
-  - name: held
-    type: list<int>
+  - name: entries
+    type: list<StageEntry>
     description: >-
-      The numbers of the versions the stage held before the current one, oldest first; a revert
-      names one of them
+      Every promotion and revert into the stage, oldest first; only ever appended to. The last entry
+      names the version the stage holds now
     optional: false
-methods: []
+methods:
+  - name: heldBefore
+    signature: 'heldBefore(): list<int>'
+    params: []
+    returns: list<int>
+    description: >-
+      The numbers of the versions the stage held before the one it holds now, each once, in the
+      order first held: what a revert may put back. Computed from the entries, excluding the number
+      the stage holds now
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:07.462Z'
-updatedAt: '2026-12-18T10:32:08.049Z'
+updatedAt: '2026-12-19T02:41:32.022Z'

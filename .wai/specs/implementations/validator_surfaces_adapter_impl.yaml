@@ -63,6 +63,13 @@ methods:
         type: call
         targetComponent: surface_portal
         targetMethod: stageConsumers
+  - name: exportSurface
+    narrative:
+      - stepNumber: 1
+        description: Call exportSurface on the surface portal
+        type: call
+        targetComponent: surface_portal
+        targetMethod: exportSurface
 status: complete
 createdAt: '2026-07-10T23:16:00.415Z'
-updatedAt: '2026-12-18T22:20:32.886Z'
+updatedAt: '2026-12-19T02:43:30.611Z'

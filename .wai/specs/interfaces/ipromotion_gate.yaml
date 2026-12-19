@@ -58,21 +58,22 @@ methods:
       - istage_gate.check
   - name: impact
     description: >-
-      The one impact step of a promotion to a stage: the consumers in the searched folders that pin
-      this project at the stage, each judged against the snapshot the promotion releases at the
+      The one impact step of a promotion to a stage: the consumers that pin this project at the
+      stage — in the searched folders, or on a hosted request the hosting server's records the
+      request binding lists — each judged against the snapshot the promotion releases at the
       audience it reads at (surface_portal.stageConsumers), and whether an override covers the
       broken ones. The released snapshot is the design at the checked commit (with git: the
       project's own .wai and each contained part's .wai at that commit, written from git objects
       into a temporary folder removed afterwards; a part stored outside the repository cannot be
-      read at a commit, so the impact is then not covered, naming why) or the git-less version's own
-      snapshot. A broken consumer is one with an incompatible use; the override covers them when it
-      is a committed override (git) whose consumers name every broken one, or a reason given to the
-      git-less promotion; its reason is carried so it is recorded with the promotion and shown in
-      those consumers' EXTERNAL_LIVE_INCOMPATIBLE. Without search nothing is looked for (locally,
-      impact covers only the folders passed as --search), lookedFor false, nothing broken,
+      read at a commit, so the impact is then not covered, naming why) or the stage store version's
+      own snapshot. A broken consumer is one with an incompatible use; the override covers them when
+      it is a committed override (git) whose consumers name every broken one, or a reason given to a
+      stage-store promotion; its reason is carried so it is recorded with the promotion and shown in
+      those consumers' EXTERNAL_LIVE_INCOMPATIBLE. Locally without search nothing is looked for
+      (impact covers only the folders passed as --search), lookedFor false, nothing broken,
       overridden true, and the note says so; a released commit that cannot be read leaves the impact
-      not covered, naming why. The note says which folders were read and how many consumers were
-      found.
+      not covered, naming why. The note says which folders (or how many hosted records) were read
+      and how many consumers were found.
     signature: >-
       impact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
       commit?: string, surface?: SurfaceSnapshot): StageImpact
@@ -104,6 +105,28 @@ methods:
     effect: io
     previousNames:
       - istage_gate.impact
+  - name: promote
+    description: >-
+      Carry out one promotion into a stage store, gated, for every caller that writes one (the CLI's
+      git-less `wairon promote`, the hosted promotion); a local git project never reaches it, its
+      stages are branches. From dev, dev's design must be releasable: its own approval entry
+      approved and unchanged since, ratified when the run requires a human, owing no input; and no
+      path external may read dev live; dev's surface snapshot at project audience is then taken for
+      the new version. The stage store answers the promotion as a dry run first (refused, or the
+      stage already holds the key: nothing more is done); the consumer impact of the released key is
+      judged with the request's reason as the override; broken consumers no override covers refuse
+      it. A dry run asked for, or an agent's promotion under a human approver, answers there,
+      writing nothing and saying why; otherwise the store writes it. Never locks, re-digests or
+      changes dev.
+    signature: 'promote(run: PromotionRun): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request, whether only the dry run is wanted, the approval setting in force and the
+          folders to search
+    effect: write
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-18T22:48:12.227Z'
+updatedAt: '2026-12-19T03:03:06.003Z'

@@ -255,13 +255,6 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: stageVersions
-  - name: stageImpact
-    narrative:
-      - stepNumber: 1
-        description: Forward to the validator portal
-        type: call
-        targetComponent: validator_portal
-        targetMethod: stageImpact
   - name: stageProducerVersions
     narrative:
       - stepNumber: 1
@@ -269,6 +262,13 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: stageProducerVersions
+  - name: stagePromote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stagePromote
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:33:29.315Z'
+updatedAt: '2026-12-19T02:44:24.408Z'

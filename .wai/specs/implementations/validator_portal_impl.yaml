@@ -253,13 +253,6 @@ methods:
         type: call
         targetComponent: stage_gate
         targetMethod: versions
-  - name: stageImpact
-    narrative:
-      - stepNumber: 1
-        description: Forward to the promotion gate
-        type: call
-        targetComponent: promotion_gate
-        targetMethod: impact
   - name: stageProducerVersions
     narrative:
       - stepNumber: 1
@@ -267,6 +260,13 @@ methods:
         type: call
         targetComponent: stage_gate
         targetMethod: producerVersions
+  - name: stagePromote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the promotion gate
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: promote
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:28:54.637Z'
+updatedAt: '2026-12-19T02:44:21.144Z'

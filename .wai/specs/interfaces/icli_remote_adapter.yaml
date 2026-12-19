@@ -95,6 +95,57 @@ methods:
     params:
       - name: target
         type: remote_target
+  - name: promoteRemoteStage
+    description: >-
+      Call sdd_host_promote_stage against the bound hosted project: promote its stage, revert it, or
+      answer the dry run. A refusal (no stage:promote, dev not releasable, broken consumers) is
+      returned verbatim, never reshaped into a success.
+    signature: >-
+      promoteRemoteStage(target: remote_target, stage: string, version?: int, dryRun?: bool,
+      reason?: string): async string
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: A revert's version
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer only
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason
+        optional: true
+  - name: remoteStageVersions
+    description: >-
+      Call sdd_stage_versions against the bound hosted project: every stage with the version its
+      stage store holds and all its versions, rendered.
+    signature: 'remoteStageVersions(target: remote_target): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+  - name: pruneRemoteStage
+    description: >-
+      Call sdd_host_stage_prune against the bound hosted project: remove versions a stage does not
+      hold now; a refusal is returned verbatim.
+    signature: 'pruneRemoteStage(target: remote_target, stage: string, numbers: list<int>): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-12-12T02:39:44.236Z'
+updatedAt: '2026-12-19T02:59:30.192Z'

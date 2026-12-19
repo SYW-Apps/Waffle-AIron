@@ -126,6 +126,18 @@ methods:
     returns: map<string, LockedPack>
     params: []
     effect: read
+  - name: stagePromote
+    description: >-
+      Forward to validator_portal.stagePromote: one gated promotion into the bound project's stage
+      store.
+    signatureFrom: validator_portal.stagePromote
+    effect: write
+  - name: stageVersions
+    description: >-
+      Forward to validator_portal.stageVersions: every stage of the bound project with what it holds
+      and, with full, all its versions.
+    signatureFrom: validator_portal.stageVersions
+    effect: read
 status: complete
 createdAt: '2026-07-04T12:50:19.428Z'
-updatedAt: '2026-11-20T00:32:08.258Z'
+updatedAt: '2026-12-19T02:55:26.545Z'

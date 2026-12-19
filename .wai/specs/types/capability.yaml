@@ -22,5 +22,9 @@ values:
     description: Decide approval requests
   - name: share:create
     description: Create and manage share links for a project
+  - name: stage:promote
+    description: >-
+      Promote a project's version into a stage above dev, revert a stage, and prune its versions
+      (resolved at the project rung: a subsystem's setting never reaches a stage)
 createdAt: '2026-10-04T23:13:50.948Z'
-updatedAt: '2026-10-04T23:13:51.376Z'
+updatedAt: '2026-12-19T02:50:06.763Z'

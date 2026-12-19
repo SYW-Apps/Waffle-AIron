@@ -175,10 +175,10 @@ methods:
       - stepNumber: 2
         description: Every move below is undone if a later one fails
         type: try
-        endStep: 10
+        endStep: 11
         catches:
           - error: any move failure
-            step: 12
+            step: 13
       - stepNumber: 3
         description: >-
           First set aside every existing tree whose root the staged copy holds a .wai for. A root
@@ -216,7 +216,7 @@ methods:
         type: loop
         loopKind: forEach
         over: roots with a staged .wai
-        endStep: 9
+        endStep: 10
       - stepNumber: 8
         description: >-
           Make sure the target's parent folder exists: the commit checks whether each missing
@@ -232,13 +232,22 @@ methods:
         targetComponent: files_adapter
         targetMethod: rename
       - stepNumber: 10
+        description: >-
+          When this root was set aside and its backup holds a .wai/stages/ folder, copy that folder
+          into the .wai now in place: a stage store is the project's own, never a design's, and no
+          archive carries one. A copy, not a move: the backup keeps its own, so an undo that removes
+          the committed root loses no version
+        type: call
+        targetComponent: files_adapter
+        targetMethod: copy
+      - stepNumber: 11
         description: Every root is in place
         type: local
-      - stepNumber: 11
+      - stepNumber: 12
         description: Return the backup directory path, or an empty string when nothing was set aside
         type: return
         outcome: committed
-      - stepNumber: 12
+      - stepNumber: 13
         label: rollback
         description: >-
           Undo what was done, every action best effort and never raising: remove each committed
@@ -247,7 +256,7 @@ methods:
         type: call
         targetComponent: tree_archive_adapter
         targetMethod: undoMoves
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Raise a CommitFailure: its cause the ORIGINAL move failure, always, and its leftovers the
           paths undoMoves answered — each root left in .wai-backups/<ts>/ with that path, each
@@ -408,4 +417,4 @@ methods:
         outcome: nothing
 status: complete
 createdAt: '2026-08-12T17:25:38.862Z'
-updatedAt: '2026-12-14T19:29:07.480Z'
+updatedAt: '2026-12-19T02:51:57.556Z'

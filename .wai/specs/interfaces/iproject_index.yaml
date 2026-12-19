@@ -80,8 +80,9 @@ methods:
   - name: repositoryScope
     description: >-
       Where the record commits: its family root's isolated root (the family's one git repository)
-      and the pathspec of the record's own .wai/ relative to it ('.wai/' for a family root,
-      '<memberPath chain>/.wai/' for a member). Null for an unknown id.
+      and the pathspecs of the record's own .wai/ relative to it ('.wai/' for a family root,
+      '<memberPath chain>/.wai/' for a member), each followed by the exclusion of that .wai/'s
+      stages/ folder, which is never committed. Null for an unknown id.
     signature: 'repositoryScope(id: string): RepositoryScope?'
     returns: RepositoryScope?
     params:
@@ -141,4 +142,4 @@ methods:
         description: One entry of a mint request's projects narrowing.
 status: complete
 createdAt: '2026-07-19T09:00:02.404Z'
-updatedAt: '2026-10-19T06:11:12.902Z'
+updatedAt: '2026-12-19T02:50:23.066Z'

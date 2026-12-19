@@ -353,13 +353,14 @@ methods:
     effect: write
   - name: stageConsumers
     description: >-
-      The consumers in the searched folders that pin the bound project at a stage, each judged
-      against the snapshot a promotion to that stage would release, at the audience it reads the
-      bound project at, by the comparison EXTERNAL_LIVE_INCOMPATIBLE makes: each use that snapshot
-      no longer fits, and a lower stage at which the consumer already pins the same version. The
-      released snapshot is projected from a folder holding the released design (with git, the bound
-      project at the promoted commit, materialized by the caller), or is a git-less version's
-      snapshot. Read-only.
+      The consumers that pin the bound project at a stage — in the searched folders, or on a hosted
+      request the hosting server's records its binding lists — each judged against the snapshot a
+      promotion to that stage would release, at the audience it reads the bound project at, by the
+      comparison EXTERNAL_LIVE_INCOMPATIBLE makes: each use that snapshot no longer fits, and a
+      lower stage at which the consumer already pins the same version. The released snapshot is
+      projected from a folder holding the released design (with git, the bound project at the
+      promoted commit, materialized by the caller), or is a stage store version's snapshot.
+      Read-only.
     signature: >-
       stageConsumers(stage: string, search: list<string>, root?: string, surface?: SurfaceSnapshot):
       list<StageConsumerImpact>
@@ -386,4 +387,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:13:22.438Z'
-updatedAt: '2026-12-18T22:18:44.420Z'
+updatedAt: '2026-12-19T03:03:20.804Z'

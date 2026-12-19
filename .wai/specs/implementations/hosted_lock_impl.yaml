@@ -9,12 +9,144 @@ sourcePath: src/server/hosted-lock.ts
 injectedParams:
   - cfg
 methods:
-  - name: execute
+  - name: identity
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Bind the root exactly as execute does: the project's own root, a member record's derived
+          from its parent's root and memberPath
+        type: local
+      - stepNumber: 2
+        description: Compute the bound tree's approval identity
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: computeApprovalId
+      - stepNumber: 3
+        description: Return it rendered `<algorithm>:<digest>`
+        type: return
+        outcome: approval identity
+  - name: assertApprovable
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Bind the root exactly as execute does: the project's own root, a member record's derived
+          from its parent's root and memberPath
+        type: local
+      - stepNumber: 2
+        description: Validate the bound tree as-complete
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: validateAsComplete
+      - stepNumber: 3
+        description: >-
+          Take the design half of the result (ValidationResult.designOnly), the half that may refuse
+          a lock: code-conformance findings never refuse
+        type: local
+      - stepNumber: 4
+        description: Does the design half report errors?
+        type: branch
+        condition: the design half reports errors
+        onTrueStep: 5
+        onFalseStep: 6
+      - stepNumber: 5
+        description: >-
+          Refuse, naming the error count and each error's code with its message and spec; warnings
+          do not refuse
+        type: throw
+        error: 'Cannot lock: the spec tree does not validate as-complete (<N> error(s): <codes>)'
+      - stepNumber: 6
+        description: The tree would lock; return without writing
+        type: return
+        outcome: nothing
+  - name: refreshInputs
+    narrative:
+      - stepNumber: 1
+        description: Is any alias owed?
+        type: branch
+        condition: owed is not empty
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Pin exactly the owed aliases, each from its hosted or git producer's approved state; every
+          other pin stays as it is
+        type: call
+        targetComponent: host_surfaces_adapter
+        targetMethod: pinExternals
+      - stepNumber: 3
+        label: packs
+        description: >-
+          Resolve the selected packs as they load now: declared and resolved versions, source and
+          doctrine digest
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: resolvedPacks
+      - stepNumber: 4
+        description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
+        type: call
+        targetComponent: host_surfaces_adapter
+        targetMethod: recordPacks
+      - stepNumber: 5
+        description: Answer the pin outcomes, empty when nothing was owed
+        type: return
+        outcome: list<ExternalPin>
+  - name: requireApproval
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Capture the approval identity of the project's own tree (the identity the review, the
+          readiness and the lock are bound to)
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: identity
+      - stepNumber: 2
+        description: >-
+          Read the approval settings hosted for the project: its override, the instance default or
+          the built-in default
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 3
+        description: Resolve the project's own root, where the review is held
+        type: call
+        targetComponent: project_repository
+        targetMethod: existingRoot
+      - stepNumber: 4
+        description: >-
+          Read the lock readiness of the captured identity under those settings: the session as
+          given, the project's root, the settings passed in
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockReadiness
+      - stepNumber: 5
+        description: Is the design approved as the settings require?
+        type: branch
+        condition: the readiness is not ready
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Refuse, executing nothing and writing no record: the error names each missing piece the
+          readiness lists with how to supply it (for example: a review approval is needed: an
+          approver approves the design on the project's review page; an agent review is needed: it
+          is recorded with sdd_review)
+        type: throw
+        error: 'the design is not approved for the lock: <each missing piece of the readiness>'
+      - stepNumber: 7
+        description: >-
+          Name the approver the lock record carries: the human whose approval of this identity the
+          readiness found (readiness.approval.reviewer, source hosted) under approver human; under
+          approver agent, the agent's own label with source agent (the lock then reads unratified)
+        type: local
+      - stepNumber: 8
+        description: Answer the captured identity and that approver
+        type: return
+        outcome: HostedLockApproval
+  - name: certify
     narrative:
       - stepNumber: 1
         description: >-
           Resolve the project's repository scope (its family root's isolated root, the family's one
-          git binding, and its own .wai/ pathspec) and bind the project's own root (a member
+          git binding, and its own .wai/ pathspecs) and bind the project's own root (a member
           record's derived from its parent's root and memberPath; no qualifier exists any more).
           Every step below validates and writes the bound tree only; nothing below it is ever
           written
@@ -162,9 +294,10 @@ methods:
         targetMethod: writeLockRecord
       - stepNumber: 20
         description: >-
-          Commit ONLY the project's own .wai/ pathspec (the lock record and the inputs lock with its
-          snapshots among it) at the family repository root and push, returning the commit and
-          compare URL a human opens the PR from. A no-op for a native family
+          Commit ONLY the project's own .wai/ pathspecs (the lock record and the inputs lock with
+          its snapshots among it; its stage store excluded) at the family repository root and push,
+          returning the commit and compare URL a human opens the PR from. A no-op for a native
+          family
         type: call
         targetComponent: host_git_adapter
         targetMethod: publish
@@ -197,138 +330,53 @@ methods:
           the pin outcomes of the refresh and the input debts that remain
         type: return
         outcome: HostedLockOutcome
-  - name: identity
+  - name: execute
     narrative:
       - stepNumber: 1
         description: >-
-          Bind the root exactly as execute does: the project's own root, a member record's derived
-          from its parent's root and memberPath
-        type: local
-      - stepNumber: 2
-        description: Compute the bound tree's approval identity
-        type: call
-        targetComponent: host_validator_adapter
-        targetMethod: computeApprovalId
-      - stepNumber: 3
-        description: Return it rendered `<algorithm>:<digest>`
-        type: return
-        outcome: approval identity
-  - name: assertApprovable
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Bind the root exactly as execute does: the project's own root, a member record's derived
-          from its parent's root and memberPath
-        type: local
-      - stepNumber: 2
-        description: Validate the bound tree as-complete
-        type: call
-        targetComponent: host_validator_adapter
-        targetMethod: validateAsComplete
-      - stepNumber: 3
-        description: >-
-          Take the design half of the result (ValidationResult.designOnly), the half that may refuse
-          a lock: code-conformance findings never refuse
-        type: local
-      - stepNumber: 4
-        description: Does the design half report errors?
-        type: branch
-        condition: the design half reports errors
-        onTrueStep: 5
-        onFalseStep: 6
-      - stepNumber: 5
-        description: >-
-          Refuse, naming the error count and each error's code with its message and spec; warnings
-          do not refuse
-        type: throw
-        error: 'Cannot lock: the spec tree does not validate as-complete (<N> error(s): <codes>)'
-      - stepNumber: 6
-        description: The tree would lock; return without writing
-        type: return
-        outcome: nothing
-  - name: refreshInputs
-    narrative:
-      - stepNumber: 1
-        description: Is any alias owed?
-        type: branch
-        condition: owed is not empty
-        onFalseStep: 3
-      - stepNumber: 2
-        description: >-
-          Pin exactly the owed aliases, each from its hosted or git producer's approved state; every
-          other pin stays as it is
-        type: call
-        targetComponent: host_surfaces_adapter
-        targetMethod: pinExternals
-      - stepNumber: 3
-        label: packs
-        description: >-
-          Resolve the selected packs as they load now: declared and resolved versions, source and
-          doctrine digest
-        type: call
-        targetComponent: host_validator_adapter
-        targetMethod: resolvedPacks
-      - stepNumber: 4
-        description: Record them in the inputs lock's packs section (a no-op when it already says exactly this)
-        type: call
-        targetComponent: host_surfaces_adapter
-        targetMethod: recordPacks
-      - stepNumber: 5
-        description: Answer the pin outcomes, empty when nothing was owed
-        type: return
-        outcome: list<ExternalPin>
-  - name: requireApproval
-    narrative:
-      - stepNumber: 1
-        description: >-
-          Capture the approval identity of the project's own tree (the identity the review, the
-          readiness and the lock are bound to)
-        type: call
-        targetComponent: hosted_lock
-        targetMethod: identity
-      - stepNumber: 2
-        description: >-
-          Read the approval settings hosted for the project: its override, the instance default or
-          the built-in default
-        type: call
-        targetComponent: approval_policy_orchestrator
-        targetMethod: settings
-      - stepNumber: 3
-        description: Resolve the project's own root, where the review is held
+          Resolve the project's repository scope and bind the project's own root (a member record's
+          derived from its parent's root and memberPath)
         type: call
         targetComponent: project_repository
-        targetMethod: existingRoot
-      - stepNumber: 4
+        targetMethod: repositoryScope
+      - stepNumber: 2
         description: >-
-          Read the lock readiness of the captured identity under those settings: the session as
-          given, the project's root, the settings passed in
+          Take the bound project's tree write lock: a promotion, a prune or a spec write of this
+          project waits until it is released
         type: call
         targetComponent: host_core_adapter
-        targetMethod: lockReadiness
+        targetMethod: lockTree
+      - stepNumber: 3
+        description: The lock runs holding it; a failure releases it too
+        type: try
+        endStep: 4
+        catches:
+          - error: any failure
+            step: 7
+      - stepNumber: 4
+        description: 'Lock the project: refresh, capture, validate, confirm, write the record and publish'
+        type: call
+        targetComponent: hosted_lock
+        targetMethod: certify
       - stepNumber: 5
-        description: Is the design approved as the settings require?
-        type: branch
-        condition: the readiness is not ready
-        onTrueStep: 6
-        onFalseStep: 7
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
       - stepNumber: 6
-        description: >-
-          Refuse, executing nothing and writing no record: the error names each missing piece the
-          readiness lists with how to supply it (for example: a review approval is needed: an
-          approver approves the design on the project's review page; an agent review is needed: it
-          is recorded with sdd_review)
-        type: throw
-        error: 'the design is not approved for the lock: <each missing piece of the readiness>'
-      - stepNumber: 7
-        description: >-
-          Name the approver the lock record carries: the human whose approval of this identity the
-          readiness found (readiness.approval.reviewer, source hosted) under approver human; under
-          approver agent, the agent's own label with source agent (the lock then reads unratified)
-        type: local
-      - stepNumber: 8
-        description: Answer the captured identity and that approver
+        description: Answer what certify answered
         type: return
-        outcome: HostedLockApproval
+        outcome: HostedLockOutcome
+      - stepNumber: 7
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 8
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-07T18:27:21.474Z'
+updatedAt: '2026-12-19T03:01:52.117Z'

@@ -1,0 +1,136 @@
+id: hosted_promotion_impl
+name: Hosted Promotion Implementation
+description: >-
+  src/server/hosted-promotion.ts: the hosted promotion, stage listing and prune, each with the
+  project's own root bound; pre-authorized throughout.
+contract: ihosted_promotion
+sourcePath: src/server/hosted-promotion.ts
+methods:
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: Resolve the project's repository scope and bind the project's own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Read every stage with what its stage store holds and all its versions (full)
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 3
+        description: Answer the stages in ladder order
+        type: return
+        outcome: StageHolding[]
+  - name: promote
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root (a member record's
+          derived from its parent's root and memberPath)
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Read every hosted record, for the consumers the impact reads
+        type: call
+        targetComponent: project_repository
+        targetMethod: list
+      - stepNumber: 3
+        description: >-
+          Bind the record listing to the request: the root of each active record other than this
+          one, so the consumer listing reads each as a project root (never a folder a caller names)
+        type: local
+      - stepNumber: 4
+        description: >-
+          Take the bound project's tree write lock: a lock, another promotion, a prune or a spec
+          write of this project waits until it is released
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 5
+        description: The promotion runs holding it; a failure releases it too
+        type: try
+        endStep: 6
+        catches:
+          - error: any failure
+            step: 10
+      - stepNumber: 6
+        description: >-
+          Carry out the gated promotion with the run as given (its search left empty: the consumers
+          are the listed records)
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stagePromote
+      - stepNumber: 7
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 8
+        description: >-
+          Name each consumer impact by `hosted:<record id>` of the listed record whose root it was
+          read from, leaving out the folder
+        type: local
+      - stepNumber: 9
+        description: Answer the PromotionOutcome
+        type: return
+        outcome: PromotionOutcome
+      - stepNumber: 10
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 11
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the promotion raised
+  - name: prune
+    narrative:
+      - stepNumber: 1
+        description: Resolve the project's repository scope and bind the project's own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Take the bound project's tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 3
+        description: The prune runs holding it; a failure releases it too
+        type: try
+        endStep: 4
+        catches:
+          - error: any failure
+            step: 7
+      - stepNumber: 4
+        description: >-
+          Remove the versions the stage does not hold now (a held one refuses the prune, removing
+          nothing)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: pruneStage
+      - stepNumber: 5
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 6
+        description: Answer the numbers removed
+        type: return
+        outcome: list<int>
+      - stepNumber: 7
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 8
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the prune raised
+status: complete
+createdAt: '2026-12-19T02:56:01.654Z'
+updatedAt: '2026-12-19T03:02:01.278Z'

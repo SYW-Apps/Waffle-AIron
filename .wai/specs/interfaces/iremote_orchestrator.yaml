@@ -173,6 +173,52 @@ methods:
         type: string
     guarantees:
       - idempotent
+  - name: promoteAttached
+    description: >-
+      Promote a stage of the ATTACHED hosted project (or revert it, or answer the dry run) on the
+      instance; a refusal is reported as such, never as a promotion.
+    signature: >-
+      promoteAttached(target: remote_target, stage: string, version?: int, dryRun?: bool, reason?:
+      string): async string
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The target stage
+      - name: version
+        type: int
+        description: A revert's version
+        optional: true
+      - name: dryRun
+        type: bool
+        description: Answer only
+        optional: true
+      - name: reason
+        type: string
+        description: The override reason
+        optional: true
+  - name: stageVersionsAttached
+    description: Read the ATTACHED hosted project's stages with their versions.
+    signature: 'stageVersionsAttached(target: remote_target): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+  - name: pruneAttached
+    description: Prune versions of a stage of the ATTACHED hosted project; a refusal is reported as such.
+    signature: 'pruneAttached(target: remote_target, stage: string, numbers: list<int>): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
 status: complete
 createdAt: '2026-08-12T18:31:56.292Z'
-updatedAt: '2026-12-03T20:14:01.158Z'
+updatedAt: '2026-12-19T02:59:37.756Z'

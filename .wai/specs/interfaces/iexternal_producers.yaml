@@ -76,7 +76,10 @@ methods:
       member by a path source resolving to it, with every project of that root's graph that declares
       it (spec_loader.exportUsage), marked found: search. An external consumer also carries the
       stage its declaration names (none for dev) and the audience it reads the bound project at.
-      Read-only; a hosted request may not search folders (refused). Empty when nothing consumes it.
+      Read-only. A hosted request may not search folders (refused); its consumers outside the family
+      are read only from the record listing the hosting server binds to the request (a hosted
+      promotion's impact): each listed record's root that declares the bound record as a hosted
+      source, marked found: search. Empty when nothing consumes it.
     signature: 'listConsumers(search?: list<string>): list<ExternalConsumer>'
     returns: list<ExternalConsumer>
     params:
@@ -129,8 +132,11 @@ methods:
       keeps its stages, for the stage gate to judge which version the stage holds: a git source's
       full-history mirror in the cache (cloned or updated unless offline; offline the cached mirror
       as it is, or the problem that it is not fetched), a path producer's own repository when it is
-      in one, else its ladder and its stage store's record for the stage. A declaration with a
-      problem (a stage on a hosted source, whose stages are not read yet, among them) answers that
+      in one and the request is local, else its ladder and its stage store's record for the stage. A
+      hosted source is read on a hosting server only: its producer's root through the request
+      binding's hosted record lookup, and that root's stage store (a hosted producer keeps its
+      stages in its store, git-backed or not). A declaration with a problem, a hosted source outside
+      a hosted server, or a hosted record unknown or outside the request's reach answers that
       problem. Externals with no stage are left out. The caller's binding is restored before it
       answers.
     signature: 'stagedSources(offline?: bool): list<StagedSource>'
@@ -167,4 +173,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-18T22:42:44.499Z'
+updatedAt: '2026-12-19T02:49:26.701Z'

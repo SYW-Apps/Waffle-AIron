@@ -408,8 +408,23 @@ methods:
         description: Add the field view
         optional: true
     effect: read
+  - name: lockTree
+    description: >-
+      Forward to spec_tree_portal.lockTree: take the bound project's tree write lock (reentrant
+      within the process), so a hosted lock, promotion, prune and spec write of one project run one
+      at a time.
+    signatureFrom: spec_tree_portal.lockTree
+    effect: io
+  - name: unlockTree
+    description: 'Forward to spec_tree_portal.unlockTree: release the bound project''s tree write lock.'
+    signatureFrom: spec_tree_portal.unlockTree
+    effect: io
+  - name: pruneStage
+    description: 'Forward to stage_portal.prune: remove versions a stage of the bound project does not hold now.'
+    signatureFrom: stage_portal.prune
+    effect: lifecycle
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-14T07:14:13.951Z'
+updatedAt: '2026-12-19T02:54:33.241Z'

@@ -1,0 +1,42 @@
+kind: value-object
+id: promotion_outcome
+name: PromotionOutcome
+description: >-
+  What the promotion gate did with one PromotionRun: the promotion the stage store made or would
+  make, the consumer impact of the released key, and why nothing was written when nothing was.
+subsystem: sdd_core
+fields:
+  - name: stage
+    type: string
+    description: The target stage
+    optional: false
+  - name: promotion
+    type: StagePromotion
+    description: >-
+      The stage store's answer: the version the stage holds or would hold, the one it replaces,
+      whether it already held the key, whether it wrote; absent when a gate refused before the store
+      was asked
+    optional: true
+  - name: impact
+    type: StageImpact
+    description: >-
+      The consumer impact of the released key at the stage, with its note; absent when the promotion
+      was refused before it, or the stage already held the key
+    optional: true
+  - name: refusal
+    type: string
+    description: >-
+      Why the promotion was refused, with the fix: dev's design not releasable (not approved,
+      changed since, not ratified under a human approver, an input debt), a path external reading
+      dev live, the store's refusal, or broken consumers no override covers
+    optional: true
+  - name: answeredOnly
+    type: string
+    description: >-
+      Why only the dry run was answered although it was not refused: asked for, or the approval
+      setting makes an agent's promotion a dry run (a human promotes)
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T02:43:16.409Z'
+updatedAt: '2026-12-19T02:43:16.968Z'

@@ -31,6 +31,7 @@ dependsOn:
   - hosted_lock
   - approval_policy_orchestrator
   - host_core_adapter
+  - hosted_promotion
 status: complete
 createdAt: '2026-07-16T00:08:29.572Z'
-updatedAt: '2026-12-14T07:29:13.067Z'
+updatedAt: '2026-12-19T02:56:10.220Z'

@@ -82,6 +82,13 @@ methods:
       The consumers in the searched folders pinning the bound project at a stage, judged against
       what a promotion releases, via the surface portal: the stage gate's impact step.
     signatureFrom: surface_portal.stageConsumers
+    effect: read
+  - name: exportSurface
+    description: >-
+      Forward to surface_portal.exportSurface: the bound project's surface snapshot at an audience
+      ceiling, which a new version from dev releases at project audience.
+    signatureFrom: surface_portal.exportSurface
+    effect: read
 status: complete
 createdAt: '2026-07-10T23:14:09.299Z'
-updatedAt: '2026-12-18T22:20:21.756Z'
+updatedAt: '2026-12-19T02:43:29.229Z'

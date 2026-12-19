@@ -44,14 +44,16 @@ publicInterfaces:
       cross-project reference, through it.
     component: inputs_portal
   - details: >-
-      A git-less project's released versions: what each stage holds and its versions, and the
-      promotion, revert, prune, export and import that change them.
+      A project's released versions where no git branch holds them (a git-less project's, and every
+      hosted project's): what each stage holds and its versions, and the promotion, revert, prune,
+      export and import that change them.
     component: stage_portal
     interface: istage_portal
     consumers:
       - sdd_cli
       - sdd_validator
+      - sdd_host
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-18T10:37:17.718Z'
+updatedAt: '2026-12-19T03:02:07.805Z'

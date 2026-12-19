@@ -1,13 +1,16 @@
 id: stage_store
 name: Stage Store
 description: >-
-  A git-less project's released versions, held in .wai/stages/: per stage a folder of versions, each
-  its record (<stage>/<number>.yaml, a StageVersion) beside its design archive
+  A project's released versions where no git branch holds them: a git-less project's, and every
+  hosted project's (git-backed or not), held in its root's .wai/stages/: per stage a folder of
+  versions, each its record (<stage>/<number>.yaml, a StageVersion) beside its design archive
   (<stage>/<number>.waitree), and per stage its record (<stage>.yaml, a StageRecord: the version it
-  holds now and the ones it held before). Read-through, like the lock store: every read is a read of
-  the files, so a version written by another process is seen at once. A stage removed from the
-  ladder keeps its folder: its versions stay, held by no stage, until pruned. A git project keeps
-  nothing here: its versions are its stage branches' history.
+  holds now and its append-only history of entries). Read-through, like the lock store: every read
+  is a read of the files, so a version written by another process is seen at once. A stage removed
+  from the ladder keeps its folder: its versions stay, held by no stage, until pruned. A local git
+  project keeps nothing here: its versions are its stage branches' history. The folder is never part
+  of a published design: the tree export leaves it out, and a hosted project's publish to its family
+  repository does too.
 subsystem: sdd_core
 componentType: Store
 owns: []
@@ -16,4 +19,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-12-18T10:35:07.115Z'
-updatedAt: '2026-12-18T10:35:07.361Z'
+updatedAt: '2026-12-19T02:49:57.725Z'

@@ -4,9 +4,11 @@ name: RepositoryScope
 description: >-
   Where a hosted project's specs are committed: the repository root (its family root record's
   isolated root, which holds the family's one git binding) and the pathspecs confined to the
-  project's own .wai/ relative to it. A family root's pathspecs are ['.wai/']; a member's are
-  ['<path from the family root>/.wai/'] — never a member's parent's or sibling's tree, and never
-  source code.
+  project's own .wai/ relative to it, its stage store left out. A family root's pathspecs are
+  ['.wai/', ':(exclude).wai/stages/']; a member's are ['<path from the family root>/.wai/',
+  ':(exclude)<path from the family root>/.wai/stages/'] — never a member's parent's or sibling's
+  tree, never source code, and never a stage store (a hosted project's stages live in its stage
+  store, not in its repository).
 subsystem: sdd_host
 fields:
   - name: familyRootId
@@ -19,9 +21,11 @@ fields:
     optional: false
   - name: pathspecs
     type: list<string>
-    description: Forward-slash pathspecs relative to repositoryRoot, each ending in .wai/
+    description: >-
+      Forward-slash pathspecs relative to repositoryRoot: the project's own .wai/, then the
+      exclusion of its .wai/stages/
     optional: false
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-10-01T16:27:29.766Z'
-updatedAt: '2026-10-07T06:28:52.177Z'
+updatedAt: '2026-12-19T02:50:21.131Z'

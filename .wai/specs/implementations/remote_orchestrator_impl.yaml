@@ -337,6 +337,27 @@ methods:
         type: call
         targetComponent: remote_binding_store
         targetMethod: readCredential
+  - name: promoteAttached
+    narrative:
+      - stepNumber: 1
+        description: Promote on the instance through the remote adapter, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: promoteRemoteStage
+  - name: stageVersionsAttached
+    narrative:
+      - stepNumber: 1
+        description: Read the stages through the remote adapter
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: remoteStageVersions
+  - name: pruneAttached
+    narrative:
+      - stepNumber: 1
+        description: Prune on the instance through the remote adapter, carrying a refusal back as such
+        type: call
+        targetComponent: cli_remote_adapter
+        targetMethod: pruneRemoteStage
 status: complete
 createdAt: '2026-08-12T18:32:48.928Z'
-updatedAt: '2026-12-14T19:29:15.553Z'
+updatedAt: '2026-12-19T02:59:39.518Z'

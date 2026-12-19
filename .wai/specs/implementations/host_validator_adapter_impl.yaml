@@ -145,6 +145,20 @@ methods:
         type: call
         targetComponent: validator_portal
         targetMethod: resolvedPacks
+  - name: stagePromote
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stagePromote
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Forward to the validator portal
+        type: call
+        targetComponent: validator_portal
+        targetMethod: stageVersions
 status: complete
 createdAt: '2026-07-04T12:53:08.409Z'
-updatedAt: '2026-12-07T18:27:24.163Z'
+updatedAt: '2026-12-19T02:55:32.382Z'

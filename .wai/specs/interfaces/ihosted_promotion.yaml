@@ -1,0 +1,63 @@
+id: ihosted_promotion
+name: Hosted Promotion Interface
+description: >-
+  Contract of the hosted promotion workflow: promote into a hosted project's stage store, list its
+  stages, and prune their versions. Every method is pre-authorized: project_lifecycle_orchestrator
+  authenticates and authorizes first, and nothing here does. Never exposed on any portal.
+component: hosted_promotion
+methods:
+  - name: promote
+    description: >-
+      Promote into the project's OWN stage store (a member's own record bound, derived from its
+      parent's root and memberPath), holding its tree write lock throughout, with the hosting
+      server's other records listed to the request so the consumer impact reads every hosted project
+      pinning this one at the stage. The run is the promotion gate's: dev releasable (approved,
+      unchanged, ratified when the run requires a human, no input debt), no path external reading
+      dev live, the store's dry run, the impact with the request's reason as override, then the
+      write unless only the dry run is answered. Each consumer impact names its consumer by
+      `hosted:<record id>` in place of the server folder it was read from. Answers the
+      PromotionOutcome.
+    signature: 'promote(projectId: string, run: PromotionRun): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record promoted
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request (stage, version, promoter, agent, reason), dry run, whether a human is
+          required; its search is never used on a hosted server
+    effect: write
+  - name: versions
+    description: >-
+      Every stage of the project's ladder with the version its stage store holds and all its
+      versions, newest first. A read.
+    signature: 'versions(projectId: string): list<StageHolding>'
+    returns: list<StageHolding>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+    effect: read
+  - name: prune
+    description: >-
+      Remove versions a stage of the project does not hold now from its stage store, holding the
+      project's tree write lock; a held version is refused, a number the stage's folder does not
+      hold is skipped. Answers the numbers removed.
+    signature: 'prune(projectId: string, stage: string, numbers: list<int>): list<int>'
+    returns: list<int>
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: stage
+        type: string
+        description: The stage whose folder is pruned
+      - name: numbers
+        type: list<int>
+        description: The version numbers to remove
+    effect: lifecycle
+status: complete
+createdAt: '2026-12-19T02:55:49.478Z'
+updatedAt: '2026-12-19T02:55:50.085Z'

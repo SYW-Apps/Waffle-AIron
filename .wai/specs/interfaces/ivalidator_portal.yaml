@@ -395,37 +395,6 @@ methods:
         type: bool
         description: Every version recomputed (true), or only the version each stage holds (false, status)
     effect: io
-  - name: stageImpact
-    description: >-
-      Forward to promotion_gate.impact: the consumer impact of promoting a key to a stage, which the
-      git-less promotion asks before it writes, handing in the version's snapshot.
-    signature: >-
-      stageImpact(stage: string, key: ReleaseKey, override: StageOverride?, search?: list<string>,
-      commit?: string, surface?: SurfaceSnapshot): StageImpact
-    returns: StageImpact
-    params:
-      - name: stage
-        type: string
-        description: The target stage
-      - name: key
-        type: ReleaseKey
-        description: The release key promoted
-      - name: override
-        type: StageOverride?
-        description: The override given, when one was
-      - name: search
-        type: list<string>
-        description: Folders holding consumer checkouts
-        optional: true
-      - name: commit
-        type: string
-        description: 'With git: the commit whose design is released'
-        optional: true
-      - name: surface
-        type: SurfaceSnapshot
-        description: 'Without git: the version''s snapshot at project audience'
-        optional: true
-    effect: io
   - name: stageProducerVersions
     description: >-
       Published: forward to stage_gate.producerVersions — the version each staged external's
@@ -440,6 +409,20 @@ methods:
         description: Read no producer over the network
         optional: true
     effect: io
+  - name: stagePromote
+    description: >-
+      Forward to promotion_gate.promote: one gated promotion into a stage store, for the CLI's
+      git-less `wairon promote` and the hosted promotion alike. Its params are stated here, the
+      boundary contract.
+    signature: 'stagePromote(run: PromotionRun): PromotionOutcome'
+    returns: PromotionOutcome
+    params:
+      - name: run
+        type: PromotionRun
+        description: >-
+          The request, whether only the dry run is wanted, the approval setting in force and the
+          folders to search
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:28:08.272Z'
+updatedAt: '2026-12-19T02:45:20.483Z'

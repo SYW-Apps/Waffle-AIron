@@ -1874,14 +1874,16 @@ methods:
     effect: read
   - name: promoteStage
     description: >-
-      Tool: promote a git-less project's stage — put dev's approved design into the next stage as a
-      new version, move the version a stage holds up one stage, or with version put back a version
-      the stage held before. It runs `wairon promote` with this agent as the one running it: refused
-      with git (a stage is a branch: promote by a pull request gated with `wairon stage check`),
-      refused unless dev's lock holds, is final under the approval setting and owes no input, and no
-      path external reads dev live; under approver human it answers its dry run and refuses the
-      write (a human runs `wairon promote`). dryRun writes nothing. Never locks or changes dev.
-      Local only: it stays off the hosted tool list until hosted stages arrive.
+      Tool: promote a stage — put dev's approved design into the next stage as a new version, move
+      the version a stage holds up one stage, or with version put back a version the stage held
+      before. Locally (git-less) it runs `wairon promote` with this agent as the one running it:
+      refused with git (a stage is a branch: promote by a pull request gated with `wairon stage
+      check`), refused unless dev's lock holds, is final under the approval setting and owes no
+      input, and no path external reads dev live; under approver human it answers its dry run and
+      refuses the write (a human runs `wairon promote`). On the hosted data plane the hosting
+      request orchestrator serves it instead (the project's hosted stage store, stage:promote, the
+      hosted approval settings, always as an agent), so an agent uses the same tool locally and
+      hosted. dryRun writes nothing. Never locks or changes dev.
     signatureFrom: mcp_orchestrator.promoteStage
     endpoint:
       transport: JSONRPC
@@ -1891,8 +1893,9 @@ methods:
     description: >-
       Tool: every stage of the ladder with the version it holds and its versions newest first (git:
       the stage branch commits where the release key changed, their tests recomputed, the last
-      passing one held; git-less: the stage store). A read: writes nothing, fetches nothing. Local
-      only: it stays off the hosted tool list until hosted stages arrive.
+      passing one held; git-less, and every hosted project: the stage store). A read: writes
+      nothing, fetches nothing. On the hosted data plane the hosting request orchestrator serves it
+      (project:read).
     signatureFrom: mcp_orchestrator.stageVersions
     endpoint:
       transport: JSONRPC
@@ -1900,4 +1903,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-18T22:32:36.394Z'
+updatedAt: '2026-12-19T02:59:06.542Z'

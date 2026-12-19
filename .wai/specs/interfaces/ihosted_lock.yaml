@@ -10,22 +10,16 @@ component: hosted_lock
 methods:
   - name: execute
     description: >-
-      Lock the project's OWN record: a member is a record since stage 7, so its own tree is bound
-      (derived from its parent's root and memberPath) and no qualifier exists. Git goes through the
-      project's family repository: sync at the family root's repository root, and publish ONLY the
-      project's own .wai/ pathspec there, so a member's lock reaches the remote without sweeping its
-      parent's or siblings' trees. The owed build inputs are refreshed first (refreshInputs),
-      exactly as the local lock does, and never block the approval. The approval identity is
-      CAPTURED before validation and confirmed unchanged before the record is written (refused
-      otherwise, no record written); when `expected` is given (the identity the caller's readiness
-      was read for) the captured identity must equal it, so a lock never certifies a design other
-      than the one approved; the lock gates on the design half of the as-complete run only; the
-      record is format 4 (the identity, its five parts, the per-spec design digests and the code
-      results beside the claim, no members) and names the approver and, when an agent's token ran
-      it, the label it ran under as lockedVia; and with composition.requireApprovedMembers it
-      refuses while a direct member is drifted or never approved, naming each. It answers a
-      HostedLockOutcome: the persisted record, the pin outcomes of the refresh (a refused one
-      included) and the input debts that remain. Nothing is ever written below the bound project.
+      Lock the project's OWN record, holding its tree write lock throughout: the project's lock,
+      promotion, prune and spec writes run one at a time, so a promotion never reads a lock record
+      and an inputs lock half written. The lock itself is certify's: the owed build inputs refreshed
+      first, the approval identity captured before validation and confirmed before the record is
+      written, `expected` honoured, the design half gating, a format-4 record naming the approver
+      and the agent's label as lockedVia, composition.requireApprovedMembers honoured, and the
+      project's own .wai/ published through its family repository (its stage store excluded). It
+      answers a HostedLockOutcome: the persisted record, the pin outcomes of the refresh (a refused
+      one included) and the input debts that remain. Nothing is ever written below the bound
+      project.
     signature: >-
       execute(projectId: string, approver: ApproverIdentity, expected?: string, via?: string):
       HostedLockOutcome
@@ -135,6 +129,47 @@ methods:
         description: The label of the agent whose token runs the lock; the approver's name under approver agent
         optional: true
     effect: read
+  - name: certify
+    description: >-
+      The lock itself, run by execute while it holds the bound project's tree write lock (never
+      called without it): the project's OWN record is locked; a member is a record since stage 7, so
+      its own tree is bound (derived from its parent's root and memberPath) and no qualifier exists.
+      Git goes through the project's family repository: sync at the family root's repository root,
+      and publish ONLY the project's own .wai/ pathspec there (its stage store excluded), so a
+      member's lock reaches the remote without sweeping its parent's or siblings' trees. The owed
+      build inputs are refreshed first (refreshInputs), exactly as the local lock does, and never
+      block the approval. The approval identity is CAPTURED before validation and confirmed
+      unchanged before the record is written (refused otherwise, no record written); when `expected`
+      is given the captured identity must equal it, so a lock never certifies a design other than
+      the one approved; the lock gates on the design half of the as-complete run only; the record is
+      format 4 and names the approver and, when an agent's token ran it, the label it ran under as
+      lockedVia; and with composition.requireApprovedMembers it refuses while a direct member is
+      drifted or never approved, naming each. It answers a HostedLockOutcome: the persisted record,
+      the pin outcomes of the refresh (a refused one included) and the input debts that remain.
+      Nothing is ever written below the bound project.
+    signature: >-
+      certify(projectId: string, approver: ApproverIdentity, expected?: string, via?: string):
+      HostedLockOutcome
+    returns: HostedLockOutcome
+    params:
+      - name: projectId
+        type: string
+      - name: approver
+        type: ApproverIdentity
+        description: Who approved, as the caller resolved it; recorded as the record's lockedBy
+      - name: expected
+        type: string
+        description: >-
+          The approval identity the caller's readiness was read for; absent for a lock not about a
+          particular design
+        optional: true
+      - name: via
+        type: string
+        description: >-
+          The label of the agent whose token ran the lock, recorded as lockedVia; absent when a
+          human's own credential did
+        optional: true
+    effect: write
 status: complete
 createdAt: '2026-11-20T00:38:27.764Z'
-updatedAt: '2026-12-03T20:17:38.386Z'
+updatedAt: '2026-12-19T02:54:52.046Z'

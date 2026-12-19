@@ -1173,8 +1173,192 @@ methods:
         description: Return the project action outcome
         type: return
         outcome: the project action outcome
+  - name: promoteStage
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote permission over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller promote?
+        type: branch
+        condition: stage:promote over the project does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse, executing nothing, naming where stage:promote was decided (`approval` included: a
+          promotion runs no approval request)
+        type: throw
+        error: >-
+          Forbidden — caller may not promote this project's stages: it needs stage:promote over it
+          (decided at <the rung that decided it>)
+      - stepNumber: 5
+        label: decide
+        description: >-
+          Resolve the caller's approval:decide over the project: without an agent label, a decider
+          promotes as the human approver
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 6
+        description: 'Read the project''s hosted approval settings: the approver they name'
+        type: call
+        targetComponent: approval_policy_orchestrator
+        targetMethod: settings
+      - stepNumber: 7
+        description: >-
+          Build the PromotionRun: the stage, the version, the reason, dryRun, the caller's
+          authenticated subject as promoter; as via the agent label when one was passed, else, when
+          approval:decide does not resolve yes, the caller's token label (it counts as an agent);
+          requireHuman when the settings name a human approver; no search
+        type: local
+      - stepNumber: 8
+        description: Promote through the pre-authorized hosted promotion
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: promote
+      - stepNumber: 9
+        description: For each broken consumer
+        type: loop
+        loopKind: forEach
+        over: the outcome impact's consumers that break
+        endStep: 11
+      - stepNumber: 10
+        description: Resolve the caller's project:read over the consumer's record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 11
+        label: named
+        description: >-
+          A consumer the caller may not read is taken out of the answer and counted ("and N projects
+          you cannot read"); a readable one stays named
+        type: local
+      - stepNumber: 12
+        description: Was the store written?
+        type: branch
+        condition: the outcome's promotion wrote
+        onFalseStep: 17
+      - stepNumber: 13
+        description: Append a redacted audit event without letting a failure fail the promotion
+        type: try
+        endStep: 15
+        catches:
+          - error: audit append failure
+            step: 16
+      - stepNumber: 14
+        description: >-
+          Append the security-level stage-promotion audit event: the promoter, the agent label, the
+          stage, the version it holds now and the one it replaced, and the override reason
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 15
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 17
+      - stepNumber: 16
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 17
+        label: answer
+        description: Answer the PromotionOutcome
+        type: return
+        outcome: PromotionOutcome
+  - name: stageVersions
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's project:read over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller read it?
+        type: branch
+        condition: project:read does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, naming where project:read was decided
+        type: throw
+        error: Forbidden — caller may not read this project
+      - stepNumber: 5
+        label: read
+        description: Read every stage with what it holds and its versions
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: versions
+      - stepNumber: 6
+        description: Answer them
+        type: return
+        outcome: StageHolding[]
+  - name: pruneStage
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller prune?
+        type: branch
+        condition: stage:promote does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, executing nothing, naming where stage:promote was decided
+        type: throw
+        error: 'Forbidden — caller may not prune this project''s stages: it needs stage:promote over it'
+      - stepNumber: 5
+        label: prune
+        description: Remove the versions through the pre-authorized hosted promotion
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: prune
+      - stepNumber: 6
+        description: Append a redacted audit event without letting a failure fail the prune
+        type: try
+        endStep: 8
+        catches:
+          - error: audit append failure
+            step: 9
+      - stepNumber: 7
+        description: >-
+          Append the security-level stage-prune audit event: the caller, the stage and the numbers
+          removed
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 8
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 10
+        label: answer
+        description: Answer the numbers removed
+        type: return
+        outcome: list<int>
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-14T07:42:00.557Z'
+updatedAt: '2026-12-19T02:57:24.809Z'

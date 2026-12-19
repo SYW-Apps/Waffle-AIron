@@ -17,7 +17,7 @@ methods:
         targetComponent: stage_recorder
         targetMethod: candidate
       - stepNumber: 2
-        description: 'Read the target stage''s record: what it holds now and held before'
+        description: 'Read the target stage''s record: what it holds now and its history of entries'
         type: call
         targetComponent: stage_store
         targetMethod: record
@@ -64,8 +64,10 @@ methods:
       - stepNumber: 11
         label: move
         description: >-
-          Move the stage record: it holds the version now, and the version it held before is
-          appended to the ones it held
+          Move the stage record: it holds the version now, and one entry is appended to its history:
+          promoted, or reverted when the request names a version, with the version's number, now,
+          the request's promoter, its agent and its override reason (an entry is never rewritten or
+          removed)
         type: call
         targetComponent: stage_store
         targetMethod: writeRecord
@@ -108,7 +110,7 @@ methods:
         defaultStep: 17
       - stepNumber: 5
         label: revert
-        description: 'Read the target''s record: the versions it held before'
+        description: 'Read the target''s record: the versions it held before (StageRecord.heldBefore)'
         type: call
         targetComponent: stage_store
         targetMethod: record
@@ -125,7 +127,7 @@ methods:
       - stepNumber: 8
         description: Not a version to put back?
         type: branch
-        condition: the record does not list the number as held before, or its record or archive is gone
+        condition: StageRecord.heldBefore does not list the number, or its record or archive is gone
         onFalseStep: 21
       - stepNumber: 9
         description: >-
@@ -356,4 +358,4 @@ methods:
         outcome: versions
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-18T22:42:09.411Z'
+updatedAt: '2026-12-19T02:41:39.074Z'

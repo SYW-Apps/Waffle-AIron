@@ -11,7 +11,8 @@ methods:
       already holds its release key (nothing written, said so). Refused, naming the fix, wherever
       candidate refuses. With dryRun, the same judgement and answer, nothing written; otherwise the
       version is added to the target's folder (unless a revert finds it there) and the stage record
-      moved, the version it held before appended to the ones it held.
+      moved, one entry appended to its history (promoted or reverted, the number, when, who, the
+      agent and the override reason).
     signature: 'promote(request: PromotionRequest, dryRun: bool): StagePromotion'
     returns: StagePromotion
     params:
@@ -111,4 +112,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-18T22:42:11.902Z'
+updatedAt: '2026-12-19T02:41:42.877Z'
