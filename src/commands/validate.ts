@@ -11,6 +11,7 @@ import type { Registry } from '../models/registry.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
 import type { StageCheck, StageHolding, StageImpact } from '../validator/stages.js';
 import type { ReleaseKey, StageOverride } from '../models/stages.js';
+import type { SurfaceSnapshot } from '../models/specs.js';
 import { selectsFamily } from '../models/validation-options.js';
 import { isCiDraftWaivable as waivable, missingTreeSentence } from '../models/lock.js';
 import { WAIRON_VERSION } from '../config/defaults.js';
@@ -116,8 +117,8 @@ export function stageVersions(full: boolean): StageHolding[] {
  * cli_validator_adapter.stageImpact — the consumer impact of promoting a release
  * key to a stage, forwarded to the validator portal.
  */
-export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[]): StageImpact {
-  return stageImpactGate(stage, key, override, search);
+export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
+  return stageImpactGate(stage, key, override, search, commit, surface);
 }
 
 /** The heading the advisory live comparison is printed under, by `validate` and `status` alike. */

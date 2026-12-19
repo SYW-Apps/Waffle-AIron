@@ -32,8 +32,10 @@ import { WAIRON_VERSION } from '../config/defaults.js';
 import type { MethodImplementation, ReferenceResolution } from '../models/index.js';
 import type { TestsToRevisit } from './source-analysis.js';
 import { StageGate, type StageCheck, type StageHolding, type StageImpact } from '../validator/stages.js';
+import { PromotionGate } from '../validator/promotion-gate.js';
 import type { ApprovalApprover } from './approval-settings.js';
-import type { ReleaseKey, StageOverride } from '../models/stages.js';
+import type { ProducerStageVersion, ReleaseKey, StageOverride } from '../models/stages.js';
+import type { SurfaceSnapshot } from '../models/specs.js';
 
 export type { TestsToRevisit };
 
@@ -424,8 +426,8 @@ export function implementsProblem(ref: string): string | null {
 /**
  * ivalidator_portal.adviseExternals — the advisory live comparison of the
  * bound project's externals the run did not compose (family_validator.advise):
- * EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED and EXTERNAL_LIVE_UNCOMPARED,
- * every one marked advisory. Plain `validate`, `status` and their MCP twins
+ * EXTERNAL_LIVE_INCOMPATIBLE, EXTERNAL_DRIFTED, EXTERNAL_STAGE_UNKNOWN and
+ * EXTERNAL_LIVE_UNCOMPARED, every one marked advisory. Plain `validate`, `status` and their MCP twins
  * append it beside the gate's own findings; it never decides `valid` or `--ci`.
  */
 export function adviseExternals(composed?: string[]): ValidationIssue[] {
@@ -478,9 +480,9 @@ export function resolvedPacks(): Record<string, LockedPack> {
   return specValidator.resolvedPacks();
 }
 
-/** ivalidator_portal.stageCheck — forwarded to the stage gate: `wairon stage check <stage>`, the CI gate on a stage branch. */
+/** ivalidator_portal.stageCheck — forwarded to the promotion gate: `wairon stage check <stage>`, the CI gate on a stage branch. */
 export function stageCheck(stage: string, by: ApprovalApprover, search?: string[]): StageCheck {
-  return new StageGate().check(stage, by, search);
+  return new PromotionGate().check(stage, by, search);
 }
 
 /** ivalidator_portal.stageVersions — forwarded to the stage gate: every stage with what it holds and, with full, all its versions. */
@@ -488,7 +490,20 @@ export function stageVersions(full: boolean): StageHolding[] {
   return new StageGate().versions(full);
 }
 
-/** ivalidator_portal.stageImpact — forwarded to the stage gate: the consumer impact of promoting a key to a stage. */
-export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[]): StageImpact {
-  return new StageGate().impact(stage, key, override, search);
+/**
+ * ivalidator_portal.stageImpact — forwarded to the promotion gate: the consumer
+ * impact of promoting a key to a stage, the release read at a commit (git) or
+ * handed in as the version's snapshot (git-less).
+ */
+export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
+  return new PromotionGate().impact(stage, key, override, search, commit, surface);
+}
+
+/**
+ * ivalidator_portal.stageProducerVersions — forwarded to the stage gate: the
+ * version each staged external's producer holds at its stage now, for the pin
+ * and the live comparison to take.
+ */
+export function stageProducerVersions(offline?: boolean): ProducerStageVersion[] {
+  return new StageGate().producerVersions(offline);
 }

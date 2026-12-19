@@ -22,15 +22,20 @@ vi.mock('../../src/core/stage-recorder.js', () => {
 });
 vi.mock('../../src/validator/stages.js', () => ({
   StageGate: class {
-    check(...args: unknown[]) { calls.push(['check', args]); return { passed: true }; }
     versions(...args: unknown[]) { calls.push(['versions', args]); return [{ stage: 'dev' }]; }
+    producerVersions(...args: unknown[]) { calls.push(['producerVersions', args]); return [{ alias: 'shop', stage: 'prod' }]; }
+  },
+}));
+vi.mock('../../src/validator/promotion-gate.js', () => ({
+  PromotionGate: class {
+    check(...args: unknown[]) { calls.push(['check', args]); return { passed: true }; }
     impact(...args: unknown[]) { calls.push(['impact', args]); return { lookedFor: false }; }
   },
 }));
 
 import * as core from '../../src/core/index.js';
 import * as adapter from '../../src/core/adapters/validator-core.js';
-import { stageCheck, stageVersions, stageImpact } from '../../src/core/validation.js';
+import { stageCheck, stageVersions, stageImpact, stageProducerVersions } from '../../src/core/validation.js';
 
 describe('stage_portal: every verb forwarded to the stage recorder', () => {
   it('forwards promote, prune, export, import, holding and versions with their arguments', () => {
@@ -61,17 +66,24 @@ describe('validator_core_adapter: the stage and digest forwards are the portals\
   });
 });
 
-describe('validator_portal: the stage verbs forwarded to a stage gate built per call', () => {
-  it('forwards check, versions and impact', () => {
+describe('validator_portal: the stage verbs forwarded to a stage or promotion gate built per call', () => {
+  it('forwards check and impact to the promotion gate, versions and producer versions to the stage gate', () => {
     calls.length = 0;
     const key = { stateId: 's', inputs: 'i' };
+    const surface = { projectName: 'shop' } as never;
     expect(stageCheck('prod', 'human', ['../x'])).toEqual({ passed: true });
     expect(stageVersions(false)).toEqual([{ stage: 'dev' }]);
     expect(stageImpact('prod', key, null)).toEqual({ lookedFor: false });
+    expect(stageImpact('prod', key, null, ['../x'], undefined, surface)).toEqual({ lookedFor: false });
+    expect(stageImpact('prod', key, null, ['../x'], 'abc')).toEqual({ lookedFor: false });
+    expect(stageProducerVersions(true)).toEqual([{ alias: 'shop', stage: 'prod' }]);
     expect(calls).toEqual([
       ['check', ['prod', 'human', ['../x']]],
       ['versions', [false]],
-      ['impact', ['prod', key, null, undefined]],
+      ['impact', ['prod', key, null, undefined, undefined, undefined]],
+      ['impact', ['prod', key, null, ['../x'], undefined, surface]],
+      ['impact', ['prod', key, null, ['../x'], 'abc', undefined]],
+      ['producerVersions', [true]],
     ]);
   });
 });

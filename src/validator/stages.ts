@@ -2,20 +2,25 @@ import * as path from 'path';
 import { gitHead, gitHistory } from '../io/index.js';
 import * as core from '../core/adapters/validator-core.js';
 import { policyPartsOf } from '../core/spec-validator.js';
-import { projectApprovals } from '../core/family-validation.js';
-import type { ApprovalApprover } from '../core/approval-settings.js';
 import { heldBy, lockRatified, parseLockRecord, releaseKey, type LockRecord } from '../models/lock.js';
 import {
   ProjectConfigSchema,
   declaredMembers,
-  isPart,
-  liveExternals,
   stageLadder,
   type ProjectConfig,
   type StageDeclaration,
 } from '../models/project.js';
 import { InputsLockSchema, type InputsLock } from '../models/specs.js';
-import { StageOverrideSchema, releaseKeyId, type HeldVerdict, type ReleaseKey, type StageConsumerImpact, type StageOverride, type StageVersion } from '../models/stages.js';
+import {
+  StageOverrideSchema,
+  releaseKeyId,
+  type HeldVerdict,
+  type ProducerStageVersion,
+  type ReleaseKey,
+  type StageConsumerImpact,
+  type StagedSource,
+  type StageVersion,
+} from '../models/stages.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { getProjectRoot } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
@@ -24,17 +29,21 @@ import { parseYaml } from '../utils/yaml.js';
 // Stage Gate (stage_gate_impl) — src/validator/stages.ts
 //
 // Judges releases. With git a stage is a branch and wairon only gates: the
-// stage check decides whether the checked commit may be (or rightly was)
-// merged into a stage's branch, and the versions listing recomputes what
-// every stage holds. Git objects are read through the git history adapter
-// (tree listings with blob ids, batched object reads); the configuration,
-// digests and git-less stage store through the core adapter. A gate is built
-// per run and remembers each commit's key and held verdict for that run only.
+// held tests judge whether a commit's lock holds there and whether its key was
+// held below, the versions listing recomputes what every stage holds, and the
+// producer versions resolve which version a staged external's producer holds
+// at its stage. Git objects are read through the git history adapter (tree
+// listings with blob ids, batched object reads); the configuration, digests,
+// git-less stage store and staged sources through the core adapter. A gate is
+// built per run over one repository view (the bound checkout, or a producer's
+// repository with its folder and ladder) and remembers each commit's key and
+// held verdict for that run only. The CI check on a promotion is the promotion
+// gate's (src/validator/promotion-gate.ts), which asks these questions.
 // ---------------------------------------------------------------------------
 
 /** stage_impact — what a promotion to a stage does to the consumers that pin this project at that stage. */
 export interface StageImpact {
-  /** Whether any consumer was looked for; false while consumers cannot pin a stage. */
+  /** Whether any consumer was looked for: false when no --search folder was given. */
   lookedFor: boolean;
   /** The folders read for consumers; empty when none was. */
   searched: string[];
@@ -100,6 +109,30 @@ export interface StageHolding {
   problems: string[];
 }
 
+/**
+ * The repository a gate reads when it is not the bound checkout: a producer's
+ * repository (the cache's bare mirror of a git source, or a sibling's own
+ * repository), the producer's folder in it as a path prefix ('' or 'dir/'),
+ * and the producer's ladder. In a mirror the stage branches are its own refs.
+ */
+interface RepositoryView {
+  prefix: string;
+  ladder: StageDeclaration[];
+  mirror: boolean;
+}
+
+/** An inputs lock's bytes read, or undefined when absent or unreadable (read as no inputs). */
+function inputsOf(bytes: Uint8Array | undefined): InputsLock | undefined {
+  if (bytes === undefined) return undefined;
+  try {
+    const parsed = InputsLockSchema.safeParse(parseYaml(textOf(bytes)) ?? {});
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A blob's bytes as UTF-8 text. */
 function textOf(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('utf8');
 }
@@ -125,17 +158,6 @@ function declaresId(bytes: Uint8Array | undefined): boolean {
   }
 }
 
-/** An inputs lock's bytes read, or undefined when absent or unreadable (read as no inputs). */
-function inputsOf(bytes: Uint8Array | undefined): InputsLock | undefined {
-  if (bytes === undefined) return undefined;
-  try {
-    const parsed = InputsLockSchema.safeParse(parseYaml(textOf(bytes)) ?? {});
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** A project.yaml's bytes read as a configuration, or null when absent or unreadable. */
 function configOf(bytes: Uint8Array | undefined): ProjectConfig | null {
   if (bytes === undefined) return null;
@@ -147,15 +169,15 @@ function configOf(bytes: Uint8Array | undefined): ProjectConfig | null {
   }
 }
 
-function sameKey(a: ReleaseKey | undefined, b: ReleaseKey | undefined): boolean {
-  return a !== undefined && b !== undefined && releaseKeyId(a) === releaseKeyId(b);
-}
-
 /** The commits of a first-parent history on none of the lower histories, newest first. */
 function ownOf(history: readonly string[], lower: ReadonlyArray<readonly string[]>): string[] {
   const below = new Set<string>();
   for (const fp of lower) for (const c of fp) below.add(c);
   return history.filter((c) => !below.has(c));
+}
+
+function sameKey(a: ReleaseKey | undefined, b: ReleaseKey | undefined): boolean {
+  return a !== undefined && b !== undefined && releaseKeyId(a) === releaseKeyId(b);
 }
 
 /** The first parent of each commit of a first-parent history: the next one in it. */
@@ -171,170 +193,35 @@ interface SpecRoot {
 }
 
 /**
- * The stage gate of one run: the check, the versions listing, the held tests
- * and the impact step. Build one per run; its memo is dropped with it.
+ * The stage gate of one run: the versions listing, the held tests and the
+ * producer versions. Build one per run; its memo is dropped with it. By
+ * default it reads the bound checkout with its ladder; given a view, it reads
+ * a producer's repository with the producer's folder and ladder.
  */
 export class StageGate {
   private readonly root: string;
+  private readonly view: RepositoryView | undefined;
   private prefixMemo: string | undefined;
   private readonly verdicts = new Map<string, HeldVerdict>();
   private readonly keys = new Map<string, ReleaseKey | null>();
   private readonly histories = new Map<string, string[]>();
 
-  constructor(root: string = getProjectRoot()) {
+  constructor(root: string = getProjectRoot(), view?: { prefix: string; ladder: StageDeclaration[]; mirror: boolean }) {
     this.root = path.resolve(root);
-  }
-
-  /** `wairon stage check <stage>`: whether the checked commit may be (or rightly was) merged into the stage's branch. */
-  check(stage: string, by: ApprovalApprover, search?: string[]): StageCheck {
-    // Step 1: the ladder and the externals.
-    const config = core.loadProjectConfig();
-    const ladder = stageLadder(config ?? {});
-    // Step 2: the checked commit.
-    const head = gitHead.head(this.root);
-    const commit = head?.commit ?? '';
-    // Steps 3-4: a check that cannot run.
-    const cannot: string[] = [];
-    if (isPart(config)) cannot.push('this project is a part: a part shares its parent\'s stages, so its parent\'s stage check judges it');
-    const at = ladder.findIndex((s) => s.name === stage);
-    if (at < 0) cannot.push(`the ladder has no stage "${stage}": its stages are ${ladder.map((s) => `"${s.name}"`).join(', ')}`);
-    for (const s of ladder) {
-      if (s.branch === undefined) cannot.push(`the stage "${s.name}" names no branch: a git ladder names one for every stage (.wai/project.yaml \`stages\`)`);
-    }
-    if (head === undefined || commit === '') {
-      cannot.push('this folder is no git checkout with a commit: a project without git promotes with `wairon promote <stage>`');
-    }
-    if (cannot.length > 0) return this.failed(stage, commit, cannot);
-    const branches = ladder as Array<StageDeclaration & { branch: string }>;
-
-    // Step 5: fetch every stage branch with its whole first-parent history.
-    const refs: Array<string | null> = [];
-    for (let j = 0; j < branches.length; j++) {
-      const branch = branches[j].branch;
-      let fetched: boolean;
-      try {
-        fetched = gitHistory.fetchBranch(this.root, branch);
-      } catch (e) {
-        return this.failed(stage, commit, [`${e instanceof Error ? e.message : String(e)}: the stage check needs an origin remote holding the stage branches`]);
-      }
-      if (fetched) {
-        refs.push(`origin/${branch}`);
-      } else if (j <= at) {
-        const whose = j === at ? 'the checked stage\'s own branch' : `the branch of the lower stage "${branches[j].name}", which the held tests read`;
-        return this.failed(stage, commit, [`origin has no branch "${branch}" (${whose}): push it first`]);
-      } else {
-        // A higher stage branch origin does not have is not cut yet: it has no own history and is skipped.
-        refs.push(null);
-      }
-    }
-
-    // Step 6: the first-parent history of every stage branch that exists.
-    const fps = refs.map((ref) => (ref === null ? null : this.firstParents(ref)));
-    // Steps 7-8: the fast-forward guard.
-    for (let j = 0; j < at; j++) {
-      if (fps[j]?.includes(commit)) {
-        return this.failed(stage, commit, [
-          `${commit} lies on the first-parent history of ${branches[j].branch} (stage "${branches[j].name}"): a fast-forward promotes nothing; merge with --no-ff or squash (if this push created the stage branch, nothing is released until its first promotion)`,
-        ]);
-      }
-    }
-    for (let j = at + 1; j < branches.length; j++) {
-      const fp = fps[j];
-      if (fp === null) continue;
-      const lower = fps.slice(0, j).filter((h, k): h is string[] => h !== null && k !== at);
-      if (ownOf(fp, lower).includes(commit)) {
-        const branch = branches[at].branch;
-        return this.failed(stage, commit, [
-          `${branch} fast-forwarded onto ${branches[j].name}'s release ${commit}: back-merge with --no-ff; reset ${branch} to before the fast-forward and re-merge (a new stage's branch is cut from the stage below it, never from a higher release)`,
-        ]);
-      }
-    }
-    // Steps 9-10: dev's check is the guard alone.
-    if (at === 0) {
-      return { stage, commit, passed: true, problems: [], leftovers: [] };
-    }
-
-    // Step 11: the lock at the checked commit, from git objects.
-    const verdict = this.heldAt(commit);
-    // Steps 12-13: no holding lock.
-    if (!verdict.holds || verdict.key === undefined) {
-      return {
-        ...this.failed(stage, commit, [
-          ...verdict.problems.map((p) => `the lock does not hold at ${commit}: ${p}`),
-          'lock dev and merge the locked design (a spec edit and lock made directly on a stage branch is never held below, and `wairon lock` refuses there)',
-        ]),
-        ...(verdict.key !== undefined ? { key: verdict.key } : {}),
-      };
-    }
-    const key = verdict.key;
-    const problems: string[] = [];
-    // Step 14: the bound project's own input debts.
-    const own = projectApprovals(0).find((a) => a.key === '');
-    // Step 15: finality, input debts, live externals.
-    if (by === 'human' && !verdict.ratified) {
-      problems.push('the lock is an agent\'s and is not ratified: under --by human a human runs `wairon lock` on the same design (as `wairon lock-check --require-human` asks)');
-    }
-    for (const debt of own?.inputs ?? []) problems.push(debt.sentence);
-    for (const alias of liveExternals(config ?? {})) {
-      problems.push(`the external "${alias}" is a path external that reads dev live: a release pins everything it consumes — declare it from a pinned source (\`wairon externals pin\`)`);
-    }
-    // Step 16: what held the key below, reverts counted.
-    const held = this.heldBelow(stage, commit, key, true);
-    // Steps 17-18: a hotfix's leftovers.
-    const leftovers: string[] = [];
-    const hotfix = held !== null ? /^hotfix (\S+),/.exec(held)?.[1] : undefined;
-    if (hotfix !== undefined) {
-      const folder = `${this.prefix()}.wai`;
-      const theirs = new Set(gitHistory.filesAt(this.root, hotfix, folder));
-      for (const file of gitHistory.filesAt(this.root, commit, folder)) if (!theirs.has(file)) leftovers.push(file);
-    }
-    // Steps 19-21: nothing held it below.
-    if (held === null) {
-      const parents = gitHistory.parents(this.root, commit);
-      const below = branches[at - 1];
-      problems.push(`no lower branch holds the release key ${releaseKeyId(key)}: promote it through ${below.branch} (stage "${below.name}") first`);
-      if (parents.length === 1 && at === 1) {
-        problems.push(`${commit} has a single parent: a hotfix needs a true merge commit (--no-ff) into ${branches[at].branch}, since only the merged branch holds its key`);
-      }
-    }
-    // Step 22: the override committed for this promotion.
-    const overridePath = `${this.prefix()}.wai/overrides/${stage}-${releaseKeyId(key)}.yaml`;
-    const overrideBytes = gitHistory.fileAt(this.root, commit, overridePath);
-    let override: StageOverride | null = null;
-    if (overrideBytes !== null) {
-      try {
-        const parsed = StageOverrideSchema.safeParse(parseYaml(textOf(overrideBytes)));
-        if (parsed.success) override = parsed.data;
-        else problems.push(`the override ${overridePath} is not an override (reason and consumers): fix or remove it`);
-      } catch {
-        problems.push(`the override ${overridePath} is not valid YAML: fix or remove it`);
-      }
-    }
-    // Step 23: the consumer impact.
-    const impact = this.impact(stage, key, override, search);
-    // Step 24: the report.
-    return {
-      stage,
-      commit,
-      passed: problems.length === 0 && impact.overridden,
-      key,
-      ...(held !== null ? { heldBy: held } : {}),
-      problems,
-      leftovers,
-      impact,
-    };
+    this.view = view;
+    if (view !== undefined) this.prefixMemo = view.prefix;
   }
 
   /** Every stage of the ladder with what it holds now and its versions, newest first. */
   versions(full: boolean): StageHolding[] {
     // Step 1: the ladder in force.
-    const ladder = stageLadder(core.loadProjectConfig() ?? {});
-    // Step 2: a git checkout?
-    const head = gitHead.head(this.root);
+    const ladder = this.ladder();
+    // Step 2: a git checkout? (a producer's repository always is one)
+    const git = this.view !== undefined || gitHead.head(this.root) !== undefined;
     const dev = ladder[0];
-    const out: StageHolding[] = [{ stage: dev.name, ...(head !== undefined && dev.branch !== undefined ? { branch: dev.branch } : {}), versions: [], problems: [] }];
+    const out: StageHolding[] = [{ stage: dev.name, ...(git && dev.branch !== undefined ? { branch: dev.branch } : {}), versions: [], problems: [] }];
     // Step 3: git-less.
-    if (head === undefined) {
+    if (!git) {
       // Steps 4-6: each stage's record and, with full, its folder's versions.
       for (const s of ladder.slice(1)) {
         const record = core.stageHolding(s.name);
@@ -391,33 +278,6 @@ export class StageGate {
     }
     // Step 17.
     return out;
-  }
-
-  /** The one impact step of a promotion to a stage. */
-  impact(_stage: string, _key: ReleaseKey, override: StageOverride | null, search?: string[]): StageImpact {
-    const reason = override?.reason !== undefined ? { overrideReason: override.reason } : {};
-    // Steps 1-2: folders given.
-    if (search !== undefined && search.length > 0) {
-      return {
-        lookedFor: false,
-        searched: [],
-        broken: [],
-        consumers: [],
-        overridden: true,
-        ...reason,
-        note: 'the --search folders were not read: no project can pin a stage yet, so no consumer can break',
-      };
-    }
-    // Step 3: none looked for.
-    return {
-      lookedFor: false,
-      searched: [],
-      broken: [],
-      consumers: [],
-      overridden: true,
-      ...reason,
-      note: 'no consumer was looked for (locally, impact covers only the folders passed as --search)',
-    };
   }
 
   /** Whether the lock recorded at a commit holds at that commit, judged from git objects. */
@@ -589,7 +449,7 @@ export class StageGate {
   /** What held a key below for a commit of (or merging into) a stage's branch, as one line, or null. */
   heldBelow(stage: string, commit: string, key: ReleaseKey, revert: boolean): string | null {
     // Step 1: the ladder.
-    const ladder = stageLadder(core.loadProjectConfig() ?? {});
+    const ladder = this.ladder();
     const at = ladder.findIndex((s) => s.name === stage);
     if (at <= 0) return null;
     // Step 2: the refs of the stage below, every lower stage and every stage above.
@@ -678,7 +538,7 @@ export class StageGate {
   /** The commit of a stage's branch that released the key into the stage, or null. */
   releasedAt(stage: string, key: ReleaseKey): string | null {
     // Step 1: the ladder: the stage's branch and every lower stage's branch.
-    const ladder = stageLadder(core.loadProjectConfig() ?? {});
+    const ladder = this.ladder();
     const at = ladder.findIndex((s) => s.name === stage);
     if (at < 0 || ladder[at].branch === undefined) return null;
     // Step 2: origin/<branch>, else the local branch, of the stage and of every lower stage.
@@ -700,6 +560,60 @@ export class StageGate {
     }
     // Step 13: no own version commit records the key with its lock holding.
     return null;
+  }
+
+  /**
+   * The version each staged external of the bound project holds at its stage
+   * now, in declaration order, for the pin and the live comparison to take.
+   */
+  producerVersions(offline?: boolean): ProducerStageVersion[] {
+    // Step 1: where each staged external's producer keeps its stages.
+    const sources = core.stagedSources(offline);
+    const out: ProducerStageVersion[] = [];
+    // Step 2: each staged external, in declaration order.
+    for (const source of sources) {
+      // Steps 3-4: a source carrying a problem answers it.
+      if (source.problem !== undefined) {
+        out.push({ alias: source.alias, stage: source.stage, problem: source.problem });
+        continue;
+      }
+      // Step 5: with git, or without.
+      // Steps 6-7 (without git) or 8-15 (with git); step 16: the answer recorded.
+      out.push(source.repository === undefined ? gitlessVersion(source) : this.repositoryVersion(source, source.repository));
+    }
+    // Step 17.
+    return out;
+  }
+
+  /** producerVersions steps 8-15: the version a producer's stage branch holds, judged in its own repository. */
+  private repositoryVersion(source: StagedSource, repository: string): ProducerStageVersion {
+    const head = { alias: source.alias, stage: source.stage };
+    const dir = source.dir ?? '';
+    const prefix = dir === '' ? '' : `${dir.replace(/\/+$/, '')}/`;
+    const projectYaml = `${prefix}.wai/project.yaml`;
+    // Step 8: the producer's ladder — the source's, else the mirror's at its default branch.
+    const ladder = source.ladder ?? ladderOf(gitHistory.fileAt(repository, 'HEAD', projectYaml));
+    if (ladder === null) return { ...head, problem: `the producer of "${source.alias}" holds no readable ${projectYaml} at its default branch, so its stages cannot be read` };
+    // Steps 9-10: the stage, with a branch.
+    const declared = ladder.find((s) => s.name === source.stage);
+    if (declared === undefined || declared.branch === undefined) return { ...head, unknownStage: true, problem: unknownStage(source.alias, source.stage, ladder, declared !== undefined) };
+    const branch = declared.branch;
+    // Step 11: the stage branch's tip.
+    const refs = source.mirror === true ? [`refs/heads/${branch}`] : [`origin/${branch}`, branch];
+    const ref = refs.find((r) => gitHistory.resolveRef(repository, r) !== null);
+    if (ref === undefined) return { ...head, branch, problem: `the stage branch "${branch}" of "${source.alias}" is not cut yet: nothing is released` };
+    // Step 12: the branch's own configuration maps the stage to it.
+    const own = configOf(gitHistory.fileAt(repository, ref, projectYaml) ?? undefined);
+    const mapped = own === null ? undefined : stageLadder(own).find((s) => s.name === source.stage)?.branch;
+    if (mapped !== branch) return { ...head, branch, problem: notDeclared(source.alias, source.stage, branch, own) };
+    // Step 13: what the stage holds, by the held tests, over the producer's view.
+    const holding = new StageGate(repository, { prefix, ladder, mirror: source.mirror === true }).versions(false).find((h) => h.stage === source.stage);
+    const held = holding?.versions.find((v) => v.version === holding.holds && v.passes);
+    if (holding === undefined || held === undefined) return { ...head, branch, problem: holdsNothing(source.alias, source.stage, holding) };
+    // Step 14: the override the producer committed for that promotion, for its reason.
+    const reason = overrideReasonOf(gitHistory.fileAt(repository, held.version, `${prefix}.wai/overrides/${source.stage}-${releaseKeyId(held.key)}.yaml`));
+    // Step 15: the version.
+    return { ...head, branch, commit: held.version, repository, dir, ...(reason !== undefined ? { overrideReason: reason } : {}) };
   }
 
   /**
@@ -729,19 +643,20 @@ export class StageGate {
     return declaresId(gitHistory.readObjects(this.root, [blob])[blob]);
   }
 
-  /** A failed report naming its problems; the check ended before the impact, so it carries none. */
-  private failed(stage: string, commit: string, problems: string[]): StageCheck {
-    return { stage, commit, passed: false, problems, leftovers: [] };
-  }
-
   /** The project's folder in the repository, read once per run. */
   private prefix(): string {
     if (this.prefixMemo === undefined) this.prefixMemo = gitHistory.pathInRepository(this.root);
     return this.prefixMemo;
   }
 
-  /** origin/<branch>, else the local branch, else null. */
+  /** The ladder in force: the view's (a producer's), else the bound project's configuration's. */
+  private ladder(): StageDeclaration[] {
+    return this.view?.ladder ?? stageLadder(core.loadProjectConfig() ?? {});
+  }
+
+  /** In a mirror, its own branch; else origin/<branch>, else the local branch; else null. */
   private resolve(branch: string): string | null {
+    if (this.view?.mirror) return gitHistory.resolveRef(this.root, `refs/heads/${branch}`) !== null ? `refs/heads/${branch}` : null;
     if (gitHistory.resolveRef(this.root, `origin/${branch}`) !== null) return `origin/${branch}`;
     return gitHistory.resolveRef(this.root, branch) !== null ? branch : null;
   }
@@ -759,4 +674,53 @@ export class StageGate {
 /** A git-less stage version as the listings show it: the store is trusted as the lock is. */
 function storedVersion(version: StageVersion): ReleasedVersion {
   return { version: String(version.number), key: version.key, at: version.promotedAt, by: version.promotedBy, passes: true, problems: [] };
+}
+
+/** producerVersions steps 6-7: a git-less producer's version, from its ladder and its stage store's record. */
+function gitlessVersion(source: StagedSource): ProducerStageVersion {
+  const head = { alias: source.alias, stage: source.stage };
+  const ladder = source.ladder ?? stageLadder({});
+  if (!ladder.some((s) => s.name === source.stage)) return { ...head, unknownStage: true, problem: unknownStage(source.alias, source.stage, ladder, false) };
+  if (source.record === undefined) return { ...head, problem: `the stage "${source.stage}" of "${source.alias}" holds no version yet: nothing to pin until its first promotion` };
+  const version = source.record.holds;
+  return { ...head, number: version.number, surface: version.surface, ...(version.overrideReason !== undefined ? { overrideReason: version.overrideReason } : {}) };
+}
+
+/** A project.yaml's bytes read as its ladder, or null when absent or unreadable. */
+function ladderOf(bytes: Uint8Array | null): StageDeclaration[] | null {
+  const config = configOf(bytes ?? undefined);
+  return config === null ? null : stageLadder(config);
+}
+
+/** EXTERNAL_STAGE_UNKNOWN's sentence: the producer has no such stage (naming the ones it has), or it names no branch in a git ladder. */
+function unknownStage(alias: string, stage: string, ladder: readonly StageDeclaration[], noBranch: boolean): string {
+  if (noBranch) return `the stage "${stage}" of "${alias}" names no branch in its producer's ladder, and a git ladder names one for every stage`;
+  return `the producer of "${alias}" has no stage "${stage}": its stages are ${ladder.map((s) => `"${s.name}"`).join(', ')} — name one of them, or none to read its dev design`;
+}
+
+/** Why a stage branch's own configuration does not answer for the stage: it maps it to another branch, or to none. */
+function notDeclared(alias: string, stage: string, branch: string, own: ProjectConfig | null): string {
+  if (own === null) return `${branch} of "${alias}" holds no readable .wai/project.yaml, so it does not declare itself the "${stage}" branch`;
+  const says = stageLadder(own).map((s) => `"${s.name}"${s.branch !== undefined ? ` → ${s.branch}` : ''}`).join(', ');
+  return `${branch} of "${alias}" does not declare itself the "${stage}" branch: its ladder there says ${says}`;
+}
+
+/** Why a stage holds no version a consumer can pin: none passes its tests (the newest one's problems named), or it holds none yet. */
+function holdsNothing(alias: string, stage: string, holding: StageHolding | undefined): string {
+  const newest = holding?.versions[0];
+  if (newest !== undefined) {
+    return `the stage "${stage}" of "${alias}" holds no version that passes its tests: ${newest.version} ${newest.problems.join('; ') || 'does not pass'}`;
+  }
+  return `the stage "${stage}" of "${alias}" holds no version yet: nothing to pin until its first promotion`;
+}
+
+/** A committed override's reason; an absent or unreadable one gives none (its own check reported it). */
+function overrideReasonOf(bytes: Uint8Array | null): string | undefined {
+  if (bytes === null) return undefined;
+  try {
+    const parsed = StageOverrideSchema.safeParse(parseYaml(textOf(bytes)));
+    return parsed.success ? parsed.data.reason : undefined;
+  } catch {
+    return undefined;
+  }
 }

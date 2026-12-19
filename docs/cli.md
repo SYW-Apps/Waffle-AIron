@@ -330,9 +330,15 @@ warnings as errors (notices are printed and counted, never fatal).
   `EXTERNAL_LIVE_INCOMPATIBLE` (warning: a used member changed at signature
   level, was renamed — the new name is given — or is gone; it names the specs
   that use it and the fix: adapt the uses, then `wairon externals pin <alias>`),
-  `EXTERNAL_DRIFTED` (notice: the producer moved, nothing used did) and
+  `EXTERNAL_DRIFTED` (notice: the producer moved, nothing used did; a staged
+  external drifts when its stage holds another version than its pin),
+  `EXTERNAL_STAGE_UNKNOWN` (warning: a staged external names a stage its
+  producer's ladder does not have — the stages it has are named; the pin is
+  refused and nothing is compared) and
   `EXTERNAL_LIVE_UNCOMPARED` (notice: the producer could not be read — a git
-  external is never fetched here; `wairon externals status` compares it). These
+  external is never fetched here; `wairon externals status` compares it). A
+  staged external (`stage: staging`) is compared with the version its stage
+  holds now, never with its producer's dev design. These
   findings are **advisory**: printed and counted, but neither the exit code nor
   `--ci` ever decides on them. A family run composes the externals in its reach
   as its gate (`EXTERNAL_INCOMPATIBLE`, error) and gives them no second word.

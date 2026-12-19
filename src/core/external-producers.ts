@@ -179,11 +179,9 @@ function bindProducer(node: ProjectNode, declared: ResolvedExternal, config: Pro
   }
   if (declared.sourceKind === 'unresolved') return { external: declared, reachable: whole };
   // Step 11: any other producer, its usage counted by the public name it spells. A
-  // staged family producer is a node of the scan, so its references bound there:
-  // they are mapped onto its public names (its table is never read for a verdict).
-  const usage = declared.sourceKind === 'family' && declared.producer !== undefined
-    ? exportUsage(node.namespace, declared.producer)
-    : pinnedUsage(node.namespace, declared.alias);
+  // staged producer is a pinned kind: the scan binds its references outside,
+  // through its alias, as it binds a git external's, so they are counted the same way.
+  const usage = pinnedUsage(node.namespace, declared.alias);
   // Steps 12-14: a staged producer, bound at the version its stage holds — never read live.
   if (declared.stage !== undefined) return { external: bindStaged(declared, versions), usage, reachable: whole };
   // Steps 15-23: git through the fetch cache; hosted through the record lookup.

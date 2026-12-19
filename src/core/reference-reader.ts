@@ -19,11 +19,16 @@ import { surfaceRepository } from './surface-repository.js';
 // methods. A read Orchestrator: nothing is cached or written.
 // ---------------------------------------------------------------------------
 
-/** A git or hosted member or external: judged against its pin, never read live. */
+/** A git, hosted or staged member or external: judged against its pin, never read live. */
+function isPinnedKind(external: ResolvedExternal | undefined): boolean {
+  return external !== undefined && (external.sourceKind === 'git' || external.sourceKind === 'hosted' || external.stage !== undefined);
+}
+
+/** A git, hosted or staged member or external: judged against its pin, never read live. */
 function pinnedKindAliases(node: ProjectNode | null): Record<string, string> {
   const declared: Record<string, string> = {};
   for (const ext of node?.externals ?? []) {
-    if (ext.sourceKind === 'git' || ext.sourceKind === 'hosted') declared[ext.alias] = ext.project;
+    if (isPinnedKind(ext)) declared[ext.alias] = ext.project;
   }
   return declared;
 }
@@ -64,7 +69,7 @@ export function pinnedInputs(): PinnedExternal[] {
 function aliasSourceOf(node: ProjectNode, alias: string, pinned: PinnedExternal[]): AliasSource {
   const part = node.parts.some((p) => p.alias === alias);
   const external = node.externals.find((e) => e.alias === alias);
-  const pinnedKind = !part && (external?.sourceKind === 'git' || external?.sourceKind === 'hosted');
+  const pinnedKind = !part && isPinnedKind(external);
   const key = node.aliases.get(alias);
   const table: ResolvedExportTable | undefined = !part && !pinnedKind && key !== undefined && key !== '' ? resolveProjectExports(key) : undefined;
   const pin = pinned.find((p) => p.alias === alias);

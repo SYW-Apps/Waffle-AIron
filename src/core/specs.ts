@@ -1561,13 +1561,18 @@ function spelledForReferrer(method: MethodSignature, rename: (name: string) => s
   };
 }
 
-/** The git and hosted members and externals a root declares, each with the producer id its declaration names (parts are no producers). */
+/**
+ * The git and hosted members and externals a root declares, and its staged
+ * externals whatever their source (a staged producer is composed from its pin,
+ * never read live), each with the producer id its declaration names (parts are
+ * no producers).
+ */
 function pinnedKindDeclarations(raw: RawRoot): Record<string, string> {
   const config = raw.record.config;
   const declared: Record<string, string> = {};
   if (!config) return declared;
   for (const e of declaredExternals(config)) {
-    if (!e.problem && (e.sourceGit !== undefined || e.sourceHosted !== undefined)) declared[e.alias] = e.project;
+    if (!e.problem && (e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined)) declared[e.alias] = e.project;
   }
   for (const m of declaredMembers(config)) {
     if (m.problem || raw.members.some((d) => d.kind === 'part' && d.alias === m.alias)) continue;
@@ -1733,7 +1738,7 @@ function scanSources(raw: RawRoot, raws: RawRoot[]): ReferenceSources {
   };
   const aliases = config ? [
     ...declaredMembers(config).filter((m) => !m.problem).map((m) => source(m.alias, m.storage === 'git' || m.storage === 'hosted', m.use, 'members')),
-    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined, e.use, 'externals')),
+    ...declaredExternals(config).filter((e) => !e.problem).map((e) => source(e.alias, e.sourceGit !== undefined || e.sourceHosted !== undefined || e.stage !== undefined, e.use, 'externals')),
   ] : [];
   return { ownId: idOf(raw) ?? '', ownTable: raw.record.exports, aliases, foreign: [], complete: false };
 }
@@ -3884,14 +3889,16 @@ export class SpecWorkspace {
    * The path externals of a root the scan follows, each as the member
    * declaration it reads as: usable declarations whose folder exists and is not
    * already read by this scan. A missing folder is left unread — its
-   * references are judged unavailable (EXTERNAL_CHECK_UNAVAILABLE).
+   * references are judged unavailable (EXTERNAL_CHECK_UNAVAILABLE). A staged
+   * path external is not followed: like a git one, it is composed from its pin
+   * at the version its stage holds, never read live.
    */
   private pathExternalsOf(raw: RawRoot, raws: readonly RawRoot[]): MemberDeclarationRead[] {
     const config = raw.record.config;
     if (!config || getHostedLookup() !== null) return [];
     const out: MemberDeclarationRead[] = [];
     for (const decl of declaredExternals(config)) {
-      if (decl.problem || decl.sourcePath === undefined || raw.memberKeys.has(decl.alias)) continue;
+      if (decl.problem || decl.sourcePath === undefined || decl.stage !== undefined || raw.memberKeys.has(decl.alias)) continue;
       const dir = path.resolve(raw.dir, decl.sourcePath);
       const key = chainDirKey(dir);
       if (raws.some((r) => chainDirKey(r.dir) === key) || !ioFiles.exists(dir)) continue;
@@ -4453,8 +4460,8 @@ export class SpecWorkspace {
     for (const [alias, memberKey] of raw.memberKeys) raw.record.aliases.set(alias, memberKey);
     if (!raw.record.config) return;
     for (const decl of declaredExternals(raw.record.config)) {
-      // A git or hosted external is never read by the scan: it is judged through its pin, whatever else answers to its id.
-      if (decl.problem || raw.record.aliases.has(decl.alias) || decl.sourceGit !== undefined || decl.sourceHosted !== undefined) continue;
+      // A git, hosted or staged external is never read by the scan: it is judged through its pin, whatever else answers to its id.
+      if (decl.problem || raw.record.aliases.has(decl.alias) || decl.sourceGit !== undefined || decl.sourceHosted !== undefined || decl.stage !== undefined) continue;
       const others = raws.filter((r) => r !== raw);
       let producer: RawRoot | undefined;
       if (decl.sourcePath !== undefined) {
