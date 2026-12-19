@@ -487,10 +487,12 @@ function searchedConsumers(bound: string, search: string[], seen: ReadonlySet<st
       const read = readableGraph();
       if (read === null) return null;
       const node = consumerNode(read, root);
-      // A path producer is a node of that root's scan, read live: its usage is counted against its live table.
+      // Step 20: a path producer naming no stage is a node of that root's scan, read live: its usage is
+      // counted against its live table. Any other, a staged producer included (bound outside, through
+      // its alias), by the public names its specs spell through the alias.
       const producerBinding = node?.externals.find((e) => e.alias === declared.alias);
       const usage = !node ? null
-        : producerBinding?.sourceKind === 'family' && producerBinding.producer !== undefined ? exportUsage(node.namespace, producerBinding.producer)
+        : producerBinding?.sourceKind === 'family' && producerBinding.producer !== undefined && producerBinding.stage === undefined ? exportUsage(node.namespace, producerBinding.producer)
           : pinnedUsage(node.namespace, declared.alias);
       return {
         project: effectiveProjectId(config) ?? path.basename(root),
@@ -735,8 +737,8 @@ function memberBranchSource(head: { alias: string; stage: string }, repository: 
       ? { ...head, problem: `origin has no stage branch "${b}" for ${head.alias}: not released — push it first` }
       : { ...head, problem: `origin has no branch "${b}" for ${head.alias} (its lower stage "${ladder[j].name}", which the held tests read): push it first` };
   }
-  // Step 23: the repository, its stage branch and every lower one read as origin/<branch>, just fetched.
-  return answered;
+  // Step 23: the repository, its stage branches read as origin/<branch> only, just fetched.
+  return { ...answered, fetched: true };
 }
 
 /** Step 2: why the alias names no `../`, git or contained project member, or null when it does. */

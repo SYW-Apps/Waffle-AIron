@@ -7,7 +7,6 @@ import { projectConfigRepository } from '../config/project-config.js';
 import {
   declaredExternals,
   declaredMembers,
-  memberDeclarationFaults,
   type MemberDeclarationFault,
   effectiveProjectId,
   ladderProblems,
@@ -752,7 +751,6 @@ function contentDigestOf(dir: string, files: string[]): string {
  */
 function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
   const config = configAt(dir);
-  const faults = config ? memberDeclarationFaults(config) : new Map<string, MemberDeclarationFault>();
   return (config ? declaredMembers(config) : []).map((member): MemberDeclarationRead => ({
     alias: member.alias,
     path: member.path ?? member.source.path ?? member.source.git ?? member.source.hosted ?? '',
@@ -762,7 +760,7 @@ function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
     use: member.use,
     ...(member.description !== undefined ? { description: member.description } : {}),
     ...(member.problem ? { problem: member.problem } : {}),
-    ...(faults.has(member.alias) ? { fault: faults.get(member.alias) } : {}),
+    ...(member.fault !== undefined ? { fault: member.fault } : {}),
   }));
 }
 
@@ -4026,9 +4024,9 @@ export class SpecWorkspace {
    * member-refused family problem with its cause — once per declaration — so
    * the family walk sees a declaration it cannot open rather than none.
    */
-  private refusedMember(raw: RawRoot, alias: string, detail: string, cause: MemberRefusalCause, loaderCode?: string): void {
+  private refusedMember(raw: RawRoot, alias: string, detail: string, cause: MemberRefusalCause, loaderCode?: string, fault?: MemberDeclarationFault): void {
     if (raw.record.problems.some((p) => p.kind === 'member-refused' && p.id === alias)) return;
-    raw.record.problems.push({ kind: 'member-refused', id: alias, projects: [raw.record.namespace], detail, cause, ...(loaderCode ? { loaderCode } : {}) });
+    raw.record.problems.push({ kind: 'member-refused', id: alias, projects: [raw.record.namespace], detail, cause, ...(loaderCode ? { loaderCode } : {}), ...(fault ? { fault } : {}) });
   }
 
   /**
@@ -4143,18 +4141,18 @@ export class SpecWorkspace {
         message: `Member "${memberKey}": ${problem.replace(/^the member "[^"]*": /, '')}; skipping it.`,
         specId: memberKey,
       });
-      this.refusedMember(raw, decl.alias, problem, 'loader', 'PROJECTPATH_ESCAPE');
+      this.refusedMember(raw, decl.alias, problem, 'loader', 'PROJECTPATH_ESCAPE', decl.fault);
       return;
     }
     if (decl.fault === 'hosted-part') {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, problem);
-      this.refusedMember(raw, decl.alias, problem, 'routed');
+      this.refusedMember(raw, decl.alias, problem, 'routed', undefined, decl.fault);
       return;
     }
     if (decl.fault === 'externals') {
       raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: problem });
     }
-    this.refusedMember(raw, decl.alias, problem, 'declaration');
+    this.refusedMember(raw, decl.alias, problem, 'declaration', undefined, decl.fault);
   }
 
   /**

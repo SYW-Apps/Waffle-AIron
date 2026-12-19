@@ -27,6 +27,12 @@ export function run(command: string, args: readonly string[], options: RunOption
   return execFileSync(command, args, { ...options, encoding: 'utf8' });
 }
 
+/** Run a program with arguments and answer its standard output as the raw bytes it wrote, never decoded. Throws as execFileSync does (a non-zero exit, a timeout, a missing program). */
+export function runBytes(command: string, args: readonly string[], options: RunOptions = {}): Uint8Array {
+  const out: Buffer = execFileSync(command, args, { ...options, encoding: null });
+  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+}
+
 /** Run a command line through the shell and answer its standard output as UTF-8 text. Throws as execSync does. */
 export function runShell(commandLine: string, options: RunOptions = {}): string {
   return execSync(commandLine, { ...options, encoding: 'utf8' });

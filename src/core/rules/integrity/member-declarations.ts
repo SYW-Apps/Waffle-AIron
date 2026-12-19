@@ -1,4 +1,5 @@
 import { SddRule } from '../types.js';
+import type { MemberDeclarationFault } from '../../../models/project.js';
 
 // ---------------------------------------------------------------------------
 // Member declarations: a project declares its members in project.yaml
@@ -7,20 +8,26 @@ import { SddRule } from '../types.js';
 // ---------------------------------------------------------------------------
 
 /**
- * The fix for one refused member declaration, by what its problem names: the
- * `use` as a list of names, the alias grammar, `as: part` or `as: project`, the
- * git source's full commit, exactly one relative source, `wairon upgrade` for
- * the wairon-5 long-form `path`, or the alias kept in one section.
+ * The fix for one refused member declaration, picked from its fault (which
+ * part of the declaration failed, read from its structure), never from the
+ * detail's words. A problem with no fault is worded with the general fix.
  */
-function declarationFix(detail: string): string {
-  if (/\buses `path`, a wairon 5 form/.test(detail)) return 'run `wairon upgrade`, which rewrites the wairon-5 long-form `path` as `source`';
-  if (/also declared under `externals`/.test(detail)) return 'keep the alias in one of the two sections: one alias names one project';
-  if (/`use`/.test(detail)) return 'write the `use` as a list of `*` or public names ([a-z0-9-_]+)';
-  if (/asserts `as: /.test(detail)) return 'write `as: part` or `as: project`, or drop the `as`: the content decides';
-  if (/git source/.test(detail)) return 'write the git source as `<url>#<full commit>` (`wairon member add` and `member update` write it)';
-  if (/absolute path/.test(detail)) return 'write a relative path: a member\'s location is relative to the project declaring it';
-  if (/\balias\b/.test(detail) && !/source/.test(detail)) return 'rename the alias to fit the alias grammar ([a-z0-9-_]+)';
-  return 'give the member exactly one source in the location grammar (a contained path, `../sibling`, `<git url>#<full commit>` or `hosted:<id>`)';
+const DECLARATION_FIXES: Record<MemberDeclarationFault, string> = {
+  use: 'write the `use` as a list of `*` or public names ([a-z0-9-_]+)',
+  alias: 'rename the alias to fit the alias grammar ([a-z0-9-_]+)',
+  as: 'write `as: part` or `as: project`, or drop the `as`: the content decides',
+  source: 'give exactly one source in the location grammar (a git source as `<url>#<full commit>`, which `wairon member add` and `member update` write, a relative path)',
+  'no-source': 'give the member exactly one source in the location grammar (a contained path, `../sibling`, `<git url>#<full commit>` or `hosted:<id>`)',
+  'git-only-field': 'drop `ref` or `dir`, which only a git source carries',
+  'long-form-path': 'run `wairon upgrade`, which rewrites the wairon-5 long-form `path` as `source`',
+  externals: 'keep the alias in one of the two sections: one alias names one project',
+  escape: 'leave the root only by a leading `../`',
+  'hosted-part': 'drop the `as: part`: a hosted source is a project',
+};
+const GENERAL_FIX = 'give the member exactly one source in the location grammar (a contained path, `../sibling`, `<git url>#<full commit>` or `hosted:<id>`)';
+
+function declarationFix(fault: MemberDeclarationFault | undefined): string {
+  return fault ? DECLARATION_FIXES[fault] : GENERAL_FIX;
 }
 
 export const memberDeclarationsRule: SddRule = {
@@ -54,7 +61,7 @@ export const memberDeclarationsRule: SddRule = {
     for (const problem of family.problems) {
       if (problem.projects[0] !== '' || problem.kind !== 'member-refused' || problem.cause !== 'declaration') continue;
       ctx.addIssue('error', 'MEMBER_DECLARATION_INVALID',
-        `The member "${problem.id}" declared in this project's .wai/project.yaml \`members\` cannot be used as written: ${problem.detail}. Fix: ${declarationFix(problem.detail)}. The member is not followed, so the family cannot be composed or promoted until it is.`);
+        `The member "${problem.id}" declared in this project's .wai/project.yaml \`members\` cannot be used as written: ${problem.detail}. Fix: ${declarationFix(problem.fault)}. The member is not followed, so the family cannot be composed or promoted until it is.`);
     }
     // Step 8: judged.
   },

@@ -648,12 +648,12 @@ export function buildProgram(): Command {
 
   program
     .command('externals <action> [aliases...]')
-    .description('declared externals: add <alias> [<source>] | pin [alias…] | status (exit 1 incompatible, 2 not compared) | list | remove <alias> | use <alias> --add/--remove | consumers')
+    .description('declared externals: add <alias> [<source>] | pin [alias…] | status (exit 1 incompatible, 2 not compared) | list | remove <alias> | use <alias> --add/--remove/--source/--stage | consumers')
     .option('--json', 'print the structured answer instead of the table')
     .option('--project <id>', "add: the producer's project id when it differs from the alias")
     .option('--ref <ref>', 'add: git only — the branch, tag or full commit the pin follows')
     .option('--dir <dir>', "add: git only — the producer's root inside the repository")
-    .option('--stage <stage>', "add: the producer's stage to pin (staging, prod), from the version it holds; dev reads its dev design")
+    .option('--stage <stage>', "add: the producer's stage to pin (staging, prod), from the version it holds; dev reads its dev design. use: move the external to that stage, pinned from the version it holds (dev removes the stage)")
     .option('--use <names>', "add: public names to import bare, comma-separated ('*' for all)")
     .option('--description <text>', 'add: what the producer is to this project')
     .option('--no-pin', 'add: declare only, without pinning')

@@ -1793,6 +1793,8 @@ export interface DeclaredMember {
   description?: string;
   /** Why the declaration cannot be used as written. */
   problem?: string;
+  /** Set beside problem: which part of the declaration failed (its first fault), what the scan routes the problem by and the member-declarations rule picks the fix from. */
+  fault?: MemberDeclarationFault;
   /** The long form's `use` as written, deduplicated in first-seen order; empty for the shorthand and when it imports nothing. */
   use: string[];
   /** part | project when the declaration asserts one. */
@@ -1870,19 +1872,6 @@ function readMemberDeclaration(alias: string, value: string | MemberDeclaration,
 }
 
 /**
- * The part of each `members` entry that failed, by alias, for the entries
- * with a problem: what the scan routes a declaration problem by (stage 8).
- */
-export function memberDeclarationFaults(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): Map<string, MemberDeclarationFault> {
-  const out = new Map<string, MemberDeclarationFault>();
-  for (const [alias, value] of Object.entries(config.members ?? {})) {
-    const { fault } = readMemberDeclaration(alias, value, config);
-    if (fault) out.set(alias, fault[0]);
-  }
-  return out;
-}
-
-/**
  * project_config.declaredMembers — the configuration's `members`, one
  * DeclaredMember per alias in declaration order: the source string (the
  * shorthand, the long form's `source`) parsed into its object form and storage, the asserted `as`,
@@ -1894,13 +1883,12 @@ export function memberDeclarationFaults(config: Partial<Pick<ProjectConfig, 'mem
 export function declaredMembers(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): DeclaredMember[] {
   return Object.entries(config.members ?? {}).map(([alias, value]) => {
     const { declaration, source, parsed, imports, as, fault } = readMemberDeclaration(alias, value, config);
-    const problem = fault?.[1];
     const location = source ?? '';
     return {
       alias,
       ...(parsed.storage === 'contained' ? { path: location } : {}),
       ...(declaration.description !== undefined ? { description: declaration.description } : {}),
-      ...(problem ? { problem } : {}),
+      ...(fault ? { problem: fault[1], fault: fault[0] } : {}),
       use: imports.use,
       ...(as !== undefined ? { as } : {}),
       source: parsed.source,

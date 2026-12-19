@@ -25,7 +25,7 @@ import { pinExternals } from '../../src/core/surface-portal.js';
 // is put back project by project.
 // ---------------------------------------------------------------------------
 
-const fault = vi.hoisted(() => ({ failAt: null as string | null, failAfterWrite: false, restoreFailAt: null as string | null }));
+const fault = vi.hoisted(() => ({ failAt: null as string | null, failAfterWrite: false, restoreFailAt: null as string | null, writes: [] as string[] }));
 
 vi.mock('../../src/core/adapters/validator-core.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/core/adapters/validator-core.js')>();
@@ -34,6 +34,8 @@ vi.mock('../../src/core/adapters/validator-core.js', async (importOriginal) => {
   return {
     ...real,
     promoteStage: (request: Parameters<typeof real.promoteStage>[0], dryRun: boolean) => {
+      // Every write's root, in the order written.
+      if (!dryRun) fault.writes.push(key(rootNow()));
       if (!dryRun && fault.failAt !== null && key(rootNow()) === key(fault.failAt)) {
         // With failAfterWrite, the write lands first and then fails: its own record moved before the throw.
         if (fault.failAfterWrite) real.promoteStage(request, dryRun);
@@ -55,6 +57,7 @@ afterEach(() => {
   fault.failAt = null;
   fault.failAfterWrite = false;
   fault.restoreFailAt = null;
+  fault.writes = [];
   setProjectRoot(null);
   invalidateSpecCache();
   try { fam?.cleanup(); } catch { /* windows file locks */ }
@@ -141,9 +144,13 @@ describe('promotion_gate.promote — a family root promotes its whole family', (
     fam = buildStagedFamily();
     await lockAll(fam);
     const refused = promote(fam.root, run('staging', { members: ['m', 'g', 'gone'] }));
-    expect(refused.refusal).toMatch(/^a project member refuses[\s\S]*the family changed since the promotion was authorized — ask again: project id "gone" was authorized but is no longer in the family/);
-    // Entries exist only for declarations: the authorized id no longer in the family is named in the refusal text only.
+    expect(refused.refusal).toMatch(/^a project member refuses[\s\S]*the family changed since the promotion was authorized — ask again: 1 member project\(s\) you cannot read was authorized but is no longer in the family/);
+    // Entries exist only for declarations: the authorized id no longer in the family is counted in the refusal text only (a hosted run: never named).
     expect(refused.members!.map((m) => [m.alias, /authorized/.test(m.refusal ?? '')])).toEqual([['s', true]]);
+    // The gate words a hosted run's refusal itself: the entry outside the authorized members is left out of the text and counted.
+    expect(refused.refusal).toMatch(/; and 1 member project\(s\) not authorized$/);
+    expect(refused.refusal).not.toMatch(/"s":/);
+    expect(refused.refusal).not.toMatch(/"gone"/);
     for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'staging')).toBeNull();
     expect(promote(fam.root, run('staging', { members: ['m', 'g', 's'] })).refusal).toBeUndefined();
   });
@@ -407,6 +414,55 @@ describe('promotion_gate.promote — 2c.3b: drift notes, held first, shared memb
     const g = held(fam.leaf, 'staging')!;
     expect(g.entries).toHaveLength(1);
     expect(releaseKeyId(g.holds.key)).toBe(held(fam.sibling, 'staging')!.holds.key.members!.g);
+    // G counts at its deepest occurrence (R → M → G and R → S → G: 2), deeper than M and S (1), so the writes are G, M, S, then the root.
+    expect(fault.writes).toEqual([fam.leaf, fam.mid, fam.sibling, fam.root].map((d) => path.resolve(d).toLowerCase()));
+    // No answer carries a walk-internal field.
+    for (const m of outcome.members!) expect(Object.keys(m).filter((k) => ['root', 'repository', 'folder', 'asked'].includes(k)), m.alias).toEqual([]);
+    expect(outcome.members!.find((m) => m.alias === 'g')!.depth).toBe(2);
+  });
+
+  it('a member declared at two depths is written at its deepest, before every project declaring it', async () => {
+    fam = buildStagedFamily();
+    // R declares G itself (depth 1) besides M (R → M → G: depth 2); S declares M (R → S → M → G: depth 3).
+    fam.configure(fam.root, ['s: ../s', 'm: m', 'g: m/g']);
+    fam.configure(fam.sibling, ['m: ../r/m']);
+    await lockAt(fam.leaf);
+    await lockAt(fam.mid);
+    await lockAt(fam.sibling);
+    await lockAt(fam.root);
+    const outcome = promote(fam.root, run('staging'));
+    expect(outcome.refusal).toBeUndefined();
+    const depth = Object.fromEntries(outcome.members!.map((m) => [m.alias, m.depth]));
+    expect(depth).toEqual({ s: 1, m: 2, g: 3 });
+    // The writes, deepest first: G, M, S, then the root — never the walk order (S, M, G).
+    expect(fault.writes).toEqual([fam.leaf, fam.mid, fam.sibling, fam.root].map((d) => path.resolve(d).toLowerCase()));
+  });
+
+  it('a member two projects declare is refused when its parents record different release keys for it', async () => {
+    fam = buildStagedFamily();
+    fam.configure(fam.sibling, ['g: ../r/m/g']);
+    await lockAll(fam);
+    expect(promote(fam.root, run('staging')).refusal).toBeUndefined();
+    // G moves on and S re-locks over it, while M still records the key it released with.
+    fam.touch(fam.leaf, 'v2');
+    await lockAt(fam.leaf);
+    await lockAt(fam.sibling);
+    await lockAt(fam.root);
+    const before = [fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging'));
+    const refused = promote(fam.root, run('staging'));
+    expect(refused.refusal).toMatch(/^a project member refuses/);
+    expect(refused.members!.find((m) => m.alias === 'g')!.refusal).toMatch(/the projects declaring "g" record different release keys for it \("s" records [0-9a-f]{64}, its first parent [0-9a-f]{64}\)/);
+    expect([fam.root, fam.mid, fam.leaf, fam.sibling].map((d) => held(d, 'staging'))).toEqual(before);
+  });
+
+  it('a contained member that is a nested repository of its own (a submodule) is refused, as the stage check refuses it', async () => {
+    fam = buildStagedFamily();
+    await lockAll(fam);
+    execFileSync('git', ['init', '-q'], { cwd: fam.leaf });
+    const refused = promote(fam.root, run('staging'));
+    expect(refused.refusal).toMatch(/^a project member refuses/);
+    expect(refused.members!.find((m) => m.alias === 'g')!.refusal).toMatch(/"g" is declared inside its parent but is a nested repository of its own \(a submodule\)/);
+    for (const dir of [fam.root, fam.mid, fam.leaf, fam.sibling]) expect(held(dir, 'staging')).toBeNull();
   });
 
   it('on a hosting server a family holding a `../` member is refused before any member\'s stages are read, writing nothing', async () => {

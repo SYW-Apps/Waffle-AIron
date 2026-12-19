@@ -88,13 +88,13 @@ function project(dir: string, id: string, extra: Record<string, unknown> = {}): 
 }
 
 /** The member-refused problems of the bound root, by alias. */
-function refusedAt(root: string): Map<string, { cause?: string; loaderCode?: string; detail: string }> {
+function refusedAt(root: string): Map<string, { cause?: string; loaderCode?: string; detail: string; fault?: string }> {
   bind(root);
-  const out = new Map<string, { cause?: string; loaderCode?: string; detail: string }>();
+  const out = new Map<string, { cause?: string; loaderCode?: string; detail: string; fault?: string }>();
   for (const p of projectFamilyGraph().problems) {
     if (p.kind !== 'member-refused' || p.projects[0] !== '') continue;
     expect(out.has(p.id!), `one member-refused problem per declaration (${p.id})`).toBe(false);
-    out.set(p.id!, { cause: p.cause, loaderCode: p.loaderCode, detail: p.detail });
+    out.set(p.id!, { cause: p.cause, loaderCode: p.loaderCode, detail: p.detail, fault: p.fault });
   }
   return out;
 }
@@ -103,21 +103,23 @@ function refusedAt(root: string): Map<string, { cause?: string; loaderCode?: str
 const MEMBER_CODES = new Set(['PROJECTPATH_ESCAPE', 'CIRCULAR_SUBPROJECT_REFERENCE', 'MEMBER_KIND_MISMATCH', 'MEMBER_DECLARATION_INVALID', 'PART_UNAVAILABLE', 'MEMBER_NOT_FOUND']);
 
 describe('spec_index step 3 — one routing rule for member declaration problems', () => {
+  // The fix each declaration fault names (integrity_rules memberDeclarations step 7).
+  const FIXES = { use: 'write the `use` as a list', as: 'write `as: part` or `as: project`', source: 'give exactly one source in the location grammar', 'no-source': 'give the member exactly one source', 'long-form-path': 'run `wairon upgrade`', 'git-only-field': 'drop `ref` or `dir`', externals: 'keep the alias in one of the two sections' };
   // Each declaration problem, and the one error finding that reports it.
-  const table: { name: string; member: unknown; externals?: Record<string, unknown>; code: string; cause: string; loaderCode?: string }[] = [
-    { name: 'a malformed `use`', member: { source: 'services/x', use: ['Not A Name'] }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'an unknown `as`', member: { source: 'services/x', as: 'module' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'a git source without its commit', member: 'file:///srv/repos/x.git', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'a git source with a branch for a commit', member: 'file:///srv/repos/x.git#main', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'no source', member: { description: 'nowhere' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'an empty source', member: '', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'both `source` and `path`', member: { source: 'services/x', path: 'services/x' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'the wairon-5 long-form `path`', member: { path: 'services/x' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'an absolute path', member: '/srv/x', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: '`ref` on a path source', member: { source: 'services/x', ref: 'main' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'an alias also under `externals`', member: 'services/x', externals: { x: { project: 'x' } }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration' },
-    { name: 'an inner `..`', member: 'services/../../x', code: 'PROJECTPATH_ESCAPE', cause: 'loader', loaderCode: 'PROJECTPATH_ESCAPE' },
-    { name: 'a hosted source asserted `as: part`', member: { source: 'hosted:x', as: 'part' }, code: 'MEMBER_KIND_MISMATCH', cause: 'routed' },
+  const table: { name: string; member: unknown; externals?: Record<string, unknown>; code: string; cause: string; loaderCode?: string; fault: string }[] = [
+    { name: 'a malformed `use`', member: { source: 'services/x', use: ['Not A Name'] }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'use' },
+    { name: 'an unknown `as`', member: { source: 'services/x', as: 'module' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'as' },
+    { name: 'a git source without its commit', member: 'file:///srv/repos/x.git', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'source' },
+    { name: 'a git source with a branch for a commit', member: 'file:///srv/repos/x.git#main', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'source' },
+    { name: 'no source', member: { description: 'nowhere' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'no-source' },
+    { name: 'an empty source', member: '', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'source' },
+    { name: 'both `source` and `path`', member: { source: 'services/x', path: 'services/x' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'long-form-path' },
+    { name: 'the wairon-5 long-form `path`', member: { path: 'services/x' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'long-form-path' },
+    { name: 'an absolute path', member: '/srv/x', code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'source' },
+    { name: '`ref` on a path source', member: { source: 'services/x', ref: 'main' }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'git-only-field' },
+    { name: 'an alias also under `externals`', member: 'services/x', externals: { x: { project: 'x' } }, code: 'MEMBER_DECLARATION_INVALID', cause: 'declaration', fault: 'externals' },
+    { name: 'an inner `..`', member: 'services/../../x', code: 'PROJECTPATH_ESCAPE', cause: 'loader', loaderCode: 'PROJECTPATH_ESCAPE', fault: 'escape' },
+    { name: 'a hosted source asserted `as: part`', member: { source: 'hosted:x', as: 'part' }, code: 'MEMBER_KIND_MISMATCH', cause: 'routed', fault: 'hosted-part' },
   ];
 
   for (const row of table) {
@@ -126,10 +128,13 @@ describe('spec_index step 3 — one routing rule for member declaration problems
       // The member's folder exists, so nothing but the declaration could be reported.
       project(path.join(root, 'services', 'x'), 'x');
       const refused = refusedAt(root);
-      expect(refused.get('x')).toMatchObject({ cause: row.cause, ...(row.loaderCode ? { loaderCode: row.loaderCode } : {}) });
+      expect(refused.get('x')).toMatchObject({ cause: row.cause, fault: row.fault, ...(row.loaderCode ? { loaderCode: row.loaderCode } : {}) });
       if (row.cause !== 'loader') expect(refused.get('x')!.loaderCode).toBeUndefined();
       const reports = validateProject().issues.filter((i) => i.severity === 'error' && MEMBER_CODES.has(i.code));
       expect(reports.map((i) => i.code)).toEqual([row.code]);
+      // The fix is picked from the fault, never from the detail's words.
+      const fix = (FIXES as Record<string, string>)[row.fault];
+      if (row.code === 'MEMBER_DECLARATION_INVALID') expect(reports[0].message).toContain(`Fix: ${fix}`);
       // Never a part-unavailable: that is only a part whose files cannot be read.
       expect(projectFamilyGraph().problems.some((p) => p.kind === 'part-unavailable')).toBe(false);
     });
@@ -276,7 +281,7 @@ describe('external_producers.memberSource — where a member keeps its stages, r
       bind(parent);
       const source = memberSource('side', 'prod');
       expect(source.problem).toBeUndefined();
-      expect(source).toMatchObject({ alias: 'side', stage: 'prod', repository: side, mirror: false, dir: '', ladder });
+      expect(source).toMatchObject({ alias: 'side', stage: 'prod', repository: side, mirror: false, dir: '', ladder, fetched: true });
       expect(git(side, 'rev-parse', '--verify', 'origin/release')).toMatch(/^[0-9a-f]{40}$/);
     });
 
@@ -293,6 +298,8 @@ describe('external_producers.memberSource — where a member keeps its stages, r
       const source = memberSource('side', 'qa');
       expect(source.problem).toBeUndefined();
       expect(source.repository).toBeDefined();
+      // Nothing was fetched, so the source is not marked fetched.
+      expect(source.fetched).toBeUndefined();
       const version = new StageGate(parent).sourceVersion(source);
       expect(version).toMatchObject({ unknownStage: true, problem: expect.stringMatching(/has no stage "qa"/) });
     });
@@ -314,6 +321,8 @@ describe('external_producers.memberSource — where a member keeps its stages, r
       git(bare!, 'branch', '-D', 'release');
       expect(git(side, 'rev-parse', '--verify', 'origin/release')).toMatch(/^[0-9a-f]{40}$/);
       expect(memberSource('side', 'prod').problem).toMatch(/origin has no stage branch "release" for side/);
+      // fetchBranch pruned the stale origin/release: it is never read in place of origin's.
+      expect(() => git(side, 'rev-parse', '--verify', '--quiet', 'origin/release')).toThrow();
     });
 
     it('fetches every lower stage branch too, and refuses one origin lacks', () => {
@@ -370,6 +379,25 @@ describe('stage_gate.sourceVersion', () => {
     const version = { number: 2, stage: 'prod', key, from: 'dev', promotedAt: STAMP, promotedBy: 'robbe', surface: { projectName: 'x' }, surfaceDigest: 'd' };
     const answered = gate.sourceVersion({ alias: 'a', stage: 'prod', ladder: [{ name: 'dev' }, { name: 'prod' }], record: { stage: 'prod', holds: version, entries: [] } as never });
     expect(answered).toMatchObject({ number: 2, key });
+  });
+});
+
+describe('stage_gate over a fetched repository view', () => {
+  it('reads origin/<branch> only once fetched: a branch only local is not cut, never read in its place', () => {
+    const ladder = [{ name: 'dev', branch: 'main' }, { name: 'prod', branch: 'release' }];
+    const dir = project(tempDir('wairon-fetched-'), 'side', { stages: ladder });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'side');
+    git(dir, 'branch', 'release', 'main');
+    const gate = new StageGate(dir);
+    const source = { alias: 'side', stage: 'prod', repository: dir, mirror: false, dir: '', ladder };
+    // Fetched: origin/release only — the local release is never read.
+    expect(gate.sourceVersion({ ...source, fetched: true }).problem).toMatch(/the stage branch "release" of "side" is not cut yet/);
+    const fetched = new StageGate(dir, { prefix: '', ladder, mirror: false, fetched: true }).versions(true).find((h) => h.stage === 'prod');
+    expect(fetched).toEqual({ stage: 'prod', branch: 'release', versions: [], problems: [] });
+    // Read in place (nothing fetched): the local branch stands in for an absent origin/release.
+    expect(gate.sourceVersion(source).problem).not.toMatch(/not cut yet/);
   });
 });
 

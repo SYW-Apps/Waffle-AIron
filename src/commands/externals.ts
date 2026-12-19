@@ -22,7 +22,10 @@ import { declaredExternals, consumerMethodLabels, relationHealth, type ExternalA
 // list         — the declared externals, how each resolves, what is pinned
 //                (an orphaned pin listed with its problem)
 // remove <alias> — take one external and its pin out together
-// use <alias>  — add (--add) and remove (--remove) its `use` imports
+// use <alias>  — change one external field by field: add (--add) and remove
+//                (--remove) its `use` imports, a new location (--source), a
+//                move to another stage of its producer (--stage), pinned from
+//                the version that stage holds
 // consumers    — the family projects in reach that consume this project
 // ---------------------------------------------------------------------------
 
@@ -41,7 +44,7 @@ export interface ExternalsOptions {
   project?: string;
   /** add: git only — the branch, tag or full commit the pin follows (--ref). */
   ref?: string;
-  /** add: the producer's stage to pin (--stage staging|prod); dev reads its dev design. */
+  /** add: the producer's stage to pin (--stage staging|prod); dev reads its dev design. use: move the external to that stage of its producer, the pin taken from the version it holds there (`dev` removes the stage; refused while its source carries a git ref). */
   stage?: string;
   /** add: git only — the producer's root inside the repository (--dir). */
   dir?: string;
@@ -221,6 +224,7 @@ function printUseChange(change: ExternalUseChange, dryRun: boolean): void {
   const moved = [change.added.length ? `+ ${change.added.join(', ')}` : '', change.removed.length ? `- ${change.removed.join(', ')}` : ''].filter(Boolean).join('; ') || 'no change';
   const list = change.use.length ? change.use.join(', ') : '(none)';
   if (change.source) logger.info(`${chalk.cyan(change.alias)} location: ${change.source}${change.pin ? ` (pin ${change.pin})` : ''}`);
+  else if (change.pin) logger.info(`${chalk.cyan(change.alias)} pin: ${change.pin}`);
   if (dryRun) logger.info(`Dry run: ${chalk.cyan(change.alias)}.use would be [${list}] (${moved}). Nothing was written.`);
   else if (change.written) logger.success(`${chalk.cyan(change.alias)}.use is now [${list}] (${moved}).`);
   else logger.info(`${chalk.cyan(change.alias)}.use is already [${list}] — nothing to change.`);
@@ -346,30 +350,49 @@ export async function runExternals(action: string, aliases: string[], options: E
       return;
     }
     case 'use': {
-      // Steps 17-18.
+      // Step 17: the external changed field by field, as sdd_update_external changes it.
       const [alias] = aliases;
-      if (alias === undefined) throw new WaironError('`wairon externals use` needs an alias: `wairon externals use <alias> --add a,b --remove c --source <location> [--dry-run]`.');
-      const change = updateExternalUse({
+      if (alias === undefined) throw new WaironError('`wairon externals use` needs an alias: `wairon externals use <alias> --add a,b --remove c --source <location> --stage <stage> [--dry-run]`.');
+      let change = updateExternalUse({
         alias,
         ...(options.add !== undefined ? { add: options.add } : {}),
         ...(options.remove !== undefined ? { remove: options.remove } : {}),
         ...(options.source !== undefined ? { source: options.source } : {}),
+        ...(options.stage !== undefined ? { stage: options.stage } : {}),
         ...(options.dryRun ? { dryRun: true } : {}),
       });
+      // Step 18: moved to a stage other than dev and written — this caller pins it.
+      let staged: ProducerStageVersion | undefined;
+      if (change.written && options.stage !== undefined && options.stage !== 'dev') {
+        // Step 19: the version its producer holds at the new stage.
+        staged = stageProducerVersions().find((v) => v.alias === alias) ?? { alias, stage: options.stage, problem: `no version of stage ${options.stage} could be resolved` };
+        // Step 20: pinned from that version; a version problem keeps the previous pin.
+        if (!staged.problem) {
+          const pin = pinExternals([alias], [staged])[0];
+          change = { ...change, pin: `${pin?.outcome ?? 'unresolved'} at stage ${options.stage}${spellVersion(staged) ? ` ${spellVersion(staged)}` : ''}${pin?.detail ? ` — ${pin.detail}` : ''}` };
+        } else {
+          change = { ...change, pin: `not re-taken: ${staged.problem} (the previous pin stays)` };
+        }
+      }
+      // Step 21: the answer; a refusal exits 1, a moved external that could not be pinned exits 2.
       if (options.json) printJson(change);
-      else printUseChange(change, options.dryRun === true);
+      else {
+        printUseChange(change, options.dryRun === true);
+        if (staged) printVersions([staged]);
+      }
       if (change.refusal) process.exitCode = 1;
+      else if (staged?.problem) process.exitCode = 2;
       return;
     }
     case 'consumers': {
-      // Steps 19-20.
+      // Steps 22-23.
       const rows = listConsumers(options.search);
       if (options.json) printJson(rows);
       else printConsumers(rows, (options.search ?? []).length > 0);
       return;
     }
     default:
-      // Step 21.
+      // Step 24.
       throw new UnknownExternalsActionError(action);
   }
 }

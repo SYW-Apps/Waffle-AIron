@@ -19,6 +19,10 @@ function git(root: string, args: string[], input?: string): string {
   return processes.run('git', args, input === undefined ? { cwd: root } : { cwd: root, input });
 }
 
+function gitBytes(root: string, args: string[], input?: string): Uint8Array {
+  return processes.runBytes('git', args, input === undefined ? { cwd: root } : { cwd: root, input });
+}
+
 function lines(text: string): string[] {
   return text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
 }
@@ -39,22 +43,32 @@ function originHas(root: string, branch: string): boolean {
   }
 }
 
+/** Delete refs/remotes/origin/<branch>; git answers success when there is no such ref. */
+function pruneStale(root: string, branch: string): void {
+  git(root, ['update-ref', '-d', `refs/remotes/origin/${branch}`]);
+}
+
 /** Fetch one branch from origin into origin/<branch>, deepening a shallow clone; false, fetching nothing, when origin lacks it. */
 export function fetchBranch(root: string, branch: string): boolean {
   // Step 1: is the clone shallow?
   const shallow = isShallow(root);
   // Step 2: does origin have the branch?
   const has = originHas(root, branch);
-  // Steps 3-4: not cut yet
-  if (!has) return false;
-  // Step 5: fetch it with its whole first-parent history
+  // Step 3: not cut yet?
+  if (!has) {
+    // Step 4: prune a stale origin/<branch> left from before origin deleted it
+    pruneStale(root, branch);
+    // Step 5
+    return false;
+  }
+  // Step 6: fetch it with its whole first-parent history
   const spec = `+refs/heads/${branch}:refs/remotes/origin/${branch}`;
   try {
     git(root, ['fetch', ...(shallow ? ['--unshallow'] : []), 'origin', spec]);
   } catch (e) {
     throw new Error(`cannot fetch branch '${branch}': ${reason(e)}`);
   }
-  // Step 6
+  // Step 7
   return true;
 }
 
@@ -99,9 +113,9 @@ export function describe(root: string, commit: string): GitCommit {
 export function fileAt(root: string, commit: string, path: string): Uint8Array | null {
   try {
     // Step 1
-    const text = git(root, ['cat-file', 'blob', `${commit}:${path}`]);
+    const bytes = gitBytes(root, ['cat-file', 'blob', `${commit}:${path}`]);
     // Step 2
-    return new Uint8Array(Buffer.from(text, 'utf8'));
+    return bytes;
   } catch {
     return null;
   }
@@ -150,7 +164,8 @@ export function readObjects(root: string, names: string[]): Record<string, Uint8
   const objects: Record<string, Uint8Array> = {};
   if (names.length === 0) return objects;
   // Step 1: one `git cat-file --batch`, the names on its input
-  const out = Buffer.from(git(root, ['cat-file', '--batch'], names.join('\n') + '\n'), 'utf8');
+  const raw = gitBytes(root, ['cat-file', '--batch'], names.join('\n') + '\n');
+  const out = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
   // Step 2: git answers in input order: `<id> <type> <size>\n<bytes>\n` or `<name> missing\n`
   let at = 0;
   let index = 0;

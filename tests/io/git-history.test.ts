@@ -103,6 +103,19 @@ describe('io/git-history (git_history_adapter): history and objects through git'
     expect(gh.readObjects(root, [])).toEqual({});
   });
 
+  it('reads a blob that is not UTF-8 losslessly, alone and in a batch', () => {
+    const root = tmp();
+    init(root);
+    const raw = Buffer.from([0xff, 0xfe, 0x00, 0xc3, 0x28, 0x0a, 0x80, 0x41]);
+    fs.writeFileSync(path.join(root, 'bin.dat'), raw);
+    write(root, 'after.txt', 'tail');
+    const c = commit(root, 'bin');
+    expect(Array.from(gh.fileAt(root, c, 'bin.dat')!)).toEqual(Array.from(raw));
+    const got = gh.readObjects(root, [`${c}:bin.dat`, `${c}:after.txt`]);
+    expect(Array.from(got[`${c}:bin.dat`])).toEqual(Array.from(raw));
+    expect(Buffer.from(got[`${c}:after.txt`]).toString()).toBe('tail');
+  });
+
   describe('fetchBranch', () => {
     function withOrigin() {
       const base = tmp();
@@ -132,6 +145,15 @@ describe('io/git-history (git_history_adapter): history and objects through git'
       const { clone } = withOrigin();
       expect(gh.fetchBranch(clone, 'not-cut')).toBe(false);
       expect(gh.resolveRef(clone, 'origin/not-cut')).toBeNull();
+    });
+
+    it('prunes a stale origin/<branch> once origin deleted the branch', () => {
+      const { origin, clone, tip } = withOrigin();
+      expect(gh.fetchBranch(clone, 'stage')).toBe(true);
+      expect(gh.resolveRef(clone, 'origin/stage')).toBe(tip);
+      git(origin, 'branch', '-D', 'stage');
+      expect(gh.fetchBranch(clone, 'stage')).toBe(false);
+      expect(gh.resolveRef(clone, 'origin/stage')).toBeNull();
     });
 
     it('deepens a shallow clone to the whole history', () => {

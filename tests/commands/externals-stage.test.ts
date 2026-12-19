@@ -7,6 +7,7 @@ import { projectOwnSurface } from '../../src/core/surface-projector.js';
 import { stageStore } from '../../src/core/stage-store.js';
 import { contentDigest, type StageRecord } from '../../src/models/index.js';
 import { runExternals } from '../../src/commands/externals.js';
+import { listConsumers } from '../../src/core/surfaces.js';
 import { buildPathExternalPair, type PathExternalPair } from '../helpers/reference-family.js';
 
 // ---------------------------------------------------------------------------
@@ -84,6 +85,55 @@ describe('wairon externals add --stage', () => {
     expect(fs.existsSync(path.join(pair.billing, '.wai', 'inputs.lock.yaml'))).toBe(false);
     expect(text()).toMatch(/holds no version yet/);
     expect(process.exitCode).toBe(2);
+  });
+});
+
+describe('external_producers.listConsumers over a staged consumer found by the search', () => {
+  it('counts its usage by the public names it spells through the alias (pinnedUsage), never against the live table', async () => {
+    release(1);
+    await runExternals('add', ['ledger', '../ledger'], { stage: 'prod' });
+    setProjectRoot(pair.ledger);
+    invalidateSpecCache();
+    const found = listConsumers([pair.root]);
+    expect(found).toEqual([expect.objectContaining({ project: 'billing', alias: 'ledger', section: 'externals', found: 'search', names: ['ledger-portal'] })]);
+    expect(found[0].uses).toEqual([expect.objectContaining({ publicName: 'ledger-portal', members: ['post'] })]);
+  });
+});
+
+describe('wairon externals use --stage', () => {
+  it('moves a declared external to a stage and pins it from the version that stage holds', async () => {
+    await runExternals('add', ['ledger', '../ledger'], {});
+    release(1);
+    out.length = 0;
+    process.exitCode = undefined;
+    await runExternals('use', ['ledger'], { stage: 'prod' });
+    expect(process.exitCode).toBeUndefined();
+    expect(fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8')).toMatch(/stage: prod/);
+    expect(lock()).toMatch(/stage: prod/);
+    expect(lock()).toMatch(/version: 1/);
+    expect(text()).toMatch(/ledger pin: pinned at stage prod v1/);
+    expect(text()).toMatch(/ledger: stage prod at v1/);
+  });
+
+  it('keeps the previous pin and exits 2 when the new stage holds no version yet', async () => {
+    release(1);
+    await runExternals('add', ['ledger', '../ledger'], { stage: 'prod' });
+    const before = lock();
+    out.length = 0;
+    await runExternals('use', ['ledger'], { stage: 'staging' });
+    expect(fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8')).toMatch(/stage: staging/);
+    expect(lock()).toBe(before);
+    expect(text()).toMatch(/not re-taken: .*holds no version yet.*\(the previous pin stays\)/);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('writes nothing and pins nothing on a dry run', async () => {
+    await runExternals('add', ['ledger', '../ledger'], {});
+    release(1);
+    const config = fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8');
+    await runExternals('use', ['ledger'], { stage: 'prod', dryRun: true });
+    expect(fs.readFileSync(path.join(pair.billing, '.wai', 'project.yaml'), 'utf8')).toBe(config);
+    expect(fs.existsSync(path.join(pair.billing, '.wai', 'inputs.lock.yaml')) ? lock() : '').not.toMatch(/stage: prod/);
   });
 });
 

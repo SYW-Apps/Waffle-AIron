@@ -27,9 +27,15 @@ import type { HostConfig, HostedStageMember } from './types.js';
 // the project lifecycle authenticates and authorizes first.
 // ---------------------------------------------------------------------------
 
-/** The project's own root, from its repository scope (an unknown id refuses); the stage placement places its stage store. */
+/**
+ * The project's own root: its repository scope resolved, then its own root
+ * within that scope (repositoryScope, then existingRoot); a record that has
+ * none refuses ("Unknown project"). The stage placement places its stage store.
+ */
 function ownRoot(cfg: HostConfig, projectId: string): string {
+  // repositoryScope.
   const scope = projectRepositoryScope(cfg.dataDir, projectId);
+  // existingRoot, within that scope.
   const root = scope ? existingProjectRoot(cfg.dataDir, projectId) : null;
   if (!root) throw new Error(`Unknown project "${projectId}".`);
   return root;
@@ -51,22 +57,23 @@ function rootOrNull(cfg: HostConfig, projectId: string): string | null {
  * its consumer by `hosted:<record id>`, never by its folder.
  */
 export function promote(cfg: HostConfig, projectId: string, run: PromotionRun, members: HostedStageMember[]): PromotionOutcome {
-  // Step 1: the project's own root; with no stage placement the impact would read no hosted record.
+  // Steps 1-2: the project's repository scope and its own root within it (none refuses before anything is
+  // locked); with no stage placement the impact would read no hosted record.
   const root = ownRoot(cfg, projectId);
   if (!stagesPlaced()) throw new Error('a hosted promotion runs on a hosting server: no stage placement is in force, so its consumer impact would read no hosted record');
-  // Step 2: every hosted record, for the consumers the impact reads.
+  // Step 3: every hosted record, for the consumers the impact reads.
   const records = listProjectRecords(cfg.dataDir);
-  // Steps 3-4: a member record promotes only with its root, refused before anything is locked.
+  // Steps 4-5: a member record promotes only with its root, refused before anything is locked.
   const record = records.find((r) => r.id === projectId);
   if (record?.parentProjectId !== undefined) {
     throw new Error(`"${projectId}" is a member record of "${record.parentProjectId}": a contained member promotes only with its root — promote "${record.parentProjectId}" (or the root of its family)`);
   }
-  // Step 5: every active record's root (this one's too, which the consumer
+  // Step 6: every active record's root (this one's too, which the consumer
   // listing never reads as a consumer of itself and reads as the producer's own record id).
   const listing: HostedRecordRoot[] = records
     .filter((r) => r.status === 'active' && r.rootPath)
     .map((r) => ({ id: r.id, root: r.rootPath }));
-  // Step 6: the records to lock, in record-id order; the run carries the authorized members' project ids.
+  // Step 7: the records to lock, in record-id order; the run carries the authorized members' project ids.
   const order = [...new Set([projectId, ...members.map((m) => m.recordId)])].sort();
   const { search: _search, ...hosted } = run;
   const authorized: PromotionRun = { ...hosted, members: members.map((m) => m.projectId) };
@@ -79,29 +86,30 @@ export function promote(cfg: HostConfig, projectId: string, run: PromotionRun, m
   return bound(() => runWithHostedRecordListing(listing, () => {
     const taken: string[] = [];
     let outcome: PromotionOutcome;
-    // Step 7: everything from the first lock on runs guarded.
+    // Step 8: everything from the first lock on runs guarded.
     try {
-      // Steps 8-10: each record's tree write lock, in record-id order, with its own root bound.
+      // Steps 9-12: each record's tree write lock, in record-id order: its repository scope, its own root
+      // within it (bound for its lock), the lock counted as taken.
       for (const id of order) {
         runWithProjectRoot(ownRoot(cfg, id), () => hostCore.lockTree());
         taken.push(id);
       }
-      // Steps 11-12: the family subtree read again, holding the locks.
+      // Step 13: the family subtree read again, holding the locks.
       const now = hostedPromotion.members(cfg, projectId);
-      // Steps 13-14: refused when it changed since it was authorized.
+      // Steps 14-15: refused when it changed since it was authorized.
       if (memberKeys(now) !== memberKeys(members)) {
         throw new Error('the family changed since the promotion was authorized, so a member nobody authorized could move: ask again');
       }
-      // Step 15: the gated promotion — the root with its members, every project written or none.
+      // Step 16: the gated promotion — the root with its members, every project written or none.
       outcome = stagePromote(authorized);
     } catch (e) {
-      // Steps 19-20: a failure releases every lock taken and is re-raised as it was.
+      // Steps 20-21: a failure releases every lock taken, the last first, and is re-raised as it was.
       release(cfg, taken, projectId);
       throw e;
     }
-    // Step 16: every lock released, the last first.
+    // Step 17: every lock released, the last first (each in a binding of its own).
     release(cfg, taken, projectId);
-    // Steps 17-18: each consumer named by its hosted record id, the root's and each member's.
+    // Steps 18-19: each consumer named by its hosted record id, the root's and each member's.
     return namedByRecord(outcome, listing);
   }));
 }
@@ -184,9 +192,9 @@ export function release(cfg: HostConfig, ids: string[], _projectId: string): voi
  * version its stage store holds and all its versions, newest first. A read.
  */
 export function versions(cfg: HostConfig, projectId: string): StageHolding[] {
-  // Step 1.
+  // Steps 1-2: its repository scope, and its own root within it.
   const root = ownRoot(cfg, projectId);
-  // Steps 2-3.
+  // Steps 3-4.
   return runWithProjectRoot(root, () => stageVersions(true));
 }
 
@@ -196,23 +204,23 @@ export function versions(cfg: HostConfig, projectId: string): StageHolding[] {
  * prune, removing nothing. Answers the numbers removed.
  */
 export function prune(cfg: HostConfig, projectId: string, stage: string, numbers: number[]): number[] {
-  // Step 1.
+  // Steps 1-2: its repository scope, and its own root within it.
   const root = ownRoot(cfg, projectId);
   return runWithProjectRoot(root, () => {
-    // Step 2.
+    // Step 3.
     hostCore.lockTree();
     let removed: number[];
     try {
-      // Steps 3-4.
+      // Steps 4-5.
       removed = hostCore.pruneStage(stage, numbers);
     } catch (e) {
-      // Steps 7-8.
+      // Steps 8-9.
       hostCore.unlockTree();
       throw e;
     }
-    // Step 5.
-    hostCore.unlockTree();
     // Step 6.
+    hostCore.unlockTree();
+    // Step 7.
     return removed;
   });
 }
@@ -223,9 +231,9 @@ export function prune(cfg: HostConfig, projectId: string, stage: string, numbers
  * export. Read-only: no lock. A version its folder does not hold refuses.
  */
 export function packVersion(cfg: HostConfig, projectId: string, stage: string, number: number): Uint8Array {
-  // Step 1: the project's own root; the stage placement places its stage store.
+  // Steps 1-2: its repository scope, and its own root within it; the stage placement places its stage store.
   const root = ownRoot(cfg, projectId);
-  // Steps 2-3: the bundle bytes.
+  // Steps 3-4: the bundle bytes.
   return runWithProjectRoot(root, () => hostCore.packVersion(stage, number));
 }
 
@@ -236,23 +244,23 @@ export function packVersion(cfg: HostConfig, projectId: string, stage: string, n
  * stage recorder stands: only a version this stage released is put back.
  */
 export function unpackVersion(cfg: HostConfig, projectId: string, bundle: Uint8Array): StageVersion {
-  // Step 1.
+  // Steps 1-2: its repository scope, and its own root within it.
   const root = ownRoot(cfg, projectId);
   return runWithProjectRoot(root, () => {
-    // Step 2.
+    // Step 3.
     hostCore.lockTree();
     let version: StageVersion;
     try {
-      // Steps 3-4.
+      // Steps 4-5.
       version = hostCore.unpackVersion(bundle);
     } catch (e) {
-      // Steps 7-8.
+      // Steps 8-9.
       hostCore.unlockTree();
       throw e;
     }
-    // Step 5.
-    hostCore.unlockTree();
     // Step 6.
+    hostCore.unlockTree();
+    // Step 7.
     return version;
   });
 }

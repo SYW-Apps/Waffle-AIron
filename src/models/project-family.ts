@@ -1,6 +1,6 @@
 import * as path from 'path';
 import type { ExportUsage, ExportUse } from './exports.js';
-import type { DeclaredExternal } from './project.js';
+import type { DeclaredExternal, MemberDeclarationFault } from './project.js';
 import type { ProducerStageVersion } from './stages.js';
 // TYPE-ONLY: a part is recorded by the scan that read it (spec_index), and the graph carries it as read.
 import type { ScannedPart, WritableSpecKind } from '../core/specs.js';
@@ -261,6 +261,8 @@ export interface ProjectFamilyProblem {
   cause?: MemberRefusalCause;
   /** member-refused with cause loader: the loader issue's code (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE). */
   loaderCode?: string;
+  /** member-refused only, when the declaration itself failed: which part of it (DeclaredMember.fault), what the member-declarations rule picks the fix from. */
+  fault?: MemberDeclarationFault;
 }
 
 /** project_family — the project graph of one scan. */

@@ -1267,42 +1267,20 @@ function readableMembers(cfg: HostConfig, principal: Principal, outcome: Promoti
   return { ...outcome, members, ...(refusal !== undefined ? { refusal } : {}) };
 }
 
-/** The gate's wording of a family refusal: its fixed head, then the family's own refusal and each refusing entry. */
-const MEMBER_REFUSAL_HEAD = 'a project member refuses, so nothing is promoted and no member moves: ';
-
-/** The gate's phrase listing project ids no declaration stands for (`project id "x"`, `project ids "x", "y"`). */
-const UNNAMED_IDS = /project ids? "[^"]*"(?:, "[^"]*")*/g;
-
 /**
  * promoteStage step 12: every member entry of the outcome follows the naming
  * rule — entries exist only for declarations; an entry for a declared member
  * outside the authorized members (the gate's answer that the family differs
- * from what was authorized) is taken out and counted, its alias, project id
- * and refusal text never shown; every other entry stays named. A project id
- * no declaration stands for (authorized but no longer in the family, or
- * recorded but no longer a member) appears only in the refusal text, where it
- * is replaced by its count, never named.
+ * from what was authorized) is taken out of the members, by its project id
+ * against the authorized set, never by reading the refusal text: the gate
+ * already left it out of the text and counted it, and counted every project id
+ * no declaration stands for (the run named its authorized members). Every
+ * other entry stays named.
  */
 function authorizedMembers(outcome: PromotionOutcome, authorized: HostedStageMember[]): PromotionOutcome {
-  const all = outcome.members ?? [];
+  if (outcome.members === undefined) return outcome;
   const ids = new Set(authorized.map((m) => m.projectId));
-  const shown = all.filter((m) => m.projectId !== undefined && ids.has(m.projectId));
-  const hidden = all.filter((m) => !shown.includes(m));
-  const members = outcome.members !== undefined ? { members: shown } : {};
-  if (outcome.refusal === undefined) return hidden.length === 0 ? outcome : { ...outcome, ...members };
-  const counted = (text: string): string => text.replace(UNNAMED_IDS, (list) => `${list.split('"').length >> 1} member project(s) you cannot read`);
-  const entryText = (m: { alias: string; refusal?: string }): string => `"${m.alias}": ${m.refusal}`;
-  const rest = outcome.refusal.startsWith(MEMBER_REFUSAL_HEAD) ? outcome.refusal.slice(MEMBER_REFUSAL_HEAD.length) : null;
-  const entries = all.filter((m) => m.refusal !== undefined).map(entryText).join('; ');
-  if (rest === null || !rest.endsWith(entries)) return { ...outcome, ...members, refusal: counted(outcome.refusal) };
-  // The family's own refusal (ids counted), each named refusing entry, and the hidden entries counted.
-  const family = rest.slice(0, rest.length - entries.length).replace(/; $/, '');
-  const parts = [
-    ...(family !== '' ? [counted(family)] : []),
-    ...shown.filter((m) => m.refusal !== undefined).map((m) => counted(entryText(m))),
-    ...(hidden.length > 0 ? [`and ${hidden.length} member project(s) you cannot read`] : []),
-  ];
-  return { ...outcome, ...members, refusal: `${MEMBER_REFUSAL_HEAD}${parts.join('; ')}` };
+  return { ...outcome, members: outcome.members.filter((m) => m.projectId !== undefined && ids.has(m.projectId)) };
 }
 
 /**

@@ -10,6 +10,7 @@ import { runLock } from '../../src/commands/lock.js';
 import { designOnly } from '../../src/models/lock.js';
 import { releaseKeyId, type ReleaseKey } from '../../src/models/stages.js';
 import { PromotionGate } from '../../src/validator/promotion-gate.js';
+import { stageLadder } from '../../src/models/project.js';
 import { StageGate } from '../../src/validator/stages.js';
 import { pinExternals } from '../../src/core/surface-portal.js';
 import { buildStagedFamily, type StagedFamily } from '../helpers/reference-family.js';
@@ -42,6 +43,11 @@ afterEach(() => {
   try { fam?.cleanup(); } catch { /* windows file locks */ }
   fam = null;
 });
+
+/** The root's ladder as the check reads it, handed to familyAt. */
+function rootLadder(root: string) {
+  return stageLadder(projectConfigRepositoryAt(root).load() ?? {});
+}
 
 function bind(dir: string): void {
   setProjectRoot(dir);
@@ -169,7 +175,7 @@ describe('promotion_gate.check — a family root\'s members verified at the chec
     const key = new StageGate(fam.root).keysAt([commit])[commit];
     git(fam.leaf, 'init', '-q');
     bind(fam.root);
-    const judgement = new PromotionGate(fam.root).familyAt('staging', commit, key);
+    const judgement = new PromotionGate(fam.root).familyAt('staging', commit, key, rootLadder(fam.root));
     expect(judgement.members.find((m) => m.alias === 'g')!.refusal).toMatch(/"g" is declared inside its parent but is a nested repository of its own \(a submodule\)/);
   }, 180_000);
 
@@ -180,7 +186,7 @@ describe('promotion_gate.check — a family root\'s members verified at the chec
     fam.configure(fam.root, ['m: m', 's: ../s', 'h: hosted:h']);
     branchLadder(fam.root);
     bind(fam.root);
-    const judgement = new PromotionGate(fam.root).familyAt('staging', commit, { ...key, members: { ...key.members, h: 'a'.repeat(64) } } as ReleaseKey);
+    const judgement = new PromotionGate(fam.root).familyAt('staging', commit, { ...key, members: { ...key.members, h: 'a'.repeat(64) } } as ReleaseKey, rootLadder(fam.root));
     expect(judgement.refusal).toBeUndefined();
     expect(judgement.members.find((m) => m.alias === 'h')!.refusal).toMatch(/"h" is a hosted member: its stages live on its hosting server, which a local stage check does not read/);
   }, 180_000);
@@ -214,6 +220,39 @@ describe('promotion_gate.check — a `../` member in a repository of its own is 
     expect(result.passed).toBe(false);
     expect(result.members!.find((m) => m.alias === 's')!.refusal).toMatch(/"s" cannot be verified at its stage staging: [\s\S]*promote "s" in its own repository first/);
   }, 180_000);
+
+  it('its own contained members travel on its branches, each matched by the key its lock records at its version commit', async () => {
+    // R declares only S; S (its own repository) holds M ⊃ G: both travel on S's branches.
+    const f = buildStagedFamily();
+    fam = f;
+    for (const dir of [f.root, f.mid, f.leaf, f.sibling]) branchLadder(dir);
+    f.configure(f.root, ['s: ../s']);
+    branchLadder(f.root);
+    f.configure(f.sibling, ['m: m']);
+    branchLadder(f.sibling);
+    const mid = path.join(f.sibling, 'm');
+    fs.renameSync(f.mid, mid);
+    const leaf = path.join(mid, 'g');
+    repository(f.root, 'r');
+    repository(f.sibling, 's');
+    for (const dir of [leaf, mid, f.sibling, f.root]) await lockAt(dir);
+    mergeIntoStaging(f.sibling);
+    git(f.sibling, 'push', '-q', 'origin', 'staging');
+    git(f.sibling, 'checkout', '-q', 'dev');
+    mergeIntoStaging(f.root);
+    const result = check(f.root);
+    expect(result.problems).toEqual([]);
+    expect(result.members!.map((m) => [m.alias, m.verified, m.verifiedBy, m.refusal])).toEqual([
+      ['s', true, 'branches', undefined],
+      ['m', true, 'travel', undefined],
+      ['g', true, 'travel', undefined],
+    ]);
+    // M carries the members its key records, so G is matched (never "no key recorded").
+    const m = result.members!.find((x) => x.alias === 'm')!;
+    expect(m.members).toEqual({ g: result.members!.find((x) => x.alias === 'g')!.key });
+    // No answer carries a disk path of the walk.
+    for (const e of result.members!) expect(Object.keys(e).filter((k) => ['root', 'repository', 'folder', 'asked'].includes(k)), e.alias).toEqual([]);
+  }, 240_000);
 
   it('is refused when its stage branch cannot be fetched', async () => {
     fam = await twoRepositoryFamily(true);
@@ -268,5 +307,11 @@ describe('promotion_gate.check — a git member is verified through the cache\'s
     expect(verified.members!.find((m) => m.alias === 's')).toMatchObject({ verified: true });
     expect(verified.problems).toEqual([]);
     expect(releaseKeyId(verified.key!)).toBeDefined();
+    // Its remote out of reach (offline): never passed on the mirror the cache still holds — refused, naming why.
+    fs.renameSync(bare, `${bare}-away`);
+    cleanups.push(() => fs.rmSync(`${bare}-away`, { recursive: true, force: true }));
+    const offline = check(f.root);
+    expect(offline.passed).toBe(false);
+    expect(offline.members!.find((m) => m.alias === 's')!.refusal).toMatch(/"s" cannot be verified at its stage staging: git producer unavailable: cannot update the mirror/);
   }, 240_000);
 });

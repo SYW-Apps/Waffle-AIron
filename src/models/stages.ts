@@ -242,7 +242,24 @@ export interface MemberPromotion {
   parent?: string;
   /** The members of the release key its version carries (ReleaseKey.members). */
   members?: Record<string, string>;
+  /** With verified: how it was verified, which the members below it read from this entry. */
+  verifiedBy?: MemberVerification;
+  /** Walk-internal, local runs only: with verified, the repository its verified version was read from. */
+  repository?: string;
+  /** Local runs only: with verified, the commit it was verified at. */
+  commit?: string;
+  /** Walk-internal, local runs only: with verified, its root's folder in that repository (empty at its root). */
+  folder?: string;
+  /** Walk-internal: the member's own root as the walk opened it. */
+  root?: string;
+  /** For a member whose dry run would write: its deepest occurrence in the family, which write orders the moves by. */
+  depth?: number;
+  /** For a member whose dry run would write: the request its stage store's dry run took. */
+  asked?: PromotionRequest;
 }
+
+/** member_verification — how a verified family member was verified: at the checked commit, on its own branches, or travelling with its parent. */
+export type MemberVerification = 'commit' | 'branches' | 'travel';
 
 /**
  * promotion_outcome — what the promotion gate did with one PromotionRun: the
@@ -397,4 +414,10 @@ export interface StagedSource {
    * branches of its own and no repository, ladder or record is answered.
    */
   inParentRepository?: boolean;
+  /**
+   * With git, a sibling's repository: true when the core just fetched its
+   * stage branches from origin, so they are read as origin/<branch> only,
+   * never as a local branch; absent for a source read in place.
+   */
+  fetched?: boolean;
 }

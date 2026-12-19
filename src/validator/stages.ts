@@ -2,9 +2,8 @@ import * as path from 'path';
 import { gitHead, gitHistory } from '../io/index.js';
 import * as core from '../core/adapters/validator-core.js';
 import { policyPartsOf } from '../core/spec-validator.js';
-import { heldBy, lockRatified, parseLockRecord, releaseKey, type LockRecord } from '../models/lock.js';
+import { heldBy, lockRatified, releaseKey } from '../models/lock.js';
 import {
-  ProjectConfigSchema,
   declaredMembers,
   stageLadder,
   type ProjectConfig,
@@ -25,6 +24,7 @@ import {
 import { canonicalize } from '../utils/canonical-json.js';
 import { getProjectRoot, stagesPlaced } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
+import { configOf, declaresId, lockRecordOf, ownOf, textOf } from './committed-files.js';
 
 // ---------------------------------------------------------------------------
 // Stage Gate (stage_gate_impl) — src/validator/stages.ts
@@ -113,16 +113,22 @@ export interface StageHolding {
 }
 
 /**
- * The repository a gate reads when it is not the bound checkout: a producer's
- * repository (the cache's bare mirror of a git source, or a sibling's own
- * repository), the producer's folder in it as a path prefix ('' or 'dir/'),
- * and the producer's ladder. In a mirror the stage branches are its own refs.
+ * repository_view — the one repository view a stage gate is built over for
+ * its run, handed in by whoever builds it: the bound checkout (prefix and
+ * ladder none: read from the checkout) or a producer's repository (its folder
+ * as a path prefix, '' or 'dir/', and its ladder). It says how a stage branch
+ * resolves: in a mirror its own refs; fetched, origin/<branch> only, never a
+ * local branch; otherwise origin/<branch>, else the local branch.
  */
-interface RepositoryView {
-  prefix: string;
-  ladder: StageDeclaration[];
+export interface RepositoryView {
+  prefix: string | null;
+  ladder: StageDeclaration[] | null;
   mirror: boolean;
+  fetched: boolean;
 }
+
+/** The bound checkout read in place: nothing fetched, so a local branch stands in for an absent origin/<branch>. */
+const BOUND_CHECKOUT: RepositoryView = { prefix: null, ladder: null, mirror: false, fetched: false };
 
 /** An inputs lock's bytes read, or undefined when absent or unreadable (read as no inputs). */
 function inputsOf(bytes: Uint8Array | undefined): InputsLock | undefined {
@@ -133,50 +139,6 @@ function inputsOf(bytes: Uint8Array | undefined): InputsLock | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** A blob's bytes as UTF-8 text. */
-function textOf(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString('utf8');
-}
-
-/** A lock record's bytes read as a format-4 lock record (lock_record's own parse), or null when they are none. */
-function lockRecordOf(bytes: Uint8Array | undefined, file: string): LockRecord | null {
-  if (bytes === undefined) return null;
-  try {
-    return parseLockRecord(textOf(bytes), file);
-  } catch {
-    return null;
-  }
-}
-
-/** Whether a member's project.yaml bytes declare a project id. */
-function declaresId(bytes: Uint8Array | undefined): boolean {
-  if (bytes === undefined) return false;
-  try {
-    const raw = parseYaml(textOf(bytes)) as { id?: unknown } | null;
-    return typeof raw?.id === 'string' && raw.id.trim() !== '';
-  } catch {
-    return false;
-  }
-}
-
-/** A project.yaml's bytes read as a configuration, or null when absent or unreadable. */
-function configOf(bytes: Uint8Array | undefined): ProjectConfig | null {
-  if (bytes === undefined) return null;
-  try {
-    const parsed = ProjectConfigSchema.safeParse(parseYaml(textOf(bytes)));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The commits of a first-parent history on none of the lower histories, newest first. */
-function ownOf(history: readonly string[], lower: ReadonlyArray<readonly string[]>): string[] {
-  const below = new Set<string>();
-  for (const fp of lower) for (const c of fp) below.add(c);
-  return history.filter((c) => !below.has(c));
 }
 
 function sameKey(a: ReleaseKey | undefined, b: ReleaseKey | undefined): boolean {
@@ -198,21 +160,22 @@ interface SpecRoot {
 /**
  * The stage gate of one run: the versions listing, the held tests and the
  * producer versions. Build one per run; its memo is dropped with it. By
- * default it reads the bound checkout with its ladder; given a view, it reads
- * a producer's repository with the producer's folder and ladder.
+ * default it reads the bound checkout in place with its ladder; given a view,
+ * it reads as the view says (the bound checkout as fetched, or a producer's
+ * repository with the producer's folder and ladder).
  */
 export class StageGate {
   private readonly root: string;
-  private readonly view: RepositoryView | undefined;
+  private readonly view: RepositoryView;
   private prefixMemo: string | undefined;
   private readonly verdicts = new Map<string, HeldVerdict>();
   private readonly keys = new Map<string, ReleaseKey | null>();
   private readonly histories = new Map<string, string[]>();
 
-  constructor(root: string = getProjectRoot(), view?: { prefix: string; ladder: StageDeclaration[]; mirror: boolean }) {
+  constructor(root: string = getProjectRoot(), view: RepositoryView = BOUND_CHECKOUT) {
     this.root = path.resolve(root);
     this.view = view;
-    if (view !== undefined) this.prefixMemo = view.prefix;
+    if (view.prefix !== null) this.prefixMemo = view.prefix;
   }
 
   /** Every stage of the ladder with what it holds now and its versions, newest first. */
@@ -220,10 +183,11 @@ export class StageGate {
     // Step 1: the ladder in force.
     const ladder = this.ladder();
     // Step 2: a git checkout? (a producer's repository always is one)
-    const checkout = this.view !== undefined || gitHead.head(this.root) !== undefined;
+    const producer = this.view.ladder !== null;
+    const checkout = producer || gitHead.head(this.root) !== undefined;
     // Step 3: stages in a stage store? Without git, or when the binding carries a stage
     // placement (a hosting server's record, git-backed or not; `wairon dev` places nothing).
-    const git = this.view !== undefined || (checkout && !stagesPlaced());
+    const git = producer || (checkout && !stagesPlaced());
     const dev = ladder[0];
     const out: StageHolding[] = [{ stage: dev.name, ...(git && dev.branch !== undefined ? { branch: dev.branch } : {}), versions: [], problems: [] }];
     if (!git) {
@@ -248,7 +212,7 @@ export class StageGate {
         out.push({ stage: s.name, versions: [], problems: [`the stage "${s.name}" names no branch: a git ladder names one for every stage`] });
         continue;
       }
-      // Step 9: origin/<branch>, else the local branch, for it and each lower one.
+      // Step 9: each branch as the view resolves it (fetched: origin/<branch> only), it and each lower one.
       const ref = this.resolve(s.branch);
       if (ref === null) {
         out.push({ stage: s.name, branch: s.branch, versions: [], problems: [] });
@@ -462,7 +426,7 @@ export class StageGate {
     const ladder = this.ladder();
     const at = ladder.findIndex((s) => s.name === stage);
     if (at <= 0) return null;
-    // Step 2: the refs of the stage below, every lower stage and every stage above.
+    // Step 2: as versions resolves them, the refs of the stage below, every lower stage and every stage above.
     const refOf = (s: StageDeclaration): string | null => (s.branch !== undefined ? this.resolve(s.branch) : null);
     const lowerRefs = ladder.slice(0, at).map(refOf);
     const aboveRefs = ladder.slice(at + 1).map(refOf);
@@ -551,7 +515,7 @@ export class StageGate {
     const ladder = this.ladder();
     const at = ladder.findIndex((s) => s.name === stage);
     if (at < 0 || ladder[at].branch === undefined) return null;
-    // Step 2: origin/<branch>, else the local branch, of the stage and of every lower stage.
+    // Step 2: as versions resolves them, the stage's branch and every lower stage's.
     const ref = this.resolve(ladder[at].branch);
     const lowerRefs = ladder.slice(0, at).map((s) => (s.branch !== undefined ? this.resolve(s.branch) : null));
     if (ref === null) return null;
@@ -613,16 +577,18 @@ export class StageGate {
     const declared = ladder.find((s) => s.name === source.stage);
     if (declared === undefined || declared.branch === undefined) return { ...head, unknownStage: true, problem: unknownStage(source.alias, source.stage, ladder, declared !== undefined) };
     const branch = declared.branch;
-    // Step 8: the stage branch's tip.
-    const refs = source.mirror === true ? [`refs/heads/${branch}`] : [`origin/${branch}`, branch];
+    // Step 8: the stage branch's tip: a mirror's own branch; fetched, origin/<branch> only; read in place, else the local branch.
+    const mirror = source.mirror === true;
+    const fetched = mirror || source.fetched === true;
+    const refs = mirror ? [`refs/heads/${branch}`] : fetched ? [`origin/${branch}`] : [`origin/${branch}`, branch];
     const ref = refs.find((r) => gitHistory.resolveRef(repository, r) !== null);
     if (ref === undefined) return { ...head, branch, problem: `the stage branch "${branch}" of "${source.alias}" is not cut yet: nothing is released` };
     // Step 9: the branch's own configuration maps the stage to it.
-    const own = configOf(gitHistory.fileAt(repository, ref, projectYaml) ?? undefined);
+    const own = configOf(gitHistory.fileAt(repository, ref, projectYaml));
     const mapped = own === null ? undefined : stageLadder(own).find((s) => s.name === source.stage)?.branch;
     if (mapped !== branch) return { ...head, branch, problem: notDeclared(source.alias, source.stage, branch, own) };
     // Step 10: what the stage holds, by the held tests, over the source's view.
-    const holding = new StageGate(repository, { prefix, ladder, mirror: source.mirror === true }).versions(false).find((h) => h.stage === source.stage);
+    const holding = new StageGate(repository, { prefix, ladder, mirror, fetched }).versions(false).find((h) => h.stage === source.stage);
     const held = holding?.versions.find((v) => v.version === holding.holds && v.passes);
     if (holding === undefined || held === undefined) return { ...head, branch, problem: holdsNothing(source.alias, source.stage, holding) };
     // Step 11: the override committed for that promotion, for its reason.
@@ -666,13 +632,14 @@ export class StageGate {
 
   /** The ladder in force: the view's (a producer's), else the bound project's configuration's. */
   private ladder(): StageDeclaration[] {
-    return this.view?.ladder ?? stageLadder(core.loadProjectConfig() ?? {});
+    return this.view.ladder ?? stageLadder(core.loadProjectConfig() ?? {});
   }
 
-  /** In a mirror, its own branch; else origin/<branch>, else the local branch; else null. */
+  /** In a mirror, its own branch; fetched, origin/<branch> only; else origin/<branch>, else the local branch; else null. */
   private resolve(branch: string): string | null {
-    if (this.view?.mirror) return gitHistory.resolveRef(this.root, `refs/heads/${branch}`) !== null ? `refs/heads/${branch}` : null;
+    if (this.view.mirror) return gitHistory.resolveRef(this.root, `refs/heads/${branch}`) !== null ? `refs/heads/${branch}` : null;
     if (gitHistory.resolveRef(this.root, `origin/${branch}`) !== null) return `origin/${branch}`;
+    if (this.view.fetched) return null;
     return gitHistory.resolveRef(this.root, branch) !== null ? branch : null;
   }
 
@@ -703,7 +670,7 @@ function gitlessVersion(source: StagedSource): ProducerStageVersion {
 
 /** A project.yaml's bytes read as its ladder, or null when absent or unreadable. */
 function ladderOf(bytes: Uint8Array | null): StageDeclaration[] | null {
-  const config = configOf(bytes ?? undefined);
+  const config = configOf(bytes);
   return config === null ? null : stageLadder(config);
 }
 
