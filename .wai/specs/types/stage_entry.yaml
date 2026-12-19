@@ -48,10 +48,12 @@ fields:
     description: >-
       The SHA-256 digest of the version's record (the StageVersion as the stage's folder keeps it,
       every field: its surface snapshot whole — effects, audiences, endpoints, target language — and
-      its stamps) in canonical JSON form (keys sorted), as the stage came to hold it: what consumers
-      pinning the stage read
+      its stamps), taken over the record in the form StageVersionSchema parses it (defaults filled,
+      unknown keys dropped) rendered as canonical JSON (keys sorted): the same form whoever digests
+      it — the promotion that writes the entry, a revert reading the folder's copy, an import
+      reading a bundle — so equal records give equal digests. What consumers pinning the stage read
     optional: false
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:41:25.105Z'
-updatedAt: '2026-12-19T11:41:13.455Z'
+updatedAt: '2026-12-19T11:45:05.752Z'

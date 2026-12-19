@@ -66,9 +66,10 @@ methods:
         description: >-
           Move the stage record: it holds the version now, and one entry is appended to its history:
           promoted, or reverted when the request names a version, with the version's number, its
-          release key, the SHA-256 digest of its archive bytes, the SHA-256 digest of its record in
-          canonical JSON form as the target's folder keeps it, now, the request's promoter, its
-          agent and its override reason (an entry is never rewritten or removed)
+          release key, the SHA-256 digest of its archive bytes, the record digest of the version as
+          the target's folder keeps it (StageEntry.recordDigest's form: parsed by
+          StageVersionSchema, canonical JSON), now, the request's promoter, its agent and its
+          override reason (an entry is never rewritten or removed)
         type: call
         targetComponent: stage_store
         targetMethod: writeRecord
@@ -408,4 +409,4 @@ methods:
         outcome: imported
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T11:41:18.956Z'
+updatedAt: '2026-12-19T11:45:07.251Z'
