@@ -213,14 +213,14 @@ export function bindStaged(external: ResolvedExternal, versions: ProducerStageVe
       // Step 2: the version commit from the repository the version names, under its dir.
       const directory = gitSource.fetch(version.repository, version.commit, version.dir ? version.dir : undefined);
       // Step 3.
-      return { ...rest, directory: path.resolve(directory), commit: version.commit, stage: version.stage, problem: undefined };
+      return { ...rest, directory: path.resolve(directory), commit: version.commit, stage: version.stage, stageVersion: version, problem: undefined };
     } catch (e) {
-      return { ...rest, stage: version.stage, problem: `its stage version ${version.commit.slice(0, 12)} cannot be read: ${e instanceof Error ? e.message : String(e)}` };
+      return { ...rest, stage: version.stage, stageVersion: version, problem: `its stage version ${version.commit.slice(0, 12)} cannot be read: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
   // Step 4: without git, the version carried; else its problem, or that nothing resolved it.
-  if (version && version.problem === undefined && version.surface !== undefined) return { ...rest, stage: version.stage, problem: undefined };
-  return { ...rest, problem: version?.problem ?? stageNotResolved(external.alias) };
+  if (version && version.problem === undefined && version.surface !== undefined) return { ...rest, stage: version.stage, stageVersion: version, problem: undefined };
+  return { ...rest, ...(version ? { stageVersion: version } : {}), problem: version?.problem ?? stageNotResolved(external.alias) };
 }
 
 /** A directory as git roots compare: resolved, and case-folded where the filesystem folds case. */

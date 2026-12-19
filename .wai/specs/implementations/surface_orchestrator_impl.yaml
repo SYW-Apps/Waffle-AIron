@@ -339,8 +339,9 @@ methods:
       - stepNumber: 7
         description: >-
           Project the producer's live export table at the external's audience ceiling; for a
-          git-less staged version, narrow its snapshot to that ceiling instead
-          (SurfaceSnapshot.narrowTo), with nothing bound
+          git-less staged version, narrow the snapshot its binding carries
+          (ResolvedExternal.stageVersion) to that ceiling instead (SurfaceSnapshot.narrowTo), with
+          nothing bound
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
@@ -994,8 +995,9 @@ methods:
           Project the producer's resolved project export table at the external's audience ceiling
           (instance for a git or hosted producer), each entry with its stereotype, narrowed
           interface and full contract, plus the exported types and the type closure of every
-          signature. A git-less staged version is not projected: its snapshot, recorded at project
-          audience, is narrowed to that ceiling (SurfaceSnapshot.narrowTo)
+          signature. A git-less staged version is not projected: the snapshot its binding carries
+          (ResolvedExternal.stageVersion), recorded at project audience, is narrowed to that ceiling
+          (SurfaceSnapshot.narrowTo)
         type: call
         targetComponent: surface_projector
         targetMethod: projectOwnSurface
@@ -1174,4 +1176,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-10T23:15:01.940Z'
-updatedAt: '2026-12-18T22:41:48.289Z'
+updatedAt: '2026-12-19T00:29:17.952Z'

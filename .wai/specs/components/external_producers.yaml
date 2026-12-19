@@ -20,6 +20,7 @@ dependsOn:
   - git_source_adapter
   - files_adapter
   - stage_store
+  - project_config_repository
 status: complete
 createdAt: '2026-09-26T17:43:42.775Z'
-updatedAt: '2026-12-18T22:15:39.374Z'
+updatedAt: '2026-12-19T00:29:06.725Z'

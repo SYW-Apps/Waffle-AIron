@@ -81,7 +81,15 @@ fields:
       The producer's stage a staged external pins (DeclaredExternal.stage). A staged path producer
       is bound like a pinned one: composed from its pin, never read live.
     optional: true
+  - name: stageVersion
+    type: ProducerStageVersion
+    description: >-
+      A staged external's version as it was handed in and bound (external_producers.bindStaged): the
+      version commit's provenance with git, the version's number, snapshot and override reason
+      without git, or its problem. What the pin and the live comparison read the stage's version
+      from.
+    optional: true
 methods: []
 sourcePath: src/models/project-family.ts
 createdAt: '2026-09-26T17:39:40.205Z'
-updatedAt: '2026-12-18T22:11:40.971Z'
+updatedAt: '2026-12-19T00:29:05.821Z'

@@ -1,6 +1,7 @@
 import * as path from 'path';
 import type { ExportUsage, ExportUse } from './exports.js';
 import type { DeclaredExternal } from './project.js';
+import type { ProducerStageVersion } from './stages.js';
 // TYPE-ONLY: a part is recorded by the scan that read it (spec_index), and the graph carries it as read.
 import type { ScannedPart, WritableSpecKind } from '../core/specs.js';
 
@@ -164,6 +165,13 @@ export interface ResolvedExternal {
    * never read live.
    */
   stage?: string;
+  /**
+   * A staged external's version as it was handed in and bound
+   * (external_producers.bindStaged): with git its commit's provenance, without
+   * git its number, snapshot and override reason, or its problem. What the pin
+   * and the live comparison read the stage's version from.
+   */
+  stageVersion?: ProducerStageVersion;
 }
 
 /** Where a family node's id came from. */
