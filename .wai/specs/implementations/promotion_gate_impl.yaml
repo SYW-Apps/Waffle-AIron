@@ -491,9 +491,11 @@ methods:
         onFalseStep: 9
       - stepNumber: 8
         description: >-
-          Answer a refusing entry for each such member: the family changed since version <n> (a
-          moved-up or put-back version keeps the family it was released with): promote from dev;
-          from dev, a member without a key is told to re-lock the root
+          Answer a refusing entry for each such member, naming the fix for where the version comes
+          from: on a moved-up or put-back version, the family changed since version <n> (it keeps
+          the family it was released with): promote from dev; from dev, the root's lock records
+          another family than it now declares: lock each member at its own root, re-lock the root,
+          then promote from dev
         type: return
         outcome: 'refused: family changed'
       - stepNumber: 9
@@ -505,10 +507,12 @@ methods:
       - stepNumber: 10
         description: >-
           Take what its parent's version records for its project id: the promoted version's key for
-          a direct member, the members of its parent's judged entry for a deeper one. Below a parent
-          that refused it is not judged (named as skipped by its parent's refusal); below a parent
-          verified on its own git branches it travels on those branches and is answered verified
-          with it
+          a direct member, the members of its parent's judged entry for a deeper one (a verified
+          parent's entry carries the members of the version its stage holds). Below a parent that
+          refused it is not judged (named as skipped by its parent's refusal); below a parent
+          verified on its own git branches, a CONTAINED member travels on those branches and is
+          answered verified with it, while any other member (a git or `hosted:` member it declares)
+          is judged on its own like any member
         type: local
       - stepNumber: 11
         description: >-
@@ -579,9 +583,10 @@ methods:
       - stepNumber: 9
         description: >-
           Answer it verified, never moved, when its stage holds a passing version whose key id is
-          the recorded one, carrying that key's members (its own contained members travel on its
-          branches with it); otherwise refused: promote <alias> in its own repository first (the
-          stage holds another version, none, or could not be read, named)
+          the recorded one, carrying that key's members (its contained members travel on its
+          branches with it; its other members are judged on their own against them); otherwise
+          refused: promote <alias> in its own repository first (the stage holds another version,
+          none, or could not be read, named)
         type: return
         outcome: verified or refused
       - stepNumber: 10
@@ -609,16 +614,16 @@ methods:
         description: Not releasable?
         type: branch
         condition: >-
-          its entry is not approved or changed since, its release key is not the recorded one (it
-          re-locked or its inputs moved since the root locked), the run requires a human and its
-          lock is not ratified, an input debt remains, or a path external of it reads dev live
-          (ProjectConfig.liveExternals)
+          its entry is not approved or changed since, its release key is not the one its parent's
+          version records for it (it re-locked or its inputs moved since its parent locked), the run
+          requires a human and its lock is not ratified, an input debt remains, or a path external
+          of it reads dev live (ProjectConfig.liveExternals)
         onFalseStep: 14
       - stepNumber: 13
         description: >-
           Answer it refused naming why and the fix: lock <alias> at its own root (a human ratifies
-          an agent's lock; `wairon externals pin`, `wairon pack sync` for a debt), then re-lock the
-          root and promote again
+          an agent's lock; `wairon externals pin`, `wairon pack sync` for a debt), re-lock its
+          parent and every project above it, then promote from dev
         type: return
         outcome: 'refused: member not releasable'
       - stepNumber: 14
@@ -665,9 +670,13 @@ methods:
       - stepNumber: 20
         description: >-
           Answer it left as it is when its stage already holds the recorded key (with that key's
-          members, which its own members are matched by); otherwise refused naming why: the store's
-          refusal, that <alias>'s <stage below> holds another version than its parent recorded
-          (promote it there first), or that its family changed since that version (promote from dev)
+          members, which its own members are matched by); otherwise refused naming why and the fix
+          for where its version comes from: the store's refusal; that <alias>'s <stage below> holds
+          another version than its parent recorded (promote it there first); or that its version
+          records other project members than it now declares: on a moved-up or put-back version the
+          family changed since that version (promote from dev), and from dev its lock records
+          another family (lock each of its members at its own root, lock <alias>, re-lock its parent
+          and every project above it, then promote from dev)
         type: return
         outcome: held or refused
       - stepNumber: 21
@@ -756,4 +765,4 @@ methods:
         outcome: 'refused: write failed'
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T13:31:41.442Z'
+updatedAt: '2026-12-19T13:38:02.816Z'

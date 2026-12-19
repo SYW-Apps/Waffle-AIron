@@ -47,11 +47,14 @@ fields:
   - name: refusal
     type: string
     description: >-
-      Why this member refuses the family's promotion, naming the fix: no key recorded (re-lock its
-      parent), no such stage in its ladder, not releasable at dev, its stage below holding another
-      version than recorded, its version recording other project members than it now declares (the
-      family changed since that version: promote from dev), a git member not promoted in its own
-      repository first, a project the caller was not authorized for, or its store's refusal
+      Why this member refuses the family's promotion, naming the fix for where its version comes
+      from: no key recorded, or from dev not releasable (lock it at its own root, re-lock its parent
+      and every project above it, then promote from dev); no such stage in its ladder; its stage
+      below holding another version than recorded (promote it there first); its version recording
+      other project members than it now declares (moved up or put back: the family changed since
+      that version, promote from dev; from dev: lock its members and it, re-lock its parent and
+      every project above, promote from dev); a git member not promoted in its own repository first;
+      a project the caller was not authorized for; or its store's refusal
     optional: true
   - name: parent
     type: string
@@ -68,4 +71,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T13:29:33.800Z'
+updatedAt: '2026-12-19T13:38:16.590Z'
