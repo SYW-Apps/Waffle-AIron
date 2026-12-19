@@ -473,9 +473,11 @@ methods:
           the root each is opened at (contained, a `../` sibling checkout, the fetch cache at the
           pinned commit, or a hosted record) and the project that declares it, in walk order (a
           parent before its members), leaving out parts (their project's own specs, released in its
-          archive) and path externals (no members); a member a project declares but the walk cannot
-          open (absent from this checkout, its kind undecided, unavailable) is listed as unreadable
-          with why
+          archive) and path externals (no members). A declaration the scan cannot open is read from
+          the fields the graph already carries: ProjectFamily.problems (member-absent, by alias), a
+          project node's parts with availability unavailable and their reason (an absent `../`
+          member reads as an unavailable part), and a node's referenced members (externals of role
+          member) carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -511,20 +513,33 @@ methods:
         type: return
         outcome: 'refused: family not authorized'
       - stepNumber: 7
-        description: A recorded member unreadable, or the root's family changed since its version?
+        description: A declaration of the root that cannot be opened?
         type: branch
         condition: >-
-          the version's key records a project id the walk cannot list (a member the root declares
-          but cannot open), or records other project members (by project id) than the root now
-          declares directly: one recorded that is no longer its project member, or a project member
-          it does not record
+          a member the root declares cannot be opened (absent from this checkout, its kind
+          undecided, unavailable or unreadable), as step 1's fields say
         onFalseStep: 9
       - stepNumber: 8
         description: >-
-          Answer a refusing entry for each such member. First, compared before any family change:
-          each recorded project id the walk cannot list is refused naming it with the real reason
-          (not present in this checkout: check out the whole tree; or cannot be read, naming why),
-          never as a changed family. Then, for the rest, naming the fix for where the version comes
+          Answer the root's family refused, judging none of its members: one refusing entry per
+          declaration that cannot be opened, keyed by its alias (never by a guessed project id),
+          with its reason (not present in this checkout: check out the whole tree; or cannot be
+          read, naming why), and one for each project id the version records that the readable
+          members do not account for; the family-changed comparison is skipped for the root, since
+          an unread declaration cannot be matched to an id
+        type: return
+        outcome: 'refused: members unreadable'
+      - stepNumber: 9
+        description: Did the root's family change since its version?
+        type: branch
+        condition: >-
+          the version's key records other project members (by project id) than the root now declares
+          directly: one recorded that is no longer its project member, or a project member it does
+          not record
+        onFalseStep: 11
+      - stepNumber: 10
+        description: >-
+          Answer a refusing entry for each such member, naming the fix for where the version comes
           from, read from the root's configuration as promote read it (no second read): on a
           moved-up or put-back version, the family changed since version <n> (it keeps the family it
           was released with): promote from dev; from dev, the root's lock records another family
@@ -532,35 +547,35 @@ methods:
           from dev
         type: return
         outcome: 'refused: family changed'
-      - stepNumber: 9
+      - stepNumber: 11
         description: For each project member below the root, in walk order (a parent before its members)
         type: loop
         loopKind: forEach
         over: the root's project members at every depth, in walk order
-        endStep: 11
-      - stepNumber: 10
+        endStep: 13
+      - stepNumber: 12
         description: >-
           Take what its parent's version records for its project id: the promoted version's key for
           a direct member, the members of its parent's judged entry for a deeper one (a verified
-          parent's entry carries the members of the version its stage holds). At every depth, before
-          a parent's family is compared, each project id that parent's version records but the walk
-          cannot list under it is refused naming it with the real reason (not present in this
-          checkout; cannot be read), never as a changed family. Below a parent that refused it is
-          not judged (named as skipped by its parent's refusal); every other member goes to member:
-          below a parent verified on its own git branches, member asks the core where a contained or
-          `../` member lies (in that parent's repository it travels with it; a contained member in a
-          nested repository of its own, a submodule, is refused), and any other member (a `../`
-          member in a repository of its own, a git or `hosted:` member) is judged on its own like
-          any member
+          parent's entry carries the members of the version its stage holds). A parent at any depth
+          with a declaration that cannot be opened has its family refused the same way as the root's
+          (each such declaration keyed by its alias with its reason, and each recorded id its
+          readable members do not account for), its family-changed comparison skipped and its
+          members not judged. Below a parent that refused it is not judged (named as skipped by its
+          parent's refusal); every other member goes to member: below a parent verified on its own
+          git branches, member asks the core where a contained or `../` member lies (in that
+          parent's repository it travels with it; a contained member in a nested repository of its
+          own, a submodule, is refused), and any other member (a `../` member in a repository of its
+          own, a git or `hosted:` member) is judged on its own like any member
         type: local
-      - stepNumber: 11
+      - stepNumber: 13
         description: >-
           Judge it with its node, its entry and the key id taken for it (none when its parent's
           version records none)
         type: call
         targetComponent: promotion_gate
         targetMethod: member
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           A member several projects of the family declare was walked and judged once, under its
           first parent in walk order: unless refused, it is refused when another of its parents (not
@@ -569,7 +584,7 @@ methods:
           every project above them, then promote from dev); a refused member is taken out of the
           writes
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: Answer the members in walk order
         type: return
         outcome: list<MemberPromotion>
@@ -747,8 +762,9 @@ methods:
           the store refused, the version it would put there carries another key than the recorded
           one (its stage below holds another version than its parent's version recorded, or no
           version to put back was found), or that key records other project members (by project id)
-          than the member now declares directly (the family changed since that version; a recorded
-          member the walk cannot list was already refused as unreadable, never counted here)
+          than the member now declares directly (the family changed since that version; a member
+          with a declaration it cannot open never reaches this: its family was refused as
+          unreadable)
         onFalseStep: 24
       - stepNumber: 23
         description: >-
@@ -886,9 +902,9 @@ methods:
           PROJECT member below it, at every depth, in walk order (a parent before its members), with
           how its parent stores it (contained, a `../` sibling, a git source or a hosted record) and
           the root it is opened at, leaving out parts (the root's own specs, which its held test
-          judges) and path externals (no members); a member a project declares but the walk cannot
-          open (absent from this checkout, its kind undecided, unavailable) is listed as unreadable
-          with why
+          judges) and path externals (no members). A declaration the scan cannot open is read from
+          ProjectFamily.problems (member-absent, by alias), a node's parts with availability
+          unavailable and their reason, and a node's referenced members carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -902,51 +918,64 @@ methods:
         type: return
         outcome: empty
       - stepNumber: 4
-        description: A recorded member unreadable, or another family than the root declares?
+        description: A declaration of the root that cannot be opened?
         type: branch
         condition: >-
-          the checked key records a project id the walk cannot list (a member the root declares but
-          cannot open), or records other direct project members (by project id) than the root
-          declares at the commit: one recorded that is no longer its project member, or a project
-          member it does not record
+          a member the root declares cannot be opened (absent from this checkout, its kind
+          undecided, unavailable or unreadable), as step 1's fields say
         onFalseStep: 6
       - stepNumber: 5
         description: >-
-          Answer a refusing entry for each such member. First, compared before any family change:
-          each recorded project id the walk cannot list is refused naming it with the real reason
-          (not present in this checkout: check out the whole tree; or cannot be read, naming why).
-          Then, for the rest: the root's lock records another family than it declares: lock each
-          member at its own root, re-lock the root on dev and merge again
+          Answer the root's family refused, verifying none of its members: one refusing entry per
+          declaration that cannot be opened, keyed by its alias, with its reason (not present in
+          this checkout: check out the whole tree; or cannot be read, naming why), and one for each
+          project id the checked key records that the readable members do not account for; the
+          family-changed comparison is skipped for the root
+        type: return
+        outcome: 'refused: members unreadable'
+      - stepNumber: 6
+        description: Does the lock record another family than the root declares?
+        type: branch
+        condition: >-
+          the checked key records other direct project members (by project id) than the root
+          declares at the commit: one recorded that is no longer its project member, or a project
+          member it does not record
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Answer a refusing entry for each such member: the root's lock records another family than
+          it declares: lock each member at its own root, re-lock the root on dev and merge again
         type: return
         outcome: 'refused: family changed'
-      - stepNumber: 6
+      - stepNumber: 8
         label: each
         description: For each project member below the root, in walk order (a parent before its members)
         type: loop
         loopKind: forEach
         over: the root's project members at every depth, in walk order
-        endStep: 8
-      - stepNumber: 7
+        endStep: 10
+      - stepNumber: 9
         description: >-
           Take what its parent records for its project id: the checked key's members for a direct
-          member, the members of its parent's verified key for a deeper one. At every depth, each
-          project id a parent's verified key records but the walk cannot list under it is refused
-          naming it with the real reason (not present in this checkout; cannot be read), never left
-          unjudged. Below a parent that refused it is not judged (named as skipped by its parent's
+          member, the members of its parent's verified key for a deeper one. A parent at any depth
+          with a declaration that cannot be opened has its family refused the same way as the root's
+          (each such declaration keyed by its alias with its reason, each recorded id its readable
+          members do not account for), its family-changed comparison skipped and its members not
+          verified. Below a parent that refused it is not judged (named as skipped by its parent's
           refusal); every other member goes to memberAt, which asks the core where it lies relative
           to its parent's repository: in it (contained, or `../`) it is verified at the checked
           commit under a parent verified there and travels under a parent verified on its own
           branches; a contained member in a nested repository of its own (a submodule) is refused; a
           `../` or git member of its own repository is verified on its own stages
         type: local
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
           Verify it at the checked commit with its node and the key id taken for it (none when its
           parent records none)
         type: call
         targetComponent: promotion_gate
         targetMethod: memberAt
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           A member several projects of the family declare was walked and verified once, under its
           first parent in walk order: unless refused, it is refused when another of its parents (not
@@ -954,7 +983,7 @@ methods:
           that parent and both keys (lock it at its own root, re-lock every project declaring it and
           every project above them on dev, merge again)
         type: local
-      - stepNumber: 10
+      - stepNumber: 12
         description: Answer the members in walk order
         type: return
         outcome: list<MemberPromotion>
@@ -1117,8 +1146,9 @@ methods:
         label: walk
         description: >-
           Read the bound root's project graph: every PROJECT member below it, at every depth, in
-          walk order, with how its parent stores it and the root it is opened at; a member a project
-          declares but the walk cannot open is listed as unreadable with why
+          walk order, with how its parent stores it and the root it is opened at; a declaration it
+          cannot open is read from ProjectFamily.problems, a node's unavailable parts with their
+          reason and its referenced members carrying a problem
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
@@ -1134,9 +1164,9 @@ methods:
           Take what its parent's held version records for its project id: the held version's key
           members for a direct member, the members of the key its parent's stage holds for a deeper
           one; below a parent that drifted or could not be read it is not compared (its parent's
-          note covers it). At every depth, each project id a held version records but the walk
-          cannot list is a note naming it with the real reason (not present in this checkout; cannot
-          be read)
+          note covers it). A parent at any depth with a declaration that cannot be opened gets one
+          note naming each such declaration by its alias with its reason and each recorded id its
+          readable members do not account for, and its members are not compared
         type: local
       - stepNumber: 6
         description: A `../` or git member, or a contained member of a parent on its own git branches?
@@ -1197,4 +1227,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T17:58:09.187Z'
+updatedAt: '2026-12-19T18:03:28.255Z'

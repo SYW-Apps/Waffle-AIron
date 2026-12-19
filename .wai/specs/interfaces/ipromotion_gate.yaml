@@ -174,16 +174,20 @@ methods:
       root, re-lock the root, then promote from dev). A git-source or `../` member or part on a
       hosting server never reaches it: promote refuses that family first. Where the root's version
       comes from (dev, a stage below, a revert) is read from the root's configuration as promote
-      read it, never read again. A project id a version records that the walk cannot list (a
-      declared member absent from this checkout, its kind undecided, or unreadable) is refused at
-      every depth naming the real reason, compared before any family change, never as a changed
-      family. A member below a refusing parent is not judged; below a parent verified on its own git
-      branches, a contained member, or a `../` member the core answers lies in that parent's
-      repository, travels with it, and any other member (a git or `hosted:` member it declares) is
-      judged on its own. A member several projects of the family declare is walked and judged once,
-      under its first parent in walk order, and refused unless every other parent's version records
-      the same key for it (naming the parents and the keys). Empty for a project with no project
-      member. Writes nothing but the cache's mirrors and a sibling's remote-tracking refs.
+      read it, never read again. When any member a project declares cannot be opened (absent from
+      this checkout, its kind undecided, unavailable or unreadable: read from
+      ProjectFamily.problems, a node's unavailable parts with their reason, and its referenced
+      members carrying a problem), that project's family is refused at every depth: one entry per
+      such declaration keyed by its alias (never by a guessed project id) with its reason, and one
+      for each recorded project id its readable members do not account for; its family-changed
+      comparison is skipped and its members are not judged. A member below a refusing parent is not
+      judged; below a parent verified on its own git branches, a contained member, or a `../` member
+      the core answers lies in that parent's repository, travels with it, and any other member (a
+      git or `hosted:` member it declares) is judged on its own. A member several projects of the
+      family declare is walked and judged once, under its first parent in walk order, and refused
+      unless every other parent's version records the same key for it (naming the parents and the
+      keys). Empty for a project with no project member. Writes nothing but the cache's mirrors and
+      a sibling's remote-tracking refs.
     signature: 'family(run: PromotionRun, key: ReleaseKey): list<MemberPromotion>'
     returns: list<MemberPromotion>
     params:
@@ -289,15 +293,19 @@ methods:
       key. A hosted member is not verified by a local check and refuses, naming it. Refusing entries
       instead, for every project that differs, when the root's key records another set of direct
       project members than the root declares at the commit (lock each member at its own root,
-      re-lock the root on dev, merge again). A project id a version records that the walk cannot
-      list (a declared member absent from this checkout, its kind undecided, or unreadable) is
-      refused at every depth naming the real reason, compared before any family change, never as a
-      changed family. A member below a refusing parent is not judged; below a `../` or git parent
-      verified on its own branches, a contained member or a `../` member in that parent's repository
-      (memberSource tells which) travels with it (verified with the key its parent's version
-      records), and any other member is judged on its own. A member several projects of the family
-      declare is judged once, against every parent's recorded key. Empty for a project with no
-      project member. Writes nothing but the cache's mirrors and a sibling's remote-tracking refs.
+      re-lock the root on dev, merge again). When any member a project declares cannot be opened
+      (absent from this checkout, its kind undecided, unavailable or unreadable: read from
+      ProjectFamily.problems, a node's unavailable parts with their reason, and its referenced
+      members carrying a problem), that project's family is refused at every depth: one entry per
+      such declaration keyed by its alias (never by a guessed project id) with its reason, and one
+      for each recorded project id its readable members do not account for; its family-changed
+      comparison is skipped and its members are not judged. A member below a refusing parent is not
+      judged; below a `../` or git parent verified on its own branches, a contained member or a
+      `../` member in that parent's repository (memberSource tells which) travels with it (verified
+      with the key its parent's version records), and any other member is judged on its own. A
+      member several projects of the family declare is judged once, against every parent's recorded
+      key. Empty for a project with no project member. Writes nothing but the cache's mirrors and a
+      sibling's remote-tracking refs.
     signature: 'familyAt(stage: string, commit: string, key: ReleaseKey): list<MemberPromotion>'
     returns: list<MemberPromotion>
     params:
@@ -371,12 +379,13 @@ methods:
       ahead of its root (a `../`, git or hosted member may), or its stage could not be read (named).
       A member's stage is read where it keeps it: its stage store with its own root bound (a hosted
       member's through the request's record lookup), or, for a `../` or git member whose stages are
-      git branches of its own repository, through memberSource and sourceVersion. A project id a
-      held version records that the walk cannot list is a note naming why. Not a refusal: a member
-      may run ahead of its root by design, and the root's stage records what the root released; to
-      release them together, re-lock the root over the members as they are and promote from dev.
-      Empty when the store refused or the stage does not hold the key. Writes nothing but the
-      cache's mirrors.
+      git branches of its own repository, through memberSource and sourceVersion. A project with a
+      declaration that cannot be opened gets one note naming each such declaration by its alias with
+      its reason and each recorded id its readable members do not account for; its members are not
+      compared. Not a refusal: a member may run ahead of its root by design, and the root's stage
+      records what the root released; to release them together, re-lock the root over the members as
+      they are and promote from dev. Empty when the store refused or the stage does not hold the
+      key. Writes nothing but the cache's mirrors.
     signature: 'drift(run: PromotionRun, promotion: StagePromotion): list<string>'
     returns: list<string>
     params:
@@ -391,4 +400,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T17:58:44.226Z'
+updatedAt: '2026-12-19T18:03:51.352Z'
