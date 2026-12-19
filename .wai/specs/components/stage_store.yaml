@@ -5,14 +5,17 @@ description: >-
   folder: a git-less project's .wai/stages/, or, on a hosted request, the folder the request binding
   names for the bound record, <data directory>/stages/<record id>/, outside the project's tree and
   therefore outside its git repository (a git-backed hosted project's working tree never holds it,
-  so no commit, merge or import touches it, and the data directory's backups carry it). In the
-  folder: per stage a folder of versions, each its record (<stage>/<number>.yaml, a StageVersion)
-  beside its design archive (<stage>/<number>.waitree), per stage its record (<stage>.yaml, a
-  StageRecord: the version it holds now and its append-only history of entries), and numbers.yaml.
-  Read-through, like the lock store: every read is a read of the files, so a version written by
-  another process is seen at once. A stage removed from the ladder keeps its folder: its versions
-  stay, held by no stage, until pruned. A local git project keeps nothing here: its versions are its
-  stage branches' history. The tree export never carries .wai/stages/.
+  so no commit, merge or import touches it, and the data directory's backups carry it). A stage
+  folder is bound only with its own root: a rebinding to another root never carries the outer
+  record's folder, and a hosted request with no folder bound refuses rather than reading
+  <root>/.wai/stages/. In the folder: per stage a folder of versions, each its record
+  (<stage>/<number>.yaml, a StageVersion) beside its design archive (<stage>/<number>.waitree), per
+  stage its record (<stage>.yaml, a StageRecord: the version it holds now and its append-only
+  history of entries), and numbers.yaml. Read-through, like the lock store: every read is a read of
+  the files, so a version written by another process is seen at once. A stage removed from the
+  ladder keeps its folder: its versions stay, held by no stage, until pruned. A local git project
+  keeps nothing here: its versions are its stage branches' history. The tree export never carries
+  .wai/stages/.
 subsystem: sdd_core
 componentType: Store
 owns: []
@@ -21,4 +24,4 @@ dependsOn:
 durability: read-through
 status: complete
 createdAt: '2026-12-18T10:35:07.115Z'
-updatedAt: '2026-12-19T03:22:23.395Z'
+updatedAt: '2026-12-19T03:30:51.840Z'

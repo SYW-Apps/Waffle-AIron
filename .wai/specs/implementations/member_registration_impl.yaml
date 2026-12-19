@@ -326,16 +326,17 @@ methods:
         description: >-
           Is it a project rename (another record id held this parent and path) whose re-key is
           allowed? The re-key is refused when the new id already has a setting at its own scope or
-          at one of its subsystem scopes (moving the old ones would merge two subjects' access), or
-          when the old or new id is also an organization unit id (the scope remaps are kind-blind
-          and would rewrite the unit's settings too). A refused re-key is recorded for the audit
-          below and goes straight on to registering the new id: the old record stays (disabled with
-          the departed), the new one is registered with only its inheritance, and an operator moves
-          the own-scope settings by hand
+          at one of its subsystem scopes (moving the old ones would merge two subjects' access),
+          when the new id already holds a stage folder (moving the old one would merge two projects'
+          versions), or when the old or new id is also an organization unit id (the scope remaps are
+          kind-blind and would rewrite the unit's settings too). A refused re-key is recorded for
+          the audit below and goes straight on to registering the new id: the old record stays
+          (disabled with the departed, its stage folder with it), the new one is registered with
+          only its inheritance, and an operator moves the own-scope settings by hand
         type: branch
         condition: >-
           the action is rename, and neither the new id holds settings at its own or a subsystem
-          scope nor is the old or new id also a unit id
+          scope or a stage folder, nor is the old or new id also a unit id
         onFalseStep: 12
       - stepNumber: 7
         label: rekey
@@ -367,8 +368,10 @@ methods:
         targetMethod: renarrow
       - stepNumber: 11
         description: >-
-          Delete the old member record (a member record's deletion never touches its directory); its
-          children are relocated under the new id as the loop reaches them
+          Delete the old member record (a member record's deletion never touches its directory), its
+          stage folder moved to the new id's (stagesTo): its released versions and their history
+          follow the project, as its settings and keys do; its children are relocated under the new
+          id as the loop reaches them
         type: call
         targetComponent: project_repository
         targetMethod: remove
@@ -1006,4 +1009,4 @@ methods:
     symbol: upgradeMembers
 status: complete
 createdAt: '2026-10-01T16:32:31.247Z'
-updatedAt: '2026-12-07T18:27:43.713Z'
+updatedAt: '2026-12-19T03:30:41.683Z'
