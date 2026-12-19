@@ -1221,9 +1221,11 @@ methods:
         targetMethod: authorize
       - stepNumber: 8
         description: >-
-          For a member below a direct member, resolve the caller's project:read over its parent's
-          record: its alias is its parent's configuration, which the caller may name only when it
-          may read that record (a direct member's alias is the promoted project's own configuration)
+          For a member below a direct member whose own stage:promote did not resolve yes, resolve
+          the caller's project:read over its parent's record: its alias is its parent's
+          configuration, which the caller may name when it may promote that record (resolved at this
+          loop for the parent) or read it (a direct member's alias is the promoted project's own
+          configuration)
         type: call
         targetComponent: authorization
         targetMethod: authorize
@@ -1235,8 +1237,9 @@ methods:
       - stepNumber: 10
         description: >-
           Refuse, executing nothing: name each such member by its alias when it is a direct member
-          or the caller may read its parent's record, and count the others ("and N member projects
-          you cannot read"); promoting the project promotes its whole family subtree with it
+          or the caller may promote or read its parent's record (stage:promote or project:read over
+          it resolved yes), and count the others ("and N member projects you cannot read");
+          promoting the project promotes its whole family subtree with it
         type: throw
         error: >-
           Forbidden — caller may not promote the members this promotion moves: it needs
@@ -1469,4 +1472,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T13:44:13.580Z'
+updatedAt: '2026-12-19T13:48:22.293Z'

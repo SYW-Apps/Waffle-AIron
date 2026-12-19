@@ -13,7 +13,7 @@ subsystem: sdd_core
 fields:
   - name: alias
     type: string
-    description: The member's alias in the root's `members`
+    description: The member's alias in its parent's `members`
     optional: false
   - name: projectId
     type: string
@@ -71,4 +71,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T13:38:16.590Z'
+updatedAt: '2026-12-19T13:48:31.392Z'
