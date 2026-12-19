@@ -128,11 +128,21 @@ methods:
         targetMethod: resolveWith
       - stepNumber: 18
         description: >-
+          Read the project graph of this scan through the core adapter, as validateProject step 45
+          does: the bound project, its members and path producers, the owner of every spec, the
+          cross-project references and the family problems (member-refused included), which the rule
+          context hands to the member-declarations rule among others — one narrated read, so the
+          lock's gate reaches integrity_rules exactly as validate does
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: projectFamily
+      - stepNumber: 19
+        description: >-
           Build the rule context and run the same rule sequence as validateProject at full
           strictness — the owner's gate alone: a contained member's specs are its own lock's, never
           this one's
         type: local
-      - stepNumber: 19
+      - stepNumber: 20
         description: >-
           Digest the code analyzer's doctrine: the rules of the sequence that judge code, the
           project's rules.conformance tuning, and the packages of the own catalogue's entries the
@@ -140,7 +150,7 @@ methods:
         type: call
         targetComponent: approval_identity
         targetMethod: analyzer
-      - stepNumber: 20
+      - stepNumber: 21
         description: >-
           Summarize the code half into the result's `analysis`: the codes declared by the rules that
           judge code, the counts per severity among the issues carrying them, and the analyzer
@@ -149,7 +159,7 @@ methods:
           is removed from the issues: callers other than the lock see the run unchanged, and the
           lock partitions it with ValidationResult.designOnly
         type: local
-      - stepNumber: 21
+      - stepNumber: 22
         description: Return the as-complete validation result
         type: return
         outcome: as-complete ValidationResult
@@ -1006,4 +1016,4 @@ lint:
           (49)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-18T10:38:19.102Z'
+updatedAt: '2026-12-19T18:26:30.740Z'

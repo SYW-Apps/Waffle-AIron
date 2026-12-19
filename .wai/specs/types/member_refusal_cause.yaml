@@ -1,0 +1,28 @@
+kind: enum
+id: member_refusal_cause
+name: MemberRefusalCause
+description: >-
+  Why a member declaration was refused or skipped (a member-refused ProjectFamilyProblem), so each
+  is reported by exactly one error finding: by the loader issue, by the finding its route already
+  raises, or by the member-declarations rule.
+subsystem: sdd_core
+fields: []
+methods: []
+sourcePath: src/models/project-family.ts
+values:
+  - name: loader
+    description: >-
+      The loader refused it (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE): the loader issue
+      reports it; the problem's loaderCode names it
+  - name: routed
+    description: >-
+      Its problem is routed to a finding of its own (kind-mismatch as MEMBER_KIND_MISMATCH,
+      part-unavailable as PART_UNAVAILABLE), which reports it
+  - name: declaration
+    description: >-
+      The declaration itself is invalid and no other error finding covers it (a malformed `use`, the
+      alias grammar, an unknown `as`, a git source without its commit, a missing, unparseable or
+      doubled source, an absolute path, an alias also declared under `externals`): the
+      member-declarations rule reports it as MEMBER_DECLARATION_INVALID
+createdAt: '2026-12-19T18:25:53.845Z'
+updatedAt: '2026-12-19T18:25:55.116Z'

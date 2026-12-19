@@ -291,14 +291,17 @@ methods:
           Read the root's member declarations: project_config.declaredMembers() — each with its one
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
-          alias-conflict problem. A declaration with a problem keeps its existing routing — an
-          escaping path to PROJECTPATH_ESCAPE, a contradiction to kind-mismatch, an unreadable part
-          to part-unavailable, each reported as before — and every refused declaration is
-          additionally recorded as a member-refused family problem (its alias as id, its problem as
-          detail), so the promotion gate refuses the family as members unreadable; a problem no
-          other route covers (`use`, alias grammar, `as`, a git source without its commit, a
-          missing, unparseable or doubled source) is reported from that record by the
-          member-declarations rule as MEMBER_DECLARATION_INVALID. The declaration is not followed
+          alias-conflict problem, and its member declaration is refused too. A declaration with a
+          problem keeps its existing routing — an escaping path to PROJECTPATH_ESCAPE, a
+          contradiction to kind-mismatch, an unreadable part to part-unavailable, each reported as
+          before — and every refused declaration is additionally recorded as a member-refused family
+          problem (its alias as id, its problem as detail) with its cause: loader (with the loader
+          code) for an escaping path, routed for a kind-mismatch or part-unavailable, declaration
+          for every other problem (`use`, alias grammar, `as`, a git source without its commit, a
+          missing, unparseable or doubled source, an absolute path, an alias also declared under
+          `externals`), which the member-declarations rule reports as MEMBER_DECLARATION_INVALID.
+          The promotion gate refuses the family as members unreadable from any of them. The
+          declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -436,17 +439,18 @@ methods:
           only when the walk reached this root through member declarations alone: a containment
           loop. A member refused for PROJECTPATH_ESCAPE or CIRCULAR_SUBPROJECT_REFERENCE keeps its
           loader issue and is also recorded as a member-refused family problem (its alias as id, the
-          loader's reason as detail), so the family walk sees a declaration it cannot open rather
-          than none. When a path external led the walk to this root (a project, or a member of it,
-          that uses this root as a producer: a member using its own parent), the member is a project
-          the walk already holds, met again through this root's containment of it, and containment
-          is no dependency: it is skipped with no issue and the project is read once (whether the
-          uses loop is project-use-cycles' to judge); a missing one records a member-absent problem
-          in the graph and no loader issue — the family run reports it as MEMBER_NOT_FOUND (stage 4
-          retires SUBPROJECT_NOT_FOUND), and the declaring project's own gate reports its references
-          into the member as unavailable. A project member whose configuration declares PartOf is a
-          kind-mismatch problem. Each is skipped. Otherwise, below the depth bound, walk the member
-          the same way from step 2, as a member of this root declared under its alias
+          loader's reason as detail, cause loader with that loader code), so the family walk sees a
+          declaration it cannot open rather than none. When a path external led the walk to this
+          root (a project, or a member of it, that uses this root as a producer: a member using its
+          own parent), the member is a project the walk already holds, met again through this root's
+          containment of it, and containment is no dependency: it is skipped with no issue and the
+          project is read once (whether the uses loop is project-use-cycles' to judge); a missing
+          one records a member-absent problem in the graph and no loader issue — the family run
+          reports it as MEMBER_NOT_FOUND (stage 4 retires SUBPROJECT_NOT_FOUND), and the declaring
+          project's own gate reports its references into the member as unavailable. A project member
+          whose configuration declares PartOf is a kind-mismatch problem. Each is skipped.
+          Otherwise, below the depth bound, walk the member the same way from step 2, as a member of
+          this root declared under its alias
         type: local
       - stepNumber: 15
         label: tables
@@ -769,4 +773,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T18:20:32.976Z'
+updatedAt: '2026-12-19T18:26:02.495Z'
