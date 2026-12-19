@@ -22,7 +22,14 @@ fields:
     type: string
     description: The member's effective project id, what the promotion gate's family is matched against
     optional: false
+  - name: parentRecordId
+    type: string
+    description: >-
+      The hosted record of the project that declares it (a member record's parent, or the project
+      whose configuration names a `hosted:` member); absent for a direct member of the promoted
+      project. What the naming rule asks stage:promote or project:read over
+    optional: true
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-19T13:16:43.553Z'
-updatedAt: '2026-12-19T13:29:37.564Z'
+updatedAt: '2026-12-19T13:51:58.092Z'

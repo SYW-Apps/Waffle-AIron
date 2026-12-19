@@ -301,8 +301,9 @@ methods:
       - stepNumber: 7
         description: >-
           Answer every project member of the subtree below the project, at every depth, each with
-          its alias in its parent's `members`, its project id and its record, in record-id order
-          (parts have no record)
+          its alias in its parent's `members`, its project id, its record and its parent's record
+          (the project whose configuration declares it; absent for a direct member), in record-id
+          order (parts have no record)
         type: return
         outcome: list<HostedStageMember>
   - name: release
@@ -332,4 +333,4 @@ methods:
         targetMethod: repositoryScope
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T13:32:44.246Z'
+updatedAt: '2026-12-19T13:51:58.766Z'

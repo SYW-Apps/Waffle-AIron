@@ -1221,11 +1221,12 @@ methods:
         targetMethod: authorize
       - stepNumber: 8
         description: >-
-          For a member below a direct member whose own stage:promote did not resolve yes, resolve
-          the caller's project:read over its parent's record: its alias is its parent's
+          For a member with a parentRecordId (one below a direct member, a `hosted:` member a deeper
+          project declares included) whose own stage:promote did not resolve yes, resolve the
+          caller's project:read over its parent's record (parentRecordId): its alias is its parent's
           configuration, which the caller may name when it may promote that record (resolved at this
-          loop for the parent) or read it (a direct member's alias is the promoted project's own
-          configuration)
+          loop for the parent) or read it; a direct member (no parentRecordId) is the promoted
+          project's own configuration
         type: call
         targetComponent: authorization
         targetMethod: authorize
@@ -1236,10 +1237,10 @@ methods:
         onFalseStep: 11
       - stepNumber: 10
         description: >-
-          Refuse, executing nothing: name each such member by its alias when it is a direct member
-          or the caller may promote or read its parent's record (stage:promote or project:read over
-          it resolved yes), and count the others ("and N member projects you cannot read");
-          promoting the project promotes its whole family subtree with it
+          Refuse, executing nothing: name each such member by its alias when it has no
+          parentRecordId or the caller may promote or read the record it names (stage:promote or
+          project:read over it resolved yes), and count the others ("and N member projects you
+          cannot read"); promoting the project promotes its whole family subtree with it
         type: throw
         error: >-
           Forbidden — caller may not promote the members this promotion moves: it needs
@@ -1291,8 +1292,12 @@ methods:
         description: >-
           A record the caller may not read is taken out of the answer (its consumer entry, its
           searched id, and its share of the impact note's count) and counted ("and N projects you
-          cannot read"); a readable one stays named. The answer never tells how many projects the
-          server hosts
+          cannot read"); a readable one stays named. Every member entry of the outcome follows the
+          naming rule too: an entry for a project outside the authorized members (the gate's answer
+          that the family differs from what was authorized) is taken out and counted ("and N member
+          projects you cannot read"), its alias, project id and refusal text never shown, and the
+          refusal text keeps only that count; an authorized member stays named. The answer never
+          tells how many projects the server hosts
         type: local
       - stepNumber: 18
         description: Was any store written?
@@ -1472,4 +1477,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T13:48:22.293Z'
+updatedAt: '2026-12-19T13:52:37.938Z'
