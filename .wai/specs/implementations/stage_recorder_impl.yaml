@@ -477,22 +477,31 @@ methods:
         type: loop
         loopKind: forEach
         over: the ladder's stages above dev
-        endStep: 10
+        endStep: 11
       - stepNumber: 6
         description: Is the stage a git branch?
         type: branch
         condition: >-
           the binding carries no stage placement, the root is in a git repository and the ladder
           names the stage's branch
-        onFalseStep: 10
+        onFalseStep: 11
       - stepNumber: 7
         description: >-
-          Resolve the stage's branch: origin/<branch>, else the local branch; a branch neither names
-          is not cut yet and holds nothing
+          Fetch origin/<branch> with its history first, so the view is never a stale one; a fetch
+          that fails (offline, no origin) raises, naming the stage branch: the project's released
+          stages could not be read, and the caller refuses rather than pass (fail closed); a branch
+          origin does not have is fetched as nothing
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 8
+        description: >-
+          Resolve the stage's branch: origin/<branch> as just fetched, else the local branch; a
+          branch neither names is not cut yet and holds nothing
         type: call
         targetComponent: git_source_adapter
         targetMethod: commitOf
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Read the project's .wai/lock.json at the branch's tip: a stage branch carrying a lock
           record is listed, since a stage branch receives a locked design only by a merge its check
@@ -501,20 +510,20 @@ methods:
         type: call
         targetComponent: git_source_adapter
         targetMethod: fileAt
-      - stepNumber: 9
+      - stepNumber: 10
         description: On to the next stage
         type: jump
         toStep: 5
-      - stepNumber: 10
+      - stepNumber: 11
         label: store
         description: 'Without git branches: read its record; a stage whose record holds a version is listed'
         type: call
         targetComponent: stage_store
         targetMethod: record
-      - stepNumber: 11
+      - stepNumber: 12
         description: Answer the stages that hold a version
         type: return
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T17:09:56.335Z'
+updatedAt: '2026-12-19T17:22:10.222Z'

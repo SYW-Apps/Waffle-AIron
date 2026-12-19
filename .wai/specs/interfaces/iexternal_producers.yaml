@@ -179,14 +179,17 @@ methods:
       producer is: a git source's full-history mirror in the cache (cloned or updated unless
       offline; offline the cached mirror as it is, or the problem "not compared offline"; a remote
       that cannot be reached answers its reason), with the member's folder in it as the declaration
-      names it; a `../` member's own repository when its folder is in one and the binding carries no
-      stage placement (its branches read as origin/<branch>, else local), else its ladder and its
-      stage store's record for the stage. A `../` member whose folder is not present beside the
-      bound project's root answers the problem naming it (it is read only when checked out there,
-      never assumed). A contained or hosted member, a part, or an alias that declares no project
-      member answers the problem naming why: a contained member's stages are its root's, and a
-      hosted member is read on its hosting server only. The caller's binding is restored. Writes
-      nothing but the cache's mirror.
+      names it; a `../` member's own repository when its folder is in a git repository other than
+      the bound project's and the binding carries no stage placement (its branches read as
+      origin/<branch>, else local), else its ladder and its stage store's record for the stage. A
+      `../` member inside the bound project's own git repository (the same repository root, a root
+      not at the repository's top declaring `../lib`) has no stage branches of its own: it answers
+      the problem saying so, and its parent verifies it at the checked commit as a contained member.
+      A `../` member whose folder is not present beside the bound project's root answers the problem
+      naming it (it is read only when checked out there, never assumed). A contained or hosted
+      member, a part, or an alias that declares no project member answers the problem naming why: a
+      contained member's stages are its root's, and a hosted member is read on its hosting server
+      only. The caller's binding is restored. Writes nothing but the cache's mirror.
     signature: 'memberSource(alias: string, stage: string, offline?: bool): StagedSource'
     returns: StagedSource
     params:
@@ -205,4 +208,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T17:01:44.948Z'
+updatedAt: '2026-12-19T17:23:14.079Z'

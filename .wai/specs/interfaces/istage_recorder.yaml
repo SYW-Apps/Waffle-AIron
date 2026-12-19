@@ -12,7 +12,9 @@ methods:
       candidate refuses. With dryRun, the same judgement and answer, nothing written; otherwise the
       version is added to the target's folder (unless a revert finds it there) and the stage record
       moved, one entry appended to its history (promoted or reverted, the number, when, who, the
-      agent and the override reason).
+      agent and the override reason). When the target's folder already holds the version (a revert),
+      its archive is read there for the digest the entry records; a folder holding the version's
+      record but not its archive refuses, writing nothing: put it back with `wairon stage import`.
     signature: 'promote(request: PromotionRequest, dryRun: bool): StagePromotion'
     returns: StagePromotion
     params:
@@ -167,17 +169,20 @@ methods:
     description: >-
       The stages above dev that hold a version now, in ladder order: without git branches, a stage
       record holding one; for a project whose stages are git branches (its root in a git repository,
-      a branch named for every stage, no stage placement), a stage branch (origin/<branch>, else
-      local) whose tip carries the project's lock record, since a stage branch receives a locked
-      design only through a merge its check gates (conservative: a design merged past the check
-      counts too). Empty for a project whose stages above dev hold nothing, a part, or a project
-      with no ladder. What a family migration asks before it ends a member's boundary (demote,
+      a branch named for every stage, no stage placement), each stage branch is fetched from origin
+      first (git history adapter, as the stage check fetches) and listed when its tip
+      (origin/<branch>, else local) carries the project's lock record, since a stage branch receives
+      a locked design only through a merge its check gates (conservative: a design merged past the
+      check counts too). A fetch that fails (offline, no origin) raises, naming the stage branch:
+      the released stages could not be read, and the caller refuses (fail closed), never judging a
+      stale view. Empty for a project whose stages above dev hold nothing, a part, or a project with
+      no ladder. What a family migration asks before it ends a member's boundary (demote,
       internalize), since the versions those stages hold would be left with no project. A stage the
-      ladder no longer names is not listed. A read; no network.
+      ladder no longer names is not listed. Writes nothing but remote-tracking refs.
     signature: 'held(): list<string>'
     returns: list<string>
     params: []
     effect: io
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T17:09:59.718Z'
+updatedAt: '2026-12-19T17:22:17.341Z'

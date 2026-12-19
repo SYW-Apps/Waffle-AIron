@@ -752,22 +752,40 @@ methods:
         targetComponent: project_config_repository
         targetMethod: load
       - stepNumber: 11
-        description: The git repository holding the member's root, if any (no git process)
+        description: >-
+          The git repositories holding the member's root and the bound project's root, if any (no
+          git process)
         type: call
         targetComponent: git_source_adapter
         targetMethod: repositoryRoot
       - stepNumber: 12
-        description: Are its stages branches?
+        description: In the bound project's own repository?
         type: branch
-        condition: the binding carries no stage placement and the member's root is in a git repository
+        condition: >-
+          the member's root and the bound project's root are in the same git repository (the same
+          repository root)
         onFalseStep: 14
       - stepNumber: 13
+        description: >-
+          Answer the problem that the member lies in the bound project's own repository: it has no
+          stage branches of its own to read (its stages travel with the root's merge, so its parent
+          verifies it at the checked commit as it does a contained member)
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 14
+        description: Are its stages branches of a repository of its own?
+        type: branch
+        condition: >-
+          the binding carries no stage placement and the member's root is in a git repository other
+          than the bound project's
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Answer the source: that repository with `mirror: false` (its branches read as
           origin/<branch>, else local), the member's folder in it as dir, and its ladder
         type: return
         outcome: StagedSource
-      - stepNumber: 14
+      - stepNumber: 16
         label: store
         description: >-
           Without git: with the member's root bound read-only, read what its stage store holds for
@@ -775,10 +793,10 @@ methods:
         type: call
         targetComponent: stage_store
         targetMethod: record
-      - stepNumber: 15
+      - stepNumber: 17
         description: 'Answer the source: its ladder and its stage store''s record for the stage'
         type: return
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T17:02:23.275Z'
+updatedAt: '2026-12-19T17:23:09.651Z'

@@ -294,47 +294,61 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: resolveChainingParent
       - stepNumber: 3
-        description: A contained member?
-        type: branch
-        condition: a parent declares this project as a project member inside its own root
-        onFalseStep: 5
-      - stepNumber: 4
         description: >-
-          Answer refused, writing nothing: a contained member promotes only with its root, naming
-          the parent's root and the alias it declares this project under (promote the root; a `../`,
-          git or hosted member may promote alone)
-        type: return
-        outcome: 'refused: contained member'
+          Read the bound root's project graph: every PROJECT member below it, at every depth, with
+          how its parent stores it, for what a hosting server may not promote
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: projectFamily
+      - stepNumber: 4
+        description: Not promotable here?
+        type: branch
+        condition: >-
+          a parent declares this project as a project member inside its own root, or the request
+          binding carries a hosted record lookup (a hosting server's request) and a member of the
+          family is a git source or a `../` sibling
+        onFalseStep: 6
       - stepNumber: 5
+        description: >-
+          Answer refused, writing nothing and reading no member's stages (no mirror is fetched): a
+          contained member promotes only with its root, naming the parent's root and the alias it
+          declares this project under (promote the root; a `../`, git or hosted member may promote
+          alone); or, naming each such member, a hosting server can neither read nor move a
+          git-source or `../` member (a hosted family reaches another root only by a `hosted:`
+          source): promote it where it lives, or declare it as a hosted record — the backstop of the
+          hosted promotion's own refusal, ahead of the drift read and the family judgement alike
+        type: return
+        outcome: 'refused: not promotable here'
+      - stepNumber: 6
         description: A new version from dev?
         type: branch
         condition: >-
           the stage below the target is dev (ProjectConfig.stageBelow) and the request names no
           version
-        onFalseStep: 11
-      - stepNumber: 6
+        onFalseStep: 12
+      - stepNumber: 7
         description: >-
           Read the bound project's own approval entry (depth 0): its state against its approval and
           its input debts, as lock-check counts them
         type: call
         targetComponent: family_validator
         targetMethod: approvals
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Read the bound project's lock record: whether its lock is ratified (a human locked the
           design it approves)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: readLockRecord
-      - stepNumber: 8
+      - stepNumber: 9
         description: Not releasable?
         type: branch
         condition: >-
           the entry is not approved or changed since, the run requires a human and the lock is not
           ratified, an input debt remains, or a path external reads dev live
           (ProjectConfig.liveExternals)
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
           Answer refused, writing nothing: dev's design is not releasable, naming why and the fix
           (lock dev; a human ratifies an agent's lock; `wairon externals pin`, `wairon pack sync`
@@ -343,7 +357,7 @@ methods:
           released with
         type: return
         outcome: 'refused: not releasable'
-      - stepNumber: 10
+      - stepNumber: 11
         label: surface
         description: >-
           Take dev's surface snapshot at project audience (native), which the new version releases,
@@ -351,7 +365,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: exportSurface
-      - stepNumber: 11
+      - stepNumber: 12
         label: store
         description: >-
           Ask the stage store for the promotion as a dry run: the version the stage would hold (its
@@ -360,26 +374,26 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
-      - stepNumber: 12
+      - stepNumber: 13
         description: Nothing more to do?
         type: branch
         condition: the store refused, or the stage already holds the key (StagePromotion.held)
-        onFalseStep: 15
-      - stepNumber: 13
+        onFalseStep: 16
+      - stepNumber: 14
         description: >-
           Read each project member's stage against the key the held version records for it (drift);
           a refused promotion reports none
         type: call
         targetComponent: promotion_gate
         targetMethod: drift
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           Answer the store's promotion: its refusal, or that the stage already holds this release,
           with no impact judged and no member moved, and a note for each member whose stage does not
           hold the recorded key (never a refusal: a member may run ahead of its root)
         type: return
         outcome: refused or nothing to do
-      - stepNumber: 15
+      - stepNumber: 16
         label: family
         description: >-
           Judge the family against the key the version releases: every project member below the
@@ -388,18 +402,18 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: family
-      - stepNumber: 16
+      - stepNumber: 17
         description: A member refuses?
         type: branch
         condition: a member's judgement is a refusal
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 19
+      - stepNumber: 18
         description: >-
           Answer refused, writing nothing and moving no member, naming each refusing member with its
           fix
         type: return
         outcome: 'refused: member'
-      - stepNumber: 18
+      - stepNumber: 19
         label: impact
         description: >-
           Judge the consumer impact of the version's key at the stage, handing in the version's own
@@ -409,33 +423,33 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: impact
-      - stepNumber: 19
+      - stepNumber: 20
         description: Impact not covered?
         type: branch
         condition: >-
           a consumer of the root or of a member that would move breaks and no override covers it
           (StageImpact.overridden false on any of them)
-        onFalseStep: 21
-      - stepNumber: 20
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
           Answer refused naming the broken consumers of each project: a reason promotes past them,
           kept with each promotion
         type: return
         outcome: 'refused: breaks consumers'
-      - stepNumber: 21
+      - stepNumber: 22
         label: only
         description: Answer only?
         type: branch
         condition: the run asks for a dry run, or it requires a human and the request names an agent (via)
-        onFalseStep: 23
-      - stepNumber: 22
+        onFalseStep: 24
+      - stepNumber: 23
         description: >-
           Answer the promotion that would be made with its impact and each member's (moved, left as
           it is, verified), writing nothing, and why only the dry run was answered: asked for, or an
           agent's promotion under a human approver, which a human makes
         type: return
         outcome: dry run
-      - stepNumber: 23
+      - stepNumber: 24
         label: write
         description: >-
           Write the family: each moving member, then the root, each through its own stage store, all
@@ -443,7 +457,7 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: write
-      - stepNumber: 24
+      - stepNumber: 25
         description: >-
           Answer the written outcome (its refusal when a write failed and the family was put back)
           with the impacts and the members
@@ -462,31 +476,15 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
       - stepNumber: 2
-        description: On a hosting server with a git or `../` member?
-        type: branch
-        condition: >-
-          the request binding carries a hosted record lookup (a hosting server's request) and a
-          member of the walk is a git source or a `../` sibling
-        onFalseStep: 4
-      - stepNumber: 3
-        description: >-
-          Answer a refusing entry for each such member, before it would read as a family that
-          changed since it was authorized: a hosting server can neither read nor move a git-source
-          or `../` member (a hosted family reaches another root only by a `hosted:` source), so
-          promote it where it lives, or declare it as a hosted record; the backstop of the hosted
-          promotion's own refusal
-        type: return
-        outcome: 'refused: member not hostable'
-      - stepNumber: 4
         description: No project member, and none recorded?
         type: branch
         condition: the root declares no project member and the version's key records none
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 4
+      - stepNumber: 3
         description: 'Answer no member: the promotion is the root''s alone'
         type: return
         outcome: empty
-      - stepNumber: 6
+      - stepNumber: 4
         label: entries
         description: >-
           Read every member's own approval entry at its own root (every depth): its state, its input
@@ -494,29 +492,29 @@ methods:
         type: call
         targetComponent: family_validator
         targetMethod: approvals
-      - stepNumber: 7
+      - stepNumber: 5
         description: Not the family the caller authorized?
         type: branch
         condition: >-
           the run names the authorized members (a hosted request) and the project ids of the members
           below the root differ from them
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 7
+      - stepNumber: 6
         description: >-
           Answer a refusing entry for each project that differs: one the caller was neither
           authorized for nor holds the tree write lock of, or one authorized that the family no
           longer has (the family changed since the promotion was authorized: ask again)
         type: return
         outcome: 'refused: family not authorized'
-      - stepNumber: 9
+      - stepNumber: 7
         description: Did the root's family change since its version?
         type: branch
         condition: >-
           the version's key records other project members (by project id) than the root now declares
           directly: one recorded that is no longer its project member, or a project member it does
           not record
-        onFalseStep: 11
-      - stepNumber: 10
+        onFalseStep: 9
+      - stepNumber: 8
         description: >-
           Answer a refusing entry for each such member, naming the fix for where the version comes
           from, read from the root's configuration as promote read it (no second read): on a
@@ -526,13 +524,13 @@ methods:
           from dev
         type: return
         outcome: 'refused: family changed'
-      - stepNumber: 11
+      - stepNumber: 9
         description: For each project member below the root, in walk order (a parent before its members)
         type: loop
         loopKind: forEach
         over: the root's project members at every depth, in walk order
-        endStep: 13
-      - stepNumber: 12
+        endStep: 11
+      - stepNumber: 10
         description: >-
           Take what its parent's version records for its project id: the promoted version's key for
           a direct member, the members of its parent's judged entry for a deeper one (a verified
@@ -542,14 +540,14 @@ methods:
           answered verified with it, while any other member (a git or `hosted:` member it declares)
           is judged on its own like any member
         type: local
-      - stepNumber: 13
+      - stepNumber: 11
         description: >-
           Judge it with its node, its entry and the key id taken for it (none when its parent's
           version records none)
         type: call
         targetComponent: promotion_gate
         targetMethod: member
-      - stepNumber: 14
+      - stepNumber: 12
         description: >-
           A member several projects of the family declare was walked and judged once, under its
           first parent in walk order: unless refused, it is refused when another of its parents (not
@@ -558,7 +556,7 @@ methods:
           every project above them, then promote from dev); a refused member is taken out of the
           writes
         type: local
-      - stepNumber: 15
+      - stepNumber: 13
         description: Answer the members in walk order
         type: return
         outcome: list<MemberPromotion>
@@ -582,8 +580,8 @@ methods:
         description: Are its stages git branches of its own repository?
         type: branch
         condition: >-
-          a git source member, or a `../` member whose folder is in a git repository of its own
-          while the binding carries no stage placement
+          a git source member, or a `../` member whose folder is in a git repository other than the
+          root's (a repository of its own) while the binding carries no stage placement
         onFalseStep: 7
       - stepNumber: 4
         description: >-
@@ -901,9 +899,11 @@ methods:
           Take what its parent records for its project id: the checked key's members for a direct
           member, the members of its parent's verified key for a deeper one. Below a parent that
           refused it is not judged (named as skipped by its parent's refusal); below a `../` or git
-          parent verified on its own branches, a CONTAINED member travels on those branches and is
-          answered verified with the key its parent's version records for it (refused when it
-          records none), while any other member is judged on its own like any member
+          parent verified on branches of a repository of its own, a CONTAINED member travels on
+          those branches and is answered verified with the key its parent's version records for it
+          (refused when it records none), while any other member is judged on its own like any
+          member; a member of a parent in the root's own repository (contained or `../`) is judged
+          at the checked commit like any member
         type: local
       - stepNumber: 8
         description: >-
@@ -940,11 +940,13 @@ methods:
         outcome: 'refused: no key recorded'
       - stepNumber: 3
         label: storage
-        description: How does its parent store it?
+        description: Is it in the root's own repository?
         type: switch
         'on': >-
-          the member's storage: contained (inside the root's repository), hosted, or a `../` sibling
-          or git source (default)
+          the member's storage and repository: contained, or a `../` sibling whose folder is inside
+          the root's own git repository (the same repository root, a root not at the repository's
+          top declaring `../lib`), both of which move with the root's merge (contained); hosted; a
+          `../` sibling in a git repository of its own, or a git source (default)
         cases:
           - value: contained
             step: 4
@@ -955,7 +957,7 @@ methods:
         label: contained
         description: >-
           With the member's root bound, read its configuration as the checkout holds it (the checked
-          commit): its ladder
+          commit, the same tree as the root's): its ladder
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
@@ -969,8 +971,8 @@ methods:
       - stepNumber: 6
         description: >-
           Answer it refused naming each difference (a stage it lacks, a stage on another branch): a
-          contained member moves with the root's merge, so it declares the root's stages on the same
-          branches; align its ladder with the root's
+          member in the root's own repository, contained or `../`, moves with the root's merge, so
+          it declares the root's stages on the same branches; align its ladder with the root's
         type: return
         outcome: 'refused: ladder differs'
       - stepNumber: 7
@@ -1008,10 +1010,12 @@ methods:
         label: own
         description: >-
           With its parent's root bound (its declaration is its parent's), ask the core where it
-          keeps its stages: a `../` member's own repository, read only when its folder is checked
-          out beside its parent's (absent: the problem naming it), or a git source's full-history
-          mirror in the cache, fetched (offline with no mirror: not compared offline); the caller's
-          binding restored
+          keeps its stages: a `../` member's own repository (a git repository other than the
+          root's), read only when its folder is checked out beside its parent's (absent: the problem
+          naming it), or a git source's full-history mirror in the cache, fetched (offline with no
+          mirror: not compared offline); the caller's binding restored. Its stage branch is read as
+          origin/<branch>: a repository of its own is never part of the root's merge, so its verdict
+          is the same on the pull request and after the merge
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
@@ -1076,8 +1080,8 @@ methods:
         description: Are its stages git branches of its own repository?
         type: branch
         condition: >-
-          a git source member, or a `../` member whose folder is in a git repository of its own
-          while the binding carries no stage placement
+          a git source member, or a `../` member whose folder is in a git repository other than the
+          root's (a repository of its own) while the binding carries no stage placement
         onFalseStep: 10
       - stepNumber: 7
         description: >-
@@ -1117,4 +1121,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T17:08:08.813Z'
+updatedAt: '2026-12-19T17:24:30.460Z'

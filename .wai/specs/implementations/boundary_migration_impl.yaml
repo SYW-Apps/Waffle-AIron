@@ -21,9 +21,11 @@ methods:
         description: >-
           For a PROJECT member that is present, with it bound, read which of its stages above dev
           hold a version now (its stage store's records, or, when its stages are git branches, each
-          stage branch carrying its lock record); any is stages-held, naming each stage, since
-          folding it in ends the boundary that released them; restore the binding (a part has no
-          stages of its own)
+          stage branch, fetched from origin first, carrying its lock record); any is stages-held,
+          naming each stage, since folding it in ends the boundary that released them; a read that
+          fails (a fetch offline or without an origin) is stages-unread, naming the stage branch:
+          its released stages could not be read, so nothing is assumed of them; restore the binding
+          (a part has no stages of its own)
         type: call
         targetComponent: migration_core_adapter
         targetMethod: heldStages
@@ -404,9 +406,12 @@ methods:
       - stepNumber: 4
         description: >-
           With the member bound, read which of its stages above dev hold a version now (its stage
-          store's records, or, when its stages are git branches, each stage branch carrying its lock
-          record); any is stages-held, naming each stage: a released version stays with the project
-          that released it, so the member keeps its boundary while one is held; restore the binding
+          store's records, or, when its stages are git branches, each stage branch, fetched from
+          origin first, carrying its lock record); any is stages-held, naming each stage: a released
+          version stays with the project that released it, so the member keeps its boundary while
+          one is held; a read that fails (a fetch offline or without an origin) is stages-unread,
+          naming the stage branch: its released stages could not be read, so nothing is assumed of
+          them; restore the binding
         type: call
         targetComponent: migration_core_adapter
         targetMethod: heldStages
@@ -498,4 +503,4 @@ methods:
         outcome: MigrationPlan
 status: complete
 createdAt: '2026-09-30T20:35:23.802Z'
-updatedAt: '2026-12-19T17:10:47.808Z'
+updatedAt: '2026-12-19T17:22:24.441Z'
