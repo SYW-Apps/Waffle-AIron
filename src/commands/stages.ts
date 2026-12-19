@@ -15,7 +15,7 @@ import {
 import { stageCheck, stageVersions, stagePromote } from './validate.js';
 import { releaseKeyId, type PromotionOutcome, type PromotionRequest, type ReleaseKey, type StageVersion } from '../models/stages.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
-import type { StageHolding } from '../validator/stages.js';
+import type { StageCheck, StageHolding } from '../validator/stages.js';
 
 // ---------------------------------------------------------------------------
 // `wairon stage check | versions | prune | export | import` and `wairon promote`
@@ -67,6 +67,7 @@ export async function runStageCheck(stage: string, by?: ApprovalApprover, search
   if (check.key) logger.info(`Release key: ${shortKey(check.key)}`);
   if (check.heldBy !== undefined) logger.info(`Held below by: ${check.heldBy}`);
   for (const problem of check.problems) logger.error(problem);
+  printCheckedMembers(check);
   if (check.leftovers.length > 0) {
     logger.warn('Files of .wai a hotfix merge left over (remove them in the pull request):');
     for (const file of check.leftovers) console.log(`  ${file}`);
@@ -85,6 +86,22 @@ export async function runStageCheck(stage: string, by?: ApprovalApprover, search
   }
   logger.error(`Stage check failed: ${check.stage}.`);
   process.exit(1);
+}
+
+/**
+ * A family root's project members as the check verified them at the stage,
+ * in walk order: verified (at the checked commit, travelling with its parent,
+ * or on its own stage branches) or refused with why. The family's own refusal
+ * is among the problems printed above.
+ */
+function printCheckedMembers(check: StageCheck): void {
+  if (check.members === undefined || check.members.length === 0) return;
+  logger.info('Project members:');
+  for (const member of check.members) {
+    const name = `member "${member.alias}"${member.parent !== undefined ? ` (of "${member.parent}")` : ''}`;
+    if (member.refusal !== undefined) console.log(`  ${name}: refused — ${member.refusal}`);
+    else console.log(`  ${name}: verified at ${check.stage}${member.key !== undefined ? ` (release key ${member.key.slice(0, 12)})` : ''}`);
+  }
 }
 
 /** One stage of the listing: its branch, what it holds and its versions newest first. */
@@ -216,6 +233,7 @@ function printPromotion(outcome: PromotionOutcome, promotedBy: string, via: stri
   // Steps 13-14: the stage already holds the key.
   if (promotion.held === true) {
     logger.info(`Stage ${stage} already holds this release: ${describeVersion(promotion.version)}. Nothing to do.`);
+    printNotes(outcome);
     return;
   }
   const replaced = promotion.replaces !== undefined ? `, replacing version ${promotion.replaces}` : '';
@@ -231,6 +249,11 @@ function printPromotion(outcome: PromotionOutcome, promotedBy: string, via: stri
   logger.success(`Promoted stage ${stage}: it holds ${describeVersion(promotion.version)}${replaced}, promoted by ${promotedBy}${via !== undefined ? ` via ${via}` : ''}.`);
   if (impact) logger.info(impact.note);
   printMembers(outcome, true);
+}
+
+/** What a promotion reports without refusing: each project member whose stage does not hold the key the held version records for it. */
+function printNotes(outcome: PromotionOutcome): void {
+  for (const note of outcome.notes ?? []) logger.warn(note);
 }
 
 /**

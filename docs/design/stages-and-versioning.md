@@ -351,13 +351,38 @@ every depth, in walk order (a parent before its members):
 * a member is moved with the root into S through its own stage store, or left
   as it is when its S already holds that key (a `../`, git or hosted member
   that promoted alone, ahead of its root);
+* a member is classified relative to its PARENT's repository, never from its
+  storage alone: the core answers where it keeps its stages (`memberSource`).
+  A member in its parent's own repository — contained, or a `../` sibling
+  inside the same repository (a parent below the repository's top declaring
+  `../lib`) — is treated exactly as a contained member of that parent; a
+  contained member in a nested repository of its own (a submodule) is refused:
+  declare it by its git source or as a `../` member;
 * a member whose stages are git branches of its own repository (a `../`
-  member in its own checkout) is never moved, only verified: its S branch must
-  already hold a passing version with the recorded key, else the promotion is
-  refused with "promote it in its own repository first". Its contained members
-  travel on its branches with it; its other members are judged on their own.
-  A git-source member is refused the same way: its branches are not read
-  offline by this promotion (see Known limits);
+  member in another repository, its stage branch fetched from its origin
+  first, or a git-source member read through the fetch cache's full-history
+  mirror, as a staged external's producer is) is never moved, only verified:
+  its S branch must already hold a passing version with the recorded key, else
+  the promotion is refused with "promote it in its own repository first"
+  (naming why: another version, a ladder without S, a branch that could not be
+  fetched or read). Its contained members, and its `../` members in its own
+  repository, travel on its branches with it; its other members are judged on
+  their own;
+* a member whose S already holds the recorded key is left as it is before
+  anything else is judged of it: its dev may have moved on since, and nothing
+  of it is released again;
+* when any member a project declares cannot be opened — absent from this
+  checkout, an unavailable member or part, a declaration the loader refuses or
+  skips (`PROJECTPATH_ESCAPE`, `CIRCULAR_SUBPROJECT_REFERENCE`, or a
+  declaration problem the validator reports as `MEMBER_DECLARATION_INVALID`),
+  or a referenced member that cannot be read — that project's family is refused
+  as **members unreadable**: one entry per such declaration with its reason, and
+  the recorded project ids its readable members do not account for named in
+  the refusal text; its members are not judged;
+* a member several projects of the family declare is walked and judged once,
+  under its first parent, and refused unless every other parent's version
+  records the same key for it; it is written before the deepest project that
+  declares it;
 * a member is refused, naming the fix, when its parent's version records no
   key for it, when its ladder lacks S, when (from dev) it is not releasable —
   not approved or changed since, its own key no longer the recorded one, an
@@ -378,8 +403,13 @@ every depth, in walk order (a parent before its members):
   override reason covers all and is recorded on each;
 * a revert of the root puts back, for each member, the newest version its
   stage held before whose entry carries the recorded key;
-* when the root's S already holds the key, nothing is done and the family is
-  not judged again.
+* when the root's S already holds the key, nothing is written and the family is
+  not moved, but each member's stage is read (drift): a member whose S does not
+  hold the key the held version records for it is reported as a **note** on the
+  outcome (`wairon promote` prints it), never a refusal — a `../`, git or
+  hosted member may promote alone and run ahead of its root, and the root's S
+  records what the root released. To release them together, re-lock the root
+  over the members as they are and promote from dev.
 
 The write is all or none: everything is judged and dry-run first, then the
 members are written deepest first and the root last, each through its own
@@ -406,10 +436,38 @@ and hands the authorized project ids to the gate, which refuses a family that
 differs from them; every lock is released on success and on failure. The
 audit event lists each moved member with its record and version.
 
+Hosted, a family holding a git-source or `../` member or part is refused
+before anything is authorized or locked (a hosting server neither reads nor
+moves one, nor archives a part it cannot read); the gate refuses it again as a
+backstop. Entries exist only for declarations: a project id no declaration
+stands for (authorized but no longer in the family, or recorded but no longer a
+member) appears only in the refusal text, where the hosted naming rule replaces
+it by a count.
+
 With git, a version is a merge commit and the root's lock at that commit
 carries the `members` evidence in its release key, so the stage branches
 record which member keys each release was built with; a contained member's
-`.wai` moves with the root's merge.
+`.wai` moves with the root's merge. `wairon stage check <stage>` verifies the
+family at the checked commit and prints each member's result and the family's
+refusal:
+
+* a member in the root's repository (contained, or a `../` sibling inside it),
+  under the root or a parent verified at the commit, moves with the root's
+  merge: its ladder must map every stage of the root's ladder to the same
+  branch, its lock must hold at the checked commit and its release key there
+  must be the one its parent records — so the same commit gets the same
+  verdict on the pull request's merge result and after the merge;
+* a `../` member in a repository of its own (checked out beside its parent,
+  its stage branch fetched first) or a git member (read through the cache's
+  mirror) is verified on its own stages: its stage must already hold a passing
+  version with the recorded key; one not checked out, whose branch cannot be
+  fetched, or that cannot be compared offline is refused — nothing is assumed
+  of a member that was not read;
+* a hosted member is refused: a local check does not read its hosting server;
+* the root's family is refused as members unreadable (a sparse or partial
+  checkout included) or as changed when its key records another set of direct
+  members than it declares at the commit (lock each member, re-lock the root on
+  dev, merge again).
 
 Family migrations keep stages consistent:
 
@@ -598,9 +656,18 @@ One branch, three steps, each specs → lock → code → review:
 * A family promotion across local repositories is several steps: a member on
   its own git branches is promoted in its own repository first, and the
   git-less root's promotion only verifies it; nothing makes them one step.
-* A git-source member's stage branches live in the fetch cache's mirror, which
-  a git-less root's promotion does not read: such a member is refused (promote
-  it in its own repository first) until the promotion can verify it there.
+* A git-source member is verified through the fetch cache's full-history
+  mirror, brought up to date; offline with no mirror it is not compared, and
+  the family is refused rather than passed.
+* A project whose part is stored outside its repository (a `../` or git part)
+  cannot have its lock judged at a commit (`heldAt`), so a stage check of it,
+  or of a family member holding one, always refuses. This is permanent: store
+  the part inside the repository, or make it a project member, whose own lock
+  and stages the family check verifies by the release key its parent records.
+* A `../` member is classified relative to its parent's repository: in the
+  same repository it travels with its parent's merge, so its ladder must map
+  the root's stages to the root's branches. A `../` member of a git-less parent
+  shares no repository and is promoted through its own stage store.
 * With git, an admin merge past the check is caught only when the version is
   next read (pins and status recompute the tests); branch protection is what
   prevents it.

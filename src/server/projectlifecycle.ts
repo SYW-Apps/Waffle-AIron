@@ -1152,43 +1152,13 @@ export function promoteStage(
 ): PromotionOutcome {
   // Steps 1-4.
   const principal = requirePromoter(cfg, credential, projectId, 'promote');
-  // A member record promotes only with its root: refused here, before anything is read or locked, naming its
-  // parent only to a caller who may read it (the hosted promotion below is pre-authorized and names it always).
-  const parentId = listProjectRecords(cfg.dataDir).find((r) => r.id === projectId)?.parentProjectId;
-  if (parentId !== undefined) {
-    const readable = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parentId).value === 'yes'
-      || authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', parentId).value === 'yes';
-    throw new Error(readable
-      ? `"${projectId}" is a member record of "${parentId}": a contained member promotes only with its root — promote "${parentId}" (or the root of its family)`
-      : `"${projectId}" is a member record: a contained member promotes only with its root — promote the root of its family`);
-  }
-  // Step 5: the project members the promotion may move with it, at every depth.
-  const members = hostedPromotion.members(cfg, projectId);
-  // Steps 6-8: stage:promote over every member record; for one below a direct member, whether its parent's record may be named.
-  const promotable = new Set<string>();
-  const nameable = new Set<string>();
-  for (const member of members) {
-    if (authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', member.recordId).value === 'yes') promotable.add(member.recordId);
-  }
-  for (const member of members) {
-    const parent = member.parentRecordId;
-    if (parent === undefined || promotable.has(parent) || authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parent).value === 'yes') {
-      nameable.add(member.recordId);
-    }
-  }
-  // Steps 9-10: a member the caller may not promote refuses, executing nothing, named or counted.
-  const refused = members.filter((m) => !promotable.has(m.recordId));
-  if (refused.length > 0) {
-    const named = refused.filter((m) => nameable.has(m.recordId)).map((m) => `"${m.alias}"`);
-    const counted = refused.length - named.length;
-    const listed = [...named, ...(counted > 0 ? [`and ${counted} member project(s) you cannot read`] : [])].join(', ');
-    throw new ForbiddenError(`caller may not promote the members this promotion moves: it needs stage:promote over each (${listed}); promoting the project promotes its whole family subtree with it`);
-  }
-  // Step 11: without an agent label, a decider promotes as the human approver.
+  // Step 5: the family authorized before anything of it is read or locked.
+  const members = authorizeFamily(cfg, principal, projectId);
+  // Step 6: without an agent label, a decider promotes as the human approver.
   const decide = authorize(cfg.dataDir, principal, APPROVAL_DECIDE_CAPABILITY, 'project', projectId);
-  // Step 12.
+  // Step 7.
   const settings = approvalPolicy.settings(cfg, projectId);
-  // Step 13: the run.
+  // Step 8: the run.
   const via = agent !== undefined ? agentLabelOf(principal, agent) : decide.value !== 'yes' ? agentLabelOf(principal, '') : undefined;
   const run: PromotionRun = {
     request: {
@@ -1201,14 +1171,14 @@ export function promoteStage(
     dryRun: dryRun === true,
     requireHuman: settings.approver === 'human',
   };
-  // Step 14: the hosted promotion, handed the members just authorized.
+  // Step 9: the hosted promotion, handed the members just authorized.
   const promoted = hostedPromotion.promote(cfg, projectId, run, members);
-  // Steps 15-17: a consumer the caller may not read is counted, never named (the root's and each member's
-  // impact); a member entry outside the authorized members is counted, never named.
+  // Steps 10-12: a consumer the caller may not read is counted, never named (the root's and each member's
+  // impact); a member entry outside the authorized members, and a project id no declaration stands for, counted.
   const outcome = authorizedMembers(readableMembers(cfg, principal, readableConsumers(cfg, principal, promoted)), members);
   const recordOf = new Map(members.map((m) => [m.projectId, m.recordId] as const));
   const movedMembers = (outcome.members ?? []).filter((m) => m.promotion?.wrote === true);
-  // Steps 18-22: a written promotion is audited, best effort.
+  // Steps 13-17: a written promotion is audited, best effort.
   if (outcome.promotion?.wrote === true || movedMembers.length > 0) {
     tryAppendAudit(cfg, buildAuditEvent(principal, 'stage.promoted', 'security', {
       category: 'project',
@@ -1233,11 +1203,57 @@ export function promoteStage(
       }),
     }));
   }
-  // Step 23.
+  // Step 18.
   return outcome;
 }
 
-/** promoteStage step 17: each member's impact as the caller may see it, by the same rule as the root's. */
+/**
+ * project_lifecycle_orchestrator.authorizeFamily — promoteStage's family
+ * authorization, before anything of the family is read or locked: a member
+ * record promoted alone refuses, naming its parent only when the caller may
+ * promote or read it; then every project member the promotion may move, at
+ * every depth, needs stage:promote over its own record, a refusal naming or
+ * counting each by the naming rule. Answers the members, every one
+ * authorized. Writes nothing.
+ */
+export function authorizeFamily(cfg: HostConfig, principal: Principal, projectId: string): HostedStageMember[] {
+  // Step 1: every hosted record, for whether another record is the project's parent.
+  const parentId = listProjectRecords(cfg.dataDir).find((r) => r.id === projectId)?.parentProjectId;
+  // Steps 2-4: a member record promotes only with its root, naming its parent only to a caller who may promote or read it.
+  if (parentId !== undefined) {
+    const nameable = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parentId).value === 'yes'
+      || authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', parentId).value === 'yes';
+    throw new Error(nameable
+      ? `"${projectId}" is a member record of "${parentId}": a contained member promotes only with its root — promote "${parentId}" (or the root of its family)`
+      : `"${projectId}" is a member record: a contained member promotes only with its root — promote the root of its family`);
+  }
+  // Step 5: the project members the promotion may move with it, at every depth (a git-source or `../` member refuses there).
+  const members = hostedPromotion.members(cfg, projectId);
+  // Steps 6-8: stage:promote over every member record; for one below a direct member, whether its parent's record may be named.
+  const promotable = new Set<string>();
+  const nameable = new Set<string>();
+  for (const member of members) {
+    if (authorize(cfg.dataDir, principal, STAGE_PROMOTE_CAPABILITY, 'project', member.recordId).value === 'yes') promotable.add(member.recordId);
+  }
+  for (const member of members) {
+    const parent = member.parentRecordId;
+    if (parent === undefined || promotable.has(parent) || authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', parent).value === 'yes') {
+      nameable.add(member.recordId);
+    }
+  }
+  // Steps 9-10: a member the caller may not promote refuses, executing nothing, named or counted.
+  const refused = members.filter((m) => !promotable.has(m.recordId));
+  if (refused.length > 0) {
+    const named = refused.filter((m) => nameable.has(m.recordId)).map((m) => `"${m.alias}"`);
+    const counted = refused.length - named.length;
+    const listed = [...named, ...(counted > 0 ? [`and ${counted} member project(s) you cannot read`] : [])].join(', ');
+    throw new ForbiddenError(`caller may not promote the members this promotion moves: it needs stage:promote over each (${listed}); promoting the project promotes its whole family subtree with it`);
+  }
+  // Step 11: the members, every one authorized.
+  return members;
+}
+
+/** promoteStage step 12: each member's impact as the caller may see it, by the same rule as the root's. */
 function readableMembers(cfg: HostConfig, principal: Principal, outcome: PromotionOutcome): PromotionOutcome {
   if (outcome.members === undefined) return outcome;
   let refusal = outcome.refusal;
@@ -1251,29 +1267,46 @@ function readableMembers(cfg: HostConfig, principal: Principal, outcome: Promoti
   return { ...outcome, members, ...(refusal !== undefined ? { refusal } : {}) };
 }
 
+/** The gate's wording of a family refusal: its fixed head, then the family's own refusal and each refusing entry. */
+const MEMBER_REFUSAL_HEAD = 'a project member refuses, so nothing is promoted and no member moves: ';
+
+/** The gate's phrase listing project ids no declaration stands for (`project id "x"`, `project ids "x", "y"`). */
+const UNNAMED_IDS = /project ids? "[^"]*"(?:, "[^"]*")*/g;
+
 /**
- * promoteStage step 17: every member entry of the outcome follows the naming
- * rule — an entry for a project outside the authorized members (the gate's
- * answer that the family differs from what was authorized) is taken out and
- * counted, its alias, project id and refusal text never shown, and the
- * refusal keeps only that count; an authorized member stays named.
+ * promoteStage step 12: every member entry of the outcome follows the naming
+ * rule — entries exist only for declarations; an entry for a declared member
+ * outside the authorized members (the gate's answer that the family differs
+ * from what was authorized) is taken out and counted, its alias, project id
+ * and refusal text never shown; every other entry stays named. A project id
+ * no declaration stands for (authorized but no longer in the family, or
+ * recorded but no longer a member) appears only in the refusal text, where it
+ * is replaced by its count, never named.
  */
 function authorizedMembers(outcome: PromotionOutcome, authorized: HostedStageMember[]): PromotionOutcome {
-  if (outcome.members === undefined) return outcome;
+  const all = outcome.members ?? [];
   const ids = new Set(authorized.map((m) => m.projectId));
-  const shown = outcome.members.filter((m) => m.projectId !== undefined && ids.has(m.projectId));
-  const hidden = outcome.members.length - shown.length;
-  if (hidden === 0) return outcome;
-  const unread = `and ${hidden} member project(s) you cannot read`;
-  const refusing = shown.filter((m) => m.refusal !== undefined).map((m) => `"${m.alias}": ${m.refusal}`);
-  const refusal = outcome.refusal !== undefined
-    ? `a project member refuses, so nothing is promoted and no member moves: ${[...refusing, unread].join('; ')}`
-    : undefined;
-  return { ...outcome, members: shown, ...(refusal !== undefined ? { refusal } : {}) };
+  const shown = all.filter((m) => m.projectId !== undefined && ids.has(m.projectId));
+  const hidden = all.filter((m) => !shown.includes(m));
+  const members = outcome.members !== undefined ? { members: shown } : {};
+  if (outcome.refusal === undefined) return hidden.length === 0 ? outcome : { ...outcome, ...members };
+  const counted = (text: string): string => text.replace(UNNAMED_IDS, (list) => `${list.split('"').length >> 1} member project(s) you cannot read`);
+  const entryText = (m: { alias: string; refusal?: string }): string => `"${m.alias}": ${m.refusal}`;
+  const rest = outcome.refusal.startsWith(MEMBER_REFUSAL_HEAD) ? outcome.refusal.slice(MEMBER_REFUSAL_HEAD.length) : null;
+  const entries = all.filter((m) => m.refusal !== undefined).map(entryText).join('; ');
+  if (rest === null || !rest.endsWith(entries)) return { ...outcome, ...members, refusal: counted(outcome.refusal) };
+  // The family's own refusal (ids counted), each named refusing entry, and the hidden entries counted.
+  const family = rest.slice(0, rest.length - entries.length).replace(/; $/, '');
+  const parts = [
+    ...(family !== '' ? [counted(family)] : []),
+    ...shown.filter((m) => m.refusal !== undefined).map((m) => counted(entryText(m))),
+    ...(hidden.length > 0 ? [`and ${hidden.length} member project(s) you cannot read`] : []),
+  ];
+  return { ...outcome, ...members, refusal: `${MEMBER_REFUSAL_HEAD}${parts.join('; ')}` };
 }
 
 /**
- * promoteStage steps 9-11: the impact as the caller may see it — each consumer
+ * promoteStage steps 10-12: the impact as the caller may see it — each consumer
  * whose hosted record the caller may not read (project:read) is taken out of
  * the consumers, the broken list and the searched records, and counted in the
  * note ("and N projects you cannot read"); a broken-consumer refusal names

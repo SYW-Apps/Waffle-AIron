@@ -6,12 +6,12 @@ import * as surfaces from '../core/adapters/validator-surfaces.js';
 import { projectApprovals } from '../core/family-validation.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
 import { lockRatified, parseLockRecord, type LockRecord, type ProjectApproval } from '../models/lock.js';
-import { ProjectConfigSchema, declaredMembers, isPart, liveExternals, stageBelow, stageLadder, type MemberStorage, type ProjectConfig, type StageDeclaration } from '../models/project.js';
-import type { ProjectNode } from '../models/project-family.js';
+import { ProjectConfigSchema, declaredMembers, effectiveProjectId, isPart, liveExternals, stageBelow, stageLadder, type MemberStorage, type ProjectConfig, type StageDeclaration } from '../models/project.js';
+import type { ProjectFamily, ProjectNode } from '../models/project-family.js';
 import type { SurfaceSnapshot } from '../models/specs.js';
 import {
   StageOverrideSchema, releaseKeyId,
-  type MemberPromotion, type PromotionOutcome, type PromotionRequest, type PromotionRun, type ReleaseKey, type StageConsumerImpact, type StageOverride, type StagePromotion, type StageRecord,
+  type FamilyJudgement, type MemberPromotion, type PromotionOutcome, type PromotionRequest, type PromotionRun, type ReleaseKey, type StageConsumerImpact, type StagedSource, type StageOverride, type StagePromotion, type StageRecord,
 } from '../models/stages.js';
 import { getHostedLookup, getHostedRecordListing, getProjectRoot, runWithProjectBinding, runWithProjectRoot, stagesPlaced } from '../utils/fs.js';
 import { parseYaml } from '../utils/yaml.js';
@@ -21,19 +21,28 @@ import { StageGate, type StageCheck, type StageImpact } from './stages.js';
 // Promotion Gate (promotion_gate_impl) — src/validator/promotion-gate.ts
 //
 // The gates on a promotion into a stage: the CI gate on a git stage branch
-// (`wairon stage check <stage>`), the one gated promotion into a stage store
-// every writer of one takes (the CLI's git-less `wairon promote`, the hosted
-// promotion), and the consumer impact step both share. It asks the stage gate
-// the release questions (held at a commit, held below), the family validator
-// for the project's own approval and input debts, and the surfaces adapter for
-// the consumers a release would break (in the searched folders, or on a hosted
-// request the records the hosting server bound). Kept apart from the stage
-// gate, which the family validator itself asks. A gate is
-// built per run and remembers each first-parent walk for that run only.
+// (`wairon stage check <stage>`, with a family root's members verified at the
+// checked commit), the one gated promotion into a stage store every writer of
+// one takes (the CLI's git-less `wairon promote`, the hosted promotion), and
+// the consumer impact step both share. It asks the stage gate the release
+// questions (held at a commit, held below, what a member's own stage holds),
+// the core where a member keeps its stages (memberSource), the family
+// validator for the project's own approval and input debts, and the surfaces
+// adapter for the consumers a release would break (in the searched folders, or
+// on a hosted request the records the hosting server bound). Kept apart from
+// the stage gate, which the family validator itself asks. A gate is built per
+// run and remembers each first-parent walk and its family walk for that run
+// only.
 // ---------------------------------------------------------------------------
 
 /** What `impact` writes into its temporary folder: each file's blob id, by its path relative to the project's root. */
 type ReleasedFiles = { blobs: Record<string, string> } | { why: string };
+
+/** A member declaration a project makes that cannot be opened, with why. */
+interface Unreadable {
+  alias: string;
+  reason: string;
+}
 
 /** One project member of the family the promotion walks. */
 interface FamilyMember {
@@ -51,13 +60,29 @@ interface FamilyMember {
   parent: number;
   /** Every parent declaring it, the first one first (a member several projects of the family declare is walked once). */
   parents: number[];
-  /** 1 for a direct member of the root. */
+  /** 1 for a direct member of the root, by its first parent. */
   depth: number;
+  /** Its deepest occurrence in the family: the longest chain of parents above it (the write order). */
+  deepest: number;
   /** Its node (a graph node, or one made for a referenced member). */
   node: ProjectNode;
   /** The project ids of its own direct project members. */
   direct: string[];
+  /** The member declarations it makes that cannot be opened. */
+  unreadable: Unreadable[];
+  /** The aliases of the git-source and `../` members and parts it declares. */
+  foreign: string[];
 }
+
+/** The family walk of one run: every project member below the root, and what the root itself declares that cannot be opened. */
+interface Walked {
+  members: FamilyMember[];
+  rootUnreadable: Unreadable[];
+  rootForeign: string[];
+}
+
+/** How a member was verified: at the checked commit, on its own stage branches, or travelling with its parent. */
+type Verified = 'commit' | 'branches' | 'travel';
 
 /** One moving project's write, as its dry run took it. */
 interface MemberMove {
@@ -76,12 +101,19 @@ export class PromotionGate {
   /** This run's family walk: each member by its node, and the walk in order. */
   private readonly walkedBy = new Map<ProjectNode, FamilyMember>();
   private walkedList: FamilyMember[] = [];
+  private walkMemo: Walked | undefined;
+  /** The answers judged so far in this run's walk, parallel to the walk (a parent's is read by its members). */
+  private judged: MemberPromotion[] = [];
+  /** How each verified answer was verified. */
+  private readonly how = new WeakMap<MemberPromotion, Verified>();
   /** Each moving member's write: its root, the request its dry run took, its depth. */
   private readonly moves = new WeakMap<MemberPromotion, MemberMove>();
   /** The root's request as its dry run took it (dev's snapshot on it), for the write. */
   private rootAsked: PromotionRequest | undefined;
   /** The root's configuration as promote read it (step 1), for the family's wording of where its version comes from. */
   private rootConfig: Partial<ProjectConfig> | undefined;
+  /** The root's ladder as the check read it, which a member in the root's repository must map alike. */
+  private rootLadder: StageDeclaration[] = [];
 
   constructor(root: string = getProjectRoot()) {
     this.root = path.resolve(root);
@@ -93,6 +125,7 @@ export class PromotionGate {
     // Step 1: the ladder and the externals.
     const config = core.loadProjectConfig();
     const ladder = stageLadder(config ?? {});
+    this.rootLadder = ladder;
     // Step 2: the checked commit.
     const head = gitHead.head(this.root);
     const commit = head?.commit ?? '';
@@ -149,23 +182,31 @@ export class PromotionGate {
         problems.push(`${commit} has a single parent: a hotfix needs a true merge commit (--no-ff) into ${branches[at].branch}, since only the merged branch holds its key`);
       }
     }
-    // Step 22: the override committed for this promotion.
+    // Step 22: on a family root, each project member verified at the stage; the family's refusal and each refusing member are problems.
+    const family = this.familyAt(stage, commit, key);
+    if (family.refusal !== undefined) problems.push(family.refusal);
+    for (const m of family.members) if (m.refusal !== undefined) problems.push(`member "${m.alias}"${m.parent !== undefined ? ` (of "${m.parent}")` : ''}: ${m.refusal}`);
+    const members = family.members.length > 0 ? { members: family.members } : {};
+    // Step 23: the override committed for this promotion.
     const overridePath = `${this.prefix()}.wai/overrides/${stage}-${releaseKeyId(key)}.yaml`;
     const override = readOverride(gitHistory.fileAt(this.root, commit, overridePath), overridePath, problems);
-    // Step 23: the consumer impact, with the checked commit.
+    // Step 24: the consumer impact, with the checked commit.
     const impact = this.impact(stage, key, override, search, commit);
-    // Step 24: the report.
-    return { stage, commit, passed: problems.length === 0 && impact.overridden, key, ...(held !== null ? { heldBy: held } : {}), problems, leftovers, impact };
+    // Step 25: the report.
+    return { stage, commit, passed: problems.length === 0 && impact.overridden, key, ...(held !== null ? { heldBy: held } : {}), problems, leftovers, impact, ...members };
   }
 
   /**
    * The one gated promotion into a stage store, for every caller that writes
-   * one (the CLI's git-less `wairon promote`, the hosted promotion): from dev,
-   * dev's design must be releasable and no path external may read dev live,
-   * and dev's snapshot is taken; the store answers a dry run first; the
-   * consumer impact is judged with the request's reason as the override; a dry
-   * run asked for, or an agent's promotion under a human approver, answers
-   * there; otherwise the store writes it. Never locks, re-digests or changes dev.
+   * one (the CLI's git-less `wairon promote`, the hosted promotion): a
+   * contained member alone, or on a hosting server a family holding a
+   * git-source or `../` member or part, refuses first; from dev, dev's design
+   * must be releasable and dev's snapshot is taken; the store answers a dry
+   * run first (a stage already holding the key reports each member's drift as
+   * notes); the family is judged; the consumer impact is judged with the
+   * request's reason as the override; a dry run asked for, or an agent's
+   * promotion under a human approver, answers there; otherwise the family is
+   * written, all or none. Never locks, re-digests or changes dev.
    */
   promote(run: PromotionRun): PromotionOutcome {
     const { surface: _caller, ...request } = run.request;
@@ -175,42 +216,52 @@ export class PromotionGate {
     this.rootConfig = config;
     // Step 2: a parent declaring this root as a member inside its own root (the walk up the folders).
     const parent = core.resolveChainingParent();
-    // Steps 3-4: a contained member promotes only with its root.
+    // Step 3: the bound root's project graph, every member below it with how its parent stores it.
+    const walked = parent === null ? this.walk() : null;
+    // Steps 4-5: not promotable here — a contained member alone, or a family a hosting server cannot read.
     if (parent !== null) {
       return {
         stage,
         refusal: `this project is the contained member "${parent.alias}" of the project at ${parent.parentRoot}: a contained member promotes only with its root — promote the root (a \`../\`, git or hosted member may promote alone)`,
       };
     }
+    const foreign = getHostedLookup() !== null ? foreignOf(walked!) : [];
+    if (foreign.length > 0) {
+      return {
+        stage,
+        refusal: `the family holds ${foreign.map((a) => `"${a}"`).join(', ')}, a git-source or \`../\` member or part, which a hosting server can neither read nor move, nor archive a part it cannot read (a hosted family reaches another root only by a \`hosted:\` source): promote it where it lives, or declare it as a hosted record (\`hosted:<record id>\`)`,
+      };
+    }
     let asked: PromotionRequest = request;
-    // Step 5: a new version from dev?
+    // Step 6: a new version from dev?
     if (stageBelow(config, stage)?.name === 'dev' && request.version === undefined) {
-      // Step 6: the bound project's own approval entry.
+      // Step 7: the bound project's own approval entry.
       const own = projectApprovals(0).find((a) => a.key === '');
-      // Step 7: its lock record: whether a human locked the design it approves.
+      // Step 8: its lock record: whether a human locked the design it approves.
       const record = core.readLockRecord();
-      // Steps 8-9: dev's design must be releasable.
+      // Steps 9-10: dev's design must be releasable, and a release pins everything it consumes.
       const notReleasable = notReleasableWhy(own, record, run.requireHuman);
       if (notReleasable !== null) return { stage, refusal: `dev's design is not releasable: ${notReleasable}` };
-      // Steps 10-11: a release pins everything it consumes.
       const live = liveExternals(config);
       if (live.length > 0) return { stage, refusal: liveRefusal(live) };
-      // Step 12: dev's surface snapshot at project audience, which the new version releases.
+      // Step 11: dev's surface snapshot at project audience, which the new version releases.
       asked = { ...request, surface: surfaces.exportSurface('project', 'native').snapshot as PromotionRequest['surface'] };
     }
-    // Step 13: the stage store's answer as a dry run.
+    // Step 12: the stage store's answer as a dry run.
     const planned = core.promoteStage(asked, true);
-    // Steps 14-15: refused, or the stage already holds the key — nothing more to do (the family is not judged again).
+    // Steps 13-15: refused, or the stage already holds the key — nothing more to do; each member's drift is a note.
     if (planned.refusal !== undefined || planned.held === true || planned.version === undefined) {
-      return { stage, promotion: planned, ...(planned.refusal !== undefined ? { refusal: planned.refusal } : {}) };
+      const notes = this.drift(run, planned);
+      return { stage, promotion: planned, ...(planned.refusal !== undefined ? { refusal: planned.refusal } : {}), ...(notes.length > 0 ? { notes } : {}) };
     }
     // Step 16: the family below the root, matched by the key the version releases.
-    const members = this.family(run, planned.version.key);
+    const judgement = this.family(run, planned.version.key);
+    const members = judgement.members;
     const withMembers = members.length > 0 ? { members } : {};
-    // Steps 17-18: any member refusing refuses the whole promotion, writing nothing.
+    // Steps 17-18: the root's family refusing, or any member refusing, refuses the whole promotion, writing nothing.
     const refusing = members.filter((m) => m.refusal !== undefined);
-    if (refusing.length > 0) {
-      return { stage, promotion: planned, ...withMembers, refusal: memberRefusal(refusing) };
+    if (judgement.refusal !== undefined || refusing.length > 0) {
+      return { stage, promotion: planned, ...withMembers, refusal: memberRefusal(judgement.refusal, refusing) };
     }
     // Step 19: the consumer impact of the version's key, the request's reason as the override.
     const impact = this.impact(stage, planned.version.key, overrideOf(request.reason), run.search, undefined, planned.version.surface);
@@ -233,229 +284,177 @@ export class PromotionGate {
   /**
    * A family root's PROJECT members at every depth judged for one promotion,
    * in walk order (a parent before its members), each matched by the release
-   * key its parent's version records for its project id. Refusing entries
-   * instead when a hosted request's authorized members differ from the
-   * family, or when the root's version records another set of direct project
-   * members than the root now declares. Writes nothing.
+   * key its parent's version records for its project id. The root's family
+   * refuses as a whole (the judgement's refusal) when a hosted request's
+   * authorized members differ from the family, when a declaration of the root
+   * cannot be opened (members unreadable), or when the root's version records
+   * another set of direct project members than it now declares. Entries exist
+   * only for declarations. Writes nothing but the cache's mirrors and a
+   * sibling's remote-tracking refs.
    */
-  family(run: PromotionRun, key: ReleaseKey): MemberPromotion[] {
+  family(run: PromotionRun, key: ReleaseKey): FamilyJudgement {
     const stage = run.request.stage;
     // Step 1: every project member below the bound root, at every depth, in walk order.
-    const walked = this.walk();
+    const { members: walked, rootUnreadable } = this.walk();
     const recordedTop = key.members ?? {};
     // Steps 2-3: no project member, and none recorded.
-    if (walked.length === 0 && Object.keys(recordedTop).length === 0) return [];
+    if (walked.length === 0 && rootUnreadable.length === 0 && Object.keys(recordedTop).length === 0) return { members: [] };
     // Step 4: every member's own approval entry at its own root.
     const entries = walked.map((m) => (m.directory !== undefined ? bindAt(m.directory, () => projectApprovals(0).find((a) => a.key === '') ?? null) : null));
     walked.forEach((m, i) => {
-      const id = entries[i]?.projectId ?? m.node.id;
+      const id = entries[i]?.projectId ?? m.projectId;
       if (id !== undefined) m.projectId = id;
     });
-    walked.forEach((m, i) => {
-      m.direct = walked.filter((c) => c.parents.includes(i)).map((c) => c.projectId ?? `(${c.alias}: no project id)`);
-    });
-    const head = (m: FamilyMember): Pick<MemberPromotion, 'alias' | 'projectId' | 'parent'> => ({
-      alias: m.alias,
-      ...(m.projectId !== undefined ? { projectId: m.projectId } : {}),
-      ...(m.parent >= 0 && walked[m.parent].projectId !== undefined ? { parent: walked[m.parent].projectId } : {}),
-    });
-    // On a hosting server (a request's record lookup bound), a git-source or `../` member is never read nor moved:
-    // refused for what it is, before it would read as a family that changed since it was authorized.
-    if (getHostedLookup() !== null) {
-      const unhostable: MemberPromotion[] = walked.filter((m) => m.storage === 'git' || m.storage === 'path').map((m) => ({
-        ...head(m),
-        refusal: `"${m.alias}" is a ${m.storage === 'git' ? 'git-source' : '`../`'} project member, which a hosting server can neither read nor move (a hosted family promotes its contained and \`hosted:\` members only): promote it where it lives, or declare it as a hosted record (\`hosted:<record id>\`)`,
-      }));
-      if (unhostable.length > 0) return unhostable;
-    }
+    directOf(walked);
     // Steps 5-6: not the family the caller authorized (a hosted request).
     if (run.members !== undefined) {
       const authorized = new Set(run.members);
       const present = new Set(walked.map((m) => m.projectId).filter((id): id is string => id !== undefined));
-      const differ: MemberPromotion[] = [
-        ...walked.filter((m) => m.projectId === undefined || !authorized.has(m.projectId)).map((m) => ({
-          ...head(m),
-          refusal: `"${m.alias}" is a project member this promotion would move, which the caller was neither authorized for nor holds the tree write lock of: the family changed since the promotion was authorized — ask again`,
-        })),
-        ...[...authorized].filter((id) => !present.has(id)).map((id) => ({
-          alias: id,
-          projectId: id,
-          refusal: `"${id}" was authorized for this promotion but is no longer a project member of the family: the family changed since the promotion was authorized — ask again`,
-        })),
-      ];
-      if (differ.length > 0) return differ;
+      const outside = walked.filter((m) => m.projectId === undefined || !authorized.has(m.projectId));
+      const gone = [...authorized].filter((id) => !present.has(id));
+      if (outside.length > 0 || gone.length > 0) {
+        return {
+          members: outside.map((m) => ({ ...this.head(m), refusal: `"${m.alias}" is a project member this promotion would move, which the caller was neither authorized for nor holds the tree write lock of` })),
+          refusal: `the family changed since the promotion was authorized — ask again${gone.length > 0 ? `: ${idsPhrase(gone)} ${gone.length === 1 ? 'was' : 'were'} authorized but ${gone.length === 1 ? 'is' : 'are'} no longer in the family` : ''}`,
+        };
+      }
     }
-    // Steps 7-8: did the root's family change since its version?
+    // Steps 7-8: a declaration of the root that cannot be opened.
+    if (rootUnreadable.length > 0) return unreadableJudgement(rootUnreadable, recordedTop, walked.filter((m) => m.parents.includes(-1)), 'the version');
+    // Steps 9-10: did the root's family change since its version?
     const fromDev = run.request.version === undefined && stageBelow(this.rootConfig ?? {}, stage)?.name === 'dev';
-    const direct = walked.filter((m) => m.parents.includes(-1));
-    const changed: MemberPromotion[] = [
-      ...direct.filter((m) => m.projectId === undefined || recordedTop[m.projectId] === undefined).map((m) => ({
-        ...head(m),
-        refusal: familyChanged(fromDev, run.request.version, `"${m.alias}" is a project member the version does not record`),
-      })),
-      ...Object.keys(recordedTop).filter((id) => !direct.some((m) => m.projectId === id)).map((id) => ({
-        alias: id,
-        projectId: id,
-        refusal: familyChanged(fromDev, run.request.version, `the version records "${id}", which is no longer a project member of the root`),
-      })),
-    ];
-    if (changed.length > 0) return changed;
-    // Steps 9-11: each member in walk order, a parent before its members.
-    const answers: MemberPromotion[] = [];
+    const changed = familyChange(walked, recordedTop);
+    if (changed !== null) {
+      return {
+        members: changed.unrecorded.map((m) => ({ ...this.head(m), refusal: `"${m.alias}" is a project member the version does not record` })),
+        refusal: familyChanged(fromDev, run.request.version, changed.what),
+      };
+    }
+    // Steps 11-13: each member in walk order, a parent before its members.
+    this.judged = [];
     for (let i = 0; i < walked.length; i++) {
       const m = walked[i];
-      const above = m.parent >= 0 ? answers[m.parent] : undefined;
-      // Step 10: what its parent's version records for it.
+      const above = m.parent >= 0 ? this.judged[m.parent] : undefined;
+      // Step 12: what its parent's version records for it; below a refusing parent it is not judged.
       if (above?.refusal !== undefined) {
-        answers.push({ ...head(m), refusal: `not judged: its parent "${above.alias}" refuses` });
-        continue;
-      }
-      if (above?.verified === true && m.storage === 'contained') {
-        // A contained member travels on its verified parent's branches — only with a key its parent's held version records for it.
-        const travelled = m.projectId !== undefined ? above.members?.[m.projectId] : undefined;
-        answers.push(travelled !== undefined ? { ...head(m), key: travelled, verified: true } : { ...head(m), refusal: noKeyRefusal(m.alias) });
+        this.judged.push({ ...this.head(m), refusal: `not judged: skipped by its parent "${walked[m.parent].alias}"'s refusal` });
         continue;
       }
       const recorded = m.projectId === undefined ? undefined : m.parent === -1 ? recordedTop[m.projectId] : above?.members?.[m.projectId];
-      // Step 11: judge it.
-      answers.push(this.member(run, m.node, entries[i], recorded ?? null));
+      // Step 13: judge it.
+      let answer = this.member(run, m.node, entries[i], recorded ?? null);
+      // A parent at any depth with a declaration it cannot open has its family refused as the root's would be.
+      if (m.unreadable.length > 0 && answer.refusal === undefined) answer = this.refused(answer, unreadableText(m.unreadable, answer.members ?? {}, walked.filter((c) => c.parents.includes(i)), 'its version'));
+      this.judged.push(answer);
     }
-    // A member several projects declare was judged once, under its first parent: every other parent's version must record the same key.
-    walked.forEach((m, i) => {
-      const answer = answers[i];
-      if (answer.refusal !== undefined || m.projectId === undefined) return;
-      for (const p of m.parents.slice(1)) {
-        if (p >= 0 && answers[p].refusal !== undefined) continue;
-        const expected = p === -1 ? recordedTop[m.projectId] : answers[p].members?.[m.projectId];
-        if (expected === answer.key) continue;
-        const other = p === -1 ? 'the root' : `"${walked[p].alias}"`;
-        answers[i] = {
-          ...answer,
-          refusal: expected === undefined
-            ? `the version of ${other}, which also declares "${m.alias}", records no release key for it: lock "${m.alias}" at its own root, re-lock every project declaring it and every project above them (\`wairon lock\`) and promote from dev`
-            : `the versions of the projects declaring "${m.alias}" record different release keys for it (${other} records ${expected}, its first parent ${answer.key ?? '(none)'}): lock "${m.alias}" at its own root, re-lock every project declaring it and every project above them (\`wairon lock\`) and promote from dev`,
-        };
-        this.moves.delete(answer);
-        return;
-      }
-    });
-    // Step 12: the members in walk order.
-    return answers;
+    // Step 14: a member several projects declare was judged once, under its first parent.
+    this.sharedCheck(walked, recordedTop, '(`wairon lock`) and promote from dev');
+    // Step 15: the members in walk order, one entry per declaration.
+    return { members: this.entries(walked) };
   }
 
   /**
    * One project member below a family root, at any depth, judged for the
-   * root's promotion with its own root bound: refused, left as it is, verified
-   * on its own git branches, or its stage store's dry run of the move with
-   * the consumer impact of its key. Writes nothing.
+   * root's promotion: refused, verified on its own git branches (never
+   * moved), travelling with its parent, left as it is (its stage already holds
+   * the recorded key), or its stage store's dry run of the move with the
+   * consumer impact of its key. Writes nothing but the cache's mirrors and a
+   * sibling's remote-tracking refs.
    */
   member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval | null, recorded: string | null): MemberPromotion {
     const stage = run.request.stage;
-    const m = this.walkedBy.get(node) ?? { alias: node.mountAlias ?? node.namespace, node, storage: 'contained' as MemberStorage, parent: -1, parents: [-1], depth: 1, direct: [], ...(node.id !== undefined ? { projectId: node.id } : {}) };
+    const m = this.memberOf(node);
     const alias = m.alias;
-    const parentId = m.parent >= 0 ? this.walkedList[m.parent]?.projectId : undefined;
-    const head: MemberPromotion = { alias, ...(m.projectId !== undefined ? { projectId: m.projectId } : {}), ...(parentId !== undefined ? { parent: parentId } : {}) };
-    const relock = relockFix(alias);
+    const head = this.head(m);
     // Steps 1-2: no key recorded for it.
     if (recorded === null) return { ...head, refusal: noKeyRefusal(alias) };
-    const keyed: MemberPromotion = { ...head, key: recorded };
+    const keyed = { ...head, key: recorded };
+    // Step 3: a `../`, git or contained-of-a-verified-parent member to ask the core about (never on a hosting server).
+    if (!stagesPlaced() && this.asksCore(m)) {
+      // Step 4: where it keeps its stages, its parent's root bound.
+      const source = bindAt(this.parentDir(m), () => core.memberSource(alias, stage));
+      // Steps 5-6: in its parent's own repository it travels with its parent.
+      if (source.inParentRepository === true) return this.verified({ ...keyed, verified: true }, 'travel');
+      if (keepsOwnStages(m, source)) {
+        // Step 7: what its stage holds now, read-only.
+        const version = this.stages.sourceVersion(source);
+        // Step 8: verified when that version's key is the recorded one; otherwise refused.
+        if (version.key !== undefined && releaseKeyId(version.key) === recorded) return this.verified({ ...keyed, verified: true, ...membersOf(version.key) }, 'branches');
+        return { ...keyed, refusal: ownStageRefusal(alias, stage, recorded, version) };
+      }
+    }
     if (m.directory === undefined) return { ...keyed, refusal: `"${alias}" cannot be read: ${m.problem ?? 'its root could not be located'}` };
-    // Step 3: the member's own root bound for the calls below; the caller's binding restored after.
-    return bindAt(m.directory, () => {
-      // Step 4: its configuration.
-      const config = core.loadProjectConfig() ?? {};
-      const ladder = stageLadder(config);
-      // Steps 5-6: no such stage.
-      if (!ladder.some((s) => s.name === stage)) {
-        return { ...keyed, refusal: `"${alias}" has no stage ${stage} (its stages are ${ladder.map((s) => s.name).join(', ')}): a member declares every stage its root promotes through` };
+    // Step 9: the member's own root bound for the calls below; the caller's binding restored after.
+    return bindAt(m.directory, () => this.memberStore(run, m, entry, keyed));
+  }
+
+  /** member steps 10-25: a member judged with its own root bound, through its own stage store. */
+  private memberStore(run: PromotionRun, m: FamilyMember, entry: ProjectApproval | null, keyed: MemberPromotion & { key: string }): MemberPromotion {
+    const stage = run.request.stage;
+    const { alias } = m;
+    const recorded = keyed.key;
+    // Step 10: its configuration.
+    const config = core.loadProjectConfig() ?? {};
+    const ladder = stageLadder(config);
+    // Steps 11-12: no such stage.
+    if (!ladder.some((s) => s.name === stage)) {
+      return { ...keyed, refusal: `"${alias}" has no stage ${stage} (its stages are ${ladder.map((s) => s.name).join(', ')}): a member declares every stage its root promotes through` };
+    }
+    // Step 13: the member's record of the stage.
+    const record = core.stageHolding(stage);
+    // Steps 14-15: already holding the recorded key — left as it is, before anything else is judged of it.
+    if (record !== null && releaseKeyId(record.holds.key) === recorded) {
+      return { ...keyed, promotion: { stage, version: record.holds, held: true, wrote: false }, ...membersOf(record.holds.key) };
+    }
+    const { surface: _s, version: _v, ...base } = run.request;
+    let asked: PromotionRequest = base;
+    const below = stageBelow(config, stage);
+    // Step 16: where its version comes from.
+    const where: 'revert' | 'dev' | 'below' = run.request.version !== undefined ? 'revert' : below?.name === 'dev' ? 'dev' : 'below';
+    if (where === 'dev') {
+      // Step 17: its lock record.
+      const lock = core.readLockRecord();
+      // Steps 18-19: not releasable.
+      const why = memberNotReleasable(entry, lock, recorded, run.requireHuman, liveExternals(config));
+      if (why !== null) {
+        return { ...keyed, refusal: `"${alias}" is not releasable: ${why} — lock "${alias}" at its own root (a human ratifies an agent's lock; \`wairon externals pin\`, \`wairon pack sync\` for a debt), re-lock its parent and every project above it, then promote from dev` };
       }
-      // Step 7: a git-source member is never moved (its root is the fetch cache's read-only mirror) and its
-      // branches are not read by this promotion, whatever its ladder: it cannot be verified yet, so it refuses.
-      if (m.storage === 'git') {
-        return { ...keyed, refusal: `"${alias}" is a git-source member: its stages live in its own repository, which this promotion does not read (the fetch cache's mirror is not reached from the promotion gate) and never moves, so it cannot verify that its stage ${stage} holds the recorded release: promote "${alias}" in its own repository first; its root's promotion refuses until it can verify it` };
-      }
-      // Are its stages git branches of its own repository?
-      if (m.storage === 'path' && !stagesPlaced() && ladder.every((s) => s.branch !== undefined)) {
-        // Step 8: what each of its stages holds, read-only and offline.
-        const holding = new StageGate(m.directory!).versions(false).find((h) => h.stage === stage);
-        const held = holding?.versions.find((v) => v.version === holding.holds && v.passes);
-        // Step 9: verified when its stage holds the recorded key; otherwise refused.
-        if (held !== undefined && releaseKeyId(held.key) === recorded) {
-          return { ...keyed, verified: true, ...(held.key.members !== undefined ? { members: { ...held.key.members } } : {}) };
-        }
-        const why = held !== undefined
-          ? `its stage ${stage} holds another version (${held.version}, release key ${releaseKeyId(held.key)})`
-          : holding !== undefined && holding.problems.length > 0 ? `its stage ${stage} could not be read (${holding.problems.join('; ')})` : `its stage ${stage} holds no version`;
-        return { ...keyed, refusal: `promote "${alias}" in its own repository first: ${why}, not the release key ${recorded} its parent's version records` };
-      }
-      const { surface: _s, version: _v, ...base } = run.request;
-      let asked: PromotionRequest = base;
-      const below = stageBelow(config, stage);
-      // Step 10: where its version comes from.
-      const where: 'revert' | 'dev' | 'below' = run.request.version !== undefined ? 'revert' : below?.name === 'dev' ? 'dev' : 'below';
-      if (where === 'dev') {
-        // Step 11: its lock record.
-        const record = core.readLockRecord();
-        // Steps 12-13: not releasable.
-        const why = memberNotReleasable(entry, record, recorded, run.requireHuman, liveExternals(config));
-        if (why !== null) {
-          return { ...keyed, refusal: `"${alias}" is not releasable: ${why} — lock "${alias}" at its own root (a human ratifies an agent's lock; \`wairon externals pin\`, \`wairon pack sync\` for a debt), re-lock its parent and every project above it, then promote from dev` };
-        }
-        // Step 14: its surface snapshot at project audience.
-        asked = { ...base, surface: surfaces.exportSurface('project', 'native').snapshot as PromotionRequest['surface'] };
-      } else if (where === 'revert') {
-        // Step 16: the member's record of the stage.
-        const record = core.stageHolding(stage);
-        // Step 17: the newest version the stage held before whose entry carries the recorded key.
-        if (record !== null && releaseKeyId(record.holds.key) === recorded) {
-          return { ...keyed, promotion: { stage, version: record.holds, held: true, wrote: false }, ...membersOf(record.holds.key) };
-        }
-        const number = record === null ? undefined : [...record.entries].reverse().find((e) => e.number !== record.holds.number && releaseKeyId(e.key) === recorded)?.number;
-        if (number === undefined) {
-          return { ...keyed, refusal: `"${alias}"'s stage ${stage} held no version before with the release key ${recorded} its parent's version records: nothing to put back` };
-        }
-        asked = { ...base, version: number };
-      }
-      // Step 18: the member's stage store's dry run of the move.
-      const planned = core.promoteStage(asked, true);
-      // Steps 19-20: nothing to move — held, or refused.
-      if (planned.refusal !== undefined) return { ...keyed, refusal: `"${alias}": ${planned.refusal}` };
-      const version = planned.version;
-      if (version === undefined || releaseKeyId(version.key) !== recorded) {
-        const fix = where === 'below'
-          ? `"${alias}"'s ${below?.name ?? 'stage below'} holds another version than its parent recorded: promote it there first`
-          : `"${alias}"'s version carries another release key than its parent recorded: ${relock}`;
-        return { ...keyed, refusal: fix };
-      }
-      const recordedMembers = Object.keys(version.key.members ?? {}).sort();
-      const declared = [...m.direct].sort();
-      if (recordedMembers.join('\n') !== declared.join('\n')) {
-        const fix = where === 'dev'
-          ? `its lock records another family than it now declares: lock each of its members at its own root, lock "${alias}", re-lock its parent and every project above it, then promote from dev`
-          : `the family changed since version ${version.number} (it keeps the family it was released with): promote from dev`;
-        return { ...keyed, refusal: `"${alias}"'s version records other project members (${recordedMembers.join(', ') || 'none'}) than it now declares (${declared.join(', ') || 'none'}): ${fix}` };
-      }
-      if (planned.held === true) return { ...keyed, promotion: planned, ...membersOf(version.key) };
-      // Step 21: the consumer impact of its key against its own consumers.
-      const impact = this.impact(stage, version.key, overrideOf(run.request.reason), run.search, undefined, version.surface);
-      // Step 22: it moves with its parent.
-      const answer: MemberPromotion = { ...keyed, promotion: planned, impact, ...membersOf(version.key) };
-      this.moves.set(answer, { directory: m.directory!, request: asked, depth: m.depth, name: `"${alias}"` });
-      return answer;
-    });
+      // Step 20: its surface snapshot at project audience.
+      asked = { ...base, surface: surfaces.exportSurface('project', 'native').snapshot as PromotionRequest['surface'] };
+    } else if (where === 'revert') {
+      // Step 21 (on a revert): the newest version the stage held before, from the record read above, with the recorded key.
+      const number = record === null ? undefined : [...record.entries].reverse().find((e) => e.number !== record.holds.number && releaseKeyId(e.key) === recorded)?.number;
+      if (number === undefined) return { ...keyed, refusal: `"${alias}"'s stage ${stage} held no version before with the release key ${recorded} its parent's version records: nothing to put back` };
+      asked = { ...base, version: number };
+    }
+    // Step 21: the member's stage store's dry run of the move.
+    const planned = core.promoteStage(asked, true);
+    // Steps 22-23: nothing to move — refused, another key, or another family.
+    const refusal = moveRefusal(m, planned, recorded, where, below?.name);
+    if (refusal !== null) return { ...keyed, refusal };
+    const version = planned.version!;
+    if (planned.held === true) return { ...keyed, promotion: planned, ...membersOf(version.key) };
+    // Step 24: the consumer impact of its key against its own consumers.
+    const impact = this.impact(stage, version.key, overrideOf(run.request.reason), run.search, undefined, version.surface);
+    // Step 25: it moves with its parent.
+    const answer: MemberPromotion = { ...keyed, promotion: planned, impact, ...membersOf(version.key) };
+    this.moves.set(answer, { directory: m.directory!, request: asked, depth: m.deepest, name: `"${alias}"` });
+    return answer;
   }
 
   /**
    * Write a family promotion already judged and dry-run: each member that
-   * moves, the deepest first, then the root, each through its own stage store
-   * with its root bound. All or none: a failed write puts back every stage
-   * record already moved, the last first, each with its own project's root
-   * bound, and answers the promotion refused naming the project that failed.
+   * moves, by its deepest occurrence in the family, the deepest first, then
+   * the root, each through its own stage store with its root bound. Every
+   * record is read before the first write. All or none: a failed write puts
+   * back every stage record already moved, the last first, each with its own
+   * project's root bound and each on its own, and answers the promotion
+   * refused naming the project that failed.
    */
   write(run: PromotionRun, outcome: PromotionOutcome): PromotionOutcome {
     const stage = run.request.stage;
     const members = outcome.members ?? [];
-    // Step 1: the moving members, the deepest first, then the root last.
+    // Step 1: the moving members by their deepest occurrence, the deepest first, then the root last.
     const plan = members
       .map((m, i) => ({ m, i, move: this.moves.get(m) }))
       .filter((p): p is { m: MemberPromotion; i: number; move: MemberMove } => p.move !== undefined && p.m.refusal === undefined && p.m.verified !== true && p.m.promotion?.held !== true)
@@ -467,19 +466,19 @@ export class PromotionGate {
     const moved: Array<{ directory: string; previous: StageRecord | null; name: string }> = [];
     const written = [...members];
     let rootDone: StagePromotion | undefined;
+    // Step 4: each project in the same order.
     for (const [n, p] of plan.entries()) {
       try {
-        // Steps 4-5: the write, guarded, its root bound.
+        // Steps 5-7: the write, guarded, its root bound.
         const done = bindAt(p.directory, () => core.promoteStage(p.request, false));
         if (done.refusal !== undefined) throw new Error(done.refusal);
-        // Step 6: counted as moved.
+        // Step 8: counted as moved.
         moved.push({ directory: p.directory, previous: previous[n], name: p.name });
         if (p.index === null) rootDone = done;
         else written[p.index] = { ...written[p.index], promotion: done };
       } catch (e) {
-        // Steps 8-10: put back every stage record already moved, the last first, each with its own root bound
-        // (the failing project's own record too, in case its write moved it before failing). Each put back on
-        // its own: one that fails never stops the others, and every failure is named.
+        // Steps 10-15: put back the failing project's record and every one already moved, the last first, each
+        // with its own root bound and each on its own: one that fails never stops the others, and is named.
         const unrestored: string[] = [];
         for (const back of [{ directory: p.directory, previous: previous[n], name: p.name }, ...[...moved].reverse()]) {
           try {
@@ -488,34 +487,291 @@ export class PromotionGate {
             unrestored.push(`${back.name} (${r instanceof Error ? r.message : String(r)})`);
           }
         }
-        // Step 11: refused, naming the project whose write failed (and every record that could not be put back).
-        const why = e instanceof Error ? e.message : String(e);
+        // Step 16: refused, naming the project whose write failed (and every record that could not be put back).
         const { answeredOnly: _a, ...rest } = outcome;
-        const putBack = unrestored.length === 0
-          ? 'Every stage record the promotion had moved was put back, so nothing is released (the versions written stay in their folders, held by no stage)'
-          : `The stage records it had moved were put back except ${unrestored.join('; ')}: ${unrestored.length === 1 ? 'that stage record' : 'those stage records'} may still hold the new version — check ${stage} there and put it back by hand (the versions written stay in their folders)`;
-        return { ...rest, refusal: `the write of ${p.name} failed: ${why}. ${putBack}` };
+        return { ...rest, refusal: writeFailed(stage, p.name, e, unrestored) };
       }
     }
-    // Step 7: the outcome with each promotion as written.
+    // Step 9: the outcome with each promotion as written.
     return { ...outcome, ...(rootDone !== undefined ? { promotion: rootDone } : {}), ...(members.length > 0 ? { members: written } : {}) };
   }
 
   /**
-   * family step 1: every PROJECT member below the bound root, at every depth,
-   * in walk order (a parent before its members), each with the root it is
-   * opened at: contained and `../` members are nodes of each project's graph,
-   * git and hosted members its referenced members. Parts and path externals
-   * are no members.
+   * With git, a family root's PROJECT members at every depth verified at the
+   * checked commit for `wairon stage check <stage>`, in walk order, each
+   * matched by the id of the release key its parent records for its project
+   * id. The root's family refuses as a whole when a declaration of the root
+   * cannot be opened or its key records another set of direct project members
+   * than it declares at the commit. Writes nothing but the cache's mirrors and
+   * a sibling's remote-tracking refs.
    */
-  private walk(): FamilyMember[] {
+  familyAt(stage: string, commit: string, key: ReleaseKey): FamilyJudgement {
+    // Step 1: every project member below the bound root as the checkout holds it, in walk order.
+    const { members: walked, rootUnreadable } = this.walk();
+    const recordedTop = key.members ?? {};
+    // Steps 2-3: no project member, and none recorded.
+    if (walked.length === 0 && rootUnreadable.length === 0 && Object.keys(recordedTop).length === 0) return { members: [] };
+    directOf(walked);
+    // Steps 4-5: a declaration of the root that cannot be opened.
+    if (rootUnreadable.length > 0) return unreadableJudgement(rootUnreadable, recordedTop, walked.filter((m) => m.parents.includes(-1)), 'the checked key');
+    // Steps 6-7: does the lock record another family than the root declares?
+    const changed = familyChange(walked, recordedTop);
+    if (changed !== null) {
+      return {
+        members: changed.unrecorded.map((m) => ({ ...this.head(m), refusal: `"${m.alias}" is a project member the root's lock does not record` })),
+        refusal: `${changed.what}: the root's lock records another family than it declares — lock each member at its own root, re-lock the root on dev and merge again`,
+      };
+    }
+    // Steps 8-10: each member in walk order, verified at the checked commit.
+    this.judged = [];
+    for (let i = 0; i < walked.length; i++) {
+      const m = walked[i];
+      const above = m.parent >= 0 ? this.judged[m.parent] : undefined;
+      // Step 9: what its parent records for it; below a refusing parent it is not judged.
+      if (above?.refusal !== undefined) {
+        this.judged.push({ ...this.head(m), refusal: `not judged: skipped by its parent "${walked[m.parent].alias}"'s refusal` });
+        continue;
+      }
+      const recorded = m.projectId === undefined ? undefined : m.parent === -1 ? recordedTop[m.projectId] : above?.members?.[m.projectId];
+      // Step 10: verify it.
+      let answer = this.memberAt(stage, commit, m.node, recorded ?? null);
+      if (m.unreadable.length > 0 && answer.refusal === undefined) answer = this.refused(answer, unreadableText(m.unreadable, answer.members ?? {}, walked.filter((c) => c.parents.includes(i)), 'its key'));
+      this.judged.push(answer);
+    }
+    // Step 11: a member several projects declare was verified once, against every parent's recorded key.
+    this.sharedCheck(walked, recordedTop, 'on dev, merge again');
+    // Step 12: the members in walk order, one entry per declaration.
+    return { members: this.entries(walked) };
+  }
+
+  /**
+   * One project member below a family root, at any depth, verified for
+   * `wairon stage check <stage>` at the checked commit: in its parent's own
+   * repository under a parent verified there, by its ladder, its lock at the
+   * commit and its key there; travelling under a parent verified on its own
+   * branches; in a repository of its own (a `../` sibling's, a git source's
+   * mirror), by what its own stage holds; a hosted member is refused. Never
+   * passes a member it has not read.
+   */
+  memberAt(stage: string, commit: string, node: ProjectNode, recorded: string | null): MemberPromotion {
+    const m = this.memberOf(node);
+    const alias = m.alias;
+    const head = this.head(m);
+    // Steps 1-2: no key recorded for it.
+    if (recorded === null) return { ...head, refusal: `its parent records no release key for "${alias}" (it held no lock or had no usable id when its parent locked, or became a project member since): lock "${alias}" at its own root, re-lock its parent and every project above it on dev, then merge again` };
+    const keyed = { ...head, key: recorded };
+    // Step 3: a hosted member's stages live on its hosting server.
+    if (m.storage === 'hosted') {
+      // Step 18.
+      return { ...keyed, refusal: `"${alias}" is a hosted member: its stages live on its hosting server, which a local stage check does not read, so it cannot be verified here — promote the family on the hosting server, or declare the member by a \`../\` or git source` };
+    }
+    // Step 4: where it keeps its stages, classified relative to its parent's repository.
+    const source = bindAt(this.parentDir(m), () => core.memberSource(alias, stage));
+    // Step 5: in its parent's own repository?
+    if (source.inParentRepository === true) {
+      // Steps 6-7: under a parent verified on its own branches it travels with that parent.
+      if (!this.parentAtCommit(m)) return this.verified({ ...keyed, verified: true }, 'travel');
+      // Steps 10-17: verified at the checked commit, as a contained member.
+      return this.containedAt(m, commit, keyed);
+    }
+    // Step 8: what its own stage holds now, read-only.
+    const version = this.stages.sourceVersion(source);
+    // Step 9: verified when that version's key is the recorded one; otherwise refused naming why.
+    if (version.key !== undefined && releaseKeyId(version.key) === recorded) return this.verified({ ...keyed, verified: true, ...membersOf(version.key) }, 'branches');
+    return { ...keyed, refusal: ownStageRefusal(alias, stage, recorded, version) };
+  }
+
+  /** memberAt steps 10-17: a member in the checked tree, under a parent verified at the commit. */
+  private containedAt(m: FamilyMember, commit: string, keyed: MemberPromotion & { key: string }): MemberPromotion {
+    const directory = m.directory!;
+    // Step 10: its ladder, read from the checkout (the checked commit).
+    const ladder = bindAt(directory, () => stageLadder(core.loadProjectConfig() ?? {}));
+    // Steps 11-12: its ladder must map every stage of the root's to the same branch.
+    const differences = ladderDifferences(this.rootLadder, ladder);
+    if (differences.length > 0) {
+      return { ...keyed, refusal: `"${m.alias}"'s ladder differs from the root's (${differences.join('; ')}): a member in its parent's own repository, contained or \`../\`, moves with the root's merge, so it declares the root's stages on the same branches — align its ladder with the root's` };
+    }
+    // Step 13: its lock at the checked commit, judged by a gate over its folder.
+    const gate = new StageGate(directory);
+    const verdict = gate.heldAt(commit);
+    // Step 14: the release key its lock records at the commit.
+    const key = gate.keysAt([commit])[commit];
+    // Steps 15-16: not verified.
+    if (!verdict.holds || key === undefined) {
+      return { ...keyed, refusal: `the lock of "${m.alias}" does not hold at ${commit} (${verdict.problems.join('; ') || 'no readable lock'}): lock it at its own root on dev and merge again` };
+    }
+    if (releaseKeyId(key) !== keyed.key) {
+      return { ...keyed, refusal: `"${m.alias}"'s release key at ${commit} is ${releaseKeyId(key)}, not the ${keyed.key} its parent records: re-lock its parent and every project above it on dev, merge again` };
+    }
+    // Step 17: verified, with the members its key records.
+    return this.verified({ ...keyed, verified: true, ...membersOf(key) }, 'commit');
+  }
+
+  /**
+   * When a git-less promotion finds the stage already holding the root's key,
+   * each project member below the root, at every depth, whose stage does not
+   * hold the release key the held version records for it, as a note naming
+   * it with the fix. Never a refusal. Writes nothing but the cache's mirrors.
+   */
+  drift(run: PromotionRun, promotion: StagePromotion): string[] {
+    const stage = run.request.stage;
+    // Steps 1-2: nothing held.
+    if (promotion.refusal !== undefined || promotion.held !== true || promotion.version === undefined) return [];
+    // Step 3: every project member below the bound root, in walk order.
+    const { members: walked, rootUnreadable } = this.walk();
+    const recordedTop = promotion.version.key.members ?? {};
+    directOf(walked);
+    if (rootUnreadable.length > 0) return [`the root's members are not compared: ${unreadableText(rootUnreadable, recordedTop, walked.filter((m) => m.parents.includes(-1)), 'the held version')}`];
+    const notes: string[] = [];
+    /** Each member's key members when it matched; null when its members are not compared. */
+    const matched: Array<Record<string, string> | null> = [];
+    // Step 4: each project member in walk order.
+    for (const m of walked) {
+      // Step 5: what its parent's held version records for it; below a parent that drifted, travelled or could not be read, not compared.
+      const above = m.parent === -1 ? recordedTop : matched[m.parent];
+      if (above === null || above === undefined) {
+        matched.push(null);
+        continue;
+      }
+      const recorded = m.projectId !== undefined ? above[m.projectId] : undefined;
+      let held: { key?: ReleaseKey; problem?: string };
+      // Step 6: a `../` or git member, or a contained member of a parent on its own git branches?
+      if (!stagesPlaced() && (m.storage === 'git' || m.storage === 'path' || (m.storage === 'contained' && m.parent >= 0 && walked[m.parent].storage !== 'contained'))) {
+        // Step 7: where it keeps its stages, its parent's root bound.
+        const source = bindAt(this.parentDir(m), () => core.memberSource(m.alias, stage));
+        // Step 8: in its parent's own repository it travels with its parent: no note, its members not compared.
+        if (source.inParentRepository === true) {
+          matched.push(null);
+          continue;
+        }
+        // Steps 9-10: what its stage holds now, read-only.
+        const version = this.stages.sourceVersion(source);
+        held = version.key !== undefined ? { key: version.key } : { ...(version.problem !== undefined ? { problem: version.problem } : {}) };
+      } else if (m.directory === undefined) {
+        held = { problem: m.problem ?? 'its root could not be located' };
+      } else {
+        // Step 11: what its stage store holds, its own root bound.
+        try {
+          const record = bindAt(m.directory, () => core.stageHolding(stage));
+          held = record !== null ? { key: record.holds.key } : {};
+        } catch (e) {
+          held = { problem: e instanceof Error ? e.message : String(e) };
+        }
+      }
+      // Step 12: a member holding another key than recorded, none, or unreadable is a note.
+      if (held.key !== undefined && recorded !== undefined && releaseKeyId(held.key) === recorded) {
+        if (m.unreadable.length > 0) {
+          notes.push(`"${m.alias}"'s members are not compared: ${unreadableText(m.unreadable, held.key.members ?? {}, walked.filter((c) => c.parents.includes(walked.indexOf(m))), 'its held version')}`);
+          matched.push(null);
+          continue;
+        }
+        matched.push(held.key.members ?? {});
+        continue;
+      }
+      notes.push(driftNote(m.alias, stage, recorded, held));
+      matched.push(null);
+    }
+    // Step 13: the notes in walk order.
+    return notes;
+  }
+
+  /** A member's answer head: its alias, project id and its first parent's project id. */
+  private head(m: FamilyMember): MemberPromotion {
+    const parentId = m.parent >= 0 ? this.walkedList[m.parent]?.projectId : undefined;
+    return { alias: m.alias, ...(m.projectId !== undefined ? { projectId: m.projectId } : {}), ...(parentId !== undefined ? { parent: parentId } : {}) };
+  }
+
+  /** The walked member of a node (one made for a node the walk did not reach). */
+  private memberOf(node: ProjectNode): FamilyMember {
+    return this.walkedBy.get(node) ?? {
+      alias: node.mountAlias ?? node.namespace, node, storage: 'contained', parent: -1, parents: [-1], depth: 1, deepest: 1, direct: [], unreadable: [], foreign: [],
+      ...(node.id !== undefined ? { projectId: node.id } : {}), ...(node.directory !== '' ? { directory: node.directory } : {}),
+    };
+  }
+
+  /** The root of the project that declares a member (its first parent). */
+  private parentDir(m: FamilyMember): string {
+    return m.parent >= 0 ? this.walkedList[m.parent].directory ?? this.root : this.root;
+  }
+
+  /** member step 3: a git source, a `../` member, or a contained member of a parent verified on its own git branches. */
+  private asksCore(m: FamilyMember): boolean {
+    if (m.storage === 'git' || m.storage === 'path') return true;
+    if (m.storage !== 'contained' || m.parent < 0) return false;
+    const parent = this.judged[m.parent];
+    return parent !== undefined && parent.verified === true;
+  }
+
+  /** memberAt step 6: its parent is the root, or was verified at the checked commit in this run's walk. */
+  private parentAtCommit(m: FamilyMember): boolean {
+    if (m.parent < 0) return true;
+    const parent = this.judged[m.parent];
+    return parent !== undefined && this.how.get(parent) === 'commit';
+  }
+
+  /** A verified answer, remembered with how it was verified. */
+  private verified(answer: MemberPromotion, how: Verified): MemberPromotion {
+    this.how.set(answer, how);
+    return answer;
+  }
+
+  /** An answer turned into a refusal: it no longer moves. */
+  private refused(answer: MemberPromotion, refusal: string): MemberPromotion {
+    this.moves.delete(answer);
+    const { verified: _v, ...rest } = answer;
+    return { ...rest, refusal };
+  }
+
+  /**
+   * family step 14 / familyAt step 11: a member several projects declare was
+   * judged once, under its first parent; unless refused, it is refused when
+   * another of its parents (not refusing itself) records no key for it, or
+   * another key than its first parent did.
+   */
+  private sharedCheck(walked: FamilyMember[], recordedTop: Record<string, string>, then: string): void {
+    walked.forEach((m, i) => {
+      const answer = this.judged[i];
+      if (answer.refusal !== undefined || m.projectId === undefined) return;
+      for (const p of m.parents.slice(1)) {
+        if (p >= 0 && this.judged[p].refusal !== undefined) continue;
+        const expected = p === -1 ? recordedTop[m.projectId] : this.judged[p].members?.[m.projectId];
+        if (expected === answer.key) continue;
+        const other = p === -1 ? 'the root' : `"${walked[p].alias}"`;
+        const fix = `lock "${m.alias}" at its own root, re-lock every project declaring it and every project above them ${then}`;
+        this.judged[i] = this.refused(answer, expected === undefined
+          ? `${other}, which also declares "${m.alias}", records no release key for it: ${fix}`
+          : `the projects declaring "${m.alias}" record different release keys for it (${other} records ${expected}, its first parent ${answer.key ?? '(none)'}): ${fix}`);
+        return;
+      }
+    });
+  }
+
+  /** The entries of a judged walk, in walk order: each member, then an entry per declaration it makes that cannot be opened. */
+  private entries(walked: FamilyMember[]): MemberPromotion[] {
+    const out: MemberPromotion[] = [];
+    walked.forEach((m, i) => {
+      out.push(this.judged[i]);
+      for (const u of m.unreadable) out.push({ alias: u.alias, ...(m.projectId !== undefined ? { parent: m.projectId } : {}), refusal: u.reason });
+    });
+    return out;
+  }
+
+  /**
+   * family step 1 (and familyAt's, promote's step 3, drift's step 3): every
+   * PROJECT member below the bound root, at every depth, in walk order (a
+   * parent before its members), each with the root it is opened at and what
+   * each project declares that cannot be opened. Parts and path externals are
+   * no members. Walked once per run.
+   */
+  private walk(): Walked {
+    if (this.walkMemo !== undefined) return this.walkMemo;
     const out: FamilyMember[] = [];
     const rootKey = dirKey(this.root);
     // Each member root walked once: a member several projects declare is one entry, judged once, with every parent kept.
     const byDir = new Map<string, number>();
-    const visit = (directory: string, parent: number, depth: number): void => {
-      const children = bindAt(directory, () => directMembers());
-      for (const child of children) {
+    const visit = (directory: string, parent: number, depth: number): Pick<Walked, 'rootUnreadable' | 'rootForeign'> => {
+      const read = bindAt(directory, () => directMembers());
+      for (const child of read.members) {
         const key = child.directory !== undefined ? dirKey(child.directory) : undefined;
         const known = key !== undefined ? byDir.get(key) : undefined;
         if (known !== undefined) {
@@ -523,35 +779,26 @@ export class PromotionGate {
           continue;
         }
         const index = out.length;
-        const member: FamilyMember = { ...child, parent, parents: [parent], depth, direct: [] };
+        const member: FamilyMember = { ...child, parent, parents: [parent], depth, deepest: depth, direct: [], unreadable: [], foreign: [] };
         out.push(member);
         this.walkedBy.set(member.node, member);
         if (key !== undefined && key !== rootKey) {
           byDir.set(key, index);
-          visit(member.directory!, index, depth + 1);
+          const own = visit(member.directory!, index, depth + 1);
+          member.unreadable = own.rootUnreadable;
+          member.foreign = own.rootForeign;
         }
       }
+      return { rootUnreadable: read.unreadable, rootForeign: read.foreign };
     };
-    visit(this.root, -1, 1);
-    // Members are listed in walk order: a parent before its members (pre-order).
-    const ordered: FamilyMember[] = [];
-    const place = (parent: number): void => {
-      for (let i = 0; i < out.length; i++) {
-        if (out[i].parent !== parent) continue;
-        ordered.push(out[i]);
-        place(i);
-      }
-    };
-    place(-1);
-    // Re-index parents into the ordered list.
-    const at = new Map(out.map((m, i) => [i, ordered.indexOf(m)] as const));
-    for (const m of ordered) {
-      if (m.parent >= 0) m.parent = at.get(m.parent)!;
-      m.parents = m.parents.map((p) => (p >= 0 ? at.get(p)! : p));
-    }
+    const root = visit(this.root, -1, 1);
+    const ordered = preOrder(out);
+    deepestOf(ordered);
     this.walkedList = ordered;
-    return ordered;
+    this.walkMemo = { members: ordered, rootUnreadable: root.rootUnreadable, rootForeign: root.rootForeign };
+    return this.walkMemo;
   }
+
 
   /** The one impact step of a promotion to a stage: the consumers it would break, and whether an override covers them. */
   impact(stage: string, _key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
@@ -798,47 +1045,245 @@ function dirKey(dir: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+/** What the bound project declares: its direct PROJECT members, the declarations it cannot open, and its git-source and `../` members and parts. */
+interface DirectRead {
+  members: Array<Pick<FamilyMember, 'alias' | 'directory' | 'problem' | 'storage' | 'node' | 'projectId'>>;
+  unreadable: Unreadable[];
+  foreign: string[];
+}
+
 /**
  * The bound project's direct PROJECT members, in declaration order: a
  * contained or `../` member as its graph node, a git or hosted member as its
  * referenced member (its root the fetch cache's, or the hosted record's).
- * Parts and path externals are none.
+ * Parts and path externals are none. With them, every declaration it makes
+ * that cannot be opened, read from its graph (ProjectFamily.problems of kind
+ * member-absent, part-unavailable or member-refused, its unavailable parts,
+ * its referenced members carrying a problem), and the aliases of its
+ * git-source and `../` members and parts.
  */
-function directMembers(): Array<Pick<FamilyMember, 'alias' | 'directory' | 'problem' | 'storage' | 'node' | 'projectId'>> {
+function directMembers(): DirectRead {
   const family = core.projectFamily();
   const self = family.nodes.find((n) => n.namespace === '');
   const config = core.loadProjectConfig() ?? {};
+  const declared = declaredMembers(config);
+  const unreadable = unreadableOf(family, self, declared.filter((d) => d.storage === 'hosted').map((d) => d.alias));
+  const skipped = new Set(unreadable.map((u) => u.alias));
   const parts = new Set((self?.parts ?? []).map((p) => p.alias));
-  const out: Array<Pick<FamilyMember, 'alias' | 'directory' | 'problem' | 'storage' | 'node' | 'projectId'>> = [];
-  for (const declared of declaredMembers(config)) {
-    if (declared.problem !== undefined || parts.has(declared.alias)) continue;
-    const node = family.nodes.find((n) => n.parent === '' && n.mountAlias === declared.alias && n.pathExternal !== true);
+  const members: DirectRead['members'] = [];
+  for (const d of declared) {
+    if (d.problem !== undefined || parts.has(d.alias) || skipped.has(d.alias)) continue;
+    const node = family.nodes.find((n) => n.parent === '' && n.mountAlias === d.alias && n.pathExternal !== true);
     if (node !== undefined) {
-      out.push({ alias: declared.alias, directory: node.directory, storage: declared.storage, node, ...(node.id !== undefined ? { projectId: node.id } : {}) });
+      members.push({ alias: d.alias, directory: node.directory, storage: d.storage, node, ...(node.id !== undefined ? { projectId: node.id } : {}) });
       continue;
     }
-    const referenced = self?.externals.find((e) => e.role === 'member' && e.alias === declared.alias);
+    const referenced = self?.externals.find((e) => e.role === 'member' && e.alias === d.alias);
     if (referenced === undefined) continue;
-    let directory = referenced.directory;
-    let problem = referenced.problem;
-    if (referenced.sourceKind === 'hosted') {
-      const lookup = getHostedLookup();
-      const root = lookup !== null && referenced.hosted !== undefined ? lookup(referenced.hosted) : null;
-      if (root !== null) directory = path.resolve(root);
-      else problem = `the hosted member \`${referenced.hosted ?? declared.alias}\` is ${lookup !== null ? 'unknown or outside this request\'s reach' : 'available only through the hosting server'}`;
+    members.push(referencedMember(d.alias, d.storage, referenced));
+  }
+  const foreign = declared.filter((d) => d.storage === 'git' || d.storage === 'path').map((d) => d.alias);
+  return { members, unreadable, foreign };
+}
+
+/** A referenced project member (git or hosted) as a walked member: its root the fetch cache's or the hosted record's, its project id read there. */
+function referencedMember(alias: string, storage: MemberStorage, referenced: ProjectNode['externals'][number]): DirectRead['members'][number] {
+  let directory = referenced.directory;
+  let problem = referenced.problem;
+  if (referenced.sourceKind === 'hosted') {
+    const lookup = getHostedLookup();
+    const root = lookup !== null && referenced.hosted !== undefined ? lookup(referenced.hosted) : null;
+    if (root !== null) directory = path.resolve(root);
+    else problem = `the hosted member \`${referenced.hosted ?? alias}\` is ${lookup !== null ? 'unknown or outside this request\'s reach' : 'available only through the hosting server'}`;
+  }
+  // Its project id read at its root; a member with no root here (a hosted record locally) by the id its declaration names.
+  const projectId = directory !== undefined ? bindAt(directory, () => {
+    const config = core.loadProjectConfig();
+    return config ? effectiveProjectId(config) ?? undefined : undefined;
+  }) : referenced.project;
+  const made: ProjectNode = {
+    namespace: alias, idSource: 'none', hasSystem: false, directory: directory ?? '', parent: '', mountAlias: alias,
+    members: [], aliases: new Map(), externals: [], imports: [], parts: [],
+    ...(projectId !== undefined ? { id: projectId } : {}),
+  };
+  return {
+    alias, storage, node: made,
+    ...(directory !== undefined ? { directory } : {}),
+    ...(problem !== undefined && directory === undefined ? { problem } : {}),
+    ...(projectId !== undefined ? { projectId } : {}),
+  };
+}
+
+/**
+ * The bound project's member declarations that cannot be opened, each with
+ * why: absent from this checkout, an unavailable part or member, refused or
+ * skipped by the loader, or a referenced member carrying a problem. A hosted
+ * member read without its hosting server is no such declaration: the check
+ * and the promotion refuse it for what it is.
+ */
+function unreadableOf(family: ProjectFamily, self: ProjectNode | undefined, hosted: string[]): Unreadable[] {
+  const out = new Map<string, string>();
+  for (const p of family.problems) {
+    if (p.id === undefined || !p.projects.includes('') || out.has(p.id)) continue;
+    if (p.kind === 'member-absent') out.set(p.id, `"${p.id}" is not present in this checkout (${p.detail}): check out the whole tree`);
+    else if (p.kind === 'part-unavailable') out.set(p.id, `"${p.id}" cannot be read: ${p.detail}`);
+    else if (p.kind === 'member-refused') out.set(p.id, `"${p.id}" is refused by the loader${p.loaderCode !== undefined ? ` (${p.loaderCode})` : ''}: ${p.detail}`);
+  }
+  for (const part of self?.parts ?? []) {
+    if (part.availability === 'unavailable' && !out.has(part.alias)) out.set(part.alias, `"${part.alias}" cannot be read: ${part.reason ?? 'its folder cannot be read'}`);
+  }
+  for (const e of self?.externals ?? []) {
+    if (e.role !== 'member' || e.problem === undefined || e.directory !== undefined || hosted.includes(e.alias) || out.has(e.alias)) continue;
+    out.set(e.alias, `"${e.alias}" cannot be read: ${e.problem}`);
+  }
+  return [...out].map(([alias, reason]) => ({ alias, reason }));
+}
+
+/** promote step 4: the git-source and `../` members and parts the family declares at every depth, by alias. */
+function foreignOf(walked: Walked): string[] {
+  return [...new Set([...walked.rootForeign, ...walked.members.flatMap((m) => m.foreign)])];
+}
+
+/** Each walked member's direct project members' ids (the ones it declares now). */
+function directOf(walked: FamilyMember[]): void {
+  walked.forEach((m, i) => {
+    m.direct = walked.filter((c) => c.parents.includes(i)).map((c) => c.projectId ?? `(${c.alias}: no project id)`);
+  });
+}
+
+/** The members in walk order: a parent before its members (pre-order), parents re-indexed into the ordered list. */
+function preOrder(out: FamilyMember[]): FamilyMember[] {
+  const ordered: FamilyMember[] = [];
+  const place = (parent: number): void => {
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].parent !== parent) continue;
+      ordered.push(out[i]);
+      place(i);
     }
-    const made: ProjectNode = {
-      namespace: declared.alias, idSource: 'none', hasSystem: false, directory: directory ?? '', parent: '', mountAlias: declared.alias,
-      members: [], aliases: new Map(), externals: [], imports: [], parts: [],
-    };
-    out.push({ alias: declared.alias, ...(directory !== undefined ? { directory } : {}), ...(problem !== undefined && directory === undefined ? { problem } : {}), storage: declared.storage, node: made });
+  };
+  place(-1);
+  const at = new Map(out.map((m, i) => [i, ordered.indexOf(m)] as const));
+  for (const m of ordered) {
+    if (m.parent >= 0) m.parent = at.get(m.parent)!;
+    m.parents = m.parents.map((p) => (p >= 0 ? at.get(p)! : p));
+  }
+  return ordered;
+}
+
+/** Each member's deepest occurrence: one more than its deepest parent's (the root at 0), so a shared member is written before every project declaring it. */
+function deepestOf(ordered: FamilyMember[]): void {
+  for (let pass = 0; pass < ordered.length; pass++) {
+    let moved = false;
+    for (const m of ordered) {
+      const deepest = 1 + Math.max(...m.parents.map((p) => (p === -1 ? 0 : ordered[p].deepest)));
+      if (deepest > m.deepest) {
+        m.deepest = deepest;
+        moved = true;
+      }
+    }
+    if (!moved) return;
+  }
+}
+
+/** Project ids listed in a refusal: one phrase the hosted naming rule replaces by a count. */
+function idsPhrase(ids: string[]): string {
+  return `${ids.length === 1 ? 'project id' : 'project ids'} ${ids.map((id) => `"${id}"`).join(', ')}`;
+}
+
+/** A project's family refused as members unreadable: what cannot be opened, and the recorded ids its readable members do not account for. */
+function unreadableText(unreadable: Unreadable[], recorded: Record<string, string>, readable: FamilyMember[], whose: string): string {
+  const accounted = new Set(readable.map((m) => m.projectId).filter((id): id is string => id !== undefined));
+  const unaccounted = Object.keys(recorded).filter((id) => !accounted.has(id));
+  const what = unreadable.map((u) => `"${u.alias}"`).join(', ');
+  return `members unreadable: ${unreadable.length === 1 ? 'the declaration' : 'the declarations'} ${what} cannot be opened, so its family cannot be judged${unaccounted.length > 0 ? `; ${whose} also records ${idsPhrase(unaccounted)}, which no readable member accounts for` : ''} — check out the whole tree, or fix each declaration named`;
+}
+
+/** family steps 7-8 / familyAt steps 4-5: the root's family refused as members unreadable, one entry per declaration that cannot be opened. */
+function unreadableJudgement(unreadable: Unreadable[], recorded: Record<string, string>, readable: FamilyMember[], whose: string): FamilyJudgement {
+  return {
+    members: unreadable.map((u) => ({ alias: u.alias, refusal: u.reason })),
+    refusal: `the root's ${unreadableText(unreadable, recorded, readable, whose)}`,
+  };
+}
+
+/** family steps 9-10 / familyAt steps 6-7: whether the recorded direct members differ from the declared ones — the declared not recorded, and the words naming the recorded no longer declared. */
+function familyChange(walked: FamilyMember[], recorded: Record<string, string>): { unrecorded: FamilyMember[]; what: string } | null {
+  const direct = walked.filter((m) => m.parents.includes(-1));
+  const unrecorded = direct.filter((m) => m.projectId === undefined || recorded[m.projectId] === undefined);
+  const gone = Object.keys(recorded).filter((id) => !direct.some((m) => m.projectId === id));
+  if (unrecorded.length === 0 && gone.length === 0) return null;
+  const words = [
+    ...(unrecorded.length > 0 ? [`${unrecorded.map((m) => `"${m.alias}"`).join(', ')} ${unrecorded.length === 1 ? 'is a project member' : 'are project members'} it does not record`] : []),
+    ...(gone.length > 0 ? [`it records ${idsPhrase(gone)}, no longer ${gone.length === 1 ? 'a project member' : 'project members'} of the root`] : []),
+  ];
+  return { unrecorded, what: `the root's family changed: ${words.join('; ')}` };
+}
+
+/** member step 4: a source the stage gate judges where it is — a repository of its own, a problem, or a git source. */
+function keepsOwnStages(m: FamilyMember, source: StagedSource): boolean {
+  return source.repository !== undefined || source.problem !== undefined || m.storage === 'git';
+}
+
+/** member step 8 / memberAt step 9: why a member on its own stages is not verified, naming the fix. */
+function ownStageRefusal(alias: string, stage: string, recorded: string, version: { key?: ReleaseKey; commit?: string; number?: number; problem?: string }): string {
+  if (version.key !== undefined) {
+    return `promote "${alias}" in its own repository first: its stage ${stage} holds another version (${version.commit ?? version.number ?? '?'}, release key ${releaseKeyId(version.key)}), not the release key ${recorded} its parent records`;
+  }
+  return `"${alias}" cannot be verified at its stage ${stage}: ${version.problem ?? 'its stage holds no version'} — promote "${alias}" in its own repository first; nothing is assumed of a member that was not read`;
+}
+
+/** member steps 22-23: why the member's dry run moves nothing it may, or null. */
+function moveRefusal(m: FamilyMember, planned: StagePromotion, recorded: string, where: 'revert' | 'dev' | 'below', below: string | undefined): string | null {
+  const alias = m.alias;
+  if (planned.refusal !== undefined) return `"${alias}": ${planned.refusal}`;
+  const version = planned.version;
+  if (version === undefined || releaseKeyId(version.key) !== recorded) {
+    return where === 'below'
+      ? `"${alias}"'s ${below ?? 'stage below'} holds another version than its parent recorded: promote it there first`
+      : `"${alias}"'s version carries another release key than its parent recorded: ${relockFix(alias)}`;
+  }
+  const recordedMembers = Object.keys(version.key.members ?? {}).sort();
+  const declared = [...m.direct].sort();
+  if (recordedMembers.join('\n') === declared.join('\n')) return null;
+  const fix = where === 'dev'
+    ? `its lock records another family than it now declares: lock each of its members at its own root, lock "${alias}", re-lock its parent and every project above it, then promote from dev`
+    : `the family changed since version ${version.number} (it keeps the family it was released with): promote from dev`;
+  return `"${alias}"'s version records other project members (${recordedMembers.join(', ') || 'none'}) than it now declares (${declared.join(', ') || 'none'}): ${fix}`;
+}
+
+/** write step 16: the refusal naming the project whose write failed, and every record that could not be put back. */
+function writeFailed(stage: string, name: string, e: unknown, unrestored: string[]): string {
+  const why = e instanceof Error ? e.message : String(e);
+  const putBackText = unrestored.length === 0
+    ? 'Every stage record the promotion had moved was put back, so nothing is released (the versions written stay in their folders, held by no stage)'
+    : `The stage records it had moved were put back except ${unrestored.join('; ')}: ${unrestored.length === 1 ? 'that stage record' : 'those stage records'} may still hold the new version — check ${stage} there and put it back by hand (the versions written stay in their folders)`;
+  return `the write of ${name} failed: ${why}. ${putBackText}`;
+}
+
+/** memberAt steps 11-12: each stage of the root's ladder the member lacks or maps to another branch. */
+function ladderDifferences(root: readonly StageDeclaration[], member: readonly StageDeclaration[]): string[] {
+  const out: string[] = [];
+  for (const s of root) {
+    const own = member.find((m) => m.name === s.name);
+    if (own === undefined) out.push(`it has no stage "${s.name}"`);
+    else if (own.branch !== s.branch) out.push(`its stage "${s.name}" is on ${own.branch ?? 'no branch'}, the root's on ${s.branch ?? 'no branch'}`);
   }
   return out;
 }
 
-/** promote step 18: the refusal naming each refusing member with its fix. */
-function memberRefusal(refusing: MemberPromotion[]): string {
-  return `a project member refuses, so nothing is promoted and no member moves: ${refusing.map((m) => `"${m.alias}": ${m.refusal}`).join('; ')}`;
+/** drift step 12: the note for a member whose stage does not hold the key its parent's held version records for it. */
+function driftNote(alias: string, stage: string, recorded: string | undefined, held: { key?: ReleaseKey; problem?: string }): string {
+  const found = held.problem !== undefined
+    ? `its stage ${stage} could not be read (${held.problem})`
+    : held.key !== undefined ? `its stage ${stage} holds the release key ${releaseKeyId(held.key)}` : `its stage ${stage} holds no version`;
+  const want = recorded !== undefined ? `the release key ${recorded}` : 'a release key';
+  return `"${alias}": ${found}, not ${want} the held version records for it — it promoted alone since, ahead of its root, or could not be read; to release them together, re-lock the root over the members as they are and promote from dev`;
+}
+
+/** promote step 18: the refusal naming the root's family refusal and each refusing member with its fix. */
+function memberRefusal(familyRefusal: string | undefined, refusing: MemberPromotion[]): string {
+  const parts = [...(familyRefusal !== undefined ? [familyRefusal] : []), ...refusing.map((m) => `"${m.alias}": ${m.refusal}`)];
+  return `a project member refuses, so nothing is promoted and no member moves: ${parts.join('; ')}`;
 }
 
 /** The lock chain a member's missing or moved key is fixed by. */

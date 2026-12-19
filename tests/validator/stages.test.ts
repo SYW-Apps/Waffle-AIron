@@ -46,6 +46,7 @@ vi.mock('../../src/core/adapters/validator-core.js', async () => {
     stageHolding: () => fixture.holding,
     stageVersions: () => fixture.versions,
     stagedSources: () => fixture.sources,
+    projectFamily: () => ({ nodes: [{ namespace: '', parts: [], externals: [] }], problems: [] }),
   };
 });
 vi.mock('../../src/core/adapters/validator-surfaces.js', async () => {

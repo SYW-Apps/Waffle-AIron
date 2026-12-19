@@ -27,7 +27,7 @@ vi.mock('../../src/core/adapters/validator-core.js', () => ({
   resolveChainingParent: () => null,
   stageHolding: () => null,
   restoreStage: () => undefined,
-  projectFamily: () => ({ nodes: [{ namespace: '', parts: [], externals: [] }] }),
+  projectFamily: () => ({ nodes: [{ namespace: '', parts: [], externals: [] }], problems: [] }),
 }));
 vi.mock('../../src/core/adapters/validator-surfaces.js', () => ({
   exportSurface: mocks.exportSurface,

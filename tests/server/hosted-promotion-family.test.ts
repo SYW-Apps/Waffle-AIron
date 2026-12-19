@@ -163,6 +163,23 @@ describe('hosted promotion of a family', () => {
     expect(getProjectRoot()).not.toBe(roots.lib);
   }, 120_000);
 
+  it('a project id no declaration stands for is counted in the refusal, never named (the hosted naming rule)', async () => {
+    for (const id of ['core', 'lib', 'ext', 'demo']) await lockAt(id);
+    place();
+    allow(dataDir, 'u-human', 'project:read', 'project', 'demo');
+    for (const id of ['demo', 'lib', 'core', 'ext']) allow(dataDir, 'u-human', 'stage:promote', 'project', id);
+    allow(dataDir, 'u-human', 'approval:decide', 'project', 'demo');
+    const token = mintUserToken(dataDir, { id: 'tok-human', userId: 'u-human', projects: ['*'] });
+    expect(promoteStage(cfg, token, 'demo', 'staging').refusal).toBeUndefined();
+    // ext is no longer declared: staging's version still records it, so moving it up is refused as a changed family.
+    amendConfig(roots.demo, { members: { lib: 'lib' } });
+    const refused = promoteStage(cfg, token, 'demo', 'prod');
+    expect(refused.refusal).toMatch(/^a project member refuses[\s\S]*it records 1 member project\(s\) you cannot read, no longer a project member of the root[\s\S]*promote from dev/);
+    expect(refused.refusal).not.toContain('"ext"');
+    expect(refused.members ?? []).toEqual([]);
+    for (const id of ['demo', 'lib', 'core']) expect(fs.existsSync(path.join(dataDir, 'stages', id, 'prod.yaml')), id).toBe(false);
+  }, 120_000);
+
   it('a member record promoted alone names its parent only to a caller who may read it', () => {
     place();
     allow(dataDir, 'u-m', 'stage:promote', 'project', 'lib');
@@ -214,7 +231,11 @@ describe('hosted promotion of a family', () => {
     // Declared deeper in the subtree (a git source of lib's), it is refused without naming it.
     amendConfig(roots.demo, { members: { lib: 'lib', ext: 'hosted:ext' } });
     amendConfig(roots.lib, { members: { core: 'core', ext: 'hosted:ext', tool: `file:///nowhere/tool.git#${'a'.repeat(40)}` } });
-    expect(() => hostedPromotion.members(cfg, 'demo')).toThrow(/^a project of its family declares a git-source or `\.\.\/` member, which a hosting server can neither read nor move/);
+    expect(() => hostedPromotion.members(cfg, 'demo')).toThrow(/^a project of its family declares a git-source or `\.\.\/` member or part, which a hosting server can neither read nor move/);
+    // A part stored outside is refused alike, with the real reason: it cannot be archived with its project.
+    amendConfig(roots.lib, { members: { core: 'core', ext: 'hosted:ext' } });
+    amendConfig(roots.demo, { members: { lib: 'lib', ext: 'hosted:ext', docs: { source: '../docs', as: 'part' } } });
+    expect(() => hostedPromotion.members(cfg, 'demo')).toThrow(/^"docs" is a `\.\.\/` part, which a hosting server can neither read nor move, nor archive with its project/);
   }, 180_000);
 
   it('refuses a caller who may not promote a member, naming a direct member and one whose parent it may read, counting the rest', () => {
