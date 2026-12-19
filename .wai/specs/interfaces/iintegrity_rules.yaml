@@ -458,7 +458,7 @@ methods:
       part`) is MEMBER_KIND_MISMATCH's, never reported twice; an `as` the member's content
       contradicts is found on the followed member as MEMBER_KIND_MISMATCH and is never
       member-refused. The member findings name no spec: members live in configuration. It reads the
-      project graph's nodes, the bound root's declared members and its problems.
+      project graph's nodes and the bound root's problems.
     signature: 'memberDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -1275,4 +1275,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-19T19:10:17.840Z'
+updatedAt: '2026-12-19T19:13:35.320Z'

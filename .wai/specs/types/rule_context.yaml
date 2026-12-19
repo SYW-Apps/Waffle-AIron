@@ -183,9 +183,10 @@ fields:
     type: list<DeclaredMember>
     description: >-
       The bound root's declared members (project_config.declaredMembers), read by the validator from
-      its configuration (stage 8), so the member-declarations rule names a member declared with the
-      deprecated long-form `path` without I/O. Absent when the root has no readable configuration,
-      and on a candidate run.
+      its configuration (stage 8), so the external-reaches rule (integrity_rules.externalReaches
+      step 4) counts each member alias of the bound root among the project's own names
+      (EXTERNAL_SYSTEM_IS_OWN_CODE) without I/O, a member the scan did not follow included. Absent
+      when the root has no readable configuration, and on a candidate run.
     optional: true
   - name: signatureFacts
     type: SignatureFacts
@@ -734,4 +735,4 @@ methods:
     sourcePath: src/core/rules/request-pipeline.ts
 sourcePath: src/core/rules/types.ts
 createdAt: '2026-07-14T18:57:12.033Z'
-updatedAt: '2026-12-17T21:54:50.741Z'
+updatedAt: '2026-12-19T19:13:20.111Z'

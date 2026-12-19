@@ -2187,7 +2187,9 @@ methods:
       - stepNumber: 4
         description: >-
           Read the project's catalogue (ctx.catalogueOf(impl.id)) and the project's own subsystem
-          ids, member aliases and external aliases, each by nameKey
+          ids, member aliases and external aliases, each by nameKey: the member aliases from the
+          project's node in the graph and, for the bound root, also from ctx.declaredMembers (a
+          declared member the scan did not follow included)
         type: local
       - stepNumber: 5
         description: For each reach, read it (external_reach.read)
@@ -2567,4 +2569,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-19T19:09:57.244Z'
+updatedAt: '2026-12-19T19:13:21.372Z'

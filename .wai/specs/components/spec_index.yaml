@@ -25,9 +25,11 @@ description: >-
   (which covers each root's .wai/project.yaml too) at most once per short TTL, and a root switch
   re-verifies it on the first read regardless of the TTL, so no caller has to invalidate it to read
   a tree as it is now. The index reads only the current major's forms. The forms wairon 5 wrote (a
-  legacy L1 mount, the deprecated reference forms, a member's long-form path, the retired reach
-  forms and stereotypes, the older lock formats, a .wairon folder) are never read: a spec holding
-  one is refused as a load error that names the form and what replaces it.
+  legacy L1 mount, the deprecated reference forms, the retired reach forms and stereotypes, the
+  older lock formats, a .wairon folder) are never read: a spec holding one is refused as a load
+  error that names the form and what replaces it. A member declared with the wairon-5 long-form
+  `path` is a declaration problem instead, reported as MEMBER_DECLARATION_INVALID with `wairon
+  upgrade` as the fix.
 subsystem: sdd_core
 componentType: Index
 owns: []
@@ -61,4 +63,4 @@ lint:
           commit, decl.source?.dir) materialises a git part's files for the scan
 status: complete
 createdAt: '2026-07-18T22:57:53.159Z'
-updatedAt: '2026-12-17T21:55:38.700Z'
+updatedAt: '2026-12-19T19:13:40.609Z'
