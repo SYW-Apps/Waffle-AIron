@@ -182,11 +182,11 @@ methods:
           the review's per-spec digests is committed in the lock file), validatorVersion (provenance
           only), validationResult = the design half's counts (gate.designOnly()), status ready,
           projectId when there is one, specs = the per-spec design digests, `code` = gate.analysis
-          without its codes list, and `members` = each direct PROJECT member's alias with its own
-          release key id as read at step 2 (a member with no lock record has none and is left out;
-          parts never appear; absent when no member has a key): evidence beside the approval, never
-          the approval (each member's own lock is its approval). No `upgraded` (only `wairon
-          upgrade` writes that)
+          without its codes list, and `members` = each direct PROJECT member's effective project id
+          with its own release key id as read at step 2 (a member with no lock record or no usable
+          id is left out; parts never appear; absent when no member has a key): evidence beside the
+          approval, never the approval (each member's own lock is its approval). No `upgraded` (only
+          `wairon upgrade` writes that)
         type: local
       - stepNumber: 20
         description: >-
@@ -759,4 +759,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-19T13:11:08.288Z'
+updatedAt: '2026-12-19T13:29:44.889Z'

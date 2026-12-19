@@ -273,8 +273,11 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 2
         description: >-
-          Ask whether a parent declares this root as a member stored inside its own root (the walk
-          up: its parent root and the alias it declares it under)
+          Ask whether a parent declares this root as a member stored inside its own root: the walk
+          up the folders above it (its parent root and the alias it declares it under). Locally the
+          CLI reads the filesystem above its root, so a contained member is always found; a request
+          that may not read above its root (a hosted one) gets none here, and there the hosted
+          promotion has already refused a member record, whose record names its parent
         type: call
         targetComponent: validator_core_adapter
         targetMethod: resolveChainingParent
@@ -368,8 +371,9 @@ methods:
       - stepNumber: 16
         label: family
         description: >-
-          Judge the family against the key the version releases: each direct project member moved
-          with the root, left as it is, verified on its own git branches, or refusing (family)
+          Judge the family against the key the version releases: every project member below the
+          root, at every depth, each matched by the key its parent's version records for its project
+          id, moved with it, left as it is, verified on its own git branches, or refusing (family)
         type: call
         targetComponent: promotion_gate
         targetMethod: family
@@ -438,17 +442,18 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the bound root's project graph: its direct PROJECT members with the root each is
-          opened at (contained, a `../` sibling checkout, the fetch cache at the pinned commit, or a
-          hosted record), leaving out its parts (the root's own specs, released in its archive) and
-          its path externals (no members)
+          Read the bound root's project graph: every PROJECT member below it, at every depth, with
+          the root each is opened at (contained, a `../` sibling checkout, the fetch cache at the
+          pinned commit, or a hosted record) and the project that declares it, in walk order (a
+          parent before its members), leaving out parts (their project's own specs, released in its
+          archive) and path externals (no members)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: projectFamily
       - stepNumber: 2
-        description: No project member?
+        description: No project member, and none recorded?
         type: branch
-        condition: the root declares no direct project member
+        condition: the root declares no project member and the version's key records none
         onFalseStep: 4
       - stepNumber: 3
         description: 'Answer no member: the promotion is the root''s alone'
@@ -457,26 +462,63 @@ methods:
       - stepNumber: 4
         label: entries
         description: >-
-          Read each direct member's own approval entry at its own root (depth 1): its state, its
-          input debts and its release key
+          Read every member's own approval entry at its own root (every depth): its state, its input
+          debts and its release key
         type: call
         targetComponent: family_validator
         targetMethod: approvals
       - stepNumber: 5
-        description: For each direct project member, in declaration order
-        type: loop
-        loopKind: forEach
-        over: the root's direct project members
-        endStep: 6
+        description: Not the family the caller authorized?
+        type: branch
+        condition: >-
+          the run names the authorized members (a hosted request) and the project ids of the members
+          below the root differ from them
+        onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Judge it with its node, its entry and the id of the release key the promoted version
-          records for its alias (ReleaseKey.members; none when it records none)
+          Answer a refusing entry for each project that differs: one the caller was neither
+          authorized for nor holds the tree write lock of, or one authorized that the family no
+          longer has (the family changed since the promotion was authorized: ask again)
+        type: return
+        outcome: 'refused: family not authorized'
+      - stepNumber: 7
+        description: Did the root's family change since its version?
+        type: branch
+        condition: >-
+          the version's key records other project members (by project id) than the root now declares
+          directly: one recorded that is no longer its project member, or a project member it does
+          not record
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Answer a refusing entry for each such member: the family changed since version <n> (a
+          moved-up or put-back version keeps the family it was released with): promote from dev;
+          from dev, a member without a key is told to re-lock the root
+        type: return
+        outcome: 'refused: family changed'
+      - stepNumber: 9
+        description: For each project member below the root, in walk order (a parent before its members)
+        type: loop
+        loopKind: forEach
+        over: the root's project members at every depth, in walk order
+        endStep: 11
+      - stepNumber: 10
+        description: >-
+          Take what its parent's version records for its project id: the promoted version's key for
+          a direct member, the members of its parent's judged entry for a deeper one. Below a parent
+          that refused it is not judged (named as skipped by its parent's refusal); below a parent
+          verified on its own git branches it travels on those branches and is answered verified
+          with it
+        type: local
+      - stepNumber: 11
+        description: >-
+          Judge it with its node, its entry and the key id taken for it (none when its parent's
+          version records none)
         type: call
         targetComponent: promotion_gate
         targetMethod: member
-      - stepNumber: 7
-        description: Answer the members in declaration order
+      - stepNumber: 12
+        description: Answer the members in walk order
         type: return
         outcome: list<MemberPromotion>
   - name: member
@@ -484,13 +526,14 @@ methods:
       - stepNumber: 1
         description: No key recorded?
         type: branch
-        condition: the promoted version records no release key for the member's alias
+        condition: its parent's version records no release key for the member's project id
         onFalseStep: 3
       - stepNumber: 2
         description: >-
-          Answer it refused: the release records no key for <alias> (it held no lock when the root
-          locked, or became a project member since): lock <alias> at its own root, re-lock the root
-          (`wairon lock`) and promote from dev
+          Answer it refused: the version of its parent records no key for <alias> (it held no lock
+          or had no usable id when its parent locked, or became a project member since): lock
+          <alias> at its own root, re-lock its parent and every project above it (`wairon lock`) and
+          promote from dev
         type: return
         outcome: 'refused: no key recorded'
       - stepNumber: 3
@@ -536,7 +579,8 @@ methods:
       - stepNumber: 9
         description: >-
           Answer it verified, never moved, when its stage holds a passing version whose key id is
-          the recorded one; otherwise refused: promote <alias> in its own repository first (the
+          the recorded one, carrying that key's members (its own contained members travel on its
+          branches with it); otherwise refused: promote <alias> in its own repository first (the
           stage holds another version, none, or could not be read, named)
         type: return
         outcome: verified or refused
@@ -612,16 +656,18 @@ methods:
         description: Nothing to move?
         type: branch
         condition: >-
-          the store refused, the stage already holds the recorded key (StagePromotion.held), or the
+          the store refused, the stage already holds the recorded key (StagePromotion.held), the
           version it would put there carries another key than the recorded one (its stage below
-          holds another version than the root's release recorded, or no version to put back was
-          found)
+          holds another version than its parent's version recorded, or no version to put back was
+          found), or that key records other project members (by project id) than the member now
+          declares directly (the family changed since that version)
         onFalseStep: 21
       - stepNumber: 20
         description: >-
-          Answer it left as it is when its stage already holds the recorded key; otherwise refused
-          naming why: the store's refusal, or that <alias>'s <stage below> holds another version
-          than the root recorded (promote it there first)
+          Answer it left as it is when its stage already holds the recorded key (with that key's
+          members, which its own members are matched by); otherwise refused naming why: the store's
+          refusal, that <alias>'s <stage below> holds another version than its parent recorded
+          (promote it there first), or that its family changed since that version (promote from dev)
         type: return
         outcome: held or refused
       - stepNumber: 21
@@ -634,7 +680,9 @@ methods:
         targetComponent: promotion_gate
         targetMethod: impact
       - stepNumber: 22
-        description: 'Answer the member with its dry-run promotion and its impact: it moves with the root'
+        description: >-
+          Answer the member with its dry-run promotion, its impact and the members its version's key
+          records, which its own project members are matched by: it moves with its parent
         type: return
         outcome: MemberPromotion
   - name: write
@@ -642,11 +690,11 @@ methods:
       - stepNumber: 1
         label: each
         description: >-
-          For each project the promotion moves: each member whose dry run would write (not held, not
-          verified only), in declaration order, then the root last
+          For each project the promotion moves: each member at any depth whose dry run would write
+          (not held, not verified only), the deepest first, then the root last
         type: loop
         loopKind: forEach
-        over: the moving members, then the root
+        over: the moving members, deepest first, then the root
         endStep: 6
       - stepNumber: 2
         description: >-
@@ -686,15 +734,20 @@ methods:
         type: loop
         loopKind: forEach
         over: the projects already moved, in reverse
-        endStep: 9
+        endStep: 10
       - stepNumber: 9
+        description: >-
+          Bind that project's own root for its undo (the record read before belongs to its stage
+          store), restoring the caller's binding afterwards
+        type: local
+      - stepNumber: 10
         description: >-
           Put its stage record back as it was read before (none: the record removed); the version
           written stays in its folder, held by no stage
         type: call
         targetComponent: validator_core_adapter
         targetMethod: restoreStage
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Answer the promotion refused naming the project whose write failed and why: every stage
           record it had moved was put back, so nothing is released (the versions written stay, held
@@ -703,4 +756,4 @@ methods:
         outcome: 'refused: write failed'
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T13:14:37.552Z'
+updatedAt: '2026-12-19T13:31:41.442Z'

@@ -7,13 +7,14 @@ description: >-
   fast-forward guard over the stage branches, the held tests the stage gate answers, the project's
   own approval and input debts as lock-check counts them, and the consumers the promoted release
   would break (in the searched folders, or on a hosted request the hosting server's records), with
-  the override that covers them. A family root's promotion is its family's: each direct project
-  member is matched by the release key the root's release records for it and moved with the root
-  through its own stage store (or, when its stages are git branches of its own repository, verified
-  only), each promoted project impact-checked, every project written or none. Kept apart from the
-  stage gate, which only judges releases (what a commit holds, what each stage holds, which version
-  a producer's stage holds), because the family validator needs those judgements while this workflow
-  needs the family validator's approvals and input debts.
+  the override that covers them. A family root's promotion is its whole family's: each project
+  member at every depth is matched by the release key its parent's version records for its project
+  id and moved with it through its own stage store (or, when its stages are git branches of its own
+  repository, verified only), a version recording another family than the project now declares
+  refuses, each promoted project is impact-checked, and every project is written or none. Kept apart
+  from the stage gate, which only judges releases (what a commit holds, what each stage holds, which
+  version a producer's stage holds), because the family validator needs those judgements while this
+  workflow needs the family validator's approvals and input debts.
 subsystem: sdd_validator
 componentType: Orchestrator
 owns: []
@@ -27,4 +28,4 @@ dependsOn:
   - files_adapter
 status: complete
 createdAt: '2026-12-18T22:21:35.309Z'
-updatedAt: '2026-12-19T13:22:49.081Z'
+updatedAt: '2026-12-19T13:33:57.269Z'

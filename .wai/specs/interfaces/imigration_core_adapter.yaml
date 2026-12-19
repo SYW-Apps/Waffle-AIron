@@ -273,11 +273,11 @@ methods:
     effect: read
   - name: writeLockRecord
     description: >-
-      Forward to approval_portal.writeLockRecord: write the bound root's lock record back with its
-      `members` evidence re-keyed or one entry dropped (a detach, an alias rename), in the rehearsal
-      root, the approval itself unchanged.
+      Forward to approval_portal.writeLockRecord: write a lock record back with its `members`
+      evidence re-keyed (a project rename) or one entry dropped (a detach), in the rehearsal root,
+      the approval itself unchanged.
     signatureFrom: approval_portal.writeLockRecord
     effect: write
 status: complete
 createdAt: '2026-09-30T20:31:26.576Z'
-updatedAt: '2026-12-19T13:10:00.778Z'
+updatedAt: '2026-12-19T13:33:48.615Z'

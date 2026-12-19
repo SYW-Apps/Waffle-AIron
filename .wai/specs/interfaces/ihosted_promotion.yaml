@@ -9,19 +9,21 @@ methods:
   - name: promote
     description: >-
       Promote into the project's OWN stage store (a member's own record bound, derived from its
-      parent's root and memberPath), holding the tree write locks of the project and of each direct
-      project member its promotion may move, taken in record-id order and all released on success
-      and on failure, with the hosting server's other records listed to the request so the consumer
-      impact reads every hosted project pinning this one, or a member, at the stage. A member record
-      (one whose parent is another record) is refused, naming the parent: a contained member
-      promotes only with its root. The members passed are the ones the caller authorized; when the
-      family read under the locks names others, the promotion is refused (ask again), so a member
-      nobody authorized is never moved. The run is the promotion gate's: dev releasable (approved,
-      unchanged, ratified when the run requires a human, no input debt), no path external reading
-      dev live, the store's dry run, the family's members matched by release key and moved with it,
-      the impact of each promoted project with the request's reason as override, then the write of
-      every project or none unless only the dry run is answered. Each consumer impact names its
-      consumer by `hosted:<record id>` in place of the server folder it was read from. Answers the
+      parent's root and memberPath), holding the tree write locks of the project and of every
+      project of its family subtree its promotion may move, taken in record-id order and all
+      released on success and on failure (the promoted project's root bound again), with the hosting
+      server's other records listed to the request so the consumer impact reads every hosted project
+      pinning this one, or a member, at the stage. A member record (one whose parent is another
+      record) is refused, naming the parent: a contained member promotes only with its root. The
+      members passed are the ones the caller authorized; their project ids go to the gate on the run
+      (PromotionRun.members), which refuses a family that differs from them, and the family is read
+      again under the locks and refused when it changed, so a project nobody authorized or locked is
+      never moved. The run is the promotion gate's: dev releasable (approved, unchanged, ratified
+      when the run requires a human, no input debt), no path external reading dev live, the store's
+      dry run, the family's members at every depth matched by release key and moved with it, the
+      impact of each promoted project with the request's reason as override, then the write of every
+      project or none unless only the dry run is answered. Each consumer impact names its consumer
+      by `hosted:<record id>` in place of the server folder it was read from. Answers the
       PromotionOutcome.
     signature: >-
       promote(projectId: string, run: PromotionRun, members: list<HostedStageMember>):
@@ -39,8 +41,8 @@ methods:
       - name: members
         type: list<HostedStageMember>
         description: >-
-          The direct project members the caller authorized to be promoted with the project
-          (members), each needing stage:promote; empty for a project with none
+          Every project member of the project's family subtree the caller authorized to be promoted
+          with it (members), each needing stage:promote; empty for a project with none
     effect: write
   - name: versions
     description: >-
@@ -111,11 +113,12 @@ methods:
     effect: lifecycle
   - name: members
     description: >-
-      The direct project members a promotion of the project may move with it, each as its alias and
-      the hosted record holding it: the member records whose parent is the project
-      (project_repository.family) and the records its `hosted:` members name (its configuration's
-      `members`), in record-id order; parts have no record and are never listed. What the project
-      lifecycle authorizes stage:promote over before it promotes. A read.
+      The project members a promotion of the project may move with it, at every depth (its whole
+      family subtree), each as its alias in its parent's `members`, its project id and the hosted
+      record holding it: the member records below the project (project_repository.family) and the
+      records the `hosted:` members of any project of the subtree name, with their own subtrees, in
+      record-id order; parts have no record and are never listed. What the project lifecycle
+      authorizes stage:promote over, and the promotion locks, before it promotes. A read.
     signature: 'members(projectId: string): list<HostedStageMember>'
     returns: list<HostedStageMember>
     params:
@@ -126,18 +129,22 @@ methods:
   - name: release
     description: >-
       Release the tree write lock of each named record this process holds, the last taken first,
-      each with its own root bound, and bind the first named record's root again; a lock this
-      process does not hold is skipped. The one release path of a family promotion, on success and
-      on failure.
-    signature: 'release(ids: list<string>): void'
+      each with its own root bound, then bind the promoted project's root again (named on its own,
+      since the locks were taken in record-id order and it need not be first); a lock this process
+      does not hold is skipped. The one release path of a family promotion, on success and on
+      failure.
+    signature: 'release(ids: list<string>, projectId: string): void'
     returns: void
     params:
       - name: ids
         type: list<string>
         description: >-
           The records whose tree write locks were taken, in the order they were taken (record-id
-          order); the first is the promoted project
+          order)
+      - name: projectId
+        type: string
+        description: The promoted project, whose root is bound again when every lock is released
     effect: io
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-19T13:16:54.192Z'
+updatedAt: '2026-12-19T13:32:57.807Z'

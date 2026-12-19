@@ -25,8 +25,10 @@ fields:
   - name: members
     type: map<string, string>
     description: >-
-      A family root's only: each direct project member's alias with the id of its own release key,
-      as the root's lock records them (LockRecord.members). Absent when the root's lock records none
+      A family root's only: each direct project member's project id with the id of its own release
+      key, as the root's lock records them (LockRecord.members); each member's own key holds its
+      members in turn, so the key covers the whole family below. Absent when the root's lock records
+      none
     optional: true
 methods:
   - name: id
@@ -41,4 +43,4 @@ methods:
     symbol: releaseKeyId
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:31:56.029Z'
-updatedAt: '2026-12-19T13:08:20.149Z'
+updatedAt: '2026-12-19T13:29:29.803Z'

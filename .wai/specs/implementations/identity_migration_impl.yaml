@@ -47,8 +47,11 @@ methods:
           referrer and alias, at their positions, L0 `from` entries included) is respelled with the
           new first segment; an alias that differs is kept, and an external's `project` is repointed
           to the new id; the pin of a git or hosted external under the alias is carried to its new
-          key and producer id (a path external has no pin: it is read live). A reference at a
-          position the writer does not parse is reference-unwritable
+          key and producer id (a path external has no pin: it is read live); and the parent that
+          declares the target as a project member has the target's entry in the `members` its lock
+          record keeps beside the approval re-keyed from the old id to the new, its release key kept
+          (evidence: no re-lock is owed for it). A reference at a position the writer does not parse
+          is reference-unwritable
         type: local
       - stepNumber: 7
         description: >-
@@ -75,9 +78,11 @@ methods:
         description: >-
           Name each consumer outside the projects the plan writes in a note: its project, its
           folder, and the alias and section it declares the target under; nothing in it is written.
-          A parent declaring it as a member records nothing about it: it reads the target's own
-          committed lock, so the target is re-locked at its own root; a project declaring it as an
-          external is to rewrite its own external (its next gate reports the id change)
+          A parent declaring it as a member records nothing of its approval: it reads the target's
+          own committed lock, so the target is re-locked at its own root (the release key the
+          parent's lock keeps beside its approval is re-keyed by this plan when the parent is one it
+          writes, and is rewritten by the parent's next lock otherwise); a project declaring it as
+          an external is to rewrite its own external (its next gate reports the id change)
         type: local
       - stepNumber: 10
         description: Answer the plan, every written project to re-lock, the target first
@@ -112,9 +117,8 @@ methods:
           interface, a type, an implementation or a component (a component's settings[].type), so a
           setting type's reference is written back to its component; L0 `from` entries included; the
           pin of a git or hosted external carried to the new alias with the same producer (a path
-          external has none); a member's entry in the `members` its lock record keeps beside the
-          approval re-keyed to the new alias with the same release key (evidence: no re-lock is owed
-          for it); a local spec id equal to the new alias is a note
+          external has none); the `members` its lock record keeps are keyed by project id, so an
+          alias rename leaves them as they are; a local spec id equal to the new alias is a note
         type: local
       - stepNumber: 5
         description: Read the bound project's pinned externals, to find the lock the renamed alias carries
@@ -153,16 +157,17 @@ methods:
         targetMethod: renameAlias
       - stepNumber: 4
         description: >-
-          For each holder whose renamed alias names a member, read its lock record in its rehearsal
-          root
+          On a project rename, bind the rehearsal root of the parent that declares the target as a
+          project member and read its lock record
         type: call
         targetComponent: migration_core_adapter
         targetMethod: approvalRecord
       - stepNumber: 5
         description: >-
-          When it records a `members` entry under the old alias, write it back with that entry
-          re-keyed to the new alias, the release key and every other field kept: evidence beside the
-          approval, so the approval is unchanged
+          When it records a `members` entry under the old id, write it back with that entry re-keyed
+          to the new id, the release key and every other field kept: evidence beside the approval,
+          so the approval is unchanged (an alias rename writes nothing here: the entries are keyed
+          by project id)
         type: call
         targetComponent: migration_core_adapter
         targetMethod: writeLockRecord
@@ -201,4 +206,4 @@ methods:
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:43.534Z'
-updatedAt: '2026-12-19T13:22:40.458Z'
+updatedAt: '2026-12-19T13:33:38.500Z'

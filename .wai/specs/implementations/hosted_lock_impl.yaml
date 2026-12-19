@@ -284,9 +284,10 @@ methods:
           validatorVersion (provenance only), validationResult = the design half's counts, status
           ready, the effective id as projectId, specs = the captured per-spec design digests, `code`
           = the result's analysis without its codes list, and `members` = each direct PROJECT
-          member's alias with its own release key id as read at step 3 (a member with no lock record
-          left out, parts never; absent when no member has a key), written on every hosted lock:
-          evidence beside the approval, never the approval (each member's own lock is its approval)
+          member's effective project id with its own release key id as read at step 3 (a member with
+          no lock record or no usable id left out, parts never; absent when no member has a key),
+          written on every hosted lock: evidence beside the approval, never the approval (each
+          member's own lock is its approval)
         type: local
       - stepNumber: 19
         description: >-
@@ -382,4 +383,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-19T13:11:15.926Z'
+updatedAt: '2026-12-19T13:29:47.428Z'

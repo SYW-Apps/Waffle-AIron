@@ -2,23 +2,27 @@ kind: value-object
 id: hosted_stage_member
 name: HostedStageMember
 description: >-
-  One direct project member a hosted family root's promotion may move with it, as the hosted
-  promotion names it to be authorized and locked: its alias in the root's `members` (what a refusal
-  names: the root's own configuration) and the hosted record that holds it, a member record whose
-  parent is the root or the record a `hosted:` member names.
+  One project member below a hosted family root, at any depth, that the root's promotion may move
+  with it, as the hosted promotion names it to be authorized and locked: its alias in its parent's
+  `members` (what a refusal names), its project id (what the gate matches it by) and the hosted
+  record that holds it, a member record below the root or the record a `hosted:` member names.
 subsystem: sdd_host
 fields:
   - name: alias
     type: string
-    description: The member's alias in the root's `members`
+    description: The member's alias in its parent's `members`
     optional: false
   - name: recordId
     type: string
     description: >-
-      The hosted record holding the member: a member record whose parent is the root, or the
-      top-level record a `hosted:` member names
+      The hosted record holding the member: a member record below the root, or the top-level record
+      a `hosted:` member names
+    optional: false
+  - name: projectId
+    type: string
+    description: The member's effective project id, what the promotion gate's family is matched against
     optional: false
 methods: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-19T13:16:43.553Z'
-updatedAt: '2026-12-19T13:16:44.273Z'
+updatedAt: '2026-12-19T13:29:37.564Z'

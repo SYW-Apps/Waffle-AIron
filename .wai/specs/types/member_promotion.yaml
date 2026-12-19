@@ -2,12 +2,13 @@ kind: value-object
 id: member_promotion
 name: MemberPromotion
 description: >-
-  What a family root's promotion does with one direct project member: the member moved into the
-  stage with the root (its stage store's promotion and its own consumer impact), left as it is
-  because its stage already holds the release key the root records, verified only because its stages
-  are git branches of its own repository (promoted there first), or why it refuses the whole
-  promotion. Matched by release key: the version the member's stage below holds must carry the key
-  the root's release records for it.
+  What a family root's promotion does with one project member below it, at any depth (the whole
+  family below the promoted root moves with it): the member moved into the stage (its stage store's
+  promotion and its own consumer impact), left as it is because its stage already holds the release
+  key its parent's version records for it, verified only because its stages are git branches of its
+  own repository (promoted there first), or why it refuses the whole promotion. Matched by release
+  key: the version the member's stage below holds must carry the key its parent's version records
+  for its project id.
 subsystem: sdd_core
 fields:
   - name: alias
@@ -21,8 +22,8 @@ fields:
   - name: key
     type: string
     description: >-
-      The id of the member release key the root's release records for it (ReleaseKey.members);
-      absent when it records none, which refuses
+      The id of the release key its parent's version records for its project id
+      (ReleaseKey.members); absent when it records none, which refuses
     optional: true
   - name: promotion
     type: StagePromotion
@@ -46,12 +47,25 @@ fields:
   - name: refusal
     type: string
     description: >-
-      Why this member refuses the family's promotion, naming the fix: no key recorded (re-lock the
-      root), no such stage in its ladder, not releasable at dev, its stage below holding another
-      version than the root recorded, a git member not promoted in its own repository first, or its
-      store's refusal
+      Why this member refuses the family's promotion, naming the fix: no key recorded (re-lock its
+      parent), no such stage in its ladder, not releasable at dev, its stage below holding another
+      version than recorded, its version recording other project members than it now declares (the
+      family changed since that version: promote from dev), a git member not promoted in its own
+      repository first, a project the caller was not authorized for, or its store's refusal
+    optional: true
+  - name: parent
+    type: string
+    description: >-
+      The project id of the project that declares it; absent for a direct member of the promoted
+      root
+    optional: true
+  - name: members
+    type: map<string, string>
+    description: >-
+      The members of the release key its version carries (ReleaseKey.members): what its own project
+      members are matched by; absent when it is refused, or records none
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T13:08:31.285Z'
+updatedAt: '2026-12-19T13:29:33.800Z'

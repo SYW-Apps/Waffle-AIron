@@ -3,9 +3,9 @@ id: promotion_outcome
 name: PromotionOutcome
 description: >-
   What the promotion gate did with one PromotionRun: the promotion the stage store made or would
-  make, the consumer impact of the released key, what happened to each direct project member of a
-  family root (moved with it, left as it is, verified, or refusing), and why nothing was written
-  when nothing was.
+  make, the consumer impact of the released key, what happened to each project member below a family
+  root, at every depth (moved with it, left as it is, verified, or refusing), and why nothing was
+  written when nothing was.
 subsystem: sdd_core
 fields:
   - name: stage
@@ -43,11 +43,12 @@ fields:
   - name: members
     type: list<MemberPromotion>
     description: >-
-      A family root's direct project members, each with what the promotion did or would do with it
-      (parts are the root's own and absent); absent for a project with no project member, or when
-      the promotion was refused before its members were judged
+      Every project member below a family root, at every depth in walk order (a parent before its
+      members), each with what the promotion did or would do with it (parts are their project's own
+      and absent); absent for a project with no project member, or when the promotion was refused
+      before its members were judged
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:43:16.409Z'
-updatedAt: '2026-12-19T13:08:33.451Z'
+updatedAt: '2026-12-19T13:29:41.836Z'

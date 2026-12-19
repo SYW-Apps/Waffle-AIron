@@ -1201,21 +1201,21 @@ methods:
       - stepNumber: 5
         label: members
         description: >-
-          Read the direct project members the promotion may move with the project, each as its alias
-          and the record holding it
+          Read the project members the promotion may move with the project, at every depth of its
+          family subtree, each as its alias, project id and the record holding it
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
       - stepNumber: 6
-        description: For each member
+        description: For each member of the subtree
         type: loop
         loopKind: forEach
-        over: the project's direct project members
+        over: every project member of the project's family subtree
         endStep: 7
       - stepNumber: 7
         description: >-
           Resolve the caller's stage:promote permission over the member's own record: every promoted
-          project needs it
+          project, at every depth, needs it
         type: call
         targetComponent: authorization
         targetMethod: authorize
@@ -1461,4 +1461,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T13:19:59.947Z'
+updatedAt: '2026-12-19T13:33:15.700Z'

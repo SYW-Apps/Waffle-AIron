@@ -126,15 +126,15 @@ methods:
           widened to the instance audience, shown as `widen <name> <audience>→instance (used by …)`
           — only those used names, never another; then in the bound project, the member removed and
           an external declared under the same alias (`project` its id when that differs from the
-          alias, its source, its `use` and description), and the member's entry dropped from the
-          `members` its lock record keeps beside the approval (evidence, so no re-lock is owed for
-          it; the member keeps its own stages); in each collected consumer, its external's source to
-          the member; in the member, each collected external's source. The source is `source.path`
-          relative to the declaring project locally — a path external, read live as a node of the
-          scan and never pinned — and `source.hosted` (the producer's id, which is its hosted record
-          id) with a relocation, a hosted external pinned only when owed — then the member's move to
-          the relocation target is planned too, made after its edits and before that pin. No
-          reference is respelled: the alias is unchanged
+          alias, its source, its `use` and description), and the member's entry (by its project id)
+          dropped from the `members` its lock record keeps beside the approval (evidence, so no
+          re-lock is owed for it; the member keeps its own stages); in each collected consumer, its
+          external's source to the member; in the member, each collected external's source. The
+          source is `source.path` relative to the declaring project locally — a path external, read
+          live as a node of the scan and never pinned — and `source.hosted` (the producer's id,
+          which is its hosted record id) with a relocation, a hosted external pinned only when owed
+          — then the member's move to the relocation target is planned too, made after its edits and
+          before that pin. No reference is respelled: the alias is unchanged
         type: local
       - stepNumber: 8
         description: Answer the plan
@@ -264,8 +264,8 @@ methods:
         targetMethod: approvalRecord
       - stepNumber: 10
         description: >-
-          When it records a `members` entry for the alias, write it back without that entry, every
-          other field kept: evidence beside the approval, so the approval is unchanged
+          When it records a `members` entry for the member's project id, write it back without that
+          entry, every other field kept: evidence beside the approval, so the approval is unchanged
         type: call
         targetComponent: migration_core_adapter
         targetMethod: writeLockRecord
@@ -334,4 +334,4 @@ methods:
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:06.370Z'
-updatedAt: '2026-12-19T13:21:54.661Z'
+updatedAt: '2026-12-19T13:33:42.049Z'

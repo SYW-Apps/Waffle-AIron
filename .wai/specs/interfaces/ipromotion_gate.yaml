@@ -111,21 +111,27 @@ methods:
       git-less `wairon promote`, the hosted promotion); a local git project never reaches it, its
       stages are branches. A contained project member (one whose parent declares it inside its own
       root) is refused, naming the root: it promotes only with its root, while a `../`, git or
-      hosted member may promote alone. From dev, dev's design must be releasable: its own approval
-      entry approved and unchanged since, ratified when the run requires a human, owing no input;
-      and no path external may read dev live; dev's surface snapshot at project audience is then
-      taken for the new version. The stage store answers the promotion as a dry run first (refused,
-      or the stage already holds the key: nothing more is done). A family root then promotes its
-      direct project members with it (family): each is matched by the release key the version
-      records for it, moved with the root, left as it is when its stage already holds that key, or
-      verified only when its stages are git branches of its own repository; any member refusing
-      refuses the whole promotion, naming each. The consumer impact of the released key is judged
-      with the request's reason as the override, for the root and for each member that moves (each
-      against its own consumers; one reason covers all and is recorded on each); broken consumers no
-      override covers refuse it. A dry run asked for, or an agent's promotion under a human
-      approver, answers there, writing nothing and saying why; otherwise every project is written or
-      none (write): the members first, then the root, and a failed write puts back the stage records
-      already moved. Never locks, re-digests or changes dev.
+      hosted member may promote alone; locally the walk up the folders finds the parent, and on a
+      hosting server, where a request may not read above its root, the hosted promotion refuses a
+      member record before the gate runs. From dev, dev's design must be releasable: its own
+      approval entry approved and unchanged since, ratified when the run requires a human, owing no
+      input; and no path external may read dev live; dev's surface snapshot at project audience is
+      then taken for the new version. The stage store answers the promotion as a dry run first
+      (refused, or the stage already holds the key: nothing more is done). A family root then
+      promotes its whole family below it with it (family), transitively: each project member at
+      every depth is matched by the release key its parent's version records for its project id,
+      moved with it, left as it is when its stage already holds that key, or verified only when its
+      stages are git branches of its own repository; a version that records another family than the
+      project now declares refuses (the family changed since that version: promote from dev), and
+      any member refusing refuses the whole promotion, naming each. On a hosted request the family
+      must be exactly the members the caller was authorized for and holds the locks of. The consumer
+      impact of the released key is judged with the request's reason as the override, for the root
+      and for each member that moves (each against its own consumers; one reason covers all and is
+      recorded on each); broken consumers no override covers refuse it. A dry run asked for, or an
+      agent's promotion under a human approver, answers there, writing nothing and saying why;
+      otherwise every project is written or none (write): the members first, deepest first, then the
+      root, and a failed write puts back the stage records already moved. Never locks, re-digests or
+      changes dev.
     signature: 'promote(run: PromotionRun): PromotionOutcome'
     returns: PromotionOutcome
     params:
@@ -137,10 +143,16 @@ methods:
     effect: write
   - name: family
     description: >-
-      A family root's direct PROJECT members judged for one promotion (parts are the root's own
-      specs and move with its archive; a path external is no member): each with the id of the
-      release key the promoted version records for its alias (ReleaseKey.members), judged by member.
-      Empty for a project with no project member. Writes nothing.
+      A family root's PROJECT members at every depth judged for one promotion, in walk order (a
+      parent before its members; parts are their project's own specs and move with its archive; a
+      path external is no member): each with the id of the release key its parent's version records
+      for its project id (ReleaseKey.members: the promoted version's for a direct member, its
+      parent's judged entry's for a deeper one), judged by member. Refusing entries instead when a
+      hosted request's authorized members differ from the family, or when the root's version records
+      another set of direct project members than the root now declares (the family changed since
+      that version: promote from dev). A member below a refusing parent is not judged; one below a
+      parent verified on its own git branches travels with it. Empty for a project with no project
+      member. Writes nothing.
     signature: 'family(run: PromotionRun, key: ReleaseKey): list<MemberPromotion>'
     returns: list<MemberPromotion>
     params:
@@ -148,26 +160,28 @@ methods:
         type: PromotionRun
         description: >-
           The root's promotion: its stage, a revert's version, promoter, agent, reason, dry run,
-          approval setting and search folders
+          approval setting, search folders and, hosted, the authorized members
       - name: key
         type: ReleaseKey
         description: >-
           The release key of the version the root's promotion puts into the stage, whose members map
-          each project member's alias to its own key id
+          each direct project member's project id to its own key id
     effect: read
   - name: member
     description: >-
-      One direct project member of a family root, judged for the root's promotion with its own root
-      bound: refused when the root's release records no key for it (re-lock the root), when its
-      ladder lacks the stage, when from dev it is not releasable (not approved or changed since, its
-      own key no longer the recorded one, unratified under a human approver, an input debt, a path
-      external reading dev live), or when its stage below holds another version than the recorded
-      key (promote it there first); left as it is when its stage already holds the recorded key;
-      verified only (never moved) when its stages are git branches of its own repository, refused
-      unless its stage already holds the key (promote it in its own repository first); otherwise its
-      stage store's dry run of the move, with the consumer impact of its key against its own
-      consumers. A root's revert puts back the newest version the member's stage held before with
-      the recorded key. Writes nothing.
+      One project member below a family root, at any depth, judged for the root's promotion with its
+      own root bound: refused when its parent's version records no key for its project id (re-lock
+      its parent), when its ladder lacks the stage, when from dev it is not releasable (not approved
+      or changed since, its own key no longer the recorded one, unratified under a human approver,
+      an input debt, a path external reading dev live), when its stage below holds another version
+      than the recorded key (promote it there first), or when that version records other project
+      members than it now declares (the family changed since: promote from dev); left as it is when
+      its stage already holds the recorded key; verified only (never moved) when its stages are git
+      branches of its own repository, refused unless its stage already holds the key (promote it in
+      its own repository first); otherwise its stage store's dry run of the move, with the consumer
+      impact of its key against its own consumers. Each answer carries the members its version's key
+      records, which its own members are matched by. A root's revert puts back the newest version
+      the member's stage held before with the recorded key. Writes nothing.
     signature: >-
       member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval?, recorded: string?):
       MemberPromotion
@@ -188,16 +202,19 @@ methods:
           when it could not be read
       - name: recorded
         type: string?
-        description: The id of the member's release key the promoted version records; none when it records none
+        description: >-
+          The id of the member's release key its parent's version records for its project id; none
+          when it records none
     effect: read
   - name: write
     description: >-
-      Write a family promotion every caller already judged and dry-ran: each member that moves
-      first, then the root, each through its own stage store with its root bound; the record each
-      stage held before is read first. All or none: a write that fails (a store refusal at the write
-      included) puts back every stage record already moved, the last first (the versions written
-      stay in their folders, held by no stage), and answers the promotion refused naming the project
-      that failed and why. Answers the outcome with each promotion as written.
+      Write a family promotion every caller already judged and dry-ran: each member that moves, at
+      every depth, the deepest first, then the root, each through its own stage store with its root
+      bound; the record each stage held before is read first. All or none: a write that fails (a
+      store refusal at the write included) puts back every stage record already moved, the last
+      first, each with its own project's root bound (the versions written stay in their folders,
+      held by no stage), and answers the promotion refused naming the project that failed and why.
+      Answers the outcome with each promotion as written.
     signature: 'write(run: PromotionRun, outcome: PromotionOutcome): PromotionOutcome'
     returns: PromotionOutcome
     params:
@@ -210,4 +227,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T13:12:16.643Z'
+updatedAt: '2026-12-19T13:31:54.163Z'

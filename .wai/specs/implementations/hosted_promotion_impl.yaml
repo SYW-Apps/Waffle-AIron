@@ -44,8 +44,10 @@ methods:
         type: local
       - stepNumber: 6
         description: >-
-          Order the records to lock: this project's and each authorized member's, by record id, so
-          two family promotions never wait on each other
+          Order the records to lock: this project's and each authorized member's (every project of
+          its family subtree), by record id, so two family promotions never wait on each other; and
+          set the run's members to the authorized members' project ids, so the gate refuses a family
+          that differs from what was authorized and locked
         type: local
       - stepNumber: 7
         description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
@@ -78,7 +80,7 @@ methods:
         targetComponent: project_repository
         targetMethod: repositoryScope
       - stepNumber: 12
-        description: Read the project's direct project members again, holding the locks
+        description: Read the project's family subtree again, holding the locks
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
@@ -102,7 +104,7 @@ methods:
         targetComponent: host_validator_adapter
         targetMethod: stagePromote
       - stepNumber: 16
-        description: Release every tree write lock taken, the last first
+        description: Release every tree write lock taken, the last first, binding the project's own root again
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
@@ -117,7 +119,9 @@ methods:
         outcome: PromotionOutcome
       - stepNumber: 19
         label: release
-        description: On a failure, release every tree write lock taken so far
+        description: >-
+          On a failure, release every tree write lock taken so far, binding the project's own root
+          again
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
@@ -256,27 +260,49 @@ methods:
   - name: members
     narrative:
       - stepNumber: 1
-        description: 'Read the project''s hosted family: its record first, then every member record below it'
+        description: >-
+          Read the project's hosted family: its record first, then every member record below it at
+          every depth
         type: call
         targetComponent: project_repository
         targetMethod: family
       - stepNumber: 2
+        description: >-
+          For each project of the subtree, the project first: each member record below it, and each
+          record a `hosted:` member of any of them names (that record's own subtree followed alike)
+        type: loop
+        loopKind: forEach
+        over: the projects of the subtree, the project first
+        endStep: 5
+      - stepNumber: 3
         description: Resolve the project's repository scope and bind its own root
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
-      - stepNumber: 3
+      - stepNumber: 4
         description: >-
-          Read its configuration: its `members`, for each member's alias and the records its
-          `hosted:` members name
+          Read its configuration: its `members`, for each member's alias and project id, and the
+          records its `hosted:` members name
         type: call
         targetComponent: host_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 4
+      - stepNumber: 5
         description: >-
-          Answer each member record whose parent is the project, under the alias its memberPath is
-          declared by, and each `hosted:` member with the record it names, in record-id order (parts
-          have no record)
+          Read the hosted family of each record its `hosted:` members name, adding them and every
+          member record below them to the subtree
+        type: call
+        targetComponent: project_repository
+        targetMethod: family
+      - stepNumber: 6
+        description: Bind the project's own root again
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 7
+        description: >-
+          Answer every project member of the subtree below the project, at every depth, each with
+          its alias in its parent's `members`, its project id and its record, in record-id order
+          (parts have no record)
         type: return
         outcome: list<HostedStageMember>
   - name: release
@@ -298,10 +324,12 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: unlockTree
       - stepNumber: 4
-        description: Bind the first named record's root again, the promoted project's
+        description: >-
+          Bind the promoted project's root again (the projectId given), whatever order the locks
+          were taken in
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T13:19:04.521Z'
+updatedAt: '2026-12-19T13:32:44.246Z'

@@ -144,14 +144,17 @@ fields:
     type: map<string, string>
     description: >-
       A family root's EVIDENCE beside the approval, never part of it: each DIRECT PROJECT member's
-      alias (parts are the root's own specs and absent) with the id (ReleaseKey.id) of the member's
-      own release key when the root locked: the member's lock record with its inputs lock, read at
-      the member's own root (ProjectApproval.releaseKey). A project member that holds no lock has no
-      key and is not recorded (the root's promotion then refuses naming it). Every lock rewrites it,
-      a re-lock of an unchanged design included (the local lock's evidence refresh, and the hosted
-      lock every time), so re-locking the root always brings it up to date; a detach drops the
-      member's entry and an alias rename re-keys it, without a re-lock. Absent on a project with no
-      project member; an optional field of format 4, so no format change.
+      effective project id (project_config.effectiveId(); parts are the root's own specs and absent)
+      with the id (ReleaseKey.id) of the member's own release key when the root locked: the member's
+      lock record with its inputs lock, read at the member's own root (ProjectApproval.releaseKey),
+      its own `members` included, so the whole family below is in it. Keyed by project id, not by
+      alias, so an alias rename leaves it as it is; a project rename re-keys it, and a detach drops
+      the member's entry, both without a re-lock. A project member that holds no lock, or has no
+      usable id, has no key and is not recorded (the root's promotion then refuses naming it). Every
+      lock rewrites it, a re-lock of an unchanged design included (the local lock's evidence
+      refresh, and the hosted lock every time), so re-locking the root always brings it up to date.
+      Absent on a project with no project member; an optional field of format 4, so no format
+      change.
     optional: true
 methods:
   - name: approvalStamp
@@ -278,4 +281,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-19T13:08:14.592Z'
+updatedAt: '2026-12-19T13:29:28.243Z'
