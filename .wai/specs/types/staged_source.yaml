@@ -25,7 +25,8 @@ fields:
     type: bool
     description: >-
       With git: true for the cache's mirror of a git source, whose branches are its own refs; false
-      for a sibling's repository, read as origin/<branch>, else its local branch.
+      for a sibling's repository, read as origin/<branch> (else its local branch only when nothing
+      was fetched: see fetched).
     optional: true
   - name: dir
     type: string
@@ -65,7 +66,17 @@ fields:
       assumed from its storage; a contained member in a nested repository of its own (a submodule)
       is answered a problem instead
     optional: true
+  - name: fetched
+    type: bool
+    description: >-
+      With git, a sibling's repository: true when the core just fetched its stage branches from
+      origin (a `../` member's own repository, memberSource), so its branches are read as
+      origin/<branch> only, never as a local branch: after the fetch origin/<branch> exists exactly
+      when origin has the branch (fetchBranch prunes a stale one), and a branch origin lacks is not
+      cut yet. Absent for a source read in place with nothing fetched (a path producer), whose local
+      branch is read when it has no origin/<branch>
+    optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T22:14:59.144Z'
-updatedAt: '2026-12-19T17:52:19.512Z'
+updatedAt: '2026-12-19T21:39:57.132Z'

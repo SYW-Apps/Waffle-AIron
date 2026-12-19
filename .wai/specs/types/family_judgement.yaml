@@ -8,7 +8,9 @@ description: >-
   project declares, keyed by its alias); a project id no declaration stands for (one the root's
   version records that it no longer declares, one authorized that the family no longer has, or one
   the readable members do not account for) gets no entry and is named in a refusal's text instead:
-  the root's here, a deeper parent's in that parent's own entry.
+  the root's here, a deeper parent's in that parent's own entry. On a hosted request (the run names
+  its authorized members) the gate counts such ids in the text, never naming them, so no caller
+  rewrites it.
 subsystem: sdd_core
 fields:
   - name: members
@@ -23,11 +25,11 @@ fields:
       Why the root's family refuses as a whole, naming the fix: members unreadable (each declaration
       that cannot be opened is also an entry), the family changed since the version (naming each
       recorded project id the root no longer declares and each declared member it does not record),
-      or, on a hosted request, the family differing from what was authorized (an id outside the
-      authorized set is counted, never named, by the hosted naming rule); absent when the root's
-      family as a whole does not refuse
+      or, on a hosted request, the family differing from what was authorized; on a hosted request
+      every project id no declaration stands for is counted in it, never named, as the gate words
+      it; absent when the root's family as a whole does not refuse
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T18:08:58.536Z'
-updatedAt: '2026-12-19T18:08:59.118Z'
+updatedAt: '2026-12-19T21:37:26.430Z'

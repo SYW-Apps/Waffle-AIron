@@ -1,0 +1,57 @@
+kind: value-object
+id: committed_file
+name: CommittedFile
+description: >-
+  The bytes of one .wai file as a commit holds it, read from git objects (git_history_adapter.fileAt
+  or readObjects), and the pure readings the stage gate and the promotion gate both take of it: one
+  home for both, so the two gates read a committed lock record, configuration or project id the same
+  way. Every reading answers none (or false) for bytes that are not what it reads, never throwing.
+subsystem: sdd_validator
+fields: []
+methods:
+  - name: text
+    signature: 'text(): string'
+    params: []
+    returns: string
+    description: The bytes as UTF-8 text
+    symbol: textOf
+  - name: lockRecord
+    signature: 'lockRecord(file: string): LockRecord?'
+    params:
+      - name: file
+        type: string
+        description: The file's path in the repository, named by the parse
+    returns: LockRecord?
+    description: >-
+      The bytes read as a format-4 lock record (the lock record's own parse, the file named in its
+      problems), or none when they are no readable one
+    symbol: lockRecordOf
+  - name: config
+    signature: 'config(): ProjectConfig?'
+    params: []
+    returns: ProjectConfig?
+    description: >-
+      The bytes read as a project configuration (.wai/project.yaml, by the configuration's schema),
+      or none when they are no readable one
+    symbol: configOf
+  - name: declaresId
+    signature: 'declaresId(): bool'
+    params: []
+    returns: bool
+    description: >-
+      Whether the bytes, read as a project.yaml, declare a project id (a non-empty `id`): how a
+      contained member stored in the repository is told to be a project by its content at a commit
+    symbol: declaresId
+sourcePath: src/validator/committed-files.ts
+lint:
+  allow:
+    - code: UNUSED_TYPE
+      reason: >-
+        A pure reading the stage gate's and the promotion gate's own code share (their narratives
+        name CommittedFile.lockRecord and the other readings): no contract carries committed bytes
+        across a component boundary, since the git history adapter answers raw bytes and each gate
+        reads them inside itself, so no signature or field names this type; it is the one home the
+        two gates' duplicate helpers move to (wave 2d item 15)
+holds: bytes
+createdAt: '2026-12-19T21:43:05.030Z'
+updatedAt: '2026-12-19T21:44:38.686Z'

@@ -8,8 +8,9 @@ methods:
       Fetch one branch from origin into its remote-tracking ref (origin/<branch>) with its whole
       first-parent history: a shallow clone is deepened until the history is complete. Answers
       whether origin has the branch: false, fetching nothing, when origin has no such branch (a
-      stage branch not cut yet); fails, naming the branch, only when there is no origin or the fetch
-      itself fails.
+      stage branch not cut yet, or one origin deleted), and then a stale origin/<branch> left from
+      an earlier fetch is pruned, so after the call origin/<branch> exists exactly when origin has
+      the branch; fails, naming the branch, only when there is no origin or the fetch itself fails.
     signature: 'fetchBranch(root: string, branch: string): bool'
     returns: bool
     params:
@@ -76,8 +77,8 @@ methods:
     effect: io
   - name: fileAt
     description: >-
-      A file's bytes at a commit, read from the object store (git show <commit>:<path>), or none
-      when the commit has no such file.
+      A file's bytes at a commit, read from the object store (git cat-file blob <commit>:<path>) as
+      raw bytes, lossless whatever their encoding, or none when the commit has no such file.
     signature: 'fileAt(root: string, commit: string, path: string): bytes?'
     returns: bytes?
     params:
@@ -158,8 +159,9 @@ methods:
     effect: io
   - name: readObjects
     description: >-
-      The bytes of many objects in one git process (git cat-file --batch), each named by a blob id
-      or as `<commit>:<path>`; a name git has no object for is absent from the answer.
+      The bytes of many objects in one git process (git cat-file --batch, the names written to its
+      standard input), each named by a blob id or as `<commit>:<path>`, read as raw bytes so a blob
+      that is not UTF-8 comes back as it is; a name git has no object for is absent from the answer.
     signature: 'readObjects(root: string, names: list<string>): map<string, bytes>'
     returns: map<string, bytes>
     params:
@@ -172,4 +174,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:34:42.284Z'
-updatedAt: '2026-12-18T11:28:31.898Z'
+updatedAt: '2026-12-19T21:39:50.884Z'

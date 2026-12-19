@@ -62,9 +62,11 @@ fields:
     type: string
     description: >-
       add: --stage, the producer's stage to pin (dev reads its dev design; refused beside --ref, a
-      `#<ref>` or a hosted source)
+      `#<ref>` or a hosted source); use: --stage, move the external to that stage of its producer,
+      the pin taken from the version it holds there (`dev` removes the stage; refused while its
+      source carries a git ref)
     optional: true
 methods: []
 sourcePath: src/commands/externals.ts
 createdAt: '2026-10-03T17:11:27.059Z'
-updatedAt: '2026-12-19T00:29:04.041Z'
+updatedAt: '2026-12-19T21:41:54.058Z'

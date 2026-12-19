@@ -387,11 +387,14 @@ methods:
       - stepNumber: 20
         label: found
         description: >-
-          Count the public names its specs spell through the alias, each with the methods its
-          references reach (`uses`), and record it as a consumer found by the search (found: search)
-          — for a root that declares it as a member, every project of that root's graph that
-          declares the producer, each with its export usage (spec_loader.exportUsage), as the
-          composing parents are recorded
+          Count its usage and record it as a consumer found by the search (found: search): a
+          producer its scan reads live as a family producer (a path producer naming no stage)
+          through spec_loader.exportUsage against its live table, as resolveDeclared counts one; any
+          other, a staged producer included (the scan binds its references outside, through its
+          alias), through spec_loader.pinnedUsage by the public names its specs spell through the
+          alias, each with the methods its references reach (`uses`) — for a root that declares it
+          as a member, every project of that root's graph that declares the producer, each with its
+          export usage (spec_loader.exportUsage), as the composing parents are recorded
         type: call
         targetComponent: spec_loader
         targetMethod: pinnedUsage
@@ -836,9 +839,12 @@ methods:
         onFalseStep: 20
       - stepNumber: 20
         description: >-
-          Unless offline, fetch origin/<branch> of the member's stage branch (its ladder's branch
-          for the stage) in its repository with its whole first-parent history, as the stage check
-          fetches the root's, so a stale ref never passes
+          Unless offline, fetch origin/<branch> of every stage branch of the member's ladder in its
+          repository with its whole first-parent history, the stage's own branch first, as the stage
+          check fetches the root's: the held tests read the lower ones and the hotfix test the
+          higher ones, so none is judged on a stale ref (fetchBranch prunes a stale origin/<branch>
+          of a branch origin lacks). The stage's own branch or a lower one origin lacks fails
+          closed; a higher one origin lacks is not cut yet
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
@@ -857,11 +863,12 @@ methods:
         outcome: StagedSource with a problem
       - stepNumber: 23
         description: >-
-          Answer the source: that repository with `mirror: false` (its stage branch read as
-          origin/<branch>, just fetched; a branch origin does not have is not cut), the member's
-          folder in it as dir, and its ladder; a ladder lacking the stage or naming no branch for it
-          is answered unfetched, so sourceVersion reports unknownStage naming the ladder's stages
-          (or that the stage names no branch)
+          Answer the source: that repository with `mirror: false` and `fetched: true` (its stage
+          branches read as origin/<branch> only, just fetched, never as a local branch; a higher
+          branch origin does not have is not cut), the member's folder in it as dir, and its ladder;
+          a ladder lacking the stage or naming no branch for it is answered unfetched, so
+          sourceVersion reports unknownStage naming the ladder's stages (or that the stage names no
+          branch)
         type: return
         outcome: StagedSource
       - stepNumber: 24
@@ -878,4 +885,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T17:57:28.748Z'
+updatedAt: '2026-12-19T21:40:05.996Z'

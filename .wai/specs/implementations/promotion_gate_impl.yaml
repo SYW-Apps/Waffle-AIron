@@ -6,7 +6,9 @@ description: >-
   the family validator, a family root's members verified at the stage (their stages read where they
   keep them: the checked tree, a sibling's repository, the cache's mirror of a git source), and the
   consumer impact through the surfaces adapter; and the git-less family promotion with its
-  all-or-none write.
+  all-or-none write. The readings of committed bytes it shares with the stage gate (text, lock
+  record, configuration, a declared project id) are CommittedFile's, and a branch's own history is
+  FirstParentHistory.own: one home for both gates, never a copy in each.
 contract: ipromotion_gate
 sourcePath: src/validator/promotion-gate.ts
 simPath: tests/validator/stages.sim.test.ts
@@ -43,21 +45,23 @@ methods:
         label: fetch
         description: >-
           Fetch origin/<branch> of every stage of the ladder with its whole first-parent history, so
-          a shallow CI checkout is enough. A branch origin does not have (fetchBranch answers false)
-          fails the check, naming it, only when it is the checked stage's own branch or a lower
-          branch the held tests need; a higher stage branch origin does not have is not cut yet: it
-          has no own history and is skipped by the guard
+          a shallow CI checkout is enough; a branch origin does not have leaves no stale
+          origin/<branch> behind (fetchBranch prunes it), and the run's stage gate reads
+          origin/<branch> only, never a local branch. A branch origin does not have (fetchBranch
+          answers false) fails the check, naming it, only when it is the checked stage's own branch
+          or a lower branch the held tests need; a higher stage branch origin does not have is not
+          cut yet: it has no own history and is skipped by the guard and by the hotfix test
         type: call
         targetComponent: git_history_adapter
         targetMethod: fetchBranch
       - stepNumber: 6
         description: >-
           Walk the first-parent history of every stage branch that exists: those below this stage
-          (dev's included) and those above it. For the guard, a higher stage's OWN history is its
-          first-parent commits on no lower stage branch's first-parent history EXCEPT the checked
-          stage's own branch, whose fetched tip is the commit under test: a branch fast-forwarded
-          onto a higher release would otherwise take that release out of the higher stage's own
-          history and pass
+          (dev's included) and those above it. For the guard, a higher stage's OWN history is
+          FirstParentHistory.own against every lower stage branch's first-parent history EXCEPT the
+          checked stage's own branch, whose fetched tip is the commit under test: a branch
+          fast-forwarded onto a higher release would otherwise take that release out of the higher
+          stage's own history and pass
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
@@ -206,47 +210,72 @@ methods:
         description: Is the release a commit (with git)?
         type: branch
         condition: a commit was given
-        onFalseStep: 10
+        onFalseStep: 12
       - stepNumber: 4
         description: >-
-          List, at the checked commit, the blob ids under the project's own .wai and under each
-          contained part's .wai (the own roots the held test reads, each prefixed with its folder's
-          path in the repository); a commit that cannot be read answers the impact not covered,
-          every searched folder named and the reason in the note
+          List, at the checked commit, the blob ids under the project's own .wai (each prefixed with
+          its folder's path in the repository); a commit that cannot be read answers the impact not
+          covered: lookedFor true, searched empty (nothing was read), no consumer, broken empty,
+          overridden false (a reason covers no consumer that was not judged), the override's reason
+          kept, and the note naming the commit, why, and the folders (or hosted records) whose
+          consumers were not judged
         type: call
         targetComponent: git_history_adapter
         targetMethod: blobsAt
       - stepNumber: 5
-        description: Can the released design be read whole from this repository?
-        type: branch
-        condition: the project declares a part stored outside the repository (a `../` or git part)
-        onFalseStep: 7
+        description: >-
+          Read the commit's .wai/project.yaml and .wai/lock.json in one batch: the members the
+          commit declares (the released configuration, never the working tree's) and its lock
+          record, which tells a part stored outside the repository from a project
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: readObjects
       - stepNumber: 6
         description: >-
-          Answer the impact not covered, every searched folder named: a part outside the repository
-          cannot be read at a commit (nor is the lock held there with one), so the release cannot be
-          projected
+          Can the released design be read whole from this repository? The commit's members are read
+          with CommittedFile.config and its lock with CommittedFile.lockRecord
+        type: branch
+        condition: >-
+          a member the commit declares is a part stored outside the repository (a `../` or git
+          member that is not hosted, does not assert `as: project`, and asserts `as: part` or is
+          approved under members/<alias>/ by the commit's lock)
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Answer the impact not covered, as step 4 words it (lookedFor true, searched empty, no
+          consumer, broken empty, overridden false, the override's reason kept), the note naming the
+          part: a part outside the repository cannot be read at a commit (nor is the lock held there
+          with one), so the release cannot be projected
         type: return
         outcome: not covered
-      - stepNumber: 7
+      - stepNumber: 8
+        description: >-
+          For each contained member the commit declares that is a part by its content at the commit
+          (it asserts `as: part`, or its .wai there holds no lock.json, no specs/.index.yaml and no
+          project.yaml with an id; a contained project is its own and left out), list the blob ids
+          under its .wai, each prefixed with its folder's path in the repository
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: blobsAt
+      - stepNumber: 9
         label: readBlobs
         description: Read those files in one batch
         type: call
         targetComponent: git_history_adapter
         targetMethod: readObjects
-      - stepNumber: 8
+      - stepNumber: 10
         description: Make a temporary folder outside the checkout
         type: call
         targetComponent: files_adapter
         targetMethod: makeTempDir
-      - stepNumber: 9
+      - stepNumber: 11
         description: >-
           Write each file into it at its path relative to the project's root (a part's under its
           folder), so the folder holds the released design as the commit has it
         type: call
         targetComponent: files_adapter
         targetMethod: writeBytes
-      - stepNumber: 10
+      - stepNumber: 12
         label: consumers
         description: >-
           Judge the consumers that pin this project at the stage (in the searched folders, or on a
@@ -255,19 +284,19 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: stageConsumers
-      - stepNumber: 11
+      - stepNumber: 13
         description: Remove the temporary folder when one was made, whatever the judgement answered
         type: call
         targetComponent: files_adapter
         targetMethod: remove
-      - stepNumber: 12
+      - stepNumber: 14
         description: >-
           Broken are the consumers with an incompatible use. They are overridden when none is
           broken, when the override is a committed one whose consumers name every broken consumer's
           project id, or when it is a reason given to a stage-store promotion, local or hosted
           (which names none)
         type: local
-      - stepNumber: 13
+      - stepNumber: 15
         description: >-
           Answer lookedFor true, what was searched (the folders, or the hosted records read), every
           consumer found with its incompatible uses, the broken ids, whether they are overridden,
@@ -413,7 +442,12 @@ methods:
       - stepNumber: 18
         description: >-
           Answer refused, writing nothing and moving no member, naming the root's family refusal
-          (with the project ids it names) and each refusing member with its fix
+          (with the project ids it names) and each refusing member with its fix. On a hosted request
+          (the run names its authorized members) the text follows the hosted naming rule as the gate
+          builds it: a project id no declaration stands for is counted, never named, and an entry
+          for a declared member outside the authorized members is left out of the text and counted
+          ("and N member project(s) not authorized"), so the project lifecycle only takes such
+          entries out of the members and never rewrites the text
         type: return
         outcome: 'refused: member'
       - stepNumber: 19
@@ -514,8 +548,9 @@ methods:
           Answer the root's family refused as a whole (the judgement's refusal: the family changed
           since the promotion was authorized, ask again), with an entry for each declared member the
           caller was neither authorized for nor holds the tree write lock of; an authorized project
-          id the family no longer has gets no entry and is named in the refusal text (counted, never
-          named, by the hosted naming rule, which the project lifecycle applies)
+          id the family no longer has gets no entry and is counted in the refusal text, never named
+          (the hosted naming rule: no declaration stands for it, so the gate words it as a count
+          itself and no caller rewrites the text)
         type: return
         outcome: 'refused: family not authorized'
       - stepNumber: 7
@@ -532,7 +567,8 @@ methods:
           (not present in this checkout: check out the whole tree; the loader's reason for a refused
           declaration; or cannot be read, naming why); each project id the version records that the
           readable members do not account for gets no entry and is named in the judgement's refusal
-          text ("the version also records <ids>, which no readable member accounts for"). The
+          text ("the version also records <ids>, which no readable member accounts for"), on a
+          hosted request (the run names its authorized members) counted there, never named. The
           family-changed comparison is skipped for the root, since an unread declaration cannot be
           matched to an id
         type: return
@@ -553,8 +589,8 @@ methods:
           keeps the family it was released with): promote from dev; from dev, the root's lock
           records another family than it now declares: lock each member at its own root, re-lock the
           root, then promote from dev. Each recorded project id the root no longer declares is named
-          in that refusal text, never an entry; each declared member the version does not record is
-          an entry
+          in that refusal text, never an entry (on a hosted request counted, never named); each
+          declared member the version does not record is an entry
         type: return
         outcome: 'refused: family changed'
       - stepNumber: 11
@@ -566,18 +602,21 @@ methods:
       - stepNumber: 12
         description: >-
           Take what its parent's version records for its project id: the promoted version's key for
-          a direct member, the members of its parent's judged entry for a deeper one (a verified
-          parent's entry carries the members of the version its stage holds). A parent at any depth
-          with a declaration that cannot be opened has its family refused the same way as the
-          root's: an entry per such declaration keyed by its alias with its reason, and the recorded
-          ids its readable members do not account for folded into the parent's own refusal text (no
-          entry for them); its family-changed comparison is skipped and its members are not judged.
-          Below a parent that refused it is not judged (named as skipped by its parent's refusal);
-          every other member goes to member: below a parent verified on its own git branches, member
-          asks the core where a contained or `../` member lies (in that parent's repository it
-          travels with it; a contained member in a nested repository of its own, a submodule, is
-          refused), and any other member (a `../` member in a repository of its own, a git or
-          `hosted:` member) is judged on its own like any member
+          a direct member, the members of its parent's judged entry for a deeper one (a verified or
+          travelling parent's entry carries the members of the key it was verified or travelled
+          with). A parent at any depth with a declaration that cannot be opened has its family
+          refused the same way as the root's: an entry per such declaration keyed by its alias with
+          its reason, and the recorded ids its readable members do not account for folded into the
+          parent's own refusal text (no entry for them; on a hosted request counted, never named);
+          its family-changed comparison is skipped and its members are not judged. Below a parent
+          that refused it is not judged (named as skipped by its parent's refusal); every other
+          member goes to member, which classifies every contained, `../` and git member by the one
+          rule (judgeSource: in its parent's repository or pinned commit under a parent verified on
+          its own branches it travels with it; a contained member in a nested repository of its own,
+          a submodule, is refused; a `../` member in a git repository of its own or a git member is
+          verified on its own branches; a member outside git moves through its own stage store), and
+          a hosted member, or on a hosting server every member, is judged through its own stage
+          store
         type: local
       - stepNumber: 13
         description: >-
@@ -619,84 +658,60 @@ methods:
         outcome: 'refused: no key recorded'
       - stepNumber: 3
         label: own
-        description: A `../`, git or contained member to ask the core about?
+        description: >-
+          Ask where it keeps its stages? One rule everywhere, as the stage check classifies a
+          member: every contained, `../` and git member at every depth, the root's own contained
+          members included, is classified by the core, never from its storage alone
         type: branch
         condition: >-
-          a git source member, a `../` member, or a contained member of a parent verified on its own
-          git branches (a `../` parent's own repository, or a git-source parent read from the fetch
-          cache at its pinned commit), while the promoting process's binding carries no stage
-          placement (a hosting server's binding places stages; a local run's does not, so this path
-          is never taken on a hosting server); whether it has stage branches of its own, lies in its
-          parent's repository or pinned commit, or is a submodule is the core's answer below, never
-          assumed from its storage
-        onFalseStep: 9
+          the promoting process's binding carries no stage placement (a hosting server's binding
+          places stages; a local run's does not, so this path is never taken on a hosting server)
+          and the member is not a hosted one
+        onFalseStep: 7
       - stepNumber: 4
         description: >-
-          With its parent's root bound (its declaration is its parent's), ask the core where it
-          keeps its stages: whether it lies in its parent's own repository (inParentRepository), a
-          contained member in a nested repository of its own (a submodule) answering the problem
-          that refuses it, else a `../` member's own repository with its stage branch just fetched,
-          or a git source's full-history mirror in the cache, brought up to date (as a staged
-          external's producer is read); the caller's binding restored
+          Judge where it keeps its stages, when anywhere but its own stage store: travelling on its
+          parent's branches, verified on its own git branches, or refused (a submodule, a member
+          that cannot be read); none for a member outside git, which moves with the root through its
+          own stage store
         type: call
-        targetComponent: validator_core_adapter
-        targetMethod: memberSource
+        targetComponent: promotion_gate
+        targetMethod: judgeSource
       - stepNumber: 5
-        description: In its parent's own repository?
+        description: Kept anywhere but its own stage store?
         type: branch
-        condition: the source answers inParentRepository
+        condition: judgeSource answered (travelling, verified or refused)
         onFalseStep: 7
       - stepNumber: 6
-        description: >-
-          Answer it verified, travelling on its parent's branches with the key its parent's version
-          records for it: a member in its parent's repository (contained or `../`), or in a
-          git-source parent's pinned commit, is a contained member of that parent, and under a
-          git-less root's walk such a parent is one verified on its own branches (a parent outside
-          git shares no repository)
+        description: 'Answer judgeSource''s answer: never moved by this promotion'
         type: return
-        outcome: 'verified: travels with its parent'
+        outcome: travelling, verified or refused where it keeps its stages
       - stepNumber: 7
-        description: >-
-          Judge what its stage holds now, read-only: the newest passing version commit of its stage
-          branch, with its release key
-        type: call
-        targetComponent: stage_gate
-        targetMethod: sourceVersion
-      - stepNumber: 8
-        description: >-
-          Answer it verified, never moved, when that version's key id is the recorded one, carrying
-          that key's members (its contained members travel on its branches with it; its other
-          members are judged on their own against them); otherwise refused: promote <alias> in its
-          own repository first, naming why (its stage holds another version, named with its key, or
-          none; its ladder lacks the stage, naming the stages it has; or its stages could not be
-          read, the problem named, a remote out of reach included)
-        type: return
-        outcome: verified or refused
-      - stepNumber: 9
         label: bind
         description: >-
-          Bind the member's own root (the node's directory) for the next calls, restoring the
-          caller's binding on every answer below: its stage store is its own (on a hosting server
-          placed by the member's own record), and the request keeps its record listing for the
-          impact
+          A member outside git (a contained member of a git-less parent, a git-less `../` sibling),
+          or on a hosting server every member: bind the member's own root (the node's directory) for
+          the next calls, restoring the caller's binding on every answer below: its stage store is
+          its own (on a hosting server placed by the member's own record), and the request keeps its
+          record listing for the impact
         type: local
-      - stepNumber: 10
+      - stepNumber: 8
         description: 'Read the member''s configuration: its ladder (ProjectConfig.stageLadder) and its externals'
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 11
+      - stepNumber: 9
         description: No such stage?
         type: branch
         condition: the member's ladder does not hold the stage
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
           Answer it refused: <alias> has no stage <stage>, naming the stages its ladder has; a
           member declares every stage its root promotes through
         type: return
         outcome: 'refused: no such stage'
-      - stepNumber: 13
+      - stepNumber: 11
         label: held
         description: >-
           Read the member's record of the stage: the version it holds now and the versions it held
@@ -704,19 +719,19 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: stageHolding
-      - stepNumber: 14
+      - stepNumber: 12
         description: Already holding the recorded key?
         type: branch
         condition: the stage already holds a version whose key id is the recorded one
-        onFalseStep: 16
-      - stepNumber: 15
+        onFalseStep: 14
+      - stepNumber: 13
         description: >-
           Answer it left as it is, before anything else is judged of it: its stage already holds the
           release its parent's version records (its dev may have moved on since; nothing of it is
           released again), with that key's members, which its own members are matched by
         type: return
         outcome: held
-      - stepNumber: 16
+      - stepNumber: 14
         label: where
         description: 'Where does its version come from? As the root''s does: a revert, dev, or the stage below'
         type: switch
@@ -725,11 +740,11 @@ methods:
           ladder is dev (dev), or another stage (below)
         cases:
           - value: dev
-            step: 17
+            step: 15
           - value: revert
-            step: 21
-        defaultStep: 21
-      - stepNumber: 17
+            step: 19
+        defaultStep: 19
+      - stepNumber: 15
         label: dev
         description: >-
           Read the member's lock record: whether its lock is ratified (a human locked the design it
@@ -737,7 +752,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: readLockRecord
-      - stepNumber: 18
+      - stepNumber: 16
         description: Not releasable?
         type: branch
         condition: >-
@@ -745,21 +760,21 @@ methods:
           version records for it (it re-locked or its inputs moved since its parent locked), the run
           requires a human and its lock is not ratified, an input debt remains, or a path external
           of it reads dev live (ProjectConfig.liveExternals)
-        onFalseStep: 20
-      - stepNumber: 19
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Answer it refused naming why and the fix: lock <alias> at its own root (a human ratifies
           an agent's lock; `wairon externals pin`, `wairon pack sync` for a debt), re-lock its
           parent and every project above it, then promote from dev
         type: return
         outcome: 'refused: member not releasable'
-      - stepNumber: 20
+      - stepNumber: 18
         label: surface
         description: Take the member's surface snapshot at project audience, which its new version releases
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: exportSurface
-      - stepNumber: 21
+      - stepNumber: 19
         label: dry
         description: >-
           Ask the member's stage store for the move as a dry run: the target stage, the root's
@@ -769,7 +784,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
-      - stepNumber: 22
+      - stepNumber: 20
         description: Nothing to move?
         type: branch
         condition: >-
@@ -779,8 +794,8 @@ methods:
           than the member now declares directly (the family changed since that version; a member
           with a declaration it cannot open never reaches this: its family was refused as
           unreadable)
-        onFalseStep: 24
-      - stepNumber: 23
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
           Answer it refused naming why and the fix for where its version comes from: the store's
           refusal; that <alias>'s <stage below> holds another version than its parent recorded
@@ -792,7 +807,7 @@ methods:
           dev)
         type: return
         outcome: refused
-      - stepNumber: 24
+      - stepNumber: 22
         label: impact
         description: >-
           Judge the consumer impact of the member's key at the stage against its own consumers,
@@ -801,7 +816,7 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: impact
-      - stepNumber: 25
+      - stepNumber: 23
         description: >-
           Answer the member with its dry-run promotion, its impact and the members its version's key
           records, which its own project members are matched by: it moves with its parent
@@ -977,16 +992,17 @@ methods:
       - stepNumber: 9
         description: >-
           Take what its parent records for its project id: the checked key's members for a direct
-          member, the members of its parent's verified key for a deeper one. A parent at any depth
-          with a declaration that cannot be opened has its family refused the same way as the root's
-          (an entry per such declaration keyed by its alias with its reason; the recorded ids its
-          readable members do not account for folded into the parent's own refusal text), its
-          family-changed comparison skipped and its members not verified. Below a parent that
-          refused it is not judged (named as skipped by its parent's refusal); every other member
-          goes to memberAt, which asks the core where it lies relative to its parent's repository:
-          in it (contained, or `../`) it is verified at the checked commit under a parent verified
-          there and travels under a parent verified on its own branches; a contained member in a
-          nested repository of its own (a submodule) is refused; a `../` or git member of its own
+          member, the members of its parent's verified or travelling key for a deeper one. A parent
+          at any depth with a declaration that cannot be opened has its family refused the same way
+          as the root's (an entry per such declaration keyed by its alias with its reason; the
+          recorded ids its readable members do not account for folded into the parent's own refusal
+          text), its family-changed comparison skipped and its members not verified. Below a parent
+          that refused it is not judged (named as skipped by its parent's refusal); every other
+          member goes to memberAt, which asks the core where it lies relative to its parent's
+          repository: in it (contained, or `../`) it is verified at the checked commit under a
+          parent verified there and travels under a parent verified on its own branches (travel:
+          with the key its lock records at its parent's commit); a contained member in a nested
+          repository of its own (a submodule) is refused; a `../` or git member of its own
           repository is verified on its own stages
         type: local
       - stepNumber: 10
@@ -1034,7 +1050,7 @@ methods:
           from its storage)
         cases:
           - value: hosted
-            step: 18
+            step: 19
         defaultStep: 4
       - stepNumber: 4
         label: own
@@ -1055,7 +1071,7 @@ methods:
         description: In its parent's own repository?
         type: branch
         condition: the source answers inParentRepository
-        onFalseStep: 8
+        onFalseStep: 9
       - stepNumber: 6
         description: Its parent verified at the checked commit?
         type: branch
@@ -1063,15 +1079,21 @@ methods:
           its parent is the root, or was verified at the checked commit, as this run's walk answered
           it in walk order (its parent's repository is then the root's, the checked tree): it is
           verified there as a contained member
-        onTrueStep: 10
+        onTrueStep: 11
         onFalseStep: 7
       - stepNumber: 7
         description: >-
-          Answer it verified, travelling on its parent's own branches with the key its parent's
-          version records for it (it is a contained member of a parent verified on its own branches)
-        type: return
-        outcome: 'verified: travels with its parent'
+          Under a parent verified on its own branches (or travelling with one) it travels with that
+          parent: verify it with the key its lock records at its parent's commit, so its own members
+          are matched by that key
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: travel
       - stepNumber: 8
+        description: Answer travel's answer
+        type: return
+        outcome: travelling, or refused
+      - stepNumber: 9
         label: source
         description: >-
           Judge what its stage holds now, read-only: the newest passing version commit of its stage
@@ -1079,7 +1101,7 @@ methods:
         type: call
         targetComponent: stage_gate
         targetMethod: sourceVersion
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Answer it verified when that version's key id is the recorded one, with the members its
           key records; otherwise refused naming why: its stage holds another version (named with its
@@ -1090,7 +1112,7 @@ methods:
           member that was not read
         type: return
         outcome: verified or refused
-      - stepNumber: 10
+      - stepNumber: 11
         label: contained
         description: >-
           A member in the checked tree (contained, or a `../` member in its parent's repository,
@@ -1101,40 +1123,40 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 11
+      - stepNumber: 12
         description: Does its ladder differ from the root's?
         type: branch
         condition: >-
           the member's ladder lacks a stage of the root's ladder, or maps one to another branch than
           the root's
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 14
+      - stepNumber: 13
         description: >-
           Answer it refused naming each difference (a stage it lacks, a stage on another branch): a
           member in its parent's own repository, contained or `../`, moves with the root's merge, so
           it declares the root's stages on the same branches; align its ladder with the root's
         type: return
         outcome: 'refused: ladder differs'
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           With a gate built over the member's folder in the same repository, judge its lock at the
           checked commit from git objects, with the digest-drift allowance
         type: call
         targetComponent: stage_gate
         targetMethod: heldAt
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           With the same gate, read the release key its lock records at the checked commit, its own
           members included
         type: call
         targetComponent: stage_gate
         targetMethod: keysAt
-      - stepNumber: 15
+      - stepNumber: 16
         description: Not verified?
         type: branch
         condition: its lock does not hold at the checked commit, or its key id is not the recorded one
-        onFalseStep: 17
-      - stepNumber: 16
+        onFalseStep: 18
+      - stepNumber: 17
         description: >-
           Answer it refused naming why: its lock does not hold at the checked commit (the held
           test's problems; lock it at its own root on dev and merge again), or its release key there
@@ -1142,11 +1164,11 @@ methods:
           merge again)
         type: return
         outcome: 'refused: member lock'
-      - stepNumber: 17
+      - stepNumber: 18
         description: Answer it verified, with the members its key records, which its own members are matched by
         type: return
         outcome: verified
-      - stepNumber: 18
+      - stepNumber: 19
         label: hosted
         description: >-
           Answer it refused: a hosted member's stages live on its hosting server, which a local
@@ -1194,21 +1216,24 @@ methods:
           members are not compared
         type: local
       - stepNumber: 6
-        description: A `../` or git member, or a contained member of a parent on its own git branches?
+        description: >-
+          Ask the core where it keeps its stages? The one rule member and the stage check read:
+          every contained, `../` and git member at every depth, the root's own contained members
+          included
         type: branch
         condition: >-
-          a git source member, a `../` member, or a contained member of a parent whose stages are
-          branches of a repository of its own, while the promoting process's binding carries no
-          stage placement (a hosting server's binding places stages; a local run's does not, so this
-          path is never taken on a hosting server)
+          the promoting process's binding carries no stage placement (a hosting server's binding
+          places stages; a local run's does not, so this path is never taken on a hosting server)
+          and the member is not a hosted one
         onFalseStep: 11
       - stepNumber: 7
         description: >-
           With its parent's root bound, ask the core where it keeps its stages: whether it lies in
-          its parent's own repository (inParentRepository), a contained member in a nested
-          repository of its own (a submodule) answering a problem, else a `../` member's own
-          repository with its stage branch just fetched (a fetch that fails answers the problem), or
-          a git source's mirror, fetched
+          its parent's own repository or pinned commit (inParentRepository), a contained member in a
+          nested repository of its own (a submodule) answering a problem, a `../` member's own
+          repository with its stage branches just fetched (a fetch that fails answers the problem),
+          a git source's mirror, fetched, or, a member outside git, its ladder and its stage store's
+          record
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
@@ -1221,7 +1246,10 @@ methods:
         onTrueStep: 12
         onFalseStep: 9
       - stepNumber: 9
-        description: Judge what its stage holds now, read-only, with its release key
+        description: >-
+          Judge what its stage holds now, read-only, with its release key: the newest passing
+          version commit of its stage branch, or a member outside git's stage store record (a source
+          carrying a problem answers it)
         type: call
         targetComponent: stage_gate
         targetMethod: sourceVersion
@@ -1232,8 +1260,9 @@ methods:
       - stepNumber: 11
         label: store
         description: >-
-          With the member's own root bound (a hosted member's through the request's record lookup),
-          read what its stage store holds for the stage; the caller's binding restored
+          A hosted member, or on a hosting server every member: with the member's own root bound (a
+          hosted member's through the request's record lookup), read what its stage store holds for
+          the stage; the caller's binding restored
         type: call
         targetComponent: validator_core_adapter
         targetMethod: stageHolding
@@ -1250,6 +1279,109 @@ methods:
         description: Answer the notes in walk order
         type: return
         outcome: list<string>
+  - name: judgeSource
+    narrative:
+      - stepNumber: 1
+        description: >-
+          With its parent's root bound (its declaration is its parent's), ask the core where it
+          keeps its stages: in its parent's own repository or pinned commit (inParentRepository;
+          under a git-less root's walk only below a parent verified on its own branches, since a
+          parent outside git shares no repository); a contained member in a nested repository of its
+          own (a submodule) answering the problem that refuses it, as the stage check refuses it; a
+          `../` member's own repository with its stage branches just fetched; a git source's
+          full-history mirror in the cache, brought up to date (as a staged external's producer is
+          read); else, a member outside git, its ladder and its stage store's record; a member that
+          cannot be read answering the problem; the caller's binding restored
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: memberSource
+      - stepNumber: 2
+        description: In its parent's own repository or pinned commit?
+        type: branch
+        condition: the source answers inParentRepository
+        onFalseStep: 5
+      - stepNumber: 3
+        description: >-
+          It travels on its parent's branches: verify it with the key its lock records at its
+          parent's commit
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: travel
+      - stepNumber: 4
+        description: Answer travel's answer
+        type: return
+        outcome: travelling, or refused
+      - stepNumber: 5
+        description: >-
+          Does it keep its stages where the stage gate judges them, or can it not be read? A member
+          outside git (the core answered its ladder and stage store record) moves with the root
+          through its own stage store
+        type: branch
+        condition: >-
+          the source names a repository of its own (a `../` member's, its stage branches just
+          fetched), a git source's mirror, or a problem
+        onFalseStep: 8
+      - stepNumber: 6
+        description: >-
+          Judge what its stage holds now, read-only: the newest passing version commit of its stage
+          branch, with its release key (a source carrying a problem answers it)
+        type: call
+        targetComponent: stage_gate
+        targetMethod: sourceVersion
+      - stepNumber: 7
+        description: >-
+          Answer it verified, never moved, when that version's key id is the recorded one, carrying
+          that key's members (its contained members travel on its branches with it; its other
+          members are judged on their own against them); otherwise refused naming why: its stage
+          holds another version, named with its key, or none (promote <alias> in its own repository
+          first); its ladder lacks the stage, naming the stages it has; its stages could not be
+          read, the problem named, a remote out of reach included; or it is a contained member in a
+          nested repository of its own (a submodule moves neither with its parent's archive nor on
+          its parent's branches: declare it by its git source or as a `../` member)
+        type: return
+        outcome: verified on its own branches, or refused
+      - stepNumber: 8
+        description: >-
+          Answer none: a member outside git moves with the root through its own stage store, judged
+          by member
+        type: return
+        outcome: 'none: its own stage store'
+  - name: travel
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take where its parent's version was read, as this run's walk answered its parent: the
+          repository (a `../` parent's own, a git-source parent's mirror) and the commit its parent
+          was verified at on its own branches, or travelled at; and the member's folder in that
+          repository (its parent's folder there joined with the path its parent declares it at)
+        type: local
+      - stepNumber: 2
+        description: >-
+          With a gate over that repository and the member's folder there, read the release key its
+          lock records at that commit, its own members included
+        type: call
+        targetComponent: stage_gate
+        targetMethod: keysAt
+      - stepNumber: 3
+        description: Does its lock at its parent's commit record the key its parent records for it?
+        type: branch
+        condition: a release key was read and its id is the recorded one
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Answer it verified, travelling on its parent's branches with the recorded key and the
+          members that key records, which its own members are matched by (its contained members
+          travel with it, its other members are judged on their own)
+        type: return
+        outcome: 'verified: travels with its parent'
+      - stepNumber: 5
+        description: >-
+          Answer it refused naming why: its lock at its parent's commit records no release key, or
+          another one than its parent records for it: lock <alias> at its own root, re-lock its
+          parent and promote it in its own repository again, re-lock every project above it, then
+          promote from dev (on a stage check: merge again)
+        type: return
+        outcome: 'refused: not the recorded key at its parent''s commit'
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T18:10:28.437Z'
+updatedAt: '2026-12-19T21:44:44.607Z'

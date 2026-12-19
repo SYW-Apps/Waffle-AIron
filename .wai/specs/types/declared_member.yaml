@@ -59,7 +59,14 @@ fields:
       Where the member's files live, from `path` or the source's one set field. Shown on the canvas
       as the part's storage badge.
     optional: false
+  - name: fault
+    type: MemberDeclarationFault
+    description: >-
+      Set beside problem: which part of the declaration failed (its first fault, read from the
+      declaration's structure as it is parsed), what the scan routes the problem by and the
+      member-declarations rule picks the fix from; absent when the declaration has no problem
+    optional: true
 methods: []
 sourcePath: src/models/project.ts
 createdAt: '2026-09-27T10:32:33.853Z'
-updatedAt: '2026-11-21T16:11:49.674Z'
+updatedAt: '2026-12-19T21:38:27.959Z'

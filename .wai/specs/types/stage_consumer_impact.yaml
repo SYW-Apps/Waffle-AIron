@@ -27,7 +27,8 @@ fields:
     type: list<string>
     description: >-
       Each use the released snapshot no longer fits, with how it moved (`stats-api.getStats
-      removed`); empty when it fits.
+      removed`); empty when it fits. A consumer that could not be judged (no released snapshot could
+      be read for it) carries one entry, `not judged: <why>`, and so counts as broken: never a pass
     optional: false
   - name: alsoPinsAt
     type: string
@@ -39,4 +40,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T22:12:15.087Z'
-updatedAt: '2026-12-18T22:19:19.850Z'
+updatedAt: '2026-12-19T21:41:14.124Z'

@@ -1147,10 +1147,15 @@ methods:
       - stepNumber: 7
         description: >-
           Report it as MEMBER_DECLARATION_INVALID (error) naming the alias and the declaration's
-          problem with its fix (write the `use` as a list of names, an alias in the alias grammar,
-          `as: part` or `as: project`, the git source's `#<full commit>`, exactly one source, a
-          relative path; for a deprecated long-form `path` (wairon 5), run `wairon upgrade`; or, for
-          an alias also declared under `externals`, keep the alias in one of the two sections): the
+          problem (its detail) with its fix, picked from the problem's fault
+          (MemberDeclarationFault), never from the detail's words: use, write the `use` as a list of
+          `*` or public names; alias, rename it to fit the alias grammar; as, write `as: part` or
+          `as: project` or drop it; source, give exactly one source in the location grammar (a git
+          source as `<url>#<full commit>`, a relative path); no-source, give the member exactly one
+          source; git-only-field, drop `ref` or `dir`, which only a git source carries;
+          long-form-path, run `wairon upgrade`, which rewrites the wairon-5 long-form `path` as
+          `source`; externals, keep the alias in one of the two sections. A problem carrying no
+          fault is worded with the general fix (exactly one source in the location grammar): the
           member is not followed
         type: local
       - stepNumber: 8
@@ -2569,4 +2574,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-19T19:13:21.372Z'
+updatedAt: '2026-12-19T21:38:33.338Z'

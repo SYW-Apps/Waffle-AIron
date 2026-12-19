@@ -5,7 +5,10 @@ description: >-
   step, reading git objects through the git history adapter (tree listings with blob ids and batched
   object reads, never one process per file) and the bound project's configuration, approvals and
   stage store through the core adapter. A gate is built per run and keeps a run-scoped memo of each
-  commit's key and held verdict, dropped with the run.
+  commit's key and held verdict, dropped with the run. The readings of committed bytes it shares
+  with the promotion gate (text, lock record, configuration, a declared project id) are
+  CommittedFile's, and a branch's own history is FirstParentHistory.own: one home for both gates
+  (src/validator/committed-files.ts), never a copy in each.
 contract: istage_gate
 sourcePath: src/validator/stages.ts
 simPath: tests/validator/stages.sim.test.ts
@@ -60,17 +63,22 @@ methods:
         endStep: 16
       - stepNumber: 9
         description: >-
-          Resolve origin/<branch>, else the local branch, for it and each lower stage branch (dev's
-          included); a stage whose branch neither has is not cut yet and is listed holding nothing,
-          with no problem
+          Resolve each stage branch, and each lower one (dev's included): in a mirror its own
+          branch; in a gate over fetched refs (the stage check's run fetched every stage branch
+          first; a sibling's repository the core just fetched, StagedSource.fetched) origin/<branch>
+          only, never a local branch, since after a fetch origin/<branch> exists exactly when origin
+          has the branch (fetchBranch prunes a stale one); otherwise (nothing fetched: a local
+          listing, a path producer read in place) origin/<branch>, else the local branch. A stage
+          whose branch resolves to none is not cut yet and is listed holding nothing, with no
+          problem
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
       - stepNumber: 10
         description: >-
-          Walk its first-parent history and each lower stage branch's; its OWN history is its
-          first-parent commits on none of the lower ones (the creation point, a lower branch's
-          commit, is never a version)
+          Walk its first-parent history and each lower stage branch's; its OWN history is
+          FirstParentHistory.own against the lower ones: its first-parent commits on none of them
+          (the creation point, a lower branch's commit, is never a version)
         type: call
         targetComponent: git_history_adapter
         targetMethod: firstParents
@@ -257,8 +265,8 @@ methods:
         targetMethod: readObjects
       - stepNumber: 4
         description: >-
-          Parse each lock record (an unreadable one leaves the commit out) and take
-          LockRecord.releaseKey(inputs); remember each for the run
+          Parse each lock record with CommittedFile.lockRecord (an unreadable one leaves the commit
+          out) and take LockRecord.releaseKey(inputs); remember each for the run
         type: local
       - stepNumber: 5
         description: Answer the keys by commit
@@ -314,8 +322,10 @@ methods:
         targetMethod: loadProjectConfig
       - stepNumber: 2
         description: >-
-          Resolve origin/<branch>, else the local branch, of the stage below (dev's for the stage
-          above dev), of every lower stage and of every stage above this one
+          Resolve, as versions resolves them (in a gate over fetched refs origin/<branch> only,
+          never a local branch, so a stale or local tip of a branch origin lacks never takes part in
+          the hotfix test), the stage below (dev's for the stage above dev), every lower stage and
+          every stage above this one
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
@@ -446,7 +456,9 @@ methods:
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
-        description: Resolve origin/<branch>, else the local branch, of the stage and of every lower stage
+        description: >-
+          Resolve, as versions resolves them (in a gate over fetched refs origin/<branch> only,
+          never a local branch), the stage's branch and every lower stage's
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
@@ -586,9 +598,10 @@ methods:
       - stepNumber: 8
         label: branch
         description: >-
-          The stage branch's tip: in a mirror its own branch, in a sibling's repository
-          origin/<branch>, else its local branch; none answers "the stage branch <branch> of <alias>
-          is not cut yet: nothing is released"
+          The stage branch's tip: in a mirror its own branch; in a sibling's repository the core
+          just fetched (fetched) origin/<branch> only; in one read in place, origin/<branch>, else
+          its local branch; none answers "the stage branch <branch> of <alias> is not cut yet:
+          nothing is released"
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
@@ -602,11 +615,12 @@ methods:
         targetMethod: fileAt
       - stepNumber: 10
         description: >-
-          Ask a gate built over the source's view (its repository, its folder, its ladder, nothing
-          fetched) what each stage holds, full false: the stage's version is the newest own version
-          commit of its branch that passes the held tests, with its release key. None passing
-          answers "the stage <stage> of <alias> holds no version that passes its tests" with the
-          newest one's problems, and none at all that it holds no version yet
+          Ask a gate built over the source's view (its repository, its folder, its ladder, and
+          whether its refs were just fetched: a mirror's or a fetched sibling's are read as fetched)
+          what each stage holds, full false: the stage's version is the newest own version commit of
+          its branch that passes the held tests, with its release key. None passing answers "the
+          stage <stage> of <alias> holds no version that passes its tests" with the newest one's
+          problems, and none at all that it holds no version yet
         type: call
         targetComponent: stage_gate
         targetMethod: versions
@@ -626,4 +640,4 @@ methods:
         outcome: ProducerStageVersion
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-19T17:03:57.074Z'
+updatedAt: '2026-12-19T21:44:03.886Z'

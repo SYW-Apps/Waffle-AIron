@@ -27,12 +27,21 @@ methods:
         description: Not cut yet?
         type: branch
         condition: origin has no such branch
-        onFalseStep: 5
+        onFalseStep: 6
       - stepNumber: 4
-        description: Answer false, fetching nothing
+        description: >-
+          Prune a stale remote-tracking ref: when refs/remotes/origin/<branch> is still there from
+          before origin deleted the branch, remove it (git update-ref -d
+          refs/remotes/origin/<branch>), so after a fetch origin/<branch> exists exactly when origin
+          has the branch and a stale tip is never read in its place
+        type: call
+        targetComponent: process_adapter
+        targetMethod: run
+      - stepNumber: 5
+        description: Answer false, fetching nothing (a stale origin/<branch> pruned)
         type: return
         outcome: absent
-      - stepNumber: 5
+      - stepNumber: 6
         description: >-
           Fetch refs/heads/<branch> from origin into refs/remotes/origin/<branch> (git fetch origin
           +refs/heads/<branch>:refs/remotes/origin/<branch>), with --unshallow when the clone is
@@ -41,7 +50,7 @@ methods:
         type: call
         targetComponent: process_adapter
         targetMethod: run
-      - stepNumber: 6
+      - stepNumber: 7
         description: Answer true
         type: return
         outcome: 'true'
@@ -99,11 +108,11 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read the blob (git cat-file blob <commit>:<path>) as bytes; a path the commit does not
-          have answers none
+          Read the blob (git cat-file blob <commit>:<path>) as its raw bytes, lossless whatever its
+          encoding; a path the commit does not have answers none
         type: call
         targetComponent: process_adapter
-        targetMethod: run
+        targetMethod: runBytes
       - stepNumber: 2
         description: Answer the bytes, or none
         type: return
@@ -160,15 +169,17 @@ methods:
     narrative:
       - stepNumber: 1
         description: >-
-          Read every named object in one git process (git cat-file --batch, the names on its input);
-          a `missing` answer leaves the name out
+          Read every named object in one git process (git cat-file --batch, the names on its
+          standard input) as raw bytes, so each object's size in its header counts the bytes that
+          follow and a blob that is not UTF-8 is answered as it is; a `missing` answer leaves the
+          name out
         type: call
         targetComponent: process_adapter
-        targetMethod: run
+        targetMethod: runBytes
       - stepNumber: 2
         description: Answer name to bytes
         type: return
         outcome: objects
 status: complete
 createdAt: '2026-12-18T10:34:56.817Z'
-updatedAt: '2026-12-18T11:29:15.731Z'
+updatedAt: '2026-12-19T21:39:47.147Z'

@@ -292,22 +292,25 @@ methods:
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
           alias-conflict problem, and its member declaration is refused too. A declaration with a
-          problem is routed by one rule, read from the problem's structure (which part of the
-          declaration failed: the path, the source, the `as`, the `use`, the alias against the alias
-          grammar), never by matching its message text: an inner `..` in a contained path is the
-          loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted source asserted `as:
-          part` — the one `as` a declaration contradicts by itself, since a hosted source is always
-          a project — is kind-mismatch (cause routed, reported as MEMBER_KIND_MISMATCH); every other
-          declaration problem — `use`, the alias grammar, an unknown `as`, a git source without its
-          commit, a missing, unparseable or doubled source, an absolute path, a deprecated long-form
-          `path` (wairon 5), an alias also declared under `externals` — is cause declaration,
-          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. An `as` the
-          member's content contradicts is no declaration problem: it is found at step 6 on a
-          followed member, a kind-mismatch there, and never member-refused. A declaration problem is
-          never routed to part-unavailable, which is only a part whose files cannot be read (step 9,
-          10). Every refused declaration is also recorded as a member-refused family problem (its
-          alias as id, its problem as detail, its cause), so the promotion gate refuses the family
-          as members unreadable. The declaration is not followed
+          problem is routed by one rule, read from the declaration's fault (DeclaredMember.fault, a
+          MemberDeclarationFault: which part of the declaration failed, the alias against the alias
+          grammar, the long-form `path`, a missing source, an inner `..`, the source string, the
+          `as`, a hosted source asserted `as: part`, a git-only field on another source, the alias
+          also under `externals`, the `use`), never by matching its message text: an inner `..` in a
+          contained path is the loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted
+          source asserted `as: part` — the one `as` a declaration contradicts by itself, since a
+          hosted source is always a project — is kind-mismatch (cause routed, reported as
+          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
+          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
+          an absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
+          `externals` — is cause declaration, reported by the member-declarations rule as
+          MEMBER_DECLARATION_INVALID. An `as` the member's content contradicts is no declaration
+          problem: it is found at step 6 on a followed member, a kind-mismatch there, and never
+          member-refused. A declaration problem is never routed to part-unavailable, which is only a
+          part whose files cannot be read (step 9, 10). Every refused declaration is also recorded
+          as a member-refused family problem (its alias as id, its problem as detail, its cause, and
+          its fault), so the promotion gate refuses the family as members unreadable. The
+          declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -781,4 +784,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T19:09:42.665Z'
+updatedAt: '2026-12-19T21:38:55.989Z'
