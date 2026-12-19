@@ -143,7 +143,7 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
   // an agent's promotion stays an agent's there (--search is not used: the instance reads its own records).
   const target = resolveTarget(getProjectRoot(), {});
   if (target) {
-    console.log(await promoteAttached(target, stage, options.version, options.dryRun, options.reason, options.via));
+    printAttachedPromotion(await promoteAttached(target, stage, options.version, options.dryRun, options.reason, options.via), options.via);
     return;
   }
   assertProjectInitialized();
@@ -173,6 +173,37 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
   });
   // Steps 11-17: print the outcome.
   printPromotion(outcome, promotedBy, options.via);
+}
+
+/**
+ * The instance answers a PromotionOutcome as JSON inside a non-error tool result,
+ * a refusal included: a refusal throws here exactly as the local path does (exit
+ * non-zero), an answered-only outcome says nothing was written, a written
+ * promotion prints as the local one does. Anything else is printed as it came.
+ */
+function printAttachedPromotion(answer: string, via: string | undefined): void {
+  let outcome: PromotionOutcome | undefined;
+  try {
+    const parsed: unknown = JSON.parse(answer);
+    if (parsed !== null && typeof parsed === 'object' && typeof (parsed as { stage?: unknown }).stage === 'string') outcome = parsed as PromotionOutcome;
+  } catch {
+    outcome = undefined;
+  }
+  if (outcome === undefined) {
+    console.log(answer);
+    return;
+  }
+  if (outcome.refusal !== undefined) throw new WaironError(outcome.refusal);
+  if (outcome.promotion?.version === undefined) {
+    if (outcome.answeredOnly !== undefined) {
+      if (outcome.impact) logger.info(outcome.impact.note);
+      logger.info(`Not written: ${outcome.answeredOnly}.`);
+      return;
+    }
+    console.log(answer);
+    return;
+  }
+  printPromotion(outcome, outcome.promotion.version.promotedBy ?? 'the instance', via);
 }
 
 /** runPromote steps 11-17: a refusal (exit non-zero), nothing to do, a dry run, or the promotion made. */

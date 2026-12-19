@@ -240,6 +240,25 @@ describe('an attached checkout forwards to the instance', () => {
     expect(mocks.promoteAttached).toHaveBeenCalledWith(target, 'prod', undefined, false, undefined, undefined);
   });
 
+  it('a refusal inside the instance\'s outcome throws, like the local path (exit non-zero)', async () => {
+    mocks.promoteAttached.mockResolvedValue(JSON.stringify({ stage: 'prod', refusal: 'dev holds no approved design' }));
+    await expect(runPromote('prod', options())).rejects.toThrow(/dev holds no approved design/);
+    expect(lines()).not.toMatch(/Promoted/);
+  });
+
+  it('an answered-only outcome reports that nothing was written', async () => {
+    mocks.promoteAttached.mockResolvedValue(JSON.stringify({ stage: 'prod', answeredOnly: 'a dry run was asked' }));
+    await runPromote('prod', options({ dryRun: true }));
+    expect(lines()).toMatch(/Not written: a dry run was asked/);
+    expect(lines()).not.toMatch(/Promoted/);
+  });
+
+  it('a written outcome prints as a promotion', async () => {
+    mocks.promoteAttached.mockResolvedValue(JSON.stringify({ stage: 'prod', promotion: { wrote: true, version: versionOf(3, '2026-01-01') } }));
+    await runPromote('prod', options({ via: 'claude' }));
+    expect(lines()).toMatch(/Promoted stage prod: it holds version 3.*via claude/);
+  });
+
   it('a hosted refusal propagates, never printed as a promotion', async () => {
     mocks.promoteAttached.mockRejectedValue(new Error('refused: dev not releasable'));
     await expect(runPromote('prod', options())).rejects.toThrow(/refused/);

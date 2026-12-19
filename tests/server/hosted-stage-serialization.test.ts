@@ -35,7 +35,7 @@ import { createProjectRecord } from '../../src/server/projects.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import * as hostedPromotion from '../../src/server/hosted-promotion.js';
 import * as hostedLock from '../../src/server/hosted-lock.js';
-import { runWithProjectRoot } from '../../src/utils/fs.js';
+import { runWithProjectRoot, runWithProjectBinding } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import type { HostConfig } from '../../src/server/types.js';
 
@@ -70,13 +70,22 @@ describe('hosted lock and promotion serialize on the tree write lock', () => {
     try { fs.rmSync(base, { recursive: true, force: true }); } catch { /* windows */ }
   });
 
+  /** Run as the hosting server does: the project bound with a hosted stage binding. */
+  const hosted = <T>(fn: () => T): T =>
+    runWithProjectBinding(root, { topRoot: root, parentReach: false, hostedStages: { lookup: () => undefined } as never }, fn);
+
   it('promote takes the lock, runs the gate and releases it; a failing gate releases it and is re-raised', () => {
-    const outcome = hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false, search: ['/elsewhere'] });
+    const outcome = hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false, search: ['/elsewhere'] }));
     expect(outcome.refusal).toMatch(/dev holds no approved design/);
     expect(order).toEqual(['lock', 'promote', 'unlock']);
     order.length = 0;
-    expect(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'boom', promotedBy: 'robbe' }, dryRun: true, requireHuman: false })).toThrow('the gate failed');
+    expect(() => hosted(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'boom', promotedBy: 'robbe' }, dryRun: true, requireHuman: false }))).toThrow('the gate failed');
     expect(order).toEqual(['lock', 'promote', 'unlock']);
+  });
+
+  it('promote outside a hosting binding refuses before any lock is taken', () => {
+    expect(() => hostedPromotion.promote(cfg, 'demo', { request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: true, requireHuman: false })).toThrow(/hosting binding/);
+    expect(order).toEqual([]);
   });
 
   it('prune takes the lock and releases it, on a failure too', () => {

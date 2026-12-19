@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { runWithHostedRecordListing, runWithStageRoot, type HostedRecordRoot } from '../utils/fs.js';
+import { runWithHostedRecordListing, runWithStageRoot, stagesHosted, type HostedRecordRoot } from '../utils/fs.js';
 import type { PromotionOutcome, PromotionRun, StageConsumerImpact } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { existingProjectRoot, listProjectRecords, projectRepositoryScope } from './projects.js';
@@ -46,6 +46,8 @@ function boundStages(cfg: HostConfig, projectId: string): { root: string; stageF
 export function promote(cfg: HostConfig, projectId: string, run: PromotionRun): PromotionOutcome {
   // Step 1: the project's own root with its own stage folder.
   const { root, stageFolder } = boundStages(cfg, projectId);
+  // A hosted promotion outside a hosting binding would skip the impact check: a programming error.
+  if (!stagesHosted()) throw new Error('a hosted promotion runs inside a hosting binding (no hosted stage binding is in force)');
   // Step 2: every hosted record, for the consumers the impact reads.
   const records = listProjectRecords(cfg.dataDir);
   // Step 3: the active records' roots (the bound one among them, which the

@@ -147,6 +147,8 @@ describe('hosted promotion over the request dispatch', () => {
     expect(outcome.impact!.consumers.map((c) => [c.project, c.directory])).toEqual([['hosted:web', '']]);
     expect(outcome.impact!.searched).not.toContain('secret');
     expect(outcome.impact!.note).toMatch(/1 project\(s\) you cannot read/);
+    // The note counts only the records the caller can read, never the server's whole listing.
+    expect(outcome.impact!.note).toContain(`read the ${outcome.impact!.searched.length} hosted record(s)`);
     expect(JSON.stringify(outcome)).not.toContain(dataDir);
     // The written promotion is audited: the promoter, the stage, the version and the reason.
     const [event] = queryAuditEvents(dataDir, { action: 'stage.promoted' });

@@ -1219,7 +1219,7 @@ function readableConsumers(cfg: HostConfig, principal: Principal, outcome: Promo
   const breaks = broken.length + hiddenBroken === 0
     ? 'none breaks'
     : `${broken.length + hiddenBroken} break (${broken.map((b) => `"${b}"`).join(', ')}${unread(hiddenBroken)})`;
-  const note = `read the ${impact.searched.length} hosted record(s): ${found}${consumers.length + hidden > 0 ? `; ${breaks}` : ''}`;
+  const note = `read the ${searched.length} hosted record(s): ${found}${consumers.length + hidden > 0 ? `; ${breaks}` : ''}`;
   const refusal = outcome.refusal !== undefined && impact.broken.length > 0 && outcome.refusal.startsWith('the promotion breaks consumers:')
     ? `the promotion breaks consumers: ${[...broken, ...(hiddenBroken > 0 ? [`${hiddenBroken} project(s) you cannot read`] : [])].join(', ')}. A reason promotes past them, kept with the promotion`
     : outcome.refusal;
