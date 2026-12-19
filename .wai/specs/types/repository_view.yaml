@@ -1,0 +1,50 @@
+kind: value-object
+id: repository_view
+name: RepositoryView
+description: >-
+  The one repository view a stage gate is built over for its run, handed to it by whoever builds it:
+  the bound checkout (the CLI's listing, the promotion gate's check) or a producer's repository
+  (sourceVersion builds one from a StagedSource). It says how the gate resolves a stage branch: in a
+  mirror its own refs; fetched, origin/<branch> only, never a local branch; otherwise
+  origin/<branch>, else the local branch.
+subsystem: sdd_validator
+fields:
+  - name: prefix
+    type: string?
+    description: >-
+      The project's folder in the repository, prefixed to every path read at a commit; none for the
+      bound checkout, whose prefix the gate reads once (git_history_adapter.pathInRepository)
+    optional: false
+  - name: ladder
+    type: list<StageDeclaration>?
+    description: >-
+      The ladder in force: a producer's, as its source carries it; none for the bound checkout,
+      whose configuration the gate reads
+    optional: false
+  - name: mirror
+    type: bool
+    description: The cache's mirror of a git source, whose branches are its own refs (refs/heads/<branch>)
+    optional: false
+  - name: fetched
+    type: bool
+    description: >-
+      Every stage branch was just fetched from origin for this run (the promotion gate's check
+      builds its gate so after its fetch; sourceVersion sets it from StagedSource.fetched or a
+      mirror): branches are read as origin/<branch> only, never as a local branch, since after a
+      fetch origin/<branch> exists exactly when origin has the branch (fetchBranch prunes a stale
+      one). False for a gate over refs nothing fetched (a local `wairon stage versions`, a path
+      producer read in place), which falls back to the local branch
+    optional: false
+methods: []
+sourcePath: src/validator/stages.ts
+lint:
+  allow:
+    - code: UNUSED_TYPE
+      reason: >-
+        A stage gate's construction argument: whoever builds a gate for a run (the promotion gate's
+        check, the CLI listing, sourceVersion over a StagedSource) hands it the view, and a
+        construction is no contract method, so no signature names this type; the stage gate's
+        contract description and its narratives (versions step 9, sourceVersion step 10) and the
+        promotion gate's check step 5 name it
+createdAt: '2026-12-19T21:56:09.259Z'
+updatedAt: '2026-12-19T21:56:32.885Z'

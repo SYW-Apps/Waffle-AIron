@@ -4,7 +4,10 @@ description: >-
   The CI gate on a promotion into a stage and the consumer impact step it shares with the git-less
   promotion. It asks the stage gate the release questions (held at a commit, held below) and the
   family validator for the project's own input debts, and judges the consumers in the searched
-  folders against the release.
+  folders against the release. It holds no state between its calls: what a later call needs (a
+  parent's judged entry, the root's configuration or ladder, a member's move) is a value handed to
+  it, and only caches it can rebuild (first-parent histories, the repository prefix) are kept for a
+  run.
 component: promotion_gate
 methods:
   - name: check
@@ -200,7 +203,7 @@ methods:
       and the keys). Entries exist only for declarations. No entry and no refusal for a project with
       no project member and none recorded. Writes nothing but the cache's mirrors and a sibling's
       remote-tracking refs.
-    signature: 'family(run: PromotionRun, key: ReleaseKey): FamilyJudgement'
+    signature: 'family(run: PromotionRun, key: ReleaseKey, config: ProjectConfig): FamilyJudgement'
     returns: FamilyJudgement
     params:
       - name: run
@@ -213,6 +216,11 @@ methods:
         description: >-
           The release key of the version the root's promotion puts into the stage, whose members map
           each direct project member's project id to its own key id
+      - name: config
+        type: ProjectConfig
+        description: >-
+          The root's configuration as promote read it: where the root's version comes from, which
+          the family-changed wording names (never read a second time, never kept on the gate)
     effect: io
   - name: member
     description: >-
@@ -245,8 +253,8 @@ methods:
       before with the recorded key. Writes nothing but the cache's mirrors and a sibling's
       remote-tracking refs.
     signature: >-
-      member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval?, recorded: string?):
-      MemberPromotion
+      member(run: PromotionRun, node: ProjectNode, entry: ProjectApproval?, recorded: string?,
+      parent: MemberPromotion?): MemberPromotion
     returns: MemberPromotion
     params:
       - name: run
@@ -267,6 +275,12 @@ methods:
         description: >-
           The id of the member's release key its parent's version records for its project id; none
           when it records none
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's judged entry as the walk hands it (none for a direct member of the
+          root, whose parent is the bound root): the root its declaration is read in, and how and
+          where that parent was verified
     effect: io
   - name: write
     description: >-
@@ -327,7 +341,9 @@ methods:
       key. Entries exist only for declarations. No entry and no refusal for a project with no
       project member and none recorded. Writes nothing but the cache's mirrors and a sibling's
       remote-tracking refs.
-    signature: 'familyAt(stage: string, commit: string, key: ReleaseKey): FamilyJudgement'
+    signature: >-
+      familyAt(stage: string, commit: string, key: ReleaseKey, ladder: list<StageDeclaration>):
+      FamilyJudgement
     returns: FamilyJudgement
     params:
       - name: stage
@@ -341,6 +357,9 @@ methods:
         description: >-
           The release key the checked commit records, whose members map each direct project member's
           project id to its own key id
+      - name: ladder
+        type: list<StageDeclaration>
+        description: The root's ladder as the check read it, handed to each memberAt
     effect: io
   - name: memberAt
     description: >-
@@ -358,22 +377,27 @@ methods:
       verified with the key its lock records at its parent's commit when that is the recorded one,
       carrying that key's members (travel), else refused. A `../` member in a git repository other
       than its parent's, or a git member, is read where it keeps its stages (memberSource: a `../`
-      member's own repository, only when its folder is checked out beside its parent's, with its
-      stage branch fetched first (a fetch that fails refuses it: could not read <alias>'s stage
-      branch); a git source's full-history mirror in the cache; offline with no mirror, not compared
-      offline), verified when its stage holds a passing version whose key is the recorded one, else
-      refused naming why (promote it in its own repository first; not checked out; could not read
-      its stage branch; not compared offline); a hosted member refused: its stages live on its
-      hosting server, which a local check does not read. A member of a git-source parent read from
-      the fetch cache is in that parent's pinned commit and travels with it. A contained member the
-      checkout does not hold (a sparse or partial checkout) is refused, naming it: the check reads
-      members from the checkout of the checked commit. A contained member whose folder is a nested
-      repository of its own (a submodule) is refused: declare it by its git source or as a `../`
-      member. Every contained, `../` and git member is classified by the core (memberSource)
+      member's own repository, only when its folder is checked out beside its parent's, with every
+      stage branch of its ladder fetched first and read as origin/<branch> only (a fetch that fails,
+      or a stage's own or lower branch origin does not have, refuses it: could not read <alias>'s
+      stage branch); a git source's full-history mirror in the cache; offline with no mirror, not
+      compared offline), verified when its stage holds a passing version whose key is the recorded
+      one, else refused naming why (promote it in its own repository first; not checked out; could
+      not read its stage branch; not compared offline); a hosted member refused: its stages live on
+      its hosting server, which a local check does not read. A member of a git-source parent read
+      from the fetch cache is in that parent's pinned commit and travels with it. A contained member
+      the checkout does not hold (a sparse or partial checkout) is refused, naming it: the check
+      reads members from the checkout of the checked commit. A contained member whose folder is a
+      nested repository of its own (a submodule) is refused: declare it by its git source or as a
+      `../` member. Every contained, `../` and git member is classified by the core (memberSource)
       relative to its parent's repository, never from its storage alone. Never passes a member it
       has not read. Each verified answer carries the members its key records, which its own members
-      are matched by. Writes nothing but the cache's mirrors and a sibling's remote-tracking refs.
-    signature: 'memberAt(stage: string, commit: string, node: ProjectNode, recorded: string?): MemberPromotion'
+      are matched by, and how and where it was verified (verifiedBy, repository, commit, folder),
+      which the members below it are handed. Writes nothing but the cache's mirrors and a sibling's
+      remote-tracking refs.
+    signature: >-
+      memberAt(stage: string, commit: string, node: ProjectNode, recorded: string?, parent:
+      MemberPromotion?, ladder: list<StageDeclaration>): MemberPromotion
     returns: MemberPromotion
     params:
       - name: stage
@@ -392,6 +416,16 @@ methods:
         description: >-
           The id of the member's release key its parent records for its project id; none when it
           records none
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's verified entry as the walk hands it (none for a direct member of the
+          root): the root its declaration is read in, and how and where that parent was verified
+      - name: ladder
+        type: list<StageDeclaration>
+        description: >-
+          The root's ladder as the check read it, which a member in the root's repository must map
+          alike (handed in, never kept on the gate)
     effect: io
   - name: drift
     description: >-
@@ -438,7 +472,9 @@ methods:
       member outside git (a contained member of a git-less parent, a git-less `../` sibling): it
       moves with the root through its own stage store. Writes nothing but the cache's mirrors and a
       sibling's remote-tracking refs.
-    signature: 'judgeSource(stage: string, node: ProjectNode, recorded: string): MemberPromotion?'
+    signature: >-
+      judgeSource(stage: string, node: ProjectNode, recorded: string, parent: MemberPromotion?):
+      MemberPromotion?
     returns: MemberPromotion?
     params:
       - name: stage
@@ -452,6 +488,11 @@ methods:
       - name: recorded
         type: string
         description: The id of the member's release key its parent's version records for its project id
+      - name: parent
+        type: MemberPromotion?
+        description: >-
+          Its first parent's judged entry (none for a direct member of the root): the root its
+          declaration is read in, and where a travelling member reads its own lock
     effect: io
   - name: travel
     description: >-
@@ -464,7 +505,7 @@ methods:
       by; refused when that commit records no key for it or another one than its parent records
       (lock it at its own root, re-lock its parent and promote it in its own repository again,
       re-lock every project above, then promote from dev or merge again). Read-only.
-    signature: 'travel(node: ProjectNode, recorded: string): MemberPromotion'
+    signature: 'travel(node: ProjectNode, recorded: string, parent: MemberPromotion): MemberPromotion'
     returns: MemberPromotion
     params:
       - name: node
@@ -475,7 +516,13 @@ methods:
       - name: recorded
         type: string
         description: The id of the member's release key its parent records for its project id
+      - name: parent
+        type: MemberPromotion
+        description: >-
+          Its parent's verified entry: the repository, the commit and the folder its parent was
+          verified or travelled at, which the member's lock is read at (its folder: the parent's
+          folder joined with the path the parent declares it at)
     effect: read
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T21:38:12.569Z'
+updatedAt: '2026-12-19T21:55:19.968Z'

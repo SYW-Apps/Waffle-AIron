@@ -197,17 +197,22 @@ methods:
       with (declare it by its git source or as a `../` member). A `../` member in a git repository
       other than its parent's, while the promoting process's binding carries no stage placement (a
       hosting server's binding places stages; a local run's does not), is answered with that
-      repository: its stage branch fetched from origin first, unless offline, with its whole
-      first-parent history, and read as origin/<branch>; offline, or a fetch that fails, answers the
-      problem "could not read <alias>'s stage branch", failing closed; a ladder lacking the stage or
-      naming no branch for it is answered unfetched, so sourceVersion reports unknownStage naming
-      the ladder's stages. Otherwise (no git) its ladder and its stage store's record for the stage.
-      A member whose folder is not present answers the problem naming it: a `../` member not checked
-      out beside the bound project's root, or a contained member the parent's working tree does not
-      hold (a sparse or partial checkout); it is read only where it is present, never assumed. A
-      hosted member, a part, or an alias that declares no project member answers the problem naming
-      why: a hosted member is read on its hosting server only. The caller's binding is restored.
-      Writes nothing but the cache's mirror and a sibling's remote-tracking refs.
+      repository: every stage branch of its ladder fetched from origin first, unless offline, the
+      stage's own branch first, each with its whole first-parent history (fetchBranch prunes a stale
+      origin/<branch> of a branch origin lacks), and answered `fetched: true`, so its branches are
+      read as origin/<branch> only, never as a local branch; offline, a fetch that fails, or a
+      stage's own or lower branch origin does not have answers the problem ("could not read
+      <alias>'s stage branch", or that origin has no such branch: push it first), failing closed; a
+      higher branch origin lacks is not cut yet; a ladder lacking the stage or naming no branch for
+      it is answered unfetched (no fetch is made and `fetched` is not set), so sourceVersion reports
+      unknownStage naming the ladder's stages. Otherwise (no git) its ladder and its stage store's
+      record for the stage. A member whose folder is not present answers the problem naming it: a
+      `../` member not checked out beside the bound project's root, or a contained member the
+      parent's working tree does not hold (a sparse or partial checkout); it is read only where it
+      is present, never assumed. A hosted member, a part, or an alias that declares no project
+      member answers the problem naming why: a hosted member is read on its hosting server only. The
+      caller's binding is restored. Writes nothing but the cache's mirror and a sibling's
+      remote-tracking refs.
     signature: 'memberSource(alias: string, stage: string, offline?: bool): StagedSource'
     returns: StagedSource
     params:
@@ -226,4 +231,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T17:57:45.344Z'
+updatedAt: '2026-12-19T21:55:14.156Z'

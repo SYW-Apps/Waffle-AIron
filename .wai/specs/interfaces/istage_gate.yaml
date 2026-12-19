@@ -4,38 +4,42 @@ description: >-
   The versions every stage holds, the held tests behind them, and the version a staged external's
   producer holds at its stage; the promotion gate's check asks the same tests. Paths read at a
   commit are the project's own, prefixed with its folder's path in the repository. A gate is built
-  per run (one check, one listing, one resolution of producer versions) over one repository view:
-  the bound checkout with its ladder, or a producer's repository (the cache's mirror of a git
-  source, or a sibling's own repository) with the producer's folder and ladder. It remembers, for
-  that run only, each commit's key and held verdict, so no commit is judged twice in a run; nothing
-  outlives the run. A stage branch's OWN history is its first-parent commits on no lower stage
-  branch's first-parent history (dev's included); a stage whose branch is not cut yet has none. The
-  branch rule this rests on: no branch ever fast-forwards onto another stage's branch — a promotion
-  into a stage is a merge commit (--no-ff) or a squash, a back-merge into a lower branch (a hotfix
-  merged back into dev) is a merge commit (--no-ff), never a fast-forward, and a new stage's branch
-  is cut from the stage below it, never from a higher release. The promotion gate's check guards the
-  rule at the one moment git shows a break, the push: a commit on a lower branch's first-parent
-  history, or in a higher stage's own history (computed without the checked branch, whose tip is the
-  commit under test), fails it. Known limits: a lower branch fast-forwarded onto a stage branch (a
-  back-merge without --no-ff) cannot be detected afterwards, and that stage's versions stop counting
-  as own; a squash-made (single-parent) promotion taken into a lower branch by a fast-forward
-  likewise cannot be told from that branch's own work; the push that creates a stage branch from the
-  stage below fails the check as a fast-forward (nothing is released until its first promotion); a
-  run of a lower branch's check at any commit at or before the point a higher stage was cut from it
-  (a CI re-run, or a push run still going when the branch was cut) fails the guard, reading that
-  commit as the higher stage's release, since the guard computes the higher stage's own history
-  without the checked branch; a stage inserted by cutting its branch from a higher release fails the
-  guard, and if it is kept anyway that higher stage's versions stay on the new branch's first-parent
-  history for good and stop counting as the higher stage's own; a hotfix branch that merged dev in
-  as a second parent still counts as a hotfix (only its first-parent history is read); a version
-  commit of the stage below whose lock holds but that failed another test of its own check (an admin
-  merge past CI: its key not held below it, an input debt, an unratified lock, a live external, an
-  uncovered impact) still counts as released for the stage above; versions lists it as not held only
-  when its key was not held below it; a stage inserted between two others (cut from the stage below,
-  as the rule asks) holds nothing older than its cut, so the stage above it lists its earlier
-  versions as not held and holds nothing until its next promotion through the new stage. A
-  producer's version is judged by these same tests, so the same limits hold for what a consumer
-  pins.
+  per run (one check, one listing, one resolution of producer versions) over one repository view
+  (RepositoryView), handed to it by whoever builds it: the bound checkout with its ladder, or a
+  producer's repository (the cache's mirror of a git source, or a sibling's own repository) with the
+  producer's folder and ladder. The view says how a stage branch resolves: in a mirror its own refs;
+  when the run fetched every stage branch first (fetched: the promotion gate's check, after its
+  fetch; a source the core fetched) origin/<branch> only, never a local branch; otherwise (nothing
+  fetched: a local listing, a path producer read in place) origin/<branch>, else the local branch.
+  It remembers, for that run only, each commit's key and held verdict, so no commit is judged twice
+  in a run; nothing outlives the run. A stage branch's OWN history is its first-parent commits on no
+  lower stage branch's first-parent history (dev's included); a stage whose branch is not cut yet
+  has none. The branch rule this rests on: no branch ever fast-forwards onto another stage's branch
+  — a promotion into a stage is a merge commit (--no-ff) or a squash, a back-merge into a lower
+  branch (a hotfix merged back into dev) is a merge commit (--no-ff), never a fast-forward, and a
+  new stage's branch is cut from the stage below it, never from a higher release. The promotion
+  gate's check guards the rule at the one moment git shows a break, the push: a commit on a lower
+  branch's first-parent history, or in a higher stage's own history (computed without the checked
+  branch, whose tip is the commit under test), fails it. Known limits: a lower branch fast-forwarded
+  onto a stage branch (a back-merge without --no-ff) cannot be detected afterwards, and that stage's
+  versions stop counting as own; a squash-made (single-parent) promotion taken into a lower branch
+  by a fast-forward likewise cannot be told from that branch's own work; the push that creates a
+  stage branch from the stage below fails the check as a fast-forward (nothing is released until its
+  first promotion); a run of a lower branch's check at any commit at or before the point a higher
+  stage was cut from it (a CI re-run, or a push run still going when the branch was cut) fails the
+  guard, reading that commit as the higher stage's release, since the guard computes the higher
+  stage's own history without the checked branch; a stage inserted by cutting its branch from a
+  higher release fails the guard, and if it is kept anyway that higher stage's versions stay on the
+  new branch's first-parent history for good and stop counting as the higher stage's own; a hotfix
+  branch that merged dev in as a second parent still counts as a hotfix (only its first-parent
+  history is read); a version commit of the stage below whose lock holds but that failed another
+  test of its own check (an admin merge past CI: its key not held below it, an input debt, an
+  unratified lock, a live external, an uncovered impact) still counts as released for the stage
+  above; versions lists it as not held only when its key was not held below it; a stage inserted
+  between two others (cut from the stage below, as the rule asks) holds nothing older than its cut,
+  so the stage above it lists its earlier versions as not held and holds nothing until its next
+  promotion through the new stage. A producer's version is judged by these same tests, so the same
+  limits hold for what a consumer pins.
 component: stage_gate
 methods:
   - name: versions
@@ -230,4 +234,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-19T17:40:52.476Z'
+updatedAt: '2026-12-19T21:56:31.478Z'

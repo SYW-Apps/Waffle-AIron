@@ -89,7 +89,57 @@ fields:
       The members of the release key its version carries (ReleaseKey.members): what its own project
       members are matched by; absent when it is refused, or records none
     optional: true
+  - name: verifiedBy
+    type: MemberVerification
+    description: >-
+      With verified: how it was verified (at the checked commit, on its own branches, or travelling
+      with its parent), which the members below it read from this entry when it is handed to them as
+      their parent's
+    optional: true
+  - name: repository
+    type: string
+    description: >-
+      Local runs only (a hosted entry never carries it, so no server path reaches a caller): with
+      verified, the repository its verified version was read from (the root's checkout at the
+      checked commit, a `../` member's own repository, a git source's mirror, or, travelling, its
+      parent's)
+    optional: true
+  - name: commit
+    type: string
+    description: >-
+      Local runs only: with verified, the commit it was verified at (the checked commit, its stage's
+      version commit, or, travelling, its parent's), which a member below it that travels with it
+      reads its own lock at
+    optional: true
+  - name: folder
+    type: string
+    description: >-
+      Local runs only: with verified, its root's folder in that repository (empty at its root),
+      which a member below it joins its declared path to
+    optional: true
+  - name: root
+    type: string
+    description: >-
+      The member's own root as the family walk opened it, which a member below it reads its
+      declaration in (its parent's root) and write binds to write its stage store; promote takes it
+      out of the outcome it answers (after write, with asked), so no folder of the server's or the
+      caller's disk reaches a caller
+    optional: true
+  - name: depth
+    type: int
+    description: >-
+      For a member whose dry run would write: its deepest occurrence in the family (a member several
+      projects declare counts at the deepest), which write orders the moves by, deepest first
+    optional: true
+  - name: asked
+    type: PromotionRequest
+    description: >-
+      For a member whose dry run would write: the request its stage store's dry run took (the root's
+      request with the member's own surface snapshot, or on a revert the number to put back), which
+      write writes as it is; promote takes it out of the outcome it answers (after write), so no
+      snapshot is returned
+    optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T18:10:34.032Z'
+updatedAt: '2026-12-19T21:52:03.834Z'

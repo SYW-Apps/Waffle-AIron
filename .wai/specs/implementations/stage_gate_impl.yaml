@@ -63,14 +63,14 @@ methods:
         endStep: 16
       - stepNumber: 9
         description: >-
-          Resolve each stage branch, and each lower one (dev's included): in a mirror its own
-          branch; in a gate over fetched refs (the stage check's run fetched every stage branch
-          first; a sibling's repository the core just fetched, StagedSource.fetched) origin/<branch>
-          only, never a local branch, since after a fetch origin/<branch> exists exactly when origin
-          has the branch (fetchBranch prunes a stale one); otherwise (nothing fetched: a local
-          listing, a path producer read in place) origin/<branch>, else the local branch. A stage
-          whose branch resolves to none is not cut yet and is listed holding nothing, with no
-          problem
+          Resolve each stage branch, and each lower one (dev's included), as the gate's
+          RepositoryView says: in a mirror its own branch; fetched (the stage check's gate, built
+          after its run fetched every stage branch; a sibling's repository the core just fetched,
+          StagedSource.fetched) origin/<branch> only, never a local branch, since after a fetch
+          origin/<branch> exists exactly when origin has the branch (fetchBranch prunes a stale
+          one); otherwise (nothing fetched: a local listing, a path producer read in place)
+          origin/<branch>, else the local branch. A stage whose branch resolves to none is not cut
+          yet and is listed holding nothing, with no problem
         type: call
         targetComponent: git_history_adapter
         targetMethod: resolveRef
@@ -615,8 +615,8 @@ methods:
         targetMethod: fileAt
       - stepNumber: 10
         description: >-
-          Ask a gate built over the source's view (its repository, its folder, its ladder, and
-          whether its refs were just fetched: a mirror's or a fetched sibling's are read as fetched)
+          Ask a gate built over the source's view (a RepositoryView: its repository's folder, its
+          ladder, mirror, and fetched when the core just fetched its branches or it is a mirror)
           what each stage holds, full false: the stage's version is the newest own version commit of
           its branch that passes the held tests, with its release key. None passing answers "the
           stage <stage> of <alias> holds no version that passes its tests" with the newest one's
@@ -640,4 +640,4 @@ methods:
         outcome: ProducerStageVersion
 status: complete
 createdAt: '2026-12-18T10:41:10.386Z'
-updatedAt: '2026-12-19T21:44:03.886Z'
+updatedAt: '2026-12-19T21:56:37.873Z'

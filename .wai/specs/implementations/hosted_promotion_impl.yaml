@@ -59,10 +59,10 @@ methods:
       - stepNumber: 8
         description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
         type: try
-        endStep: 17
+        endStep: 16
         catches:
           - error: any failure
-            step: 21
+            step: 20
       - stepNumber: 9
         description: For each record to lock, in record-id order
         type: loop
@@ -89,27 +89,22 @@ methods:
         targetComponent: host_core_adapter
         targetMethod: lockTree
       - stepNumber: 13
-        description: Bind the project's own root again
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
-      - stepNumber: 14
         description: Read the project's family subtree again, holding the locks
         type: call
         targetComponent: hosted_promotion
         targetMethod: members
-      - stepNumber: 15
+      - stepNumber: 14
         description: Did the family change since it was authorized?
         type: branch
         condition: the members read now differ from the authorized ones
-        onFalseStep: 17
-      - stepNumber: 16
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Refuse: the family changed since the promotion was authorized, so a member nobody
           authorized could move; ask again
         type: throw
         error: the family changed since the promotion was authorized
-      - stepNumber: 17
+      - stepNumber: 16
         description: >-
           Carry out the gated promotion with the run as given (its search left empty: the consumers
           are the listed records): the root with its members, matched by release key, every project
@@ -117,29 +112,29 @@ methods:
         type: call
         targetComponent: host_validator_adapter
         targetMethod: stagePromote
-      - stepNumber: 18
-        description: Release every tree write lock taken, the last first, binding the project's own root again
+      - stepNumber: 17
+        description: Release every tree write lock taken, the last first (each in a binding of its own)
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 19
+      - stepNumber: 18
         description: >-
           Name each consumer impact, the root's and each member's, by `hosted:<record id>` of the
           listed record whose root it was read from, leaving out the folder
         type: local
-      - stepNumber: 20
+      - stepNumber: 19
         description: Answer the PromotionOutcome
         type: return
         outcome: PromotionOutcome
-      - stepNumber: 21
+      - stepNumber: 20
         label: release
         description: >-
-          On a failure, release every tree write lock taken so far, binding the project's own root
-          again
+          On a failure, release every tree write lock taken so far, the last first (each in a
+          binding of its own)
         type: call
         targetComponent: hosted_promotion
         targetMethod: release
-      - stepNumber: 22
+      - stepNumber: 21
         description: Re-raise the failure as it was
         type: throw
         error: the failure the promotion raised
@@ -358,10 +353,10 @@ methods:
         targetComponent: project_repository
         targetMethod: family
       - stepNumber: 9
-        description: Bind the project's own root again
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
+        description: >-
+          No rebind is made: each project's configuration was read in a binding of its own, so the
+          caller's binding is as it was
+        type: local
       - stepNumber: 10
         description: >-
           Answer every project member of the subtree below the project, at every depth, each with
@@ -395,11 +390,9 @@ methods:
         targetMethod: unlockTree
       - stepNumber: 5
         description: >-
-          Bind the promoted project's root again (the projectId given), whatever order the locks
-          were taken in
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
+          No rebind is made: each release ran in a binding of its own, so the caller's binding (the
+          promoted project's root) is as it was
+        type: local
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T21:42:45.692Z'
+updatedAt: '2026-12-19T21:57:09.855Z'

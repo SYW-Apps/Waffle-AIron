@@ -863,12 +863,12 @@ methods:
         outcome: StagedSource with a problem
       - stepNumber: 23
         description: >-
-          Answer the source: that repository with `mirror: false` and `fetched: true` (its stage
-          branches read as origin/<branch> only, just fetched, never as a local branch; a higher
-          branch origin does not have is not cut), the member's folder in it as dir, and its ladder;
-          a ladder lacking the stage or naming no branch for it is answered unfetched, so
-          sourceVersion reports unknownStage naming the ladder's stages (or that the stage names no
-          branch)
+          Answer the source: that repository with `mirror: false`, the member's folder in it as dir,
+          and its ladder. When step 20 fetched its stage branches, `fetched: true` (they are read as
+          origin/<branch> only, just fetched, never as a local branch; a higher branch origin does
+          not have is not cut). A ladder lacking the stage or naming no branch for it (step 19) is
+          answered unfetched: nothing was fetched and `fetched` is not set, so sourceVersion reports
+          unknownStage naming the ladder's stages (or that the stage names no branch)
         type: return
         outcome: StagedSource
       - stepNumber: 24
@@ -885,4 +885,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T21:40:05.996Z'
+updatedAt: '2026-12-19T21:55:26.392Z'
