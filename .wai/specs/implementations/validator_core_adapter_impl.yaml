@@ -277,6 +277,20 @@ methods:
         type: call
         targetComponent: stage_portal
         targetMethod: promote
+  - name: readInputsLock
+    narrative:
+      - stepNumber: 1
+        description: Forward to the inputs portal
+        type: call
+        targetComponent: inputs_portal
+        targetMethod: readLock
+  - name: restoreStage
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: restore
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:43:26.297Z'
+updatedAt: '2026-12-19T13:09:56.965Z'

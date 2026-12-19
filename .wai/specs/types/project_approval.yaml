@@ -82,7 +82,16 @@ fields:
       composition.requireApprovedMembers — a direct member whose own lock does not hold). Empty when
       they hold. Never makes the state drifted: the approval holds, the build does not.
     optional: false
+  - name: releaseKey
+    type: string
+    description: >-
+      The id (ReleaseKey.id) of the project's own release key, computed at its own root: its lock
+      record with the inputs lock beside it (LockRecord.releaseKey), its own `members` included.
+      What a family root's lock records for a direct project member, and what the root's promotion
+      matches the member's versions by. Absent when the project holds no lock record, and on a
+      part's entry (a part has no key of its own).
+    optional: true
 methods: []
 sourcePath: src/models/lock.ts
 createdAt: '2026-09-30T05:47:31.984Z'
-updatedAt: '2026-11-19T20:30:21.533Z'
+updatedAt: '2026-12-19T13:08:21.875Z'

@@ -1,0 +1,24 @@
+kind: value-object
+id: hosted_stage_member
+name: HostedStageMember
+description: >-
+  One direct project member a hosted family root's promotion may move with it, as the hosted
+  promotion names it to be authorized and locked: its alias in the root's `members` (what a refusal
+  names: the root's own configuration) and the hosted record that holds it, a member record whose
+  parent is the root or the record a `hosted:` member names.
+subsystem: sdd_host
+fields:
+  - name: alias
+    type: string
+    description: The member's alias in the root's `members`
+    optional: false
+  - name: recordId
+    type: string
+    description: >-
+      The hosted record holding the member: a member record whose parent is the root, or the
+      top-level record a `hosted:` member names
+    optional: false
+methods: []
+sourcePath: src/server/types.ts
+createdAt: '2026-12-19T13:16:43.553Z'
+updatedAt: '2026-12-19T13:16:44.273Z'

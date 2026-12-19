@@ -265,58 +265,79 @@ methods:
   - name: promote
     narrative:
       - stepNumber: 1
-        description: 'Read the configuration: the ladder (ProjectConfig.stageLadder) and the externals'
+        description: >-
+          Read the configuration: the ladder (ProjectConfig.stageLadder), the externals and the
+          members
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 2
+        description: >-
+          Ask whether a parent declares this root as a member stored inside its own root (the walk
+          up: its parent root and the alias it declares it under)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: resolveChainingParent
+      - stepNumber: 3
+        description: A contained member?
+        type: branch
+        condition: a parent declares this project as a project member inside its own root
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Answer refused, writing nothing: a contained member promotes only with its root, naming
+          the parent's root and the alias it declares this project under (promote the root; a `../`,
+          git or hosted member may promote alone)
+        type: return
+        outcome: 'refused: contained member'
+      - stepNumber: 5
         description: A new version from dev?
         type: branch
         condition: >-
           the stage below the target is dev (ProjectConfig.stageBelow) and the request names no
           version
-        onFalseStep: 10
-      - stepNumber: 3
+        onFalseStep: 13
+      - stepNumber: 6
         description: >-
           Read the bound project's own approval entry (depth 0): its state against its approval and
           its input debts, as lock-check counts them
         type: call
         targetComponent: family_validator
         targetMethod: approvals
-      - stepNumber: 4
+      - stepNumber: 7
         description: >-
           Read the bound project's lock record: whether its lock is ratified (a human locked the
           design it approves)
         type: call
         targetComponent: validator_core_adapter
         targetMethod: readLockRecord
-      - stepNumber: 5
+      - stepNumber: 8
         description: Not releasable?
         type: branch
         condition: >-
           the entry is not approved or changed since, the run requires a human and the lock is not
           ratified, or an input debt remains
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 10
+      - stepNumber: 9
         description: >-
           Answer refused, writing nothing: dev's design is not releasable, naming why and the fix
           (lock dev; a human ratifies an agent's lock; `wairon externals pin`, `wairon pack sync`
           for a debt)
         type: return
         outcome: 'refused: not releasable'
-      - stepNumber: 7
+      - stepNumber: 10
         label: live
         description: Consuming a live producer?
         type: branch
         condition: a path external reads dev live (ProjectConfig.liveExternals)
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 12
+      - stepNumber: 11
         description: >-
           Answer refused naming each alias: a release pins everything it consumes, so a reset to it
           later is judged against the contracts it was released with
         type: return
         outcome: 'refused: live external'
-      - stepNumber: 9
+      - stepNumber: 12
         label: surface
         description: >-
           Take dev's surface snapshot at project audience (native), which the new version releases,
@@ -324,7 +345,7 @@ methods:
         type: call
         targetComponent: validator_surfaces_adapter
         targetMethod: exportSurface
-      - stepNumber: 10
+      - stepNumber: 13
         label: store
         description: >-
           Ask the stage store for the promotion as a dry run: the version the stage would hold (its
@@ -333,18 +354,37 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
-      - stepNumber: 11
+      - stepNumber: 14
         description: Nothing more to do?
         type: branch
         condition: the store refused, or the stage already holds the key (StagePromotion.held)
-        onFalseStep: 13
-      - stepNumber: 12
+        onFalseStep: 16
+      - stepNumber: 15
         description: >-
           Answer the store's promotion: its refusal, or that the stage already holds this release,
           with no impact judged
         type: return
         outcome: refused or nothing to do
-      - stepNumber: 13
+      - stepNumber: 16
+        label: family
+        description: >-
+          Judge the family against the key the version releases: each direct project member moved
+          with the root, left as it is, verified on its own git branches, or refusing (family)
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: family
+      - stepNumber: 17
+        description: A member refuses?
+        type: branch
+        condition: a member's judgement is a refusal
+        onFalseStep: 19
+      - stepNumber: 18
+        description: >-
+          Answer refused, writing nothing and moving no member, naming each refusing member with its
+          fix
+        type: return
+        outcome: 'refused: member'
+      - stepNumber: 19
         label: impact
         description: >-
           Judge the consumer impact of the version's key at the stage, handing in the version's own
@@ -354,42 +394,313 @@ methods:
         type: call
         targetComponent: promotion_gate
         targetMethod: impact
-      - stepNumber: 14
+      - stepNumber: 20
         description: Impact not covered?
         type: branch
-        condition: a consumer breaks and no override covers it (StageImpact.overridden false)
-        onFalseStep: 16
-      - stepNumber: 15
+        condition: >-
+          a consumer of the root or of a member that would move breaks and no override covers it
+          (StageImpact.overridden false on any of them)
+        onFalseStep: 22
+      - stepNumber: 21
         description: >-
-          Answer refused naming the broken consumers: a reason promotes past them, kept with the
-          promotion
+          Answer refused naming the broken consumers of each project: a reason promotes past them,
+          kept with each promotion
         type: return
         outcome: 'refused: breaks consumers'
-      - stepNumber: 16
+      - stepNumber: 22
         label: only
         description: Answer only?
         type: branch
         condition: the run asks for a dry run, or it requires a human and the request names an agent (via)
-        onFalseStep: 18
-      - stepNumber: 17
+        onFalseStep: 24
+      - stepNumber: 23
         description: >-
-          Answer the promotion that would be made with its impact, writing nothing, and why only the
-          dry run was answered: asked for, or an agent's promotion under a human approver, which a
-          human makes
+          Answer the promotion that would be made with its impact and each member's (moved, left as
+          it is, verified), writing nothing, and why only the dry run was answered: asked for, or an
+          agent's promotion under a human approver, which a human makes
         type: return
         outcome: dry run
-      - stepNumber: 18
+      - stepNumber: 24
         label: write
         description: >-
-          Write the promotion through the stage store: the version into the stage's folder and the
-          stage record moved, one entry appended
+          Write the family: each moving member, then the root, each through its own stage store, all
+          or none (a failed write puts back the stage records already moved)
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: write
+      - stepNumber: 25
+        description: >-
+          Answer the written outcome (its refusal when a write failed and the family was put back)
+          with the impacts and the members
+        type: return
+        outcome: promoted
+  - name: family
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the bound root's project graph: its direct PROJECT members with the root each is
+          opened at (contained, a `../` sibling checkout, the fetch cache at the pinned commit, or a
+          hosted record), leaving out its parts (the root's own specs, released in its archive) and
+          its path externals (no members)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: projectFamily
+      - stepNumber: 2
+        description: No project member?
+        type: branch
+        condition: the root declares no direct project member
+        onFalseStep: 4
+      - stepNumber: 3
+        description: 'Answer no member: the promotion is the root''s alone'
+        type: return
+        outcome: empty
+      - stepNumber: 4
+        label: entries
+        description: >-
+          Read each direct member's own approval entry at its own root (depth 1): its state, its
+          input debts and its release key
+        type: call
+        targetComponent: family_validator
+        targetMethod: approvals
+      - stepNumber: 5
+        description: For each direct project member, in declaration order
+        type: loop
+        loopKind: forEach
+        over: the root's direct project members
+        endStep: 6
+      - stepNumber: 6
+        description: >-
+          Judge it with its node, its entry and the id of the release key the promoted version
+          records for its alias (ReleaseKey.members; none when it records none)
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: member
+      - stepNumber: 7
+        description: Answer the members in declaration order
+        type: return
+        outcome: list<MemberPromotion>
+  - name: member
+    narrative:
+      - stepNumber: 1
+        description: No key recorded?
+        type: branch
+        condition: the promoted version records no release key for the member's alias
+        onFalseStep: 3
+      - stepNumber: 2
+        description: >-
+          Answer it refused: the release records no key for <alias> (it held no lock when the root
+          locked, or became a project member since): lock <alias> at its own root, re-lock the root
+          (`wairon lock`) and promote from dev
+        type: return
+        outcome: 'refused: no key recorded'
+      - stepNumber: 3
+        label: bind
+        description: >-
+          Bind the member's own root (the node's directory) for the next calls, restoring the
+          caller's binding on every answer below: its stage store is its own (on a hosting server
+          placed by the member's own record), and the request keeps its record listing for the
+          impact
+        type: local
+      - stepNumber: 4
+        description: 'Read the member''s configuration: its ladder (ProjectConfig.stageLadder) and its externals'
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 5
+        description: No such stage?
+        type: branch
+        condition: the member's ladder does not hold the stage
+        onFalseStep: 7
+      - stepNumber: 6
+        description: >-
+          Answer it refused: <alias> has no stage <stage>, naming the stages its ladder has; a
+          member declares every stage its root promotes through
+        type: return
+        outcome: 'refused: no such stage'
+      - stepNumber: 7
+        label: git
+        description: Are its stages git branches of its own repository?
+        type: branch
+        condition: >-
+          the member's stages are git branches of a repository of its own: a `../` member whose
+          folder is a git checkout of its own, or a git source member (read through the cache's
+          full-history mirror, as a staged external's producer is)
+        onFalseStep: 10
+      - stepNumber: 8
+        description: >-
+          Read what each of its stages holds, read-only and offline: the stage gate built over the
+          member's repository and ladder
+        type: call
+        targetComponent: stage_gate
+        targetMethod: versions
+      - stepNumber: 9
+        description: >-
+          Answer it verified, never moved, when its stage holds a passing version whose key id is
+          the recorded one; otherwise refused: promote <alias> in its own repository first (the
+          stage holds another version, none, or could not be read, named)
+        type: return
+        outcome: verified or refused
+      - stepNumber: 10
+        label: where
+        description: 'Where does its version come from? As the root''s does: a revert, dev, or the stage below'
+        type: switch
+        'on': >-
+          the root's request names a version (revert), the stage below the target in the member's
+          ladder is dev (dev), or another stage (below)
+        cases:
+          - value: dev
+            step: 11
+          - value: revert
+            step: 16
+        defaultStep: 18
+      - stepNumber: 11
+        label: dev
+        description: >-
+          Read the member's lock record: whether its lock is ratified (a human locked the design it
+          approves)
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readLockRecord
+      - stepNumber: 12
+        description: Not releasable?
+        type: branch
+        condition: >-
+          its entry is not approved or changed since, its release key is not the recorded one (it
+          re-locked or its inputs moved since the root locked), the run requires a human and its
+          lock is not ratified, an input debt remains, or a path external of it reads dev live
+          (ProjectConfig.liveExternals)
+        onFalseStep: 14
+      - stepNumber: 13
+        description: >-
+          Answer it refused naming why and the fix: lock <alias> at its own root (a human ratifies
+          an agent's lock; `wairon externals pin`, `wairon pack sync` for a debt), then re-lock the
+          root and promote again
+        type: return
+        outcome: 'refused: member not releasable'
+      - stepNumber: 14
+        label: surface
+        description: Take the member's surface snapshot at project audience, which its new version releases
+        type: call
+        targetComponent: validator_surfaces_adapter
+        targetMethod: exportSurface
+      - stepNumber: 15
+        description: On to the dry run
+        type: jump
+        toStep: 18
+      - stepNumber: 16
+        label: revert
+        description: >-
+          Read the member's record of the stage: the versions it held before, with their release
+          keys
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: stageHolding
+      - stepNumber: 17
+        description: >-
+          Take as the version to put back the newest number the stage held before whose entry
+          carries the recorded key; none is refused at the judgement below, naming it
+        type: local
+      - stepNumber: 18
+        label: dry
+        description: >-
+          Ask the member's stage store for the move as a dry run: the target stage, the root's
+          promoter, agent and reason, and the member's surface from dev or the number to put back
         type: call
         targetComponent: validator_core_adapter
         targetMethod: promoteStage
       - stepNumber: 19
-        description: Answer the store's promotion (its refusal when it refused at the write) with the impact
+        description: Nothing to move?
+        type: branch
+        condition: >-
+          the store refused, the stage already holds the recorded key (StagePromotion.held), or the
+          version it would put there carries another key than the recorded one (its stage below
+          holds another version than the root's release recorded, or no version to put back was
+          found)
+        onFalseStep: 21
+      - stepNumber: 20
+        description: >-
+          Answer it left as it is when its stage already holds the recorded key; otherwise refused
+          naming why: the store's refusal, or that <alias>'s <stage below> holds another version
+          than the root recorded (promote it there first)
+        type: return
+        outcome: held or refused
+      - stepNumber: 21
+        label: impact
+        description: >-
+          Judge the consumer impact of the member's key at the stage against its own consumers,
+          handing in its version's snapshot, the root's reason as the override and the run's search
+          folders (on a hosted request, the hosting server's records the binding lists)
+        type: call
+        targetComponent: promotion_gate
+        targetMethod: impact
+      - stepNumber: 22
+        description: 'Answer the member with its dry-run promotion and its impact: it moves with the root'
+        type: return
+        outcome: MemberPromotion
+  - name: write
+    narrative:
+      - stepNumber: 1
+        label: each
+        description: >-
+          For each project the promotion moves: each member whose dry run would write (not held, not
+          verified only), in declaration order, then the root last
+        type: loop
+        loopKind: forEach
+        over: the moving members, then the root
+        endStep: 6
+      - stepNumber: 2
+        description: >-
+          Bind the project's own root for the next calls (the root's own last), restoring the
+          caller's binding afterwards
+        type: local
+      - stepNumber: 3
+        description: Read the stage's record as it is now, kept to put back if a later write fails
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: stageHolding
+      - stepNumber: 4
+        description: 'The write runs guarded: any failure undoes the family'
+        type: try
+        endStep: 5
+        catches:
+          - error: any failure, a store refusal at the write included
+            step: 8
+      - stepNumber: 5
+        description: >-
+          Write the project's promotion through its own stage store: the version into the stage's
+          folder and the stage record moved, one entry appended
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: promoteStage
+      - stepNumber: 6
+        label: moved
+        description: Count the project as moved, with the record it held before
+        type: local
+      - stepNumber: 7
+        description: Answer the outcome with each promotion as written
         type: return
         outcome: promoted
+      - stepNumber: 8
+        label: undo
+        description: For each project already moved, the last moved first
+        type: loop
+        loopKind: forEach
+        over: the projects already moved, in reverse
+        endStep: 9
+      - stepNumber: 9
+        description: >-
+          Put its stage record back as it was read before (none: the record removed); the version
+          written stays in its folder, held by no stage
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: restoreStage
+      - stepNumber: 10
+        description: >-
+          Answer the promotion refused naming the project whose write failed and why: every stage
+          record it had moved was put back, so nothing is released (the versions written stay, held
+          by no stage)
+        type: return
+        outcome: 'refused: write failed'
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T10:18:32.997Z'
+updatedAt: '2026-12-19T13:14:37.552Z'

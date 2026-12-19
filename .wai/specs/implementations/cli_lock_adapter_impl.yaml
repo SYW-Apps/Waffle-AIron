@@ -23,8 +23,9 @@ methods:
         label: members
         description: >-
           Read each DIRECT member's own approval state, each project member computed at its own root
-          (depth 1), and each part with its content digest and the commit it was read at. Read for
-          the summary and requireApprovedMembers only: this lock records no member
+          (depth 1) with its own release key (ProjectApproval.releaseKey), and each part with its
+          content digest and the commit it was read at. Read for the summary, requireApprovedMembers
+          and the `members` evidence this lock records: never part of the approval
         type: call
         targetComponent: validator_portal
         targetMethod: familyApprovals
@@ -180,16 +181,19 @@ methods:
           neither the report, which is review working data kept with the review in the checkout, nor
           the review's per-spec digests is committed in the lock file), validatorVersion (provenance
           only), validationResult = the design half's counts (gate.designOnly()), status ready,
-          projectId when there is one, specs = the per-spec design digests, and `code` =
-          gate.analysis without its codes list. No members (each member's own lock is its approval)
-          and no `upgraded` (only `wairon upgrade` writes that)
+          projectId when there is one, specs = the per-spec design digests, `code` = gate.analysis
+          without its codes list, and `members` = each direct PROJECT member's alias with its own
+          release key id as read at step 2 (a member with no lock record has none and is left out;
+          parts never appear; absent when no member has a key): evidence beside the approval, never
+          the approval (each member's own lock is its approval). No `upgraded` (only `wairon
+          upgrade` writes that)
         type: local
       - stepNumber: 20
         description: >-
           Is the assembled record the same APPROVAL as the record on file: the same identity, specs,
           format, project id and approver? The evidence recorded beside it (lockedAt,
-          validatorVersion, parts, validationResult, code, an `upgraded` trace) is not the approval:
-          when the approval is the same, nothing was approved anew
+          validatorVersion, parts, validationResult, code, members, an `upgraded` trace) is not the
+          approval: when the approval is the same, nothing was approved anew
         type: branch
         condition: a record is on file and is the same approval as the assembled one
         onFalseStep: 22
@@ -197,8 +201,9 @@ methods:
         description: >-
           Keep the record on file, its lockedAt and `upgraded` trace included, and return it, so the
           generated outputs are still refreshed. Write nothing unless evidence recorded beside the
-          approval moved: the code results, the design counts, or parts that do not break down the
-          identity it still matches (rewritten from the identity), each said, every other field
+          approval moved: the code results, the design counts, parts that do not break down the
+          identity it still matches (rewritten from the identity), or the `members` release keys (a
+          member re-locked, a project member added or gone since), each said, every other field
           kept; with none, `.wai/lock.json` is left untouched by this run, as the summary said
         type: return
         outcome: LockRecord
@@ -754,4 +759,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-18T22:34:07.053Z'
+updatedAt: '2026-12-19T13:11:08.288Z'

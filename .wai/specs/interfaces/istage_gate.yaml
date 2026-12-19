@@ -146,9 +146,10 @@ methods:
     effect: io
   - name: keysAt
     description: >-
-      The release key each commit records (its lock record's stateId with its inputs lock's
-      releaseDigest), read in one batch for all the commits and remembered for the run; a commit
-      without a readable lock record is absent. Judges nothing.
+      The release key each commit records (LockRecord.releaseKey: its lock record's stateId with its
+      inputs lock's releaseDigest and, on a family root, the members its lock record keeps), read in
+      one batch for all the commits and remembered for the run; a commit without a readable lock
+      record is absent. Judges nothing.
     signature: 'keysAt(commits: list<string>): map<string, ReleaseKey>'
     returns: map<string, ReleaseKey>
     params:
@@ -210,4 +211,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-18T22:27:00.145Z'
+updatedAt: '2026-12-19T13:23:36.243Z'

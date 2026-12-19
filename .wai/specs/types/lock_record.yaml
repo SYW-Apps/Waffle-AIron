@@ -15,11 +15,13 @@ description: >-
   its location). `specs` carries one design digest per own spec file, so "which specs did the human
   sign off, and which have moved since?" is answered from a COMMITTED file; `parts` digests each
   half of the identity on its own, so a verdict names the one that moved; `code` records the
-  code-conformance results beside the claim, with the analyzer that produced them. A lock writes
-  nothing below or about its members: a member's approval is that member's own record, read at its
-  own root. Written with sorted keys, so a re-lock diffs one line per spec actually re-approved.
-  Only format 4 is read: a record written by an earlier wairon major is refused by lock_store,
-  naming `wairon upgrade`, which rewrites it.
+  code-conformance results beside the claim, with the analyzer that produced them; a family root's
+  `members` records, beside the approval, the release key each direct project member had when the
+  root locked, so the root's release key holds its members' (a member's approval stays that member's
+  own record, read at its own root, and the root writes nothing below itself). Written with sorted
+  keys, so a re-lock diffs one line per spec actually re-approved. Only format 4 is read: a record
+  written by an earlier wairon major is refused by lock_store, naming `wairon upgrade`, which
+  rewrites it.
 subsystem: sdd_core
 fields:
   - name: stateId
@@ -138,6 +140,19 @@ fields:
       kept with the review in the checkout, and the per-spec digests are the record's own), never
       committed here with either. Absent when no agent review was required.
     optional: true
+  - name: members
+    type: map<string, string>
+    description: >-
+      A family root's EVIDENCE beside the approval, never part of it: each DIRECT PROJECT member's
+      alias (parts are the root's own specs and absent) with the id (ReleaseKey.id) of the member's
+      own release key when the root locked: the member's lock record with its inputs lock, read at
+      the member's own root (ProjectApproval.releaseKey). A project member that holds no lock has no
+      key and is not recorded (the root's promotion then refuses naming it). Every lock rewrites it,
+      a re-lock of an unchanged design included (the local lock's evidence refresh, and the hosted
+      lock every time), so re-locking the root always brings it up to date; a detach drops the
+      member's entry and an alias rename re-keys it, without a re-lock. Absent on a project with no
+      project member; an optional field of format 4, so no format change.
+    optional: true
 methods:
   - name: approvalStamp
     signature: 'approvalStamp(): string'
@@ -207,8 +222,10 @@ methods:
     returns: ReleaseKey
     description: >-
       The release key this record and these inputs carry: stateId (algorithm and digest as one
-      string) and the inputs' releaseDigest (the digest of an empty inputs lock when none). Members
-      are left out until families record them.
+      string), the inputs' releaseDigest (the digest of an empty inputs lock when none) and, on a
+      family root, the record's `members` (each direct project member's own release key id when the
+      root locked; left out of the key when the record has none), so a root's key changes when a
+      member's does.
     sourcePath: src/models/lock.ts
     symbol: releaseKey
   - name: heldBy
@@ -261,4 +278,4 @@ invariants:
       coexist with a fresh one.
 sourcePath: src/models/lock.ts
 createdAt: '2026-07-04T12:44:18.588Z'
-updatedAt: '2026-12-18T17:17:21.266Z'
+updatedAt: '2026-12-19T13:08:14.592Z'

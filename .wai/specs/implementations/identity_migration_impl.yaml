@@ -112,7 +112,9 @@ methods:
           interface, a type, an implementation or a component (a component's settings[].type), so a
           setting type's reference is written back to its component; L0 `from` entries included; the
           pin of a git or hosted external carried to the new alias with the same producer (a path
-          external has none); a local spec id equal to the new alias is a note
+          external has none); a member's entry in the `members` its lock record keeps beside the
+          approval re-keyed to the new alias with the same release key (evidence: no re-lock is owed
+          for it); a local spec id equal to the new alias is a note
         type: local
       - stepNumber: 5
         description: Read the bound project's pinned externals, to find the lock the renamed alias carries
@@ -150,21 +152,36 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: renameAlias
       - stepNumber: 4
+        description: >-
+          For each holder whose renamed alias names a member, read its lock record in its rehearsal
+          root
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: approvalRecord
+      - stepNumber: 5
+        description: >-
+          When it records a `members` entry under the old alias, write it back with that entry
+          re-keyed to the new alias, the release key and every other field kept: evidence beside the
+          approval, so the approval is unchanged
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: writeLockRecord
+      - stepNumber: 6
         description: Repoint each planned external's producer id
         type: call
         targetComponent: migration_core_adapter
         targetMethod: repointExternal
-      - stepNumber: 5
+      - stepNumber: 7
         description: Is this a project rename?
         type: branch
         condition: plan.request.verb is rename
-        onFalseStep: 7
-      - stepNumber: 6
+        onFalseStep: 9
+      - stepNumber: 8
         description: Bind the target's rehearsal root and move its id, the old one into previousIds
         type: call
         targetComponent: migration_core_adapter
         targetMethod: renameId
-      - stepNumber: 7
+      - stepNumber: 9
         label: pins
         description: >-
           Last, for each holder with a git or hosted pin under a planned alias, bind its rehearsal
@@ -172,16 +189,16 @@ methods:
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: renamePin
-      - stepNumber: 8
+      - stepNumber: 10
         description: >-
           Then re-take only a git or hosted pin the plan read intact that is owed one, under its
           consumer's rehearsal root; a path external is read live and never pinned
         type: call
         targetComponent: migration_surfaces_adapter
         targetMethod: pinExternals
-      - stepNumber: 9
+      - stepNumber: 11
         description: Restore the caller's binding
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:43.534Z'
-updatedAt: '2026-12-15T03:40:52.335Z'
+updatedAt: '2026-12-19T13:22:40.458Z'

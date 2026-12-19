@@ -45,15 +45,17 @@ publicInterfaces:
     component: inputs_portal
   - details: >-
       A project's released versions where no git branch holds them (a git-less project's, and every
-      hosted project's): what each stage holds and its versions, and the promotion, revert, prune,
-      export and import that change them.
+      hosted project's): what each stage holds and its versions, the promotion, revert, prune,
+      export and import that change them, and the undo of a failed family promotion; a family
+      migration asks which stages above dev hold a version.
     component: stage_portal
     interface: istage_portal
     consumers:
       - sdd_cli
       - sdd_validator
       - sdd_host
+      - sdd_migrations
 trustedLinks: []
 status: complete
 createdAt: '2026-06-10T19:28:00.000Z'
-updatedAt: '2026-12-19T03:02:07.805Z'
+updatedAt: '2026-12-19T13:09:46.988Z'

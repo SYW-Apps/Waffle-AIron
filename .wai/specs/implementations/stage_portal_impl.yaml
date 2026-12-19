@@ -86,6 +86,24 @@ methods:
         description: Answer it
         type: return
         outcome: version
+  - name: restore
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: restore
+  - name: held
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: held
+      - stepNumber: 2
+        description: Answer them
+        type: return
+        outcome: list<string>
 status: complete
 createdAt: '2026-12-18T10:37:14.486Z'
-updatedAt: '2026-12-19T11:15:53.242Z'
+updatedAt: '2026-12-19T13:09:11.008Z'

@@ -107,6 +107,21 @@ methods:
     guarantees:
       - idempotent
     effect: read
+  - name: removeRecord
+    description: >-
+      Remove the stage's record (.wai/stages/<stage>.yaml), so the stage holds no version again; a
+      record already gone is no failure. Only a failed family promotion takes it, putting back a
+      stage that held nothing before the promotion moved it; the versions in the stage's folder
+      stay.
+    signature: 'removeRecord(stage: string): void'
+    returns: void
+    params:
+      - name: stage
+        type: string
+        description: The stage's name
+    guarantees:
+      - idempotent
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:35:15.051Z'
-updatedAt: '2026-12-19T10:15:17.474Z'
+updatedAt: '2026-12-19T13:08:43.448Z'

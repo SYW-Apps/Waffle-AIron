@@ -1199,6 +1199,41 @@ methods:
           Forbidden — caller may not promote this project's stages: it needs stage:promote over it
           (decided at <the rung that decided it>)
       - stepNumber: 5
+        label: members
+        description: >-
+          Read the direct project members the promotion may move with the project, each as its alias
+          and the record holding it
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 6
+        description: For each member
+        type: loop
+        loopKind: forEach
+        over: the project's direct project members
+        endStep: 7
+      - stepNumber: 7
+        description: >-
+          Resolve the caller's stage:promote permission over the member's own record: every promoted
+          project needs it
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 8
+        description: May the caller promote every member?
+        type: branch
+        condition: stage:promote over a member's record does not resolve yes
+        onFalseStep: 10
+      - stepNumber: 9
+        description: >-
+          Refuse, executing nothing, naming each such member by its alias (the root's own
+          configuration, which the caller may read) and that promoting the project promotes its
+          members with it
+        type: throw
+        error: >-
+          Forbidden — caller may not promote the members this promotion moves: it needs
+          stage:promote over each (<aliases>)
+      - stepNumber: 10
         label: decide
         description: >-
           Resolve the caller's approval:decide over the project: without an agent label, a decider
@@ -1206,39 +1241,41 @@ methods:
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 6
+      - stepNumber: 11
         description: 'Read the project''s hosted approval settings: the approver they name'
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: settings
-      - stepNumber: 7
+      - stepNumber: 12
         description: >-
           Build the PromotionRun: the stage, the version, the reason, dryRun, the caller's
           authenticated subject as promoter; as via the agent label when one was passed, else, when
           approval:decide does not resolve yes, the caller's token label (it counts as an agent);
           requireHuman when the settings name a human approver; no search
         type: local
-      - stepNumber: 8
-        description: Promote through the pre-authorized hosted promotion
+      - stepNumber: 13
+        description: >-
+          Promote through the pre-authorized hosted promotion, handing it the members just
+          authorized
         type: call
         targetComponent: hosted_promotion
         targetMethod: promote
-      - stepNumber: 9
+      - stepNumber: 14
         description: >-
-          For each hosted record the impact read: each consumer it names, broken or not, and each
-          record it searched
+          For each hosted record the impacts read, the project's and each member's: each consumer
+          they name, broken or not, and each record they searched
         type: loop
         loopKind: forEach
         over: >-
-          every hosted record the outcome's impact names: each consumer, broken or not, and each
-          searched record id
-        endStep: 11
-      - stepNumber: 10
+          every hosted record the outcome's impacts name (the project's and each member's): each
+          consumer, broken or not, and each searched record id
+        endStep: 16
+      - stepNumber: 15
         description: Resolve the caller's project:read over the consumer's record
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 11
+      - stepNumber: 16
         label: named
         description: >-
           A record the caller may not read is taken out of the answer (its consumer entry, its
@@ -1246,34 +1283,35 @@ methods:
           cannot read"); a readable one stays named. The answer never tells how many projects the
           server hosts
         type: local
-      - stepNumber: 12
-        description: Was the store written?
+      - stepNumber: 17
+        description: Was any store written?
         type: branch
-        condition: the outcome's promotion wrote
-        onFalseStep: 17
-      - stepNumber: 13
+        condition: the outcome's promotion or a member's promotion wrote
+        onFalseStep: 22
+      - stepNumber: 18
         description: Append a redacted audit event without letting a failure fail the promotion
         type: try
-        endStep: 15
+        endStep: 20
         catches:
           - error: audit append failure
-            step: 16
-      - stepNumber: 14
+            step: 21
+      - stepNumber: 19
         description: >-
           Append the security-level stage-promotion audit event: the promoter, the agent label, the
-          stage, the version it holds now and the one it replaced, and the override reason
+          stage, the version it holds now and the one it replaced, and the override reason, and for
+          each member that moved its alias, record, version and the one it replaced
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 15
+      - stepNumber: 20
         description: On a successful append, continue to the answer
         type: jump
-        toStep: 17
-      - stepNumber: 16
+        toStep: 22
+      - stepNumber: 21
         label: auditFailed
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 17
+      - stepNumber: 22
         label: answer
         description: Answer the PromotionOutcome
         type: return
@@ -1423,4 +1461,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T11:18:36.582Z'
+updatedAt: '2026-12-19T13:19:59.947Z'

@@ -329,6 +329,18 @@ methods:
       workflow, or answer it as a dry run.
     signatureFrom: stage_portal.promote
     effect: write
+  - name: readInputsLock
+    description: >-
+      Forward to inputs_portal.readLock: the bound project's inputs lock, or none; with its lock
+      record it gives the project's release key (LockRecord.releaseKey).
+    signatureFrom: inputs_portal.readLock
+    effect: read
+  - name: restoreStage
+    description: >-
+      Forward to stage_portal.restore: put a stage's record of the bound project back as it was
+      before a promotion moved it, a failed family promotion's undo.
+    signatureFrom: stage_portal.restore
+    effect: write
 status: complete
 createdAt: '2026-06-19T12:00:00Z'
-updatedAt: '2026-12-19T02:43:24.651Z'
+updatedAt: '2026-12-19T13:09:55.488Z'

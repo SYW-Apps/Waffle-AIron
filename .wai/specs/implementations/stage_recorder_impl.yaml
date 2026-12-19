@@ -407,6 +407,68 @@ methods:
         description: Answer its record
         type: return
         outcome: imported
+  - name: restore
+    narrative:
+      - stepNumber: 1
+        description: Did the stage hold a version before the promotion?
+        type: branch
+        condition: a previous record was given
+        onFalseStep: 4
+      - stepNumber: 2
+        description: Write the previous record back whole, its history as it was
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeRecord
+      - stepNumber: 3
+        description: The stage holds what it held before
+        type: return
+        outcome: restored
+      - stepNumber: 4
+        label: none
+        description: >-
+          Remove the record the promotion wrote, so the stage holds nothing again; the version stays
+          in its folder
+        type: call
+        targetComponent: stage_store
+        targetMethod: removeRecord
+      - stepNumber: 5
+        description: The stage holds nothing, as before
+        type: return
+        outcome: restored
+  - name: held
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Read the configuration: its ladder (ProjectConfig.stageLadder) and whether the project is
+          a part
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 2
+        description: A part, or no stage above dev?
+        type: branch
+        condition: the project is a part, or its ladder names no stage above dev
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Answer none
+        type: return
+        outcome: empty
+      - stepNumber: 4
+        label: each
+        description: For each stage above dev, in ladder order
+        type: loop
+        loopKind: forEach
+        over: the ladder's stages above dev
+        endStep: 5
+      - stepNumber: 5
+        description: Read its record; a stage whose record holds a version is listed
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 6
+        description: Answer the stages that hold a version
+        type: return
+        outcome: list<string>
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T11:45:07.251Z'
+updatedAt: '2026-12-19T13:09:00.935Z'

@@ -3,7 +3,9 @@ id: promotion_outcome
 name: PromotionOutcome
 description: >-
   What the promotion gate did with one PromotionRun: the promotion the stage store made or would
-  make, the consumer impact of the released key, and why nothing was written when nothing was.
+  make, the consumer impact of the released key, what happened to each direct project member of a
+  family root (moved with it, left as it is, verified, or refusing), and why nothing was written
+  when nothing was.
 subsystem: sdd_core
 fields:
   - name: stage
@@ -28,7 +30,9 @@ fields:
     description: >-
       Why the promotion was refused, with the fix: dev's design not releasable (not approved,
       changed since, not ratified under a human approver, an input debt), a path external reading
-      dev live, the store's refusal, or broken consumers no override covers
+      dev live, a contained member promoted without its root, the store's refusal, a member refusing
+      (each named in members), broken consumers no override covers (the root's or a member's), or a
+      failed write whose moved stage records were restored
     optional: true
   - name: answeredOnly
     type: string
@@ -36,7 +40,14 @@ fields:
       Why only the dry run was answered although it was not refused: asked for, or the approval
       setting makes an agent's promotion a dry run (a human promotes)
     optional: true
+  - name: members
+    type: list<MemberPromotion>
+    description: >-
+      A family root's direct project members, each with what the promotion did or would do with it
+      (parts are the root's own and absent); absent for a project with no project member, or when
+      the promotion was refused before its members were judged
+    optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:43:16.409Z'
-updatedAt: '2026-12-19T02:43:16.968Z'
+updatedAt: '2026-12-19T13:08:33.451Z'

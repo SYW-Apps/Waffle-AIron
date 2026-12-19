@@ -80,6 +80,26 @@ methods:
     description: Put a version back from the bytes of a StageVersionBundle file (stage_recorder.unpackVersion).
     signatureFrom: stage_recorder.unpackVersion
     effect: lifecycle
+  - name: restore
+    description: >-
+      Put a stage's record back as it was before a promotion moved it (stage_recorder.restore): a
+      failed family promotion's undo.
+    signature: 'restore(stage: string, previous: StageRecord?): void'
+    returns: void
+    params:
+      - name: stage
+        type: string
+        description: The stage the promotion moved
+      - name: previous
+        type: StageRecord?
+        description: The stage's record as it was before the promotion; none when the stage held nothing
+    effect: write
+  - name: held
+    description: The stages above dev that hold a version now (stage_recorder.held).
+    signature: 'held(): list<string>'
+    returns: list<string>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-12-18T10:37:09.678Z'
-updatedAt: '2026-12-19T11:15:51.854Z'
+updatedAt: '2026-12-19T13:16:14.605Z'

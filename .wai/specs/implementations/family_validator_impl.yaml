@@ -558,7 +558,7 @@ methods:
         type: loop
         loopKind: forEach
         over: the selected projects that loaded
-        endStep: 12
+        endStep: 13
       - stepNumber: 4
         description: >-
           Bind the project's own root for the next calls, restoring the caller's binding afterwards
@@ -580,13 +580,22 @@ methods:
         targetMethod: readLockRecord
       - stepNumber: 7
         description: >-
+          Read the project's own inputs lock: with its lock record it gives the project's release
+          key (LockRecord.releaseKey, its own `members` included), carried on its entry as
+          releaseKey (ReleaseKey.id), what a root's lock records for a direct project member and its
+          promotion matches the member by; no lock record, no key
+        type: call
+        targetComponent: validator_core_adapter
+        targetMethod: readInputsLock
+      - stepNumber: 8
+        description: >-
           Decide its state: no record is never; a record whose stateId equals the identity just
           computed is approved; otherwise drifted, carrying partsMoved (lock_record.movedParts
           against the identity's parts: design, rules, composition, network, selections) when the
           record's parts break down its identity, and partsIgnored (lock_record.partsProblem, one
           clause) when they do not
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           Read the project's own configuration, to judge its id against the one its lock record
           approved: the approval identity does not cover the id, so a project renamed by the rename
@@ -598,7 +607,7 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Judge what its build inputs owe, handing it the entries already answered for its direct
           members (deepest first, so they are there). Carried as `inputs`; it never changes the
@@ -606,7 +615,7 @@ methods:
         type: call
         targetComponent: family_validator
         targetMethod: inputs
-      - stepNumber: 10
+      - stepNumber: 11
         description: >-
           Ask whether the project's own tree holds anything approvable (a subsystem, a type
           anywhere, an L0 export entry or a direct member project), carried on its entry as
@@ -615,16 +624,16 @@ methods:
         type: call
         targetComponent: validator_core_adapter
         targetMethod: holdsDesign
-      - stepNumber: 11
+      - stepNumber: 12
         description: >-
           Answer each part the project declares as its own entry: as part, the declaring project's
-          state, no inputs of its own
+          state, no inputs and no release key of its own
         type: local
-      - stepNumber: 12
+      - stepNumber: 13
         label: next
         description: The project is answered
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Return the entries in walk order, root first, leaving out the projects selected only to
           judge a requiring project's member debts when they lie beyond `depth`
@@ -1166,4 +1175,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-18T22:47:07.727Z'
+updatedAt: '2026-12-19T13:10:50.102Z'

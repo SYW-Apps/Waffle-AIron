@@ -172,6 +172,20 @@ methods:
         type: call
         targetComponent: spec_tree_portal
         targetMethod: resolveSubsystemExports
+  - name: heldStages
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: held
+  - name: writeLockRecord
+    narrative:
+      - stepNumber: 1
+        description: Forward to the approval portal
+        type: call
+        targetComponent: approval_portal
+        targetMethod: writeLockRecord
 status: complete
 createdAt: '2026-09-30T20:31:36.988Z'
-updatedAt: '2026-11-21T17:27:51.168Z'
+updatedAt: '2026-12-19T13:10:02.247Z'

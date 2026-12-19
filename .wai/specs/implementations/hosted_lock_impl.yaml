@@ -163,9 +163,10 @@ methods:
       - stepNumber: 3
         description: >-
           Read the project's own approval entry and its direct members' own approval states (depth
-          1), each project member computed at its own root, and each part with its content digest
-          and commit: the own entry's input debts name the externals the build owes, and the members
-          serve requireApprovedMembers below
+          1), each project member computed at its own root with its own release key
+          (ProjectApproval.releaseKey), and each part with its content digest and commit: the own
+          entry's input debts name the externals the build owes, the members serve
+          requireApprovedMembers below and the `members` evidence the record carries
         type: call
         targetComponent: host_validator_adapter
         targetMethod: familyApprovals
@@ -281,9 +282,11 @@ methods:
           identity (sha256+design+policy), parts = its five parts, lockedAt, the approver the caller
           resolved (lockedBy) and, when an agent's token ran the lock, its label as lockedVia,
           validatorVersion (provenance only), validationResult = the design half's counts, status
-          ready, the effective id as projectId, specs = the captured per-spec design digests, and
-          `code` = the result's analysis without its codes list. No members: each member's own lock
-          is its approval
+          ready, the effective id as projectId, specs = the captured per-spec design digests, `code`
+          = the result's analysis without its codes list, and `members` = each direct PROJECT
+          member's alias with its own release key id as read at step 3 (a member with no lock record
+          left out, parts never; absent when no member has a key), written on every hosted lock:
+          evidence beside the approval, never the approval (each member's own lock is its approval)
         type: local
       - stepNumber: 19
         description: >-
@@ -379,4 +382,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-19T03:23:02.342Z'
+updatedAt: '2026-12-19T13:11:15.926Z'

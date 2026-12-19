@@ -26,53 +26,102 @@ methods:
         targetComponent: project_repository
         targetMethod: list
       - stepNumber: 3
+        description: A member record?
+        type: branch
+        condition: 'the record is a member record: another record is its parent'
+        onFalseStep: 5
+      - stepNumber: 4
+        description: >-
+          Refuse before anything is locked, naming the parent record: a contained member promotes
+          only with its root
+        type: throw
+        error: a contained member promotes only with its root
+      - stepNumber: 5
         description: >-
           Bind the record listing to the request: the root of each active record (this one's too;
           the consumer listing never reads the bound root as a consumer of itself), so the consumer
           listing reads each as a project root (never a folder a caller names)
         type: local
-      - stepNumber: 4
+      - stepNumber: 6
         description: >-
-          Take the bound project's tree write lock: a lock, another promotion, a prune or a spec
-          write of this project waits until it is released
+          Order the records to lock: this project's and each authorized member's, by record id, so
+          two family promotions never wait on each other
+        type: local
+      - stepNumber: 7
+        description: 'Everything from the first lock on runs guarded: a failure releases every lock taken'
+        type: try
+        endStep: 15
+        catches:
+          - error: any failure
+            step: 19
+      - stepNumber: 8
+        description: For each record to lock, in record-id order
+        type: loop
+        loopKind: forEach
+        over: the records to lock, by record id
+        endStep: 10
+      - stepNumber: 9
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 10
+        description: >-
+          Take its tree write lock (a lock, another promotion, a prune or a spec write of it waits
+          until released), counted as taken
         type: call
         targetComponent: host_core_adapter
         targetMethod: lockTree
-      - stepNumber: 5
-        description: The promotion runs holding it; a failure releases it too
-        type: try
-        endStep: 6
-        catches:
-          - error: any failure
-            step: 10
-      - stepNumber: 6
+      - stepNumber: 11
+        description: Bind the project's own root again
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 12
+        description: Read the project's direct project members again, holding the locks
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: members
+      - stepNumber: 13
+        description: Did the family change since it was authorized?
+        type: branch
+        condition: the members read now differ from the authorized ones
+        onFalseStep: 15
+      - stepNumber: 14
+        description: >-
+          Refuse: the family changed since the promotion was authorized, so a member nobody
+          authorized could move; ask again
+        type: throw
+        error: the family changed since the promotion was authorized
+      - stepNumber: 15
         description: >-
           Carry out the gated promotion with the run as given (its search left empty: the consumers
-          are the listed records)
+          are the listed records): the root with its members, matched by release key, every project
+          written or none
         type: call
         targetComponent: host_validator_adapter
         targetMethod: stagePromote
-      - stepNumber: 7
-        description: Release the tree write lock
+      - stepNumber: 16
+        description: Release every tree write lock taken, the last first
         type: call
-        targetComponent: host_core_adapter
-        targetMethod: unlockTree
-      - stepNumber: 8
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 17
         description: >-
-          Name each consumer impact by `hosted:<record id>` of the listed record whose root it was
-          read from, leaving out the folder
+          Name each consumer impact, the root's and each member's, by `hosted:<record id>` of the
+          listed record whose root it was read from, leaving out the folder
         type: local
-      - stepNumber: 9
+      - stepNumber: 18
         description: Answer the PromotionOutcome
         type: return
         outcome: PromotionOutcome
-      - stepNumber: 10
+      - stepNumber: 19
         label: release
-        description: On a failure, release the tree write lock
+        description: On a failure, release every tree write lock taken so far
         type: call
-        targetComponent: host_core_adapter
-        targetMethod: unlockTree
-      - stepNumber: 11
+        targetComponent: hosted_promotion
+        targetMethod: release
+      - stepNumber: 20
         description: Re-raise the failure as it was
         type: throw
         error: the failure the promotion raised
@@ -204,6 +253,55 @@ methods:
         description: Re-raise the failure as it was
         type: throw
         error: the failure the import raised
+  - name: members
+    narrative:
+      - stepNumber: 1
+        description: 'Read the project''s hosted family: its record first, then every member record below it'
+        type: call
+        targetComponent: project_repository
+        targetMethod: family
+      - stepNumber: 2
+        description: Resolve the project's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 3
+        description: >-
+          Read its configuration: its `members`, for each member's alias and the records its
+          `hosted:` members name
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: loadProjectConfig
+      - stepNumber: 4
+        description: >-
+          Answer each member record whose parent is the project, under the alias its memberPath is
+          declared by, and each `hosted:` member with the record it names, in record-id order (parts
+          have no record)
+        type: return
+        outcome: list<HostedStageMember>
+  - name: release
+    narrative:
+      - stepNumber: 1
+        description: For each record named, the last taken first
+        type: loop
+        loopKind: forEach
+        over: the records named, in reverse
+        endStep: 3
+      - stepNumber: 2
+        description: Resolve the record's repository scope and bind its own root
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 3
+        description: Release its tree write lock (a lock this process does not hold is skipped)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 4
+        description: Bind the first named record's root again, the promoted project's
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T11:16:18.581Z'
+updatedAt: '2026-12-19T13:19:04.521Z'

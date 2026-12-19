@@ -18,44 +18,53 @@ methods:
           else
         type: local
       - stepNumber: 2
+        description: >-
+          For a PROJECT member that is present, with it bound, read which of its stages above dev
+          hold a version now (its stage store's records); any is stages-held, naming each stage,
+          since folding it in ends the boundary that released them; restore the binding (a part has
+          no stages of its own)
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: heldStages
+      - stepNumber: 3
         description: Is there a member to fold in?
         type: branch
         condition: a refusal was recorded
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 5
+      - stepNumber: 4
         description: Answer the refusals
         type: return
         outcome: refused plan
-      - stepNumber: 4
+      - stepNumber: 5
         label: consumers
         description: >-
           From the graph's cross-project references, collect every family project other than the
           bound one that consumes the member (the member's own members included), each with the
           public names it uses; one out of reach is family-partial
         type: local
-      - stepNumber: 5
+      - stepNumber: 6
         description: Read the member's resolved export table
         type: call
         targetComponent: migration_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 6
+      - stepNumber: 7
         description: Read the bound project's resolved export table
         type: call
         targetComponent: migration_core_adapter
         targetMethod: resolveProjectExports
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Complete the destination's exports with every public name a consumer uses; a name the
           bound project already exports for another target is name-collision
         type: local
-      - stepNumber: 8
+      - stepNumber: 9
         description: >-
           With the member bound, read its configuration for the externals the bound project will
           carry; restore the binding
         type: call
         targetComponent: migration_core_adapter
         targetMethod: loadProjectConfig
-      - stepNumber: 9
+      - stepNumber: 10
         description: >-
           Plan each consumer's edits: one that already declares an alias for the bound project gets
           its `member::name` references respelled to that alias at their positions (from the graph's
@@ -74,7 +83,7 @@ methods:
           the completed destination, and the carried externals declared in the bound project, pinned
           only when git or hosted and owed
         type: local
-      - stepNumber: 10
+      - stepNumber: 11
         description: Answer the plan
         type: return
         outcome: the internalize plan
@@ -392,15 +401,24 @@ methods:
         targetComponent: migration_core_adapter
         targetMethod: loadProjectConfig
       - stepNumber: 4
+        description: >-
+          With the member bound, read which of its stages above dev hold a version now (its stage
+          store's records); any is stages-held, naming each stage: a released version stays with the
+          project that released it, so the member keeps its boundary while one is held; restore the
+          binding
+        type: call
+        targetComponent: migration_core_adapter
+        targetMethod: heldStages
+      - stepNumber: 5
         description: Can it be demoted?
         type: branch
         condition: a refusal was recorded
-        onFalseStep: 6
-      - stepNumber: 5
+        onFalseStep: 7
+      - stepNumber: 6
         description: Answer the refusals
         type: return
         outcome: refused plan
-      - stepNumber: 6
+      - stepNumber: 7
         description: >-
           Plan the core's demote with the destination; name, as an edit each for confirmation, every
           L0 export entry of the bound project the demote removes (audience project, naming a target
@@ -410,14 +428,14 @@ methods:
           in a sibling checkout, note that files are all-or-nothing and commits one per repository;
           the bound project to re-lock, the member's lock listed as ended
         type: local
-      - stepNumber: 7
+      - stepNumber: 8
         description: >-
           Check whether the member holds its own approval, which ends with its boundary, so the plan
           can say its lock is deleted
         type: call
         targetComponent: migration_core_adapter
         targetMethod: approvalRecord
-      - stepNumber: 8
+      - stepNumber: 9
         description: Answer the plan
         type: return
         outcome: the demote plan
@@ -479,4 +497,4 @@ methods:
         outcome: MigrationPlan
 status: complete
 createdAt: '2026-09-30T20:35:23.802Z'
-updatedAt: '2026-12-15T03:40:55.719Z'
+updatedAt: '2026-12-19T13:20:59.058Z'

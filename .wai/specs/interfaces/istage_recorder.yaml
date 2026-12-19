@@ -144,6 +144,36 @@ methods:
         type: bytes
         description: The bundle file's bytes
     effect: lifecycle
+  - name: restore
+    description: >-
+      Put a stage's record back as it was before a promotion moved it: the record the caller read
+      before (written whole, its history as it was), or, when the stage held nothing before, no
+      record at all. Taken only by a family promotion whose later write failed, so every stage it
+      moved is put back and the family stays as it was; the version the promotion wrote into the
+      stage's folder stays there, held by no stage. Writes the record only, never a version.
+    signature: 'restore(stage: string, previous: StageRecord?): void'
+    returns: void
+    params:
+      - name: stage
+        type: string
+        description: The stage the promotion moved
+      - name: previous
+        type: StageRecord?
+        description: >-
+          The stage's record as it was before the promotion (StageRecord, read through holding);
+          none when the stage held nothing
+    effect: write
+  - name: held
+    description: >-
+      The stages above dev that hold a version now (a stage record holding one), in ladder order;
+      empty for a project whose stages above dev hold nothing, a part, or a project with no ladder.
+      What a family migration asks before it ends a member's boundary (demote, internalize), since
+      the versions those stages hold would be left with no project. A stage the ladder no longer
+      names is not listed. A read.
+    signature: 'held(): list<string>'
+    returns: list<string>
+    params: []
+    effect: read
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T11:41:44.229Z'
+updatedAt: '2026-12-19T13:08:57.071Z'

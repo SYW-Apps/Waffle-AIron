@@ -188,6 +188,13 @@ methods:
         description: Answer the highest number found, or 0
         type: return
         outcome: number
+  - name: removeRecord
+    narrative:
+      - stepNumber: 1
+        description: Remove <stage>.yaml when it is there
+        type: call
+        targetComponent: files_adapter
+        targetMethod: removeFileIfPresent
 status: complete
 createdAt: '2026-12-18T10:35:41.188Z'
-updatedAt: '2026-12-19T10:15:18.002Z'
+updatedAt: '2026-12-19T13:08:45.386Z'

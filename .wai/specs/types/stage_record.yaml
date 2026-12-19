@@ -20,7 +20,9 @@ fields:
   - name: entries
     type: list<StageEntry>
     description: >-
-      Every promotion and revert into the stage, oldest first; only ever appended to. The last entry
+      Every promotion and revert into the stage, oldest first; only ever appended to (a family
+      promotion whose later write failed puts the record back as it was before that promotion, so
+      the entry it never completed is gone and no released entry is ever removed). The last entry
       names the version the stage holds now
     optional: false
 methods:
@@ -51,4 +53,4 @@ methods:
       and its whole record (the surface its consumers read included) alike
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:07.462Z'
-updatedAt: '2026-12-19T11:41:15.420Z'
+updatedAt: '2026-12-19T13:23:42.968Z'
