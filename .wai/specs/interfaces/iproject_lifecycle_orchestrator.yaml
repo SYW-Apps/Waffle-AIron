@@ -300,16 +300,16 @@ methods:
       caller; they need stage:promote over the project's own record, resolved yes (`approval`
       refuses as `no` does: a promotion is an action that runs no approval request). Who promotes is
       classified by the call, as the lock's is: `agent` is the label of the agent whose MCP call
-      runs it (the data plane's sdd_promote_stage passes it), and that call always counts as an
-      agent; a call with no agent label (sdd_host_promote_stage: the human CLI's attached `wairon
-      promote`, the web panel, a CI job) counts as the human approver only when the caller also
-      holds approval:decide over the project, and otherwise as an agent under its token's label.
-      Under the project's hosted approval settings naming a human approver, dev's lock must be
-      ratified and an agent's promotion answers its dry run only. The promotion runs through
-      hosted_promotion.promote with the caller's authenticated subject as promoter. Each broken
-      consumer the caller may not read (project:read over its record) is counted, never named. A
-      written promotion appends a security-level audit event naming the promoter, the agent label,
-      the stage, the version and any override reason, best-effort.
+      runs it (the data plane's sdd_promote_stage passes it, an attached `wairon promote --via`
+      among them), and that call always counts as an agent; a call with no agent label
+      (sdd_host_promote_stage: the human CLI's attached `wairon promote`, a CI job) counts as the
+      human approver only when the caller also holds approval:decide over the project, and otherwise
+      as an agent under its token's label. Under the project's hosted approval settings naming a
+      human approver, dev's lock must be ratified and an agent's promotion answers its dry run only.
+      The promotion runs through hosted_promotion.promote with the caller's authenticated subject as
+      promoter. Each broken consumer the caller may not read (project:read over its record) is
+      counted, never named. A written promotion appends a security-level audit event naming the
+      promoter, the agent label, the stage, the version and any override reason, best-effort.
     signature: >-
       promoteStage(credential: string, projectId: string, stage: string, version?: int, dryRun?:
       bool, reason?: string, agent?: string): PromotionOutcome
@@ -376,4 +376,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-19T02:56:18.743Z'
+updatedAt: '2026-12-19T03:18:13.678Z'

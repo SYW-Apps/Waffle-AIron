@@ -138,10 +138,9 @@ methods:
     narrative: []
     intent: >-
       Loads the persisted set, climbs from the record to its family root and answers the family
-      root's id and root as the repository, with the record's own pathspecs: '.wai/' for a family
-      root, the memberPath chain joined with forward slashes plus '/.wai/' for a member, each
-      followed by its ':(exclude)<that .wai/>stages/' so the stage store is never committed. Null
-      for an unknown id or a broken parent chain.
+      root's id and root as the repository, with the record's own pathspec: '.wai/' for a family
+      root, the memberPath chain joined with forward slashes plus '/.wai/' for a member. Null for an
+      unknown id or a broken parent chain.
     calls:
       - project_store.read
     symbol: projectRepositoryScope
@@ -191,4 +190,4 @@ methods:
     symbol: assertMintableNarrowingEntry
 status: complete
 createdAt: '2026-07-19T09:00:19.960Z'
-updatedAt: '2026-12-19T02:50:24.923Z'
+updatedAt: '2026-12-07T18:28:14.233Z'

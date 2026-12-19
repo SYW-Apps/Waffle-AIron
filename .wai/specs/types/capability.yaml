@@ -25,6 +25,8 @@ values:
   - name: stage:promote
     description: >-
       Promote a project's version into a stage above dev, revert a stage, and prune its versions
-      (resolved at the project rung: a subsystem's setting never reaches a stage)
+      (resolved at the project rung: a subsystem's setting never reaches a stage). Granted
+      explicitly, like approval:decide: no built-in role grants it and project:admin does not imply
+      it, so until a grant only the instance-admin bypass promotes
 createdAt: '2026-10-04T23:13:50.948Z'
-updatedAt: '2026-12-19T02:50:06.763Z'
+updatedAt: '2026-12-19T03:18:07.657Z'
