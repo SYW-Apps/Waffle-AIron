@@ -522,7 +522,7 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     expect(fs.existsSync(lockPathOf(child))).toBe(false);
   });
 
-  it('a hosted lock records only the parent own approval: no members, no children, and a member lock never moves it', () => {
+  it('a hosted lock records only the parent own approval (the release keys of its members beside it as evidence), no children, and a member lock never moves it', () => {
     // A member is never a subsystem, so the members come from the project
     // graph. The parent records its own design and policy only: each member's
     // approval is the member's own lock, read from the member, never copied.
@@ -546,7 +546,8 @@ describe('project lifecycle orchestrator (sdd_host)', () => {
     const parent = executeApprovedLock(cfg, 'hosted-pins', TEST_APPROVER);
     expect(parent.children).toBeUndefined();
     expect(parent.format).toBe(4);
-    expect((parent as unknown as { members?: unknown }).members).toBeUndefined();
+    // Beside its approval, never in it: each direct project member's release key by project id.
+    expect(Object.keys(parent.members ?? {}).sort()).toEqual(['billing', 'claims']);
     expect(billing.stateId).not.toEqual(claims.stateId);
     // A member re-approving leaves the parent's approval identity as it was.
     const memberLock = path.join(root, 'packages', 'billing', '.wai', 'lock.json');

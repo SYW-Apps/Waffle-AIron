@@ -53,6 +53,8 @@ export interface StageRecorder {
   versions(stage: string): StageVersion[];
   packVersion(stage: string, number: number): Uint8Array;
   unpackVersion(bundle: Uint8Array): StageVersion;
+  restore(stage: string, previous: StageRecord | null): void;
+  held(): string[];
 }
 
 /** The SHA-256 digest (hex) of a version's design archive bytes (StageEntry.archiveDigest). */
@@ -366,5 +368,32 @@ export const stageRecorder: StageRecorder = {
     stageStore.writeVersion(version, archive);
     // Step 14: its record.
     return version;
+  },
+
+  restore(stage, previous) {
+    // Step 1: did the stage hold a version before the promotion?
+    if (previous) {
+      // Steps 2-3: write the previous record back whole, its history as it was.
+      stageStore.writeRecord(previous);
+      return;
+    }
+    // Steps 4-5: remove the record the promotion wrote; the version stays in its folder.
+    stageStore.removeRecord(stage);
+  },
+
+  held() {
+    // Step 1: the ladder, and whether the project is a part.
+    const config = projectConfigRepository.load();
+    // Steps 2-3: a part, no configuration, or no stage above dev: none.
+    if (!config || isPart(config)) return [];
+    const above = stageLadder(config).map((s) => s.name).filter((name) => name !== 'dev');
+    if (above.length === 0) return [];
+    // Steps 4-5: each stage above dev, in ladder order, listed when its record holds a version.
+    const holding: string[] = [];
+    for (const stage of above) {
+      if (stageStore.record(stage) !== null) holding.push(stage);
+    }
+    // Step 6: the stages that hold a version.
+    return holding;
   },
 };

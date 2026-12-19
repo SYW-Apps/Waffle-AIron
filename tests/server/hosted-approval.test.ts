@@ -29,7 +29,8 @@ import type { ApiKeyRecord, Capability, HostConfig, PermissionValue, PrincipalSu
 // workflow both reach) runs the same flow as `wairon lock`: refresh the owed
 // build inputs, capture the approval identity, validate as complete, gate on
 // the design half, honour composition.requireApprovedMembers, re-confirm the
-// identity, write a format-4 record (the project's own approval; no members).
+// identity, write a format-4 record (the project's own approval; its direct
+// members' release keys beside it as evidence).
 // The lock is an action that carries out an approval made on the review page:
 // it is refused until the design is approved for its current identity, and the
 // record it writes certifies exactly the identity that was approved.
@@ -144,7 +145,7 @@ function addUnimplementedComponent(broken = false): void {
 }
 
 describe('hosted lock — format 4', () => {
-  it('records format 4: the four parts, code beside the claim, the design half, the approver, no members', () => {
+  it("records format 4: the four parts, code beside the claim, the design half, the approver, its locked members' keys as evidence", () => {
     executeApprovedLock(cfg, 'leaf', APPROVER);
     executeApprovedLock(cfg, 'mid', APPROVER);
     invalidateSpecCache();
@@ -153,8 +154,8 @@ describe('hosted lock — format 4', () => {
 
     expect(record.format).toBe(4);
     expect(record.children).toBeUndefined();
-    // The parent never records a member: each member's own lock is its approval.
-    expect((record as unknown as { members?: unknown }).members).toBeUndefined();
+    // Each member's own lock is its approval: the parent keeps only its locked direct members' release keys beside its own (sib holds none).
+    expect(Object.keys(record.members ?? {})).toEqual(['mid']);
     expect(record.lockedBy).toEqual(APPROVER);
     expect(Object.keys(record.parts ?? {}).sort()).toEqual(['composition', 'design', 'rules', 'selections']);
     expect(record.code).toBeDefined();
@@ -422,5 +423,26 @@ describe('the lock carries out the approval it was read for', () => {
     expect(() => executeApprovedLock(cfg, 'top', APPROVER, expected))
       .toThrow(/design changed since it was approved \(approved .*, now .*\); approve it again, then lock\. Nothing was written/);
     expect(fs.existsSync(lockFile(fam.top))).toBe(false);
+  });
+});
+
+describe('hosted lock — the release keys a family root keeps beside its approval', () => {
+  it('records each direct project member\'s release key by its project id, on every lock, and never one below', () => {
+    lockMembers();
+    const top = executeApprovedLock(cfg, 'top', APPROVER);
+    expect(Object.keys(top.members ?? {}).sort()).toEqual(['mid', 'sib']);
+    for (const key of Object.values(top.members!)) expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(readLockRecordAt(fam.top)!.members).toEqual(top.members);
+    // mid's own lock holds leaf's key: the whole family below is in top's key through it.
+    expect(Object.keys(readLockRecordAt(fam.mid)!.members ?? {})).toEqual(['leaf']);
+    expect(readLockRecordAt(fam.leaf)!.members).toBeUndefined();
+
+    // A member re-locked after an edit moves its key; the root's next lock writes it.
+    touch(fam.sib, 'edited after its lock');
+    executeApprovedLock(cfg, 'sib', APPROVER);
+    invalidateSpecCache();
+    const again = executeApprovedLock(cfg, 'top', APPROVER);
+    expect(again.members!.mid).toBe(top.members!.mid);
+    expect(again.members!.sib).not.toBe(top.members!.sib);
   });
 });

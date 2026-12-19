@@ -12,7 +12,9 @@ import { getStatusReport } from '../../src/core/status.js';
 import { composeAgentBrief, resolveAgentTopology } from '../../src/core/agent_resolver.js';
 import { projectConfigRepositoryAt } from '../../src/config/project-config.js';
 import { runLock, checkApproval, type LockOptions } from '../../src/commands/lock.js';
-import { designOnly, type ProjectApproval } from '../../src/models/lock.js';
+import { designOnly, lockMembers, membersMoved, releaseKey, type ProjectApproval } from '../../src/models/lock.js';
+import { releaseKeyId } from '../../src/models/stages.js';
+import { readInputsLock } from '../../src/core/adapters/validator-core.js';
 import { buildApprovalFamily, type ApprovalFamily } from '../helpers/reference-family.js';
 
 // ---------------------------------------------------------------------------
@@ -87,14 +89,17 @@ async function lockAll(f: ApprovalFamily): Promise<void> {
 }
 
 describe('the lock record, format 4', () => {
-  it('records format 4: parts and code beside the claim, the design half, and no member', async () => {
+  it("records format 4: parts and code beside the claim, the design half, and only its locked direct members' release keys", async () => {
     fam = buildApprovalFamily();
     await lockAt(fam.leaf);
     await lockAt(fam.mid);
+    const midKey = entry(approvalsAt(fam.mid, 0), '')!.releaseKey;
     const record = (await lockAt(fam.top))!;
 
     expect(record.format).toBe(4);
-    expect((record as unknown as { members?: unknown }).members).toBeUndefined();
+    // Evidence beside the approval: mid (locked) by its project id; sib holds no lock, so no key; leaf is no DIRECT member.
+    expect(midKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(record.members).toEqual({ mid: midKey });
     expect(Object.keys(record.parts).sort()).toEqual(['composition', 'design', 'rules', 'selections']);
     expect(record.code).toBeDefined();
     expect(record.code!.analyzer.validatorVersion).toBeTruthy();
@@ -103,7 +108,10 @@ describe('the lock record, format 4', () => {
     expect(record.code!.codes).toBeUndefined();
     expect(record.validationResult.valid).toBe(true);
     expect(record.stateId.algorithm).toBe('sha256+design+policy');
-    expect(fs.readFileSync(path.join(fam.top, '.wai', 'lock.json'), 'utf8')).not.toContain('"members"');
+    expect(fs.readFileSync(path.join(fam.top, '.wai', 'lock.json'), 'utf8')).toContain('"members"');
+    // A project with no project member records none.
+    const leaf = readLockRecordAt(fam.leaf)!;
+    expect(leaf.members).toBeUndefined();
   });
 
   it('code findings never refuse the lock: they are counted under `code`, and validationResult holds the design half', async () => {
@@ -417,5 +425,76 @@ describe('the approval verdict carries every moved spec for `wairon status --all
     expect(verdict.drifted).toBe(true);
     expect(verdict.moved).toHaveLength(1);
     expect(verdict.moved![0]).toMatch(/^~ \.wai\/specs\//);
+  });
+});
+
+describe('families for stages: the release keys a root keeps beside its approval', () => {
+  it('each locked project answers its own release key in approvals; one with no lock record answers none', async () => {
+    fam = buildApprovalFamily();
+    await lockAt(fam.leaf);
+    await lockAt(fam.mid);
+    const tree = approvalsAt(fam.top);
+    bind(fam.leaf);
+    const leafRecord = readLockRecordAt(fam.leaf)!;
+    expect(entry(tree, 'leaf')!.releaseKey).toBe(releaseKeyId(releaseKey(leafRecord, readInputsLock() ?? undefined)));
+    expect(entry(tree, 'mid')!.releaseKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(entry(tree, 'sib')!.releaseKey).toBeUndefined();
+    expect(entry(tree, '')!.releaseKey).toBeUndefined();
+  });
+
+  it('a member-less key is the key it always was; a root\'s key holds its members\' and changes when one does', async () => {
+    fam = buildApprovalFamily();
+    await lockAt(fam.leaf);
+    const leaf = readLockRecordAt(fam.leaf)!;
+    const bare = releaseKey(leaf);
+    expect(bare.members).toBeUndefined();
+    expect(releaseKeyId(bare)).toBe(releaseKeyId({ stateId: bare.stateId, inputs: bare.inputs }));
+    expect(releaseKey({ ...leaf, members: {} }).members).toBeUndefined();
+
+    await lockAt(fam.mid);
+    const mid = readLockRecordAt(fam.mid)!;
+    expect(mid.members).toEqual({ leaf: entry(approvalsAt(fam.leaf, 0), '')!.releaseKey });
+    const midKey = releaseKey(mid);
+    expect(midKey.members).toEqual(mid.members);
+    expect(releaseKeyId(midKey)).not.toBe(releaseKeyId({ stateId: midKey.stateId, inputs: midKey.inputs }));
+    expect(releaseKeyId(releaseKey({ ...mid, members: { leaf: 'f'.repeat(64) } }))).not.toBe(releaseKeyId(midKey));
+  });
+
+  it('a member re-locked moves only the evidence: the root\'s re-lock refreshes `members`, its approval and lockedAt kept', async () => {
+    fam = buildApprovalFamily();
+    await lockAll(fam);
+    const midBefore = readLockRecordAt(fam.mid)!;
+    const leafKeyBefore = midBefore.members!.leaf;
+
+    fam.touch(fam.leaf, 'edited');
+    await lockAt(fam.leaf);
+    const leafKey = entry(approvalsAt(fam.leaf, 0), '')!.releaseKey!;
+    expect(leafKey).not.toBe(leafKeyBefore);
+
+    // Same approval at mid: only the evidence beside it is written.
+    const midAfter = (await lockAt(fam.mid))!;
+    expect(midAfter.stateId).toEqual(midBefore.stateId);
+    expect(midAfter.lockedAt).toBe(midBefore.lockedAt);
+    expect(midAfter.members).toEqual({ leaf: leafKey });
+    expect(readLockRecordAt(fam.mid)!.members).toEqual({ leaf: leafKey });
+
+    // And the top's own record follows mid's new key on its next lock.
+    const topAfter = (await lockAt(fam.top))!;
+    expect(topAfter.members!.mid).toBe(entry(approvalsAt(fam.mid, 0), '')!.releaseKey);
+  });
+
+  it('lockMembers keeps project members with a key and an id only; membersMoved compares the maps', () => {
+    const approvals = [
+      { key: 'a', projectId: 'a-id', releaseKey: 'k1', state: 'approved', inputs: [] },
+      { key: 'p', projectId: 'p-id', releaseKey: 'k2', as: 'part', state: 'approved', inputs: [] },
+      { key: 'n', projectId: 'n-id', state: 'never', inputs: [] },
+      { key: 'x', releaseKey: 'k3', state: 'approved', inputs: [] },
+    ] as ProjectApproval[];
+    expect(lockMembers(approvals)).toEqual({ 'a-id': 'k1' });
+    expect(lockMembers([])).toBeUndefined();
+    expect(membersMoved(undefined, {})).toBe(false);
+    expect(membersMoved({ a: '1' }, { a: '1' })).toBe(false);
+    expect(membersMoved({ a: '1' }, { a: '2' })).toBe(true);
+    expect(membersMoved({ a: '1' }, undefined)).toBe(true);
   });
 });

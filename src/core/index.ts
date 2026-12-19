@@ -541,6 +541,17 @@ export function unpackVersion(bundle: Uint8Array): StageVersion {
   const version = stageRecorder.unpackVersion(bundle);
   return version;
 }
+
+/** stage_portal.restore — put a stage's record back as it was before a promotion moved it (a failed family promotion's undo). */
+export function restore(stage: string, previous: StageRecord | null): void {
+  stageRecorder.restore(stage, previous);
+}
+
+/** stage_portal.held — the stages above dev that hold a version now. */
+export function held(): string[] {
+  const stages = stageRecorder.held();
+  return stages;
+}
 // approval_portal diffOrigin: the bound clone's origin diff. Republished by
 // IDENTITY: the Portal method and origin_comparison.diff are the same function.
 export { diff as diffOrigin } from './origin-diff.js';

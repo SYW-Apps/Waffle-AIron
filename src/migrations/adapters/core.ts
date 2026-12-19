@@ -37,6 +37,9 @@ export {
   // approval_portal: a project's lock record, and what moved past it.
   approvalRecord,
   diffAgainstApproval,
+  // approval_portal: a lock record written back with its `members` evidence
+  // re-keyed (a project rename) or one entry dropped (a detach).
+  writeLockRecord,
   // spec_maintenance_portal: a reference respelled at its parsed position, and
   // a subsystem turned into a member or a member folded back in.
   rewriteReferences,
@@ -45,4 +48,7 @@ export {
   // spec_maintenance_portal (stage 8): a part made a project in place, and back.
   promoteMember,
   demoteMember,
+  // stage_portal: the stages above dev that hold a version now, which a demote
+  // or an internalize refuses over.
+  held as heldStages,
 } from '../../core/index.js';

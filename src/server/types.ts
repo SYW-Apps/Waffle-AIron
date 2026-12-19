@@ -1854,3 +1854,19 @@ export interface StageVersionDelivery {
   /** link only: where to fetch the bundle file, once. */
   download?: TransferLink;
 }
+
+/**
+ * hosted_stage_member — one project member below a hosted family root, at any
+ * depth, that the root's promotion may move with it, as the hosted promotion
+ * names it to be authorized and locked.
+ */
+export interface HostedStageMember {
+  /** The member's alias in its parent's `members`. */
+  alias: string;
+  /** The hosted record holding the member: a member record below the root, or the top-level record a `hosted:` member names. */
+  recordId: string;
+  /** The member's effective project id, what the promotion gate's family is matched against. */
+  projectId: string;
+  /** The hosted record of the project that declares it; absent for a direct member of the promoted project. */
+  parentRecordId?: string;
+}

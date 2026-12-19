@@ -167,3 +167,21 @@ describe('stage store: a hosting server\'s stage placement places the folder', (
     expect(stagesPlaced()).toBe(false);
   });
 });
+
+describe('stage store removeRecord (a failed family promotion\'s undo)', () => {
+  it('removes the stage record and keeps the versions in its folder; a record already gone is no failure', () => {
+    const v = version('staging', 1);
+    stageStore.writeVersion(v, new Uint8Array([1, 2, 3]));
+    const record: StageRecord = {
+      stage: 'staging', holds: v,
+      entries: [{ kind: 'promoted', number: 1, at: v.promotedAt, by: 'robbe', key: v.key, archiveDigest: 'a', recordDigest: 'r' }],
+    };
+    stageStore.writeRecord(record);
+    expect(stageStore.record('staging')).not.toBeNull();
+    stageStore.removeRecord('staging');
+    expect(stageStore.record('staging')).toBeNull();
+    expect(stageStore.versions('staging').map((x) => x.number)).toEqual([1]);
+    expect(Array.from(stageStore.archive('staging', 1)!)).toEqual([1, 2, 3]);
+    expect(() => stageStore.removeRecord('staging')).not.toThrow();
+  });
+});

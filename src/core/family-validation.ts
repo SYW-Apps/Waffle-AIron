@@ -19,6 +19,7 @@ import {
   projectFamily,
   loadProjectConfig,
   readLockRecord,
+  readInputsLock,
   loadProjectExtensions,
   packManifest,
   loadSubsystemSpecs,
@@ -36,11 +37,11 @@ import type { PinnedExternal } from '../models/specs.js';
 import { getExternalsStatus, listPinnedExternals, lockedPacks, memberStatuses, unrecordedUses } from './adapters/validator-surfaces.js';
 import { packContents } from './rules/approval-identity.js';
 import { dependencyCycles, declaredExternals, declaredMembers, familyNode, keyIn, relationHealth, type AuthoredReference, type ExternalStatus, type ProjectFamily, type ProjectNode, type ProjectRelations } from '../models/index.js';
-import { admits, projectIdentity, rangeProblem, requiredPolicies, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
+import { admits, effectiveProjectId, projectIdentity, rangeProblem, requiredPolicies, type PackRequirement, type PackSelection, type ProjectConfig } from '../models/project.js';
 import { packSettings, type PackSettings } from '../models/pack-impact.js';
 import type { LoadedExtensions } from './extensions.js';
 import type { IssueSeverity } from './rules/types.js';
-import { describeApprovalParts, gatePartsProblem, movedParts, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { describeApprovalParts, gatePartsProblem, movedParts, releaseKey, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import type { NetworkDeclaration } from '../models/project.js';
 import type { ReachFinding, ReachModel } from '../models/reach.js';
 // reach_model_projector and network_arbiter: the family's reach model and its
@@ -50,7 +51,7 @@ import { judge as judgeNetwork, familyCodes } from './rules/network-arbiter.js';
 import { ownGet } from '../utils/own.js';
 // stage_gate: the version each staged external's producer holds at its stage, resolved offline before the comparison.
 import { StageGate } from '../validator/stages.js';
-import type { ProducerStageVersion } from '../models/stages.js';
+import { releaseKeyId, type ProducerStageVersion } from '../models/stages.js';
 
 /** A project's lock record, as the core adapter reads one. */
 type LockRecord = NonNullable<ReturnType<typeof readLockRecord>>;
@@ -1020,13 +1021,34 @@ function unreachedReexports(family: ProjectFamily, config: ProjectConfig | null)
 // ---- the approvals ---------------------------------------------------------
 //
 // Each project's approval and input debts, computed at that project's OWN root
-// — its lock record against its own approval identity recomputed there, and
-// its inputs against its own inputs lock — so the answer about a project is
-// the same whichever root asked (status-agrees). A parent records nothing
-// about its members, and reads nothing of theirs but their own records. Reads
-// each project's own tree once and writes nothing.
+// — its lock record against its own approval identity recomputed there, its
+// inputs against its own inputs lock, and its release key from the two — so
+// the answer about a project is the same whichever root asked (status-agrees).
+// A parent's own approval holds nothing about its members, and reads nothing
+// of theirs but their own records. Reads each project's own tree once and
+// writes nothing.
 
-/** Steps 4-9 at one project root, bound within a ceiling; `members` are its direct members' entries, already answered. */
+/**
+ * Step 7 at the bound root: the id of the project's own release key, from its
+ * lock record with the inputs lock beside it (LockRecord.releaseKey, its own
+ * `members` included). An inputs lock that cannot be read gives no key, so a
+ * root's lock leaves the member unrecorded rather than recording a guess.
+ */
+function ownReleaseKey(record: LockRecord): string | undefined {
+  try {
+    return releaseKeyId(releaseKey(record, readInputsLock() ?? undefined));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The bound project's effective id from its own configuration, when it has a usable one. */
+function ownProjectId(): string | undefined {
+  const config = configOrNull();
+  return (config ? effectiveProjectId(config) : null) ?? undefined;
+}
+
+/** Steps 4-10 at one project root, bound within a ceiling; `members` are its direct members' entries, already answered. */
 function approvalAt(
   node: Pick<ProjectNode, 'namespace' | 'mountAlias' | 'parent' | 'id' | 'directory'>,
   ceiling: Ceiling,
@@ -1037,20 +1059,24 @@ function approvalAt(
     const current = computeApprovalId();
     // Step 6: its own lock record.
     const record = readLockRecord();
-    // Step 9: what its build inputs owe — never part of the state.
+    // Step 10: what its build inputs owe — never part of the state.
     const inputs = projectInputs(members);
+    // A referenced member's graph node carries no id: its own configuration names it.
+    const projectId = node.id ?? ownProjectId();
     const base: ProjectApproval = {
       key: node.namespace,
       ...(node.mountAlias !== undefined ? { alias: node.mountAlias } : {}),
       ...(node.parent !== undefined ? { parent: node.parent } : {}),
-      ...(node.id !== undefined ? { projectId: node.id } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
       state: 'never',
       // Judged at its own root by the shared predicate: false only for an L0 with nothing below it.
       approvable: holdsDesign(),
       inputs,
     };
-    // Step 7: none is never; a matching identity is approved; otherwise drifted.
+    // Step 8: none is never; a matching identity is approved; otherwise drifted.
     if (!record) return base;
+    // Step 7: its own inputs lock gives, with the record, its release key.
+    const key = ownReleaseKey(record);
     const matches = record.stateId.algorithm === current.algorithm && record.stateId.digest === current.digest;
     // The parts that moved, named, when the record's parts break down its
     // identity; parts that do not are ignored, said once. A record that holds
@@ -1058,11 +1084,12 @@ function approvalAt(
     const partsProblem = gatePartsProblem(record, current);
     const usable = partsProblem === null && Object.keys(record.parts).length > 0;
     const moved = matches || !usable ? [] : movedParts(record, current.parts ?? {});
-    // Step 8: what the approval still owes although its identity may match: a moved id.
+    // Step 9: what the approval still owes although its identity may match: a moved id.
     const owed = owedBy(record);
     return {
       ...base,
       state: matches && owed === undefined ? 'approved' : 'drifted',
+      ...(key !== undefined ? { releaseKey: key } : {}),
       ...(moved.length > 0 ? { partsMoved: moved } : {}),
       ...(owed !== undefined ? { owed } : {}),
       ...(partsProblem !== null ? { partsIgnored: partsProblem } : {}),

@@ -6,7 +6,7 @@ import type { StateId } from '../core/statehash.js';
 import type { ValidationResult } from '../core/validation.js';
 import type { ProjectConfig } from '../models/project.js';
 import type { ExternalPin } from '../models/specs.js';
-import { designOnly, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
+import { designOnly, lockMembers, type ApproverIdentity, type CodeAnalysis, type InputDebt, type ProjectApproval } from '../models/lock.js';
 import { effectiveProjectId } from '../models/project.js';
 import { existingProjectRoot, projectRepositoryScope } from './projects.js';
 import * as hostCore from './adapters/core.js';
@@ -171,7 +171,7 @@ export function certify(
     // the family repository root first, so the lock (and PR) is based on the
     // latest. No-op for a native family.
     runWithProjectRoot(scope.repositoryRoot, () => hostGit.sync());
-    // Step 3: the own entry's input debts and the direct members' own states.
+    // Step 3: the own entry's input debts and the direct members' own states, each with its release key.
     const approvals = familyApprovals(1);
     const own = approvals.find((a) => a.key === '');
     const members = approvals.filter((a) => a.parent === '');
@@ -195,7 +195,7 @@ export function certify(
     // Steps 15-17: did the design or its policy move while the lock ran?
     refuseMovedInputs(captured, computeApprovalId());
     // Step 18.
-    const record = lockRecordOf(captured, approver, design, gate, config, specs, via);
+    const record = lockRecordOf(captured, approver, design, gate, config, specs, via, lockMembers(members));
     // Step 19: write the record BEFORE publishing, so the commit that ships the
     // specs also contains the approval that certifies them.
     hostCore.writeLockRecord(record);
@@ -337,7 +337,11 @@ function refuseMovedInputs(captured: StateId, now: StateId): void {
   );
 }
 
-/** A format-4 record at the captured identity: the five parts and the code results beside the claim, no members. */
+/**
+ * A format-4 record at the captured identity: the five parts, the code results
+ * and the direct project members' release keys (`members`, written on every
+ * hosted lock) beside the claim — evidence, never the approval.
+ */
 function lockRecordOf(
   captured: StateId,
   approver: ApproverIdentity,
@@ -346,6 +350,7 @@ function lockRecordOf(
   config: ProjectConfig | null,
   specs: LockRecord['specs'],
   via?: string,
+  members?: Record<string, string>,
 ): LockRecord {
   const count = (severity: string): number => design.issues.filter((i) => i.severity === severity).length;
   // The bound tree's effective id, so a later id change is caught (PROJECT_ID_CHANGED).
@@ -365,6 +370,7 @@ function lockRecordOf(
     // lock records them: what lets a later check name the one that moved.
     parts: captured.parts ?? {},
     ...(gate.analysis ? { code: withoutCodes(gate.analysis) } : {}),
+    ...(members ? { members } : {}),
   };
 }
 

@@ -26,7 +26,11 @@ export const ReleaseKeySchema = z.object({
   stateId: z.string(),
   /** InputsLock.releaseDigest of the inputs.lock.yaml beside that lock. */
   inputs: z.string(),
-  /** A family root's only: each direct project member's alias with the id of its own release key. */
+  /**
+   * A family root's only: each direct project member's project id with the id
+   * of its own release key, as the root's lock records them
+   * (LockRecord.members); absent when it records none.
+   */
   members: z.record(z.string(), z.string()).optional(),
 });
 export type ReleaseKey = z.infer<typeof ReleaseKeySchema>;
@@ -203,6 +207,41 @@ export interface PromotionRun {
   requireHuman: boolean;
   /** Folders holding consumer checkouts (a local promotion's --search); on a hosted request the consumers are the hosting server's records. */
   search?: string[];
+  /**
+   * On a hosted request: the project ids of every project member below the
+   * promoted root, at every depth, the caller was authorized for and whose
+   * tree write locks are held; the gate refuses a family whose members differ.
+   * Absent locally.
+   */
+  members?: string[];
+}
+
+/**
+ * member_promotion — what a family root's promotion does with one project
+ * member below it, at any depth: moved into the stage, left as it is (its
+ * stage already holds the key its parent's version records for it), verified
+ * only (its stages are git branches of its own repository), or why it refuses
+ * the whole promotion.
+ */
+export interface MemberPromotion {
+  /** The member's alias in its parent's `members`. */
+  alias: string;
+  /** The member's effective project id, when it has one. */
+  projectId?: string;
+  /** The id of the release key its parent's version records for its project id; absent when none is recorded (which refuses). */
+  key?: string;
+  /** The member's stage store promotion, as a dry run or written. */
+  promotion?: StagePromotion;
+  /** The consumer impact of the member's key at the stage, judged against its own consumers. */
+  impact?: StageImpact;
+  /** True for a member whose stages are git branches of its own repository: only verified. */
+  verified?: boolean;
+  /** Why this member refuses the family's promotion, naming the fix. */
+  refusal?: string;
+  /** The project id of the project that declares it; absent for a direct member of the promoted root. */
+  parent?: string;
+  /** The members of the release key its version carries (ReleaseKey.members). */
+  members?: Record<string, string>;
 }
 
 /**
@@ -221,6 +260,13 @@ export interface PromotionOutcome {
   refusal?: string;
   /** Why only the dry run was answered although it was not refused. */
   answeredOnly?: string;
+  /**
+   * Every project member below a family root, at every depth in walk order (a
+   * parent before its members), with what the promotion did or would do with
+   * it; absent for a project with no project member, or when refused before
+   * the members were judged.
+   */
+  members?: MemberPromotion[];
 }
 
 /** stage_version_bundle — one version as `wairon stage export` writes it: its record and its design archive. */

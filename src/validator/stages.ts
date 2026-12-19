@@ -408,7 +408,12 @@ export class StageGate {
     return remember(heldBy(record, commit, digests, unchanged, policy, policyUnchanged, inputs));
   }
 
-  /** The release key each commit records, read in one batch; a commit without a readable lock record is absent. */
+  /**
+   * The release key each commit records (LockRecord.releaseKey: its lock
+   * record's stateId with its inputs lock's releaseDigest and, on a family
+   * root, the members its lock record keeps), read in one batch; a commit
+   * without a readable lock record is absent.
+   */
   keysAt(commits: string[]): Record<string, ReleaseKey> {
     // Step 1: the keys this run already read.
     const unread = [...new Set(commits)].filter((c) => !this.keys.has(c));

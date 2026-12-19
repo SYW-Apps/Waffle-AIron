@@ -80,7 +80,7 @@ export function writeLockRecord(record: LockRecord): void {
 }
 
 /**
- * Sort `specs` and `parts` by key before serializing. JSON preserves object insertion order, so this is what makes a
+ * Sort `specs`, `parts` and `members` by key before serializing. JSON preserves object insertion order, so this is what makes a
  * re-lock's diff readable: the entries stay in the same place and only the
  * specs that actually changed move.
  */
@@ -93,9 +93,11 @@ function withSortedMaps(record: LockRecord): LockRecord {
   };
   const specs = sorted(record.specs);
   const parts = sorted(record.parts);
+  const members = sorted(record.members);
   return {
     ...record,
     ...(specs ? { specs } : {}),
     ...(parts ? { parts } : {}),
+    ...(members ? { members } : {}),
   };
 }

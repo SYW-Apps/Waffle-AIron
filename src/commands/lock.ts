@@ -40,7 +40,7 @@ import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersion
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
 import type { ExternalPin } from '../models/specs.js';
 import {
-  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified,
+  approvalStamp, upgradeLine, describeApprover, describeApprovalParts, designOnly, ciBlockingIssues, gatePartsProblem, missingTreeSentence, movedParts, lockRatified, lockMembers, membersMoved,
   type ApproverIdentity, type CodeAnalysis, type ProjectApproval,
 } from '../models/lock.js';
 import { canonicalize } from '../utils/canonical-json.js';
@@ -742,7 +742,7 @@ function summarize(gate: ValidationResult, members: ProjectApproval[], captured:
       if (previous && !sameApprover(previous.lockedBy, me)) {
         logger.info(`Nothing has changed since the last approval (${approvalStamp(previous)}), but you (${describeApprover(me)}) are not its approver: this records YOUR approval of the unchanged design, with a new lockedAt, and refreshes the generated outputs of this project (guides, skills, and agent files when materialized).`);
       } else {
-        const refreshed = previous ? evidenceRefresh(previous, gate, captured) : null;
+        const refreshed = previous ? evidenceRefresh(previous, gate, captured, lockMembers(members)) : null;
         logger.info('Nothing has changed since the last approval — the approval on record stays as it is: its lockedAt is kept, and '
           + (refreshed
             ? `only the evidence recorded beside it is refreshed (${refreshed.what.join('; ')}) — no re-approval. `
@@ -994,6 +994,7 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
   const projectId = config ? effectiveProjectId(config) : null;
   const specs = captureApprovedSpecs(root);
   const lockedBy = carried ? carried.approver : localApprover();
+  const recordedMembers = lockMembers(members);
 
   // Steps 11-13: did any input move while the lock ran — between the capture
   // before validation and now, the confirmation prompt included? Then the
@@ -1025,8 +1026,10 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     // Each half of the certified identity on its own: what lets a later check name the one that moved.
     parts: captured.parts ?? {},
     ...(gate.analysis ? { code: withoutCodes(gate.analysis) } : {}),
+    // Step 19: each direct PROJECT member's release key as read at step 2 — evidence beside the approval, never the approval.
+    ...(recordedMembers ? { members: recordedMembers } : {}),
   };
-  // Steps 24-25: the record on file in every field but lockedAt — nothing was
+  // Steps 20-21: the record on file in every field but lockedAt — nothing was
   // approved anew, so the timestamp is kept and nothing is written (a rewrite
   // would only leave .wai/lock.json modified with no change in it).
   let onFile: LockRecord | null = null;
@@ -1035,13 +1038,13 @@ export async function runLock(options: LockOptions, gate: ValidationResult, capt
     // The same approval: the record on file stays — lockedAt included. Only
     // the evidence beside it that moved (the code results, the design counts,
     // parts that are missing or do not break down the identity it still
-    // matches) is refreshed; nothing moved, nothing written.
-    const refreshed = evidenceRefresh(onFile, gate, captured);
+    // matches, the members' release keys) is refreshed; nothing moved, nothing written.
+    const refreshed = evidenceRefresh(onFile, gate, captured, recordedMembers);
     if (!refreshed) return onFile;
     writeLockRecord(refreshed.record);
     return refreshed.record;
   }
-  // Step 21: the only file this lock writes.
+  // Step 22: the only file this lock writes.
   writeLockRecord(record);
   return record;
 }
@@ -1081,8 +1084,8 @@ function assertAgentMayLock(via: string, session: string | undefined, captured: 
 /**
  * Whether two lock records are one APPROVAL: the same identity, specs,
  * format, project id and approver. lockedAt, validatorVersion, parts,
- * validationResult and code are the evidence recorded beside the approval,
- * not the approval.
+ * validationResult, code and members are the evidence recorded beside the
+ * approval, not the approval.
  */
 function sameApproval(a: LockRecord, b: LockRecord): boolean {
   const approval = (r: LockRecord): string => canonicalize({
@@ -1098,11 +1101,12 @@ function sameApproval(a: LockRecord, b: LockRecord): boolean {
 /**
  * The record on file with the evidence recorded BESIDE its approval brought
  * up to date — the code results, the design counts, and parts that are
- * missing or do not break down the identity it still matches — every other
- * field kept (lockedAt, lockedBy, validatorVersion), with what was refreshed
- * named; null when nothing beside the approval moved.
+ * missing or do not break down the identity it still matches, and the
+ * members' release keys — every other field kept (lockedAt, lockedBy,
+ * validatorVersion), with what was refreshed named; null when nothing beside
+ * the approval moved.
  */
-function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: StateId): { record: LockRecord; what: string[] } | null {
+function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: StateId, members: Record<string, string> | undefined): { record: LockRecord; what: string[] } | null {
   const what: string[] = [];
   let record: LockRecord = { ...onFile };
   const code = gate.analysis ? withoutCodes(gate.analysis) : undefined;
@@ -1121,6 +1125,12 @@ function evidenceRefresh(onFile: LockRecord, gate: ValidationResult, captured: S
   if (repair !== null && captured.parts) {
     record = { ...record, parts: captured.parts };
     what.push(`its parts, rewritten from its identity (${repair})`);
+  }
+  // A member re-locked, or a project member added or gone, since: its release keys.
+  if (membersMoved(onFile.members, members)) {
+    const { members: _old, ...rest } = record;
+    record = members ? { ...rest, members } : rest;
+    what.push("the members' release keys");
   }
   return what.length > 0 ? { record, what } : null;
 }

@@ -168,6 +168,14 @@ export interface ProjectApproval {
   approvable?: boolean;
   /** What the build inputs owe beside the approval. Empty when they hold. Never makes the state drifted. */
   inputs: InputDebt[];
+  /**
+   * The id (ReleaseKey.id) of the project's own release key, computed at its
+   * own root: its lock record with the inputs lock beside it
+   * (LockRecord.releaseKey), its own `members` included. What a family root's
+   * lock records for a direct project member. Absent without a lock record,
+   * and on a part's entry.
+   */
+  releaseKey?: string;
 }
 
 /** The parts every approval identity has (`network` only when one is declared). */
@@ -385,6 +393,15 @@ export interface LockRecord {
    * reads back the same, the extra key ignored.
    */
   review?: ReviewSummary;
+  /**
+   * A family root's EVIDENCE beside the approval, never part of it: each
+   * DIRECT PROJECT member's effective project id with the id of its own
+   * release key when the root locked (ProjectApproval.releaseKey). Keyed by
+   * project id, so an alias rename leaves it; a project rename re-keys it and
+   * a detach drops the entry, neither owing a re-lock. Absent on a project
+   * with no keyed project member.
+   */
+  members?: Record<string, string>;
   /** For git-backed projects: the pushed commit the PR is at. */
   commitSha?: string;
   /** For git-backed projects: the compare/PR URL a human opens to merge. */
@@ -394,14 +411,45 @@ export interface LockRecord {
 /**
  * lock_record.releaseKey — the release key this record and these inputs carry:
  * the record's stateId (algorithm and digest as one string) and the inputs'
- * release digest (that of an empty inputs lock when there is none). Members are
- * left out until families record them. Pure.
+ * release digest (that of an empty inputs lock when there is none) and, on a
+ * family root, the record's `members` (each direct project member's own
+ * release key id; left out when the record has none), so a root's key changes
+ * when a member's does. Pure.
  */
-export function releaseKey(record: Pick<LockRecord, 'stateId'>, inputs?: InputsLock): ReleaseKey {
+export function releaseKey(record: Pick<LockRecord, 'stateId' | 'members'>, inputs?: InputsLock): ReleaseKey {
+  const members = record.members && Object.keys(record.members).length > 0 ? record.members : undefined;
   return {
     stateId: `${record.stateId.algorithm}:${record.stateId.digest}`,
     inputs: releaseDigest(inputs ?? { externals: {}, packs: {} }),
+    ...(members ? { members: { ...members } } : {}),
   };
+}
+
+/**
+ * The `members` evidence a family root's lock records from its direct
+ * members' approvals: each PROJECT member's effective project id with its own
+ * release key id. A part, a member with no lock record (no key) or no usable
+ * id is left out; undefined when no member has a key. Pure.
+ */
+export function lockMembers(approvals: readonly ProjectApproval[]): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const member of approvals) {
+    if (member.as === 'part' || !member.projectId || !member.releaseKey) continue;
+    out[member.projectId] = member.releaseKey;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Whether two lock-record `members` evidence maps differ (an absent map reads
+ * as empty). Pure.
+ */
+export function membersMoved(a?: Record<string, string>, b?: Record<string, string>): boolean {
+  const x = a ?? {};
+  const y = b ?? {};
+  const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+  for (const k of keys) if (x[k] !== y[k]) return true;
+  return false;
 }
 
 /** The one part of a lock's `parts` that is not policy: the design, judged spec by spec. */
@@ -521,6 +569,7 @@ export function parseLockRecord(text: string, file: string): LockRecord {
   assertCurrentFormat(record, file);
   if (!isDigestMap(record.specs)) throw new LockRecordUnreadableError(file, 'its "specs" is not a map of spec path to digest');
   if (!isDigestMap(record.parts)) throw new LockRecordUnreadableError(file, 'its "parts" is not a map of approval part to digest');
+  if (record.members !== undefined && !isDigestMap(record.members)) throw new LockRecordUnreadableError(file, 'its "members" is not a map of member project id to release key id');
   return normalizeRecord(record);
 }
 

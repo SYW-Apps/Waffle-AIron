@@ -66,9 +66,14 @@ export {
   stagedSources,
   // The promotion gate's one write into a stage store (stage_portal.promote), or its dry run.
   promote as promoteStage,
+  // A failed family promotion's undo: a stage's record put back as it was (stage_portal.restore).
+  restore as restoreStage,
 } from '../index.js';
 // The one reference resolver, through sdd_core's published inputs portal: the
 // bound project's reference sources gathered once, one reference answered over
 // every source, and the pure resolver over sources already gathered (the rule
 // context's registered resolver, which reads nothing).
 export { referenceSources, resolveReference, resolveWith } from '../inputs-portal.js';
+// The bound project's inputs lock (inputs_portal.readLock): with its lock
+// record it gives the project's release key.
+export { readLock as readInputsLock } from '../inputs-portal.js';

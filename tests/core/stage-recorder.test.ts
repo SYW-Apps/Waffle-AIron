@@ -351,3 +351,47 @@ describe('stage recorder: the released-history proof', () => {
     expect(() => stageRecorder.holding('staging')).toThrow(/staging\.yaml is not a valid stage file/);
   });
 });
+
+describe('stage recorder restore and held (families for stages)', () => {
+  it('restore writes the previous record back whole, its history as it was', () => {
+    releaseToStaging('aaa');
+    const before = stageRecorder.holding('staging')!;
+    releaseToStaging('bbb');
+    expect(stageRecorder.holding('staging')!.entries).toHaveLength(2);
+    stageRecorder.restore('staging', before);
+    expect(stageRecorder.holding('staging')).toEqual(before);
+    // The version the undone promotion wrote stays in the folder, held by no stage.
+    expect(stageRecorder.versions('staging').map((v) => v.number)).toEqual([1, 2]);
+  });
+
+  it('restore with no previous record removes the record, so the stage holds nothing again', () => {
+    releaseToStaging('aaa');
+    stageRecorder.restore('staging', null);
+    expect(stageRecorder.holding('staging')).toBeNull();
+    expect(stageRecorder.versions('staging').map((v) => v.number)).toEqual([1]);
+  });
+
+  it('held lists the stages above dev holding a version, in ladder order', () => {
+    expect(stageRecorder.held()).toEqual([]);
+    releaseToStaging('aaa');
+    expect(stageRecorder.held()).toEqual(['staging']);
+    stageRecorder.promote({ stage: 'prod', promotedBy: 'robbe' }, false);
+    expect(stageRecorder.held()).toEqual(['staging', 'prod']);
+  });
+
+  it('held is empty for a part, and for a ladder with no stage above dev; a stage the ladder no longer names is not listed', () => {
+    releaseToStaging('aaa');
+    fixture.part = true;
+    expect(stageRecorder.held()).toEqual([]);
+    fixture.part = false;
+    const ladder = fixture.ladder;
+    try {
+      fixture.ladder = ['dev'];
+      expect(stageRecorder.held()).toEqual([]);
+      fixture.ladder = ['dev', 'prod'];
+      expect(stageRecorder.held()).toEqual([]);
+    } finally {
+      fixture.ladder = ladder;
+    }
+  });
+});

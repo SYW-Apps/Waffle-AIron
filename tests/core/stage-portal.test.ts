@@ -17,6 +17,8 @@ vi.mock('../../src/core/stage-recorder.js', () => {
       importVersion: record('importVersion', { number: 3 }),
       holding: record('holding', { stage: 'prod', entries: [] }),
       versions: record('versions', [{ number: 2 }]),
+      restore: record('restore', undefined),
+      held: record('held', ['staging']),
     },
   };
 });
@@ -56,6 +58,14 @@ describe('stage_portal: every verb forwarded to the stage recorder', () => {
       ['versions', ['prod']],
     ]);
   });
+
+  it('forwards restore and held', () => {
+    calls.length = 0;
+    const previous = { stage: 'prod', entries: [] } as never;
+    expect(core.restore('prod', previous)).toBeUndefined();
+    expect(core.held()).toEqual(['staging']);
+    expect(calls).toEqual([['restore', ['prod', previous]], ['held', []]]);
+  });
 });
 
 describe('validator_core_adapter: the stage and digest forwards are the portals\' own functions', () => {
@@ -63,6 +73,7 @@ describe('validator_core_adapter: the stage and digest forwards are the portals\
     expect(adapter.stageHolding).toBe(core.holding);
     expect(adapter.stageVersions).toBe(core.versions);
     expect(adapter.promoteStage).toBe(core.promote);
+    expect(adapter.restoreStage).toBe(core.restore);
     expect(adapter.designDigestsOf).toBe(core.designDigestsOf);
   });
 });

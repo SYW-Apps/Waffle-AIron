@@ -28,6 +28,7 @@ export interface StageStore {
   writeVersion(version: StageVersion, archive: Uint8Array): void;
   removeVersion(stage: string, number: number): void;
   lastNumber(): number;
+  removeRecord(stage: string): void;
 }
 
 /** The bound project's stage folder: the one the stage placement answers for its root, else <root>/.wai/stages/ (never under a placement). */
@@ -198,5 +199,10 @@ export const stageStore: StageStore = {
       }
     }
     return highest;
+  },
+
+  removeRecord(stage) {
+    // Step 1: remove <stage>.yaml when it is there; the versions in the stage's folder stay.
+    files.removeFileIfPresent(recordFile(stage));
   },
 };
