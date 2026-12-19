@@ -581,13 +581,14 @@ methods:
         outcome: 'refused: no key recorded'
       - stepNumber: 3
         label: own
-        description: A `../` or git member?
+        description: A `../`, git or contained member to ask the core about?
         type: branch
         condition: >-
           a git source member, a `../` member, or a contained member of a parent verified on its own
-          git branches, while the binding carries no stage placement; whether it has stage branches
-          of its own, lies in its parent's repository or is a submodule is the core's answer below,
-          never assumed from its storage
+          git branches (a `../` parent's own repository, or a git-source parent read from the fetch
+          cache at its pinned commit), while the binding carries no stage placement; whether it has
+          stage branches of its own, lies in its parent's repository or pinned commit, or is a
+          submodule is the core's answer below, never assumed from its storage
         onFalseStep: 9
       - stepNumber: 4
         description: >-
@@ -608,9 +609,10 @@ methods:
       - stepNumber: 6
         description: >-
           Answer it verified, travelling on its parent's branches with the key its parent's version
-          records for it: a `../` member in its parent's own git repository is a contained member of
-          that parent, and under a git-less root's walk such a parent is one verified on its own
-          branches (a parent outside git shares no repository)
+          records for it: a member in its parent's repository (contained or `../`), or in a
+          git-source parent's pinned commit, is a contained member of that parent, and under a
+          git-less root's walk such a parent is one verified on its own branches (a parent outside
+          git shares no repository)
         type: return
         outcome: 'verified: travels with its parent'
       - stepNumber: 7
@@ -1019,9 +1021,11 @@ methods:
       - stepNumber: 10
         label: contained
         description: >-
-          A member in the checked tree (contained, or a `../` member in its parent's repository
-          under a parent verified at the commit): with its root bound, read its configuration as the
-          checkout holds it (the checked commit): its ladder
+          A member in the checked tree (contained, or a `../` member in its parent's repository,
+          under a parent verified at the commit): with its root bound, read its configuration from
+          the checkout, which is the checked commit (CI checks out the commit it judges; a member
+          the working tree does not hold, as in a sparse or partial checkout, was already refused by
+          memberSource, naming it, so nothing is read from elsewhere): its ladder
         type: call
         targetComponent: validator_core_adapter
         targetMethod: loadProjectConfig
@@ -1168,4 +1172,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T17:47:45.494Z'
+updatedAt: '2026-12-19T17:51:55.696Z'

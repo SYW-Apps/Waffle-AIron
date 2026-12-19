@@ -330,7 +330,10 @@ methods:
       version whose key is the recorded one, else refused naming why (promote it in its own
       repository first; not checked out; could not read its stage branch; not compared offline); a
       hosted member refused: its stages live on its hosting server, which a local check does not
-      read. A contained member whose folder is a nested repository of its own (a submodule) is
+      read. A member of a git-source parent read from the fetch cache is in that parent's pinned
+      commit and travels with it. A contained member the checkout does not hold (a sparse or partial
+      checkout) is refused, naming it: the check reads members from the checkout of the checked
+      commit. A contained member whose folder is a nested repository of its own (a submodule) is
       refused: declare it by its git source or as a `../` member. Every contained, `../` and git
       member is classified by the core (memberSource) relative to its parent's repository, never
       from its storage alone. Never passes a member it has not read. Each verified answer carries
@@ -383,4 +386,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T17:48:24.098Z'
+updatedAt: '2026-12-19T17:52:16.538Z'

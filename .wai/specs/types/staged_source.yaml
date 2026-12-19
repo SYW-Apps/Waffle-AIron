@@ -55,15 +55,17 @@ fields:
   - name: inParentRepository
     type: bool
     description: >-
-      For a contained or `../` family member: true when its folder lies in its parent's own git
-      repository (the same repository root). It then has no stage branches of its own (no
-      repository, ladder or record is answered) and is treated exactly as a contained member of that
-      parent: verified at the checked commit with a parent verified there, or travelling with a
-      parent verified on its own branches. What the promotion gate classifies such a member by,
-      never assumed from its storage; a contained member in a nested repository of its own (a
-      submodule) is answered a problem instead
+      For a contained or `../` family member: true when it travels with its parent's commits: its
+      folder lies in its parent's own git repository (the same repository root), or its parent is a
+      git source read from the fetch cache at its pinned commit (decided from where the parent is
+      read, never from repositoryRoot). It then has no stage branches of its own (no repository,
+      ladder or record is answered) and is treated exactly as a contained member of that parent:
+      verified at the checked commit with a parent verified there, or travelling with a parent
+      verified on its own branches. What the promotion gate classifies such a member by, never
+      assumed from its storage; a contained member in a nested repository of its own (a submodule)
+      is answered a problem instead
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T22:14:59.144Z'
-updatedAt: '2026-12-19T17:47:59.137Z'
+updatedAt: '2026-12-19T17:52:19.512Z'
