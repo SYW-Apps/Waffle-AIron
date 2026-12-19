@@ -32,6 +32,20 @@ methods:
       The numbers of the versions the stage held before the one it holds now, each once, in the
       order first held: what a revert may put back. Computed from the entries, excluding the number
       the stage holds now
+  - name: released
+    signature: 'released(number: int, key: ReleaseKey, archiveDigest: string): bool'
+    params:
+      - name: number
+        type: int
+      - name: key
+        type: ReleaseKey
+      - name: archiveDigest
+        type: string
+    returns: bool
+    description: >-
+      Whether the history records this stage coming to hold the version of this number with this
+      release key (compared by ReleaseKey.id) and this archive digest: what proves a version put
+      back by an import or a revert is the one this stage released
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:07.462Z'
-updatedAt: '2026-12-19T03:22:24.658Z'
+updatedAt: '2026-12-19T11:29:42.676Z'

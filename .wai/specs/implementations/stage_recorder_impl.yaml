@@ -65,9 +65,9 @@ methods:
         label: move
         description: >-
           Move the stage record: it holds the version now, and one entry is appended to its history:
-          promoted, or reverted when the request names a version, with the version's number, now,
-          the request's promoter, its agent and its override reason (an entry is never rewritten or
-          removed)
+          promoted, or reverted when the request names a version, with the version's number, its
+          release key, the SHA-256 digest of its archive bytes, now, the request's promoter, its
+          agent and its override reason (an entry is never rewritten or removed)
         type: call
         targetComponent: stage_store
         targetMethod: writeRecord
@@ -127,12 +127,15 @@ methods:
       - stepNumber: 8
         description: Not a version to put back?
         type: branch
-        condition: StageRecord.heldBefore does not list the number, or its record or archive is gone
+        condition: >-
+          StageRecord.heldBefore does not list the number, its record or archive is gone, or the
+          folder's copy is not the version the history recorded (StageRecord.released with the
+          record's key and its archive's SHA-256 digest is false)
         onFalseStep: 21
       - stepNumber: 9
         description: >-
-          Refuse: a revert puts back only a version this stage held before (named with the ones it
-          did); a pruned one is put back first with `wairon stage import`
+          Refuse: a revert puts back only a version this stage held before, exactly as it held it
+          (named with the ones it did); a pruned one is put back first with `wairon stage import`
         type: throw
         error: no such version to put back
       - stepNumber: 10
@@ -344,31 +347,49 @@ methods:
         type: throw
         error: the version belongs to another project
       - stepNumber: 5
+        description: 'Read the record of the stage the bundle names: its history'
+        type: call
+        targetComponent: stage_store
+        targetMethod: record
+      - stepNumber: 6
+        description: Not a version this stage released?
+        type: branch
+        condition: >-
+          StageRecord.released(the bundle's number, its key, the SHA-256 digest of its archive
+          bytes) is false, or the stage has no record
+        onFalseStep: 8
+      - stepNumber: 7
+        description: >-
+          Refuse naming the stage and the number: only a version this stage released, byte for byte,
+          is put back (an edited archive, a borrowed key or a number it never held is refused)
+        type: throw
+        error: not a version this stage released
+      - stepNumber: 8
         label: folder
         description: Read the versions the folder of the stage the bundle names holds
         type: call
         targetComponent: stage_store
         targetMethod: versions
-      - stepNumber: 6
+      - stepNumber: 9
         description: Already there?
         type: branch
         condition: the folder holds the bundle's number
-        onFalseStep: 10
-      - stepNumber: 7
+        onFalseStep: 13
+      - stepNumber: 10
         description: Another design under that number?
         type: branch
         condition: its release key differs from the bundle's
-        onFalseStep: 9
-      - stepNumber: 8
+        onFalseStep: 12
+      - stepNumber: 11
         description: 'Refuse naming the number and both keys: a number names one design'
         type: throw
         error: the number holds another version
-      - stepNumber: 9
+      - stepNumber: 12
         label: present
         description: 'Answer the folder''s record: the version is already there'
         type: return
         outcome: already present
-      - stepNumber: 10
+      - stepNumber: 13
         label: add
         description: >-
           Add it to the folder, held by no stage (the stage record is not moved; a revert puts it
@@ -376,10 +397,10 @@ methods:
         type: call
         targetComponent: stage_store
         targetMethod: writeVersion
-      - stepNumber: 11
+      - stepNumber: 14
         description: Answer its record
         type: return
         outcome: imported
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T11:15:48.192Z'
+updatedAt: '2026-12-19T11:30:54.496Z'

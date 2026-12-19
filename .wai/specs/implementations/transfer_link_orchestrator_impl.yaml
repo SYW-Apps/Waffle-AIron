@@ -186,10 +186,11 @@ methods:
         error: Forbidden — the subject that asked for this link may no longer read the project
       - stepNumber: 13
         description: >-
-          Append the audit event project.tree_downloaded (info level) naming the project, the
-          recorded subject as actor and the link as the door — best effort: this route bypasses the
-          data plane's per-call audit, so a download records its own; a failed append is logged and
-          never withholds the archive
+          Append the audit event the kept file names (info level): project.tree_downloaded for a
+          tree archive, stage.version_downloaded for a stage version bundle (its media type
+          application/yaml), naming the project, the recorded subject as actor and the link as the
+          door — best effort: this route bypasses the data plane's per-call audit, so a download
+          records its own; a failed append is logged and never withholds the file
         type: call
         targetComponent: audit_repository
         targetMethod: append
@@ -536,4 +537,4 @@ methods:
         outcome: StageVersion
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-19T11:18:00.543Z'
+updatedAt: '2026-12-19T11:31:32.252Z'

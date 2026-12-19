@@ -7,9 +7,9 @@ component: transfer_link_store
 methods:
   - name: keep
     description: >-
-      Add one link record, and for a download the archive kept with it (written before the record,
-      so a record never names a missing archive). Prunes every record past its expiry, with its
-      archive, in the same write.
+      Add one link record, and for a download the file kept with it (a tree archive or a stage
+      version bundle, written before the record, so a record never names a missing file). Prunes
+      every record past its expiry, with its file, in the same write.
     signature: 'keep(record: transfer_link_record, archive?: bytes): void'
     returns: void
     params:
@@ -17,16 +17,18 @@ methods:
         type: transfer_link_record
       - name: archive
         type: bytes
-        description: 'download only: the exported archive the link answers'
+        description: >-
+          download only: the exported file the link answers (a tree archive or a stage version
+          bundle)
         optional: true
     effect: lifecycle
   - name: take
     description: >-
       Remove and answer the unexpired record with this token digest and operation, with its kept
-      archive read before the record goes; nothing when no such record stands (unknown, used,
-      expired, or for the other operation, which stays). Under the file's write lock, so of two
-      racing takes exactly one gets the record. Prunes expired records with their archives in the
-      same write; the taken record's archive file is removed once read.
+      file read before the record goes; nothing when no such record stands (unknown, used, expired,
+      or for another operation, which stays). Under the file's write lock, so of two racing takes
+      exactly one gets the record. Prunes expired records with their files in the same write; the
+      taken record's file is removed once read.
     signature: 'take(tokenDigest: string, operation: transfer_operation): transfer_link_taken?'
     returns: transfer_link_taken?
     params:
@@ -37,4 +39,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-14T18:35:47.091Z'
-updatedAt: '2026-12-14T18:35:47.454Z'
+updatedAt: '2026-12-19T11:31:42.345Z'

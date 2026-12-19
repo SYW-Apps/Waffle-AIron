@@ -125,10 +125,14 @@ methods:
     description: >-
       Put a version back from the bytes of a StageVersionBundle file into the folder of the stage
       its record names, held by no stage (a revert then puts it back into the stage): what
-      importVersion reads and what a hosted import receives. Refused when the bytes are no
-      StageVersionBundle, when the bundle is another project's (its surface's projectId differs from
-      this project's effective id), and when the folder holds that number with another release key;
-      a folder holding it with the same key is left as it is and its record answered.
+      importVersion reads and what a hosted import receives. Only a version that stage released,
+      byte for byte, is put back: refused when the bytes are no StageVersionBundle, when the bundle
+      is another project's (its surface's projectId differs from this project's effective id), when
+      the stage's history records no entry for its number with its release key and its archive's
+      SHA-256 digest (an edited archive, a borrowed key or a number the stage never held), and when
+      the folder holds that number with another release key; a folder holding it with the same key
+      is left as it is and its record answered. So an import moves no design into a stage that its
+      approval never released, whoever may import.
     signature: 'unpackVersion(bundle: bytes): StageVersion'
     returns: StageVersion
     params:
@@ -138,4 +142,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T11:15:32.082Z'
+updatedAt: '2026-12-19T11:30:58.881Z'

@@ -2,8 +2,9 @@ kind: value-object
 id: stage_entry
 name: StageEntry
 description: >-
-  One entry of a stage's append-only history: a version the stage came to hold, how, when, by whom,
-  and the override reason a promotion past broken consumers kept.
+  One entry of a stage's append-only history: a version the stage came to hold, which design it is
+  (its release key and its archive's digest, so a version put back later is proven the one
+  released), how, when, by whom, and the override reason a promotion past broken consumers kept.
 subsystem: sdd_core
 fields:
   - name: kind
@@ -30,7 +31,15 @@ fields:
     type: string
     description: The reason given to promote past the consumers it breaks, when one was given
     optional: true
+  - name: key
+    type: ReleaseKey
+    description: The version's release key, as the stage came to hold it
+    optional: false
+  - name: archiveDigest
+    type: string
+    description: The SHA-256 digest of the version's design archive bytes, as the stage came to hold it
+    optional: false
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:41:25.105Z'
-updatedAt: '2026-12-19T02:41:25.704Z'
+updatedAt: '2026-12-19T11:29:40.701Z'
