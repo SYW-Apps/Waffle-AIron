@@ -440,9 +440,17 @@ methods:
       PartOf; a `use` on a member whose content is a part (its names are already this project's
       own). A part whose files could not be read — its directory absent, or its git commit not
       cached and not fetchable (offline, refused, unknown) — is PART_UNAVAILABLE (error): the
-      project's own subsystems are missing, so its verdict cannot be a pass. The member findings
-      name no spec: members live in configuration. It reads the project graph's nodes, the bound
-      root's declared members and its problems.
+      project's own subsystems are missing, so its verdict cannot be a pass. Every other problem of
+      a member declaration itself, which no other finding covers, is MEMBER_DECLARATION_INVALID
+      (error), naming the alias and the declaration's own problem with its fix: a malformed `use`,
+      an alias outside the alias grammar, an `as` that is neither part nor project, a git source
+      without its pinned commit, a source missing, unparseable or naming both `path` and `source`,
+      an absolute path. Each such declaration is also recorded as a member-refused family problem,
+      so validate fails, the lock (which refuses a tree with validation errors) refuses, and the
+      promotion gate refuses the family as members unreadable. A declaration the loader refuses
+      (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) is the loader issue's, never reported
+      twice. The member findings name no spec: members live in configuration. It reads the project
+      graph's nodes, the bound root's declared members and its problems.
     signature: 'memberDeclarations(ctx: RuleContext): void'
     returns: void
     params:
@@ -461,6 +469,13 @@ methods:
         summary: >-
           A part's files could not be read (absent directory, unpinned or unfetchable git commit):
           the project's own subsystems are missing.
+      - code: MEMBER_DECLARATION_INVALID
+        severity: error
+        summary: >-
+          A member declaration in project.yaml `members` is itself invalid in a way no other finding
+          covers (a malformed `use`, an alias outside the grammar, an unknown `as`, a git source
+          without its commit, a missing, unparseable or doubled source, an absolute path): the
+          member is not followed, so the family cannot be composed or promoted.
   - name: signatureSources
     description: >-
       Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
@@ -1250,4 +1265,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-17T22:12:38.085Z'
+updatedAt: '2026-12-19T18:19:55.984Z'

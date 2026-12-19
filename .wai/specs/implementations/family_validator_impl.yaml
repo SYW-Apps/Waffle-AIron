@@ -221,9 +221,10 @@ methods:
           (pointing at consumption: one member, several consumers); each defaulted member as
           PROJECT_ID_DEFAULTED, naming the name slug it answers to now and its alias as the id to
           declare (doctor --fix writes it); each member with no id as PROJECT_ID_AMBIGUOUS. A
-          member-refused problem is ignored here: the loader issue (PROJECTPATH_ESCAPE,
-          CIRCULAR_SUBPROJECT_REFERENCE) or the declaration problem already reports it; the problem
-          exists so the promotion gate can refuse the family as members unreadable
+          member-refused problem is ignored here: its real reporter is the loader issue
+          (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
+          (MEMBER_DECLARATION_INVALID, MEMBER_KIND_MISMATCH, PART_UNAVAILABLE); the problem exists
+          so the promotion gate can refuse the family as members unreadable
         type: local
       - stepNumber: 2
         description: >-
@@ -1178,4 +1179,4 @@ methods:
     symbol: projectInputs
 status: complete
 createdAt: '2026-09-28T06:06:31.589Z'
-updatedAt: '2026-12-19T18:15:18.390Z'
+updatedAt: '2026-12-19T18:20:40.240Z'

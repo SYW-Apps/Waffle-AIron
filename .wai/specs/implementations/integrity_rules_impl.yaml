@@ -1133,6 +1133,23 @@ methods:
           storage, the directory or source and why
         type: local
       - stepNumber: 6
+        label: declarations
+        description: >-
+          For each member-refused problem at the bound root that records a declaration's own problem
+          (not a loader refusal: PROJECTPATH_ESCAPE and CIRCULAR_SUBPROJECT_REFERENCE are the loader
+          issue's; not a kind-mismatch or part-unavailable, reported above)
+        type: loop
+        loopKind: forEach
+        over: the bound root's member-refused problems carrying a declaration problem
+        endStep: 7
+      - stepNumber: 7
+        description: >-
+          Report it as MEMBER_DECLARATION_INVALID (error) naming the alias and the declaration's
+          problem with its fix (write the `use` as a list of names, an alias in the alias grammar,
+          `as: part` or `as: project`, the git source's `#<full commit>`, exactly one source; a
+          relative path): the member is not followed
+        type: local
+      - stepNumber: 8
         description: Every member declaration is judged
         type: return
         outcome: judged
@@ -2546,4 +2563,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-17T22:12:39.729Z'
+updatedAt: '2026-12-19T18:20:29.717Z'

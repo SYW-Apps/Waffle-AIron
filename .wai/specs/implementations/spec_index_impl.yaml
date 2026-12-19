@@ -291,8 +291,14 @@ methods:
           Read the root's member declarations: project_config.declaredMembers() — each with its one
           source parsed (contained path, `../` sibling path, git at a commit, hosted record) and the
           `as` it asserts if any. An alias declared both as a member and as an external is an
-          alias-conflict problem; a declaration with a problem is recorded as a member-refused
-          family problem (its alias as id, its problem as detail) and not followed
+          alias-conflict problem. A declaration with a problem keeps its existing routing — an
+          escaping path to PROJECTPATH_ESCAPE, a contradiction to kind-mismatch, an unreadable part
+          to part-unavailable, each reported as before — and every refused declaration is
+          additionally recorded as a member-refused family problem (its alias as id, its problem as
+          detail), so the promotion gate refuses the family as members unreadable; a problem no
+          other route covers (`use`, alias grammar, `as`, a git source without its commit, a
+          missing, unparseable or doubled source) is reported from that record by the
+          member-declarations rule as MEMBER_DECLARATION_INVALID. The declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -763,4 +769,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T18:15:07.418Z'
+updatedAt: '2026-12-19T18:20:32.976Z'
