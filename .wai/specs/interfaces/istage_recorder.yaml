@@ -29,12 +29,14 @@ methods:
       from dev, dev's approved design as a new version (release key from the lock record and inputs
       on disk, the next number, the tree export as its archive, the request's surface snapshot);
       from a higher stage, the version that stage holds, its number, key and surface unchanged; with
-      request.version, a version the target held before. Each carries the target stage, its source
-      stage, now, and the request's promoter, agent and override reason. Refused, naming the fix: a
-      stage the ladder does not hold, dev (dev is where specs are locked), a part (it shares its
-      parent's stages), a stage below with no version, dev without a lock record or a request
-      without a surface snapshot, a revert to a number the stage never held or whose archive was
-      pruned (import it first).
+      request.version, a version the target held before, exactly as it held it. Each carries the
+      target stage, its source stage, now, and the request's promoter, agent and override reason.
+      Refused, naming the fix: a stage the ladder does not hold, dev (dev is where specs are
+      locked), a part (it shares its parent's stages), a stage below with no version, dev without a
+      lock record or a request without a surface snapshot, a revert to a number the stage never held
+      or whose archive was pruned (import it first), and a revert whose folder copy is not the
+      version the stage's history recorded (its release key or its archive's SHA-256 digest
+      differs).
     signature: 'candidate(request: PromotionRequest): StageVersionBundle'
     returns: StageVersionBundle
     params:
@@ -142,4 +144,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T11:30:58.881Z'
+updatedAt: '2026-12-19T11:34:36.690Z'

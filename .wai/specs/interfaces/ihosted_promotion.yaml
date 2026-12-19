@@ -80,9 +80,10 @@ methods:
     description: >-
       Put a version back into the project's stage store from the bytes of a StageVersionBundle file,
       held by no stage (a promotion with that version then puts it back into its stage), holding the
-      project's tree write lock. Refused for bytes that are no bundle, a bundle of another project,
-      or a number the folder holds with another release key; a version already there is answered as
-      it is.
+      project's tree write lock. Only a version the stage released, byte for byte, is put back:
+      refused for bytes that are no bundle, a bundle of another project, a version the stage's
+      history does not record with that number, release key and archive SHA-256 digest, or a number
+      the folder holds with another release key; a version already there is answered as it is.
     signature: 'unpackVersion(projectId: string, bundle: bytes): StageVersion'
     returns: StageVersion
     params:
@@ -95,4 +96,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-19T11:16:09.742Z'
+updatedAt: '2026-12-19T11:34:39.534Z'

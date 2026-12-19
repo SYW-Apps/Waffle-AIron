@@ -128,7 +128,8 @@ methods:
       Answers the version's record. Refused as not found for an unknown, used or expired token (a
       tree upload link included), or a project that no longer binds; refused as forbidden when the
       recorded subject is no longer active or lacks the permission now; the import's own refusals
-      (no bundle, another project's, a number held with another release key) answered as they are.
+      (no bundle, another project's, a version the stage's history does not record with that number,
+      release key and archive digest, a number held with another release key) answered as they are.
     signature: 'redeemStageUpload(token: string, bundle: bytes): StageVersion'
     returns: StageVersion
     params:
@@ -140,4 +141,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-14T18:36:18.393Z'
-updatedAt: '2026-12-19T11:17:28.944Z'
+updatedAt: '2026-12-19T11:34:42.277Z'
