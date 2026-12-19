@@ -667,7 +667,11 @@ export function memberSource(alias: string, stage: string, offline?: boolean): S
   // Steps 7-8: a parent read from the fetch cache at its pinned commit.
   const entry = cacheEntryHolding(bound);
   if (entry !== null) {
-    if (isInside(entry, memberDir) && node !== undefined) return { ...head, inParentRepository: true };
+    if (isInside(entry, memberDir)) {
+      if (node !== undefined) return { ...head, inParentRepository: true };
+      // Inside the entry but absent: the pinned commit does not hold the folder (step 8's second case).
+      return { ...head, problem: `"${alias}" is declared at "${declared.source.path ?? declared.path ?? ''}", but ${parentName(config)}'s pinned commit does not hold that folder (the cache entry of that commit has no ${memberDir}), so it is in no commit its parent releases; declare it by its own git source` };
+    }
     return { ...head, problem: `"${alias}" lies outside ${parentName(config)}'s pinned commit (it resolves to ${memberDir}, which the cache entry of that commit does not hold), so it is in no commit its parent releases; declare it by its own git source` };
   }
   // Steps 10-11: its folder not present — the problem naming it.
@@ -705,16 +709,33 @@ function memberStagedSource(head: { alias: string; stage: string }, declared: De
 function memberBranchSource(head: { alias: string; stage: string }, repository: string, directory: string, ladder: NonNullable<StagedSource['ladder']>, offline: boolean): StagedSource {
   const answered: StagedSource = { ...head, repository, mirror: false, dir: path.relative(repository, directory).split(path.sep).join('/'), ladder };
   // Step 19: a ladder lacking the stage, or naming no branch for it, is answered unfetched.
-  const branch = ladder.find((s) => s.name === head.stage)?.branch;
+  const at = ladder.findIndex((s) => s.name === head.stage);
+  const branch = at < 0 ? undefined : ladder[at].branch;
   if (branch === undefined) return answered;
   // Steps 20-22: fetch origin/<branch> unless offline; offline or a failed fetch fails closed.
   if (offline) return { ...head, problem: `could not read ${head.alias}'s stage branch "${branch}": offline, nothing was fetched` };
-  try {
-    gitHistory.fetchBranch(repository, branch);
-  } catch (e) {
-    return { ...head, problem: `could not read ${head.alias}'s stage branch "${branch}": ${e instanceof Error ? e.message : String(e)}` };
+  // Every stage branch of the ladder is fetched, as the stage check fetches the root's: the held
+  // tests read the lower ones (and a hotfix the higher ones), so none is judged on a stale ref.
+  // The stage's own branch first, so a remote out of reach is named by it.
+  const order = [at, ...ladder.keys()].filter((j, i) => i === 0 || j !== at);
+  for (const j of order) {
+    const b = ladder[j].branch;
+    if (b === undefined) continue;
+    let fetched: boolean;
+    try {
+      fetched = gitHistory.fetchBranch(repository, b);
+    } catch (e) {
+      return { ...head, problem: `could not read ${head.alias}'s stage branch "${b}": ${e instanceof Error ? e.message : String(e)}` };
+    }
+    // The stage's own branch and every lower one must be on origin: a branch only local, or a
+    // stale origin/<branch> origin has since deleted, is never read in its place (fail closed).
+    // A higher branch origin lacks is not cut yet.
+    if (fetched || j > at) continue;
+    return j === at
+      ? { ...head, problem: `origin has no stage branch "${b}" for ${head.alias}: not released — push it first` }
+      : { ...head, problem: `origin has no branch "${b}" for ${head.alias} (its lower stage "${ladder[j].name}", which the held tests read): push it first` };
   }
-  // Step 23: the repository, its stage branch read as origin/<branch>.
+  // Step 23: the repository, its stage branch and every lower one read as origin/<branch>, just fetched.
   return answered;
 }
 

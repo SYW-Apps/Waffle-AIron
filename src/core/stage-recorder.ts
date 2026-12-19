@@ -157,6 +157,10 @@ function branchHoldsLock(root: string, branch: string): boolean {
     throw new StagesUnread(branch, e instanceof Error ? e.message : String(e));
   }
   // Step 8: the branch's tip — origin/<branch> as just fetched, else the local branch.
+  // The local fallback (a branch origin lacks, or a stale origin/<branch> left after origin
+  // deleted it) can over-report a stage as held. That is fail-safe here: `held` only names the
+  // stages whose versions a family migration (demote, internalize) would strand, so an
+  // over-report refuses more, never less; it never verifies a release.
   const tip = gitSource.commitOf(root, `origin/${branch}`) ?? gitSource.commitOf(root, branch);
   if (tip === null) return false;
   // Step 9: a stage branch carrying a lock record holds a released version.

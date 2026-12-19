@@ -296,6 +296,59 @@ describe('external_producers.memberSource — where a member keeps its stages, r
       const version = new StageGate(parent).sourceVersion(source);
       expect(version).toMatchObject({ unknownStage: true, problem: expect.stringMatching(/has no stage "qa"/) });
     });
+
+    it('refuses a stage branch origin lacks: one only local is never read in its place', () => {
+      const { parent, side, bare } = family(true);
+      git(bare!, 'branch', '-D', 'release');
+      git(side, 'branch', 'release', 'main');
+      bind(parent);
+      const source = memberSource('side', 'prod');
+      expect(source.problem).toMatch(/origin has no stage branch "release" for side: not released — push it first/);
+      expect(source.repository).toBeUndefined();
+    });
+
+    it('refuses a stage branch origin has deleted, though a stale origin/<branch> is left unpruned', () => {
+      const { parent, side, bare } = family(true);
+      bind(parent);
+      expect(memberSource('side', 'prod').problem).toBeUndefined();
+      git(bare!, 'branch', '-D', 'release');
+      expect(git(side, 'rev-parse', '--verify', 'origin/release')).toMatch(/^[0-9a-f]{40}$/);
+      expect(memberSource('side', 'prod').problem).toMatch(/origin has no stage branch "release" for side/);
+    });
+
+    it('fetches every lower stage branch too, and refuses one origin lacks', () => {
+      const three = [{ name: 'dev', branch: 'main' }, { name: 'staging', branch: 'staging' }, { name: 'prod', branch: 'release' }];
+      const base = tempDir('wairon-ms-own-');
+      const parent = project(path.join(base, 'clinic'), 'clinic', { members: { side: '../side' } });
+      const side = project(path.join(base, 'side'), 'side', { stages: three });
+      git(side, 'init', '-q', '-b', 'main');
+      git(side, 'add', '-A');
+      git(side, 'commit', '-q', '-m', 'side');
+      const bare = path.join(tempDir('wairon-ms-bare-'), 'side.git');
+      git(path.dirname(bare), 'clone', '-q', '--bare', side, bare);
+      git(bare, 'branch', 'staging', 'main');
+      git(bare, 'branch', 'release', 'main');
+      git(side, 'remote', 'add', 'origin', bare);
+      bind(parent);
+      expect(memberSource('side', 'prod').problem).toBeUndefined();
+      expect(git(side, 'rev-parse', '--verify', 'origin/staging')).toMatch(/^[0-9a-f]{40}$/);
+      // The lower branch gone from origin (a stale origin/staging stays): refused, naming it.
+      git(bare, 'branch', '-D', 'staging');
+      expect(memberSource('side', 'prod').problem).toMatch(/origin has no branch "staging" for side \(its lower stage "staging", which the held tests read\): push it first/);
+      // A higher branch origin lacks is not cut yet: staging is judged with release absent.
+      git(bare, 'branch', 'staging', 'main');
+      git(bare, 'branch', '-D', 'release');
+      expect(memberSource('side', 'staging').problem).toBeUndefined();
+    });
+  });
+
+  it('refuses a member of a cached parent declared inside its entry but absent from the pinned commit', () => {
+    const entry = path.join(process.env.WAIRON_CACHE_DIR!, 'git', 'e'.repeat(64), COMMIT);
+    const parent = project(path.join(entry, 'apps', 'clinic'), 'clinic', { members: { lib: 'lib' } });
+    bind(parent);
+    const problem = memberSource('lib', 'prod').problem;
+    expect(problem).toMatch(/"lib" is declared at "lib", but clinic's pinned commit does not hold that folder/);
+    expect(problem).not.toMatch(/lies outside/);
   });
 
   it('without git: its ladder and its stage store\'s record for the stage', () => {
