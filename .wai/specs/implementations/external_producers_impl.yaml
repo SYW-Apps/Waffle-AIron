@@ -724,20 +724,27 @@ methods:
       - stepNumber: 7
         label: cached
         description: Its parent read from the fetch cache?
-        type: branch
-        condition: >-
-          the bound project (the parent) is a git source read from the fetch cache at its pinned
-          commit: its root is an entry of the core's own fetch-cache folder, decided from where the
-          parent is read, never from repositoryRoot (a cache entry has no .git, and a cache folder
-          inside some other work tree must not change the answer)
-        onFalseStep: 9
+        type: switch
+        'on': >-
+          whether the bound project (the parent) is a git source read from the fetch cache at its
+          pinned commit (its root is an entry of the core's own fetch-cache folder, decided from
+          where the parent is read, never from repositoryRoot: a cache entry has no .git, and a
+          cache folder inside some other work tree must not change the answer), and if so where the
+          member's declared folder resolves: inside the parent's cache entry and present there
+          (inside), or outside it or absent (outside); a parent not read from the cache (default)
+        cases:
+          - value: inside
+            step: 15
+          - value: outside
+            step: 8
+        defaultStep: 9
       - stepNumber: 8
         description: >-
-          Answer the source with inParentRepository true: a contained or `../` member of a parent
-          read at its pinned commit is in that commit, so it travels with its parent (verified with
-          it on the parent's own branches through the mirror); nothing of it is read here
+          Answer the problem refusing it: "<alias>" lies outside <parent>'s pinned commit (a `../`
+          folder resolving beside the cache entry, or a folder the pinned commit does not hold), so
+          it is in no commit its parent releases; declare it by its own git source
         type: return
-        outcome: StagedSource in its parent's repository
+        outcome: StagedSource with a problem
       - stepNumber: 9
         label: path
         description: >-
@@ -787,12 +794,14 @@ methods:
           same git repository (the same repository root)
         onFalseStep: 16
       - stepNumber: 15
+        label: inParent
         description: >-
           Answer the source with inParentRepository true and no repository, ladder or record: the
-          member lies in its parent's own repository, so it has no stage branches of its own to
-          read; it is treated exactly like a contained member of that parent (verified at the
-          checked commit with a parent verified there; travelling with a parent verified on its own
-          branches, as that parent's contained members do)
+          member lies in its parent's own repository, or inside a cached git-source parent's pinned
+          commit, so it has no stage branches of its own to read; it is treated exactly like a
+          contained member of that parent (verified at the checked commit with a parent verified
+          there; travelling with a parent verified on its own branches, as that parent's contained
+          members do)
         type: return
         outcome: StagedSource in its parent's repository
       - stepNumber: 16
@@ -815,7 +824,8 @@ methods:
         description: Are its stages branches of a repository of its own?
         type: branch
         condition: >-
-          the binding carries no stage placement and the member's root is in a git repository other
+          the promoting process's binding carries no stage placement (a hosting server's binding
+          places stages; a local run's does not) and the member's root is in a git repository other
           than the bound project's
         onFalseStep: 24
       - stepNumber: 19
@@ -868,4 +878,4 @@ methods:
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T17:51:47.006Z'
+updatedAt: '2026-12-19T17:57:28.748Z'
