@@ -311,11 +311,12 @@ methods:
       resolved yes), and is otherwise counted ("and N member projects you cannot read"). A member
       the caller may not promote refuses the promotion, executing nothing, named or counted by that
       rule. An outcome is produced only after stage:promote resolved yes over every authorized
-      record, so every authorized member's parent is promotable and the outcome names it; the rule
-      then applies only by membership of the authorized set: an entry whose project is among the
-      authorized members stays named (a direct member's family-changed entry included), and an entry
-      for a project outside them (the gate's answer that the family differs from what was
-      authorized) is counted, never named, its refusal text keeping only the count. Who promotes is
+      record, so every authorized member's parent is promotable and the outcome names it. Member
+      entries exist only for declarations: an entry for a declared member outside the authorized set
+      (the gate's answer that the family differs from what was authorized) is counted, never named;
+      every other entry stays named. A project id outside the authorized set that no declaration
+      stands for (authorized but no longer in the family, or recorded but no longer a member) is
+      never an entry and appears in the refusal text only as a count, never named. Who promotes is
       classified by the call, as the lock's is: `agent` is the label of the agent whose MCP call
       runs it (the data plane's sdd_promote_stage passes it, an attached `wairon promote --via`
       among them), and that call always counts as an agent; a call with no agent label
@@ -438,4 +439,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-19T17:13:03.251Z'
+updatedAt: '2026-12-19T18:10:55.523Z'

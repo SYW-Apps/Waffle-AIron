@@ -158,8 +158,9 @@ methods:
         label: family
         description: >-
           On a family root, verify each project member at the stage against the key the checked
-          commit records (familyAt); each member answered refused is recorded as a problem naming it
-          with why, and every member is kept for the report
+          commit records (familyAt); the judgement's refusal of the root's family, when there is
+          one, and each member answered refused are recorded as problems naming why, and every
+          member is kept for the report
         type: call
         targetComponent: promotion_gate
         targetMethod: familyAt
@@ -407,12 +408,12 @@ methods:
       - stepNumber: 17
         description: A member refuses?
         type: branch
-        condition: a member's judgement is a refusal
+        condition: the judgement carries the root's family refusal, or a member's entry is a refusal
         onFalseStep: 19
       - stepNumber: 18
         description: >-
-          Answer refused, writing nothing and moving no member, naming each refusing member with its
-          fix
+          Answer refused, writing nothing and moving no member, naming the root's family refusal
+          (with the project ids it names) and each refusing member with its fix
         type: return
         outcome: 'refused: member'
       - stepNumber: 19
@@ -490,9 +491,9 @@ methods:
         condition: the root declares no project member and the version's key records none
         onFalseStep: 4
       - stepNumber: 3
-        description: 'Answer no member: the promotion is the root''s alone'
+        description: 'Answer no member and no refusal: the promotion is the root''s alone'
         type: return
-        outcome: empty
+        outcome: empty judgement
       - stepNumber: 4
         label: entries
         description: >-
@@ -510,9 +511,11 @@ methods:
         onFalseStep: 7
       - stepNumber: 6
         description: >-
-          Answer a refusing entry for each project that differs: one the caller was neither
-          authorized for nor holds the tree write lock of, or one authorized that the family no
-          longer has (the family changed since the promotion was authorized: ask again)
+          Answer the root's family refused as a whole (the judgement's refusal: the family changed
+          since the promotion was authorized, ask again), with an entry for each declared member the
+          caller was neither authorized for nor holds the tree write lock of; an authorized project
+          id the family no longer has gets no entry and is named in the refusal text (counted, never
+          named, by the hosted naming rule, which the project lifecycle applies)
         type: return
         outcome: 'refused: family not authorized'
       - stepNumber: 7
@@ -524,14 +527,14 @@ methods:
         onFalseStep: 9
       - stepNumber: 8
         description: >-
-          Answer the root's family refused, judging none of its members: one refusing entry per
-          declaration that cannot be opened, keyed by its alias (MemberPromotion entries exist only
-          for declarations), with its reason (not present in this checkout: check out the whole
-          tree; the loader's reason for a refused declaration; or cannot be read, naming why); each
-          project id the version records that the readable members do not account for gets no entry
-          of its own and is named in each of these refusals' text instead ("the version also records
-          <ids>, which no readable member accounts for"). The family-changed comparison is skipped
-          for the root, since an unread declaration cannot be matched to an id
+          Answer the root's family refused as members unreadable, judging none of its members: one
+          refusing entry per declaration that cannot be opened, keyed by its alias, with its reason
+          (not present in this checkout: check out the whole tree; the loader's reason for a refused
+          declaration; or cannot be read, naming why); each project id the version records that the
+          readable members do not account for gets no entry and is named in the judgement's refusal
+          text ("the version also records <ids>, which no readable member accounts for"). The
+          family-changed comparison is skipped for the root, since an unread declaration cannot be
+          matched to an id
         type: return
         outcome: 'refused: members unreadable'
       - stepNumber: 9
@@ -544,12 +547,14 @@ methods:
         onFalseStep: 11
       - stepNumber: 10
         description: >-
-          Answer a refusing entry for each such member, naming the fix for where the version comes
-          from, read from the root's configuration as promote read it (no second read): on a
-          moved-up or put-back version, the family changed since version <n> (it keeps the family it
-          was released with): promote from dev; from dev, the root's lock records another family
-          than it now declares: lock each member at its own root, re-lock the root, then promote
-          from dev
+          Answer the root's family refused as changed (the judgement's refusal), naming the fix for
+          where the version comes from, read from the root's configuration as promote read it (no
+          second read): on a moved-up or put-back version, the family changed since version <n> (it
+          keeps the family it was released with): promote from dev; from dev, the root's lock
+          records another family than it now declares: lock each member at its own root, re-lock the
+          root, then promote from dev. Each recorded project id the root no longer declares is named
+          in that refusal text, never an entry; each declared member the version does not record is
+          an entry
         type: return
         outcome: 'refused: family changed'
       - stepNumber: 11
@@ -591,9 +596,12 @@ methods:
           writes
         type: local
       - stepNumber: 15
-        description: Answer the members in walk order
+        description: >-
+          Answer the judgement: the members in walk order, one entry per declaration, and no refusal
+          of the root's family (a deeper parent's family refusal, unaccounted or no-longer-declared
+          ids included, is in that parent's own entry)
         type: return
-        outcome: list<MemberPromotion>
+        outcome: FamilyJudgement
   - name: member
     narrative:
       - stepNumber: 1
@@ -923,9 +931,9 @@ methods:
         condition: the root declares no project member and the checked key records none
         onFalseStep: 4
       - stepNumber: 3
-        description: 'Answer no member: the check is the root''s alone'
+        description: 'Answer no member and no refusal: the check is the root''s alone'
         type: return
-        outcome: empty
+        outcome: empty judgement
       - stepNumber: 4
         description: A declaration of the root that cannot be opened?
         type: branch
@@ -935,12 +943,12 @@ methods:
         onFalseStep: 6
       - stepNumber: 5
         description: >-
-          Answer the root's family refused, verifying none of its members: one refusing entry per
-          declaration that cannot be opened, keyed by its alias, with its reason (not present in
-          this checkout: check out the whole tree; the loader's reason; or cannot be read, naming
-          why); each project id the checked key records that the readable members do not account for
-          gets no entry and is named in each of these refusals' text instead; the family-changed
-          comparison is skipped for the root
+          Answer the root's family refused as members unreadable, verifying none of its members: one
+          refusing entry per declaration that cannot be opened, keyed by its alias, with its reason
+          (not present in this checkout: check out the whole tree; the loader's reason; or cannot be
+          read, naming why); each project id the checked key records that the readable members do
+          not account for gets no entry and is named in the judgement's refusal text; the
+          family-changed comparison is skipped for the root
         type: return
         outcome: 'refused: members unreadable'
       - stepNumber: 6
@@ -953,8 +961,10 @@ methods:
         onFalseStep: 8
       - stepNumber: 7
         description: >-
-          Answer a refusing entry for each such member: the root's lock records another family than
-          it declares: lock each member at its own root, re-lock the root on dev and merge again
+          Answer the root's family refused as changed (the judgement's refusal): the root's lock
+          records another family than it declares: lock each member at its own root, re-lock the
+          root on dev and merge again; each recorded project id it no longer declares is named in
+          that text, never an entry; each declared member not recorded is an entry
         type: return
         outcome: 'refused: family changed'
       - stepNumber: 8
@@ -995,9 +1005,11 @@ methods:
           every project above them on dev, merge again)
         type: local
       - stepNumber: 12
-        description: Answer the members in walk order
+        description: >-
+          Answer the judgement: the members in walk order, one entry per declaration, and no refusal
+          of the root's family (a deeper parent's family refusal is in that parent's own entry)
         type: return
-        outcome: list<MemberPromotion>
+        outcome: FamilyJudgement
   - name: memberAt
     narrative:
       - stepNumber: 1
@@ -1240,4 +1252,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T18:07:32.066Z'
+updatedAt: '2026-12-19T18:10:28.437Z'

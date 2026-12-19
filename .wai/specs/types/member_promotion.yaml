@@ -15,11 +15,12 @@ fields:
   - name: alias
     type: string
     description: >-
-      The alias of the declaration this entry is for, in its parent's `members`; for a declaration
-      that cannot be opened, the alias alone, with no projectId (none is guessed). A recorded
-      project id no readable member accounts for while a declaration cannot be opened never gets an
-      entry: it is named in that refusal's text. (A family-changed or authorization entry for a
-      project id no longer declared carries that project id in place of an alias.)
+      The alias of the declaration this entry is for, in its parent's `members`: entries exist only
+      for declarations. For a declaration that cannot be opened, the alias alone, with no projectId
+      (none is guessed). A project id no declaration stands for (recorded but no longer declared,
+      authorized but no longer in the family, or not accounted for by the readable members) never
+      gets an entry: it is named in a refusal's text, the root's (FamilyJudgement.refusal) or a
+      deeper parent's own entry's
     optional: false
   - name: projectId
     type: string
@@ -91,4 +92,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T18:08:02.853Z'
+updatedAt: '2026-12-19T18:10:34.032Z'

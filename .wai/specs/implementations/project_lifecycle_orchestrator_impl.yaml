@@ -1257,14 +1257,14 @@ methods:
           A record the caller may not read is taken out of the answer (its consumer entry, its
           searched id, and its share of the impact note's count) and counted ("and N projects you
           cannot read"); a readable one stays named, in the impacts and in the refusal's
-          broken-consumer lists alike. The member entries follow the naming rule too, and only by
-          membership of the authorized set: an entry whose project is among the authorized members
-          stays named, a direct member's family-changed entry included (its alias is the promoted
-          project's own configuration); an entry for a project outside them (the gate's answer that
-          the family differs from what was authorized, or a project id the root's version records
-          that is no longer a member) is taken out and counted ("and N member projects you cannot
-          read"), its alias, project id and refusal text never shown, and the refusal text keeps
-          only that count. The answer never tells how many projects the server hosts
+          broken-consumer lists alike. Member entries exist only for declarations: an entry for a
+          declared member outside the authorized members (the gate's answer that the family differs
+          from what was authorized) is taken out and counted, its alias, project id and refusal text
+          never shown; every other entry stays named. A project id outside the authorized set that
+          no declaration stands for (authorized but no longer in the family, or recorded by the
+          root's version but no longer a member) is never an entry: it appears only in the refusal
+          text, where it is replaced by its count ("and N member projects you cannot read"), never
+          named. The answer never tells how many projects the server hosts
         type: local
       - stepNumber: 13
         description: Was any store written?
@@ -1525,4 +1525,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T17:12:52.322Z'
+updatedAt: '2026-12-19T18:10:48.064Z'

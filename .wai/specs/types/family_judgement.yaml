@@ -1,0 +1,33 @@
+kind: value-object
+id: family_judgement
+name: FamilyJudgement
+description: >-
+  What the promotion gate's family walk answers for a family root (family for a promotion, familyAt
+  for a stage check): an entry per project member it judged, at every depth in walk order, and the
+  root's own family refusal when there is one. Entries exist only for declarations (a member a
+  project declares, keyed by its alias); a project id no declaration stands for (one the root's
+  version records that it no longer declares, one authorized that the family no longer has, or one
+  the readable members do not account for) gets no entry and is named in a refusal's text instead:
+  the root's here, a deeper parent's in that parent's own entry.
+subsystem: sdd_core
+fields:
+  - name: members
+    type: list<MemberPromotion>
+    description: >-
+      Every project member below the root that was judged, at every depth in walk order (a parent
+      before its members), one per declaration
+    optional: false
+  - name: refusal
+    type: string
+    description: >-
+      Why the root's family refuses as a whole, naming the fix: members unreadable (each declaration
+      that cannot be opened is also an entry), the family changed since the version (naming each
+      recorded project id the root no longer declares and each declared member it does not record),
+      or, on a hosted request, the family differing from what was authorized (an id outside the
+      authorized set is counted, never named, by the hosted naming rule); absent when the root's
+      family as a whole does not refuse
+    optional: true
+methods: []
+sourcePath: src/models/stages.ts
+createdAt: '2026-12-19T18:08:58.536Z'
+updatedAt: '2026-12-19T18:08:59.118Z'

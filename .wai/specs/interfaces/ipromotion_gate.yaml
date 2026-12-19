@@ -167,9 +167,13 @@ methods:
       parent before its members; parts are their project's own specs and move with its archive; a
       path external is no member): each with the id of the release key its parent's version records
       for its project id (ReleaseKey.members: the promoted version's for a direct member, its
-      parent's judged entry's for a deeper one), judged by member. Refusing entries instead when a
-      hosted request's authorized members differ from the family; or when the root's version records
-      another set of direct project members than the root now declares (a moved-up or put-back
+      parent's judged entry's for a deeper one), judged by member. The root's family refuses as a
+      whole, answered as the judgement's refusal, when a hosted request's authorized members differ
+      from the family (a declared member outside the authorized set is an entry; an authorized
+      project id no longer in the family gets none and is counted in the refusal text, never named,
+      by the hosted naming rule); or when the root's version records another set of direct project
+      members than the root now declares (each recorded id no longer declared named in the refusal
+      text, never an entry; each declared member not recorded an entry) (a moved-up or put-back
       version: the family changed since it, promote from dev; from dev: lock each member at its own
       root, re-lock the root, then promote from dev). A git-source or `../` member or part on a
       hosting server never reaches it: promote refuses that family first. Where the root's version
@@ -180,19 +184,20 @@ methods:
       member-refused (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems,
       with the loader's reason), a node's unavailable parts with their reason, and its referenced
       members carrying a problem), that project's family is refused at every depth as members
-      unreadable: one entry per such declaration keyed by its alias (entries exist only for
-      declarations) with its reason, the recorded project ids its readable members do not account
-      for named in that refusal's text, never as entries of their own; its family-changed comparison
-      is skipped and its members are not judged. A member below a refusing parent is not judged;
-      below a parent verified on its own git branches, a contained member, or a `../` member the
-      core answers lies in that parent's repository, travels with it, and any other member (a git or
-      `hosted:` member it declares) is judged on its own. A member several projects of the family
-      declare is walked and judged once, under its first parent in walk order, and refused unless
-      every other parent's version records the same key for it (naming the parents and the keys).
-      Empty for a project with no project member. Writes nothing but the cache's mirrors and a
+      unreadable: one entry per such declaration keyed by its alias with its reason, the recorded
+      project ids its readable members do not account for named in the refusal text (the root's
+      judgement refusal, or a deeper parent's own entry), never as entries of their own; its
+      family-changed comparison is skipped and its members are not judged. A member below a refusing
+      parent is not judged; below a parent verified on its own git branches, a contained member, or
+      a `../` member the core answers lies in that parent's repository, travels with it, and any
+      other member (a git or `hosted:` member it declares) is judged on its own. A member several
+      projects of the family declare is walked and judged once, under its first parent in walk
+      order, and refused unless every other parent's version records the same key for it (naming the
+      parents and the keys). Entries exist only for declarations. No entry and no refusal for a
+      project with no project member and none recorded. Writes nothing but the cache's mirrors and a
       sibling's remote-tracking refs.
-    signature: 'family(run: PromotionRun, key: ReleaseKey): list<MemberPromotion>'
-    returns: list<MemberPromotion>
+    signature: 'family(run: PromotionRun, key: ReleaseKey): FamilyJudgement'
+    returns: FamilyJudgement
     params:
       - name: run
         type: PromotionRun
@@ -293,27 +298,30 @@ methods:
       checked commit and its release key there must be the recorded one (memberAt). A `../` member
       in a git repository other than its parent's, or a git member, is verified on its own stages,
       never moved by a merge here: its stage must already hold a passing version with the recorded
-      key. A hosted member is not verified by a local check and refuses, naming it. Refusing entries
-      instead, for every project that differs, when the root's key records another set of direct
-      project members than the root declares at the commit (lock each member at its own root,
-      re-lock the root on dev, merge again). When any member a project declares cannot be opened
-      (absent from this checkout, unavailable, refused or skipped by the loader, or unreadable: read
-      through projectFamily from ProjectFamily.problems of kind member-absent, part-unavailable or
-      member-refused (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems,
-      with the loader's reason), a node's unavailable parts with their reason, and its referenced
-      members carrying a problem), that project's family is refused at every depth as members
-      unreadable: one entry per such declaration keyed by its alias (entries exist only for
-      declarations) with its reason, the recorded project ids its readable members do not account
-      for named in that refusal's text, never as entries of their own; its family-changed comparison
-      is skipped and its members are not judged. A member below a refusing parent is not judged;
-      below a `../` or git parent verified on its own branches, a contained member or a `../` member
-      in that parent's repository (memberSource tells which) travels with it (verified with the key
-      its parent's version records), and any other member is judged on its own. A member several
-      projects of the family declare is judged once, against every parent's recorded key. Empty for
-      a project with no project member. Writes nothing but the cache's mirrors and a sibling's
+      key. A hosted member is not verified by a local check and refuses, naming it. The root's
+      family refuses as a whole, answered as the judgement's refusal, when the root's key records
+      another set of direct project members than the root declares at the commit (lock each member
+      at its own root, re-lock the root on dev, merge again): each recorded id no longer declared is
+      named in the refusal text, never an entry; each declared member not recorded is an entry. When
+      any member a project declares cannot be opened (absent from this checkout, unavailable,
+      refused or skipped by the loader, or unreadable: read through projectFamily from
+      ProjectFamily.problems of kind member-absent, part-unavailable or member-refused
+      (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE, other declaration problems, with the
+      loader's reason), a node's unavailable parts with their reason, and its referenced members
+      carrying a problem), that project's family is refused at every depth as members unreadable:
+      one entry per such declaration keyed by its alias with its reason, the recorded project ids
+      its readable members do not account for named in the refusal text (the root's judgement
+      refusal, or a deeper parent's own entry), never as entries of their own; its family-changed
+      comparison is skipped and its members are not judged. A member below a refusing parent is not
+      judged; below a `../` or git parent verified on its own branches, a contained member or a
+      `../` member in that parent's repository (memberSource tells which) travels with it (verified
+      with the key its parent's version records), and any other member is judged on its own. A
+      member several projects of the family declare is judged once, against every parent's recorded
+      key. Entries exist only for declarations. No entry and no refusal for a project with no
+      project member and none recorded. Writes nothing but the cache's mirrors and a sibling's
       remote-tracking refs.
-    signature: 'familyAt(stage: string, commit: string, key: ReleaseKey): list<MemberPromotion>'
-    returns: list<MemberPromotion>
+    signature: 'familyAt(stage: string, commit: string, key: ReleaseKey): FamilyJudgement'
+    returns: FamilyJudgement
     params:
       - name: stage
         type: string
@@ -406,4 +414,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T18:07:58.517Z'
+updatedAt: '2026-12-19T18:09:26.237Z'
