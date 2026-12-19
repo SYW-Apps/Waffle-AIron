@@ -171,6 +171,10 @@ export { resolveDeclared as resolveExternals } from './external-producers.js';
 // spec_tree_portal stagedSources: where each staged external's producer keeps
 // its stages, for the stage gate — a dispatch to the external-producers workflow.
 export { stagedSources } from './external-producers.js';
+// spec_tree_portal memberSource: where a `../`, git or contained project member
+// keeps its stages, for the promotion gate — a dispatch to the
+// external-producers workflow, the alias, the stage and `offline` passed through.
+export { memberSource } from './external-producers.js';
 
 // spec_tree_portal resolveExternalCandidate / listExternalConsumers: one
 // declaration not yet written bound as the written one will be, and the family

@@ -87,12 +87,23 @@ function kindOf(ref: AuthoredReference): WritableSpecKind {
 
 /**
  * With the member at `dir` bound, the stages above dev that hold a version
- * now (its stage store's records): each is `stages-held`, since ending its
- * boundary would leave the versions it released with no project. The member
- * keeps its boundary while any stage holds one; the caller's binding is back after.
+ * now (its stage store's records, or its stage branches, fetched from origin
+ * first, carrying its lock record): each is `stages-held`, since ending its
+ * boundary would leave the versions it released with no project. A read that
+ * fails (a fetch offline or without an origin) is `stages-unread`, naming the
+ * stage branch: nothing is assumed of stages that could not be read. The
+ * member keeps its boundary while any stage holds one; the caller's binding is
+ * back after.
  */
 function refuseHeldStages(plan: MigrationPlan, project: string, alias: string, dir: string): void {
-  const held = runWithProjectRoot(dir, () => core.heldStages());
+  let held: string[];
+  try {
+    held = runWithProjectRoot(dir, () => core.heldStages());
+  } catch (e) {
+    refuse(plan, 'stages-unread', project,
+      `"${alias}"'s released stages could not be read (${e instanceof Error ? e.message : String(e)}), so its boundary is kept rather than ended on a stale view: fetch its stage branches (an origin reachable), then plan again`);
+    return;
+  }
   if (held.length === 0) return;
   refuse(plan, 'stages-held', project,
     `"${alias}"'s stage(s) ${held.join(', ')} hold released versions: a released version stays with the project that released it, which its consumers pin, so the member keeps its boundary while any stage holds a version`);

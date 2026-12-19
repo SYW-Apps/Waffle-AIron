@@ -1,8 +1,8 @@
-import { files } from '../io/index.js';
+import { files, gitHistory } from '../io/index.js';
 import * as path from 'path';
 import { parseYaml } from '../utils/yaml.js';
-import { getHostedLookup, getHostedRecordListing, getProjectRoot, getRequestParentReach, runWithProjectRoot, stagesPlaced } from '../utils/fs.js';
-import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, FULL_COMMIT_RE, stageLadder, type DeclaredExternal, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
+import { getHostedLookup, getHostedRecordListing, getProjectRoot, getRequestParentReach, runWithProjectRoot, stagesPlaced, userCacheDir } from '../utils/fs.js';
+import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, type DeclaredMember, FULL_COMMIT_RE, stageLadder, type DeclaredExternal, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
 import type { ProducerStageVersion, StagedSource } from '../models/stages.js';
 import { projectConfigRepository } from '../config/project-config.js';
 // stage_store: a git-less path producer's record for a stage, read with its root bound.
@@ -636,6 +636,128 @@ function producerStagedSource(head: { alias: string; stage: string }, root: { di
   } catch (e) {
     return { ...head, ladder, problem: `the producer's stage store cannot be read: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/**
+ * iexternal_producers.memberSource — where a `../`, git or contained project
+ * member the bound project declares under the alias keeps its stages,
+ * classified relative to its parent (the bound project), for the stage gate
+ * to judge: a git source's mirror; a member travelling with its parent's
+ * commits (inParentRepository); a `../` member's own repository with its stage
+ * branch fetched first (failing closed); or its ladder and stage store record.
+ * A member that cannot be read answers the problem naming why. The caller's
+ * binding is restored.
+ */
+export function memberSource(alias: string, stage: string, offline?: boolean): StagedSource {
+  const head = { alias, stage };
+  const bound = path.resolve(getProjectRoot());
+  // Step 1: the bound project's configuration — the member declared under the alias.
+  const config = runWithProjectRoot(bound, () => projectConfigRepository.load());
+  const member = config ? declaredMembers(config).find((m) => m.alias === alias) : undefined;
+  // Steps 2-3: a project member stored contained, beside or in git — else the problem why not.
+  const notMember = notAProjectMember(bound, alias, member);
+  if (notMember !== null) return { ...head, problem: notMember };
+  const declared = member!;
+  // Steps 4-6: a git source is its full-history mirror in the cache.
+  if (declared.storage === 'git') return gitStagedSource(head, declared.source.git ?? '', declared.source.dir, offline === true);
+  const memberDir = path.resolve(bound, declared.source.path ?? declared.path ?? '');
+  // Step 9: its node in the graph at the bound root (a folder that is not present is no node) —
+  // read once, before step 7 asks whether a cached parent's member is present in its entry.
+  const node = runWithProjectRoot(bound, () => graph().nodes.find((n) => n.parent === '' && n.mountAlias === alias));
+  // Steps 7-8: a parent read from the fetch cache at its pinned commit.
+  const entry = cacheEntryHolding(bound);
+  if (entry !== null) {
+    if (isInside(entry, memberDir) && node !== undefined) return { ...head, inParentRepository: true };
+    return { ...head, problem: `"${alias}" lies outside ${parentName(config)}'s pinned commit (it resolves to ${memberDir}, which the cache entry of that commit does not hold), so it is in no commit its parent releases; declare it by its own git source` };
+  }
+  // Steps 10-11: its folder not present — the problem naming it.
+  if (!node) return { ...head, problem: memberNotPresent(alias, declared) };
+  return memberStagedSource(head, declared, bound, node.directory, offline === true);
+}
+
+/** Steps 12-25 for a present `../` or contained member: by its repository, its stage branches, or its stage store. */
+function memberStagedSource(head: { alias: string; stage: string }, declared: DeclaredMember, bound: string, directory: string, offline: boolean): StagedSource {
+  // Step 12: the member's configuration, its root bound read-only, for its ladder.
+  const memberConfig = runWithProjectRoot(directory, () => projectConfigRepository.load());
+  if (!memberConfig) return { ...head, problem: `the member "${head.alias}" at ${directory} holds no readable .wai/project.yaml` };
+  const ladder = stageLadder(memberConfig);
+  // Step 13: the git repositories holding the member's root and its parent's.
+  const memberRepository = gitSource.repositoryRoot(directory);
+  const parentRepository = gitSource.repositoryRoot(bound);
+  // Steps 14-15: in its parent's own repository, it travels with its parent's commits.
+  if (memberRepository !== null && parentRepository !== null && dirKey(memberRepository) === dirKey(parentRepository)) return { ...head, inParentRepository: true };
+  // Steps 16-17: a contained member in a repository of its own (a submodule) is refused.
+  if (declared.storage === 'contained' && memberRepository !== null) {
+    return { ...head, problem: `"${head.alias}" is declared inside its parent but is a nested repository of its own (a submodule), so its design is not in its parent's commits and does not move with its parent's merge, while its own branches are not what a contained member releases with; declare it by its git source (verified on its own branches through the mirror) or as a \`../\` member, or make it part of its parent's repository` };
+  }
+  // Steps 18-23: its stages are branches of a repository of its own (a local run, no stage placement).
+  if (!stagesPlaced() && memberRepository !== null) return memberBranchSource(head, memberRepository, directory, ladder, offline);
+  // Steps 24-25: without git, its stage store's record for the stage, its root bound read-only.
+  try {
+    const record = runWithProjectRoot(directory, () => stageStore.record(head.stage));
+    return { ...head, ladder, ...(record ? { record } : {}) };
+  } catch (e) {
+    return { ...head, ladder, problem: `the member's stage store cannot be read: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Steps 19-23: a `../` member's own repository, its stage branch fetched from origin first, failing closed. */
+function memberBranchSource(head: { alias: string; stage: string }, repository: string, directory: string, ladder: NonNullable<StagedSource['ladder']>, offline: boolean): StagedSource {
+  const answered: StagedSource = { ...head, repository, mirror: false, dir: path.relative(repository, directory).split(path.sep).join('/'), ladder };
+  // Step 19: a ladder lacking the stage, or naming no branch for it, is answered unfetched.
+  const branch = ladder.find((s) => s.name === head.stage)?.branch;
+  if (branch === undefined) return answered;
+  // Steps 20-22: fetch origin/<branch> unless offline; offline or a failed fetch fails closed.
+  if (offline) return { ...head, problem: `could not read ${head.alias}'s stage branch "${branch}": offline, nothing was fetched` };
+  try {
+    gitHistory.fetchBranch(repository, branch);
+  } catch (e) {
+    return { ...head, problem: `could not read ${head.alias}'s stage branch "${branch}": ${e instanceof Error ? e.message : String(e)}` };
+  }
+  // Step 23: the repository, its stage branch read as origin/<branch>.
+  return answered;
+}
+
+/** Step 2: why the alias names no `../`, git or contained project member, or null when it does. */
+function notAProjectMember(bound: string, alias: string, member: DeclaredMember | undefined): string | null {
+  if (!member) return `no member is declared under the alias "${alias}"`;
+  if (member.problem !== undefined) return `the member "${alias}" cannot be read: ${member.problem}`;
+  if (member.storage === 'hosted') return `the member "${alias}" is a hosted record, read on its hosting server only`;
+  const root = listProjectRoots().find((r) => dirKey(r.directory) === dirKey(bound));
+  // A folder the scan could not find is no part it read: it is answered as not present (steps 10-11).
+  if (root?.parts.some((p) => p.alias === alias && (p.availability !== 'unavailable' || p.storage === 'git'))) return `the member "${alias}" is a part, which has no stages of its own: it is released with its parent`;
+  return null;
+}
+
+/** Steps 10-11: a member whose folder is not present, named with where it is declared. */
+function memberNotPresent(alias: string, declared: DeclaredMember): string {
+  const at = declared.source.path ?? declared.path ?? '';
+  return declared.storage === 'path'
+    ? `the member "${alias}" declared at "${at}" is not checked out beside its parent: its stages are read from its own folder, which must be present (in CI, checked out beside its parent with its whole history); nothing is assumed of a member that is not read`
+    : `the member "${alias}" declared at "${at}" is not in its parent's working tree (a sparse or partial checkout): check out the whole tree; nothing is assumed of a member that is not read`;
+}
+
+/**
+ * Step 7: the fetch-cache entry (<cache>/git/<repository>/<commit>) holding a
+ * directory, or null when it is not read from the cache — decided from where
+ * it is read, never from repositoryRoot: a cache entry has no .git.
+ */
+function cacheEntryHolding(directory: string): string | null {
+  const gitCache = path.join(userCacheDir(), 'git');
+  if (!isInside(gitCache, directory)) return null;
+  const segments = path.relative(gitCache, directory).split(path.sep).filter((s) => s !== '');
+  return segments.length >= 2 ? path.join(gitCache, segments[0], segments[1]) : null;
+}
+
+/** Whether a path lies at or inside a folder. */
+function isInside(folder: string, at: string): boolean {
+  const relative = path.relative(dirKey(folder), dirKey(at));
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+/** The parent's name for a refusal: its id, else "the parent". */
+function parentName(config: ProjectConfig | null): string {
+  return (config ? effectiveProjectId(config) : null) ?? 'the parent';
 }
 
 /** A producer's configuration: as the scan read it, else read from its root. */

@@ -1,5 +1,7 @@
 import { createHash } from 'crypto';
-import { files } from '../io/index.js';
+import { files, gitHistory } from '../io/index.js';
+import * as path from 'path';
+import { getProjectRoot, stagesPlaced } from '../utils/fs.js';
 import { serializeYaml, parseYaml } from '../utils/yaml.js';
 import { WaironError } from '../utils/errors.js';
 import { projectConfigRepository } from '../config/project-config.js';
@@ -22,6 +24,8 @@ import { stageStore } from './stage-store.js';
 import { externalsRepository } from './externals.js';
 import { readLockRecord, releaseKey } from './lockfile.js';
 import { exportSpecTree } from './tree-transfer-orchestrator.js';
+// git_source_adapter: the repository holding the root, a branch's tip and a file at it (held).
+import * as gitSource from './adapters/git-source.js';
 
 // ---------------------------------------------------------------------------
 // Stage Recorder (stage_recorder_impl) — src/core/stage-recorder.ts
@@ -139,6 +143,34 @@ function bundleOf(bytes: Uint8Array): StageVersionBundle {
   return { version: parsed.data.version, archive: new Uint8Array(Buffer.from(parsed.data.archive, 'base64')) };
 }
 
+/**
+ * held steps 7-9 for one stage branch: fetched from origin first (a fetch that
+ * fails raises StagesUnread, naming the branch: fail closed), resolved as
+ * origin/<branch> else the local branch, and holding a version when its tip
+ * carries the project's lock record. A branch neither names is not cut yet.
+ */
+function branchHoldsLock(root: string, branch: string): boolean {
+  // Step 7: fetch origin/<branch> with its history; a branch origin lacks is fetched as nothing.
+  try {
+    gitHistory.fetchBranch(root, branch);
+  } catch (e) {
+    throw new StagesUnread(branch, e instanceof Error ? e.message : String(e));
+  }
+  // Step 8: the branch's tip — origin/<branch> as just fetched, else the local branch.
+  const tip = gitSource.commitOf(root, `origin/${branch}`) ?? gitSource.commitOf(root, branch);
+  if (tip === null) return false;
+  // Step 9: a stage branch carrying a lock record holds a released version.
+  return gitSource.fileAt(root, tip, '.wai/lock.json') !== null;
+}
+
+/** A stage branch whose fetch failed (offline, no origin): the project's released stages could not be read. */
+class StagesUnread extends WaironError {
+  constructor(readonly branch: string, reason: string) {
+    super(`could not read the stage branch "${branch}": ${reason}`);
+    this.name = 'StagesUnread';
+  }
+}
+
 export const stageRecorder: StageRecorder = {
   promote(request, dryRun) {
     // Step 1: the version the promotion puts into the target, with its archive.
@@ -165,20 +197,27 @@ export const stageRecorder: StageRecorder = {
         wrote: false,
       };
     }
-    // Steps 7-8: the numbers the target's folder holds.
+    // Steps 7-8: the numbers the target's folder holds — already there (a revert)?
     const inFolder = stageStore.versions(request.stage).find((v) => v.number === candidate.version.number);
-    // Steps 9-10: a revert keeps the folder's copy; a new arrival is added, archive first.
-    if (!inFolder) stageStore.writeVersion(candidate.version, candidate.archive);
     const holds = inFolder ?? candidate.version;
-    // The archive the entry digests is the folder's copy when the folder holds the number.
-    const held = inFolder ? stageStore.archive(request.stage, holds.number) : candidate.archive;
-    if (!held) {
-      return { stage: request.stage, wrote: false, refusal: "stage " + request.stage + " holds version " + holds.number + " but its archive is gone: put it back with wairon stage import" };
+    let held: Uint8Array;
+    if (inFolder) {
+      // Step 9: keep the folder's copy — its archive, whose digest the entry records.
+      const archive = stageStore.archive(request.stage, holds.number);
+      // Steps 10-11: its archive gone refuses, writing nothing.
+      if (!archive) {
+        return { stage: request.stage, wrote: false, refusal: `stage ${request.stage} holds version ${holds.number} but its archive is gone: put it back with \`wairon stage import\`` };
+      }
+      held = archive;
+    } else {
+      // Step 12: a new arrival is added to the folder, archive first.
+      stageStore.writeVersion(candidate.version, candidate.archive);
+      held = candidate.archive;
     }
-    // Step 11: move the stage record; one entry is appended to its history, with the
+    // Step 13: move the stage record; one entry is appended to its history, with the
     // key, the archive's digest and the record digest of the folder's copy.
     stageStore.writeRecord({ stage: request.stage, holds, entries: [...(record?.entries ?? []), entryOf(request, holds, held)] });
-    // Step 12: what the stage holds and what it replaced.
+    // Step 14: what the stage holds and what it replaced.
     return {
       stage: request.stage,
       version: holds,
@@ -386,14 +425,19 @@ export const stageRecorder: StageRecorder = {
     const config = projectConfigRepository.load();
     // Steps 2-3: a part, no configuration, or no stage above dev: none.
     if (!config || isPart(config)) return [];
-    const above = stageLadder(config).map((s) => s.name).filter((name) => name !== 'dev');
+    const above = stageLadder(config).filter((s) => s.name !== 'dev');
     if (above.length === 0) return [];
-    // Steps 4-5: each stage above dev, in ladder order, listed when its record holds a version.
+    // Step 4: the git repository holding the project's root, if any (no git process).
+    const root = path.resolve(getProjectRoot());
+    const repository = gitSource.repositoryRoot(root);
+    // Steps 5-11: each stage above dev, in ladder order.
     const holding: string[] = [];
     for (const stage of above) {
-      if (stageStore.record(stage) !== null) holding.push(stage);
+      // Step 6: a git branch (no stage placement, a repository, a branch named) — else its record (step 11).
+      const onBranch = !stagesPlaced() && repository !== null && stage.branch !== undefined;
+      if (onBranch ? branchHoldsLock(root, stage.branch!) : stageStore.record(stage.name) !== null) holding.push(stage.name);
     }
-    // Step 6: the stages that hold a version.
+    // Step 12: the stages that hold a version.
     return holding;
   },
 };

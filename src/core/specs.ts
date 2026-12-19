@@ -7,6 +7,8 @@ import { projectConfigRepository } from '../config/project-config.js';
 import {
   declaredExternals,
   declaredMembers,
+  memberDeclarationFaults,
+  type MemberDeclarationFault,
   effectiveProjectId,
   ladderProblems,
   type StageDeclaration,
@@ -139,7 +141,9 @@ import {
   keyIn,
   landReference,
   type AuthoredReference,
+  type MemberRefusalCause,
   type ProjectFamily,
+  type ProjectNode,
   type ProjectFamilyProblem,
   type ReadableProject,
   type ReferenceBinding,
@@ -310,7 +314,12 @@ export interface ScannedPart {
   /** sha256:… over its spec documents in canonical form, keyed by their path inside the part (storage-independent). */
   contentDigest?: string;
   availability: PartAvailability;
-  /** Why it is unavailable. */
+  /**
+   * Why it is unavailable: the contained or sibling directory is absent, or the
+   * git commit is not cached and could not be fetched. (A git source with no
+   * pinned commit is a declaration problem, MEMBER_DECLARATION_INVALID, never
+   * an unavailable part.)
+   */
   reason?: string;
 }
 
@@ -621,6 +630,8 @@ interface MemberDeclarationRead {
   description?: string;
   /** Why the declaration is not followed. */
   problem?: string;
+  /** Which part of the declaration failed, read from its structure: what its problem is routed by. */
+  fault?: MemberDeclarationFault;
   /** True for a path external read live as a scan node: judged for validity, never a member. */
   pathExternal?: boolean;
 }
@@ -741,6 +752,7 @@ function contentDigestOf(dir: string, files: string[]): string {
  */
 function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
   const config = configAt(dir);
+  const faults = config ? memberDeclarationFaults(config) : new Map<string, MemberDeclarationFault>();
   return (config ? declaredMembers(config) : []).map((member): MemberDeclarationRead => ({
     alias: member.alias,
     path: member.path ?? member.source.path ?? member.source.git ?? member.source.hosted ?? '',
@@ -750,6 +762,7 @@ function memberDeclarationsAt(dir: string): MemberDeclarationRead[] {
     use: member.use,
     ...(member.description !== undefined ? { description: member.description } : {}),
     ...(member.problem ? { problem: member.problem } : {}),
+    ...(faults.has(member.alias) ? { fault: faults.get(member.alias) } : {}),
   }));
 }
 
@@ -3919,13 +3932,8 @@ export class SpecWorkspace {
    */
   private followableMember(raw: RawRoot, decl: MemberDeclarationRead, ancestors: ReadonlySet<string>, raws: readonly RawRoot[]): string | null {
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    const absolute = path.isAbsolute(decl.path) || path.win32.isAbsolute(decl.path);
-    if (decl.problem && !absolute) {
-      if (decl.problem.includes('`externals`')) {
-        raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: decl.problem });
-      }
-      return null;
-    }
+    // A declaration with a problem was routed at step 3 and is never followed.
+    if (decl.problem) return null;
     const childDir = path.resolve(raw.dir, decl.path);
     // A `../` sibling leaves the root by its declaration: only a contained path is held to it.
     if (decl.storage !== 'path' && projectPathEscapesRoot(raw.dir, decl.path, childDir)) {
@@ -3935,6 +3943,7 @@ export class SpecWorkspace {
         message: `Subproject path "${decl.path}" declared by member "${memberKey}" escapes the root of the project declaring it, "${raw.dir}" (resolves to "${childDir}"); absolute, ../-escaping and link-escaping paths are rejected. Skipping this subproject.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `its path "${decl.path}" escapes the root of the project declaring it (PROJECTPATH_ESCAPE)`, 'loader', 'PROJECTPATH_ESCAPE');
       return null;
     }
     if (ancestors.has(chainDirKey(childDir))) {
@@ -3949,6 +3958,7 @@ export class SpecWorkspace {
         message: `Circular reference detected: Member "${memberKey}" refers to subproject "${childDir}" which is already loaded.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, `it refers to "${childDir}", which is already on the walk: a containment loop (CIRCULAR_SUBPROJECT_REFERENCE)`, 'loader', 'CIRCULAR_SUBPROJECT_REFERENCE');
       return null;
     }
     // A project this scan already read through another route (a path external naming the
@@ -4009,6 +4019,16 @@ export class SpecWorkspace {
   /** A family problem the scan met at this root about one of its members. */
   private memberProblem(raw: RawRoot, kind: 'part-unavailable' | 'kind-mismatch', alias: string, detail: string): void {
     raw.record.problems.push({ kind, id: alias, projects: [raw.record.namespace], detail });
+  }
+
+  /**
+   * A member declaration the scan refused or skipped, recorded as a
+   * member-refused family problem with its cause — once per declaration — so
+   * the family walk sees a declaration it cannot open rather than none.
+   */
+  private refusedMember(raw: RawRoot, alias: string, detail: string, cause: MemberRefusalCause, loaderCode?: string): void {
+    if (raw.record.problems.some((p) => p.kind === 'member-refused' && p.id === alias)) return;
+    raw.record.problems.push({ kind: 'member-refused', id: alias, projects: [raw.record.namespace], detail, cause, ...(loaderCode ? { loaderCode } : {}) });
   }
 
   /**
@@ -4104,33 +4124,37 @@ export class SpecWorkspace {
   }
 
   /**
-   * A member declaration the location grammar rejects or that contradicts
-   * itself: an inner `..` is refused as an escape; a hosted part or a bad
-   * `as` is a kind-mismatch; a declaration nothing can read is a part that is
-   * unavailable, unless it asserts a project — never silently passed over. An
-   * alias conflict and an absolute path are reported when it is followed.
+   * Step 3: one routing rule for a member declaration with a problem, read
+   * from which part of the declaration failed (its structure), never from the
+   * problem's words: an inner `..` is the loader's PROJECTPATH_ESCAPE (cause
+   * loader); a hosted source asserted `as: part` is a kind-mismatch (cause
+   * routed); every other problem is cause declaration, which the
+   * member-declarations rule reports as MEMBER_DECLARATION_INVALID. Never a
+   * part-unavailable. Each is also recorded as a member-refused family problem,
+   * and the declaration is not followed.
    */
   private reportDeclarationProblem(raw: RawRoot, decl: MemberDeclarationRead): void {
     const problem = decl.problem!;
     const memberKey = keyIn(raw.record.namespace, decl.alias);
-    if (problem.includes('inner `..`')) {
+    if (decl.fault === 'escape') {
       this.loaderIssues.push({
         severity: 'error',
         code: 'PROJECTPATH_ESCAPE',
         message: `Member "${memberKey}": ${problem.replace(/^the member "[^"]*": /, '')}; skipping it.`,
         specId: memberKey,
       });
+      this.refusedMember(raw, decl.alias, problem, 'loader', 'PROJECTPATH_ESCAPE');
       return;
     }
-    if (/asserts `as: |hosted record asserted/.test(problem)) {
+    if (decl.fault === 'hosted-part') {
       this.memberProblem(raw, 'kind-mismatch', decl.alias, problem);
+      this.refusedMember(raw, decl.alias, problem, 'routed');
       return;
     }
-    if (problem.includes('`externals`') || problem.includes('`use`') || problem.includes('breaks [a-z0-9-_]+') || decl.as === 'project') return;
-    if (decl.storage === 'contained' && problem.includes('absolute path')) return; // refused as an escape when followed
-    decl.kind = 'part';
-    this.memberProblem(raw, 'part-unavailable', decl.alias, problem);
-    raw.record.parts.push({ alias: decl.alias, storage: decl.storage === 'hosted' ? 'contained' : decl.storage, partOf: null, subsystems: [], specIds: [], availability: 'unavailable', reason: problem });
+    if (decl.fault === 'externals') {
+      raw.record.problems.push({ kind: 'alias-conflict', id: decl.alias, projects: [raw.record.namespace], detail: problem });
+    }
+    this.refusedMember(raw, decl.alias, problem, 'declaration');
   }
 
   /**
@@ -10061,8 +10085,71 @@ export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRe
   const kept = new Set(change.stages.map((stage) => stage.name));
   const stageNotes = stageLadder(stored ?? {}).filter((stage) => stage.name !== 'dev' && !kept.has(stage.name)).map((stage) =>
     `The stage "${stage.name}" is removed from the ladder: its versions stay in the store, held by no stage, until pruned; no consumer pinning it was looked for (consumers pin stages with the stage pins to come).`);
-  // Step 9.
-  return { ...revision, stageNotes };
+  // Steps 9-14: the family's ladders compared with the new one (a ladder change always reaches here).
+  const familyNotes = familyLadderNotes(change.stages, inGit);
+  // Step 15: the revision with its stage and family notes.
+  return { ...revision, stageNotes: [...stageNotes, ...familyNotes] };
+}
+
+/**
+ * reviseProject steps 10-14: a note for each project member counted as
+ * contained (stored inside the bound root, or a `../` member in its own git
+ * repository) whose ladder differs from the new one, and for the parent when
+ * this project is a member stored inside that parent's root whose ladder
+ * differs: each stage one lacks that the other has, and in git each stage on
+ * another branch. A note, never a refusal.
+ */
+function familyLadderNotes(ladder: StageDeclaration[], inGit: boolean): string[] {
+  const root = path.resolve(getProjectRoot());
+  // Step 10: the project graph — the bound root's contained and `../` project members.
+  let members: ProjectNode[];
+  try {
+    members = graph().nodes.filter((n) => n.parent === '' && !n.pathExternal);
+  } catch {
+    members = [];
+  }
+  // Step 11: the repositories holding this root and each `../` member's root.
+  const repository = gitSource.repositoryRoot(root);
+  const counted = members.filter((n) => isWithin(root, n.directory) || (repository !== null && sameDir(gitSource.repositoryRoot(n.directory), repository)));
+  // Step 12: a parent that declares this project inside its own root.
+  const parent = resolveChainingParent();
+  const notes: string[] = [];
+  // Steps 13-14: each such project's ladder, read with its root bound, compared with the new one.
+  for (const member of counted) {
+    const differences = ladderDifferences(ladder, ladderAt(member.directory), inGit);
+    if (differences.length > 0) notes.push(`The member "${member.mountAlias}" moves with this project, but its ladder differs from the new one: ${differences.join('; ')}. Change its ladder to match, at its own root — \`wairon stage check\` fails a member whose ladder differs, and a promotion refuses a member lacking a stage.`);
+  }
+  if (parent !== null) {
+    const differences = ladderDifferences(ladder, ladderAt(parent.parentRoot), inGit);
+    if (differences.length > 0) notes.push(`This project is the member "${parent.alias}" stored inside its parent at ${parent.parentRoot}, which it moves with, but the new ladder differs from the parent's: ${differences.join('; ')}. Change one ladder to match, each at its own root.`);
+  }
+  return notes;
+}
+
+/** A project's ladder, read with its root bound read-only; the caller's binding restored. */
+function ladderAt(directory: string): StageDeclaration[] {
+  return stageLadder(runWithProjectRoot(directory, () => projectConfigRepository.load()) ?? {});
+}
+
+/** Each stage one ladder lacks that the other has, and in git each stage mapped to another branch. */
+function ladderDifferences(mine: StageDeclaration[], theirs: StageDeclaration[], inGit: boolean): string[] {
+  const out: string[] = [];
+  for (const stage of mine) {
+    const other = theirs.find((s) => s.name === stage.name);
+    if (!other) out.push(`it lacks the stage "${stage.name}"`);
+    else if (inGit && other.branch !== stage.branch) out.push(`its stage "${stage.name}" is the branch "${other.branch ?? '(none)'}", not "${stage.branch ?? '(none)'}"`);
+  }
+  for (const stage of theirs) {
+    if (!mine.some((s) => s.name === stage.name)) out.push(`it has the stage "${stage.name}", which the new ladder lacks`);
+  }
+  return out;
+}
+
+/** Whether two directories are the same, case-folded where the filesystem folds case. */
+function sameDir(a: string | null, b: string): boolean {
+  if (a === null) return false;
+  const fold = (d: string) => (process.platform === 'win32' ? path.resolve(d).toLowerCase() : path.resolve(d));
+  return fold(a) === fold(b);
 }
 
 /** Record the profile selection hosted policy applied. */

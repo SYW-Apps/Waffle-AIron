@@ -1720,6 +1720,8 @@ export interface ParsedMemberSource {
   source: ExternalSource;
   storage: MemberStorage;
   problem?: string;
+  /** True when the problem is an inner `..`: the path leaves the root other than by a leading `../`. */
+  escapes?: boolean;
 }
 
 /** An absolute path on any platform this configuration may be read on. */
@@ -1767,7 +1769,7 @@ export function parseMemberSource(written: MemberSource): ParsedMemberSource {
   let leading = 0;
   while (segments[leading] === '..') leading++;
   if (segments.slice(leading).includes('..')) {
-    return { source: { path: text }, storage: leading > 0 ? 'path' : 'contained', problem: `its source "${text}" has an inner \`..\` — leaving the root is only ever a leading \`../\`` };
+    return { source: { path: text }, storage: leading > 0 ? 'path' : 'contained', problem: `its source "${text}" has an inner \`..\` — leaving the root is only ever a leading \`../\``, escapes: true };
   }
   if (leading > 0 && leading === segments.length) {
     return { source: { path: text }, storage: 'path', problem: `its source "${text}" names a directory above the project but no member in it` };
@@ -1826,6 +1828,61 @@ export function containedPathOf(value: string | MemberDeclaration): string | und
 }
 
 /**
+ * Which part of a member declaration failed, read from its structure (never
+ * from the problem's words): the alias against its grammar, the wairon-5
+ * long-form `path`, a missing source, the source string (`escape` for an inner
+ * `..`), the `as`, a hosted source asserted `as: part`, a git-only field on
+ * another source, the alias also declared under `externals`, or the `use`.
+ */
+export type MemberDeclarationFault = 'alias' | 'long-form-path' | 'no-source' | 'escape' | 'source' | 'as' | 'hosted-part' | 'git-only-field' | 'externals' | 'use';
+
+/** One `members` entry read: its declaration, its source parsed, its imports and its first fault with the words naming it. */
+function readMemberDeclaration(alias: string, value: string | MemberDeclaration, config: Partial<Pick<ProjectConfig, 'externals'>>) {
+  const declaration = memberDeclarationOf(value) ?? {};
+  const source = typeof declaration.source === 'string' ? declaration.source : undefined;
+  const parsed = parseMemberSource(source ?? '');
+  // The git-only long-form fields join the parsed source.
+  if (parsed.storage === 'git') {
+    if (declaration.ref !== undefined) parsed.source.ref = declaration.ref;
+    if (declaration.dir !== undefined) parsed.source.dir = declaration.dir;
+  }
+  const imports = readUse(alias, declaration.use);
+  const as = declaration.as;
+  const fault: [MemberDeclarationFault, string] | undefined = !EXTERNAL_ALIAS_RE.test(alias)
+    ? ['alias', `the member ${aliasGrammarProblem(alias).replace(/^the /, '')}`]
+    // The long-form `path` is a wairon 5 form, refused.
+    : declaration.path !== undefined
+      ? ['long-form-path', `the member "${alias}" uses \`path\`, a wairon 5 form; wairon 6 reads \`source\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`]
+      : source === undefined
+        ? ['no-source', `the member "${alias}" declares no source`]
+        : parsed.problem
+          ? [parsed.escapes ? 'escape' : 'source', `the member "${alias}": ${parsed.problem}`]
+          : as !== undefined && as !== 'part' && as !== 'project'
+            ? ['as', `the member "${alias}" asserts \`as: ${as}\` — a member is a part or a project`]
+            : parsed.storage === 'hosted' && as === 'part'
+              ? ['hosted-part', `the member "${alias}" is a hosted record asserted \`as: part\` — a part is part of its parent's record, so a hosted source is a project`]
+              : (declaration.ref !== undefined || declaration.dir !== undefined) && parsed.storage !== 'git'
+                ? ['git-only-field', `the member "${alias}" names \`${declaration.ref !== undefined ? 'ref' : 'dir'}\`, which only a git source carries`]
+                : ownGet(config.externals, alias) !== undefined
+                  ? ['externals', `the alias "${alias}" is also declared under \`externals\` — one alias names one project`]
+                  : imports.problem !== undefined ? ['use', imports.problem] : undefined;
+  return { declaration, source, parsed, imports, as, fault };
+}
+
+/**
+ * The part of each `members` entry that failed, by alias, for the entries
+ * with a problem: what the scan routes a declaration problem by (stage 8).
+ */
+export function memberDeclarationFaults(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): Map<string, MemberDeclarationFault> {
+  const out = new Map<string, MemberDeclarationFault>();
+  for (const [alias, value] of Object.entries(config.members ?? {})) {
+    const { fault } = readMemberDeclaration(alias, value, config);
+    if (fault) out.set(alias, fault[0]);
+  }
+  return out;
+}
+
+/**
  * project_config.declaredMembers — the configuration's `members`, one
  * DeclaredMember per alias in declaration order: the source string (the
  * shorthand, the long form's `source`) parsed into its object form and storage, the asserted `as`,
@@ -1836,35 +1893,8 @@ export function containedPathOf(value: string | MemberDeclaration): string | und
  */
 export function declaredMembers(config: Partial<Pick<ProjectConfig, 'members' | 'externals'>>): DeclaredMember[] {
   return Object.entries(config.members ?? {}).map(([alias, value]) => {
-    const declaration = memberDeclarationOf(value) ?? {};
-    const source = typeof declaration.source === 'string' ? declaration.source : undefined;
-    // Step 1: the long-form `path` is a wairon 5 form, refused.
-    const refusedPath = declaration.path !== undefined;
-    const parsed = parseMemberSource(source ?? '');
-    // The git-only long-form fields join the parsed source.
-    if (parsed.storage === 'git') {
-      if (declaration.ref !== undefined) parsed.source.ref = declaration.ref;
-      if (declaration.dir !== undefined) parsed.source.dir = declaration.dir;
-    }
-    const imports = readUse(alias, declaration.use);
-    const as = declaration.as;
-    const problem = !EXTERNAL_ALIAS_RE.test(alias)
-      ? `the member ${aliasGrammarProblem(alias).replace(/^the /, '')}`
-      : refusedPath
-        ? `the member "${alias}" uses \`path\`, a wairon 5 form; wairon 6 reads \`source\` — \`wairon upgrade\` rewrites a tree wairon 5 wrote`
-        : source === undefined
-          ? `the member "${alias}" declares no source`
-          : parsed.problem
-            ? `the member "${alias}": ${parsed.problem}`
-            : as !== undefined && as !== 'part' && as !== 'project'
-              ? `the member "${alias}" asserts \`as: ${as}\` — a member is a part or a project`
-              : parsed.storage === 'hosted' && as === 'part'
-                ? `the member "${alias}" is a hosted record asserted \`as: part\` — a part is part of its parent's record, so a hosted source is a project`
-                : (declaration.ref !== undefined || declaration.dir !== undefined) && parsed.storage !== 'git'
-                  ? `the member "${alias}" names \`${declaration.ref !== undefined ? 'ref' : 'dir'}\`, which only a git source carries`
-                  : ownGet(config.externals, alias) !== undefined
-                    ? `the alias "${alias}" is also declared under \`externals\` — one alias names one project`
-                    : imports.problem;
+    const { declaration, source, parsed, imports, as, fault } = readMemberDeclaration(alias, value, config);
+    const problem = fault?.[1];
     const location = source ?? '';
     return {
       alias,

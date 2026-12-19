@@ -875,7 +875,7 @@ describe('stage_gate.producerVersions', GIT_TIMEOUT, () => {
     base();
     const { s } = promoteToStaging('two');
     fixture.sources = [sibling('staging')];
-    expect(resolve()).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: s, repository: repo.root, dir: '' }]);
+    expect(resolve()).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: s, key: expect.objectContaining({ stateId: expect.any(String) }), repository: repo.root, dir: '' }]);
   });
 
   it('answers the version from a mirror (a bare repository as the URL), the ladder read at its default branch', () => {
@@ -884,7 +884,7 @@ describe('stage_gate.producerVersions', GIT_TIMEOUT, () => {
     const mirror = tmp('mirror');
     git(mirror, 'clone', '-q', '--mirror', repo.origin, '.');
     fixture.sources = [{ alias: 'shop', stage: 'staging', repository: mirror, mirror: true, dir: '' }];
-    expect(resolve()).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: s, repository: mirror, dir: '' }]);
+    expect(resolve()).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: s, key: expect.objectContaining({ stateId: expect.any(String) }), repository: mirror, dir: '' }]);
     fixture.sources = [{ alias: 'shop', stage: 'qa', repository: mirror, mirror: true, dir: '' }];
     expect(resolve()[0]).toMatchObject({ unknownStage: true, problem: expect.stringMatching(/its stages are "dev", "staging", "prod"/) });
   });
@@ -938,7 +938,7 @@ describe('stage_gate.producerVersions', GIT_TIMEOUT, () => {
       { alias: 'd', stage: 'prod', problem: 'not compared offline: `wairon externals status` fetches it' },
     ];
     const [a, b, c, d] = resolve();
-    expect(a).toEqual({ alias: 'a', stage: 'prod', number: 3, surface: { projectName: 'shop' }, overrideReason: 'known' });
+    expect(a).toEqual({ alias: 'a', stage: 'prod', number: 3, surface: { projectName: 'shop' }, key: k, overrideReason: 'known' });
     expect(b).toEqual({ alias: 'b', stage: 'prod', problem: expect.stringMatching(/holds no version yet/) });
     expect(c).toEqual({ alias: 'c', stage: 'qa', unknownStage: true, problem: expect.stringMatching(/its stages are "dev", "prod"/) });
     expect(d).toEqual({ alias: 'd', stage: 'prod', problem: 'not compared offline: `wairon externals status` fetches it' });

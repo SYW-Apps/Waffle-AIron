@@ -186,7 +186,7 @@ describe('sim: stage_gate over real collaborators', { timeout: 180_000 }, () => 
   it('resolves, pins and advises a real consumer pinning the staging stage, and finds it in the impact step', async () => {
     // The version staging holds for the consumer: the promotion just made, read from the sibling's repository.
     const versions = atConsumer(() => new StageGate(consumer).producerVersions(true));
-    expect(versions).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: promoted, repository: root, dir: '' }]);
+    expect(versions).toEqual([{ alias: 'shop', stage: 'staging', branch: 'staging', commit: promoted, key: expect.objectContaining({ stateId: expect.any(String) }), repository: root, dir: '' }]);
     // The pin takes it: its stage and its version commit recorded.
     const pins = atConsumer(() => pinExternals(undefined, versions));
     expect(pins[0]).toMatchObject({ alias: 'shop' });

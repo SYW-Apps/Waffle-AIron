@@ -1151,6 +1151,9 @@ function settledStatusBearing(loaded: {
 /** spec_validator.validateAsComplete — the as-complete gate, always run. */
 export function validateAsCompleteFresh(options?: ValidationOptions): ValidationResult {
   // Step 12: the code model, shared with lookups through the code model loader.
+  // Steps 18-19: the owner's gate reads the project graph through the core
+  // adapter (projectFamily, as validateProject step 45 does: member-refused
+  // problems included) and runs the rule sequence over it at full strictness.
   const { result, codeModel } = runOwnersGate({ ...(options ?? {}), treatAllAsComplete: true }, 'backend', false, (impls, types, root, roots, exclude) => codeModelLoader.modelFor(impls, types, root, [...roots], [...exclude]).model);
   // Steps 15-16: the code half summarized apart, with the analyzer that took
   // it — never removed from the issues; the lock partitions with designOnly.

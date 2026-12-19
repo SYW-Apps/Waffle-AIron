@@ -15,6 +15,7 @@ import {
   StageOverrideSchema,
   releaseKeyId,
   type HeldVerdict,
+  type MemberPromotion,
   type ProducerStageVersion,
   type ReleaseKey,
   type StageConsumerImpact,
@@ -77,6 +78,8 @@ export interface StageCheck {
   leftovers: string[];
   /** The consumer impact of promoting the key to the stage; absent when the check ended before the impact was judged. */
   impact?: StageImpact;
+  /** On a family root, each project member below it, verified at the stage or refusing; absent when none or not judged. */
+  members?: MemberPromotion[];
 }
 
 /** released_version — one version of a stage as the listings show it. */
@@ -324,7 +327,7 @@ export class StageGate {
             key: releaseKey(record, inputs),
             ratified: lockRatified(record),
             allowed: [],
-            problems: [`the part "${member.alias}" is stored outside the repository, so its specs are not in this commit's objects (a known limit until families arrive)`],
+            problems: [`the part "${member.alias}" is stored outside the repository, so its specs are not in this commit's objects and the lock cannot be judged at the commit: nothing is assumed of it. Store it inside the repository, or make it a project member (\`wairon member promote\`), whose own lock and stages the family check verifies by the release key the root records`],
           });
         }
         continue;
@@ -576,51 +579,56 @@ export class StageGate {
   producerVersions(offline?: boolean): ProducerStageVersion[] {
     // Step 1: where each staged external's producer keeps its stages.
     const sources = core.stagedSources(offline);
-    const out: ProducerStageVersion[] = [];
-    // Step 2: each staged external, in declaration order.
-    for (const source of sources) {
-      // Steps 3-4: a source carrying a problem answers it.
-      if (source.problem !== undefined) {
-        out.push({ alias: source.alias, stage: source.stage, problem: source.problem });
-        continue;
-      }
-      // Step 5: with git, or without.
-      // Steps 6-7 (without git) or 8-15 (with git); step 16: the answer recorded.
-      out.push(source.repository === undefined ? gitlessVersion(source) : this.repositoryVersion(source, source.repository));
-    }
-    // Step 17.
+    // Steps 2-3: each staged external, in declaration order, judged by sourceVersion.
+    const out = sources.map((source) => this.sourceVersion(source));
+    // Step 4.
     return out;
   }
 
-  /** producerVersions steps 8-15: the version a producer's stage branch holds, judged in its own repository. */
+  /**
+   * istage_gate.sourceVersion — the version one stage holds now where a
+   * project keeps its stages (a staged external's producer, or a `../` or git
+   * family member), judged as `versions` judges a stage: with git the newest
+   * own version commit of the stage branch that passes the held tests, with its
+   * release key and the override's reason; without git the record's current
+   * version. Fetches nothing itself; a source carrying a problem answers it.
+   */
+  sourceVersion(source: StagedSource): ProducerStageVersion {
+    // Steps 1-2: a source carrying a problem answers it.
+    if (source.problem !== undefined) return { alias: source.alias, stage: source.stage, problem: source.problem };
+    // Step 3: with git, or without (step 4).
+    return source.repository === undefined ? gitlessVersion(source) : this.repositoryVersion(source, source.repository);
+  }
+
+  /** sourceVersion steps 5-12: the version a stage branch holds, judged in its own repository. */
   private repositoryVersion(source: StagedSource, repository: string): ProducerStageVersion {
     const head = { alias: source.alias, stage: source.stage };
     const dir = source.dir ?? '';
     const prefix = dir === '' ? '' : `${dir.replace(/\/+$/, '')}/`;
     const projectYaml = `${prefix}.wai/project.yaml`;
-    // Step 8: the producer's ladder — the source's, else the mirror's at its default branch.
+    // Step 5: the ladder — the source's, else the mirror's at its default branch.
     const ladder = source.ladder ?? ladderOf(gitHistory.fileAt(repository, 'HEAD', projectYaml));
     if (ladder === null) return { ...head, problem: `the producer of "${source.alias}" holds no readable ${projectYaml} at its default branch, so its stages cannot be read` };
-    // Steps 9-10: the stage, with a branch.
+    // Steps 6-7: the stage, with a branch.
     const declared = ladder.find((s) => s.name === source.stage);
     if (declared === undefined || declared.branch === undefined) return { ...head, unknownStage: true, problem: unknownStage(source.alias, source.stage, ladder, declared !== undefined) };
     const branch = declared.branch;
-    // Step 11: the stage branch's tip.
+    // Step 8: the stage branch's tip.
     const refs = source.mirror === true ? [`refs/heads/${branch}`] : [`origin/${branch}`, branch];
     const ref = refs.find((r) => gitHistory.resolveRef(repository, r) !== null);
     if (ref === undefined) return { ...head, branch, problem: `the stage branch "${branch}" of "${source.alias}" is not cut yet: nothing is released` };
-    // Step 12: the branch's own configuration maps the stage to it.
+    // Step 9: the branch's own configuration maps the stage to it.
     const own = configOf(gitHistory.fileAt(repository, ref, projectYaml) ?? undefined);
     const mapped = own === null ? undefined : stageLadder(own).find((s) => s.name === source.stage)?.branch;
     if (mapped !== branch) return { ...head, branch, problem: notDeclared(source.alias, source.stage, branch, own) };
-    // Step 13: what the stage holds, by the held tests, over the producer's view.
+    // Step 10: what the stage holds, by the held tests, over the source's view.
     const holding = new StageGate(repository, { prefix, ladder, mirror: source.mirror === true }).versions(false).find((h) => h.stage === source.stage);
     const held = holding?.versions.find((v) => v.version === holding.holds && v.passes);
     if (holding === undefined || held === undefined) return { ...head, branch, problem: holdsNothing(source.alias, source.stage, holding) };
-    // Step 14: the override the producer committed for that promotion, for its reason.
+    // Step 11: the override committed for that promotion, for its reason.
     const reason = overrideReasonOf(gitHistory.fileAt(repository, held.version, `${prefix}.wai/overrides/${source.stage}-${releaseKeyId(held.key)}.yaml`));
-    // Step 15: the version.
-    return { ...head, branch, commit: held.version, repository, dir, ...(reason !== undefined ? { overrideReason: reason } : {}) };
+    // Step 12: the version, with its release key.
+    return { ...head, branch, commit: held.version, key: held.key, repository, dir, ...(reason !== undefined ? { overrideReason: reason } : {}) };
   }
 
   /**
@@ -683,14 +691,14 @@ function storedVersion(version: StageVersion): ReleasedVersion {
   return { version: String(version.number), key: version.key, at: version.promotedAt, by: version.promotedBy, passes: true, problems: [] };
 }
 
-/** producerVersions steps 6-7: a git-less producer's version, from its ladder and its stage store's record. */
+/** sourceVersion step 4: a git-less version, from the source's ladder and its stage store's record, with its release key. */
 function gitlessVersion(source: StagedSource): ProducerStageVersion {
   const head = { alias: source.alias, stage: source.stage };
   const ladder = source.ladder ?? stageLadder({});
   if (!ladder.some((s) => s.name === source.stage)) return { ...head, unknownStage: true, problem: unknownStage(source.alias, source.stage, ladder, false) };
-  if (source.record === undefined) return { ...head, problem: `the stage "${source.stage}" of "${source.alias}" holds no version yet: nothing to pin until its first promotion` };
+  if (source.record === undefined) return { ...head, problem: `the stage "${source.stage}" of "${source.alias}" holds no version yet: nothing is released there until its first promotion` };
   const version = source.record.holds;
-  return { ...head, number: version.number, surface: version.surface, ...(version.overrideReason !== undefined ? { overrideReason: version.overrideReason } : {}) };
+  return { ...head, number: version.number, surface: version.surface, key: version.key, ...(version.overrideReason !== undefined ? { overrideReason: version.overrideReason } : {}) };
 }
 
 /** A project.yaml's bytes read as its ladder, or null when absent or unreadable. */

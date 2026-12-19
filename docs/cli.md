@@ -1518,7 +1518,14 @@ A git member is pinned at a full commit; it is read from the fetch cache
 once fetched. A git part is read-only here — change it in its own repository,
 then move the pin with `wairon member update`. An uncached git part offline is
 `PART_UNAVAILABLE`; an uncached git project falls back to its pin and is
-`EXTERNAL_CHECK_UNAVAILABLE` — never a pass. Every cross-project reference is
+`EXTERNAL_CHECK_UNAVAILABLE` — never a pass. A declaration that is itself
+invalid — a malformed `use`, an alias outside the grammar, an unknown `as`, a
+git source without its full commit, a missing, unparseable or doubled source,
+an absolute path, the wairon-5 long-form `path` (`wairon upgrade` rewrites
+it), an alias also declared under `externals` — is `MEMBER_DECLARATION_INVALID`
+(error): the member is not followed, so the lock and a family promotion refuse
+until it is fixed. An inner `..` is `PROJECTPATH_ESCAPE`, and a `hosted:`
+source asserted `as: part` is `MEMBER_KIND_MISMATCH`. Every cross-project reference is
 `alias::name`: the alias is one of the referring project's project members or
 declared `externals`, the name a public name in that project's L0 export table.
 An id without `::` is local — a part's subsystems included.

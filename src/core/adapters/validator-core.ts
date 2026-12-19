@@ -64,6 +64,8 @@ export {
   versions as stageVersions,
   // Where each staged external's producer keeps its stages, for the stage gate.
   stagedSources,
+  // Where a `../`, git or contained project member keeps its stages, for the promotion gate.
+  memberSource,
   // The promotion gate's one write into a stage store (stage_portal.promote), or its dry run.
   promote as promoteStage,
   // A failed family promotion's undo: a stage's record put back as it was (stage_portal.restore).

@@ -233,7 +233,15 @@ export interface ProjectImport {
 }
 
 /** What a family identity or membership problem is. */
-export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member-absent' | 'alias-conflict' | 'duplicate-spec' | 'part-unavailable' | 'kind-mismatch';
+export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member-absent' | 'alias-conflict' | 'duplicate-spec' | 'part-unavailable' | 'kind-mismatch' | 'member-refused';
+
+/**
+ * member_refusal_cause — why a member declaration was refused or skipped (a
+ * member-refused problem), so each is reported by exactly one error finding:
+ * the loader issue (loader), the kind-mismatch its route raises (routed), or
+ * the member-declarations rule's MEMBER_DECLARATION_INVALID (declaration).
+ */
+export type MemberRefusalCause = 'loader' | 'routed' | 'declaration';
 
 /**
  * project_family_problem — a fact about the family's identities and membership
@@ -241,7 +249,7 @@ export type FamilyProblemKind = 'id-collision' | 'no-id' | 'defaulted' | 'member
  */
 export interface ProjectFamilyProblem {
   kind: FamilyProblemKind;
-  /** The colliding id; the alias to declare (defaulted); the alias (member-absent, alias-conflict); the key (duplicate-spec). */
+  /** The colliding id; the alias to declare (defaulted); the alias (member-absent, member-refused, alias-conflict); the key (duplicate-spec). */
   id?: string;
   /** The keys of the projects concerned ('' is the bound root). */
   projects: string[];
@@ -249,6 +257,10 @@ export interface ProjectFamilyProblem {
   detail: string;
   /** A duplicate-spec of two types of different subsystems: the two `subsystem::id` addresses, the kept one first. */
   qualifiedIds?: string[];
+  /** member-refused only: why the declaration was refused (loader, routed, declaration). */
+  cause?: MemberRefusalCause;
+  /** member-refused with cause loader: the loader issue's code (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE). */
+  loaderCode?: string;
 }
 
 /** project_family — the project graph of one scan. */

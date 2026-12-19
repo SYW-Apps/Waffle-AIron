@@ -95,7 +95,10 @@ export interface MigrationRefusal {
   /**
    * not-a-member | not-an-external | not-a-project | … | audience-too-narrow |
    * stages-held (a demote or an internalize would end the boundary of a member
-   * whose stages above dev hold versions, each named) | transaction-pending |
+   * whose stages above dev hold versions, each named: a stage record holding
+   * one, or a stage branch, fetched from origin, carrying its lock record) |
+   * stages-unread (the member's stages are git branches and fetching them
+   * failed, naming the stage branch: the boundary is kept) | transaction-pending |
    * <verb>-refused.
    */
   code: string;

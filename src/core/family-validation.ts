@@ -875,6 +875,10 @@ function problemFindings(family: ProjectFamily, config: ProjectConfig | null): (
         `${problem.detail[0].toUpperCase()}${problem.detail.slice(1)}. A project id is lower-case letters, digits, "-", "_" and ".", starting and ending with a letter or a digit — declare one in its .wai/project.yaml.`,
         project));
     }
+    // A member-refused problem is ignored here: its real reporter is the loader issue
+    // (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) or the member-declarations rule
+    // (MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted
+    // `as: part`); it exists so the promotion gate can refuse the family as members unreadable.
   }
   return out;
 }

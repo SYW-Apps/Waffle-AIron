@@ -613,9 +613,11 @@ export interface RuleContext {
   projectIdentity?: ProjectIdentity;
   /**
    * The bound root's declared members (project_config.declaredMembers), read
-   * by the validator from its configuration — so the member-declarations rule
-   * names a deprecated long-form `path` without I/O (stage 8). Absent when the
-   * root has no readable configuration, and on a candidate run.
+   * by the validator from its configuration (stage 8) — so the external-reaches
+   * rule (step 4) counts each member alias of the bound root among the
+   * project's own names without I/O, a member the scan did not follow
+   * included. Absent when the root has no readable configuration, and on a
+   * candidate run.
    */
   declaredMembers?: DeclaredMember[];
   /**

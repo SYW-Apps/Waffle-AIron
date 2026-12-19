@@ -902,6 +902,10 @@ export function assertApprovable(members: ProjectApproval[]): void {
   }
   // A family that could not be composed (a declared member whose directory is gone, two projects
   // answering to one id) has no whole design to approve; --force does not override it.
+  // A member-refused problem is ignored here: its real reporter already refuses the lock — the
+  // loader issue (PROJECTPATH_ESCAPE, CIRCULAR_SUBPROJECT_REFERENCE) above, or the
+  // member-declarations rule's MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted
+  // source asserted `as: part`, errors the lock's validation refuses.
   const composition = projectFamily().problems.filter((p) => p.kind === 'member-absent' || p.kind === 'id-collision');
   if (composition.length > 0) {
     const named = composition.map((p) => {

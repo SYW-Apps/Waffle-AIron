@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 import { runWithProjectRoot, setProjectRoot } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { readLockRecordAt } from '../../src/core/lockfile.js';
@@ -21,6 +22,11 @@ import { migrate, pinAt, plan, put, widen } from '../helpers/family-verbs.js';
 // ---------------------------------------------------------------------------
 
 const STAMP = '2026-12-19T00:00:00.000Z';
+
+/** git, quietly, in a folder. */
+function gitIn(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
 
 /** A format-4 record carrying `members` evidence, as a root's lock writes one. */
 function writeRootLock(dir: string, members: Record<string, string>): LockRecord {
@@ -179,5 +185,34 @@ describe('2c.3a — family migrations and stages', () => {
     const same = plan(f.top, { verb: 'attach', alias: 'kit', path: 'kit' });
     expect(same.notes.some((n) => /stage ladder/.test(n))).toBe(false);
     migrations.discard(same);
+  });
+
+  it('demote is refused stages-unread when the member\'s stages are git branches that cannot be fetched, naming the branch', () => {
+    const f = family();
+    const file = path.join(f.ledger, '.wai', 'project.yaml');
+    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    fs.writeFileSync(file, `${text}\nstages:\n  - name: dev\n    branch: main\n  - name: prod\n    branch: release\n`);
+    gitIn(f.ledger, 'init', '-q', '-b', 'main');
+    const refused = plan(f.top, { verb: 'demote', alias: 'ledger' });
+    const unread = refused.refusals.filter((r) => r.code === 'stages-unread');
+    expect(unread).toHaveLength(1);
+    expect(unread[0].detail).toMatch(/could not read the stage branch "release"/);
+    expect(unread[0].detail).toMatch(/its boundary is kept/);
+    expect(refused.changes).toEqual([]);
+    migrations.discard(refused);
+  });
+
+  it('a project rename lists the parent whose only change is its re-keyed lock evidence to re-lock, with the reason in the notes', () => {
+    const f = family();
+    // The member's alias differs from its id, so the parent's only change is its lock evidence.
+    expect(migrate(f.top, { verb: 'rename-alias', alias: 'ledger', newAlias: 'books' }).applied).toBe(true);
+    writeRootLock(f.top, { ledger: 'a'.repeat(64), billing: 'b'.repeat(64) });
+    const planned = plan(f.top, { verb: 'rename', project: 'books', newId: 'books-ledger' });
+    expect(planned.refusals).toEqual([]);
+    const topEdits = planned.edits.filter((e) => e.project === '');
+    expect(topEdits.map((e) => e.write?.call)).toEqual(['rekeyLockMember']);
+    expect(planned.relock.map((r) => path.resolve(r))).toContain(path.resolve(f.top));
+    expect(planned.notes.find((n) => /listed to re-lock although its approval is unchanged/.test(n))).toMatch(/ledger → books-ledger.*release key changes/);
+    migrations.discard(planned);
   });
 });

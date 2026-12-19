@@ -267,6 +267,23 @@ export interface PromotionOutcome {
    * the members were judged.
    */
   members?: MemberPromotion[];
+  /**
+   * What the promotion reports without refusing: project members whose stage
+   * does not hold the key the held version records for them; absent when none.
+   */
+  notes?: string[];
+}
+
+/**
+ * family_judgement — what the promotion gate's family walk answers for a
+ * family root: an entry per project member it judged, at every depth in walk
+ * order, and the root's own family refusal when there is one.
+ */
+export interface FamilyJudgement {
+  /** Every project member below the root that was judged, one per declaration, parents first. */
+  members: MemberPromotion[];
+  /** Why the root's family refuses as a whole, naming the fix; absent when it does not. */
+  refusal?: string;
 }
 
 /** stage_version_bundle — one version as `wairon stage export` writes it: its record and its design archive. */
@@ -325,6 +342,8 @@ export interface ProducerStageVersion {
   unknownStage?: boolean;
   /** Why no version is answered, naming the fix; absent when one is. */
   problem?: string;
+  /** The release key the version records; absent when no version is answered. */
+  key?: ReleaseKey;
 }
 
 /**
@@ -369,6 +388,13 @@ export interface StagedSource {
   ladder?: StageDeclaration[];
   /** Without git: what the producer's stage store holds for the stage, absent when nothing yet. */
   record?: StageRecord;
-  /** Why the producer's stages cannot be read. */
+  /** Why the stages cannot be read. */
   problem?: string;
+  /**
+   * For a contained or `../` family member: true when it travels with its
+   * parent's commits (its folder in its parent's own git repository, or its
+   * parent a git source read from the fetch cache); it then has no stage
+   * branches of its own and no repository, ladder or record is answered.
+   */
+  inParentRepository?: boolean;
 }

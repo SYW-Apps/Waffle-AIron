@@ -173,8 +173,10 @@ export function planRename(family: ProjectFamily, bound: string, request: Migrat
  * Step 6 of planRename, for the parent that declares the target as a project
  * member: when its lock record keeps a `members` entry under the old id, that
  * entry re-keyed to the new id, its release key kept — evidence beside the
- * approval, so no re-lock is owed for it. A parent outside the family read is
- * rewritten by its own next lock.
+ * approval, which stays unchanged. The parent is still listed to re-lock (the
+ * renamed member re-locks under a new release key, which the parent's next
+ * release needs), and when that is its only change a note says why. A parent
+ * outside the family read is rewritten by its own next lock.
  */
 function planLockMemberRekey(plan: MigrationPlan, family: ProjectFamily, target: ProjectNode, oldId: string, newId: string): void {
   if (target.namespace === '' || target.parent === undefined) return;
@@ -182,8 +184,13 @@ function planLockMemberRekey(plan: MigrationPlan, family: ProjectFamily, target:
   if (!parent) return;
   const recorded = core.approvalRecord(parent.directory)?.members;
   if (recorded === undefined || ownGet(recorded, oldId) === undefined) return;
-  edit(plan, parent.namespace, 'member', `lock members: ${oldId} → ${newId} in the release keys ${label(parent.namespace)}'s lock keeps beside its approval (evidence: no re-lock is owed for it)`,
+  const onlyChange = !plan.edits.some((e) => e.project === parent.namespace);
+  edit(plan, parent.namespace, 'member', `lock members: ${oldId} → ${newId} in the release keys ${label(parent.namespace)}'s lock keeps beside its approval (evidence: its approval is unchanged)`,
     { root: parent.directory, call: 'rekeyLockMember', args: [oldId, newId] });
+  // Step 10: a parent whose only change is its re-keyed lock evidence is listed to re-lock too — say why.
+  if (onlyChange) {
+    plan.notes.push(`${label(parent.namespace)} is listed to re-lock although its approval is unchanged: its lock record's \`members\` entry is only re-keyed (${oldId} → ${newId}), but the renamed member re-locks under its new id, so its release key changes, and ${label(parent.namespace)}'s next release needs that entry refreshed to the new key by a re-lock.`);
+  }
 }
 
 /**

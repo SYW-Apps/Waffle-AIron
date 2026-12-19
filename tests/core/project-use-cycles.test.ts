@@ -144,9 +144,9 @@ describe('PROJECT_USE_CYCLE', () => {
 });
 
 describe('lock refuses a tree the loader could not read whole', () => {
-  it('throws, even forced, on a loader error (a member declared by an absolute path)', () => {
+  it('throws, even forced, on a loader error (a member path with an inner `..`)', () => {
     const p = pair(false);
-    fs.writeFileSync(path.join(p.host, '.wai', 'project.yaml'), configYaml('host', { members: { plugin: 'parts/plugin', escaping: path.join(os.tmpdir(), 'wairon-elsewhere') } }));
+    fs.writeFileSync(path.join(p.host, '.wai', 'project.yaml'), configYaml('host', { members: { plugin: 'parts/plugin', escaping: 'parts/../../wairon-elsewhere' } }));
     bind(p.host);
     scanAllSpecs();
     expect(getLoaderIssues().some((i) => i.severity === 'error')).toBe(true);
