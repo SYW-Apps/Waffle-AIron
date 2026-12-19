@@ -767,27 +767,49 @@ methods:
         onFalseStep: 14
       - stepNumber: 13
         description: >-
-          Answer the problem that the member lies in its parent's own repository: it has no stage
-          branches of its own to read; it is treated exactly like a contained member of that parent
-          and travels on the parent's branches (verified at the checked commit with its parent when
-          the parent is the root or is itself verified at a commit; travelling with a parent
-          verified on its own branches, as that parent's contained members do)
+          Answer the source with inParentRepository true and no repository, ladder or record: the
+          member lies in its parent's own repository, so it has no stage branches of its own to
+          read; it is treated exactly like a contained member of that parent (verified at the
+          checked commit with a parent verified there; travelling with a parent verified on its own
+          branches, as that parent's contained members do)
         type: return
-        outcome: StagedSource with a problem
+        outcome: StagedSource in its parent's repository
       - stepNumber: 14
         description: Are its stages branches of a repository of its own?
         type: branch
         condition: >-
           the binding carries no stage placement and the member's root is in a git repository other
           than the bound project's
-        onFalseStep: 16
+        onFalseStep: 19
       - stepNumber: 15
         description: >-
-          Answer the source: that repository with `mirror: false` (its branches read as
-          origin/<branch>, else local), the member's folder in it as dir, and its ladder
+          Unless offline, fetch origin/<branch> of the member's stage branch (its ladder's branch
+          for the stage) in its repository with its whole first-parent history, as the stage check
+          fetches the root's, so a stale ref never passes
+        type: call
+        targetComponent: git_history_adapter
+        targetMethod: fetchBranch
+      - stepNumber: 16
+        description: Not read fresh?
+        type: branch
+        condition: >-
+          offline was asked (nothing fetched), or the fetch failed (no origin, a remote out of
+          reach)
+        onFalseStep: 18
+      - stepNumber: 17
+        description: >-
+          Answer the problem, failing closed: "could not read <alias>'s stage branch" with why
+          (offline, no origin, the remote's reason); nothing is judged on a stale view
+        type: return
+        outcome: StagedSource with a problem
+      - stepNumber: 18
+        description: >-
+          Answer the source: that repository with `mirror: false` (its stage branch read as
+          origin/<branch>, just fetched; a branch origin does not have is not cut), the member's
+          folder in it as dir, and its ladder
         type: return
         outcome: StagedSource
-      - stepNumber: 16
+      - stepNumber: 19
         label: store
         description: >-
           Without git: with the member's root bound read-only, read what its stage store holds for
@@ -795,10 +817,10 @@ methods:
         type: call
         targetComponent: stage_store
         targetMethod: record
-      - stepNumber: 17
+      - stepNumber: 20
         description: 'Answer the source: its ladder and its stage store''s record for the stage'
         type: return
         outcome: StagedSource
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T17:28:57.867Z'
+updatedAt: '2026-12-19T17:36:10.349Z'

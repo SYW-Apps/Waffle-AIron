@@ -49,9 +49,20 @@ fields:
     description: >-
       Why the stages cannot be read: unresolved, a mirror not fetched while offline ("not compared
       offline — `wairon externals status` fetches it"), a remote that cannot be reached, a `../`
-      member whose folder is not present beside its parent's checkout.
+      member whose folder is not present beside its parent's checkout, or whose stage branch could
+      not be fetched ("could not read <alias>'s stage branch": offline, or no origin).
+    optional: true
+  - name: inParentRepository
+    type: bool
+    description: >-
+      For a `../` family member: true when its folder lies in its parent's own git repository (the
+      same repository root). It then has no stage branches of its own (no repository, ladder or
+      record is answered) and is treated exactly as a contained member of that parent: verified at
+      the checked commit with a parent verified there, or travelling with a parent verified on its
+      own branches. What the promotion gate classifies a `../` member by, never assumed from its
+      storage
     optional: true
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T22:14:59.144Z'
-updatedAt: '2026-12-19T17:01:31.245Z'
+updatedAt: '2026-12-19T17:35:30.809Z'

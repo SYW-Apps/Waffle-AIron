@@ -43,9 +43,11 @@ fields:
     type: bool
     description: >-
       True for a member whose stages are git branches of its own repository: the root never moves it
-      and only verified that its stage already holds the recorded key; at a stage check, true for
-      every member verified at the stage (a contained member's lock holding at the checked commit
-      with the recorded key included)
+      and only verified that its stage already holds the recorded key; true too for a member
+      travelling with such a parent (contained in it, or a `../` member in its repository); at a
+      stage check, true for every member verified at the stage (a member in its parent's repository,
+      contained or `../`, verified at the checked commit: its lock holding there with the recorded
+      key)
     optional: true
   - name: refusal
     type: string
@@ -56,13 +58,14 @@ fields:
       its ladder; its stage below holding another version than recorded (promote it there first);
       its version recording other project members than it now declares (moved up or put back: the
       family changed since that version, promote from dev; from dev: lock its members and it,
-      re-lock its parent and every project above, promote from dev); a git or `../` member whose
-      stage does not hold the recorded key (promote it in its own repository first), is not checked
-      out beside the root, or could not be compared offline; a project several parents record
-      different keys for; a project the caller was not authorized for; a git or `../` member on a
-      hosting server; at a stage check, a contained member whose ladder differs from the root's or
-      whose lock does not hold at the checked commit, and a hosted member, which a local check does
-      not read; or its store's refusal
+      re-lock its parent and every project above, promote from dev); a git member, or a `../` member
+      in a repository of its own, whose stage does not hold the recorded key (promote it in its own
+      repository first), is not checked out beside its parent, whose stage branch could not be read
+      (could not read <alias>'s stage branch), or that could not be compared offline; a project
+      several parents record different keys for; a project the caller was not authorized for; at a
+      stage check, a member in its parent's repository (contained or `../`) whose ladder differs
+      from the root's or whose lock does not hold at the checked commit, and a hosted member, which
+      a local check does not read; or its store's refusal
     optional: true
   - name: parent
     type: string
@@ -79,4 +82,4 @@ fields:
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T13:08:30.280Z'
-updatedAt: '2026-12-19T17:14:08.286Z'
+updatedAt: '2026-12-19T17:41:30.546Z'

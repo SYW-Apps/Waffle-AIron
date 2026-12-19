@@ -58,12 +58,14 @@ fields:
     type: list<MemberPromotion>
     description: >-
       On a family root, every project member below it at every depth in walk order (a parent before
-      its members), each verified at the stage (a contained member's lock holding at the checked
-      commit with the recorded key; a `../` or git member's stage holding a passing version with the
-      recorded key) or refusing, with why; absent for a project with no project member, or when the
-      check ended before the family was judged
+      its members), each verified at the stage (a member in its parent's repository, contained or
+      `../`, verified at the checked commit with its lock holding there and the recorded key, or
+      travelling with a parent verified on its own branches; a `../` member in a repository of its
+      own, or a git member, whose stage holds a passing version with the recorded key) or refusing,
+      with why; absent for a project with no project member, or when the check ended before the
+      family was judged
     optional: true
 methods: []
 sourcePath: src/validator/stages.ts
 createdAt: '2026-12-18T10:32:40.458Z'
-updatedAt: '2026-12-19T17:01:35.113Z'
+updatedAt: '2026-12-19T17:41:32.229Z'

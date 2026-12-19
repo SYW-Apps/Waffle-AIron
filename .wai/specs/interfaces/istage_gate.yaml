@@ -210,8 +210,10 @@ methods:
       found: a staged external's producer, or a `../` or git family member), judged as `versions`
       judges a stage. With git, over a gate built on the source's repository, its folder and its
       ladder (a sibling's configuration as checked out; a mirror's read at its default branch),
-      nothing fetched: the newest own version commit of the stage branch that passes the held tests,
-      its release key, and the override the project committed for that promotion
+      fetching nothing itself (a family member's source comes fetched by memberSource, which fails
+      closed when it cannot fetch; a path producer's sibling is read as its checkout holds it): the
+      newest own version commit of the stage branch that passes the held tests, its release key, and
+      the override the project committed for that promotion
       (.wai/overrides/<stage>-<ReleaseKey.id>.yaml at the commit) for its reason; the stage branch's
       own project.yaml must map the stage to that branch too. Without git, the record's current
       version: its number, its snapshot, its release key and its override reason. No version is
@@ -228,4 +230,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-12-18T10:40:21.600Z'
-updatedAt: '2026-12-19T17:02:50.573Z'
+updatedAt: '2026-12-19T17:40:52.476Z'
