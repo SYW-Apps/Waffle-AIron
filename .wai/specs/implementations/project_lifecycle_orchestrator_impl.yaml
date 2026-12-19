@@ -1211,7 +1211,7 @@ methods:
         type: loop
         loopKind: forEach
         over: every project member of the project's family subtree
-        endStep: 7
+        endStep: 8
       - stepNumber: 7
         description: >-
           Resolve the caller's stage:promote permission over the member's own record: every promoted
@@ -1220,20 +1220,28 @@ methods:
         targetComponent: authorization
         targetMethod: authorize
       - stepNumber: 8
+        description: >-
+          For a member below a direct member, resolve the caller's project:read over its parent's
+          record: its alias is its parent's configuration, which the caller may name only when it
+          may read that record (a direct member's alias is the promoted project's own configuration)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 9
         description: May the caller promote every member?
         type: branch
         condition: stage:promote over a member's record does not resolve yes
-        onFalseStep: 10
-      - stepNumber: 9
+        onFalseStep: 11
+      - stepNumber: 10
         description: >-
-          Refuse, executing nothing, naming each such member by its alias (the root's own
-          configuration, which the caller may read) and that promoting the project promotes its
-          members with it
+          Refuse, executing nothing: name each such member by its alias when it is a direct member
+          or the caller may read its parent's record, and count the others ("and N member projects
+          you cannot read"); promoting the project promotes its whole family subtree with it
         type: throw
         error: >-
           Forbidden — caller may not promote the members this promotion moves: it needs
-          stage:promote over each (<aliases>)
-      - stepNumber: 10
+          stage:promote over each (<aliases>, and N member projects you cannot read)
+      - stepNumber: 11
         label: decide
         description: >-
           Resolve the caller's approval:decide over the project: without an agent label, a decider
@@ -1241,26 +1249,26 @@ methods:
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 11
+      - stepNumber: 12
         description: 'Read the project''s hosted approval settings: the approver they name'
         type: call
         targetComponent: approval_policy_orchestrator
         targetMethod: settings
-      - stepNumber: 12
+      - stepNumber: 13
         description: >-
           Build the PromotionRun: the stage, the version, the reason, dryRun, the caller's
           authenticated subject as promoter; as via the agent label when one was passed, else, when
           approval:decide does not resolve yes, the caller's token label (it counts as an agent);
           requireHuman when the settings name a human approver; no search
         type: local
-      - stepNumber: 13
+      - stepNumber: 14
         description: >-
           Promote through the pre-authorized hosted promotion, handing it the members just
           authorized
         type: call
         targetComponent: hosted_promotion
         targetMethod: promote
-      - stepNumber: 14
+      - stepNumber: 15
         description: >-
           For each hosted record the impacts read, the project's and each member's: each consumer
           they name, broken or not, and each record they searched
@@ -1269,13 +1277,13 @@ methods:
         over: >-
           every hosted record the outcome's impacts name (the project's and each member's): each
           consumer, broken or not, and each searched record id
-        endStep: 16
-      - stepNumber: 15
+        endStep: 17
+      - stepNumber: 16
         description: Resolve the caller's project:read over the consumer's record
         type: call
         targetComponent: authorization
         targetMethod: authorize
-      - stepNumber: 16
+      - stepNumber: 17
         label: named
         description: >-
           A record the caller may not read is taken out of the answer (its consumer entry, its
@@ -1283,19 +1291,19 @@ methods:
           cannot read"); a readable one stays named. The answer never tells how many projects the
           server hosts
         type: local
-      - stepNumber: 17
+      - stepNumber: 18
         description: Was any store written?
         type: branch
         condition: the outcome's promotion or a member's promotion wrote
-        onFalseStep: 22
-      - stepNumber: 18
+        onFalseStep: 23
+      - stepNumber: 19
         description: Append a redacted audit event without letting a failure fail the promotion
         type: try
-        endStep: 20
+        endStep: 21
         catches:
           - error: audit append failure
-            step: 21
-      - stepNumber: 19
+            step: 22
+      - stepNumber: 20
         description: >-
           Append the security-level stage-promotion audit event: the promoter, the agent label, the
           stage, the version it holds now and the one it replaced, and the override reason, and for
@@ -1303,15 +1311,15 @@ methods:
         type: call
         targetComponent: audit_repository
         targetMethod: append
-      - stepNumber: 20
+      - stepNumber: 21
         description: On a successful append, continue to the answer
         type: jump
-        toStep: 22
-      - stepNumber: 21
+        toStep: 23
+      - stepNumber: 22
         label: auditFailed
         description: Record the audit append failure as a server diagnostic and continue
         type: local
-      - stepNumber: 22
+      - stepNumber: 23
         label: answer
         description: Answer the PromotionOutcome
         type: return
@@ -1461,4 +1469,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T13:33:15.700Z'
+updatedAt: '2026-12-19T13:44:13.580Z'

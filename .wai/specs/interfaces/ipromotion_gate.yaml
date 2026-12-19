@@ -117,22 +117,25 @@ methods:
       approval entry approved and unchanged since, ratified when the run requires a human, owing no
       input; and no path external may read dev live; dev's surface snapshot at project audience is
       then taken for the new version. The stage store answers the promotion as a dry run first
-      (refused, or the stage already holds the key: nothing more is done). A family root then
-      promotes its whole family below it with it (family), transitively: each project member at
-      every depth is matched by the release key its parent's version records for its project id,
-      moved with it, left as it is when its stage already holds that key, or verified only when its
-      stages are git branches of its own repository (its contained members travel with it, its other
-      members are judged on their own); a version that records another family than the project now
-      declares refuses (moved up or put back: promote from dev; from dev: lock the members, re-lock
-      up to the root, promote from dev), and any member refusing refuses the whole promotion, naming
-      each with its fix. On a hosted request the family must be exactly the members the caller was
-      authorized for and holds the locks of. The consumer impact of the released key is judged with
-      the request's reason as the override, for the root and for each member that moves (each
-      against its own consumers; one reason covers all and is recorded on each); broken consumers no
-      override covers refuse it. A dry run asked for, or an agent's promotion under a human
-      approver, answers there, writing nothing and saying why; otherwise every project is written or
-      none (write): the members first, deepest first, then the root, and a failed write puts back
-      the stage records already moved. Never locks, re-digests or changes dev.
+      (refused, or the stage already holds the key: nothing more is done). When the root's stage
+      already holds the key, the family is not judged again: a `../`, git or hosted member that
+      promoted alone since keeps its own stage (it may run ahead of its root), and the root's stage
+      records what the root released. A family root then promotes its whole family below it with it
+      (family), transitively: each project member at every depth is matched by the release key its
+      parent's version records for its project id, moved with it, left as it is when its stage
+      already holds that key, or verified only when its stages are git branches of its own
+      repository (its contained members travel with it, its other members are judged on their own);
+      a version that records another family than the project now declares refuses (moved up or put
+      back: promote from dev; from dev: lock the members, re-lock up to the root, promote from dev),
+      and any member refusing refuses the whole promotion, naming each with its fix. On a hosted
+      request the family must be exactly the members the caller was authorized for and holds the
+      locks of. The consumer impact of the released key is judged with the request's reason as the
+      override, for the root and for each member that moves (each against its own consumers; one
+      reason covers all and is recorded on each); broken consumers no override covers refuse it. A
+      dry run asked for, or an agent's promotion under a human approver, answers there, writing
+      nothing and saying why; otherwise every project is written or none (write): the members first,
+      deepest first, then the root, and a failed write puts back the stage records already moved.
+      Never locks, re-digests or changes dev.
     signature: 'promote(run: PromotionRun): PromotionOutcome'
     returns: PromotionOutcome
     params:
@@ -234,4 +237,4 @@ methods:
     effect: write
 status: complete
 createdAt: '2026-12-18T22:22:35.850Z'
-updatedAt: '2026-12-19T13:38:22.130Z'
+updatedAt: '2026-12-19T13:44:30.757Z'
