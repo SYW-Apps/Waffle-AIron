@@ -536,9 +536,10 @@ methods:
           a direct member, the members of its parent's judged entry for a deeper one (a verified
           parent's entry carries the members of the version its stage holds). Below a parent that
           refused it is not judged (named as skipped by its parent's refusal); below a parent
-          verified on its own git branches, a CONTAINED member travels on those branches and is
-          answered verified with it, while any other member (a git or `hosted:` member it declares)
-          is judged on its own like any member
+          verified on its own git branches, a contained member, or a `../` member in that parent's
+          own repository (treated exactly as a contained member of it), travels on those branches
+          and is answered verified with it, while any other member (a `../` member in a repository
+          of its own, a git or `hosted:` member it declares) is judged on its own like any member
         type: local
       - stepNumber: 11
         description: >-
@@ -580,8 +581,9 @@ methods:
         description: Are its stages git branches of its own repository?
         type: branch
         condition: >-
-          a git source member, or a `../` member whose folder is in a git repository other than the
-          root's (a repository of its own) while the binding carries no stage placement
+          a git source member, or a `../` member whose folder is in a git repository other than its
+          parent's (a repository of its own) while the binding carries no stage placement; a `../`
+          member in its parent's own repository is a contained member of that parent
         onFalseStep: 7
       - stepNumber: 4
         description: >-
@@ -899,11 +901,12 @@ methods:
           Take what its parent records for its project id: the checked key's members for a direct
           member, the members of its parent's verified key for a deeper one. Below a parent that
           refused it is not judged (named as skipped by its parent's refusal); below a `../` or git
-          parent verified on branches of a repository of its own, a CONTAINED member travels on
+          parent verified on branches of a repository of its own, a contained member or a `../`
+          member in that parent's own repository (treated as a contained member of it) travels on
           those branches and is answered verified with the key its parent's version records for it
           (refused when it records none), while any other member is judged on its own like any
-          member; a member of a parent in the root's own repository (contained or `../`) is judged
-          at the checked commit like any member
+          member; a member of a parent verified at the checked commit (the root, or a member in its
+          parent's repository) is judged at the checked commit like any member
         type: local
       - stepNumber: 8
         description: >-
@@ -940,13 +943,16 @@ methods:
         outcome: 'refused: no key recorded'
       - stepNumber: 3
         label: storage
-        description: Is it in the root's own repository?
+        description: Is it in its parent's own repository?
         type: switch
         'on': >-
-          the member's storage and repository: contained, or a `../` sibling whose folder is inside
-          the root's own git repository (the same repository root, a root not at the repository's
-          top declaring `../lib`), both of which move with the root's merge (contained); hosted; a
-          `../` sibling in a git repository of its own, or a git source (default)
+          the member's storage and repository, relative to its PARENT: contained, or a `../` sibling
+          whose folder is inside its parent's own git repository (the same repository root, a parent
+          not at the repository's top declaring `../lib`), both treated as contained members of that
+          parent and verified at the checked commit, since memberAt is reached only for a member
+          whose parent is the root or is itself verified at the commit, so that repository is the
+          root's (contained); hosted; a `../` sibling in a git repository other than its parent's,
+          or a git source (default)
         cases:
           - value: contained
             step: 4
@@ -971,7 +977,7 @@ methods:
       - stepNumber: 6
         description: >-
           Answer it refused naming each difference (a stage it lacks, a stage on another branch): a
-          member in the root's own repository, contained or `../`, moves with the root's merge, so
+          member in its parent's own repository, contained or `../`, moves with the root's merge, so
           it declares the root's stages on the same branches; align its ladder with the root's
         type: return
         outcome: 'refused: ladder differs'
@@ -1010,12 +1016,12 @@ methods:
         label: own
         description: >-
           With its parent's root bound (its declaration is its parent's), ask the core where it
-          keeps its stages: a `../` member's own repository (a git repository other than the
-          root's), read only when its folder is checked out beside its parent's (absent: the problem
-          naming it), or a git source's full-history mirror in the cache, fetched (offline with no
-          mirror: not compared offline); the caller's binding restored. Its stage branch is read as
-          origin/<branch>: a repository of its own is never part of the root's merge, so its verdict
-          is the same on the pull request and after the merge
+          keeps its stages: a `../` member's own repository (a git repository other than its
+          parent's), read only when its folder is checked out beside its parent's (absent: the
+          problem naming it), or a git source's full-history mirror in the cache, fetched (offline
+          with no mirror: not compared offline); the caller's binding restored. Its stage branch is
+          read as origin/<branch>: a repository of its own is never part of the root's merge, so its
+          verdict is the same on the pull request and after the merge
         type: call
         targetComponent: validator_core_adapter
         targetMethod: memberSource
@@ -1074,14 +1080,16 @@ methods:
           Take what its parent's held version records for its project id: the held version's key
           members for a direct member, the members of the key its parent's stage holds for a deeper
           one; below a parent that drifted or could not be read it is not compared (its parent's
-          note covers it)
+          note covers it); a contained member, or a `../` member in its parent's own repository, of
+          a parent whose stages are branches of a repository of its own is not read: it travels on
+          its parent's branches (its parent's reading covers it)
         type: local
       - stepNumber: 6
         description: Are its stages git branches of its own repository?
         type: branch
         condition: >-
-          a git source member, or a `../` member whose folder is in a git repository other than the
-          root's (a repository of its own) while the binding carries no stage placement
+          a git source member, or a `../` member whose folder is in a git repository other than its
+          parent's (a repository of its own) while the binding carries no stage placement
         onFalseStep: 10
       - stepNumber: 7
         description: >-
@@ -1121,4 +1129,4 @@ methods:
         outcome: list<string>
 status: complete
 createdAt: '2026-12-18T22:22:35.851Z'
-updatedAt: '2026-12-19T17:24:30.460Z'
+updatedAt: '2026-12-19T17:29:39.497Z'

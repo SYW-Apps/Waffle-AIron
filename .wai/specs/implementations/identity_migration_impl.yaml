@@ -87,10 +87,10 @@ methods:
       - stepNumber: 10
         description: >-
           Answer the plan, every written project to re-lock, the target first. A parent whose only
-          change is its lock record's `members` entry re-keyed is listed too, with the reason: the
-          renamed member re-locks (its id is in its approval, so its release key changes), and the
-          parent's next release needs its `members` entry refreshed to that new key by a re-lock —
-          not an approval change of its own
+          change is its lock record's `members` entry re-keyed is listed too, its reason carried as
+          a note: its approval is unchanged, but the renamed member re-locks (its id is in its
+          approval, so its release key changes) and the parent's next release needs its `members`
+          entry refreshed to that new key by a re-lock
         type: return
         outcome: the rename plan
   - name: planAliasRename
@@ -211,4 +211,4 @@ methods:
         type: local
 status: complete
 createdAt: '2026-09-30T20:34:43.534Z'
-updatedAt: '2026-12-19T17:21:55.326Z'
+updatedAt: '2026-12-19T17:28:51.383Z'
