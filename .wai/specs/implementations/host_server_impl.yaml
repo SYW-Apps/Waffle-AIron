@@ -50,8 +50,10 @@ methods:
           project_repository.stageFolder, so a bound root's stage store lives in its record's own
           stage folder (<data directory>/stages/<record id>/) on every plane (data, admin, web) and
           for every root bound under it (a member, a path or family producer), and a root no active
-          record holds refuses rather than reading <root>/.wai/stages/. The development server
-          places nothing: its stages are the served project's own, read as the CLI reads them
+          record holds refuses rather than reading <root>/.wai/stages/. Each running hosting server
+          adds its own placement over its own data directory: with several in one process, a root is
+          placed by the server whose records hold it, and refused when none does. The development
+          server places nothing: its stages are the served project's own, read as the CLI reads them
         type: local
       - stepNumber: 7
         description: >-
@@ -155,8 +157,9 @@ methods:
         type: local
       - stepNumber: 5
         description: >-
-          Once drained, remove the stage placement this server set, so the process binds stages as a
-          local one again
+          Once drained, remove the stage placement this server added (only its own: another running
+          server's stays), so a process with no hosting server left binds stages as a local one
+          again
         type: local
       - stepNumber: 6
         description: Stop the background validation thread
@@ -225,4 +228,4 @@ lint:
           data-plane.ts plus web/share mount findings
 status: complete
 createdAt: '2026-07-04T12:54:36.977Z'
-updatedAt: '2026-12-19T10:15:01.347Z'
+updatedAt: '2026-12-19T10:23:34.464Z'

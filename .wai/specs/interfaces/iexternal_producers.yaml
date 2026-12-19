@@ -139,7 +139,7 @@ methods:
       the hosting server's stage placement answers for its root. A declaration with a problem, a
       hosted source outside a hosted server, or a hosted record unknown or outside the request's
       reach answers that problem. Externals with no stage are left out. The caller's binding is
-      restored
+      restored before it answers.
     signature: 'stagedSources(offline?: bool): list<StagedSource>'
     returns: list<StagedSource>
     params:
@@ -174,4 +174,4 @@ methods:
     effect: io
 status: complete
 createdAt: '2026-09-26T17:43:52.033Z'
-updatedAt: '2026-12-19T10:16:19.908Z'
+updatedAt: '2026-12-19T10:23:32.071Z'

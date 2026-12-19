@@ -1229,7 +1229,9 @@ methods:
           record it searched
         type: loop
         loopKind: forEach
-        over: the outcome impact's consumers that break
+        over: >-
+          every hosted record the outcome's impact names: each consumer, broken or not, and each
+          searched record id
         endStep: 11
       - stepNumber: 10
         description: Resolve the caller's project:read over the consumer's record
@@ -1365,4 +1367,4 @@ lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T10:17:58.085Z'
+updatedAt: '2026-12-19T10:23:28.352Z'
