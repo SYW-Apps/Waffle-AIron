@@ -243,33 +243,16 @@ methods:
   - name: exportVersion
     narrative:
       - stepNumber: 1
-        description: Read the folder's version records for the number's record
+        description: Pack the version (its refusal stands)
         type: call
-        targetComponent: stage_store
-        targetMethod: versions
+        targetComponent: stage_recorder
+        targetMethod: packVersion
       - stepNumber: 2
-        description: Read its archive
-        type: call
-        targetComponent: stage_store
-        targetMethod: archive
-      - stepNumber: 3
-        description: Not in the folder?
-        type: branch
-        condition: the record or the archive is absent
-        onFalseStep: 5
-      - stepNumber: 4
-        description: Refuse naming the stage and the numbers its folder holds
-        type: throw
-        error: no such version
-      - stepNumber: 5
-        label: write
-        description: >-
-          Write the StageVersionBundle (record and archive, the archive base64-encoded) to the file
-          as YAML
+        description: Write the bundle bytes to the file
         type: call
         targetComponent: files_adapter
         targetMethod: writeText
-      - stepNumber: 6
+      - stepNumber: 3
         description: Answer the bundle written
         type: return
         outcome: bundle
@@ -281,59 +264,16 @@ methods:
         targetComponent: files_adapter
         targetMethod: readText
       - stepNumber: 2
-        description: Parse it as a StageVersionBundle; one that does not parse is refused naming the file
-        type: local
-      - stepNumber: 3
-        description: Read the configuration for this project's effective id
-        type: call
-        targetComponent: project_config_repository
-        targetMethod: load
-      - stepNumber: 4
-        description: Another project's version?
-        type: branch
-        condition: the bundle's surface names another project id
-        onFalseStep: 6
-      - stepNumber: 5
-        description: Refuse naming both ids
-        type: throw
-        error: the version belongs to another project
-      - stepNumber: 6
-        label: folder
-        description: Read the versions the folder of the stage the bundle names holds
-        type: call
-        targetComponent: stage_store
-        targetMethod: versions
-      - stepNumber: 7
-        description: Already there?
-        type: branch
-        condition: the folder holds the bundle's number
-        onFalseStep: 11
-      - stepNumber: 8
-        description: Another design under that number?
-        type: branch
-        condition: its release key differs from the bundle's
-        onFalseStep: 10
-      - stepNumber: 9
-        description: 'Refuse naming the number and both keys: a number names one design'
-        type: throw
-        error: the number holds another version
-      - stepNumber: 10
-        label: present
-        description: 'Answer the folder''s record: the version is already there'
-        type: return
-        outcome: already present
-      - stepNumber: 11
-        label: add
         description: >-
-          Add it to the folder, held by no stage (the stage record is not moved; a revert puts it
-          back)
+          Put the version back from its bytes (its refusals stand; one that does not parse is
+          refused naming the file)
         type: call
-        targetComponent: stage_store
-        targetMethod: writeVersion
-      - stepNumber: 12
+        targetComponent: stage_recorder
+        targetMethod: unpackVersion
+      - stepNumber: 3
         description: Answer its record
         type: return
-        outcome: imported
+        outcome: version
   - name: holding
     narrative:
       - stepNumber: 1
@@ -356,6 +296,90 @@ methods:
         description: Answer them
         type: return
         outcome: versions
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Read the folder's version records for the number's record
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 2
+        description: Read its archive
+        type: call
+        targetComponent: stage_store
+        targetMethod: archive
+      - stepNumber: 3
+        description: Not in the folder?
+        type: branch
+        condition: the record or the archive is absent
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse naming the stage and the numbers its folder holds
+        type: throw
+        error: no such version
+      - stepNumber: 5
+        label: pack
+        description: >-
+          Answer the StageVersionBundle (record and archive, the archive base64-encoded) serialized
+          as YAML, as bytes
+        type: return
+        outcome: bundle bytes
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Parse the bytes as a StageVersionBundle; bytes that do not parse are refused
+        type: local
+      - stepNumber: 2
+        description: Read the configuration for this project's effective id
+        type: call
+        targetComponent: project_config_repository
+        targetMethod: load
+      - stepNumber: 3
+        description: Another project's version?
+        type: branch
+        condition: the bundle's surface names another project id
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse naming both ids
+        type: throw
+        error: the version belongs to another project
+      - stepNumber: 5
+        label: folder
+        description: Read the versions the folder of the stage the bundle names holds
+        type: call
+        targetComponent: stage_store
+        targetMethod: versions
+      - stepNumber: 6
+        description: Already there?
+        type: branch
+        condition: the folder holds the bundle's number
+        onFalseStep: 10
+      - stepNumber: 7
+        description: Another design under that number?
+        type: branch
+        condition: its release key differs from the bundle's
+        onFalseStep: 9
+      - stepNumber: 8
+        description: 'Refuse naming the number and both keys: a number names one design'
+        type: throw
+        error: the number holds another version
+      - stepNumber: 9
+        label: present
+        description: 'Answer the folder''s record: the version is already there'
+        type: return
+        outcome: already present
+      - stepNumber: 10
+        label: add
+        description: >-
+          Add it to the folder, held by no stage (the stage record is not moved; a revert puts it
+          back)
+        type: call
+        targetComponent: stage_store
+        targetMethod: writeVersion
+      - stepNumber: 11
+        description: Answer its record
+        type: return
+        outcome: imported
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T02:41:39.074Z'
+updatedAt: '2026-12-19T11:15:48.192Z'

@@ -35,19 +35,20 @@ methods:
   - name: advertiseHostedTools
     description: >-
       Publish the hosted data plane's tools in this server's tool list without being able to execute
-      any of them. Twenty-one `sdd_host_*` and `sdd_landscape_*` tools are registered here so an
-      agent can DISCOVER them (sdd_host_promote_stage, the human's promotion, and
-      sdd_host_stage_prune among them); execution is intercepted upstream by the hosting request
-      orchestrator, which owns their contracts, and a handler reached outside a hosted request
-      answers that it is unavailable rather than doing anything. Each advertised input schema
-      restates the inputs that contract states
+      any of them. Twenty-three `sdd_host_*` and `sdd_landscape_*` tools are registered here so an
+      agent can DISCOVER them (sdd_host_promote_stage, the human's promotion, sdd_host_stage_prune,
+      sdd_host_stage_export and sdd_host_stage_import among them); execution is intercepted upstream
+      by the hosting request orchestrator, which owns their contracts, and a handler reached outside
+      a hosted request answers that it is unavailable rather than doing anything. Each advertised
+      input schema restates the inputs that contract states
       (host_request_orchestrator.dispatchProjectLifecycleTool) — sdd_host_export_tree's delivery,
       sdd_host_import_tree's archiveBase64 as optional, an upload link answered without it,
       sdd_host_promote_stage's stage, version, dryRun and reason, sdd_host_stage_prune's stage and
-      numbers — so an agent finds every path the tool serves. Modelled as one method rather than
-      twenty-one because publishing a discovery list is one job — twenty-one portal methods would
-      claim this component executes work it never touches, and would duplicate the hosted
-      orchestrator's contract to say it.
+      numbers, sdd_host_stage_export's stage, number and delivery, sdd_host_stage_import's
+      bundleBase64 as optional, an upload link answered without it — so an agent finds every path
+      the tool serves. Modelled as one method rather than twenty-three because publishing a
+      discovery list is one job — twenty-three portal methods would claim this component executes
+      work it never touches, and would duplicate the hosted orchestrator's contract to say it.
     signature: 'advertiseHostedTools(): void'
     returns: void
     params: []
@@ -64,4 +65,4 @@ methods:
     params: []
 status: complete
 createdAt: '2026-10-06T19:01:08.252Z'
-updatedAt: '2026-12-19T10:18:37.209Z'
+updatedAt: '2026-12-19T11:21:50.951Z'

@@ -60,9 +60,8 @@ methods:
     effect: lifecycle
   - name: exportVersion
     description: >-
-      Write one version of a stage, its record and its archive together (a StageVersionBundle,
-      serialized as YAML with the archive base64-encoded), to a file, and answer it. Refused when
-      the stage's folder does not hold it.
+      Write one version of a stage (packVersion) to a file, and answer it. Refused when the stage's
+      folder does not hold it.
     signature: 'exportVersion(stage: string, number: int, file: string): StageVersionBundle'
     returns: StageVersionBundle
     params:
@@ -78,11 +77,8 @@ methods:
     effect: io
   - name: importVersion
     description: >-
-      Read a version exported to a file and put it back into the folder of the stage its record
-      names, held by no stage (a revert then puts it back into the stage). Refused when the file is
-      no StageVersionBundle, when the bundle is another project's (its surface's projectId differs
-      from this project's effective id), and when the folder holds that number with another release
-      key; a folder holding it with the same key is left as it is and its record answered.
+      Read a version exported to a file and put it back (unpackVersion), with every refusal
+      unpackVersion makes; a file that is no StageVersionBundle is refused naming the file.
     signature: 'importVersion(file: string): StageVersion'
     returns: StageVersion
     params:
@@ -110,6 +106,36 @@ methods:
         type: string
         description: The stage
     effect: read
+  - name: packVersion
+    description: >-
+      One version of a stage, its record and its archive together, as the bytes of a
+      StageVersionBundle file (YAML, the archive base64-encoded): what exportVersion writes and what
+      a hosted export delivers. Refused when the stage's folder does not hold it.
+    signature: 'packVersion(stage: string, number: int): bytes'
+    returns: bytes
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+    effect: read
+  - name: unpackVersion
+    description: >-
+      Put a version back from the bytes of a StageVersionBundle file into the folder of the stage
+      its record names, held by no stage (a revert then puts it back into the stage): what
+      importVersion reads and what a hosted import receives. Refused when the bytes are no
+      StageVersionBundle, when the bundle is another project's (its surface's projectId differs from
+      this project's effective id), and when the folder holds that number with another release key;
+      a folder holding it with the same key is left as it is and its record answered.
+    signature: 'unpackVersion(bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T02:41:42.877Z'
+updatedAt: '2026-12-19T11:15:32.082Z'

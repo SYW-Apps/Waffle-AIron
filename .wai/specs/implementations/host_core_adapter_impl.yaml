@@ -347,6 +347,20 @@ methods:
         type: call
         targetComponent: stage_portal
         targetMethod: prune
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: packVersion
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the stage portal
+        type: call
+        targetComponent: stage_portal
+        targetMethod: unpackVersion
 status: complete
 createdAt: '2026-07-04T12:53:08.391Z'
-updatedAt: '2026-12-19T02:54:34.644Z'
+updatedAt: '2026-12-19T11:16:05.819Z'

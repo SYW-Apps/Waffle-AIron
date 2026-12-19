@@ -68,6 +68,24 @@ methods:
         description: Answer them
         type: return
         outcome: versions
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: packVersion
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: Forward to the recorder
+        type: call
+        targetComponent: stage_recorder
+        targetMethod: unpackVersion
+      - stepNumber: 2
+        description: Answer it
+        type: return
+        outcome: version
 status: complete
 createdAt: '2026-12-18T10:37:14.486Z'
-updatedAt: '2026-12-18T22:42:07.366Z'
+updatedAt: '2026-12-19T11:15:53.242Z'

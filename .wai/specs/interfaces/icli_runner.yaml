@@ -1159,8 +1159,9 @@ methods:
         description: The version numbers
   - name: runStageExport
     description: >-
-      `wairon stage export <stage> <version> <file>`: write one git-less version to a file. With git
-      it refuses: a version is a commit.
+      `wairon stage export <stage> <version> <file>`: write one git-less version to a file (attached
+      to a hosted project: the instance's version, through sdd_host_stage_export, which needs
+      project:read). With git it refuses: a version is a commit.
     signature: 'runStageExport(stage: string, number: int, file: string): async void'
     returns: async void
     params:
@@ -1176,8 +1177,9 @@ methods:
   - name: runStageImport
     description: >-
       `wairon stage import <file>`: put an exported version back into its stage's folder, held by no
-      stage (`wairon promote <stage> --revert <n>` then reverts to it). With git it refuses: a
-      version is a commit.
+      stage (`wairon promote <stage> --revert <n>` then reverts to it); attached to a hosted
+      project, into the instance's stage store through sdd_host_stage_import, which needs
+      stage:promote. With git it refuses: a version is a commit.
     signature: 'runStageImport(file: string): async void'
     returns: async void
     params:
@@ -1186,4 +1188,4 @@ methods:
         description: The exported file
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-19T03:02:48.788Z'
+updatedAt: '2026-12-19T11:21:07.240Z'

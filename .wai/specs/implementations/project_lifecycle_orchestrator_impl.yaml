@@ -1363,8 +1363,64 @@ methods:
         description: Answer the numbers removed
         type: return
         outcome: list<int>
+  - name: importStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the caller credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote over the project's own record
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: May the caller import?
+        type: branch
+        condition: stage:promote does not resolve yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, executing nothing, naming where stage:promote was decided
+        type: throw
+        error: >-
+          Forbidden — caller may not import this project's stage versions: it needs stage:promote
+          over it
+      - stepNumber: 5
+        label: import
+        description: >-
+          Put the version back through the pre-authorized hosted promotion (its refusals rise
+          unchanged)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: unpackVersion
+      - stepNumber: 6
+        description: Append a redacted audit event without letting a failure fail the import
+        type: try
+        endStep: 8
+        catches:
+          - error: audit append failure
+            step: 9
+      - stepNumber: 7
+        description: 'Append the security-level stage.imported audit event: the caller, the stage and the number'
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+      - stepNumber: 8
+        description: On a successful append, continue to the answer
+        type: jump
+        toStep: 10
+      - stepNumber: 9
+        label: auditFailed
+        description: Record the audit append failure as a server diagnostic and continue
+        type: local
+      - stepNumber: 10
+        label: answer
+        description: Answer the version's record
+        type: return
+        outcome: StageVersion
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-16T00:10:14.534Z'
-updatedAt: '2026-12-19T10:23:28.352Z'
+updatedAt: '2026-12-19T11:18:36.582Z'

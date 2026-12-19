@@ -5093,25 +5093,44 @@ methods:
     sourcePath: src/commands/stages.ts
     narrative:
       - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Export the ATTACHED project's version from the instance to the file
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: exportAttached
+      - stepNumber: 4
+        description: Print where it was written
+        type: return
+        outcome: exported from the instance
+      - stepNumber: 5
         description: Is the project a git checkout?
         type: call
         targetComponent: git_head_adapter
         targetMethod: head
-      - stepNumber: 2
+      - stepNumber: 6
         description: With git?
         type: branch
         condition: it is
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 8
+      - stepNumber: 7
         description: 'Refuse: a git version is its stage branch commit'
         type: throw
         error: with git a version is a commit
-      - stepNumber: 4
+      - stepNumber: 8
         description: Write the version to the file
         type: call
         targetComponent: cli_core_adapter
         targetMethod: exportStageVersion
-      - stepNumber: 5
+      - stepNumber: 9
         description: Print where it was written
         type: return
         outcome: exported
@@ -5119,25 +5138,46 @@ methods:
     sourcePath: src/commands/stages.ts
     narrative:
       - stepNumber: 1
+        description: Is this checkout ATTACHED to a hosted project?
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: resolveTarget
+      - stepNumber: 2
+        description: Attached?
+        type: branch
+        condition: a hosted target resolved
+        onFalseStep: 5
+      - stepNumber: 3
+        description: Put the version back into the ATTACHED project's stage store on the instance
+        type: call
+        targetComponent: remote_orchestrator
+        targetMethod: importAttached
+      - stepNumber: 4
+        description: >-
+          Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
+          into the stage
+        type: return
+        outcome: imported on the instance
+      - stepNumber: 5
         description: Is the project a git checkout?
         type: call
         targetComponent: git_head_adapter
         targetMethod: head
-      - stepNumber: 2
+      - stepNumber: 6
         description: With git?
         type: branch
         condition: it is
-        onFalseStep: 4
-      - stepNumber: 3
+        onFalseStep: 8
+      - stepNumber: 7
         description: 'Refuse: a git version is its stage branch commit'
         type: throw
         error: with git a version is a commit
-      - stepNumber: 4
+      - stepNumber: 8
         description: Put the version back into its stage's folder
         type: call
         targetComponent: cli_core_adapter
         targetMethod: importStageVersion
-      - stepNumber: 5
+      - stepNumber: 9
         description: >-
           Print the stage and number, and that `wairon promote <stage> --revert <n>` puts it back
           into the stage
@@ -5344,4 +5384,4 @@ lint:
           repair plans, generated files, skills, lock, packs, baselines, plugins, MCP)
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-19T03:09:29.241Z'
+updatedAt: '2026-12-19T11:20:57.055Z'

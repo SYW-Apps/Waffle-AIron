@@ -141,6 +141,69 @@ methods:
         description: Re-raise the failure as it was
         type: throw
         error: the failure the prune raised
+  - name: packVersion
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Pack the version from its stage store (a version its folder does not hold refuses)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: packVersion
+      - stepNumber: 3
+        description: Answer the bundle bytes
+        type: return
+        outcome: bytes
+  - name: unpackVersion
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root; the hosting
+          server's stage placement places its stage store
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Take the bound project's tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: lockTree
+      - stepNumber: 3
+        description: The import runs holding it; a failure releases it too
+        type: try
+        endStep: 4
+        catches:
+          - error: any failure
+            step: 7
+      - stepNumber: 4
+        description: Put the version back into the stage store, held by no stage (its refusals stand)
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unpackVersion
+      - stepNumber: 5
+        description: Release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 6
+        description: Answer the version's record
+        type: return
+        outcome: StageVersion
+      - stepNumber: 7
+        label: release
+        description: On a failure, release the tree write lock
+        type: call
+        targetComponent: host_core_adapter
+        targetMethod: unlockTree
+      - stepNumber: 8
+        description: Re-raise the failure as it was
+        type: throw
+        error: the failure the import raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T10:17:41.066Z'
+updatedAt: '2026-12-19T11:16:18.581Z'

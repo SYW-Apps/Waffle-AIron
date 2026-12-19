@@ -374,6 +374,25 @@ methods:
         type: list<int>
         description: The version numbers to remove
     effect: lifecycle
+  - name: importStageVersion
+    description: >-
+      Authenticate the caller, require stage:promote over the project's own record (resolved yes;
+      `approval` refuses: an import runs no approval request), and put a stage version bundle the
+      call carries back into the project's stage store, held by no stage
+      (hosted_promotion.unpackVersion), so a promotion with that version puts it back into its
+      stage. Appends a security-level audit event naming the caller, the stage and the number,
+      best-effort.
+    signature: 'importStageVersion(credential: string, projectId: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: credential
+        type: string
+      - name: projectId
+        type: string
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes, decoded from the call's bundleBase64
+    effect: lifecycle
 status: complete
 createdAt: '2026-07-16T00:08:59.412Z'
-updatedAt: '2026-12-19T03:18:13.678Z'
+updatedAt: '2026-12-19T11:18:32.083Z'

@@ -154,6 +154,35 @@ methods:
       - name: numbers
         type: list<int>
         description: The version numbers to remove
+  - name: exportRemoteStage
+    description: >-
+      Call sdd_host_stage_export against the bound hosted project with delivery inline (the CLI is
+      bounded by the body cap, not by a tool result) and answer the bundle file's text, decoded from
+      its base64; a refusal is raised verbatim.
+    signature: 'exportRemoteStage(target: remote_target, stage: string, number: int): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: stage
+        type: string
+        description: The stage whose folder holds the version
+      - name: number
+        type: int
+        description: The version's number
+  - name: importRemoteStage
+    description: >-
+      Call sdd_host_stage_import against the bound hosted project with the bundle file inline
+      (bundleBase64) and answer the imported version's record as the instance answered it; a refusal
+      is raised verbatim.
+    signature: 'importRemoteStage(target: remote_target, bundle: string): async string'
+    returns: async string
+    params:
+      - name: target
+        type: remote_target
+      - name: bundle
+        type: string
+        description: The bundle file's text
 status: complete
 createdAt: '2026-08-12T18:31:37.284Z'
-updatedAt: '2026-12-19T03:08:58.172Z'
+updatedAt: '2026-12-19T11:20:10.600Z'

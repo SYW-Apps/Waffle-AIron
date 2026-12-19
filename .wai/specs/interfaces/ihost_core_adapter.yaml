@@ -423,8 +423,33 @@ methods:
     description: 'Forward to stage_portal.prune: remove versions a stage of the bound project does not hold now.'
     signatureFrom: stage_portal.prune
     effect: lifecycle
+  - name: packVersion
+    description: >-
+      Forward to stage_portal.packVersion: one version of a stage of the bound project as the bytes
+      of a StageVersionBundle file.
+    signature: 'packVersion(stage: string, number: int): bytes'
+    returns: bytes
+    params:
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+    effect: read
+  - name: unpackVersion
+    description: >-
+      Forward to stage_portal.unpackVersion: put a version back into the bound project's stage store
+      from a bundle's bytes.
+    signature: 'unpackVersion(bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes
+    effect: lifecycle
 lint:
   allow: []
 status: complete
 createdAt: '2026-07-04T12:50:17.546Z'
-updatedAt: '2026-12-19T02:54:33.241Z'
+updatedAt: '2026-12-19T11:24:31.548Z'

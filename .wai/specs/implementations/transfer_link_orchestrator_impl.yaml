@@ -204,7 +204,9 @@ methods:
         description: Log the failed append (the download stands)
         type: local
       - stepNumber: 16
-        description: Answer the kept archive and its file name
+        description: >-
+          Answer the kept file, its file name and its media type (application/zip when the record
+          names none)
         type: return
         outcome: the archive
   - name: redeemUpload
@@ -309,6 +311,229 @@ methods:
         description: Answer the import result, or let its CommitFailure rise unchanged
         type: return
         outcome: imported tree
+  - name: deliverStageVersion
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: >-
+          Bind the project for the caller exactly as a tool call binds it: an unknown, disabled or
+          retired record, or one outside the credential's key narrowing, binds nothing
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveBinding
+      - stepNumber: 3
+        description: Resolve the caller's project:read over the bound project (nothing bound reads as not yes)
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 4
+        description: Nothing bound, or not yes?
+        type: branch
+        condition: no binding was resolved, or the effective value is not yes
+        onFalseStep: 6
+      - stepNumber: 5
+        description: Refuse
+        type: throw
+        error: Forbidden — exporting a stage version requires project:read over the project
+      - stepNumber: 6
+        label: pack
+        description: >-
+          Pack the version from the bound record's stage store (a version its folder does not hold
+          refuses, naming the numbers it holds)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: packVersion
+      - stepNumber: 7
+        description: >-
+          Inline? The caller asked for inline, or asked for nothing and the base64 bundle is at most
+          32 KiB
+        type: branch
+        condition: delivery is inline, or delivery is unset and the base64 bundle is at most 32 KiB
+        onFalseStep: 9
+      - stepNumber: 8
+        description: >-
+          Answer the version's stage, number and release key, the file name
+          <project>.<stage>.<number>.yaml, the bundle as base64, delivery inline and why
+        type: return
+        outcome: inline delivery
+      - stepNumber: 9
+        label: link
+        description: >-
+          A credential with no subject behind it — the bootstrap master credential, whose principal
+          carries the bootstrap subject — gets no link: a link's authority is evaluated for its
+          recorded subject when it is redeemed
+        type: branch
+        condition: the principal carries no subject, or its subject's kind is bootstrap
+        onFalseStep: 11
+      - stepNumber: 10
+        description: Refuse the link, naming inline delivery as the way for this credential
+        type: throw
+        error: a transfer link needs a credential with a subject behind it
+      - stepNumber: 11
+        description: >-
+          Mint the token (32 random bytes, base64url) and its SHA-256 digest; assemble the download
+          record: digest, the project, the subject and any API key narrowing, the file name, the
+          media type application/yaml, expiry 15 minutes from now
+        type: local
+      - stepNumber: 12
+        description: Keep the record with the bundle file
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: keep
+      - stepNumber: 13
+        description: >-
+          Answer the version's details without the bytes, delivery link and why, and the download
+          link: /transfer/<token>, GET, application/yaml, its expiry and a curl line
+        type: return
+        outcome: link delivery
+  - name: openStageUpload
+    narrative:
+      - stepNumber: 1
+        description: Authenticate the credential
+        type: call
+        targetComponent: authentication
+        targetMethod: authenticateCredential
+      - stepNumber: 2
+        description: Resolve the caller's stage:promote over the project
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 3
+        description: 'Not yes? (`approval` included: an import runs no approval request)'
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 5
+      - stepNumber: 4
+        description: Refuse, naming where stage:promote was decided
+        type: throw
+        error: Forbidden — importing a stage version requires stage:promote over the project
+      - stepNumber: 5
+        description: >-
+          A credential with no subject behind it (the bootstrap master credential, whose principal
+          carries the bootstrap subject) gets no link
+        type: branch
+        condition: the principal carries no subject, or its subject's kind is bootstrap
+        onFalseStep: 7
+      - stepNumber: 6
+        description: Refuse the link, naming inline import (bundleBase64) as the way for this credential
+        type: throw
+        error: a transfer link needs a credential with a subject behind it
+      - stepNumber: 7
+        description: >-
+          Mint the token and its digest; assemble the stage-upload record: digest, the project, the
+          subject and any API key narrowing, expiry 15 minutes from now
+        type: local
+      - stepNumber: 8
+        description: Keep the record
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: keep
+      - stepNumber: 9
+        description: >-
+          Answer the upload link: /transfer/stage/<token>, PUT, application/yaml, the data plane's
+          body limit, its expiry and a curl line sending the bundle file as the raw body
+        type: return
+        outcome: upload link
+  - name: redeemStageUpload
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Take the stage-upload record with the token's SHA-256 digest; taken, it is gone, whatever
+          follows (a tree upload link is no stage upload and stays)
+        type: call
+        targetComponent: transfer_link_store
+        targetMethod: take
+      - stepNumber: 2
+        description: No such stage upload link (unknown, used or expired)?
+        type: branch
+        condition: nothing was taken
+        onFalseStep: 4
+      - stepNumber: 3
+        description: Refuse as not found, without saying which
+        type: throw
+        error: no such transfer link
+      - stepNumber: 4
+        description: Resolve the recorded subject to its principal now
+        type: call
+        targetComponent: authentication
+        targetMethod: principalOfSubject
+      - stepNumber: 5
+        description: >-
+          Does the recorded subject still stand? A deactivated user, or the bootstrap subject,
+          resolves to an unauthenticated principal
+        type: branch
+        condition: the principal is unauthenticated
+        onFalseStep: 7
+      - stepNumber: 6
+        description: 'Refuse as forbidden: the subject that asked for this link is no longer active'
+        type: throw
+        error: Forbidden — the subject that asked for this link is no longer active
+      - stepNumber: 7
+        description: >-
+          Bind the link's project for that principal exactly as a tool call binds it: an unknown,
+          disabled or retired record, or one outside the recorded key narrowing, binds nothing
+        type: call
+        targetComponent: project_repository
+        targetMethod: resolveBinding
+      - stepNumber: 8
+        description: Nothing bound?
+        type: branch
+        condition: no binding was resolved
+        onFalseStep: 10
+      - stepNumber: 9
+        description: 'Refuse as not found: the link''s project no longer serves'
+        type: throw
+        error: no such transfer link
+      - stepNumber: 10
+        description: Resolve that principal's stage:promote over the project now
+        type: call
+        targetComponent: authorization
+        targetMethod: authorize
+      - stepNumber: 11
+        description: Not yes?
+        type: branch
+        condition: the effective value is not yes
+        onFalseStep: 13
+      - stepNumber: 12
+        description: Refuse as forbidden
+        type: throw
+        error: >-
+          Forbidden — the subject that asked for this link may no longer import stage versions into
+          the project
+      - stepNumber: 13
+        description: >-
+          Put the bundle back into the bound record's stage store, held by no stage, holding its
+          tree write lock (its refusals rise unchanged)
+        type: call
+        targetComponent: hosted_promotion
+        targetMethod: unpackVersion
+      - stepNumber: 14
+        description: >-
+          Append the audit event stage.imported (security level) naming the project, the recorded
+          subject as actor, the link as the door, the stage and the number — best effort: this route
+          bypasses the data plane's per-call audit, so it records its own; a failed append is logged
+          and never turns the import into a failure
+        type: call
+        targetComponent: audit_repository
+        targetMethod: append
+        catches:
+          - error: audit append failure
+            step: 16
+      - stepNumber: 15
+        description: 'Appended: go to the return, past the audit-failure handler'
+        type: jump
+        toStep: 17
+      - stepNumber: 16
+        description: Log the failed append (the import stands)
+        type: local
+      - stepNumber: 17
+        description: Answer the version's record
+        type: return
+        outcome: StageVersion
 status: complete
 createdAt: '2026-12-14T18:36:40.740Z'
-updatedAt: '2026-12-14T20:00:39.315Z'
+updatedAt: '2026-12-19T11:18:00.543Z'

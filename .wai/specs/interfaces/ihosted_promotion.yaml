@@ -58,6 +58,41 @@ methods:
         type: list<int>
         description: The version numbers to remove
     effect: lifecycle
+  - name: packVersion
+    description: >-
+      One version of a stage of the project, read from its stage store as the bytes of a
+      StageVersionBundle file, for a hosted export to deliver. Refused when the stage's folder does
+      not hold it. Read-only: no lock.
+    signature: 'packVersion(projectId: string, stage: string, number: int): bytes'
+    returns: bytes
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: stage
+        type: string
+        description: The stage
+      - name: number
+        type: int
+        description: The version's number
+    effect: read
+  - name: unpackVersion
+    description: >-
+      Put a version back into the project's stage store from the bytes of a StageVersionBundle file,
+      held by no stage (a promotion with that version then puts it back into its stage), holding the
+      project's tree write lock. Refused for bytes that are no bundle, a bundle of another project,
+      or a number the folder holds with another release key; a version already there is answered as
+      it is.
+    signature: 'unpackVersion(projectId: string, bundle: bytes): StageVersion'
+    returns: StageVersion
+    params:
+      - name: projectId
+        type: string
+        description: The hosted record
+      - name: bundle
+        type: bytes
+        description: The bundle file's bytes
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-19T02:55:49.478Z'
-updatedAt: '2026-12-19T02:55:50.085Z'
+updatedAt: '2026-12-19T11:16:09.742Z'

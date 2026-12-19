@@ -163,8 +163,32 @@ methods:
         auth:
           from: remote_target.token
           note: The resolved bearer credential; gated on stage:promote over the bound project
+  - name: exportRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_export with the stage, the number and delivery
+          inline; decode the answer's bundleBase64; a refusal is raised verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on project:read over the bound project
+  - name: importRemoteStage
+    narrative:
+      - stepNumber: 1
+        description: >-
+          POST a tools/call for sdd_host_stage_import with the bundle as bundleBase64; a refusal is
+          raised verbatim
+        type: call
+        targetComponent: host_http_portal
+        targetMethod: handleMcpRequest
+        auth:
+          from: remote_target.token
+          note: The resolved bearer credential; gated on stage:promote over the bound project
 lint:
   allow: []
 status: complete
 createdAt: '2026-08-12T18:32:35.043Z'
-updatedAt: '2026-12-19T03:09:15.947Z'
+updatedAt: '2026-12-19T11:20:12.664Z'

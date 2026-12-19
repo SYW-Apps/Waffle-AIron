@@ -72,6 +72,14 @@ methods:
         type: string
         description: The stage
     effect: read
+  - name: packVersion
+    description: One version as the bytes of a StageVersionBundle file (stage_recorder.packVersion).
+    signatureFrom: stage_recorder.packVersion
+    effect: read
+  - name: unpackVersion
+    description: Put a version back from the bytes of a StageVersionBundle file (stage_recorder.unpackVersion).
+    signatureFrom: stage_recorder.unpackVersion
+    effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:37:09.678Z'
-updatedAt: '2026-12-18T22:42:23.401Z'
+updatedAt: '2026-12-19T11:15:51.854Z'

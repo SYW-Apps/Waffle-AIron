@@ -30,11 +30,12 @@ lint:
         Deliberate seam: the one list of control-plane project operations the hosted entry paths
         call, the web portal (browser session) and the MCP data plane through
         host_request_orchestrator (bearer token). Most are exposed by both, and one Orchestrator
-        keeps the two surfaces identical and both callers lean; the tree-transfer links
-        (deliverProjectTree, openTreeUpload) are the MCP data plane's alone today, kept in the same
-        list because host_request_orchestrator is at its dependency limit and the web portal is
-        their next caller (it has a raw upload of its own). The owning orchestrators still authorize
-        every call, and per-entry-path translation goes here when it is needed.
+        keeps the two surfaces identical and both callers lean; the transfer links
+        (deliverProjectTree, openTreeUpload, and the stage version transfers deliverStageVersion,
+        openStageUpload) are the MCP data plane's alone today, kept in the same list because
+        host_request_orchestrator is at its dependency limit and the web portal is their next caller
+        (it has a raw upload of its own). The owning orchestrators still authorize every call, and
+        per-entry-path translation goes here when it is needed.
       evidence:
         - >-
           code: src/server/projectops.ts:46-56 exportProjectTree etc. are one-line forwards (return
@@ -48,4 +49,4 @@ lint:
           project_ops_orchestrator in dependsOn
 status: complete
 createdAt: '2026-07-16T15:29:55.392Z'
-updatedAt: '2026-12-14T19:14:31.576Z'
+updatedAt: '2026-12-19T11:24:26.679Z'

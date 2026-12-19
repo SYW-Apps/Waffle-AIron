@@ -43,9 +43,15 @@ fields:
     type: datetime
     description: 15 minutes after issue; past it the link is gone
     optional: false
+  - name: contentType
+    type: string
+    description: >-
+      The kept file's media type for a download: absent for a tree archive (application/zip),
+      application/yaml for a stage version bundle
+    optional: true
 methods: []
 componentClass: transfer_link_store
 invariants: []
 sourcePath: src/server/types.ts
 createdAt: '2026-12-14T18:35:15.709Z'
-updatedAt: '2026-12-14T19:25:08.585Z'
+updatedAt: '2026-12-19T11:17:11.572Z'
