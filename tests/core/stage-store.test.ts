@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { runWithProjectBinding, runWithProjectRoot, runWithStageRoot, setProjectRoot } from '../../src/utils/fs.js';
+import { addStagePlacement, removeStagePlacement, runWithProjectBinding, runWithProjectRoot, setProjectRoot, stagesPlaced, type StagePlacement } from '../../src/utils/fs.js';
 import { stageStore } from '../../src/core/stage-store.js';
 import { releaseKeyId, type StageVersion, type StageRecord } from '../../src/models/stages.js';
 
@@ -95,53 +95,75 @@ describe('stage store', () => {
   });
 });
 
-describe('stage store: the request binding names the stage folder', () => {
-  const hosted = { lookup: () => null };
+describe('stage store: a hosting server\'s stage placement places the folder', () => {
   const reach = (extra: Record<string, unknown> = {}) => ({ topRoot: root, parentReach: true, ...extra });
+  const placements: StagePlacement[] = [];
+  const place = (p: StagePlacement): StagePlacement => {
+    placements.push(addStagePlacement(p));
+    return p;
+  };
+  const same = (a: string, b: string): boolean => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  afterEach(() => {
+    for (const p of placements.splice(0)) removeStagePlacement(p);
+  });
 
-  it('reads and writes the folder the binding names, never <root>/.wai/stages/', () => {
+  it('reads and writes the folder the placement answers for the bound root, never <root>/.wai/stages/', () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-folder-'));
     try {
-      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
+      place((r) => (same(r, root) ? folder : null));
+      expect(stagesPlaced()).toBe(true);
+      runWithProjectBinding(root, reach(), () => {
         stageStore.writeVersion(version('prod', 1), new Uint8Array([1]));
         expect(stageStore.versions('prod').map((v) => v.number)).toEqual([1]);
       });
       expect(fs.existsSync(path.join(folder, 'prod', '1.yaml'))).toBe(true);
       expect(fs.existsSync(path.join(root, '.wai', 'stages'))).toBe(false);
-      // The same root rebound keeps its folder; runWithStageRoot binds one directly.
-      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
-        expect(runWithProjectRoot(root, () => stageStore.lastNumber())).toBe(1);
-      });
-      expect(runWithStageRoot(root, folder, () => stageStore.versions('prod')).length).toBe(1);
+      // Every binding carries the placement: a plain rebinding, and no binding at all past the root override.
+      expect(runWithProjectRoot(root, () => stageStore.lastNumber())).toBe(1);
+      expect(stageStore.versions('prod').length).toBe(1);
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
     }
   });
 
-  it('refuses on a hosting server\'s request with no folder bound, and never carries a folder to another root', () => {
+  it('refuses a root no placement answers, and places each root by its own answer', () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-folder-'));
+    const otherFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-folder-'));
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-other-'));
+    const stranger = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-stage-stranger-'));
     try {
-      runWithProjectBinding(root, reach({ hostedStages: hosted }), () => {
-        expect(() => stageStore.record('prod')).toThrow(/no stage folder is bound[\s\S]*never <root>\/\.wai\/stages\//);
+      // Two servers' placements in one process: each root by the one whose records hold it.
+      place((r) => (same(r, root) ? folder : null));
+      place((r) => (same(r, other) ? otherFolder : null));
+      runWithProjectBinding(root, reach(), () => {
+        stageStore.writeVersion(version('prod', 1), new Uint8Array([1]));
+        // A root bound under another is placed by its own answer, never the outer one.
+        runWithProjectRoot(other, () => stageStore.writeVersion(version('prod', 7), new Uint8Array([7])));
+        expect(() => runWithProjectRoot(stranger, () => stageStore.lastNumber())).toThrow(/no stage folder is placed[\s\S]*never <root>\/\.wai\/stages\//);
       });
-      runWithProjectBinding(root, reach({ stageFolder: folder, hostedStages: hosted }), () => {
-        // A rebinding to another root drops the outer folder and stays hosted: it refuses.
-        expect(() => runWithProjectRoot(other, () => stageStore.lastNumber())).toThrow(/no stage folder is bound/);
-        // A nested binding of another root without hostedStages inherits the hosted marker.
-        expect(() => runWithProjectBinding(other, { topRoot: other, parentReach: false }, () => stageStore.lastNumber())).toThrow(/no stage folder is bound/);
-      });
+      expect(fs.existsSync(path.join(folder, 'prod', '1.yaml'))).toBe(true);
+      expect(fs.existsSync(path.join(otherFolder, 'prod', '7.yaml'))).toBe(true);
       expect(fs.existsSync(path.join(root, '.wai', 'stages'))).toBe(false);
+      expect(fs.existsSync(path.join(stranger, '.wai', 'stages'))).toBe(false);
     } finally {
-      fs.rmSync(folder, { recursive: true, force: true });
-      fs.rmSync(other, { recursive: true, force: true });
+      for (const d of [folder, otherFolder, other, stranger]) fs.rmSync(d, { recursive: true, force: true });
     }
   });
 
-  it('falls back to <root>/.wai/stages/ locally and on the local development server (no hosted stages bound)', () => {
+  it('falls back to <root>/.wai/stages/ with no placement (locally, and on the local development server)', () => {
+    expect(stagesPlaced()).toBe(false);
     runWithProjectBinding(root, reach({ hostedLookup: () => null }), () => {
       stageStore.writeVersion(version('prod', 2), new Uint8Array([2]));
     });
     expect(fs.existsSync(path.join(root, '.wai', 'stages', 'prod', '2.yaml'))).toBe(true);
+  });
+
+  it('removes only the placement it is handed', () => {
+    const a = place(() => null);
+    const b = place(() => null);
+    removeStagePlacement(a);
+    expect(stagesPlaced()).toBe(true);
+    removeStagePlacement(b);
+    expect(stagesPlaced()).toBe(false);
   });
 });

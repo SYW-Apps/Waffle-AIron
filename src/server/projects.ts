@@ -145,6 +145,31 @@ export function declaredSubsystemIds(dataDir: string, id: string): string[] | nu
   return root ? subsystemIdsAt(root) : null;
 }
 
+/**
+ * project_index.stageFolder (and project_repository.stageFolder, its 1:1
+ * forward) — the stage folder of the active record whose root, resolved as
+ * existingRoot resolves it (a member's down its parent chain), is this one:
+ * <dataDir>/stages/<record id>/. Null when no active record holds the root.
+ * Unscoped by design: the hosting server's stage placement, which places a
+ * root a caller already bound under its reach.
+ */
+export function recordStageFolder(dataDir: string, root: string): string | null {
+  const records = load(dataDir);
+  const wanted = rootKey(root);
+  const holder = records.find((r) => r.status === 'active' && rootKeyOf(derivedRoot(records, r)) === wanted);
+  return holder ? projectStageFolder(dataDir, holder.id) : null;
+}
+
+/** A folder as a comparison key: resolved, and case-folded on Windows. */
+function rootKey(dir: string): string {
+  const resolved = path.resolve(dir);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function rootKeyOf(dir: string | null): string | null {
+  return dir ? rootKey(dir) : null;
+}
+
 /** The root of a stored record that exists on disk, or null (a malformed id never traverses out). */
 function rootOnDisk(dataDir: string, id: string): string | null {
   if (!isValidProjectId(id)) return null;

@@ -27,7 +27,7 @@ import {
   type ProjectChange,
   type ProjectRevision,
 } from '../models/project.js';
-import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, getStageFolder, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
+import { ensureDir, pathExists, getProjectRoot, renamePath, runWithProjectRoot, getRequestParentReach, currentRootBinding, getHostedLookup, stagesPlaced, getWriteReach, writeReachPermits, type WriteReach } from '../utils/fs.js';
 import { computeStateId, stateIdEquals, type StateId } from './statehash.js';
 import { canonicalize } from '../utils/canonical-json.js';
 import { readLockRecord, writeLockRecord as persistLockRecord, type LockRecord } from './lockfile.js';
@@ -10041,9 +10041,9 @@ function branchedStages(stages: readonly StageDeclaration[]): string[] {
 export function reviseProject(change: ProjectChange, dryRun: boolean): ProjectRevision {
   // Step 1: a change that states no ladder is the Repository's alone.
   if (change.stages === undefined) return projectConfigRepository.reviseProject(change, dryRun);
-  // Step 2: a git checkout names a branch for every stage. A bound stage folder (a
-  // hosting server's record) counts as none: that project's stages live in its stage store.
-  const hostedStages = getStageFolder() !== null;
+  // Step 2: a git checkout names a branch for every stage. Under a hosting server's stage
+  // placement it counts as none: that project's stages live in its stage store.
+  const hostedStages = stagesPlaced();
   const inGit = !hostedStages && gitHead.head(getProjectRoot()) !== undefined;
   // Step 3: the configuration as stored, for the ladder in force.
   const stored = projectConfigRepository.load();

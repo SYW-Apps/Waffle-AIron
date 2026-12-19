@@ -1,7 +1,7 @@
 import { files } from '../io/index.js';
 import * as path from 'path';
 import { parseYaml } from '../utils/yaml.js';
-import { getHostedLookup, getHostedRecordListing, getHostedStageLookup, getProjectRoot, getRequestParentReach, getStageFolder, runWithProjectRoot, runWithStageRoot } from '../utils/fs.js';
+import { getHostedLookup, getHostedRecordListing, getProjectRoot, getRequestParentReach, runWithProjectRoot, stagesPlaced } from '../utils/fs.js';
 import { bindDeclaredExternal, declaredExternals, declaredMembers, effectiveProjectId, FULL_COMMIT_RE, stageLadder, type DeclaredExternal, type ExportUsage, type ExternalBinding, type ExternalConsumer, type ExternalDeclaration, type ProjectConfig, type ProjectFamily, type ProjectNode, type ResolvedExternal } from '../models/index.js';
 import type { ProducerStageVersion, StagedSource } from '../models/stages.js';
 import { projectConfigRepository } from '../config/project-config.js';
@@ -467,7 +467,7 @@ function searchedConsumers(bound: string, search: string[], seen: ReadonlySet<st
     const members = membersConfigAt(root);
     const composing = members !== null && composesByPath(members, root, bound);
     if (composing) {
-      out.push(...familyConsumers(bound, root).filter((c) => !seen.has(dirKey(c.directory))).map((c) => ({ ...c, found: 'search' as const })));
+      out.push(...searchedFamilyConsumers(bound, root).filter((c) => !seen.has(dirKey(c.directory))).map((c) => ({ ...c, found: 'search' as const })));
       continue;
     }
     const answer = runWithProjectRoot(root, (): ExternalConsumer | null => {
@@ -483,7 +483,10 @@ function searchedConsumers(bound: string, search: string[], seen: ReadonlySet<st
         || (e.sourceGit !== undefined && producerId !== null && e.project === producerId)
         || (e.sourceHosted !== undefined && ownRecord !== undefined && e.sourceHosted === ownRecord)));
       if (!declared) return null;
-      const node = consumerNode(graph(), root);
+      // Step 19: that root's graph; a broken tree is skipped, unnamed, and the search goes on.
+      const read = readableGraph();
+      if (read === null) return null;
+      const node = consumerNode(read, root);
       // A path producer is a node of that root's scan, read live: its usage is counted against its live table.
       const producerBinding = node?.externals.find((e) => e.alias === declared.alias);
       const usage = !node ? null
@@ -508,14 +511,36 @@ function searchedConsumers(bound: string, search: string[], seen: ReadonlySet<st
 }
 
 /**
+ * listConsumers step 19: the bound root's project graph, or null when it
+ * cannot be read (a broken tree) — that root is skipped, its path never named,
+ * so one project's broken tree never stops another project's impact.
+ */
+function readableGraph(): ProjectFamily | null {
+  try {
+    return graph();
+  } catch {
+    return null;
+  }
+}
+
+/** listConsumers step 19 for a searched root composing the producer: its family's consumers, none when its graph cannot be read. */
+function searchedFamilyConsumers(bound: string, root: string): ExternalConsumer[] {
+  try {
+    return familyConsumers(bound, root);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * iexternal_producers.stagedSources — where each staged external of the bound
  * project keeps its stages, for the stage gate to judge which version the stage
  * holds: a git source's full-history mirror in the cache (fetched unless
- * offline), a path producer's own repository when it is in one and the request
- * binds no stage folder, else its ladder and its stage store's record for the
- * stage. A hosted source is read on a hosting server only: its producer's root
- * and stage folder through the request binding's hosted stage lookup, then its
- * stage store. A declaration with a problem, a hosted source outside a hosted
+ * offline), a path producer's own repository when it is in one and the binding
+ * carries no stage placement, else its ladder and its stage store's record for
+ * the stage. A hosted source is read on a hosting server only: its producer's
+ * root through the request binding's hosted record lookup, then its stage
+ * store, which the hosting server's stage placement places by that root. A declaration with a problem, a hosted source outside a hosted
  * server, or a hosted record unknown or outside the request's reach answers
  * that problem; externals with no stage are left out. The caller's binding is
  * restored before it answers.
@@ -544,31 +569,31 @@ function stagedSourceOf(declared: DeclaredExternal, bound: ResolvedExternal | un
   const head = { alias: declared.alias, stage: declared.stage! };
   // Steps 4-6: a git source is its mirror in the cache.
   if (declared.problem === undefined && declared.sourceGit !== undefined) return gitStagedSource(head, declared.sourceGit, declared.sourceDir, offline);
-  // Steps 7-8: the producer's root (a hosted one with its stage folder), or the problem why there is none.
+  // Steps 7-8: the producer's root, or the problem why there is none.
   const root = producerRootOf(declared, bound);
   if ('problem' in root) return { ...head, problem: root.problem };
   // Steps 9-13: its ladder, then its stage branches or its stage store.
   return producerStagedSource(head, root);
 }
 
-/** A staged producer's root as stagedSources reads it: its directory, and its own stage folder when hosted. */
-type ProducerRoot = { directory: string; stageFolder?: string } | { problem: string };
+/** A staged producer's root as stagedSources reads it. */
+type ProducerRoot = { directory: string } | { problem: string };
 
 /**
  * stagedSources step 7: the producer's root — a path source's (a `../`
  * sibling, or a family producer named by path) as the graph bound it; a hosted
- * source's, with its stage folder, through the request binding's hosted record
- * lookup. A declaration with a problem, a hosted source outside a hosted
- * server, or a record unknown or outside the request's reach carries that problem.
+ * source's through the request binding's hosted record lookup. A declaration
+ * with a problem, a hosted source outside a hosted server, or a record unknown
+ * or outside the request's reach carries that problem.
  */
 function producerRootOf(declared: DeclaredExternal, bound: ResolvedExternal | undefined): ProducerRoot {
   if (declared.problem !== undefined) return { problem: declared.problem };
   if (declared.sourceHosted !== undefined) {
-    const lookup = getHostedStageLookup();
+    const lookup = getHostedLookup();
     if (lookup === null) return { problem: hostedOnlyProducer(declared.sourceHosted) };
-    const record = lookup(declared.sourceHosted);
-    if (record === null) return { problem: `the hosted producer \`${declared.sourceHosted}\` is unknown or outside this request's reach` };
-    return { directory: path.resolve(record.root), stageFolder: path.resolve(record.stageFolder) };
+    const root = lookup(declared.sourceHosted);
+    if (root === null) return { problem: `the hosted producer \`${declared.sourceHosted}\` is unknown or outside this request's reach` };
+    return { directory: path.resolve(root) };
   }
   if (bound?.directory !== undefined && (bound.sourceKind === 'path' || bound.sourceKind === 'family')) return { directory: bound.directory };
   return { problem: bound?.problem ?? 'its producer does not resolve' };
@@ -588,26 +613,25 @@ function gitStagedSource(head: { alias: string; stage: string }, url: string, di
 /**
  * Steps 9-13: a producer with a root — its ladder; then its own repository
  * when its stages are branches (a local request, a path producer in a git
- * repository), else its stage store's record for the stage, read with its
- * root (and a hosted producer's own stage folder) bound read-only.
+ * repository, with no stage placement), else its stage store's record for the
+ * stage, read with its root bound read-only (under a hosting server's stage
+ * placement its own record's stage folder follows the root).
  */
-function producerStagedSource(head: { alias: string; stage: string }, root: { directory: string; stageFolder?: string }): StagedSource {
-  const { directory, stageFolder } = root;
+function producerStagedSource(head: { alias: string; stage: string }, root: { directory: string }): StagedSource {
+  const { directory } = root;
   // Step 9: the producer's ladder.
   const config = producerConfig(directory);
   if (!config) return { ...head, problem: `the producer at ${directory} holds no readable .wai/project.yaml` };
   const ladder = stageLadder(config);
   // Step 10: the git repository holding the producer's root, if any (no git process).
   const repository = gitSource.repositoryRoot(directory);
-  // Steps 11-12: its stages are branches only on a request that binds no stage folder, for a producer in git.
-  if (repository !== null && stageFolder === undefined && getStageFolder() === null) {
+  // Steps 11-12: its stages are branches only with no stage placement, for a producer in git.
+  if (repository !== null && !stagesPlaced()) {
     return { ...head, repository, mirror: false, dir: path.relative(repository, directory).split(path.sep).join('/'), ladder };
   }
   // Step 13: its stage store's record for the stage, with its root bound read-only; the consumer's binding restored.
   try {
-    const record = stageFolder !== undefined
-      ? runWithStageRoot(directory, stageFolder, () => stageStore.record(head.stage))
-      : runWithProjectRoot(directory, () => stageStore.record(head.stage));
+    const record = runWithProjectRoot(directory, () => stageStore.record(head.stage));
     return { ...head, ladder, ...(record ? { record } : {}) };
   } catch (e) {
     return { ...head, ladder, problem: `the producer's stage store cannot be read: ${e instanceof Error ? e.message : String(e)}` };

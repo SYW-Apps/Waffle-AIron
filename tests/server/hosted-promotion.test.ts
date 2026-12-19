@@ -7,10 +7,10 @@ import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 import { handleMcpRequest, dispatchProjectLifecycleTool } from '../../src/server/request.js';
 import { queryAuditEvents } from '../../src/server/audit.js';
-import { createProjectRecord } from '../../src/server/projects.js';
+import { createProjectRecord, recordStageFolder } from '../../src/server/projects.js';
 import * as hostCore from '../../src/server/adapters/core.js';
 import * as hostValidator from '../../src/server/adapters/validator.js';
-import { runWithProjectRoot } from '../../src/utils/fs.js';
+import { addStagePlacement, removeStagePlacement, runWithProjectRoot, type StagePlacement } from '../../src/utils/fs.js';
 import { invalidateSpecCache } from '../../src/core/specs.js';
 import { mintUserToken, allow } from './helpers.js';
 import type { HostConfig } from '../../src/server/types.js';
@@ -53,12 +53,15 @@ describe('hosted promotion over the request dispatch', () => {
   let server: http.Server;
   let port: number;
   let demoRoot: string;
+  let placement: StagePlacement;
 
   beforeEach(async () => {
     base = fs.mkdtempSync(path.join(os.tmpdir(), 'wairon-hosted-promote-'));
     dataDir = path.join(base, 'data');
     fs.mkdirSync(dataDir, { recursive: true });
     cfg = { host: '127.0.0.1', port: 0, adminHost: '127.0.0.1', adminPort: 0, dataDir, authEnabled: true };
+    // The stage placement the hosting server's start adds (host_server.start step 6).
+    placement = addStagePlacement((dir) => recordStageFolder(dataDir, dir));
     // The producer, with a ladder; two consumers pinning its staging stage by their hosted source.
     demoRoot = createProjectRecord(dataDir, 'demo').rootPath;
     runWithProjectRoot(demoRoot, () => hostCore.provisionProject('demo'));
@@ -91,6 +94,7 @@ describe('hosted promotion over the request dispatch', () => {
   });
 
   afterEach(async () => {
+    removeStagePlacement(placement);
     server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     invalidateSpecCache();
@@ -206,8 +210,10 @@ describe('hosted promotion over the request dispatch', () => {
     }
   });
 
-  it('the local development server binds no stage folder: the scoped server reads the project\'s own .wai/stages/', async () => {
+  it('the local development server places nothing: the scoped server reads the project\'s own .wai/stages/', async () => {
     await lockDemo();
+    // The development server adds no stage placement (host_server.start step 6).
+    removeStagePlacement(placement);
     // A local promotion, as the CLI makes it: into <root>/.wai/stages/.
     const local = runWithProjectRoot(demoRoot, () => hostValidator.stagePromote({
       request: { stage: 'staging', promotedBy: 'robbe' }, dryRun: false, requireHuman: false,

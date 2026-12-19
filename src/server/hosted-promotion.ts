@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { runWithHostedRecordListing, runWithStageRoot, stagesHosted, type HostedRecordRoot } from '../utils/fs.js';
+import { runWithHostedRecordListing, runWithProjectRoot, stagesPlaced, type HostedRecordRoot } from '../utils/fs.js';
 import type { PromotionOutcome, PromotionRun, StageConsumerImpact } from '../models/stages.js';
 import type { StageHolding } from '../validator/stages.js';
 import { existingProjectRoot, listProjectRecords, projectRepositoryScope } from './projects.js';
@@ -7,19 +7,14 @@ import * as hostCore from './adapters/core.js';
 import { stagePromote, stageVersions } from './adapters/validator.js';
 import type { HostConfig } from './types.js';
 
-/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
-function projectStageFolder(dataDir: string, id: string): string {
-  return path.join(dataDir, 'stages', id);
-}
-
 // ---------------------------------------------------------------------------
 // Hosted Promotion (sdd_host) — src/server/hosted-promotion.ts
 //
 // The hosted promotion workflow behind every authorized caller: a hosted
 // project's stages live in its record's own stage folder (<data
 // directory>/stages/<record id>/), outside the project's tree and its git
-// repository. Each method binds the project's own root with that folder; the
-// promotion and the prune hold the project's tree write lock (the lock,
+// repository, where the hosting server's stage placement puts it. Each method
+// binds the project's own root; the promotion and the prune hold the project's tree write lock (the lock,
 // promotion, prune and spec writes of one project run one at a time) and run
 // without yielding to the event loop while they hold it, since the tree write
 // lock is reentrant within the process. The promotion lists the hosting
@@ -29,12 +24,12 @@ function projectStageFolder(dataDir: string, id: string): string {
 // the project lifecycle authenticates and authorizes first.
 // ---------------------------------------------------------------------------
 
-/** The project's own root and its own stage folder, from its repository scope (an unknown id refuses). */
-function boundStages(cfg: HostConfig, projectId: string): { root: string; stageFolder: string } {
+/** The project's own root, from its repository scope (an unknown id refuses); the stage placement places its stage store. */
+function ownRoot(cfg: HostConfig, projectId: string): string {
   const scope = projectRepositoryScope(cfg.dataDir, projectId);
   const root = scope ? existingProjectRoot(cfg.dataDir, projectId) : null;
   if (!root) throw new Error(`Unknown project "${projectId}".`);
-  return { root, stageFolder: projectStageFolder(cfg.dataDir, projectId) };
+  return root;
 }
 
 /**
@@ -44,18 +39,17 @@ function boundStages(cfg: HostConfig, projectId: string): { root: string; stageF
  * its consumer by `hosted:<record id>`, never by its folder.
  */
 export function promote(cfg: HostConfig, projectId: string, run: PromotionRun): PromotionOutcome {
-  // Step 1: the project's own root with its own stage folder.
-  const { root, stageFolder } = boundStages(cfg, projectId);
-  // A hosted promotion outside a hosting binding would skip the impact check: a programming error.
-  if (!stagesHosted()) throw new Error('a hosted promotion runs inside a hosting binding (no hosted stage binding is in force)');
+  // Step 1: the project's own root; with no stage placement the impact would read no hosted record.
+  const root = ownRoot(cfg, projectId);
+  if (!stagesPlaced()) throw new Error('a hosted promotion runs on a hosting server: no stage placement is in force, so its consumer impact would read no hosted record');
   // Step 2: every hosted record, for the consumers the impact reads.
   const records = listProjectRecords(cfg.dataDir);
-  // Step 3: the active records' roots (the bound one among them, which the
-  // consumer listing skips and reads as the producer's own record id).
+  // Step 3: every active record's root (this one's too, which the consumer
+  // listing never reads as a consumer of itself and reads as the producer's own record id).
   const listing: HostedRecordRoot[] = records
     .filter((r) => r.status === 'active' && r.rootPath)
     .map((r) => ({ id: r.id, root: r.rootPath }));
-  return runWithStageRoot(root, stageFolder, () => runWithHostedRecordListing(listing, () => {
+  return runWithProjectRoot(root, () => runWithHostedRecordListing(listing, () => {
     // Step 4: the bound project's tree write lock.
     hostCore.lockTree();
     let outcome: PromotionOutcome;
@@ -81,9 +75,9 @@ export function promote(cfg: HostConfig, projectId: string, run: PromotionRun): 
  */
 export function versions(cfg: HostConfig, projectId: string): StageHolding[] {
   // Step 1.
-  const { root, stageFolder } = boundStages(cfg, projectId);
+  const root = ownRoot(cfg, projectId);
   // Steps 2-3.
-  return runWithStageRoot(root, stageFolder, () => stageVersions(true));
+  return runWithProjectRoot(root, () => stageVersions(true));
 }
 
 /**
@@ -93,8 +87,8 @@ export function versions(cfg: HostConfig, projectId: string): StageHolding[] {
  */
 export function prune(cfg: HostConfig, projectId: string, stage: string, numbers: number[]): number[] {
   // Step 1.
-  const { root, stageFolder } = boundStages(cfg, projectId);
-  return runWithStageRoot(root, stageFolder, () => {
+  const root = ownRoot(cfg, projectId);
+  return runWithProjectRoot(root, () => {
     // Step 2.
     hostCore.lockTree();
     let removed: number[];

@@ -5,7 +5,7 @@ import * as core from '../core/adapters/validator-core.js';
 import * as surfaces from '../core/adapters/validator-surfaces.js';
 import { projectApprovals } from '../core/family-validation.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
-import { lockRatified, parseLockRecord, type LockRecord } from '../models/lock.js';
+import { lockRatified, parseLockRecord, type LockRecord, type ProjectApproval } from '../models/lock.js';
 import { ProjectConfigSchema, declaredMembers, isPart, liveExternals, stageBelow, stageLadder, type ProjectConfig, type StageDeclaration } from '../models/project.js';
 import type { SurfaceSnapshot } from '../models/specs.js';
 import { StageOverrideSchema, releaseKeyId, type PromotionOutcome, type PromotionRequest, type PromotionRun, type ReleaseKey, type StageConsumerImpact, type StageOverride } from '../models/stages.js';
@@ -130,51 +130,37 @@ export class PromotionGate {
     let asked: PromotionRequest = request;
     // Step 2: a new version from dev?
     if (stageBelow(config, stage)?.name === 'dev' && request.version === undefined) {
-      // Steps 3-5: dev's design must be releasable.
-      const notReleasable = this.notReleasable(run.requireHuman);
+      // Step 3: the bound project's own approval entry.
+      const own = projectApprovals(0).find((a) => a.key === '');
+      // Step 4: its lock record: whether a human locked the design it approves.
+      const record = core.readLockRecord();
+      // Steps 5-6: dev's design must be releasable.
+      const notReleasable = notReleasableWhy(own, record, run.requireHuman);
       if (notReleasable !== null) return { stage, refusal: `dev's design is not releasable: ${notReleasable}` };
-      // Steps 6-7: a release pins everything it consumes.
+      // Steps 7-8: a release pins everything it consumes.
       const live = liveExternals(config);
       if (live.length > 0) return { stage, refusal: liveRefusal(live) };
-      // Step 8: dev's surface snapshot at project audience, which the new version releases.
+      // Step 9: dev's surface snapshot at project audience, which the new version releases.
       asked = { ...request, surface: surfaces.exportSurface('project', 'native').snapshot as PromotionRequest['surface'] };
     }
-    // Step 9: the stage store's answer as a dry run.
+    // Step 10: the stage store's answer as a dry run.
     const planned = core.promoteStage(asked, true);
-    // Steps 10-11: refused, or the stage already holds the key — nothing more to do.
+    // Steps 11-12: refused, or the stage already holds the key — nothing more to do.
     if (planned.refusal !== undefined || planned.held === true || planned.version === undefined) {
       return { stage, promotion: planned, ...(planned.refusal !== undefined ? { refusal: planned.refusal } : {}) };
     }
-    // Step 12: the consumer impact of the version's key, the request's reason as the override.
+    // Step 13: the consumer impact of the version's key, the request's reason as the override.
     const override: StageOverride | null = request.reason !== undefined ? { reason: request.reason, consumers: [] } : null;
     const impact = this.impact(stage, planned.version.key, override, run.search, undefined, planned.version.surface);
-    // Steps 13-14: broken consumers no override covers refuse it.
+    // Steps 14-15: broken consumers no override covers refuse it.
     if (!impact.overridden) return { stage, promotion: planned, impact, refusal: brokenRefusal(impact) };
-    // Steps 15-16: answer only — asked for, or an agent's promotion under a human approver.
+    // Steps 16-17: answer only — asked for, or an agent's promotion under a human approver.
     const only = answeredOnly(run);
     if (only !== null) return { stage, promotion: planned, impact, answeredOnly: only };
-    // Step 17: write it through the stage store.
+    // Step 18: write it through the stage store.
     const done = core.promoteStage(asked, false);
-    // Step 18: the store's promotion (its refusal when it refused at the write), with the impact.
+    // Step 19: the store's promotion (its refusal when it refused at the write), with the impact.
     return { stage, promotion: done, impact, ...(done.refusal !== undefined ? { refusal: done.refusal } : {}) };
-  }
-
-  /**
-   * promote steps 3-4: why dev's design is not releasable, or null — its own
-   * approval entry not approved or changed since, an agent's unratified lock
-   * when a human is required, or an input debt, as lock-check counts them.
-   */
-  private notReleasable(requireHuman: boolean): string | null {
-    // Step 3: the bound project's own approval entry.
-    const own = projectApprovals(0).find((a) => a.key === '');
-    if (own === undefined || own.state === 'never') return 'dev holds no approved design: lock dev first (`wairon lock`)';
-    if (own.state !== 'approved') return `dev's design changed since its approval${own.owed !== undefined ? ` (${own.owed})` : ''}: approve and lock it again`;
-    const record = core.readLockRecord();
-    if (requireHuman && record !== null && !lockRatified(record)) {
-      return 'the lock is an agent\'s and is not ratified: under a human approver a human runs `wairon lock` on the same design';
-    }
-    const debts = own.inputs.map((d) => d.sentence);
-    return debts.length > 0 ? `${debts.join('; ')} (\`wairon externals pin\`, \`wairon pack sync\`)` : null;
   }
 
   /** The one impact step of a promotion to a stage: the consumers it would break, and whether an override covers them. */
@@ -316,6 +302,22 @@ export class PromotionGate {
 }
 
 /** check steps 3-4: why a check cannot run — a part, an unknown stage, a stage without a branch, no git. */
+/**
+ * promote steps 5-6: why dev's design is not releasable, or null — its own
+ * approval entry not approved or changed since, an agent's unratified lock
+ * (by its lock record) when a human is required, or an input debt, as
+ * lock-check counts them.
+ */
+function notReleasableWhy(own: ProjectApproval | undefined, record: LockRecord | null, requireHuman: boolean): string | null {
+  if (own === undefined || own.state === 'never') return 'dev holds no approved design: lock dev first (`wairon lock`)';
+  if (own.state !== 'approved') return `dev's design changed since its approval${own.owed !== undefined ? ` (${own.owed})` : ''}: approve and lock it again`;
+  if (requireHuman && record !== null && !lockRatified(record)) {
+    return 'the lock is an agent\'s and is not ratified: under a human approver a human runs `wairon lock` on the same design';
+  }
+  const debts = own.inputs.map((d) => d.sentence);
+  return debts.length > 0 ? `${debts.join('; ')} (\`wairon externals pin\`, \`wairon pack sync\`)` : null;
+}
+
 function cannotRun(stage: string, ladder: readonly StageDeclaration[], at: number, part: boolean, noGit: boolean): string[] {
   const cannot: string[] = [];
   if (part) cannot.push('this project is a part: a part shares its parent\'s stages, so its parent\'s stage check judges it');

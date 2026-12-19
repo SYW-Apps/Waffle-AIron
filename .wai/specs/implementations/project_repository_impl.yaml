@@ -146,6 +146,7 @@ methods:
         type: call
         targetComponent: project_index
         targetMethod: stageFolder
+    symbol: recordStageFolder
 status: complete
 createdAt: '2026-07-04T12:53:36.287Z'
-updatedAt: '2026-12-19T10:14:58.599Z'
+updatedAt: '2026-12-19T10:49:23.173Z'

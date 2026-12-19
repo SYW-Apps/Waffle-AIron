@@ -16,7 +16,8 @@ import * as packs from './packs.js';
 import * as backupSchedule from './backup-schedule.js';
 import * as devTreeWatcher from './dev-watcher.js';
 import * as devCockpit from './dev-commands.js';
-import { existingProjectRoot } from './projects.js';
+import { existingProjectRoot, recordStageFolder } from './projects.js';
+import { addStagePlacement, removeStagePlacement, type StagePlacement } from '../utils/fs.js';
 import * as hostValidator from './adapters/validator.js';
 import { bootstrapInstance } from './instance-bootstrap.js';
 import * as identityPortal from './identity-portal.js';
@@ -897,7 +898,28 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       console.warn(`[wairon dev] ${tree.root} was written by wairon ${tree.writtenMajor}: the dev page offers the upgrade (or run "${upgradeCommandAt(cfg, tree.root)}" there)`);
     }
   }
-  // Step 6: say whether the web UI is served and how a person signs in to it.
+  // Step 6: outside the development server, place the stage stores before anything is
+  // served: every binding in the process then places a root's stage store in its record's
+  // own stage folder. The development server places nothing.
+  const placement = placeStages(cfg);
+  try {
+    return serve(cfg, placement);
+  } catch (e) {
+    // A start that fails after the placement removes it: no placement outlives a server that never ran.
+    if (placement) removeStagePlacement(placement);
+    throw e;
+  }
+}
+
+/** host_server.start step 6: this server's stage placement over its own data directory, added to the process; none in devMode. */
+function placeStages(cfg: HostConfig): StagePlacement | undefined {
+  if (cfg.devMode === true) return undefined;
+  return addStagePlacement((root) => recordStageFolder(cfg.dataDir, root));
+}
+
+/** host_server.start steps 7-17: the listeners, the development server's watches and the background schedules. */
+function serve(cfg: HostConfig, placement: StagePlacement | undefined): HostServerHandle {
+  // Step 7: say whether the web UI is served and how a person signs in to it.
   noteWebUiPosture(cfg);
 
   const dataServer = http.createServer((req, res) => routeData(cfg, req, res));
@@ -925,6 +947,8 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       }
     };
     const onError = (err: Error) => {
+      // A listener that cannot bind fails the start: its placement goes with it.
+      if (placement) removeStagePlacement(placement);
       reject(err);
       if (!listeningRead) process.nextTick(() => { throw err; });
     };
@@ -950,12 +974,13 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
   let stopWatching: devTreeWatcher.DevStopWatching | undefined;
   let stopProducers: devTreeWatcher.DevStopWatching | undefined;
   if (cfg.devMode === true) {
+    // Step 11: the served project's root.
     const servedRoot = existingProjectRoot(cfg.dataDir, 'local');
     if (servedRoot) {
-      // Step 10: both gates start in the background, so the first page finds them remembered.
+      // Step 12: both gates start in the background, so the first page finds them remembered.
       hostValidator.warm(servedRoot);
       const watchProducers = (): void => {
-        // Steps 11-12: the producers as the configuration now declares them, any earlier watch stopped.
+        // Steps 14-15: the producers as the configuration now declares them, any earlier watch stopped.
         stopProducers?.();
         stopProducers = devTreeWatcher.watchProducers(devCockpit.producers(servedRoot), (producer) => {
           publishChange(producer.relation === 'member' ? 'project:local' : 'externals');
@@ -963,13 +988,14 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       };
       stopWatching = devTreeWatcher.watch(servedRoot, (kind) => {
         publishChange(kind === 'reviews' ? 'reviews' : 'project:local');
-        // Step 10: a tree change may declare or drop a producer.
+        // Step 13: a tree change may declare or drop a producer.
         if (kind === 'tree') watchProducers();
       });
       watchProducers();
     }
   }
 
+  // Step 16: the periodic backup schedule.
   backupSchedule.start(cfg);
   // The local dev server hosts no SSO, so it renews nothing.
   const stopSessionRenewal = cfg.devMode === true ? undefined : startSessionRenewal(cfg);
@@ -984,11 +1010,17 @@ export function startHostServer(cfg: HostConfig): HostServerHandle {
       stopSessionRenewal?.();
       stopWatching?.();
       stopProducers?.();
-      // Step 5: the validation thread stops; a thread that never ran is nothing to wait for.
-      void hostValidator.stopBackground().catch(() => undefined);
       getRealtimeHub().closeAll();
-      dataServer.close();
-      adminServer.close();
+      // Step 4: close both listeners. Step 5: once both drained, remove this server's own
+      // stage placement (another running server's stays).
+      let open = 2;
+      const drained = (): void => {
+        if (--open === 0 && placement) removeStagePlacement(placement);
+      };
+      dataServer.close(drained);
+      adminServer.close(drained);
+      // Step 6: the validation thread stops; a thread that never ran is nothing to wait for.
+      void hostValidator.stopBackground().catch(() => undefined);
     },
   };
 }

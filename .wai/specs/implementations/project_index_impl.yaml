@@ -196,6 +196,7 @@ methods:
       root equals the given root; null when none does.
     calls:
       - project_store.read
+    symbol: recordStageFolder
 status: complete
 createdAt: '2026-07-19T09:00:19.960Z'
-updatedAt: '2026-12-19T10:14:50.667Z'
+updatedAt: '2026-12-19T10:49:20.764Z'

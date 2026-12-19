@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { DiagramFormat } from '../core/diagram.js';
 import * as path from 'path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type HostedStageBinding, type WriteReach } from '../utils/fs.js';
+import { runWithProjectRoot, runWithProjectBinding, type HostedRecordLookup, type WriteReach } from '../utils/fs.js';
 import { authenticate, authenticateSession, verifyViewToken } from './auth.js';
 import { commitFailureContent } from './errors.js';
 import { authorize, resolveFamilyReach, narrowingNote } from './authorization.js';
@@ -808,11 +808,6 @@ function numbersOf(value: unknown): number[] {
   return value as number[];
 }
 
-/** A hosted record's stage folder: <dataDir>/stages/<id>/, outside every project tree and its git repository. */
-function projectStageFolder(dataDir: string, id: string): string {
-  return path.join(dataDir, 'stages', id);
-}
-
 /** Authenticate → resolve+bind project scope → dispatch the sdd_* call.
  *
  * The `credential` argument is the auth bridge: http.ts passes
@@ -1152,7 +1147,7 @@ function familyReachOf(
   cfg: HostConfig,
   principal: Principal,
   binding: ProjectBinding,
-): { topRoot: string; parentReach: boolean; unwritableRoots: string[]; hostedLookup: HostedRecordLookup; writeReach: WriteReach; family: FamilyReach; stageFolder?: string; hostedStages?: HostedStageBinding } {
+): { topRoot: string; parentReach: boolean; unwritableRoots: string[]; hostedLookup: HostedRecordLookup; writeReach: WriteReach; family: FamilyReach } {
   // Step 9: the bound project's hosted family, family root first.
   const family = listFamilyRecords(cfg.dataDir, binding.projectId);
   // Step 10: which family records the principal may read and write.
@@ -1178,23 +1173,11 @@ function familyReachOf(
     return [{ root, subsystemId: s.subsystemId, writable: s.permission.value === 'yes' && covered(s.projectId), decidedBy: describeDecision(s.permission) }];
   });
   const writeReach: WriteReach = { unwritableRoots, subsystems };
+  // Step 16: the lookup answering each readable record's root. Where a root's stages live is
+  // no part of the request: the hosting server's stage placement (set at its start) places
+  // them; the local development server places nothing.
   const hostedLookup = hostedRecordLookup(cfg, principal);
-  // Step 16: on a hosting server, the bound record's own stage folder (outside its tree) and the
-  // lookup answering each readable record's root with its stage folder. The local development
-  // server binds neither: its record is the developer's working directory, whose stages are its
-  // own .wai/stages/ or its stage branches, read as the local CLI reads them.
-  const stages = cfg.devMode === true
-    ? {}
-    : { stageFolder: projectStageFolder(cfg.dataDir, binding.projectId), hostedStages: { lookup: hostedStageLookup(cfg, hostedLookup) } };
-  return { topRoot, parentReach, unwritableRoots, hostedLookup, writeReach, family: reach, ...stages };
-}
-
-/** The hosted stage lookup: a readable record's root (hostedRecordLookup) with its own stage folder; null for any other id. */
-function hostedStageLookup(cfg: HostConfig, roots: HostedRecordLookup): HostedStageBinding['lookup'] {
-  return (recordId: string) => {
-    const root = roots(recordId);
-    return root === null ? null : { root, stageFolder: projectStageFolder(cfg.dataDir, recordId) };
-  };
+  return { topRoot, parentReach, unwritableRoots, hostedLookup, writeReach, family: reach };
 }
 
 /**

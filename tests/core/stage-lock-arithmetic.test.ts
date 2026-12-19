@@ -11,7 +11,7 @@ import { policyPartsOf } from '../../src/core/spec-validator.js';
 import { heldBy, releaseKey, type LockRecord } from '../../src/core/lockfile.js';
 import { releaseKeyId } from '../../src/models/stages.js';
 import { releaseDigest } from '../../src/models/specs.js';
-import { runWithProjectBinding, runWithProjectRoot } from '../../src/utils/fs.js';
+import { addStagePlacement, removeStagePlacement, runWithProjectBinding, runWithProjectRoot } from '../../src/utils/fs.js';
 
 // ---------------------------------------------------------------------------
 // approval_comparison.digestsOf (and approval_portal.designDigestsOf),
@@ -185,7 +185,14 @@ describe('core_orchestrator.reviseProject — the stage ladder', () => {
     project();
     fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/dev\n');
-    const hosted = <T>(f: () => T): T => runWithProjectBinding(dir, { topRoot: dir, parentReach: true, stageFolder: path.join(dir, '..', 'stages-x'), hostedStages: { lookup: () => null } }, f);
+    const hosted = <T>(f: () => T): T => {
+      const placement = addStagePlacement(() => path.join(dir, '..', 'stages-x'));
+      try {
+        return runWithProjectBinding(dir, { topRoot: dir, parentReach: true }, f);
+      } finally {
+        removeStagePlacement(placement);
+      }
+    };
     expect(hosted(() => reviseProject({ stages: [{ name: 'dev' }, { name: 'prod' }] }, true)).wrote).toBe(false);
     expect(() => hosted(() => reviseProject({ stages: ladder }, false))).toThrow(/"staging" names the branch "staging": a hosted project's stages live in its stage store/);
     expect(stored().stages).toBeUndefined();
