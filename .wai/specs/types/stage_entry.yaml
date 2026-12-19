@@ -3,12 +3,12 @@ id: stage_entry
 name: StageEntry
 description: >-
   One entry of a stage's append-only history: a version the stage came to hold, which design it is
-  (its release key, its archive's digest and its surface snapshot's digest, so a version put back
-  later is proven the one released, archive and surface alike), how, when, by whom, and the override
-  reason a promotion past broken consumers kept. Every field but via and overrideReason is required:
-  a stage record written by a v7 prerelease build without key, archiveDigest and surfaceDigest does
-  not parse, and is refused naming the file, never read as proof; v7 is unreleased, so no migration
-  carries such records.
+  (its release key, its archive's digest and its version record's digest, so a version put back
+  later is proven the one released, archive and record — surface snapshot included — alike), how,
+  when, by whom, and the override reason a promotion past broken consumers kept. Every field but via
+  and overrideReason is required: a stage record written by a v7 prerelease build without key,
+  archiveDigest and recordDigest does not parse, and is refused naming the file, never read as
+  proof; v7 is unreleased, so no migration carries such records.
 subsystem: sdd_core
 fields:
   - name: kind
@@ -43,13 +43,15 @@ fields:
     type: string
     description: The SHA-256 digest of the version's design archive bytes, as the stage came to hold it
     optional: false
-  - name: surfaceDigest
+  - name: recordDigest
     type: string
     description: >-
-      The content digest of the version's surface snapshot (its StageVersion.surfaceDigest), as the
-      stage came to hold it: what consumers pinning the stage read
+      The SHA-256 digest of the version's record (the StageVersion as the stage's folder keeps it,
+      every field: its surface snapshot whole — effects, audiences, endpoints, target language — and
+      its stamps) in canonical JSON form (keys sorted), as the stage came to hold it: what consumers
+      pinning the stage read
     optional: false
 methods: []
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-19T02:41:25.105Z'
-updatedAt: '2026-12-19T11:38:28.218Z'
+updatedAt: '2026-12-19T11:41:13.455Z'

@@ -36,7 +36,7 @@ methods:
       lock record or a request without a surface snapshot, a revert to a number the stage never held
       or whose archive was pruned (import it first), and a revert whose folder copy is not the
       version the stage's history recorded (its release key, its archive's SHA-256 digest or its
-      surface's digest differs).
+      record's canonical SHA-256 digest differs).
     signature: 'candidate(request: PromotionRequest): StageVersionBundle'
     returns: StageVersionBundle
     params:
@@ -128,13 +128,13 @@ methods:
       Put a version back from the bytes of a StageVersionBundle file into the folder of the stage
       its record names, held by no stage (a revert then puts it back into the stage): what
       importVersion reads and what a hosted import receives. Only a version that stage released,
-      byte for byte, archive and surface snapshot alike, is put back: refused when the bytes are no
-      StageVersionBundle, when the bundle is another project's (its surface's projectId differs from
-      this project's effective id), when its surface's content digest is not its surfaceDigest or
-      the stage's history records no entry for its number with its release key, its archive's
-      SHA-256 digest and its surfaceDigest (an edited archive or surface, a borrowed key or a number
-      the stage never held), and when the folder holds that number with another release key; a
-      folder holding it with the same key is left as it is and its record answered. So an import
+      byte for byte, archive and record (its surface snapshot whole) alike, is put back: refused
+      when the bytes are no StageVersionBundle, when the bundle is another project's (its surface's
+      projectId differs from this project's effective id), when the stage's history records no entry
+      for its number with its release key, its archive's SHA-256 digest and its record's canonical
+      SHA-256 digest (an edited archive, an edited record or surface snapshot, a borrowed key or a
+      number the stage never held), and when the folder holds that number with another release key;
+      a folder holding it with the same key is left as it is and its record answered. So an import
       moves no design and no export table into a stage that its approval never released, whoever may
       import.
     signature: 'unpackVersion(bundle: bytes): StageVersion'
@@ -146,4 +146,4 @@ methods:
     effect: lifecycle
 status: complete
 createdAt: '2026-12-18T10:36:05.414Z'
-updatedAt: '2026-12-19T11:38:39.508Z'
+updatedAt: '2026-12-19T11:41:44.229Z'

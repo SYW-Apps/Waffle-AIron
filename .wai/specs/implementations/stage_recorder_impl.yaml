@@ -66,9 +66,9 @@ methods:
         description: >-
           Move the stage record: it holds the version now, and one entry is appended to its history:
           promoted, or reverted when the request names a version, with the version's number, its
-          release key, the SHA-256 digest of its archive bytes, its surface digest, now, the
-          request's promoter, its agent and its override reason (an entry is never rewritten or
-          removed)
+          release key, the SHA-256 digest of its archive bytes, the SHA-256 digest of its record in
+          canonical JSON form as the target's folder keeps it, now, the request's promoter, its
+          agent and its override reason (an entry is never rewritten or removed)
         type: call
         targetComponent: stage_store
         targetMethod: writeRecord
@@ -130,9 +130,9 @@ methods:
         type: branch
         condition: >-
           StageRecord.heldBefore does not list the number, its record or archive is gone, or the
-          folder's copy is not the version the history recorded: its surface's content digest is not
-          its surfaceDigest, or StageRecord.released with the record's key, its archive's SHA-256
-          digest and its surfaceDigest is false
+          folder's copy is not the version the history recorded: StageRecord.released with the
+          record's key, its archive's SHA-256 digest and its record's canonical SHA-256 digest is
+          false
         onFalseStep: 21
       - stepNumber: 9
         description: >-
@@ -357,15 +357,16 @@ methods:
         description: Not a version this stage released?
         type: branch
         condition: >-
-          the bundle's surface snapshot's content digest is not its surfaceDigest,
           StageRecord.released(the bundle's number, its key, the SHA-256 digest of its archive
-          bytes, its surfaceDigest) is false, or the stage has no record
+          bytes, the SHA-256 digest of its version record in canonical JSON form) is false, or the
+          stage has no record
         onFalseStep: 8
       - stepNumber: 7
         description: >-
           Refuse naming the stage and the number: only a version this stage released, byte for byte,
-          archive and surface alike, is put back (an edited archive or surface, a borrowed key or a
-          number it never held is refused)
+          archive and record alike, is put back (an edited archive, an edited record or surface
+          snapshot — an effect, an audience, an endpoint, a stamp — a borrowed key or a number it
+          never held is refused)
         type: throw
         error: not a version this stage released
       - stepNumber: 8
@@ -407,4 +408,4 @@ methods:
         outcome: imported
 status: complete
 createdAt: '2026-12-18T10:36:42.263Z'
-updatedAt: '2026-12-19T11:38:33.814Z'
+updatedAt: '2026-12-19T11:41:18.956Z'
