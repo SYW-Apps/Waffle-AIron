@@ -447,14 +447,17 @@ methods:
       MEMBER_DECLARATION_INVALID (error), naming the alias and the declaration's own problem with
       its fix: a malformed `use`, an alias outside the alias grammar, an `as` that is neither part
       nor project, a git source without its pinned commit, a source missing, unparseable or naming
-      both `path` and `source`, an absolute path, an alias also declared under `externals` (whose
-      external side is only the EXTERNAL_UNRESOLVED notice, while the member goes missing). Each
-      such declaration is also recorded as a member-refused family problem, so validate fails, the
-      lock (which refuses a tree with validation errors) refuses, and the promotion gate refuses the
-      family as members unreadable. A declaration the loader refuses (cause loader: an inner `..` as
+      both `path` and `source`, an absolute path, a deprecated long-form `path` (wairon 5: run
+      `wairon upgrade`), an alias also declared under `externals` (whose external side is only the
+      EXTERNAL_UNRESOLVED notice, while the member goes missing). Each such declaration is also
+      recorded as a member-refused family problem, so validate fails, the lock (which refuses a tree
+      with validation errors) refuses, and the promotion gate refuses the family as members
+      unreadable. A declaration the loader refuses (cause loader: an inner `..` as
       PROJECTPATH_ESCAPE, a containment loop as CIRCULAR_SUBPROJECT_REFERENCE) is the loader
-      issue's, and one routed to kind-mismatch (cause routed) is MEMBER_KIND_MISMATCH's, never
-      reported twice. The member findings name no spec: members live in configuration. It reads the
+      issue's, and one routed to kind-mismatch (cause routed: only a hosted source asserted `as:
+      part`) is MEMBER_KIND_MISMATCH's, never reported twice; an `as` the member's content
+      contradicts is found on the followed member as MEMBER_KIND_MISMATCH and is never
+      member-refused. The member findings name no spec: members live in configuration. It reads the
       project graph's nodes, the bound root's declared members and its problems.
     signature: 'memberDeclarations(ctx: RuleContext): void'
     returns: void
@@ -480,9 +483,9 @@ methods:
         summary: >-
           A member declaration in project.yaml `members` is itself invalid in a way no other error
           finding covers (a malformed `use`, an alias outside the grammar, an unknown `as`, a git
-          source without its commit, a missing, unparseable or doubled source, an absolute path, an
-          alias also declared under `externals`): the member is not followed, so the family cannot
-          be composed or promoted.
+          source without its commit, a missing, unparseable or doubled source, an absolute path, a
+          deprecated long-form `path`, an alias also declared under `externals`): the member is not
+          followed, so the family cannot be composed or promoted.
   - name: signatureSources
     description: >-
       Rule signature-sources. Judges every signatureFrom the loader met, from ctx.signatureFacts
@@ -1272,4 +1275,4 @@ methods:
           holds, or one of its enum's values
 status: complete
 createdAt: '2026-09-14T06:05:51.190Z'
-updatedAt: '2026-12-19T19:05:47.804Z'
+updatedAt: '2026-12-19T19:10:17.840Z'

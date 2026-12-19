@@ -17,15 +17,17 @@ values:
       loaderCode names it
   - name: routed
     description: >-
-      A contradicted `as`, or a hosted source asserted `as: part`: routed to kind-mismatch, which
-      MEMBER_KIND_MISMATCH reports. A declaration problem is never routed to part-unavailable, which
-      is only a part whose files cannot be read
+      A hosted source asserted `as: part`, the one `as` a declaration contradicts by itself (a
+      hosted source is always a project): routed to kind-mismatch, which MEMBER_KIND_MISMATCH
+      reports. An `as` the member's content contradicts is found on the followed member and is never
+      member-refused. A declaration problem is never routed to part-unavailable, which is only a
+      part whose files cannot be read
   - name: declaration
     description: >-
       Every other problem of the declaration itself (a malformed `use`, the alias grammar, an
       unknown `as`, a git source without its commit, a missing, unparseable or doubled source, an
-      absolute path, an alias also declared under `externals`), recognised from the problem's
-      structure, never its message text: the member-declarations rule reports it as
-      MEMBER_DECLARATION_INVALID
+      absolute path, a deprecated long-form `path` (wairon 5), an alias also declared under
+      `externals`), recognised from the problem's structure, never its message text: the
+      member-declarations rule reports it as MEMBER_DECLARATION_INVALID
 createdAt: '2026-12-19T18:25:53.845Z'
-updatedAt: '2026-12-19T19:05:35.920Z'
+updatedAt: '2026-12-19T19:09:45.725Z'

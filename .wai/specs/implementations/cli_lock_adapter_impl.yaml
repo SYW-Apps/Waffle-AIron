@@ -612,8 +612,8 @@ methods:
           members resolving to one id? (A member-refused problem is ignored here: its real reporter
           already refuses the lock — the loader issue (PROJECTPATH_ESCAPE,
           CIRCULAR_SUBPROJECT_REFERENCE) at step 3, or the member-declarations rule's
-          MEMBER_DECLARATION_INVALID, MEMBER_KIND_MISMATCH or PART_UNAVAILABLE, errors the lock's
-          validation refuses.)
+          MEMBER_DECLARATION_INVALID, or MEMBER_KIND_MISMATCH for a hosted source asserted `as:
+          part`, errors the lock's validation refuses.)
         type: branch
         condition: the graph holds a member-absent or id-collision problem
         onFalseStep: 7
@@ -763,4 +763,4 @@ lint:
           src/commands/upgrade.ts:13 and used at upgrade.ts:234, plus lock.ts:193/247/289/302.
 status: complete
 createdAt: '2026-07-24T18:05:34.695Z'
-updatedAt: '2026-12-19T18:20:43.888Z'
+updatedAt: '2026-12-19T19:09:54.725Z'

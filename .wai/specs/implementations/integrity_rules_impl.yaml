@@ -1123,9 +1123,8 @@ methods:
         type: loop
         loopKind: forEach
         over: >-
-          the bound root's declared members using the deprecated long-form `path`, then its
-          part-unavailable and kind-mismatch problems (stage 8; a member's own members are that
-          member's gate's)
+          the bound root's part-unavailable and kind-mismatch problems (stage 8; a member's own
+          members are that member's gate's)
         endStep: 5
       - stepNumber: 5
         description: >-
@@ -1150,8 +1149,9 @@ methods:
           Report it as MEMBER_DECLARATION_INVALID (error) naming the alias and the declaration's
           problem with its fix (write the `use` as a list of names, an alias in the alias grammar,
           `as: part` or `as: project`, the git source's `#<full commit>`, exactly one source, a
-          relative path; or, for an alias also declared under `externals`, keep the alias in one of
-          the two sections): the member is not followed
+          relative path; for a deprecated long-form `path` (wairon 5), run `wairon upgrade`; or, for
+          an alias also declared under `externals`, keep the alias in one of the two sections): the
+          member is not followed
         type: local
       - stepNumber: 8
         description: Every member declaration is judged
@@ -2567,4 +2567,4 @@ methods:
     exportedVia: settingTypesRule
 status: complete
 createdAt: '2026-09-14T23:14:34.746Z'
-updatedAt: '2026-12-19T19:05:39.664Z'
+updatedAt: '2026-12-19T19:09:57.244Z'

@@ -295,16 +295,19 @@ methods:
           problem is routed by one rule, read from the problem's structure (which part of the
           declaration failed: the path, the source, the `as`, the `use`, the alias against the alias
           grammar), never by matching its message text: an inner `..` in a contained path is the
-          loader's PROJECTPATH_ESCAPE (cause loader, with that code); a contradicted `as`, or a
-          hosted source asserted `as: part`, is kind-mismatch (cause routed, reported as
-          MEMBER_KIND_MISMATCH); every other declaration problem — `use`, the alias grammar, an
-          unknown `as`, a git source without its commit, a missing, unparseable or doubled source,
-          an absolute path, an alias also declared under `externals` — is cause declaration,
-          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. A declaration
-          problem is never routed to part-unavailable, which is only a part whose files cannot be
-          read (step 9, 10). Every refused declaration is also recorded as a member-refused family
-          problem (its alias as id, its problem as detail, its cause), so the promotion gate refuses
-          the family as members unreadable. The declaration is not followed
+          loader's PROJECTPATH_ESCAPE (cause loader, with that code); a hosted source asserted `as:
+          part` — the one `as` a declaration contradicts by itself, since a hosted source is always
+          a project — is kind-mismatch (cause routed, reported as MEMBER_KIND_MISMATCH); every other
+          declaration problem — `use`, the alias grammar, an unknown `as`, a git source without its
+          commit, a missing, unparseable or doubled source, an absolute path, a deprecated long-form
+          `path` (wairon 5), an alias also declared under `externals` — is cause declaration,
+          reported by the member-declarations rule as MEMBER_DECLARATION_INVALID. An `as` the
+          member's content contradicts is no declaration problem: it is found at step 6 on a
+          followed member, a kind-mismatch there, and never member-refused. A declaration problem is
+          never routed to part-unavailable, which is only a part whose files cannot be read (step 9,
+          10). Every refused declaration is also recorded as a member-refused family problem (its
+          alias as id, its problem as detail, its cause), so the promotion gate refuses the family
+          as members unreadable. The declaration is not followed
         type: local
       - stepNumber: 4
         description: >-
@@ -335,20 +338,21 @@ methods:
           Decide what each followable member is FROM ITS CONTENT (stage 8): its root — the contained
           or sibling directory, or a git member's fetched commit below — declaring an id, holding an
           L0 or carrying a lock (.wai/lock.json) makes it a project; anything else is a part. A
-          hosted source is a project. An asserted `as` the content contradicts is a kind-mismatch
-          problem, and the content still decides. Nothing is inferred and nothing needs writing: an
-          existing member is project-shaped, so it reads as the project it always was. A git PROJECT
-          member is referenced: recorded with the root it was located at and its commit
-          (ScannedProjectRoot.referenced) and nothing of it is read into this root. A `../` sibling
-          PROJECT member is followed below like a contained one (round 8: a folder of the same
-          family on disk, composed live, never through a pin). A path EXTERNAL (`../x`) is followed
-          exactly like a `../` sibling project member: a node of the scan read live from its own
-          root, composed live and never through a pin — whether a sibling is declared as a member or
-          as an external makes no difference to the tree. A git or hosted external is never read by
-          the scan: it is judged through its pin. On a hosted instance (a request bound with a
-          hosted record lookup) a `../` or git source is never read: it is unavailable, since a
-          hosted project reaches another root only by a `hosted:` source — a project there is
-          recorded referenced and unavailable
+          hosted source is a project (one asserted `as: part` was refused at step 3 and never
+          reaches here). An asserted `as` the content contradicts is a kind-mismatch problem on the
+          followed member, never a member-refused one, and the content still decides. Nothing is
+          inferred and nothing needs writing: an existing member is project-shaped, so it reads as
+          the project it always was. A git PROJECT member is referenced: recorded with the root it
+          was located at and its commit (ScannedProjectRoot.referenced) and nothing of it is read
+          into this root. A `../` sibling PROJECT member is followed below like a contained one
+          (round 8: a folder of the same family on disk, composed live, never through a pin). A path
+          EXTERNAL (`../x`) is followed exactly like a `../` sibling project member: a node of the
+          scan read live from its own root, composed live and never through a pin — whether a
+          sibling is declared as a member or as an external makes no difference to the tree. A git
+          or hosted external is never read by the scan: it is judged through its pin. On a hosted
+          instance (a request bound with a hosted record lookup) a `../` or git source is never
+          read: it is unavailable, since a hosted project reaches another root only by a `hosted:`
+          source — a project there is recorded referenced and unavailable
         type: local
       - stepNumber: 7
         label: parts
@@ -777,4 +781,4 @@ methods:
     symbol: loadGroupSpecs
 status: complete
 createdAt: '2026-07-18T22:57:53.605Z'
-updatedAt: '2026-12-19T19:05:32.505Z'
+updatedAt: '2026-12-19T19:09:42.665Z'
