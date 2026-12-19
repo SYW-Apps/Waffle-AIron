@@ -1,6 +1,9 @@
 id: istage_store
 name: Stage Store Interface
-description: Read and write the git-less stage records and versions under .wai/stages/ of the bound project.
+description: >-
+  Read and write the stage records and versions in the bound project's stage folder: .wai/stages/ of
+  the bound project, or, on a hosted request, the stage folder the request binding names for the
+  bound record (outside its tree). Every `.wai/stages/` below names that folder.
 component: stage_store
 methods:
   - name: record
@@ -102,4 +105,4 @@ methods:
     effect: read
 status: complete
 createdAt: '2026-12-18T10:35:15.051Z'
-updatedAt: '2026-12-18T16:17:30.090Z'
+updatedAt: '2026-12-19T03:22:57.489Z'

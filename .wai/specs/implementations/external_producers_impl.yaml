@@ -616,9 +616,9 @@ methods:
         label: root
         description: >-
           The producer's root: a path source's (a `../` sibling, or a family producer named by path)
-          as the graph bound it; a hosted source's through the request binding's hosted record
-          lookup. A declaration with a problem, a hosted source outside a hosted server, or a record
-          unknown or outside the request's reach carries that problem
+          as the graph bound it; a hosted source's, with its stage folder, through the request
+          binding's hosted record lookup. A declaration with a problem, a hosted source outside a
+          hosted server, or a record unknown or outside the request's reach carries that problem
         type: local
       - stepNumber: 8
         description: No root to read?
@@ -656,8 +656,9 @@ methods:
       - stepNumber: 13
         label: store
         description: >-
-          Without git, or hosted: bind the producer's root read-only and read what its stage store
-          holds for the stage (none when nothing yet); restore the consumer's binding
+          Without git, or hosted: bind the producer's root read-only (a hosted producer's with its
+          own stage folder) and read what its stage store holds for the stage (none when nothing
+          yet); restore the consumer's binding
         type: call
         targetComponent: stage_store
         targetMethod: record
@@ -674,4 +675,4 @@ methods:
         outcome: StagedSource[]
 status: complete
 createdAt: '2026-09-26T17:44:00.485Z'
-updatedAt: '2026-12-19T02:49:35.606Z'
+updatedAt: '2026-12-19T03:22:36.698Z'

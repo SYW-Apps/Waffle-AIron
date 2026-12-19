@@ -2,11 +2,11 @@ kind: value-object
 id: stage_record
 name: StageRecord
 description: >-
-  A stage's record in its stage store (.wai/stages/<stage>.yaml, locally without git and on a hosted
-  server alike): the version the stage holds now, and its append-only history of entries, oldest
-  first, each a version it came to hold, how, when and by whom; which numbers a revert may put back
-  is read from it. Moved by each promotion and revert; absent while the stage has never held a
-  version.
+  A stage's record in its project's stage store (<stage>.yaml in the stage folder: .wai/stages/
+  locally without git, the record's own stage folder on a hosted server): the version the stage
+  holds now, and its append-only history of entries, oldest first, each a version it came to hold,
+  how, when and by whom; which numbers a revert may put back is read from it. Moved by each
+  promotion and revert; absent while the stage has never held a version.
 subsystem: sdd_core
 fields:
   - name: stage
@@ -34,4 +34,4 @@ methods:
       the stage holds now
 sourcePath: src/models/stages.ts
 createdAt: '2026-12-18T10:32:07.462Z'
-updatedAt: '2026-12-19T02:41:32.022Z'
+updatedAt: '2026-12-19T03:22:24.658Z'

@@ -294,10 +294,10 @@ methods:
         targetMethod: writeLockRecord
       - stepNumber: 20
         description: >-
-          Commit ONLY the project's own .wai/ pathspecs (the lock record and the inputs lock with
-          its snapshots among it; its stage store excluded) at the family repository root and push,
-          returning the commit and compare URL a human opens the PR from. A no-op for a native
-          family
+          Commit ONLY the project's own .wai/ pathspec (the lock record and the inputs lock with its
+          snapshots among it; the stage store lives outside the tree) at the family repository root
+          and push, returning the commit and compare URL a human opens the PR from. A no-op for a
+          native family
         type: call
         targetComponent: host_git_adapter
         targetMethod: publish
@@ -379,4 +379,4 @@ methods:
         error: the failure certify raised
 status: complete
 createdAt: '2026-11-20T00:38:27.765Z'
-updatedAt: '2026-12-19T03:01:52.117Z'
+updatedAt: '2026-12-19T03:23:02.342Z'

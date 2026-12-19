@@ -60,16 +60,14 @@ methods:
   - name: excludeLocalFiles
     description: >-
       Keep this container's local-only state out of commits without touching the shared .gitignore:
-      add `.wai/git.json` — the per-container connection config — and `**/.wai/stages/` — every
-      project's stage store in the repository, the family root's and each member's (a hosted
-      project's released versions live in its stage store, never in its repository) — to
-      `.git/info/exclude`. `.wai/lock.json` is deliberately NOT excluded, because approvals live
-      there and a hosted project's approval must reach the remote to mean anything outside this
-      container; an exclusion an earlier wairon version wrote is actively removed, with a warning,
-      so an upgraded container stops silently hiding an approval that should ship. Idempotent.
+      add `.wai/git.json` — the per-container connection config — to `.git/info/exclude`.
+      `.wai/lock.json` is deliberately NOT excluded, because approvals live there and a hosted
+      project's approval must reach the remote to mean anything outside this container; an exclusion
+      an earlier wairon version wrote is actively removed, with a warning, so an upgraded container
+      stops silently hiding an approval that should ship. Idempotent.
     signature: 'excludeLocalFiles(): void'
     returns: void
     params: []
 status: complete
 createdAt: '2026-07-04T16:31:59.438Z'
-updatedAt: '2026-12-19T03:17:20.014Z'
+updatedAt: '2026-10-04T10:18:48.164Z'

@@ -25,7 +25,9 @@ methods:
       member record names it as parent, then deletes the record; for a member record deletes only
       the record. Once the update is written, and outside its lock, a family root's isolated tree is
       removed recursively (best effort); a member record's directory lies inside the parent's tree
-      and is never touched. A failed update removes nothing.
+      and is never touched. The record's own stage folder (<data directory>/stages/<record id>/),
+      which lies outside every tree, is removed with it (best effort), for a member record too. A
+      failed update removes nothing.
     calls:
       - project_store.read
       - project_store.update
@@ -62,4 +64,4 @@ methods:
     symbol: setProjectRecordStatus
 status: complete
 createdAt: '2026-07-19T09:00:09.975Z'
-updatedAt: '2026-10-31T23:35:13.981Z'
+updatedAt: '2026-12-19T03:22:26.164Z'

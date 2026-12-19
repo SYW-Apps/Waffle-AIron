@@ -6,28 +6,13 @@ description: >-
 contract: ihosted_promotion
 sourcePath: src/server/hosted-promotion.ts
 methods:
-  - name: versions
-    narrative:
-      - stepNumber: 1
-        description: Resolve the project's repository scope and bind the project's own root
-        type: call
-        targetComponent: project_repository
-        targetMethod: repositoryScope
-      - stepNumber: 2
-        description: Read every stage with what its stage store holds and all its versions (full)
-        type: call
-        targetComponent: host_validator_adapter
-        targetMethod: stageVersions
-      - stepNumber: 3
-        description: Answer the stages in ladder order
-        type: return
-        outcome: StageHolding[]
   - name: promote
     narrative:
       - stepNumber: 1
         description: >-
           Resolve the project's repository scope and bind the project's own root (a member record's
-          derived from its parent's root and memberPath)
+          derived from its parent's root and memberPath) with its own stage folder (<data
+          directory>/stages/<record id>/)
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
@@ -86,10 +71,30 @@ methods:
         description: Re-raise the failure as it was
         type: throw
         error: the failure the promotion raised
+  - name: versions
+    narrative:
+      - stepNumber: 1
+        description: >-
+          Resolve the project's repository scope and bind the project's own root with its own stage
+          folder
+        type: call
+        targetComponent: project_repository
+        targetMethod: repositoryScope
+      - stepNumber: 2
+        description: Read every stage with what its stage store holds and all its versions (full)
+        type: call
+        targetComponent: host_validator_adapter
+        targetMethod: stageVersions
+      - stepNumber: 3
+        description: Answer the stages in ladder order
+        type: return
+        outcome: StageHolding[]
   - name: prune
     narrative:
       - stepNumber: 1
-        description: Resolve the project's repository scope and bind the project's own root
+        description: >-
+          Resolve the project's repository scope and bind the project's own root with its own stage
+          folder
         type: call
         targetComponent: project_repository
         targetMethod: repositoryScope
@@ -133,4 +138,4 @@ methods:
         error: the failure the prune raised
 status: complete
 createdAt: '2026-12-19T02:56:01.654Z'
-updatedAt: '2026-12-19T03:02:01.278Z'
+updatedAt: '2026-12-19T03:22:46.861Z'

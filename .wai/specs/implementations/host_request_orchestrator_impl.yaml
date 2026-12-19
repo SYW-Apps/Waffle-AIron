@@ -605,10 +605,13 @@ methods:
         targetMethod: isRetiredPart
       - stepNumber: 16
         description: >-
-          Bind the request-scoped project root together with the request's reach: the family root's
-          root, the readable family roots, and the WRITE REACH — the family roots the request may
-          not write at the project rung, and each subsystem rung met in a family record as its root,
-          subsystem, writable or not, and the rung that decided it. The reach never changes any
+          Bind the request-scoped project root together with the request's reach and the bound
+          record's stage folder (<data directory>/stages/<record id>/, outside the project's tree,
+          where its stage store lives): the family root's root, the readable family roots, and the
+          WRITE REACH — the family roots the request may not write at the project rung, and each
+          subsystem rung met in a family record as its root, subsystem, writable or not, and the
+          rung that decided it. The hosted record lookup the binding carries answers, for each
+          record the request may read, its root and its stage folder. The reach never changes any
           project's own verdict — validation's owner gate reads only the bound project's own files
           and pins (stage 4) — it bounds what a family run may compose, what a reach-gated read
           (externals status, pinning) may open, which members a family migration may write (a
@@ -889,4 +892,4 @@ lint:
           sdd_host_import_tree's inline-or-link choice)
 status: complete
 createdAt: '2026-07-04T12:54:20.000Z'
-updatedAt: '2026-12-19T03:02:57.054Z'
+updatedAt: '2026-12-19T03:22:34.458Z'

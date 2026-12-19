@@ -100,14 +100,6 @@ methods:
         outcome: not published
       - stepNumber: 4
         description: >-
-          Make sure the local-only exclusions are in place before anything is staged (idempotent): a
-          container connected before stage stores existed gains the `**/.wai/stages/` exclusion
-          here, so a stage store is never committed
-        type: call
-        targetComponent: git_adapter
-        targetMethod: excludeLocalFiles
-      - stepNumber: 5
-        description: >-
           Commit ONLY the scoped pathspecs (default ['.wai/']) as one commit — pathspec-confined
           staging AND a pathspec-confined commit, never `git add -A`, so neither a shared
           repository's own code nor a path someone else staged is committed by wairon; a member's
@@ -115,37 +107,37 @@ methods:
         type: call
         targetComponent: git_adapter
         targetMethod: commitScoped
-      - stepNumber: 6
+      - stepNumber: 5
         description: If every scoped path was clean (no commit produced), publish nothing
         type: branch
         condition: the scoped commit produced no commit (clean path)
-        onTrueStep: 7
-        onFalseStep: 8
-      - stepNumber: 7
+        onTrueStep: 6
+        onFalseStep: 7
+      - stepNumber: 6
         description: Return a not-published result (clean scope — a quiet project never commits noise)
         type: return
         outcome: not published (clean)
-      - stepNumber: 8
+      - stepNumber: 7
         description: Push the working branch (commit = local save, push = the actual backup)
         type: call
         targetComponent: git_adapter
         targetMethod: push
-      - stepNumber: 9
+      - stepNumber: 8
         description: Build the compare URL
         type: call
         targetComponent: git_adapter
         targetMethod: compareUrl
-      - stepNumber: 10
+      - stepNumber: 9
         description: >-
           Record the sync time in the git config: write it back with lastSyncAt set to now, so the
           periodic sync and the status report can tell when the backup last went out
         type: call
         targetComponent: git_config_store
         targetMethod: write
-      - stepNumber: 11
+      - stepNumber: 10
         description: Assemble the GitPublish (published, commitSha, compareUrl)
         type: local
-      - stepNumber: 12
+      - stepNumber: 11
         description: Return the publish result
         type: return
         outcome: GitPublish
@@ -211,4 +203,4 @@ methods:
         outcome: sync setting persisted
 status: complete
 createdAt: '2026-07-04T16:33:44.730Z'
-updatedAt: '2026-12-19T03:17:53.828Z'
+updatedAt: '2026-10-17T16:24:57.732Z'
