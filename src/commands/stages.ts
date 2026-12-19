@@ -200,7 +200,7 @@ export async function runPromote(stage: string, options: PromoteOptions): Promis
   }
   // Step 19: the consumer impact of the key at the stage; --reason is the override.
   const override: StageOverride | null = options.reason !== undefined ? { reason: options.reason, consumers: [] } : null;
-  const impact = stageImpact(stage, planned.version.key, override, options.search.length > 0 ? options.search : undefined);
+  const impact = stageImpact(stage, planned.version.key, override, options.search.length > 0 ? options.search : undefined, undefined, planned.version.surface);
   // Steps 20-21.
   if (impact.broken.length > 0 && !impact.overridden) {
     throw new WaironError(`the promotion breaks consumers: ${impact.broken.join(', ')}. --reason <text> promotes past them, the reason kept with the promotion.`);

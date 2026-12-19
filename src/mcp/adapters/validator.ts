@@ -23,3 +23,5 @@ export { computeApprovalId } from '../../core/validation.js';
 // stageVersions: every stage with the version it holds and, with full, all its versions — what sdd_stage_versions
 // answers and sdd_get_status's Stages section reads (offline: nothing is fetched).
 export { stageVersions } from '../../core/validation.js';
+// stageProducerVersions: the version each staged external's producer holds at its stage now, which the externals tools hand to the pin and the status.
+export { stageProducerVersions } from '../../core/validation.js';

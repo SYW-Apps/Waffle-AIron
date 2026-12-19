@@ -35,7 +35,7 @@ import { gitHead } from '../io/index.js';
 import { getProjectRoot, pathExists, readFileOrNull } from '../utils/fs.js';
 import { AI_PATHS } from '../config/paths.js';
 import { LockRecordUnreadableError, WaironError } from '../utils/errors.js';
-import { computeApprovalId, familyApprovals, resolvedPacks, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
+import { computeApprovalId, familyApprovals, resolvedPacks, stageProducerVersions, unpinnedExternals, unrecordedExternalUses, validateProject, type ValidationResult } from '../core/validation.js';
 // The inputs lock is written through the surface portal: pins and recorded packs.
 import { pinExternals, recordPacks } from '../core/surface-portal.js';
 import type { ExternalPin } from '../models/specs.js';
@@ -869,16 +869,18 @@ export function refreshInputs(): InputsRefresh {
   const unpinned = unpinnedExternals().map((p) => p.alias);
   // Step 2: the uses of pinned externals their pins do not record.
   const beyond = Object.keys(unrecordedExternalUses());
-  // Steps 3-4: pin exactly the owed aliases; every other pin stays as it is.
+  // Step 3: the owed aliases.
   const owed = [...new Set([...unpinned, ...beyond])];
-  const pins = owed.length > 0 ? pinExternals(owed) : [];
-  // Step 5: the selected packs as they load now.
+  // Steps 4-5: the version each staged external's producer holds at its stage now, which the pin takes; pin exactly the owed aliases, every other pin staying as it is.
+  const versions = owed.length > 0 ? stageProducerVersions() : [];
+  const pins = owed.length > 0 ? pinExternals(owed, versions) : [];
+  // Step 6: the selected packs as they load now.
   const packs = resolvedPacks();
-  // Step 6: recorded (a no-op when the section already says exactly this).
+  // Step 7: recorded (a no-op when the section already says exactly this).
   const file = path.join(getProjectRoot(), '.wai', 'inputs.lock.yaml');
   const before = readFileOrNull(file);
   recordPacks(packs);
-  // Step 7: the section moved exactly when the file did.
+  // Step 8: the section moved exactly when the file did.
   return { pins, packsRecorded: readFileOrNull(file) !== before };
 }
 

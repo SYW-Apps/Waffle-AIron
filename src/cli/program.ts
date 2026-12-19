@@ -653,6 +653,7 @@ export function buildProgram(): Command {
     .option('--project <id>', "add: the producer's project id when it differs from the alias")
     .option('--ref <ref>', 'add: git only — the branch, tag or full commit the pin follows')
     .option('--dir <dir>', "add: git only — the producer's root inside the repository")
+    .option('--stage <stage>', "add: the producer's stage to pin (staging, prod), from the version it holds; dev reads its dev design")
     .option('--use <names>', "add: public names to import bare, comma-separated ('*' for all)")
     .option('--description <text>', 'add: what the producer is to this project')
     .option('--no-pin', 'add: declare only, without pinning')
@@ -668,6 +669,7 @@ export function buildProgram(): Command {
         project: opts.project,
         ref: opts.ref,
         dir: opts.dir,
+        ...(opts.stage !== undefined ? { stage: String(opts.stage) } : {}),
         ...(opts.use !== undefined ? { use: String(opts.use).split(',').map((u: string) => u.trim()).filter(Boolean) } : {}),
         description: opts.description,
         pin: opts.pin,

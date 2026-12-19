@@ -183,6 +183,17 @@ describe('wairon promote', () => {
     expect(lines()).toMatch(/Promoted stage prod/);
   });
 
+  it('hands the snapshot of the version and the searched folders to the impact step, and refuses a broken consumer without --reason', async () => {
+    const surface = { projectName: 'shop', interfaces: [], types: [] };
+    mocks.promoteStage.mockImplementation((_request: unknown, dryRun: boolean) => ({
+      stage: 'prod', version: { ...versionOf(1, new Date(Date.now() + 5).toISOString()), surface }, wrote: !dryRun,
+    }));
+    fx.impact = { lookedFor: true, searched: ['../apps'], broken: ['storefront'], overridden: false, note: 'storefront breaks' };
+    await expect(runPromote('prod', options({ search: ['../apps'] }))).rejects.toThrow(/the promotion breaks consumers: storefront\.\s--reason/);
+    expect(mocks.stageImpact).toHaveBeenCalledWith('prod', KEY, null, ['../apps'], undefined, surface);
+    expect(mocks.promoteStage).toHaveBeenCalledTimes(1);
+  });
+
   it('judges neither the dev lock nor takes a snapshot for a revert', async () => {
     await runPromote('prod', options({ version: 1 }));
     expect(mocks.checkApproval).not.toHaveBeenCalled();

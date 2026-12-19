@@ -10,7 +10,7 @@ import { declaredExternals, declaredMembers, isPart, type CarriedDebt, type Proj
 import type { Registry } from '../models/registry.js';
 import type { ApprovalApprover } from '../core/approval-settings.js';
 import type { StageCheck, StageHolding, StageImpact } from '../validator/stages.js';
-import type { ReleaseKey, StageOverride } from '../models/stages.js';
+import type { ProducerStageVersion, ReleaseKey, StageOverride } from '../models/stages.js';
 import type { SurfaceSnapshot } from '../models/specs.js';
 import { selectsFamily } from '../models/validation-options.js';
 import { isCiDraftWaivable as waivable, missingTreeSentence } from '../models/lock.js';
@@ -18,7 +18,7 @@ import { WAIRON_VERSION } from '../config/defaults.js';
 import {
   validateRegistry as registryRules, validateProjectConfig as configRules, validateAsComplete, validateProject as ownersGate, validateFamily as familyRun, computeApprovalId, familyApprovals, familyRelations,
   adviseExternals as adviseLive, adviseNetwork as adviseNetworkLive, listRules as activeRules,
-  stageCheck as stageCheckGate, stageVersions as stageVersionsGate, stageImpact as stageImpactGate,
+  stageCheck as stageCheckGate, stageVersions as stageVersionsGate, stageImpact as stageImpactGate, stageProducerVersions as stageProducerVersionsGate,
   type ValidationIssue, type ValidationResult, type ValidationOptions,
 } from '../core/validation.js';
 
@@ -119,6 +119,15 @@ export function stageVersions(full: boolean): StageHolding[] {
  */
 export function stageImpact(stage: string, key: ReleaseKey, override: StageOverride | null, search?: string[], commit?: string, surface?: SurfaceSnapshot): StageImpact {
   return stageImpactGate(stage, key, override, search, commit, surface);
+}
+
+/**
+ * cli_validator_adapter.stageProducerVersions — the version each staged
+ * external's producer holds at its stage now, forwarded to the validator portal,
+ * for `externals add`, `pin` and `status`.
+ */
+export function stageProducerVersions(offline?: boolean): ProducerStageVersion[] {
+  return stageProducerVersionsGate(offline);
 }
 
 /** The heading the advisory live comparison is printed under, by `validate` and `status` alike. */
