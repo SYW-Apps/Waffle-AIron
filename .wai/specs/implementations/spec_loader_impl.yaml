@@ -313,14 +313,15 @@ methods:
       the member's project id; any other name, an unreadable L0 or none at all answers the reason
       instead, naming the names the member's L0 is read by. A part of the bound project answers that
       it has no L0 of its own. A declared external answers that its L0 is not held here, naming the
-      public names its pin exports (exports: the exported interfaces and types of its snapshot),
-      each read by `alias::name` (a pinned spec read). A pin here is what it is to every pinned
-      read: the alias's snapshot file together with its entry in the inputs lock, both read through
-      the file store, so a snapshot with no lock entry, or none at all, holds no pin and names no
-      exports. It decides no reference: the pin is read only for the names it lists. Never one
-      project's L0 under another's id, never cached, never written.
+      public names its pin exports (exports: the exported interfaces and types of the pinned
+      snapshot), each read by `alias::name` (a pinned spec read); whether it holds a pin is
+      reference_resolver.pins' to decide, over the inputs lock and the alias's snapshot file read
+      through the file store, so an external that holds none names no exports. It decides no
+      reference: the pin is read only for the names it lists. Never one project's L0 under another's
+      id, never cached, never written.
     calls:
       - spec_file_store.read
+      - reference_resolver.pins
   - name: loadDuplicateTypeSpecs
     narrative:
       - stepNumber: 1
@@ -403,4 +404,4 @@ lint:
           keyOf; no collaborator component is called
 status: complete
 createdAt: '2026-06-11T14:50:00Z'
-updatedAt: '2026-12-20T21:09:59.060Z'
+updatedAt: '2026-12-20T21:12:53.773Z'
