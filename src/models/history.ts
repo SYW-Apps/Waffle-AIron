@@ -42,7 +42,12 @@ export const CheckpointSchema = z.object({
   /** Every project it holds, its own first, then the family's project members in walk order. */
   projects: z.array(CheckpointProjectSchema),
 });
-export type Checkpoint = z.infer<typeof CheckpointSchema>;
+/**
+ * checkpoint — as an answer carries it: in a hosted answer only, never stored,
+ * how many member entries were left out of projects because the caller may not
+ * read their record (absent when none was).
+ */
+export type Checkpoint = z.infer<typeof CheckpointSchema> & { hiddenProjects?: number };
 
 /**
  * checkpoint.holds — whether this checkpoint holds the family's design exactly

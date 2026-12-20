@@ -743,6 +743,10 @@ export interface StageImpact {
   overrideReason?: string;
   note: string;
   consumers: StageConsumerImpact[];
+  /** On a hosted answer: how many consumers were left out of consumers (the caller may not read them); absent when none was. */
+  hiddenConsumers?: number;
+  /** On a hosted answer: how many broken consumers were left out of broken; the consumers that break are broken plus these. */
+  hiddenBroken?: number;
 }
 
 /** One stage version record (the parts the panel reads). */
@@ -804,6 +808,8 @@ export interface Checkpoint {
   takenBy: string;
   via?: string;
   projects: CheckpointProject[];
+  /** How many member entries were left out of projects because the caller may not read them; absent when none was. */
+  hiddenProjects?: number;
 }
 
 /** What `sdd_checkpoint` answers. */
@@ -826,6 +832,7 @@ export interface ProjectReset {
 export interface ResetOutcome {
   source: string;
   projects: ProjectReset[];
+  /** A written reset: whether it dropped changes no checkpoint held; a dry run: whether a real reset would. */
   discarded: boolean;
   wrote: boolean;
 }

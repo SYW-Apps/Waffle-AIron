@@ -58,6 +58,10 @@ export interface StageImpact {
   note: string;
   /** Every consumer found pinning this project at the stage, each with its incompatible uses; empty when none was looked for or found. */
   consumers: StageConsumerImpact[];
+  /** On a hosted answer: how many consumers were left out of consumers because the caller may not read their record; absent elsewhere and when none was. */
+  hiddenConsumers?: number;
+  /** On a hosted answer: how many broken consumers were left out of broken because the caller may not read their record; absent elsewhere and when none was. */
+  hiddenBroken?: number;
 }
 
 /** stage_check — the verdict of `wairon stage check <stage>` on the checked commit. */

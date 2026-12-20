@@ -1350,8 +1350,8 @@ export function checkpoint(
   let members: HostedStageMember[] = [];
   // Step 5: by action.
   if (action === 'list') {
-    // Steps 6-7.
-    return { action, checkpoints: hostedDevHistory.checkpoints(cfg, projectId) };
+    // Steps 6-7: continue to the member entries the caller may read.
+    return readableCheckpoints(cfg, principal, projectId, { action, checkpoints: hostedDevHistory.checkpoints(cfg, projectId) });
   } else if (action === 'remove') {
     if (name === undefined || name.trim() === '') throw new Error('sdd_checkpoint remove needs the checkpoint\'s name (name)');
     // Steps 8-9.
@@ -1391,8 +1391,59 @@ export function checkpoint(
       projectId,
       metadata: JSON.stringify({ kind: 'checkpoint:remove', by, via, checkpoint: answer.removed?.name }),
     }));
-  // Step 16.
-  return answer;
+  // Steps 16-19: the member entries the caller may read, the others counted.
+  return readableCheckpoints(cfg, principal, projectId, answer);
+}
+
+/**
+ * checkpoint steps 16-18: every checkpoint the answer carries (listed, taken
+ * or removed) as the caller may see it — each member entry (a project other
+ * than the project's own) whose member record of the family subtree the
+ * caller may not read (project:read) is left out and counted on its
+ * checkpoint (hiddenProjects, absent when none was); a project id no member
+ * record of the family holds now is unreadable. The project's own entry and
+ * every readable one stay. Never written to the store: an answer only.
+ */
+function readableCheckpoints(cfg: HostConfig, principal: Principal, projectId: string, answer: CheckpointAnswer): CheckpointAnswer {
+  const all = [...(answer.checkpoints ?? []), ...(answer.taken ? [answer.taken.checkpoint] : []), ...(answer.removed ? [answer.removed] : [])];
+  const hasMember = all.some((c) => c.projects.some((p, i) => !isOwnEntry(p, i)));
+  if (!hasMember) return answer;
+  // The member records of the family subtree now, by project id; a family the hosting server cannot read holds none.
+  let recordOf: Map<string, string>;
+  try {
+    recordOf = new Map(hostedPromotion.members(cfg, projectId).map((m) => [m.projectId, m.recordId] as const));
+  } catch {
+    recordOf = new Map();
+  }
+  const decided = new Map<string, boolean>();
+  const readable = (memberProjectId: string): boolean => {
+    const record = recordOf.get(memberProjectId);
+    if (record === undefined) return false;
+    let yes = decided.get(record);
+    if (yes === undefined) {
+      // Step 17.
+      yes = authorize(cfg.dataDir, principal, PROJECT_READ_CAPABILITY, 'project', record).value === 'yes';
+      decided.set(record, yes);
+    }
+    return yes;
+  };
+  // Step 18.
+  const seen = (c: Checkpoint): Checkpoint => {
+    const projects = c.projects.filter((p, i) => isOwnEntry(p, i) || readable(p.projectId));
+    const hidden = c.projects.length - projects.length;
+    return { ...c, projects, ...(hidden > 0 ? { hiddenProjects: hidden } : {}) };
+  };
+  return {
+    ...answer,
+    ...(answer.checkpoints !== undefined ? { checkpoints: answer.checkpoints.map(seen) } : {}),
+    ...(answer.taken !== undefined ? { taken: { ...answer.taken, checkpoint: seen(answer.taken.checkpoint) } } : {}),
+    ...(answer.removed !== undefined ? { removed: seen(answer.removed) } : {}),
+  };
+}
+
+/** A checkpoint's own entry: the first one, naming no alias; every other is a member entry. */
+function isOwnEntry(entry: Checkpoint['projects'][number], index: number): boolean {
+  return index === 0 && entry.alias === undefined;
 }
 
 /**
@@ -1525,7 +1576,19 @@ function readableConsumers(cfg: HostConfig, principal: Principal, outcome: Promo
   const refusal = outcome.refusal !== undefined && impact.broken.length > 0 && outcome.refusal.includes(brokenList)
     ? outcome.refusal.replace(brokenList, `consumers: ${[...broken, ...(hiddenBroken > 0 ? [`${hiddenBroken} project(s) you cannot read`] : [])].join(', ')}.`)
     : outcome.refusal;
-  return { ...outcome, impact: { ...impact, consumers, broken, searched, note }, ...(refusal !== undefined ? { refusal } : {}) };
+  return {
+    ...outcome,
+    impact: {
+      ...impact,
+      consumers,
+      broken,
+      searched,
+      note,
+      ...(hidden > 0 ? { hiddenConsumers: hidden } : {}),
+      ...(hiddenBroken > 0 ? { hiddenBroken } : {}),
+    },
+    ...(refusal !== undefined ? { refusal } : {}),
+  };
 }
 
 /**

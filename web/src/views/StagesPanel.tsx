@@ -22,10 +22,11 @@ import {
   checkpointProjects,
   hasStages,
   impactSummary,
+  losesUnsaved,
   notHeld,
   parseResetSource,
   promoteArgs,
-  refusedForUnsaved,
+  resetArgs,
   resetLines,
   resetSourceOptions,
   resetSourceText,
@@ -48,7 +49,7 @@ import {
  * there too.
  *
  * Every write goes through the hosted MCP tools and every refusal (a missing
- * permission, a held version, unsaved changes) is the server's text, shown as
+ * permission, a held version, a reason owed) is the server's text, shown as
  * it is: nothing here repeats the permission model. The demo offers no writes.
  */
 
@@ -562,15 +563,14 @@ function RemoveCheckpoint(props: { projectId: string; name: string; onRemoved: (
 /**
  * Reset dev (and its family's) to a checkpoint or a released version: a dry run
  * first, which names what each project would be reset to; the reset is offered
- * only after a dry run of exactly these inputs. When the server refuses because
- * dev holds changes no checkpoint holds, discarding them is offered, plainly
- * marked as losing them.
+ * only after a dry run of exactly these inputs. When the dry run answers that
+ * dev holds changes no checkpoint holds (discarded), the reset is offered only
+ * as one that discards them, plainly marked as losing them; every refusal is
+ * shown as the server words it.
  */
 function ResetModal(props: { projectId: string; initial: string; options: { value: string; label: string }[]; onClose: () => void; onReset: () => void }) {
   const toast = useToast();
   const [text, setText] = useState(props.initial !== '' ? props.initial : props.options[0]?.value ?? '');
-  const [discard, setDiscard] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
   const [outcome, setOutcome] = useState<ResetOutcome | null>(null);
   const [error, setError] = useState<string | undefined>();
   const parsed = parseResetSource(text);
@@ -581,25 +581,22 @@ function ResetModal(props: { projectId: string; initial: string; options: { valu
     setError(undefined);
   };
 
+  // The dry run of exactly these inputs answered that a reset loses dev's unsaved changes.
+  const discard = losesUnsaved(outcome);
+
   async function run(dryRun: boolean) {
     if (!parsed.source) return;
     setError(undefined);
     try {
-      const value = await mcpCall<ResetOutcome>(props.projectId, 'sdd_reset_dev', {
-        source: resetSourceText(parsed.source),
-        ...(discard ? { discard: true } : {}),
-        ...(dryRun ? { dryRun: true } : {}),
-      });
+      const value = await mcpCall<ResetOutcome>(props.projectId, 'sdd_reset_dev', resetArgs(resetSourceText(parsed.source), { dryRun, discard }));
       setOutcome(value);
       if (value.wrote) {
         toast.ok(`Dev was reset to ${value.source}.`);
         props.onReset();
       }
     } catch (e) {
-      const message = err(e);
-      if (refusedForUnsaved(message)) setUnsaved(true);
       setOutcome(null);
-      setError(message);
+      setError(err(e));
     }
   }
 
@@ -617,7 +614,7 @@ function ResetModal(props: { projectId: string; initial: string; options: { valu
       )}
       {!done && (
         <AsyncButton variant="danger" action={() => run(false)} disabled={!ready}>
-          {discard ? 'Reset dev, discarding its changes' : 'Reset dev'}
+          {discard ? 'Reset dev, losing its unsaved changes' : 'Reset dev'}
         </AsyncButton>
       )}
     </>
@@ -643,13 +640,12 @@ function ResetModal(props: { projectId: string; initial: string; options: { valu
           <TextInput value={text} placeholder="checkpoint name or staging@3" onChange={(v) => edit(() => setText(v))} />
         </Field>
         {parsed.problem && text.trim() !== '' && <p className="hint">{parsed.problem}</p>}
-        {unsaved && (
+        {discard && (
           <div className="syw-alert syw-alert--warning stack-sm" role="alert">
             <span>
-              Dev holds changes no checkpoint holds. Take a checkpoint first to keep them, or discard them: <strong>dev's unsaved changes are lost</strong>{' '}
-              and cannot be recovered.
+              Dev holds changes no checkpoint holds. Take a checkpoint first to keep them; resetting now discards them:{' '}
+              <strong>dev's unsaved changes will be lost</strong> and cannot be recovered.
             </span>
-            <Checkbox checked={discard} label="Discard dev's unsaved changes" onChange={(c) => edit(() => setDiscard(c))} />
           </div>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}

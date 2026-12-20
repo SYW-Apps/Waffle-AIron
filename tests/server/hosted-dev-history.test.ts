@@ -222,6 +222,54 @@ describe('hosted dev history of a family', () => {
     expect(() => checkpoint(cfg, appr, 'demo', 'list')).toThrow(/may not list this project's checkpoints: it needs project:read/);
   });
 
+  it('leaves out the member entries the caller may not read, counting them on each checkpoint the answer carries, never storing the count', () => {
+    const writer = token('u-w', [['project:write', 'demo'], ['project:read', 'demo']]);
+    // A full taker: every entry named, nothing counted.
+    const taken = checkpoint(cfg, writer, 'demo', 'take', 'whole').taken!.checkpoint;
+    expect(taken.projects.map((p) => p.projectId).sort()).toEqual(['core', 'demo', 'lib']);
+    expect(taken).not.toHaveProperty('hiddenProjects');
+    checkpoint(cfg, writer, 'demo', 'take', 'second');
+    // A full reader sees every entry.
+    const full = token('u-f', [['project:read', 'demo']]);
+    for (const c of checkpoint(cfg, full, 'demo', 'list').checkpoints!) {
+      expect(c.projects.map((p) => p.projectId).sort()).toEqual(['core', 'demo', 'lib']);
+      expect(c).not.toHaveProperty('hiddenProjects');
+    }
+    // A root reader who may read neither member: its own entry only, the two members counted.
+    const rootOnly = token('u-r', [['project:read', 'demo'], ['project:read', 'lib', 'no'], ['project:read', 'core', 'no']]);
+    const listed = checkpoint(cfg, rootOnly, 'demo', 'list').checkpoints!;
+    expect(listed).toHaveLength(2);
+    for (const c of listed) {
+      expect(c.projects.map((p) => p.projectId)).toEqual(['demo']);
+      expect(c.hiddenProjects).toBe(2);
+      expect(JSON.stringify(c)).not.toMatch(/"(lib|core)"/);
+    }
+    // One member readable: it stays named, the other counted.
+    const libReader = token('u-l', [['project:read', 'demo'], ['project:read', 'core', 'no']]);
+    const partial = checkpoint(cfg, libReader, 'demo', 'list').checkpoints![0];
+    expect(partial.projects.map((p) => p.projectId)).toEqual(['demo', 'lib']);
+    expect(partial.hiddenProjects).toBe(1);
+    // A remove answers the checkpoint removed redacted the same.
+    const remover = token('u-x', [['project:write', 'demo'], ['project:read', 'demo'], ['project:read', 'lib', 'no'], ['project:read', 'core', 'no']]);
+    const removed = checkpoint(cfg, remover, 'demo', 'remove', 'second').removed!;
+    expect(removed.projects.map((p) => p.projectId)).toEqual(['demo']);
+    expect(removed.hiddenProjects).toBe(2);
+    // The count is an answer only: the stored record never holds it.
+    const stored = fs.readFileSync(path.join(dataDir, 'checkpoints', 'demo', 'whole', 'checkpoint.yaml'), 'utf8');
+    expect(stored).not.toContain('hiddenProjects');
+    expect(stored).toContain('core');
+  }, 180_000);
+
+  it('a member entry whose project id no member record of the family holds now is left out and counted', () => {
+    const writer = token('u-w', [['project:write', 'demo'], ['project:read', 'demo']]);
+    checkpoint(cfg, writer, 'demo', 'take', 'old-family');
+    // core leaves the family: lib no longer declares it.
+    amendConfig(roots.lib, { members: {} });
+    const c = checkpoint(cfg, writer, 'demo', 'list').checkpoints![0];
+    expect(c.projects.map((p) => p.projectId)).toEqual(['demo', 'lib']);
+    expect(c.hiddenProjects).toBe(1);
+  }, 120_000);
+
   it('resets the whole family to a checkpoint, all of it, under the locks, and audits dev.reset with each member', () => {
     const writer = token('u-w', [['project:write', 'demo'], ['project:read', 'demo']]);
     checkpoint(cfg, writer, 'demo', 'take', 'before-fix');

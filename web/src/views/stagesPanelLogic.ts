@@ -89,9 +89,9 @@ export interface ImpactSummary {
   notes: string[];
 }
 
-/** Whether an impact reports breaking consumers, readable or counted ("N break (" names the counted ones too). */
+/** Whether an impact breaks consumers: the ones it names, or the ones it counts (hiddenBroken: the caller may not read them). */
 function breaks(impact: StageImpact): boolean {
-  return impact.broken.length > 0 || /\b\d+ break \(/.test(impact.note);
+  return impact.broken.length + (impact.hiddenBroken ?? 0) > 0;
 }
 
 /** The promotion outcome read as one verdict: what it does, what breaks, and whether a reason is owed. */
@@ -203,9 +203,18 @@ export function resetSourceOptions(checkpoints: Checkpoint[], stages: StageHoldi
   return out;
 }
 
-/** Whether the server refused a reset because dev holds changes no checkpoint holds (the discard case). */
-export function refusedForUnsaved(message: string): boolean {
-  return /dev holds changes no checkpoint holds/i.test(message);
+/**
+ * Whether a reset's dry run answered that a real reset would drop changes no
+ * checkpoint holds (discarded on a dry run): the reset is then offered only as
+ * one that discards them, plainly saying they are lost.
+ */
+export function losesUnsaved(outcome: ResetOutcome | null): boolean {
+  return outcome !== null && !outcome.wrote && outcome.discarded;
+}
+
+/** The arguments of one sdd_reset_dev call: a dry run never discards; a reset discards only when asked. */
+export function resetArgs(source: string, opts: { dryRun: boolean; discard: boolean }): { source: string; dryRun?: boolean; discard?: boolean } {
+  return { source, ...(opts.dryRun ? { dryRun: true } : opts.discard ? { discard: true } : {}) };
 }
 
 /** A reset outcome as lines: each project and what its dev is (or would be) reset to. */
@@ -213,7 +222,9 @@ export function resetLines(outcome: ResetOutcome): string[] {
   const lines = outcome.projects.map((p) =>
     p.alias === undefined ? `this project (${p.projectId}) → ${p.from}` : `member ${p.alias} (${p.projectId}) → ${p.from}`,
   );
-  if (outcome.discarded) lines.push(outcome.wrote ? "Dev's unsaved changes were discarded." : "Dev's unsaved changes would be discarded.");
+  if (outcome.discarded) {
+    lines.push(outcome.wrote ? "Dev's unsaved changes were discarded." : 'Dev holds changes no checkpoint holds: resetting loses them.');
+  }
   return lines;
 }
 
@@ -223,7 +234,9 @@ export function takeArgs(name: string, keep: boolean): { action: 'take'; name?: 
   return { action: 'take', ...(n !== '' ? { name: n } : {}), ...(keep ? { keep: true } : {}) };
 }
 
-/** The projects a checkpoint holds, in a line: its own id first, then each member by its alias path. */
+/** The projects a checkpoint holds, in a line: its own id first, then each member by its alias path, then the members the caller may not read, counted. */
 export function checkpointProjects(c: Checkpoint): string {
-  return c.projects.map((p) => (p.alias === undefined ? p.projectId : `${p.alias} (${p.projectId})`)).join(', ');
+  const named = c.projects.map((p) => (p.alias === undefined ? p.projectId : `${p.alias} (${p.projectId})`)).join(', ');
+  const hidden = c.hiddenProjects ?? 0;
+  return hidden > 0 ? `${named} +${hidden} member${hidden === 1 ? '' : 's'} you cannot read` : named;
 }

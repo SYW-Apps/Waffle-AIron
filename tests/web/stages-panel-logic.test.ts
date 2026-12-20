@@ -3,11 +3,12 @@ import {
   checkpointProjects,
   hasStages,
   impactSummary,
+  losesUnsaved,
   newestFirst,
   notHeld,
   parseResetSource,
   promoteArgs,
-  refusedForUnsaved,
+  resetArgs,
   resetLines,
   resetSourceOptions,
   resetSourceText,
@@ -93,8 +94,14 @@ describe('stages panel: the impact report', () => {
   });
 
   it('counts a consumer the caller cannot read as breaking, and a member’s consumers too', () => {
-    const hidden = impactSummary({ stage: 'prod', impact: impact({ overridden: false, note: 'read the 0 hosted record(s): ...; 1 break (1 project(s) you cannot read)' }), refusal: 'x' });
+    const hidden = impactSummary({ stage: 'prod', impact: impact({ overridden: false, hiddenConsumers: 1, hiddenBroken: 1, note: 'read the 0 hosted record(s): ...; 1 break (1 project(s) you cannot read)' }), refusal: 'x' });
     expect(hidden.needsReason).toBe(true);
+    expect(hidden.breaking).toEqual([]);
+    // The count decides it, never the note's wording.
+    const unworded = impactSummary({ stage: 'prod', impact: impact({ overridden: false, hiddenBroken: 2, note: 'anything' }), refusal: 'x' });
+    expect(unworded.needsReason).toBe(true);
+    const hiddenIntact = impactSummary({ stage: 'prod', impact: impact({ overridden: false, hiddenConsumers: 1, note: '2 break (' }) });
+    expect(hiddenIntact.needsReason).toBe(false);
     const member = impactSummary({
       stage: 'prod',
       impact: impact(),
@@ -136,16 +143,23 @@ describe('stages panel: dev history', () => {
     expect(resetSourceOptions(cp, ladder)[1].label).toContain('held now');
   });
 
-  it('recognises the unsaved-changes refusal', () => {
-    expect(refusedForUnsaved('dev holds changes no checkpoint holds (this project as it stands is held by no one checkpoint): take a checkpoint first')).toBe(true);
-    expect(refusedForUnsaved('caller may not reset this project\'s dev')).toBe(false);
+  it('offers the discard from the dry run\'s answer, never from a refusal\'s wording', () => {
+    const dry = (discarded: boolean) => ({ source: 'a', projects: [{ projectId: 'p', from: 'a' }], discarded, wrote: false });
+    expect(losesUnsaved(dry(true))).toBe(true);
+    expect(losesUnsaved(dry(false))).toBe(false);
+    expect(losesUnsaved({ ...dry(true), wrote: true })).toBe(false);
+    expect(losesUnsaved(null)).toBe(false);
+    // A dry run never discards; the reset after a dry run answering discarded sends discard.
+    expect(resetArgs('a', { dryRun: true, discard: true })).toEqual({ source: 'a', dryRun: true });
+    expect(resetArgs('a', { dryRun: false, discard: true })).toEqual({ source: 'a', discard: true });
+    expect(resetArgs('a', { dryRun: false, discard: false })).toEqual({ source: 'a' });
   });
 
   it('states each project of a reset and a discard', () => {
     expect(resetLines({ source: 'a', projects: [{ projectId: 'p', from: 'a' }, { projectId: 'q', alias: 'm', from: 'a' }], discarded: true, wrote: false })).toEqual([
       'this project (p) → a',
       'member m (q) → a',
-      "Dev's unsaved changes would be discarded.",
+      'Dev holds changes no checkpoint holds: resetting loses them.',
     ]);
   });
 
@@ -156,5 +170,11 @@ describe('stages panel: dev history', () => {
       { projectId: 'p', designDigest: '', archive: '' },
       { projectId: 'q', alias: 'm', designDigest: '', archive: '' },
     ] })).toBe('p, m (q)');
+    expect(checkpointProjects({ name: 'n', kept: false, takenAt: '', takenBy: '', projects: [
+      { projectId: 'p', designDigest: '', archive: '' },
+    ], hiddenProjects: 2 })).toBe('p +2 members you cannot read');
+    expect(checkpointProjects({ name: 'n', kept: false, takenAt: '', takenBy: '', projects: [
+      { projectId: 'p', designDigest: '', archive: '' },
+    ], hiddenProjects: 1 })).toBe('p +1 member you cannot read');
   });
 });

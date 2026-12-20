@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as fs from 'node:fs';
@@ -18,6 +18,18 @@ import { runHostPermission } from '../../src/commands/host.js';
 import type { HostConfig } from '../../src/server/types.js';
 import type { PromotionOutcome, StageConsumerImpact } from '../../src/models/stages.js';
 import type { StageHolding } from '../../src/validator/stages.js';
+import { promoteStage } from '../../src/server/projectlifecycle.js';
+
+// The hosted promotion passes through, unless a test hands its own outcome
+// (to judge the impact redaction against broken consumers the setup has none of).
+const override = vi.hoisted(() => ({ outcome: undefined as unknown }));
+vi.mock('../../src/server/hosted-promotion.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/server/hosted-promotion.js')>();
+  return {
+    ...real,
+    promote: (...args: Parameters<typeof real.promote>) => (override.outcome !== undefined ? override.outcome as ReturnType<typeof real.promote> : real.promote(...args)),
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Hosted promotion over the hosting request dispatch (wave 2c.1), end to end:
@@ -153,6 +165,9 @@ describe('hosted promotion over the request dispatch', () => {
     expect(outcome.impact!.consumers.map((c) => [c.project, c.directory])).toEqual([['hosted:web', '']]);
     expect(outcome.impact!.searched).not.toContain('secret');
     expect(outcome.impact!.note).toContain('1 readable consumer(s) pin this project at "staging" ("hosted:web", and 1 project(s) you cannot read)');
+    // Counted as numbers too: one consumer left out, none of it broken.
+    expect(outcome.impact!.hiddenConsumers).toBe(1);
+    expect(outcome.impact).not.toHaveProperty('hiddenBroken');
     // The note counts only the records the caller can read, never the server's whole listing.
     expect(outcome.impact!.note).toContain(`read the ${outcome.impact!.searched.length} hosted record(s)`);
     expect(JSON.stringify(outcome)).not.toContain(dataDir);
@@ -205,6 +220,51 @@ describe('hosted promotion over the request dispatch', () => {
     const note = (JSON.parse(toolText(answer)) as PromotionOutcome).impact!.note;
     expect(note).toContain('0 readable consumer(s) pin this project at "staging" (2 project(s) you cannot read)');
     expect(note).not.toMatch(/\(\)|\(, /);
+    expect((JSON.parse(toolText(answer)) as PromotionOutcome).impact!.hiddenConsumers).toBe(2);
+  }, 60_000);
+
+  it('counts the consumers and the broken consumers the caller may not read (hiddenConsumers, hiddenBroken), on the root\'s impact, each member\'s and the refusal alike; absent for a full reader', () => {
+    const consumer = (project: string, broken: string[]): StageConsumerImpact =>
+      ({ project, directory: '', alias: 'demo', audience: 'project', broken }) as StageConsumerImpact;
+    const impact = () => ({
+      lookedFor: true, searched: ['web', 'secret'], broken: ['hosted:web', 'hosted:secret'], overridden: false,
+      consumers: [consumer('hosted:web', ['demo.ping removed']), consumer('hosted:secret', ['demo.ping removed'])],
+      note: 'read the 2 hosted record(s): 2 consumer(s) pin this project at "staging" ("hosted:web", "hosted:secret"); 2 break ("hosted:web", "hosted:secret")',
+    });
+    override.outcome = {
+      stage: 'staging',
+      refusal: 'the promotion breaks consumers: hosted:web, hosted:secret. A reason promotes past them, kept with the promotion',
+      impact: impact(),
+      members: [{ alias: 'lib', impact: impact() }],
+    } as unknown as PromotionOutcome;
+    try {
+      const partial = token('u-partial', 'yes', 'yes');
+      allow(dataDir, 'u-partial', 'project:read', 'project', 'web');
+      allow(dataDir, 'u-partial', 'project:read', 'project', 'secret', 'no');
+      const seen = promoteStage(cfg, partial, 'demo', 'staging', undefined, true);
+      for (const i of [seen.impact!, seen.members![0].impact!]) {
+        expect(i.consumers.map((c) => c.project)).toEqual(['hosted:web']);
+        expect(i.broken).toEqual(['hosted:web']);
+        expect(i.hiddenConsumers).toBe(1);
+        expect(i.hiddenBroken).toBe(1);
+        // The consumers that break are broken plus the hidden ones, no note text needed.
+        expect(i.broken.length + (i.hiddenBroken ?? 0)).toBe(2);
+      }
+      expect(seen.refusal).toContain('consumers: hosted:web, 1 project(s) you cannot read.');
+      expect(JSON.stringify(seen)).not.toContain('secret');
+
+      const full = token('u-full', 'yes', 'yes');
+      allow(dataDir, 'u-full', 'project:read', 'project', 'web');
+      allow(dataDir, 'u-full', 'project:read', 'project', 'secret');
+      const all = promoteStage(cfg, full, 'demo', 'staging', undefined, true);
+      for (const i of [all.impact!, all.members![0].impact!]) {
+        expect(i.broken).toEqual(['hosted:web', 'hosted:secret']);
+        expect(i).not.toHaveProperty('hiddenConsumers');
+        expect(i).not.toHaveProperty('hiddenBroken');
+      }
+    } finally {
+      override.outcome = undefined;
+    }
   }, 60_000);
 
   it('refuses stage:promote resolved approval as it refuses no, writing nothing', async () => {
